@@ -1,0 +1,998 @@
+{
+  "function": "playback_health_record_is_valid",
+  "description": "Whether a playback health record can be kept (#1380, the app's record checks): counts, ages and the timestamp are not negative, a player state is 0 to 4 and a suppression reason -1 to 4. Window-relative positions may be negative.",
+  "cases": [
+    {
+      "name": "a full record",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": -1,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "no player or transport",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": null,
+          "transport": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "signed window positions and bounds",
+      "input": {
+        "record": {
+          "timestampMs": 9007199254740991,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 9007199254740991,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": -1,
+            "errorCode": 2147483647,
+            "positionMs": -9007199254740991,
+            "durationMs": 60000,
+            "bufferedMs": 9007199254740991,
+            "clockProgressAgeMs": null,
+            "renderProgressAgeMs": null,
+            "renderedFrames": 9007199254740991,
+            "droppedFrames": null,
+            "decoderGeneration": null
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": null
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "the lowest player state and suppression reason",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 0,
+            "suppressionReason": -1,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "the highest player state and suppression reason",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 4,
+            "suppressionReason": 4,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a negative timestamp",
+      "input": {
+        "record": {
+          "timestampMs": -1,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": -1,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative intent revision",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": -1,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": -1,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative sample age",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": -1,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": -1,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a player state below 0",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": -1,
+            "suppressionReason": -1,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a player state above 4",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 5,
+            "suppressionReason": -1,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a suppression reason below -1",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": -2,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a suppression reason above 4",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": 5,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative error code",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": -1,
+            "errorCode": -1,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative duration",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": -1,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": -1,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative clock progress age",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": -1,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": -1,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative render progress age",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": -1,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": -1,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative rendered frame count",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": -1,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": -1,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative dropped frame count",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": -1,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": -1,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative decoder generation",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": -1,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": -1
+          },
+          "transport": {
+            "ageMs": 500,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative transport age",
+      "input": {
+        "record": {
+          "timestampMs": 1000,
+          "slot": "a",
+          "reason": "sampleStateChanged",
+          "health": "held",
+          "intent": "timing",
+          "intentRevision": 4,
+          "appDesiredPlaying": false,
+          "prepared": true,
+          "retryRequested": false,
+          "retrying": true,
+          "timingBusy": true,
+          "offsetBusy": false,
+          "barrierPending": false,
+          "player": {
+            "sampleAgeMs": 250,
+            "released": false,
+            "playWhenReady": true,
+            "playing": false,
+            "state": 3,
+            "suppressionReason": -1,
+            "errorCode": 2000,
+            "positionMs": -20000,
+            "durationMs": 60000,
+            "bufferedMs": -2000,
+            "clockProgressAgeMs": 5000,
+            "renderProgressAgeMs": 7000,
+            "renderedFrames": 100,
+            "droppedFrames": 2,
+            "decoderGeneration": 3
+          },
+          "transport": {
+            "ageMs": -1,
+            "evidence": {
+              "failure": "cancelled",
+              "phase": "response",
+              "localCancellation": true,
+              "exceptionKind": "interruptedIo",
+              "operation": "responseBody",
+              "phaseAvailable": true,
+              "proxyPresent": true
+            },
+            "stage": "mediaRequestRead"
+          }
+        }
+      },
+      "expected": false
+    }
+  ]
+}

@@ -63,6 +63,58 @@ pub fn twitch_continue_watching_limits() -> TwitchContinueWatchingLimits {
     }
 }
 
+/// Continue watching's collection ID in the catalog.
+const COLLECTION_ID: &str = "continue_watching";
+/// The token the proof sends first, which Twitch must refuse.
+const SENTINEL_TOKEN: &str = "tachiai-invalid-bearer";
+/// A proof or a read ends this long after its account was admitted.
+const DEADLINE_MS: i64 = 30_000;
+
+/// How a host proves Continue watching's access before listing it
+/// (Android's `TwitchContinueWatchingCatalog`): within `deadline_ms` of the
+/// account's admission it posts the request with `sentinel_token` in place of
+/// the account's token, then with the account's token, each step passing
+/// [`twitch_continue_watching_proof`]. Only an observed HTTP refusal proves
+/// the sentinel lacked access. Any other outcome leaves the shelf not
+/// verified; it never affects the account's grant.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TwitchContinueWatchingPolicy {
+    pub collection_id: String,
+    pub sentinel_token: String,
+    pub deadline_ms: i64,
+}
+
+/// Continue watching's access policy.
+#[export]
+pub fn twitch_continue_watching_policy() -> TwitchContinueWatchingPolicy {
+    TwitchContinueWatchingPolicy {
+        collection_id: COLLECTION_ID.to_owned(),
+        sentinel_token: SENTINEL_TOKEN.to_owned(),
+        deadline_ms: DEADLINE_MS,
+    }
+}
+
+/// A step of Continue watching's request.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchContinueWatchingStep {
+    /// The proof's request with the sentinel token.
+    Sentinel,
+    /// A request with the account's token.
+    Token,
+}
+
+/// Whether `status` lets Continue watching go on after `step`: Twitch must
+/// refuse the sentinel (401 or 403) and answer the account's token (200).
+#[export]
+pub fn twitch_continue_watching_proof(step: TwitchContinueWatchingStep, status: i32) -> bool {
+    match step {
+        TwitchContinueWatchingStep::Sentinel => matches!(status, 401 | 403),
+        TwitchContinueWatchingStep::Token => status == 200,
+    }
+}
+
 /// The GQL request body Continue watching posts, as UTF-8 text.
 #[export]
 pub fn twitch_continue_watching_request() -> String {

@@ -99,12 +99,17 @@ pub fn abema_catalog_labels() -> CatalogLabels {
 }
 
 /// Twitch's catalog: live channels, then the account's followed channels,
-/// shown first, and History; a broadcaster lists its videos.
+/// shown first, History and Continue watching; a broadcaster lists its
+/// videos.
 #[export]
 pub fn twitch_catalog_labels() -> CatalogLabels {
     CatalogLabels {
         browse_title: "Live channels".to_owned(),
-        collections: vec![tab("following", "Following"), tab("history", "History")],
+        collections: vec![
+            tab("following", "Following"),
+            tab("history", "History"),
+            tab("continue_watching", "Continue watching"),
+        ],
         initial_collection: Some("following".to_owned()),
         children: vec![child(
             "broadcaster",

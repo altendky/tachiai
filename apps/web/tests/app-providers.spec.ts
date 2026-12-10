@@ -240,12 +240,14 @@ test('Find streams always shows its tabs with their access, and explains a list 
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   await page.getByRole('button', { name: 'Configure Twitch', exact: true }).click();
   const find = section(page, 'Find streams'), tabs = find.getByRole('tab');
-  await expect(tabs).toHaveText(['Live channels', 'Following', 'History']);
+  await expect(tabs).toHaveText(['Live channels', 'Following', 'History', 'Continue watching']);
   // Android's settings_info icon marks each list it cannot read.
-  await expect(tabs.locator('.tab-access')).toHaveCount(3);
+  await expect(tabs.locator('.tab-access')).toHaveCount(4);
   for (const tab of await tabs.all()) await expect(tab.locator('.tab-access')).toHaveCSS('opacity', '1');
   await expect(tabs.nth(1)).toHaveAttribute('aria-description', 'Connect a catalog account to access this list.');
   await expect(tabs.nth(2)).toHaveAttribute('aria-description', 'Access to this list has not been verified.');
+  // Continue watching has the account's access until its proof, as on Android (#1501).
+  await expect(tabs.nth(3)).toHaveAttribute('aria-description', 'Connect a catalog account to access this list.');
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
   await expect(find.getByRole('searchbox', { name: 'Search streams', exact: true })).toBeVisible();
   await expect(page.getByText('Connect the provider account to browse or search streams.')).toHaveCount(0);

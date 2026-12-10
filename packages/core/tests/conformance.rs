@@ -361,6 +361,7 @@ functions! {
     twitch_preparation_failure_reason(step, http_status, access_reached);
     twitch_source_phase(previous, path);
     twitch_live_identity_confirmation(prepared_id, confirmed_id);
+    twitch_gql_url();
     twitch_live_permission_codes(permission);
     provider_startup_feed_failure(provider, startup, route);
     viewer_retry_intent_apply(state, events);
@@ -792,6 +793,8 @@ functions! {
     twitch_following_step(state, answer);
     twitch_continue_watching(body, expected_user_id, now_epoch_ms) -> Result;
     twitch_continue_watching_limits();
+    twitch_continue_watching_policy();
+    twitch_continue_watching_proof(step, status);
     twitch_continue_watching_request();
     twitch_seek_previews_request(video_id);
     twitch_seek_previews_url(status, body, video_id);

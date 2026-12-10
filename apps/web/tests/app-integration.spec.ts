@@ -70,6 +70,37 @@ test('a Twitch live source whose confirmation finds another user is a missing br
   expect(result).toEqual({ stage: 'identity', phase: 'confirm', reason: 'media-not-found' });
 });
 
+// Android's TwitchContinueWatchingCatalog (#1501): Twitch must refuse the
+// shared core's sentinel, then answer the account's token; that answer is the
+// first page. Any other answer leaves the tab not verified.
+test('Twitch Continue watching is available only after its proof, whose answer is the first page', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { TwitchAppContinueWatching } = await import('/harness/src/twitch-app-continue.ts');
+    const edge = (id: string) => ({ history: { position: 10, updatedAt: Date.now() }, node: { id, title: 'Video ' + id, lengthSeconds: 100, owner: { id: '42', login: 'fixture_channel' } } });
+    const body = JSON.stringify({ data: { currentUser: { id: '9000', viewedVideos: { edges: [edge('1'), edge('2')] } } } });
+    const run = async (sentinelStatus: number) => {
+      const calls: string[] = []; let changes = 0;
+      const account = { userId: () => '9000', request: async (url: string, options: { body: string; continueWatching: string }) => {
+        calls.push(new URL(url).hostname + ' ' + options.continueWatching + ' ' + JSON.parse(options.body).operationName);
+        return options.continueWatching === 'sentinel' ? new Response('{}', { status: sentinelStatus }) : new Response(body, { status: 200 });
+      } };
+      const shelf = new TwitchAppContinueWatching(account, () => { changes++; });
+      const before = shelf.access();
+      await new Promise(resolve => setTimeout(resolve, 200));
+      const after = shelf.access();
+      const pages = after === 'AVAILABLE' ? [await shelf.browse(new AbortController().signal), await shelf.browse(new AbortController().signal)] : [];
+      return { before, after, changes, calls, pages: pages.map(page => page.entries.map(entry => `${entry.resource.kind}:${entry.resource.identity} ${entry.title} ${entry.availability} ${entry.durationSeconds}`)) };
+    };
+    return { proven: await run(401), forbidden: await run(403), answered: await run(200) };
+  });
+  const shelf = ['video:1 Video 1 UNKNOWN 100', 'video:2 Video 2 UNKNOWN 100'];
+  expect(result.proven).toEqual({ before: 'CHECKING', after: 'AVAILABLE', changes: 1, pages: [shelf, shelf],
+    calls: ['gql.twitch.tv sentinel FollowedStreamsContinueWatching', 'gql.twitch.tv token FollowedStreamsContinueWatching', 'gql.twitch.tv token FollowedStreamsContinueWatching'] });
+  expect(result.forbidden.after).toBe('AVAILABLE');
+  // A sentinel Twitch answered proves nothing; the account's token is not sent.
+  expect(result.answered).toEqual({ before: 'CHECKING', after: 'NOT_VERIFIED', changes: 1, pages: [], calls: ['gql.twitch.tv sentinel FollowedStreamsContinueWatching'] });
+});
+
 test('a Twitch live check reports live or not live for the picker (#1223)', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { prepareTwitchAppSource } = await import('/harness/src/twitch-app-source.ts');

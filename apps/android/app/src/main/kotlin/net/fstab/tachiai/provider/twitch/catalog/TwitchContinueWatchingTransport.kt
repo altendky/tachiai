@@ -16,6 +16,7 @@ import net.fstab.tachiai.core.TwitchApiRequest
 import net.fstab.tachiai.core.twitchRequestLimits
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.core.twitchContinueWatchingRequest
+import net.fstab.tachiai.core.twitchGqlUrl
 import net.fstab.tachiai.provider.twitch.SMART_TV_TWITCH_CLIENT_ID
 import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
@@ -33,7 +34,9 @@ internal interface TwitchContinueWatchingTransport : AutoCloseable {
     fun cancelActiveRequest()
 }
 
-internal const val TWITCH_CONTINUE_WATCHING_URL = "https://gql.twitch.tv/gql"
+internal val TWITCH_CONTINUE_WATCHING_URL: String = twitchGqlUrl()
+// The shared core's GraphQL budget (#1501), for the whole request.
+private val GQL_BUDGET_MS: Long = checkNotNull(twitchRequestLimits(TwitchApiRequest.GQL).budgetMs)
 // The shared core's fixed request (#991): reduced selections all present in
 // the coherent first-party documents, a fixed operation and limit, and no
 // arbitrary query, URL or continuation input. The token header stays here.
@@ -141,11 +144,11 @@ internal class TwitchContinueWatchingHttpTransport(
         fun check() {
             val now = try { clockMs() } catch (_: Throwable) { fail(TwitchContinueWatchingFailure.CANCELLED) }
             if (!synchronized(lock) { !closed && !poisoned && revision == local } ||
-                now < began || now - began < 0 || now - began >= 30_000) fail(TwitchContinueWatchingFailure.CANCELLED)
+                now < began || now - began < 0 || now - began >= GQL_BUDGET_MS) fail(TwitchContinueWatchingFailure.CANCELLED)
             val allowed = try { canRequest() } catch (_: Throwable) { false }
             val after = try { clockMs() } catch (_: Throwable) { fail(TwitchContinueWatchingFailure.CANCELLED) }
             if (!allowed || !synchronized(lock) { !closed && !poisoned && revision == local } ||
-                after < began || after - began < 0 || after - began >= 30_000) fail(TwitchContinueWatchingFailure.CANCELLED)
+                after < began || after - began < 0 || after - began >= GQL_BUDGET_MS) fail(TwitchContinueWatchingFailure.CANCELLED)
         }
         try {
             check()

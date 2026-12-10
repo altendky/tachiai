@@ -5,6 +5,7 @@ import { admittedTwitchAppApi, TwitchAppAccount, type TwitchAppAccountObservatio
 import { createClosedBrowserFetch } from './twitch-transport';
 import { TwitchAppAccountStore, type TwitchAppAccountStorage } from './twitch-app-account-store';
 import { TwitchAppCatalog, TwitchLiveUnavailable, type TwitchAppQuery } from './twitch-app-catalog';
+import { TwitchAppContinueWatching } from './twitch-app-continue';
 import { AbemaAppCatalog, AbemaAppChannelError, type AbemaAppChannelQuery } from './abema-app-catalog';
 import { AbemaAppSeriesCatalog, abemaAppSeriesParent } from './abema-app-series';
 import { AbemaAppScheduleCatalog, AbemaAppSearchCatalog } from './abema-app-discovery';
@@ -37,7 +38,7 @@ function section(core: StartupCore, value: TwitchAppAccountObservation, route: b
 // providerStartupStatus reads it, why a failed read rejected its route
 // (provider_startup_rejection) and whether that rejection may try the next
 // route (startup_rejection_retryable).
-type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'routeStartupStatusText' |
+type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'routeStartupStatusText' | 'twitchContinueWatchingPolicy' |
   'providerStartupRejection' | 'startupRejectionRetryable' | 'abemaStartupReadFailure' | 'twitchStartupReadFailure' | 'abemaCatalogLabels' | 'twitchCatalogLabels' | 'twitchCatalogAccess' | 'twitchForgetNoticeText' | 'twitchSignInFailureText' | 'twitchAccountStatus' | 'twitchAccountStatusText' |
   'twitchAccountShowsFailure' | 'twitchAuthFailureText' | 'twitchSignInProgressText' | 'twitchAccountNoticeText' | 'settingsText'>;
 let loadingCore: Promise<StartupCore> | undefined;
@@ -513,12 +514,25 @@ export class BrowserAppAccounts implements AppAccounts {
   }
   // Android's catalog capabilities, with the shared core's tabs and labels
   // (#1382); undefined until it loads. Twitch's History is never verified, as
-  // on Android; its Continue watching needs requests this app does not make.
+  // on Android. Its Continue watching is the account's proven shelf (#1501),
+  // as on Android: while the account is not usable, it has the instance's
+  // access.
   catalog(provider: AppProvider) {
     const core = this.core; if (!core) return undefined;
+    const shelf = core.twitchContinueWatchingPolicy().collectionId;
     return provider.service === 'abema' ? catalogCapabilities(core.abemaCatalogLabels(), 'channels', id =>
       id === 'my_list' || id === 'history' ? !!this.dependencies.abema && this.collectionAccess(provider, id === 'my_list' ? 'myList' : 'history') : undefined) :
-      catalogCapabilities(core.twitchCatalogLabels(), 'live', id => id === 'history' ? 'NOT_VERIFIED' : undefined);
+      catalogCapabilities(core.twitchCatalogLabels(), 'live', id => id === 'history' ? 'NOT_VERIFIED' :
+        id === shelf && this.canDiscover(provider) ? this.continueWatching(provider)?.access() : undefined);
+  }
+  private readonly shelves = new WeakMap<TwitchAppAccount, TwitchAppContinueWatching>();
+  // An instance's Continue watching, while its account is this app's.
+  private continueWatching(provider: AppProvider) {
+    let account: TwitchAppAccount;
+    try { account = this.owned(provider); } catch { return undefined; }
+    let shelf = this.shelves.get(account);
+    if (!shelf) this.shelves.set(account, shelf = new TwitchAppContinueWatching(account, this.changed));
+    return shelf;
   }
   // Android's account access for a Twitch instance without a usable grant:
   // the shared core's rule from the account's state and failure
@@ -558,6 +572,11 @@ export class BrowserAppAccounts implements AppAccounts {
       }
       if (query.collection !== 'channels') return Promise.reject(new AppCatalogError('INVALID_INPUT'));
       return this.publicAbema(provider, catalog => catalog.browse(query as AbemaAppChannelQuery, cursor, signal)).catch(error => { throw abemaChannelFailure(error); });
+    }
+    if ('collection' in query && this.core && query.collection === this.core.twitchContinueWatchingPolicy().collectionId) {
+      const shelf = this.continueWatching(provider);
+      if (!shelf) throw new AppCatalogError('NOT_VERIFIED');
+      return shelf.browse(signal);
     }
     if ('collection' in query && !['live', 'following'].includes(query.collection)) throw Error('Catalogue unavailable.');
     const account = this.owned(provider); return new TwitchAppCatalog(account).browse(query as TwitchAppQuery, account.userId(), cursor, signal);

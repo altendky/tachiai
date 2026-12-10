@@ -60,11 +60,9 @@ import net.fstab.tachiai.core.qualityField
 import net.fstab.tachiai.core.qualityFieldCapabilityText
 import net.fstab.tachiai.core.qualityFieldChooseText
 import net.fstab.tachiai.core.qualityFieldReadbackText
-import net.fstab.tachiai.core.qualityScopeText
 import net.fstab.tachiai.platform.media.toCore
 import net.fstab.tachiai.platform.media.toNative
 import net.fstab.tachiai.presentation.ViewerQualityReadback
-import net.fstab.tachiai.presentation.viewerRouteStatus
 import net.fstab.tachiai.presentation.ViewerPairOffsetReadback
 import net.fstab.tachiai.presentation.view
 import net.fstab.tachiai.presentation.PairOffsetCorrespondence
@@ -101,7 +99,16 @@ import net.fstab.tachiai.core.ViewerTimingSteps
 import net.fstab.tachiai.core.viewerControls
 import net.fstab.tachiai.core.pairAdjustment
 import net.fstab.tachiai.core.pairAdjustmentText
-import net.fstab.tachiai.core.viewerStatusText
+import net.fstab.tachiai.core.ViewerFeedText
+import net.fstab.tachiai.core.ViewerLine
+import net.fstab.tachiai.core.ViewerStatusDetails
+import net.fstab.tachiai.core.scrubTargetText
+import net.fstab.tachiai.core.skipAmount
+import net.fstab.tachiai.core.skipFlashText
+import net.fstab.tachiai.core.transportPosition
+import net.fstab.tachiai.core.viewerStatusDetailsText
+import net.fstab.tachiai.core.viewerStatusLineText
+import net.fstab.tachiai.core.viewerText
 import net.fstab.tachiai.core.viewerPanelSpace
 import net.fstab.tachiai.presentation.ViewerHiddenKey
 import net.fstab.tachiai.presentation.ViewerTap
@@ -109,8 +116,6 @@ import net.fstab.tachiai.presentation.ViewerTapGesture
 import net.fstab.tachiai.presentation.ViewerTransportSteps
 import net.fstab.tachiai.presentation.describeTransportPosition
 import net.fstab.tachiai.presentation.formatTransportPosition
-import net.fstab.tachiai.presentation.formatScrubTarget
-import net.fstab.tachiai.presentation.formatSkipAmount
 import net.fstab.tachiai.presentation.startOverNotice
 import net.fstab.tachiai.presentation.twoFeedBounds
 import net.fstab.tachiai.presentation.viewerHiddenKey
@@ -208,6 +213,9 @@ internal class NativePairViewer(
         refresh()
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    // The viewer's own words are the shared core's (#1376).
+    private fun say(line: ViewerLine) = viewerText(line).render()
+    private fun label(side: NativeMixedSide) = if (side == NativeMixedSide.A) labelA else labelB
     // Selection is independent of readiness: a selected preparing/failed feed
     // keeps its pane and recovery controls instead of promoting its sibling.
     private val selectedSides = selectedSlots.toSet()
@@ -302,12 +310,12 @@ internal class NativePairViewer(
         if (requestedPlaying || playbackBusy()) onPause() else onPlay()
         showControls(); refresh()
     }
-    private val audioControl = button("Audio") { togglePanel("Audio", it) }
-    private val timingControl = button("Timing") { togglePanel("Timing", it) }
-    private val moreControl = button("⋯", "More") { showMore(it) }.apply { contentDescription = "More" }
+    private val audioControl = button(say(ViewerLine.Audio), "Audio") { togglePanel("Audio", it) }
+    private val timingControl = button(say(ViewerLine.Timing), "Timing") { togglePanel("Timing", it) }
+    private val moreControl = button("⋯", "More") { showMore(it) }.apply { contentDescription = say(ViewerLine.More) }
     private val stopControl = onSources?.let { action ->
-        button("Stop", STOP_KEY) { action() }.apply {
-            contentDescription = "Stop playback"
+        button(say(ViewerLine.Stop), STOP_KEY) { action() }.apply {
+            contentDescription = say(ViewerLine.StopDescription)
             setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.navigation_back, 0, 0, 0)
             compoundDrawablePadding = dp(4)
             compoundDrawableTintList = ColorStateList.valueOf(context.getColor(R.color.prototype_text))
@@ -329,7 +337,7 @@ internal class NativePairViewer(
     private var shownPairOffsetOwner: NativeMixedPair? = null
     private val pairOffsetToggle = button("Offset: Off", "pair-offset") { requestPairOffset() }.apply {
         id = View.generateViewId()
-        contentDescription = "Pair offset for $labelA and $labelB: Offset: Off"
+        contentDescription = say(ViewerLine.PairOffsetDescription(labelA, labelB, text.toString()))
     }
     private val pairOffsetReadback = text("").apply { textSize = 12f }
     private val pairOffsetControls = LinearLayout(context).apply {
@@ -341,7 +349,7 @@ internal class NativePairViewer(
     private val markButtons = NativeMixedSide.entries.map { side ->
         button("Mark", "mark:${side.name}") { markEvent(side) }.apply {
             id = View.generateViewId()
-            contentDescription = "Mark matching event in feed ${if (side == NativeMixedSide.A) labelA else labelB}"
+            contentDescription = say(ViewerLine.MarkDescription(label(side)))
         }
     }
     private val volume = SeekBar(context).apply { max = 100; progress = mix.overall; minimumHeight = dp(48) }
@@ -353,7 +361,7 @@ internal class NativePairViewer(
     private val advanceA = timingButtons(true)
     private val advanceB = timingButtons(false)
     private val fit = button("", "fit") { fitVideo = !fitVideo; updateLabels(); showControls() }.apply {
-        contentDescription = "Fit video beside visible controls; toggle without restarting playback"
+        contentDescription = say(ViewerLine.FitVideoDescription)
     }
     // Each live feed's own Back to live (catch-up), which breaks a pair's
     // offset. It is in More (user, 2026-11-25); this is whether the action
@@ -363,9 +371,9 @@ internal class NativePairViewer(
     // end, so a pair moves together until the nearer feed is live, keeping
     // its offset. Dimmed, but still focusable, once the view is live.
     private var liveAtEdge = false
-    private val liveButton = button("Live", "live") { goLive() }.apply {
+    private val liveButton = button(say(ViewerLine.Live), "live") { goLive() }.apply {
         id = View.generateViewId(); maxLines = 1
-        contentDescription = "Live"
+        contentDescription = say(ViewerLine.Live)
         visibility = GONE
     }
     // The top bar holds Stop and the secondary controls; the bottom area the
@@ -387,7 +395,7 @@ internal class NativePairViewer(
     private val positionTime = text("").apply { textSize = 12f; setTextColor(OVERLAY_TEXT) }
     private val scrub = SeekBar(context).apply {
         id = View.generateViewId(); max = 1; minimumHeight = dp(48)
-        contentDescription = "Playback position"
+        contentDescription = say(ViewerLine.PlaybackPosition)
         progressTintList = ColorStateList.valueOf(context.getColor(R.color.prototype_primary))
         thumbTintList = progressTintList
     }
@@ -415,11 +423,9 @@ internal class NativePairViewer(
     // ⏪ 1 min, ⏪ 10 s, Play/Pause, 10 s ⏩, 1 min ⏩.
     private val skipButtons = listOf(-ViewerTransportSteps.LONG_MS, -ViewerTransportSteps.SHORT_MS,
         ViewerTransportSteps.SHORT_MS, ViewerTransportSteps.LONG_MS).map { delta ->
-        val amount = if (kotlin.math.abs(delta) >= 60_000) "1 min" else "10 s"
-        button(amount, "skip:$delta") { requestSkip(delta, flash = false); showControls() }.apply {
+        button(say(ViewerLine.SkipButton(delta)), "skip:$delta") { requestSkip(delta, flash = false); showControls() }.apply {
             id = View.generateViewId(); maxLines = 1
-            contentDescription = (if (delta < 0) "Back " else "Forward ") +
-                if (kotlin.math.abs(delta) >= 60_000) "1 minute" else "10 seconds"
+            contentDescription = say(ViewerLine.SkipDescription(delta))
             val icon = context.getDrawable(if (delta < 0) R.drawable.transport_rewind else R.drawable.transport_fast_forward)
             icon?.setBounds(0, 0, dp(18), dp(18))
             setCompoundDrawablesRelative(if (delta < 0) icon else null, null, if (delta < 0) null else icon, null)
@@ -474,8 +480,8 @@ internal class NativePairViewer(
         overlay.addView(bottomBar)
         overlay.addView(scrubPreview)
         scroller.visibility = GONE
-        volume.contentDescription = "Overall mix volume"
-        balance.contentDescription = "Mix: $labelA to $labelB; centre is equal"
+        volume.contentDescription = say(ViewerLine.OverallDescription)
+        balance.contentDescription = say(ViewerLine.MixDescription(labelA, labelB))
         volume.progressTintList = ColorStateList.valueOf(context.getColor(R.color.prototype_primary))
         volume.thumbTintList = volume.progressTintList
         balance.progressTintList = ColorStateList.valueOf(context.getColor(R.color.prototype_secondary))
@@ -537,7 +543,7 @@ internal class NativePairViewer(
     private fun showScrub(ms: Long) {
         val target = transport ?: return
         scrubbingMs = ms.coerceIn(0, target.durationMs)
-        positionTime.text = formatScrubTarget(checkNotNull(scrubbingMs), target.durationMs, target.live)
+        positionTime.text = scrubTarget(checkNotNull(scrubbingMs), target)
         requestPreview(target.side, checkNotNull(scrubbingMs), target.durationMs)
     }
     private fun requestPreview(side: NativeMixedSide, positionMs: Long, durationMs: Long) {
@@ -731,8 +737,11 @@ internal class NativePairViewer(
         startOverNotice(plan, moved, target.durationMs, hasPairSlots)?.let(::showNotice)
         refresh()
     }
+    // "→ 1:42:10 / 3:24:00", or "→ −1:35" or "→ LIVE" on a live feed.
+    private fun scrubTarget(ms: Long, target: TransportTarget) =
+        scrubTargetText(transportPosition(ms, target.durationMs, target.live)).render()
     private fun flashPosition(deltaMs: Long, positionMs: Long, target: TransportTarget) =
-        showNotice("${formatSkipAmount(deltaMs)} · ${formatTransportPosition(positionMs, target.durationMs, target.live)}")
+        showNotice(skipFlashText(skipAmount(deltaMs), transportPosition(positionMs, target.durationMs, target.live)).render())
     // A remote fast-forward/rewind from the media session; false when nothing can skip.
     fun remoteSkip(deltaMs: Long): Boolean {
         if (transportTarget() == null) return false
@@ -765,6 +774,12 @@ internal class NativePairViewer(
         null -> null
         "Audio" -> viewerPanelSpace(ViewerPanel.AUDIO)
         else -> viewerPanelSpace(ViewerPanel.STATUS)
+    }
+    private fun viewerPanel(value: String) = when (value) {
+        "Timing" -> ViewerPanel.TIMING
+        "Quality" -> ViewerPanel.QUALITY
+        "Audio" -> ViewerPanel.AUDIO
+        else -> ViewerPanel.STATUS
     }
     private fun text(value: String) = TextView(context).apply {
         text = value; setTextColor(context.getColor(R.color.prototype_text)); textSize = 14f
@@ -983,7 +998,8 @@ internal class NativePairViewer(
             onRelative(if (forA) choice.milliseconds else -choice.milliseconds); refresh()
         }.apply {
             id = View.generateViewId()
-            contentDescription = "Advance ${if (forA) labelA else labelB} by ${choice.label} relative to ${if (forA) labelB else labelA}"
+            contentDescription = say(ViewerLine.AdvanceStepDescription(if (forA) labelA else labelB, choice.milliseconds,
+                if (forA) labelB else labelA))
         }
     }.also { buttons ->
         buttons.forEachIndexed { index, button ->
@@ -1091,9 +1107,10 @@ internal class NativePairViewer(
         pairOffsetToggle.isSelected = view.on
         pairOffsetToggle.isEnabled = current != null && !current.busy && !playbackBusy() && view.action != null
         ViewCompat.setStateDescription(pairOffsetToggle, view.stateDescription)
-        pairOffsetToggle.contentDescription = "Pair offset for $labelA and $labelB: ${pairOffsetToggle.text}"
+        pairOffsetToggle.contentDescription = say(ViewerLine.PairOffsetDescription(labelA, labelB, pairOffsetToggle.text.toString()))
         pairOffsetReadback.text = view.readback
-        pairOffsetReadback.contentDescription = "Offset for $labelA and $labelB: ${pairOffsetReadback.text}"
+        pairOffsetReadback.contentDescription = say(ViewerLine.PairOffsetReadbackDescription(labelA, labelB,
+            pairOffsetReadback.text.toString()))
     }
     private fun liveMember(side: NativeMixedSide): NativePairMember? {
         if (side !in selectedSides) return null
@@ -1160,11 +1177,12 @@ internal class NativePairViewer(
         panel?.let { current ->
             content.addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(nativeBackButton(context, "Back to playback controls") { togglePanel(current) }.apply {
+                addView(nativeBackButton(context, say(ViewerLine.BackToControls)) { togglePanel(current) }.apply {
                     imageTintList = android.content.res.ColorStateList.valueOf(context.getColor(R.color.prototype_text))
                     remoteControl(this)
                 }, LinearLayout.LayoutParams(dp(48), dp(48)))
-                addView(text("$current controls").apply { gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(text(say(ViewerLine.PanelTitle(viewerPanel(current)))).apply { gravity = Gravity.CENTER_VERTICAL },
+                    LinearLayout.LayoutParams(0, -2, 1f))
                 // Fit applies only to a panel that takes space from the video.
                 if (panelSpace(current) == ViewerPanelSpace.RESERVE) addView(fit, LinearLayout.LayoutParams(0, -2, 1f))
             })
@@ -1180,29 +1198,29 @@ internal class NativePairViewer(
                     addView(balance, LinearLayout.LayoutParams(0, dp(48), 1f))
                     addView(right, LinearLayout.LayoutParams(dp(48), dp(48)))
                 })
-                content.addView(row(muteA, button("Centre mix") { changeMix(mix.copy(balance = 50)) }, muteB))
+                content.addView(row(muteA, button(say(ViewerLine.CentreMix), "Centre mix") { changeMix(mix.copy(balance = 50)) }, muteB))
             } else selectedSides.singleOrNull()?.let { side ->
                 content.addView(if (side == NativeMixedSide.A) muteA else muteB)
             }
         } else if (panel == "Timing") {
-            content.addView(text("Advance $labelA"))
+            content.addView(text(say(ViewerLine.Advance(labelA))))
             content.addView(row(*(advanceA + markButtons[0]).toTypedArray()))
-            content.addView(text("Advance $labelB"))
+            content.addView(text(say(ViewerLine.Advance(labelB))))
             content.addView(row(*(advanceB + markButtons[1]).toTypedArray()))
             content.addView(markResult)
             content.addView(adjustmentLabel)
             content.addView(pairOffsetControls)
         } else if (panel == "Status") {
-            val note = text("Requested offsets are not measured synchronization. Live movement is limited to the available window.")
+            val note = text(say(ViewerLine.StatusNote))
             // Copies exactly what the panel shows. TV has no usable clipboard,
             // so it has no Copy button (#908).
-            if (!television) content.addView(button("Copy", "Copy playback status") {
+            if (!television) content.addView(button(say(ViewerLine.Copy), "Copy playback status") {
                 copyStatus("${details.text}\n${note.text}")
-            }.apply { contentDescription = "Copy playback status" })
+            }.apply { contentDescription = say(ViewerLine.CopyStatus) })
             content.addView(details)
             content.addView(note)
         } else if (panel == "Quality") {
-            content.addView(text("Feed overrides last for this session. Save stream defaults explicitly. Auto retains audio-first selection and device constraints."))
+            content.addView(text(say(ViewerLine.QualityNote)))
             NativeMixedSide.entries.filter { it in selectedSides }.forEach { side ->
                 val label = if (side == NativeMixedSide.A) labelA else labelB
                 content.addView(text(label))
@@ -1210,16 +1228,16 @@ internal class NativePairViewer(
                     val choose = button("", "quality:$side:$kind:choose") { showQualityChoices(it, side, kind) }
                     val readback = text("")
                     val capability = text("").apply { textSize = 12f }
-                    val save = button("Save stream default", "quality:$side:$kind:save") {
+                    val save = button(say(ViewerLine.SaveStreamDefault), "quality:$side:$kind:save") {
                         if (qualityState(side, kind)?.saving != false || playbackBusy()) return@button
                         onSaveQuality(side, kind); refresh()
                     }
-                    val reset = button("Reset stream default", "quality:$side:$kind:reset") {
+                    val reset = button(say(ViewerLine.ResetStreamDefault), "quality:$side:$kind:reset") {
                         if (qualityState(side, kind)?.saving != false || playbackBusy()) return@button
                         onResetQuality(side, kind); refresh()
                     }
-                    save.contentDescription = "Save $label ${kind.name.lowercase()} preference as stream default"
-                    reset.contentDescription = "Reset $label stream ${kind.name.lowercase()} default to Auto; retain feed override"
+                    save.contentDescription = say(ViewerLine.SaveStreamDefaultDescription(label, kind.toCore()))
+                    reset.contentDescription = say(ViewerLine.ResetStreamDefaultDescription(label, kind.toCore()))
                     qualityFields += QualityField(side, kind, choose, readback, capability, save, reset)
                     content.addView(choose); content.addView(readback); content.addView(capability); content.addView(row(save, reset))
                 }
@@ -1247,7 +1265,7 @@ internal class NativePairViewer(
     @SuppressLint("ClickableViewAccessibility")
     private fun nudgeButton(value: String, delta: Int, label: String): Button {
         val button = button(value) { changeMix(mix.nudge(delta)) }
-        button.contentDescription = "Mix one percent toward $label; hold to repeat"
+        button.contentDescription = say(ViewerLine.Nudge(label))
         val repeat = object : Runnable {
             override fun run() {
                 if (panel != "Audio" || visibility != VISIBLE || selectedMembers().all { it == null }) return
@@ -1281,15 +1299,15 @@ internal class NativePairViewer(
         volumeApplied = appliedA && appliedB; volumeFailed = !volumeApplied
     }
     private fun updateLabels() {
-        volumeLabel.text = "Overall · ${mix.overall}%"
-        mixLabel.text = "Mix A ↔ B · ${mix.balance}% toward B (50% = equal)"
+        volumeLabel.text = say(ViewerLine.Overall(mix.overall.toLong()))
+        mixLabel.text = say(ViewerLine.Mix(mix.balance.toLong()))
         volume.progress = mix.overall; balance.progress = mix.balance
-        muteA.text = if (mix.muteA) "Unmute A" else "Mute A"
-        muteB.text = if (mix.muteB) "Unmute B" else "Mute B"
-        muteA.contentDescription = if (mix.muteA) "Unmute $labelA" else "Mute $labelA"
-        muteB.contentDescription = if (mix.muteB) "Unmute $labelB" else "Mute $labelB"
+        muteA.text = say(ViewerLine.Mute(NativeMixedSide.A.core(), mix.muteA))
+        muteB.text = say(ViewerLine.Mute(NativeMixedSide.B.core(), mix.muteB))
+        muteA.contentDescription = say(ViewerLine.MuteDescription(labelA, mix.muteA))
+        muteB.contentDescription = say(ViewerLine.MuteDescription(labelB, mix.muteB))
         muteA.isSelected = mix.muteA; muteB.isSelected = mix.muteB
-        fit.text = "Fit video: ${if (fitVideo) "on" else "off"}"
+        fit.text = say(ViewerLine.FitVideo(fitVideo))
         fit.isSelected = fitVideo
     }
 
@@ -1350,17 +1368,17 @@ internal class NativePairViewer(
             menu.add(controls.layout) { onLandscape(!landscape()) }
             menu.add(controls.swap) { stage.swap() }
             if (television && hasPairSlots) {
-                menu.addSubMenu("Floating feed position").apply {
-                    listOf("Top left" to FloatingPosition(0f, 0f), "Top right" to FloatingPosition(1f, 0f),
-                        "Bottom left" to FloatingPosition(0f, 1f), "Bottom right" to FloatingPosition(1f, 1f)).forEach { (label, position) ->
-                        add(label).apply {
+                menu.addSubMenu(say(ViewerLine.FloatingPosition)).apply {
+                    listOf(FloatingPosition(0f, 0f), FloatingPosition(1f, 0f), FloatingPosition(0f, 1f),
+                        FloatingPosition(1f, 1f)).forEach { position ->
+                        add(say(ViewerLine.FloatingCorner(position.x > 0f, position.y > 0f))).apply {
                             isCheckable = true; isChecked = stage.floatingPosition == position
                             setOnMenuItemClickListener { stage.placeFloating(position); true }
                         }
                     }
                 }
-                menu.addSubMenu("Floating feed size").apply {
-                    FloatingFeedSize.entries.forEach { size -> add(size.title).apply {
+                menu.addSubMenu(say(ViewerLine.FloatingSize)).apply {
+                    FloatingFeedSize.entries.forEach { size -> add(say(ViewerLine.FloatingSizeChoice(size.core))).apply {
                         isCheckable = true; isChecked = stage.floatingSize == size
                         setOnMenuItemClickListener { stage.sizeFloating(size); true }
                     } }
@@ -1530,40 +1548,39 @@ internal class NativePairViewer(
         }
         markResult.text = eventMarkNoticeText(eventMarkNotice(eventMarks.markedA, eventMarks.markedB, playbackBusy(),
             markedOffset, markAlignmentMessage)).render()
-        markResult.contentDescription = "Event marks for $labelA and $labelB: ${markResult.text}"
-        val adjustment = pairAdjustmentText(pairAdjustment(timingReady, current?.requestedAdjustmentValid == true,
-            current?.requestedAdjustmentMs ?: 0L)).render()
-        val playbackStatus = viewerStatusText(statusOverride() ?: current?.statusMessage ?: ViewerStatus.NoPlayback).render()
-        val audioWarning = if (volumeFailed) "Volume request failed; shown mix is requested, not confirmed.\n" else ""
+        markResult.contentDescription = say(ViewerLine.EventMarksDescription(labelA, labelB, markResult.text.toString()))
+        val requested = pairAdjustment(timingReady, current?.requestedAdjustmentValid == true,
+            current?.requestedAdjustmentMs ?: 0L)
+        val adjustment = pairAdjustmentText(requested).render()
+        val status = statusOverride() ?: current?.statusMessage ?: ViewerStatus.NoPlayback
         // Full status is in the Status panel; its changes show as brief notices.
-        notices.observe(audioWarning + playbackStatus, selectedSides.associate { side ->
+        notices.observe(viewerStatusLineText(status, volumeFailed).render(), selectedSides.associate { side ->
             side.name to (feedMessage(side) == null)
         }, SystemClock.elapsedRealtime())?.let(::showNotice)
-        val quality = available.mapIndexedNotNull { index, member ->
-            member?.qualitySnapshot()?.let { "${if (index == 0) "A" else "B"} quality:\n${it.details()}" }
-        }.joinToString("\n")
-        val routes = viewerRouteStatus(NativeMixedSide.entries.filter { it in selectedSides }.map { side ->
-            side.name to routeStatus(side) })
-        details.text = "$audioWarning$playbackStatus\n$adjustment" + (if (routes.isEmpty()) "" else "\n$routes") +
-            if (quality.isEmpty()) "" else "\n$quality"
-        details.contentDescription = "Playback status: ${details.text}"
+        val quality = NativeMixedSide.entries.mapNotNull { side ->
+            available.getOrNull(side.ordinal)?.qualitySnapshot()?.let { ViewerFeedText(side.core(), it.details()) }
+        }
+        val routes = NativeMixedSide.entries.filter { it in selectedSides }.mapNotNull { side ->
+            routeStatus(side)?.let { ViewerFeedText(side.core(), it) }
+        }
+        details.text = viewerStatusDetailsText(ViewerStatusDetails(volumeFailed, status, requested, routes, quality)).render()
+        details.contentDescription = say(ViewerLine.StatusDescription(details.text.toString()))
         adjustmentLabel.text = adjustment
-        adjustmentLabel.contentDescription = "$labelA relative to $labelB: $adjustment"
+        adjustmentLabel.contentDescription = say(ViewerLine.AdjustmentDescription(labelA, labelB, adjustment))
         refreshPairOffset(current)
         qualityFields.forEach { field ->
             val state = qualityState(field.side, field.kind)
             val snapshot = available.getOrNull(field.side.ordinal)?.qualitySnapshot()
             val control = snapshot?.controls?.get(field.kind)
-            val label = if (field.side == NativeMixedSide.A) labelA else labelB
-            val kind = field.kind.name.lowercase().replaceFirstChar { it.uppercase() }
+            val label = label(field.side)
             val actual = if (field.kind == NativeQualityKind.VIDEO) snapshot?.video else snapshot?.audio
             // The shared core composes and words the field (#991).
             val readback = state?.core(field.kind)
             val view = qualityField(QualityFieldInput(field.kind.toCore(), readback, actual?.toCore(),
                 control?.toCore(field.kind), state?.message, state?.saving != false || playbackBusy()))
             field.choose.text = qualityFieldChooseText(view).render()
-            field.choose.contentDescription = "$label $kind quality; ${readback?.let { qualityScopeText(it.scope).render() } ?: "unavailable"}; " +
-                "requested ${state?.effective?.title ?: "unavailable"}; choose"
+            field.choose.contentDescription = say(ViewerLine.QualityChooseDescription(label, field.kind.toCore(),
+                readback?.scope, state?.effective?.toCore()))
             field.readback.text = qualityFieldReadbackText(view).render()
             field.capability.text = qualityFieldCapabilityText(view).render()
             field.choose.isEnabled = view.enabled; field.save.isEnabled = view.enabled; field.reset.isEnabled = view.enabled
@@ -1591,7 +1608,7 @@ internal class NativePairViewer(
         liveButton.visibility = if (liveView) VISIBLE else GONE
         liveAtEdge = liveView && atLiveEdge(target)
         liveButton.alpha = if (liveAtEdge) 0.5f else 1f
-        ViewCompat.setStateDescription(liveButton, if (liveAtEdge) LIVE_AT_EDGE else null)
+        ViewCompat.setStateDescription(liveButton, if (liveAtEdge) say(ViewerLine.AtLive) else null)
         if (target == null) {
             if (scrubbingMs != null) cancelScrub()
         } else {
@@ -1599,12 +1616,12 @@ internal class NativePairViewer(
             positionTitle.text = label
             if (!scrubTouch) scrubbingMs = scrubbingMs?.let { rebaseScrub(it, previous, target) }
             val shown = viewerTransportShownMs(transportState, holdingSkip, scrubbingMs, target.positionMs)
-            positionTime.text = scrubbingMs?.let { formatScrubTarget(it, target.durationMs, target.live) }
+            positionTime.text = scrubbingMs?.let { scrubTarget(it, target) }
                 ?: formatTransportPosition(shown, target.durationMs, target.live)
             positionTime.contentDescription = describeTransportPosition(shown, target.durationMs, target.live)
             scrub.max = (target.durationMs / 1_000).toInt().coerceAtLeast(1)
             if (scrubbingMs == null || !scrubTouch) scrub.progress = (shown / 1_000).toInt()
-            scrub.contentDescription = "Position in ${positionTitle.text}"
+            scrub.contentDescription = say(ViewerLine.PositionIn(positionTitle.text.toString()))
             ViewCompat.setStateDescription(scrub, describeTransportPosition(shown, target.durationMs, target.live))
         }
         // Live pressed while the last skip settled runs next; later presses
@@ -1909,9 +1926,9 @@ internal class NativePairViewer(
                 notice.message.text = message.orEmpty()
                 notice.scroll.visibility = if (message == null) GONE else VISIBLE
                 player.visibility = if (message == null) VISIBLE else GONE
-                notice.message.contentDescription = "$label: ${message.orEmpty()}"
+                notice.message.contentDescription = say(ViewerLine.FeedLine(label, message.orEmpty()))
                 notice.recovery.text = recovery?.label.orEmpty()
-                notice.recovery.contentDescription = "$label · ${recovery?.label.orEmpty()}"
+                notice.recovery.contentDescription = say(ViewerLine.FeedAction(label, recovery?.label.orEmpty()))
                 notice.recovery.visibility = if (recovery == null) GONE else VISIBLE
                 notice.recovery.isEnabled = recovery?.enabled == true
             }
@@ -1923,7 +1940,7 @@ internal class NativePairViewer(
                 view.visibility = if (shown) VISIBLE else GONE
                 if (!shown) return
                 view.text = delayBuildLabel(checkNotNull(build).remainingMs)
-                view.contentDescription = "$label: ${view.text}"
+                view.contentDescription = say(ViewerLine.FeedLine(label, view.text.toString()))
             }
             caption(NativeMixedSide.A, buildingA, labelA)
             caption(NativeMixedSide.B, buildingB, labelB)
@@ -1936,7 +1953,7 @@ internal class NativePairViewer(
             addView(player, LayoutParams(-1, -1))
             // Parent handles viewing gestures, never the PlayerView's own transport.
             player.isClickable = false; player.isFocusable = false
-            contentDescription = if (hasPairSlots) "$label feed; tap floating feed to swap, drag to move" else "$label feed"
+            contentDescription = say(ViewerLine.FeedDescription(label, hasPairSlots))
             // The floating feed's tap swaps at once; it has no double tap.
             setOnClickListener { if (hasPairSlots && landscape() && sideA != primaryA) swap() else videoTap() }
             var downX = 0f; var downY = 0f; var originLeft = 0; var originTop = 0; var dragged = false
@@ -2020,5 +2037,3 @@ private const val OVERLAY_TEXT = 0xFFE8ECEE.toInt()
 // A skip's settling (a pair hold, or a feed buffering at its new position)
 // stops queuing further presses after this long, like the pair hold.
 private const val SKIP_SETTLE_LIMIT_MS = 8_000L
-// State description of Live while the view is already at live (#660).
-internal const val LIVE_AT_EDGE = "At live"

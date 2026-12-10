@@ -1198,6 +1198,7 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | Skips, Live and Start over while a move settles | `viewer_transport_next`, `viewer_transport_shown_ms`, `viewer_transport_notice_text` | `NativePairViewer` `requestSkip`, `goLive`, `startOver` and `refreshTransport` | `requestSkip`, `goLive`, `startOver` and `renderTransport` (`shared-viewer.ts`) |
 | Which controller runs the transport, what it offers and the status a change leaves | `viewer_transport_mode`, `viewer_transport_offer`, `viewer_transport_mode_status`, `viewer_transport_playing` | `PrototypePlaybackController` `setMember` and `play`; `NativePairViewer`'s Timing steps, Mark and adjustment line | `transportMode` and `autoPlay` (`pair.ts`); the status, Timing steps, Mark and adjustment line (`shared-viewer.ts`); `playStatus`, `pauseStatus` (`viewer-status.ts`) |
 | What each control shows: Play/Pause, the Advance steps, Mark and ⋯ More's items | `viewer_controls` | `NativePairViewer` `refresh`, `refreshTimingStep` and `showMore` | `viewerControls`, `render` and `renderTransport` (`shared-viewer.ts`) |
+| The viewer's own labels, accessibility names and lines; the Status panel's layout; the scrub and skip readouts | `viewer_text`, `viewer_timing_steps_ms`, `viewer_status_line_text`, `viewer_status_details_text`, `scrub_target_text`, `skip_flash_text` | `NativePairViewer`; `ViewerTimingStep` (`TwoFeedViewerState.kt`) | `shared-viewer.ts`, which fills the page's blank labels and "Stop playback?" (`picker_text`) when it mounts |
 
 - **Which pane text wins.** The route engine's notice during a switch or
   configuration change, an account check, waiting for the show (while the
@@ -1287,9 +1288,19 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   and Stop both or Stop playback. Hosts pass neutral observations: which
   feeds are attached, the requested play state, playback and pair busy, a
   skip hold, the side a delay builds behind, the marks and their labels.
-  Focus, the views, the controls' accessibility names and the items only
-  one platform has (a television's floating feed menus, Android's setup
+  Focus, the views and the items only one platform has (Android's setup
   item and Translate text in video) stay native.
+- **Labels** (#1376). `viewer_text` words the rest of what the viewer shows
+  itself, in Android's wording: the bars, panel titles, Audio's readouts
+  and mute buttons, Timing's rows and steps (`viewer_timing_steps_ms`),
+  Status's Copy and note, Quality's note and Save/Reset, a television's
+  floating feed menus, and every control's accessibility name. Feed labels
+  and texts the host already rendered are host text.
+  `viewer_status_details_text` lays out the Status panel (the audio warning
+  and status, the adjustment, then each feed's "A route:" and "A quality:"
+  lines), and `viewer_status_line_text` is the line its brief notices
+  follow. `scrub_target_text` is the scrub bar's pending "→ …" and
+  `skip_flash_text` a skip's "+10 s · …" flash.
 - **Pair offset controls.** The toggle reads "Offset: On", "Offset: Off" or
   "Apply offset", with its state for accessibility and what it asks for; the
   readback lists the offset value and the applied offset in seconds (trailing

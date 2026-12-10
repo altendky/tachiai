@@ -1,0 +1,40 @@
+{
+  "function": "viewer_status_line_text",
+  "description": "The play status line, after the audio warning when a mix request failed (Android's NativePairViewer refreshControls; #1376).",
+  "cases": [
+    {
+      "name": "plain",
+      "input": {
+        "status": {
+          "kind": "paused"
+        },
+        "volumeFailed": false
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "volume failed",
+      "input": {
+        "status": {
+          "kind": "paused"
+        },
+        "volumeFailed": true
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Volume request failed; shown mix is requested, not confirmed.\nPaused."
+          }
+        ]
+      }
+    }
+  ]
+}

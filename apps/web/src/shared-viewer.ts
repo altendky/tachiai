@@ -1,7 +1,7 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { type CommandResult, type TimingCore } from './player';
 import { viewerMediaKeys } from './viewer-media-keys';
-import { PairFixture, SIDES, TIMING_STEPS, pairBounds, type MarkView, type PairObservation, type Side } from './pair';
+import { PairFixture, SIDES, pairBounds, type MarkView, type PairObservation, type Side } from './pair';
 import { coreControl, coreRequest, coreTrack, sameRequest, sdkDefaultExplanation, type QualityKind } from './quality';
 import { panelSpace, viewerOverlayPlan, viewerPaneInsets, viewerSheetCap, viewerSheetWidth, viewerSideSheet,
   type ViewerOverlayPlan } from './viewer-layout';
@@ -9,12 +9,12 @@ import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
 import type { PairBootstrap } from './pair-bootstrap';
 import { pairOffsetView } from './pair-offset';
 import { feedPane, type FeedPaneRoute } from './feed-pane';
-import { MARK_HOLDING, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
-  adjustmentText, markStatus, pauseStatus, playStatus, qualityDetails, statusDetails, statusText, timingStatus } from './viewer-status';
+import { MARK_HOLDING, TIMING_HOLDING, ViewerStatusNotices,
+  markStatus, pauseStatus, playStatus, qualityDetails, statusText, timingStatus } from './viewer-status';
 import { coreSide, mediaKey, moved, remoteKey, webSide } from './viewer-transport';
 import { renderText, type Text as CoreText } from './core-text';
 import type { PairMove, TransportTarget } from './pair';
-import type { QualityMessage, SkipHoldRefusal, ViewerControl, ViewerControls, ViewerControlsFeed, ViewerStatus, ViewerTapState,
+import type { QualityMessage, SkipHoldRefusal, ViewerControl, ViewerControls, ViewerControlsFeed, ViewerLine, PickerLine, ViewerStatus, ViewerTapState,
   ViewerTransportAction, ViewerTransportEvent, ViewerTransportMode, ViewerTransportState,
   ViewerTransportTarget } from '../../../build/core/web/tachiai_core_web.js';
 import './pair-style.css';
@@ -168,8 +168,12 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       if (wakeWanted && !disposed) wakeLock = lock; else void lock.release().catch(() => {});
     }, () => { wakeRequested = false; wakeRefused = true; });
   };
-  const label = (state: PairObservation, side: Side) =>
-    `${side} · ${fixtures.find((source) => source.id === state.selected[side])?.label ?? 'No source selected'}`;
+  // The viewer's own words are the shared core's (#1376), as on Android.
+  const say = (line: ViewerLine) => renderText(core.viewerText(line));
+  const label = (state: PairObservation, side: Side) => {
+    const source = fixtures.find((value) => value.id === state.selected[side])?.label;
+    return source === undefined ? say({ kind: 'noSourceSelected', side: coreSide(side) }) : `${side} · ${source}`;
+  };
   const shown = (value: HTMLElement) => value.getClientRects().length > 0;
   const keyboardFocus = () => {
     const focused = document.activeElement;
@@ -301,10 +305,10 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     element('status-panel').hidden = panel !== 'status';
     element('quality-panel').hidden = panel !== 'quality';
     element('panel-body').hidden = panel === undefined;
-    element('panel-title').textContent = panel ? `${{ audio: 'Audio', timing: 'Timing', status: 'Status', quality: 'Quality' }[panel]} controls` : '';
+    element('panel-title').textContent = panel ? say({ kind: 'panelTitle', panel }) : '';
     // Fit applies only to a panel that keeps its own space.
     element('fit-video').hidden = panelSpace(core, panel) !== 'reserve';
-    element('fit-video').textContent = `Fit video: ${state.fitVideo ? 'on' : 'off'}`;
+    element('fit-video').textContent = say({ kind: 'fitVideo', on: state.fitVideo });
     element('fit-video').setAttribute('aria-pressed', String(state.fitVideo));
     element('more-menu').hidden = !menu;
     element('more').setAttribute('aria-expanded', String(menu));
@@ -327,14 +331,15 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     element<HTMLInputElement>('overall').value = String(state.mix.overall);
     element<HTMLInputElement>('balance').value = String(state.mix.balance);
     // Android's Audio readouts and its labels, which name the feeds.
-    element('overall-label').textContent = `Overall · ${state.mix.overall}%`;
-    element('mix-label').textContent = `Mix A ↔ B · ${state.mix.balance}% toward B (50% = equal)`;
+    element('overall-label').textContent = say({ kind: 'overall', percent: state.mix.overall });
+    element('mix-label').textContent = say({ kind: 'mix', balance: state.mix.balance });
     const labels = { A: label(state, 'A'), B: label(state, 'B') };
     element('mark-result').textContent = renderText(core.eventMarkNoticeText(marks.notice));
-    element('mark-result').setAttribute('aria-label', `Event marks for ${labels.A} and ${labels.B}: ${element('mark-result').textContent}`);
-    element('balance').setAttribute('aria-label', `Mix: ${labels.A} to ${labels.B}; centre is equal`);
-    element('toward-A').setAttribute('aria-label', `Mix one percent toward ${labels.A}; hold to repeat`);
-    element('toward-B').setAttribute('aria-label', `Mix one percent toward ${labels.B}; hold to repeat`);
+    element('mark-result').setAttribute('aria-label', say({ kind: 'eventMarksDescription', a: labels.A, b: labels.B,
+      marks: element('mark-result').textContent ?? '' }));
+    element('balance').setAttribute('aria-label', say({ kind: 'mixDescription', a: labels.A, b: labels.B }));
+    element('toward-A').setAttribute('aria-label', say({ kind: 'nudge', label: labels.A }));
+    element('toward-B').setAttribute('aria-label', say({ kind: 'nudge', label: labels.B }));
     const feedsAvailable: Array<[string, boolean]> = [];
     for (const side of SIDES) {
       const feed = state.feeds[side], selected = paired || state.selected[side] !== undefined, other: Side = side === 'A' ? 'B' : 'A';
@@ -351,30 +356,31 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       element(`message-${side}`).hidden = view.hidden;
       const message = element(`message-${side}`).querySelector('span')!;
       message.textContent = view.text;
-      message.setAttribute('aria-label', `${labels[side]}: ${view.text}`);
+      message.setAttribute('aria-label', say({ kind: 'feedLine', label: labels[side], text: view.text }));
       const recovery = element<HTMLButtonElement>(`retry-${side}`);
       recovery.hidden = !view.action;
       recovery.textContent = view.action?.label ?? '';
-      if (view.action) recovery.setAttribute('aria-label', `${labels[side]} · ${view.action.label}`);
+      if (view.action) recovery.setAttribute('aria-label', say({ kind: 'feedAction', label: labels[side], action: view.action.label }));
       else recovery.removeAttribute('aria-label');
       recovery.disabled = !view.action?.enabled;
       const muted = side === 'A' ? state.mix.muteA : state.mix.muteB;
-      element(`mute-${side}`).textContent = `${muted ? 'Unmute' : 'Mute'} ${side}`;
-      element(`mute-${side}`).setAttribute('aria-label', `${muted ? 'Unmute' : 'Mute'} ${labels[side]}`);
+      element(`mute-${side}`).textContent = say({ kind: 'mute', side: coreSide(side), muted });
+      element(`mute-${side}`).setAttribute('aria-label', say({ kind: 'muteDescription', label: labels[side], muted }));
       element(`mute-${side}`).setAttribute('aria-pressed', String(muted));
       // Android's rows: "Advance <feed>", its steps and Mark (#973). A busy
       // step stays focusable but dimmed, and ignores presses (#617).
-      element(`advance-${side}-label`).textContent = `Advance ${labels[side]}`;
+      element(`advance-${side}-label`).textContent = say({ kind: 'advance', label: labels[side] });
       const steps = side === 'A' ? shownControls.advanceA : shownControls.advanceB;
       for (const button of element(`advance-${side}`).querySelectorAll<HTMLButtonElement>('button[data-step]')) {
         button.disabled = !steps.enabled;
         button.classList.toggle('dimmed', steps.dimmed);
         describe(button, steps.state);
-        button.setAttribute('aria-label', `Advance ${labels[side]} by ${button.textContent} relative to ${labels[other]}`);
+        button.setAttribute('aria-label', say({ kind: 'advanceStepDescription', label: labels[side], stepMs: Number(button.dataset.step),
+          other: labels[other] }));
       }
       const mark = element<HTMLButtonElement>(`mark-${side}`);
       renderControl(mark, side === 'A' ? shownControls.markA : shownControls.markB);
-      mark.setAttribute('aria-label', `Mark matching event in feed ${labels[side]}`);
+      mark.setAttribute('aria-label', say({ kind: 'markDescription', label: labels[side] }));
       mark.setAttribute('aria-pressed', String(marks.marked[side]));
       // The Quality panel's message, as Android's (#991), under each field.
       const refused = SIDES.some(side => state.qualityApplication[side] !== undefined && state.qualityApplication[side] !== 'completed');
@@ -407,8 +413,10 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
           }
         } else select.querySelector('option[value="unavailable"]')?.remove();
         select.value = read.feedOverride === undefined ? 'inherit' : read.feedOverride === null ? 'auto' : index < 0 ? 'unavailable' : String(index);
-        const title = kind === 'video' ? 'Video' : 'Audio';
-        select.setAttribute('aria-label', `${labels[side]} ${title} quality`);
+        select.setAttribute('aria-label', say({ kind: 'qualityChooseDescription', label: labels[side], media: kind, scope: readback.scope,
+          requested: readback.effective }));
+        element(`${field}-save`).setAttribute('aria-label', say({ kind: 'saveStreamDefaultDescription', label: labels[side], media: kind }));
+        element(`${field}-reset`).setAttribute('aria-label', say({ kind: 'resetStreamDefaultDescription', label: labels[side], media: kind }));
         const observed = feed?.playheadFormats[kind];
         const view = core.qualityField({ kind, readback, actual: observed ? coreTrack(observed) : null,
           control: control && !control.selectionPolicy ? coreControl(kind, control) : null, message: qualityMessage,
@@ -425,17 +433,20 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
         element<HTMLButtonElement>(`${field}-reset`).disabled = !enabled;
       }
     }
-    const adjustment = adjustmentText(core, offer.timing, state.adjustmentValid, state.requestedAdjustmentMs);
+    const requested = core.pairAdjustment(offer.timing, state.adjustmentValid, state.requestedAdjustmentMs);
+    const adjustment = renderText(core.pairAdjustmentText(requested));
     element('adjustment').textContent = adjustment;
-    element('adjustment').setAttribute('aria-label', `${labels.A} relative to ${labels.B}: ${adjustment}`);
+    element('adjustment').setAttribute('aria-label', say({ kind: 'adjustmentDescription', a: labels.A, b: labels.B, adjustment }));
     renderOffset(state);
     // Status (#732): the play status, the requested adjustment, each selected
     // feed's route and its quality, as plain text.
     const selectedSides = SIDES.filter(side => state.selected[side] !== undefined);
-    const status = statusText(core, playbackStatus);
-    element('observations').textContent = statusDetails(status, adjustment,
-      selectedSides.map(side => [side, bootstrap.routeName?.(state.selected[side]!)] as const),
-      selectedSides.map(side => [side, state.feeds[side] && qualityDetails(core, state.feeds[side]!)] as const));
+    const status = renderText(core.viewerStatusLineText(playbackStatus, false));
+    const feedText = (side: Side, text: string | undefined) => text === undefined ? [] : [{ side: coreSide(side), text }];
+    element('observations').textContent = renderText(core.viewerStatusDetailsText({ volumeFailed: false, status: playbackStatus,
+      adjustment: requested, routes: selectedSides.flatMap(side => feedText(side, bootstrap.routeName?.(state.selected[side]!))),
+      quality: selectedSides.flatMap(side => feedText(side, state.feeds[side] && qualityDetails(core, state.feeds[side]!))) }));
+    element('observations').setAttribute('aria-label', say({ kind: 'statusDescription', details: element('observations').textContent ?? '' }));
     // A status change or a feed becoming unavailable or ready shows briefly.
     if (viewing) {
       // Resumed positions and moves refused after they were sought.
@@ -443,15 +454,15 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       const notice = notices.observe(status, feedsAvailable, performance.now());
       if (notice !== undefined) showNotice(notice);
     }
-    element('pair-result').textContent = state.qualityStore === 'loading' ? 'Reading saved quality defaults…' :
-      state.qualityStore === 'failed' ? 'Saved quality defaults could not be read. Nothing was replaced. Close and reopen to retry.' :
-        state.mode === 'sources' && state.status === 'stopped' ? 'Timing core ready' : state.status;
+    element('pair-result').textContent = state.qualityStore === 'loading' ? say({ kind: 'qualityDefaultsReading' }) :
+      state.qualityStore === 'failed' ? say({ kind: 'qualityDefaultsUnreadable', reopen: true }) :
+        state.mode === 'sources' && state.status === 'stopped' ? say({ kind: 'timingCoreReady' }) : state.status;
     if (navigation?.unavailable && state.status !== 'cleanup-failed') {
-      element('pair-result').textContent = 'Navigation could not be prepared. Reload this page to retry.';
+      element('pair-result').textContent = say({ kind: 'navigationUnavailable' });
     }
     // Reading saved defaults failed: the web's line (Android reads them with
     // the stream list).
-    element('quality-message').textContent = state.qualityMessage === 'read-failed' ? 'Saved quality defaults could not be read. Nothing was replaced.' : '';
+    element('quality-message').textContent = state.qualityMessage === 'read-failed' ? say({ kind: 'qualityDefaultsUnreadable', reopen: false }) : '';
     // "Stop playback?" with Keep watching focused (#617).
     if (!viewing) confirming = false;
     if (confirming && !dialog.open) { dialog.showModal(); element('keep-watching').focus(); }
@@ -555,11 +566,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     };
     const readback = document.createElement('p'); readback.id = `${id}-readback`;
     const capability = document.createElement('p'); capability.id = `${id}-capability`;
-    const save = document.createElement('button'); save.id = `${id}-save`; save.textContent = 'Save stream default';
-    save.setAttribute('aria-label', `Save ${side} ${kind} preference as stream default`);
+    const save = document.createElement('button'); save.id = `${id}-save`; save.textContent = say({ kind: 'saveStreamDefault' });
     save.onclick = () => { void pair.saveQualityDefault(side, kind); reveal(); };
-    const reset = document.createElement('button'); reset.id = `${id}-reset`; reset.textContent = 'Reset stream default';
-    reset.setAttribute('aria-label', `Reset ${side} stream ${kind} default to Auto; retain feed override`);
+    const reset = document.createElement('button'); reset.id = `${id}-reset`; reset.textContent = say({ kind: 'resetStreamDefault' });
     reset.onclick = () => { void pair.saveQualityDefault(side, kind, true); reveal(); };
     generated.push(field); field.append(legend, select, readback, capability, save, reset); element('quality-fields').append(field);
   }
@@ -580,11 +589,12 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     const view = pairOffsetView(core, value), [a, b] = SIDES.map(side => fixtures.find(source => source.id === state.selected[side])?.label ?? side);
     offsetToggle.textContent = view.toggle;
     offsetToggle.setAttribute('aria-pressed', String(view.on));
-    offsetToggle.setAttribute('aria-label', `Pair offset for ${a} and ${b}: ${view.toggle}`);
+    offsetToggle.setAttribute('aria-label', say({ kind: 'pairOffsetDescription', a, b, toggle: view.toggle }));
     offsetToggle.setAttribute('aria-description', view.stateDescription);
     offsetToggle.disabled = state.busy || state.skipping || view.action === undefined ||
       !SIDES.every(side => state.feeds[side]?.state === 'ready');
     offsetReadback.textContent = view.text;
+    offsetReadback.setAttribute('aria-label', say({ kind: 'pairOffsetReadbackDescription', a, b, readback: view.text }));
   };
 
   // Replay and live navigation (#655, #660): the position row (the target
@@ -599,15 +609,17 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   transportRow.id = 'transport-row'; positionRow.hidden = true;
   positionLine.append(positionTitle, positionTime); positionRow.append(positionLine, scrub);
   const skipButtons = [-constants.skipLongMs, -constants.skipShortMs, constants.skipShortMs, constants.skipLongMs].map(delta => {
-    const button = document.createElement('button'), long = Math.abs(delta) >= 60_000, amount = long ? '1 min' : '10 s';
+    const button = document.createElement('button'), long = Math.abs(delta) >= 60_000, amount = say({ kind: 'skipButton', deltaMs: delta });
     button.id = `skip-${delta < 0 ? 'back' : 'forward'}-${long ? 'long' : 'short'}`; button.className = 'skip'; button.hidden = true;
+    // The arrows stand in for Android's transport icons.
     button.textContent = delta < 0 ? `⏪ ${amount}` : `${amount} ⏩`;
-    button.setAttribute('aria-label', `${delta < 0 ? 'Back' : 'Forward'} ${long ? '1 minute' : '10 seconds'}`);
+    button.setAttribute('aria-label', say({ kind: 'skipDescription', deltaMs: delta }));
     button.onclick = () => { requestSkip(delta, false); reveal(); };
     return button;
   });
   const liveButton = document.createElement('button');
-  liveButton.id = 'live'; liveButton.textContent = 'Live'; liveButton.setAttribute('aria-label', 'Live'); liveButton.hidden = true;
+  liveButton.id = 'live'; liveButton.textContent = say({ kind: 'live' }); liveButton.setAttribute('aria-label', say({ kind: 'live' }));
+  liveButton.hidden = true;
   liveButton.onclick = () => { reveal(); goLive(); };
   transportRow.append(skipButtons[0], skipButtons[1], transport, skipButtons[2], skipButtons[3], liveButton);
   element('bottom-bar').append(positionRow, transportRow);
@@ -656,7 +668,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   const positionDescription = (ms: number, target: TransportTarget) =>
     renderText(core.transportPositionDescription(core.transportPosition(ms, target.durationMs, target.live)));
   const flashPosition = (deltaMs: number, positionMs: number, target: TransportTarget) =>
-    showNotice(`${renderText(core.skipAmountText(core.skipAmount(deltaMs)))} · ${positionText(positionMs, target)}`);
+    showNotice(renderText(core.skipFlashText(core.skipAmount(deltaMs), core.transportPosition(positionMs, target.durationMs, target.live))));
+  const scrubTarget = (ms: number, target: TransportTarget) =>
+    renderText(core.scrubTargetText(core.transportPosition(ms, target.durationMs, target.live)));
   // Why a move moved nothing; a pair that refused after holding names its reason.
   const unmoved = (reason: SkipHoldRefusal) =>
     statusText(core, { kind: 'skipUnmoved', reason, canceledBuild: false, resumed: true });
@@ -746,7 +760,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     const target = shownTarget;
     if (!target) return;
     scrubbingMs = Math.min(Math.max(ms, 0), target.durationMs);
-    positionTime.textContent = `→ ${positionText(scrubbingMs, target)}`;
+    positionTime.textContent = scrubTarget(scrubbingMs, target);
     clearIdle();
   };
   const updateScrub = (ms: number) => {
@@ -803,7 +817,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     // Live shows on live views; once at live it stays focusable, only dimmed.
     liveButton.hidden = !state.liveView;
     liveButton.classList.toggle('at-live', state.atLive);
-    if (state.atLive) liveButton.setAttribute('aria-description', 'At live'); else liveButton.removeAttribute('aria-description');
+    if (state.atLive) liveButton.setAttribute('aria-description', say({ kind: 'atLive' })); else liveButton.removeAttribute('aria-description');
     renderControl(startOverItem, shown.startOver);
     for (const side of SIDES) renderControl(backToLiveItems[side], side === 'A' ? shown.backToLiveA : shown.backToLiveB);
     if (!target) { if (scrubbingMs !== undefined) cancelScrub(); }
@@ -814,11 +828,11 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       const shown = transportState ? core.viewerTransportShownMs(transportState, settling(state), scrubbingMs === undefined ? null : Math.round(scrubbingMs),
           Math.round(target.positionMs))
         : scrubbingMs ?? target.positionMs;
-      positionTime.textContent = scrubbingMs !== undefined ? `→ ${positionText(scrubbingMs, target)}` : positionText(shown, target);
+      positionTime.textContent = scrubbingMs !== undefined ? scrubTarget(scrubbingMs, target) : positionText(shown, target);
       positionTime.setAttribute('aria-label', positionDescription(shown, target));
       scrub.max = String(Math.max(1, Math.floor(target.durationMs / 1000)));
       if (scrubbingMs === undefined || !scrubTouch) scrub.value = String(Math.floor(shown / 1000));
-      scrub.setAttribute('aria-label', `Position in ${title}`);
+      scrub.setAttribute('aria-label', say({ kind: 'positionIn', title }));
       scrub.setAttribute('aria-valuetext', positionDescription(shown, target));
     }
     // Presses made while the last skip settled run as one skip; a queued Live
@@ -853,9 +867,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       const mix = pair.observe().mix;
       pair.setMix(side === 'A' ? { muteA: !mix.muteA } : { muteB: !mix.muteB }); reveal();
     };
-    for (const step of TIMING_STEPS) {
+    for (const step of core.viewerTimingStepsMs()) {
       const button = document.createElement('button');
-      button.textContent = `${step / 1000} s`; button.dataset.step = String(step);
+      button.textContent = say({ kind: 'timingStep', stepMs: step }); button.dataset.step = String(step);
       button.onclick = () => {
         reveal();
         // A busy step ignores presses, as on Android (#617), rather than
@@ -867,7 +881,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       generated.push(button); element(`advance-${side}`).append(button);
     }
     const mark = document.createElement('button');
-    mark.id = `mark-${side}`; mark.textContent = 'Mark';
+    mark.id = `mark-${side}`;
     mark.onclick = () => { reveal(); markEvent(side); };
     generated.push(mark); element(`advance-${side}`).append(mark);
   }
@@ -908,10 +922,29 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   // Copies exactly what the Status panel shows, which already excludes URLs
   // and tokens. TV implementations have no Copy button (#908).
   element('status-copy').onclick = () => {
-    void navigator.clipboard?.writeText(`${element('observations').textContent ?? ''}\n${STATUS_NOTE}`).catch(() => {});
+    void navigator.clipboard?.writeText(`${element('observations').textContent ?? ''}\n${element('status-note').textContent ?? ''}`)
+      .catch(() => {});
     reveal();
   };
-  element('status-note').textContent = STATUS_NOTE;
+  // The bars', panels' and dialog's fixed words (#1376); the page leaves them blank.
+  element('status-note').textContent = say({ kind: 'statusNote' });
+  const fixed: Array<[string, ViewerLine]> = [['audio', { kind: 'audio' }], ['timing', { kind: 'timing' }],
+    ['status-copy', { kind: 'copy' }], ['centre', { kind: 'centreMix' }]];
+  for (const [id, line] of fixed) element(id).textContent = say(line);
+  const named: Array<[string, ViewerLine]> = [['stop', { kind: 'stopDescription' }], ['more', { kind: 'more' }],
+    ['panel-back', { kind: 'backToControls' }], ['fit-video', { kind: 'fitVideoDescription' }],
+    ['overall', { kind: 'overallDescription' }], ['status-copy', { kind: 'copyStatus' }], ['scrub', { kind: 'playbackPosition' }]];
+  for (const [id, line] of named) element(id).setAttribute('aria-label', say(line));
+  element('stop-label').textContent = say({ kind: 'stop' });
+  // Android's Quality note; a diagnostic page may word its own.
+  const qualityNote = document.getElementById('quality-note');
+  if (qualityNote) qualityNote.textContent = say({ kind: 'qualityNote' });
+  // "Stop playback?" in the picker's words, as Android's dialog.
+  const picker = (line: PickerLine) => renderText(core.pickerText(line));
+  element('stop-dialog-title').textContent = picker({ kind: 'stopPlayback' });
+  element('stop-dialog-message').textContent = picker({ kind: 'stopPlaybackDetail' });
+  element('keep-watching').textContent = picker({ kind: 'keepWatching' });
+  element('confirm-stop').textContent = picker({ kind: 'stop' });
   element('centre').onclick = () => { pair.setMix({ balance: 50 }); reveal(); };
   for (const key of ['overall', 'balance'] as const) {
     element<HTMLInputElement>(key).oninput = () => { pair.setMix({ [key]: Number(element<HTMLInputElement>(key).value) }); reveal(); };

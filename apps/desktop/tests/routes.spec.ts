@@ -401,11 +401,17 @@ test.describe('desktop routes', () => {
       await page.evaluate(() => { location.hash = 'routes'; });
       await expect(page.getByText('No saved routes.')).toBeVisible();
       await page.getByRole('button', { name: 'Paste / enter manually' }).click();
-      // Android's label, naming the kinds this build runs.
-      await page.getByLabel(/http:\/\/ proxy URL/).fill('http://127.0.0.1:9');
-      await page.getByRole('button', { name: 'Preview import' }).click();
-      // The form may render again (the route kinds arriving, for one) while the
-      // name is typed, so fill until Save accepts it.
+      // Android's label, naming the kinds this build runs. The form may render
+      // again (the route kinds arriving, for one) between the field being found
+      // and filled, which leaves the text in the replaced field and the new
+      // Preview disabled, so fill until Preview accepts it.
+      const preview = page.getByRole('button', { name: 'Preview import' });
+      await expect(async () => {
+        await page.getByLabel(/http:\/\/ proxy URL/).fill('http://127.0.0.1:9');
+        await expect(preview).toBeEnabled({ timeout: 1000 });
+      }).toPass();
+      await preview.click();
+      // Likewise while the name is typed, so fill until Save accepts it.
       const save = page.getByRole('button', { name: 'Save route' });
       await expect(async () => {
         await page.getByLabel('Route name').fill('Fixture');

@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.abema.account
 import net.fstab.tachiai.core.AbemaGrantGeneration
 import net.fstab.tachiai.core.AbemaRenewalCompletion
 import net.fstab.tachiai.core.AbemaRenewalDisposition
+import net.fstab.tachiai.core.AbemaRenewalJobRecord
 import net.fstab.tachiai.core.AbemaRenewalOutcome
 import net.fstab.tachiai.core.AbemaRenewalPlan
 import net.fstab.tachiai.core.AbemaRenewalResult
@@ -32,6 +33,11 @@ internal fun AbemaRenewalJobEntry.plan() = AbemaRenewalPlan(generation.core(), d
 internal fun AbemaRenewalJobEntry.withPlan(plan: AbemaRenewalPlan, key: AbemaRenewalJobKey = this.key) =
     AbemaRenewalJobEntry(key, plan.generation.android(), plan.dueWallMs, plan.attempts, plan.disposition.android(),
         plan.earlyAttempts)
+
+// The ledger document's entries (abemaRenewalLedgerEncode and Decode).
+internal fun AbemaRenewalJobEntry.record() = AbemaRenewalJobRecord(key.instance, key.schedule, key.jobId, plan())
+internal fun AbemaRenewalJobRecord.android() = AbemaRenewalJobEntry(AbemaRenewalJobKey(instance, schedule, jobId),
+    plan.generation.android(), plan.dueWallMs, plan.attempts, plan.disposition.android(), plan.earlyAttempts)
 
 internal fun AbemaRenewalOperationOutcome.core() = AbemaRenewalOutcome(AbemaRenewalResult.valueOf(result.name), cleanupConfirmed)
 internal fun AbemaRenewalResult.android() = AbemaAutomaticRenewalResult.valueOf(name)

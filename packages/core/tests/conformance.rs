@@ -4,7 +4,8 @@
 //! runners execute the same files through their generated bindings. Arguments
 //! must be written in canonical form (every field present, `null` for `None`),
 //! so a misspelled or missing key fails here instead of silently meaning
-//! `None` on one platform.
+//! `None` on one platform. Bytes (`Vec<u8>`) are written as the model's
+//! vectors write them (`packages/model/tests/conformance/main.rs`).
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -48,6 +49,26 @@ impl<'a> Call<'a> {
         Ok(parsed)
     }
 
+    /// A `Vec<u8>` argument: `{"utf8": "text"}` or `{"hex": "00ff"}`.
+    fn bytes(&mut self, parameter: &str) -> Result<Vec<u8>, String> {
+        let name = camel_case(parameter);
+        let value = self
+            .input
+            .get(&name)
+            .ok_or_else(|| format!("missing argument `{name}`"))?;
+        let object = value.as_object().filter(|object| object.len() == 1);
+        let bytes = match object.and_then(|object| object.iter().next()) {
+            Some((key, Value::String(text))) if key == "utf8" => Some(text.as_bytes().to_vec()),
+            Some((key, Value::String(text))) if key == "hex" => hex(text),
+            _ => None,
+        };
+        let bytes = bytes.ok_or_else(|| {
+            format!("argument `{name}`: bytes are written {{\"utf8\": …}} or {{\"hex\": …}}")
+        })?;
+        self.used.insert(name);
+        Ok(bytes)
+    }
+
     fn finish(self) -> Result<(), String> {
         match self.input.keys().find(|key| !self.used.contains(*key)) {
             Some(unknown) => Err(format!("unknown argument `{unknown}`")),
@@ -60,6 +81,33 @@ fn output<T: Serialize>(value: T) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())
 }
 
+/// Pairs of hex digits as bytes, or `None`.
+fn hex(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|start| u8::from_str_radix(text.get(start..start + 2)?, 16).ok())
+        .collect()
+}
+
+/// A bytes result: `{"utf8": text}` when the bytes are valid UTF-8 and
+/// `{"hex": "00ff"}` otherwise, as the Kotlin and JavaScript runners render it.
+struct Bytes(Vec<u8>);
+
+impl Serialize for Bytes {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match std::str::from_utf8(&self.0) {
+            Ok(text) => serde_json::json!({ "utf8": text }),
+            Err(_) => serde_json::json!({
+                "hex": self.0.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+            }),
+        }
+        .serialize(serializer)
+    }
+}
+
 /// A fallible function's result: `{"ok": value}` or `{"error": value}`, as
 /// the Kotlin and JavaScript runners compare a thrown error.
 fn fallible<T: Serialize, E: Serialize>(result: Result<T, E>) -> Result<Value, String> {
@@ -69,7 +117,8 @@ fn fallible<T: Serialize, E: Serialize>(result: Result<T, E>) -> Result<Value, S
     }
 }
 
-/// Plain or fallible output, by the line's optional `-> Result`.
+/// Plain or fallible output, by the line's optional `-> Result`, and bytes
+/// by `-> Result bytes`.
 macro_rules! outcome {
     ($result:expr) => {
         output($result)
@@ -77,12 +126,26 @@ macro_rules! outcome {
     ($result:expr, Result) => {
         fallible($result)
     };
+    ($result:expr, Result bytes) => {
+        fallible($result.map(Bytes))
+    };
 }
 
-/// One line per exported function: its name and parameter names, and
-/// `-> Result` for a function that returns one.
+/// A parameter's value; `#[bytes]` marks a `Vec<u8>`.
+macro_rules! argument {
+    ($call:ident, $parameter:ident) => {
+        $call.arg(stringify!($parameter))?
+    };
+    ($call:ident, $parameter:ident, bytes) => {
+        $call.bytes(stringify!($parameter))?
+    };
+}
+
+/// One line per exported function: its name and parameter names (`#[bytes]`
+/// before a `Vec<u8>` parameter), and `-> Result` for a function that
+/// returns one (`-> Result bytes` when it holds a `Vec<u8>`).
 macro_rules! functions {
-    ($($name:ident($($parameter:ident),*) $(-> $fallible:ident)?;)*) => {
+    ($($name:ident($($(#[$kind:ident])? $parameter:ident),*) $(-> $fallible:ident $($returns:ident)?)?;)*) => {
         const FUNCTIONS: &[&str] = &[$(stringify!($name)),*];
 
         fn invoke(function: &str, input: &Map<String, Value>) -> Result<Value, String> {
@@ -91,9 +154,9 @@ macro_rules! functions {
                     // Functions without parameters leave `call` unused.
                     #[allow(unused_mut)]
                     let mut call = Call::new(input);
-                    let result = $name($(call.arg(stringify!($parameter))?),*);
+                    let result = $name($(argument!(call, $parameter $(, $kind)?)),*);
                     call.finish()?;
-                    outcome!(result $(, $fallible)?)
+                    outcome!(result $(, $fallible $($returns)?)?)
                 })*
                 other => Err(format!("no conformance entry for function `{other}`")),
             }
@@ -398,6 +461,9 @@ functions! {
     abema_renewal_defer(plan, disposition);
     abema_renewal_due_times(generation);
     abema_renewal_due_wall_ms(generation);
+    abema_renewal_ledger_decode(#[bytes] document) -> Result;
+    abema_renewal_ledger_encode(records) -> Result bytes;
+    abema_renewal_ledger_limits();
     abema_renewal_lead_reached(expires_wall_ms, now_wall_ms, lead_ms);
     abema_renewal_plan_valid(plan);
     abema_renewal_policy();

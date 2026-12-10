@@ -1,0 +1,15 @@
+{
+  "function": "abema_renewal_ledger_limits",
+  "description": "The ledger's byte limit and job ID range (AbemaRenewalJobLedger.MAX_BYTES and JOB_IDS).",
+  "cases": [
+    {
+      "name": "the ledger's bounds",
+      "input": {},
+      "expected": {
+        "bytes": 16384,
+        "firstJobId": 1413545984,
+        "jobs": 16
+      }
+    }
+  ]
+}

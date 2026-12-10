@@ -1433,7 +1433,15 @@ and the job run in the main process while the app runs. The job's plan is
 kept, as Android's job ledger keeps it, in an encrypted `safeStorage` file of
 public scheduling metadata (`abema-renewal-jobs.bin`), so a restart continues
 the plan without repeating spent attempts, and a plan that was running when
-the app stopped is interrupted, as after Android's process death. A failed
+the app stopped is interrupted, as after Android's process death. Its
+plaintext is the shared core's ledger document, Android's file byte for byte,
+as base64 text because `safeStorage` encrypts text (#1374). The document
+names each plan's renewal job for Android's `JobScheduler`; desktop gives a
+plan a fresh schedule UUID and the lowest free job ID in the core's range
+when its instance is first stored, and keeps both while the instance has a
+plan. Desktop's former schema-1 JSON plaintext is migrated on its first read
+with every plan unchanged; a former file that cannot be migrated is left as
+it was. A failed
 ledger read or write stops automatic renewal for that run of the app, as it
 disables Android's jobs and timer; a check still renews. After natural expiry
 the plan retries only a failure with transport evidence that ABEMA was

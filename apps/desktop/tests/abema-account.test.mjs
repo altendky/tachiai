@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs';
 import { AbemaAccountStore } from '../dist/abema-account-store.js';
 import { syncDirectory, writeSynced } from '../dist/durable-file.js';
 import { AbemaAccounts } from '../dist/abema-account.js';
-import { AbemaRenewalLedgerStore } from '../dist/abema-renewal-ledger.js';
+import { AbemaRenewalLedger, AbemaRenewalLedgerStore } from '../dist/abema-renewal-ledger.js';
 import { loadCore } from '../dist/core.js';
 import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from '../dist/abema-account-ipc.js';
 import * as myList from '../dist/abema-my-list.js';
@@ -1334,9 +1334,102 @@ test('the plan ledger is one encrypted file of public scheduling metadata, stric
     await assert.rejects(store.write([{ instanceId: INSTANCE, plan }, { instanceId: INSTANCE, plan }]));
     await writeFile(join(directory, 'abema-renewal-jobs.bin'), await encryption.encrypt(JSON.stringify({ schema: 1, entries: [{ instanceId: INSTANCE,
       generation: 2, acceptedWallMs: NOW, expiresWallMs: EXPIRY, dueWallMs: EXPIRY, attempts: 0, earlyAttempts: 0, disposition: 'due', extra: 1 }] })));
+    const unmigrated = await readFile(join(directory, 'abema-renewal-jobs.bin'));
     await assert.rejects(store.read());
+    assert.deepEqual(await readFile(join(directory, 'abema-renewal-jobs.bin')), unmigrated);
     await assert.rejects(new AbemaRenewalLedgerStore(directory, encryptor({ available: false }), core).write([]));
+    // The plaintext is the core's document as canonical base64; anything else is refused.
+    await store.write([{ instanceId: INSTANCE, plan }]);
+    const text = await encryption.decrypt(await readFile(join(directory, 'abema-renewal-jobs.bin')));
+    assert.equal(core.abemaRenewalLedgerDecode(Buffer.from(text, 'base64')).length, 1);
+    for (const bad of [`${text}\n`, ` ${text}`, text.slice(0, -4), '', Buffer.from('{}').toString('base64')]) {
+      await writeFile(join(directory, 'abema-renewal-jobs.bin'), await encryption.encrypt(bad));
+      await assert.rejects(new AbemaRenewalLedgerStore(directory, encryption, core).read());
+    }
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+// The ledger document names each plan's job, which Android's scheduler
+// runs. Desktop's plans keep the schedule and job ID first stored for their
+// instance; a removed plan frees its job ID.
+test('a desktop plan keeps its job identities while it is stored, within the core\'s job IDs', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-abema-ledger-'));
+  try {
+    const encryption = encryptor(), file = join(directory, 'abema-renewal-jobs.bin');
+    const jobs = async () => core.abemaRenewalLedgerDecode(Buffer.from(await encryption.decrypt(await readFile(file)), 'base64'))
+      .map(({ instance, schedule, jobId }) => ({ instance, schedule, jobId }));
+    const { firstJobId, jobs: limit } = core.abemaRenewalLedgerLimits();
+    const store = new AbemaRenewalLedgerStore(directory, encryption, core);
+    const plan = { generation: { generation: 2, acceptedWallMs: NOW - 3_600_000, expiresWallMs: EXPIRY }, dueWallMs: EXPIRY - 900_000,
+      attempts: 0, earlyAttempts: 0, disposition: 'due' };
+    const other = '00000000-0000-0000-0000-000000000003';
+    await store.write([{ instanceId: INSTANCE, plan }]);
+    const [first] = await jobs();
+    assert.equal(first.jobId, firstJobId);
+    assert.ok(validAbemaInstanceId(first.schedule));
+    await store.write([{ instanceId: INSTANCE, plan: { ...plan, disposition: 'running', earlyAttempts: 1 } }, { instanceId: other, plan }]);
+    const [kept, second] = await jobs();
+    assert.deepEqual(kept, first);
+    assert.equal(second.jobId, firstJobId + 1);
+    assert.notEqual(second.schedule, first.schedule);
+    // A new run reads the same identities; a removed plan frees its job ID.
+    const again = new AbemaRenewalLedgerStore(directory, encryption, core);
+    await again.read();
+    await again.write([{ instanceId: other, plan }]);
+    assert.deepEqual(await jobs(), [second]);
+    await again.write([{ instanceId: other, plan }, { instanceId: INSTANCE, plan }]);
+    assert.equal((await jobs())[1].jobId, firstJobId);
+    // As on Android, a plan per provider instance: one more is refused before it is written.
+    const many = Array.from({ length: limit + 1 }, (_, index) => ({ instanceId: `00000000-0000-0000-0000-${String(index + 100).padStart(12, '0')}`, plan }));
+    await assert.rejects(new AbemaRenewalLedgerStore(directory, encryption, core).write(many));
+    await assert.rejects(new AbemaRenewalLedger(memoryLedger(many.slice(0, limit)), core).reconcile(INSTANCE, plan.generation), /Full/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+// former-abema-renewal-jobs.json is the plaintext the ledger store wrote
+// before the shared document (#1374): schema-1 JSON with a plan that was
+// running when the app stopped and one waiting to retry. It migrates once
+// into the document with every plan unchanged, and the account and grant
+// files beside it are untouched.
+const FORMER_LEDGER = JSON.stringify(JSON.parse(readFileSync(new URL('./former-abema-renewal-jobs.json', import.meta.url), 'utf8')));
+const FORMER_PLANS = JSON.parse(FORMER_LEDGER).entries.map(({ instanceId, generation, acceptedWallMs, expiresWallMs, ...plan }) =>
+  ({ instanceId, plan: { generation: { generation, acceptedWallMs, expiresWallMs }, dueWallMs: plan.dueWallMs, attempts: plan.attempts,
+    earlyAttempts: plan.earlyAttempts, disposition: plan.disposition } }));
+async function withFormerLedger(work) {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-abema-ledger-former-')), encryption = encryptor();
+  try {
+    await mkdir(join(directory, GRANTS));
+    await writeFile(join(directory, GRANTS, `${INSTANCE}.bin`), 'grant');
+    await writeFile(join(directory, 'abema-renewal-jobs.bin'), await encryption.encrypt(FORMER_LEDGER));
+    await work(directory, encryption);
+    assert.equal(await readFile(join(directory, GRANTS, `${INSTANCE}.bin`), 'utf8'), 'grant');
+    assert.deepEqual((await readdir(directory)).sort(), ['abema-renewal-jobs.bin', GRANTS].sort());
+  } finally { await rm(directory, { recursive: true, force: true }); }
+}
+
+test('a former JSON plan ledger migrates once into the shared document, every plan kept', async () => {
+  await withFormerLedger(async (directory, encryption) => {
+    const file = join(directory, 'abema-renewal-jobs.bin');
+    assert.deepEqual(await new AbemaRenewalLedgerStore(directory, encryption, core).read(), FORMER_PLANS);
+    const records = core.abemaRenewalLedgerDecode(Buffer.from(await encryption.decrypt(await readFile(file)), 'base64'));
+    const { firstJobId } = core.abemaRenewalLedgerLimits();
+    assert.deepEqual(records.map(({ instance, jobId, plan }) => ({ instanceId: instance, jobId, plan })),
+      FORMER_PLANS.map((entry, index) => ({ ...entry, jobId: firstJobId + index })));
+    assert.ok(records.every(record => validAbemaInstanceId(record.schedule)));
+    assert.notEqual(records[0].schedule, records[1].schedule);
+    // Once: the next run reads the document as it is.
+    const migrated = await readFile(file);
+    assert.deepEqual(await new AbemaRenewalLedgerStore(directory, encryption, core).read(), FORMER_PLANS);
+    assert.deepEqual(await readFile(file), migrated);
+  });
+  // A former file that cannot be stored (encryption gone weak) stays as it was.
+  await withFormerLedger(async (directory, encryption) => {
+    const file = join(directory, 'abema-renewal-jobs.bin'), former = await readFile(file);
+    const weak = { ...encryption, encrypt: async () => { throw Error('Weak encryption'); } };
+    await assert.rejects(new AbemaRenewalLedgerStore(directory, weak, core).read());
+    assert.deepEqual(await readFile(file), former);
+    assert.deepEqual(await new AbemaRenewalLedgerStore(directory, encryption, core).read(), FORMER_PLANS);
+  });
 });
 
 test('only the same registered account with a later expiry replaces the grant', async () => {

@@ -1,0 +1,645 @@
+{
+  "function": "abema_renewal_ledger_encode",
+  "description": "Writes the version 2 ledger document byte for byte as Android's AbemaRenewalJobLedger.encode (DataOutputStream), and refuses anything the decoder would refuse, so what is written reads back.",
+  "cases": [
+    {
+      "name": "no entries",
+      "input": {
+        "records": []
+      },
+      "expected": {
+        "ok": {
+          "utf8": "\u0000\u0000\u0000\u0002\u0000\u0000\u0000\u0000"
+        }
+      }
+    },
+    {
+      "name": "two entries, version 2, in order",
+      "input": {
+        "records": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "schedule": "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+            "jobId": 1413545984,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-000000000003",
+            "schedule": "7e2d3c4b-5a6f-4071-9b8c-0d1e2f3a4b5c",
+            "jobId": 1413545999,
+            "plan": {
+              "generation": {
+                "generation": 7,
+                "acceptedWallMs": 1799992800000,
+                "expiresWallMs": 1800090000000
+              },
+              "dueWallMs": 1800089100000,
+              "attempts": 0,
+              "earlyAttempts": 0,
+              "disposition": "due"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "hex": "0000000200000002002430623566396430652d376133632d346435652d386636612d316232633364346535663630002436663163326233612d346435652d346636302d386137622d396330643165326633613462544100000000000000000002000001a3185c5000000001a318933e80000001a3188a16c0000000000005524554525900000001002430303030303030302d303030302d303030302d303030302d303030303030303030303033002437653264336334622d356136662d343037312d396238632d3064316532663361346235635441000f0000000000000007000001a317ee7300000001a31db99a80000001a31dabdee000000000000344554500000000"
+        }
+      }
+    },
+    {
+      "name": "a running entry",
+      "input": {
+        "records": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "schedule": "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+            "jobId": 1413545985,
+            "plan": {
+              "generation": {
+                "generation": 3,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003600000,
+              "attempts": 2,
+              "earlyAttempts": 3,
+              "disposition": "running"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "hex": "0000000200000001002430623566396430652d376133632d346435652d386636612d316232633364346535663630002436663163326233612d346435652d346636302d386137622d396330643165326633613462544100010000000000000003000001a3185c5000000001a318933e80000001a318933e8000000002000752554e4e494e4700000003"
+        }
+      }
+    },
+    {
+      "name": "more entries than provider instances",
+      "input": {
+        "records": [
+          {
+            "instance": "00000000-0000-0000-0000-000000000064",
+            "schedule": "00000000-0000-0000-0000-0000000000c8",
+            "jobId": 1413545984,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-000000000065",
+            "schedule": "00000000-0000-0000-0000-0000000000c9",
+            "jobId": 1413545985,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-000000000066",
+            "schedule": "00000000-0000-0000-0000-0000000000ca",
+            "jobId": 1413545986,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-000000000067",
+            "schedule": "00000000-0000-0000-0000-0000000000cb",
+            "jobId": 1413545987,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-000000000068",
+            "schedule": "00000000-0000-0000-0000-0000000000cc",
+            "jobId": 1413545988,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-000000000069",
+            "schedule": "00000000-0000-0000-0000-0000000000cd",
+            "jobId": 1413545989,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-00000000006a",
+            "schedule": "00000000-0000-0000-0000-0000000000ce",
+            "jobId": 1413545990,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-00000000006b",
+            "schedule": "00000000-0000-0000-0000-0000000000cf",
+            "jobId": 1413545991,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-00000000006c",
+            "schedule": "00000000-0000-0000-0000-0000000000d0",
+            "jobId": 1413545992,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-00000000006d",
+            "schedule": "00000000-0000-0000-0000-0000000000d1",
+            "jobId": 1413545993,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-00000000006e",
+            "schedule": "00000000-0000-0000-0000-0000000000d2",
+            "jobId": 1413545994,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-00000000006f",
+            "schedule": "00000000-0000-0000-0000-0000000000d3",
+            "jobId": 1413545995,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-000000000070",
+            "schedule": "00000000-0000-0000-0000-0000000000d4",
+            "jobId": 1413545996,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-000000000071",
+            "schedule": "00000000-0000-0000-0000-0000000000d5",
+            "jobId": 1413545997,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-000000000072",
+            "schedule": "00000000-0000-0000-0000-0000000000d6",
+            "jobId": 1413545998,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-000000000073",
+            "schedule": "00000000-0000-0000-0000-0000000000d7",
+            "jobId": 1413545999,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-000000000074",
+            "schedule": "00000000-0000-0000-0000-0000000000d8",
+            "jobId": 1413545984,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "an instance that is not a canonical UUID",
+      "input": {
+        "records": [
+          {
+            "instance": "0B5F9D0E-7A3C-4D5E-8F6A-1B2C3D4E5F60",
+            "schedule": "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+            "jobId": 1413545984,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "a schedule that is not a canonical UUID",
+      "input": {
+        "records": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "schedule": "schedule",
+            "jobId": 1413545984,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "a job ID below the range",
+      "input": {
+        "records": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "schedule": "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+            "jobId": 1413545983,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "a job ID past the range",
+      "input": {
+        "records": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "schedule": "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+            "jobId": 1413546000,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "a plan the rules could not have produced",
+      "input": {
+        "records": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "schedule": "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+            "jobId": 1413545984,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 4,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "two entries for one instance",
+      "input": {
+        "records": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "schedule": "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+            "jobId": 1413545984,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "schedule": "7e2d3c4b-5a6f-4071-9b8c-0d1e2f3a4b5c",
+            "jobId": 1413545999,
+            "plan": {
+              "generation": {
+                "generation": 7,
+                "acceptedWallMs": 1799992800000,
+                "expiresWallMs": 1800090000000
+              },
+              "dueWallMs": 1800089100000,
+              "attempts": 0,
+              "earlyAttempts": 0,
+              "disposition": "due"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "two entries with one schedule",
+      "input": {
+        "records": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "schedule": "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+            "jobId": 1413545984,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-000000000003",
+            "schedule": "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+            "jobId": 1413545999,
+            "plan": {
+              "generation": {
+                "generation": 7,
+                "acceptedWallMs": 1799992800000,
+                "expiresWallMs": 1800090000000
+              },
+              "dueWallMs": 1800089100000,
+              "attempts": 0,
+              "earlyAttempts": 0,
+              "disposition": "due"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "two entries with one job ID",
+      "input": {
+        "records": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "schedule": "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+            "jobId": 1413545984,
+            "plan": {
+              "generation": {
+                "generation": 2,
+                "acceptedWallMs": 1800000000000,
+                "expiresWallMs": 1800003600000
+              },
+              "dueWallMs": 1800003000000,
+              "attempts": 0,
+              "earlyAttempts": 1,
+              "disposition": "retry"
+            }
+          },
+          {
+            "instance": "00000000-0000-0000-0000-000000000003",
+            "schedule": "7e2d3c4b-5a6f-4071-9b8c-0d1e2f3a4b5c",
+            "jobId": 1413545984,
+            "plan": {
+              "generation": {
+                "generation": 7,
+                "acceptedWallMs": 1799992800000,
+                "expiresWallMs": 1800090000000
+              },
+              "dueWallMs": 1800089100000,
+              "attempts": 0,
+              "earlyAttempts": 0,
+              "disposition": "due"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    }
+  ]
+}

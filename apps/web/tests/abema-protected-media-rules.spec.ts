@@ -116,7 +116,7 @@ test('the provider frame applies the shared core Clear Key licence rule', async 
 test('the provider frame applies the shared core DASH model rules', async ({ page }) => {
   const feed = (name: string) => JSON.parse(readFileSync(new URL(`../../../conformance/feed/${name}.json`, import.meta.url), 'utf8'));
   const suites = ['dash-timeline-element', 'dash-segment-timeline', 'dash-base-url-element', 'dash-manifest-shape',
-    'dash-representation-base-urls', 'dash-location'].map(feed);
+    'dash-representation-base-urls', 'dash-location', 'dash-attribute'].map(feed);
   const limits = { ...feed('dash-admission-limits').cases[0].expected, ...feed('dash-manifest-limits').cases[0].expected };
   const mismatches = await page.evaluate(async ({ suites, limits }) => {
     const model = await import('/harness/src/abema-dash-model.ts');
@@ -127,6 +127,7 @@ test('the provider frame applies the shared core DASH model rules', async ({ pag
       dash_manifest_shape_allowed: input => model.dashManifestShapeAllowed(input.periods, input.representations, limits),
       dash_representation_base_urls_allowed: input => model.dashRepresentationBaseUrlsAllowed(input.count, limits),
       dash_location_allowed: input => model.dashLocationAllowed(input.manifest, input.location),
+      dash_attribute_allowed: input => model.dashAttributeAllowed(input.name, input.value),
     };
     const failed: string[] = [];
     for (const suite of suites) for (const item of suite.cases) {

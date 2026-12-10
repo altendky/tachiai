@@ -68,7 +68,9 @@ check the fixed values and their boundary/reason association before output.
 Earlier revisions also reported `UTC_TIMING` (with a `utcScheme` class),
 `SEGMENT_BASE`, `CONTENT_STEERING`, `PATCH_LOCATION`, `XLINK`, `XINCLUDE` and
 `TEMPLATE_INDEX`; since #1375 the page follows Android's rules for those
-features, described under the transport boundary below.
+features, described under the transport boundary below, and since #1487 the
+Node and Python checks refuse those values. The clear report's admitted
+request counts include the `index` reads added in #1375.
 
 This remains a bounded Linux development-browser observation. Linux is not an
 ABEMA-listed desktop environment; this command does not establish support on
@@ -159,21 +161,33 @@ rules Android applies while its Media3 parser builds the manifest model (#1375):
 at most 16 periods and 64 representations, at least one period, each segment
 timeline expanded as Media3 expands it within the declared file limit, base
 URLs within their per-element and resolved limits, and an MPD `Location` that
-resolves to the manifest itself. The page's copy of those rules is
+resolves to the manifest itself. Since #1487 both also refuse an attribute
+value holding both quotes, and an entity left in a `media`, `initialization`
+or `sourceURL` value after XML decoding, which Shaka would decode again
+(`dash_attribute_allowed`). The page's copy of those rules is
 `abema-dash-model.ts`, tested against the core's conformance vectors.
 
+Shaka parses a manifest the page writes out from the audited document (#1487),
+since Shaka's own XML reader would read some attribute names, prefixes,
+entities and processing instructions differently from the audit. Only
+elements, attributes and text are written, each as the audit read it, with
+prefixed names only where Media3 reads them by their written names.
+
 Android's parser ignores `UTCTiming` wherever it appears, XLink attributes,
-`ContentSteering`, `PatchLocation`, XInclude elements and a
-`SegmentTemplate@index`; it uses the device clock for every manifest. The pinned
-Shaka parser would act on each, so after the audit the page removes them from
-the manifest before Shaka parses it, and Shaka also uses the device clock.
+`ContentSteering`, `PatchLocation`, XInclude elements, a
+`SegmentTemplate@index`, timeline `Pattern`s, `RepresentationIndex` and chunk
+counts (`k`), and requests no callback event's URL
+(`urn:mpeg:dash:event:callback:2015`); it uses the device clock for every
+manifest. The pinned Shaka parser would act on each, so the page leaves them
+out of the manifest Shaka parses, and Shaka also uses the device clock.
 Each open-ended segment timeline entry (a negative `r`) is written out as the
 elements Media3 makes of it, so Shaka's own expansion stays within the bound.
 `dash.clockSyncUri` is explicitly empty; every TIMING networking request remains
 denied. A single-file (`SegmentBase`) representation plays: Shaka reads its
-index while the page builds the stream's declared files, and the page admits
-at most that index and, for WebM, its initialization, each an explicit byte
-range of a file the provider's media rule admits. Every refreshed MPD still
+index while the page builds the stream's declared files, and the page admits,
+in the window of the stream being indexed, at most that index and, for WebM,
+its initialization, each an explicit byte range of a file the provider's media
+rule admits; each read must then be that stream's own. Every refreshed MPD still
 passes the audit before parsing and publication. No timing server, new origin,
 license operation or UX change is added.
 

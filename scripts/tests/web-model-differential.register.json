@@ -148,6 +148,26 @@
    "reason": "Reveal function of the opaque route for Android's native route process; no TypeScript equivalent."
   },
   {
+   "suites": "route-http-connect/reveal-route-transport.json",
+   "reason": "The route transport's values (#1499), revealed from the opaque route for the native route process on every platform; no TypeScript equivalent."
+  },
+  {
+   "suites": "route-openconnect/reveal-route-transport.json",
+   "reason": "The route transport's values (#1499), revealed from the opaque route for the native route process on every platform; no TypeScript equivalent."
+  },
+  {
+   "suites": "route-openvpn/reveal-route-transport.json",
+   "reason": "The route transport's values (#1499), revealed from the opaque route for the native route process on every platform; no TypeScript equivalent."
+  },
+  {
+   "suites": "route-socks5/reveal-route-transport.json",
+   "reason": "The route transport's values (#1499), revealed from the opaque route for the native route process on every platform; no TypeScript equivalent."
+  },
+  {
+   "suites": "route-wireguard/reveal-route-transport.json",
+   "reason": "The route transport's values (#1499), revealed from the opaque route for the native route process on every platform; no TypeScript equivalent."
+  },
+  {
    "suites": "route-text/",
    "reason": "Route import text: the web and desktop render the model's route_import_failure_text, label, help and titles (#991, drift 28)."
   },

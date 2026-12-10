@@ -6,7 +6,7 @@ import { admittedTwitchApi as admitted } from '../src/twitch-transport';
 
 // These tests use synthetic responses only. No browser/provider/credential call.
 test('API transport admits only exact selected endpoint/method pairs', () => {
-  const core: TwitchMediaCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
+  const core = twitchNodeCore;
   const admittedTwitchApi = (url: URL, method: string) => admitted(core, url, method);
   expect(admittedTwitchApi(new URL('https://id.twitch.tv/oauth2/device'), 'POST')).toBe(true);
   expect(admittedTwitchApi(new URL('https://id.twitch.tv/oauth2/validate'), 'GET')).toBe(true);

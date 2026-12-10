@@ -2,16 +2,9 @@ package net.fstab.tachiai.provider.twitch
 
 import java.net.URI
 import java.nio.charset.CharacterCodingException
-import net.fstab.tachiai.core.TwitchDeviceBackoff
-import net.fstab.tachiai.core.TwitchDevicePoll
-import net.fstab.tachiai.core.TwitchDeviceWait
 import net.fstab.tachiai.core.twitchActivationLink
 import net.fstab.tachiai.core.twitchDeviceChallenge
 import net.fstab.tachiai.core.twitchDeviceCodeValid
-import net.fstab.tachiai.core.twitchDeviceDeadlineMs
-import net.fstab.tachiai.core.twitchDeviceNextIntervalMs
-import net.fstab.tachiai.core.twitchDevicePoll
-import net.fstab.tachiai.core.twitchDeviceWait
 
 internal enum class DeviceAuthPhase {
     READY, INVALID_CLIENT_ID, REQUESTING, WAITING, PAUSED, VALIDATING, SUCCEEDED,
@@ -78,22 +71,3 @@ internal fun parseDeviceChallenge(response: DeviceAuthResponse): DeviceChallenge
     return DeviceChallenge(deviceCode, activation, timing.expiresMs, timing.intervalMs)
 }
 
-// A device poll answer's meaning (the shared core's rule, #991). An unknown
-// RFC error cannot be overridden by a recognized message; conflicting
-// recognized codes are malformed.
-internal fun devicePollResult(response: DeviceAuthResponse): TwitchDevicePoll =
-    twitchDevicePoll(response.status, response.fields.codeField("error"), response.fields.codeField("message"))
-
-// The challenge deadline; a deadline past the range is refused like Math.addExact.
-internal fun deviceDeadlineMs(requestedAtMs: Long, expiresMs: Long): Long =
-    twitchDeviceDeadlineMs(requestedAtMs, expiresMs) ?: throw ArithmeticException("long overflow")
-
-// The wait before the next poll, or null when the challenge has expired.
-internal fun devicePollWaitMs(deadlineMs: Long, nowMs: Long, intervalMs: Long): Long? =
-    when (val wait = twitchDeviceWait(deadlineMs, nowMs, intervalMs)) {
-        TwitchDeviceWait.Expired -> null
-        is TwitchDeviceWait.Wait -> wait.ms
-    }
-
-internal fun deviceSlowDownMs(intervalMs: Long, expiresMs: Long): Long =
-    twitchDeviceNextIntervalMs(intervalMs, expiresMs, TwitchDeviceBackoff.SLOW_DOWN)

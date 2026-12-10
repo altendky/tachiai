@@ -1,8 +1,7 @@
 import { admittedTwitchApi, createClosedBrowserFetch } from './twitch-transport';
 import type { TwitchMediaDiagnostic } from './twitch-media-diagnostic';
-import { validTwitchAppUser } from './twitch-app-grant';
 import { wellFormed } from './app-model';
-import type { TwitchCodeField, TwitchFieldMatch, TwitchLivePermission as CorePermission, TwitchNumberField,
+import type { TwitchCodeField, TwitchFieldMatch, TwitchNumberField,
   TwitchOauthEndpoint } from '../../../build/core/web/tachiai_core_web.js';
 
 // Opt-in, memory-only provider diagnostic. No browser/account persistence API.
@@ -49,7 +48,7 @@ export type TwitchProofCore = TwitchMediaCore & Pick<TwitchCore, 'twitchAccountP
   'twitchDeviceNextIntervalMs' | 'revealTwitchDeviceTokenForm' | 'twitchTokenResponse' | 'twitchValidationResponse' |
   'revealTwitchValidateAuthorization' | 'revealTwitchRevokeForm' | 'twitchAccessTokenValid' | 'twitchRefreshTokenValid' |
   'twitchDeviceCodeValid' | 'twitchUserCodeValid' | 'twitchPlaybackAccessRequest' | 'twitchPlaybackAccessAnswer' |
-  'revealTwitchPlaybackUri' | 'twitchPublicLoginValid'>;
+  'revealTwitchPlaybackUri' | 'twitchPublicLoginValid' | 'twitchGrantUserValid' | 'twitchLivePermissionCodes'>;
 
 async function boundedText(response: Response): Promise<string> {
   if (!response.body) throw refused();
@@ -94,10 +93,6 @@ export type TwitchLiveReason = 'NONE' | 'UNAUTHORIZED' | 'UNAUTHORIZED_ENTITLEME
 export interface TwitchLivePermission { status: 'not-forbidden' | 'forbidden' | 'unavailable'; reason: TwitchLiveReason }
 export interface TwitchDiagnostic { stage: TwitchDiagnosticStage; http?: number; reason?: TwitchRefusalReason;
   livePermission?: TwitchLivePermission; media?: TwitchMediaDiagnostic }
-const LIVE_STATUS = { notForbidden: 'not-forbidden', forbidden: 'forbidden', unavailable: 'unavailable' } as const;
-const LIVE_REASON: Record<CorePermission['reason'], TwitchLiveReason> = { noRestriction: 'NONE', unauthorized: 'UNAUTHORIZED',
-  unauthorizedEntitlements: 'UNAUTHORIZED_ENTITLEMENTS', geoblocked: 'GEOBLOCKED',
-  channelRestrictedBannedUser: 'CHANNEL_RESTRICTED_BANNED_USER', absent: 'absent', other: 'other' };
 type Dependencies = { fetch?: typeof fetch; now?: () => number; core?: TwitchProofCore | Promise<TwitchProofCore> };
 
 export class TwitchProofSession {
@@ -285,7 +280,7 @@ export class TwitchProofSession {
     // first authorized one, only as whether they match.
     const client: TwitchFieldMatch = typeof body.client_id !== 'string' || !body.client_id.length || body.client_id.length > 64 ? 'invalid' :
       body.client_id === core.twitchAccountPolicy().clientId ? 'match' : 'mismatch';
-    const user: TwitchFieldMatch = !validTwitchAppUser(body.user_id) ? 'invalid' :
+    const user: TwitchFieldMatch = typeof body.user_id !== 'string' || !core.twitchGrantUserValid(body.user_id) ? 'invalid' :
       this.user !== undefined && this.user !== body.user_id ? 'mismatch' : 'match';
     const answer = core.twitchValidationResponse({ status: response.status, errorFields: errorFields(body), client, user,
       scopes: scopeNames(body.scopes), loginValid: body.login === undefined || body.login === null || typeof body.login === 'string' && core.twitchPublicLoginValid(body.login),
@@ -338,7 +333,8 @@ export class TwitchProofSession {
       const answer = core.twitchPlaybackAccessAnswer(kind, body);
       // A forbidden live answer carries its permission; a usable one is
       // explicitly not forbidden, without its reason.
-      if (answer.permission) this.permission = { status: LIVE_STATUS[answer.permission.status], reason: LIVE_REASON[answer.permission.reason] };
+      // The permission as diagnostics name it (the core's, #1372).
+      if (answer.permission) this.permission = core.twitchLivePermissionCodes(answer.permission) as TwitchLivePermission;
       else if (kind === 'live' && answer.outcome === 'usable') this.permission = { status: 'not-forbidden', reason: 'absent' };
       if (answer.outcome !== 'usable') throw refused();
       const uri = core.revealTwitchPlaybackUri(kind, resource, body);

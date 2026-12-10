@@ -12,6 +12,7 @@
 
 mod controls;
 mod layout;
+mod lines;
 mod pair_offset;
 mod pane;
 mod quality;
@@ -21,6 +22,7 @@ mod transport;
 
 pub use controls::*;
 pub use layout::*;
+pub use lines::*;
 pub use pair_offset::*;
 pub use pane::*;
 pub use quality::*;

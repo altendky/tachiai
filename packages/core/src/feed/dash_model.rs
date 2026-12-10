@@ -1,6 +1,7 @@
 //! What a DASH manifest's model may hold (#1375), one rule for every
 //! platform, from Android's `BoundedDashManifestParser.kt`: its segment
-//! timelines, base URLs, periods, representations and `Location`. The limits
+//! timelines, base URLs, periods, representations, `Location` and attribute
+//! values (#1487). The limits
 //! are [`dash_manifest_limits`](super::dash_manifest_limits) and
 //! [`dash_admission_limits`](super::dash_admission_limits).
 //!
@@ -358,6 +359,41 @@ pub fn dash_manifest_shape_allowed(periods: i64, representations: i64) -> bool {
 #[export]
 pub fn dash_representation_base_urls_allowed(count: i64) -> bool {
     (1..=i64::from(dash_manifest_limits().base_urls)).contains(&count)
+}
+
+/// Whether a manifest may hold one attribute (#1487), its name as written
+/// and its value as XML decodes it: every player must be able to read it
+/// alike. A value holding both `"` and `'` is refused, as is a `media`,
+/// `initialization` or `sourceURL` value still holding a character reference
+/// after decoding (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;`, `&nbsp;`,
+/// `&lrm;`, `&rlm;`, or `&#` and hexadecimal digits, optionally after `x`),
+/// which a player decoding those URLs again would read as another URL. The
+/// browser's player reads attribute values from text it is given, which can
+/// quote a value with only one of the two quotes, and decodes those three
+/// attributes once more.
+#[export]
+pub fn dash_attribute_allowed(name: String, value: String) -> bool {
+    !(value.contains('"') && value.contains('\'')
+        || matches!(name.as_str(), "media" | "initialization" | "sourceURL")
+            && holds_character_reference(&value))
+}
+
+/// Whether `text` holds a reference the browser's player decodes in a URL
+/// attribute (Shaka's `StringUtils.htmlUnescape`).
+fn holds_character_reference(text: &str) -> bool {
+    const NAMES: [&str; 8] = ["amp", "lt", "gt", "quot", "apos", "nbsp", "lrm", "rlm"];
+    let hex =
+        |digits: &str| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_hexdigit());
+    text.match_indices('&').any(|(at, _)| {
+        let rest = &text[at + 1..];
+        rest.find(';').is_some_and(|end| {
+            let body = &rest[..end];
+            NAMES.contains(&body)
+                || body.strip_prefix('#').is_some_and(|number| {
+                    hex(number) || number.strip_prefix(['x', 'X']).is_some_and(hex)
+                })
+        })
+    })
 }
 
 /// Whether a manifest's `Location` names the manifest itself (Android's

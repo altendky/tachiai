@@ -305,6 +305,9 @@ test('the SDK reads the written manifest as the audit read it', async ({ page })
       'xmlns:scte214="' + scte214 + '" xmlns:x="' + scte214 + '" xsi:type="t" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"/>' +
       '</AdaptationSet></Period>');
     const representation = find(prefixed.read, 'Representation');
+    // Callback events, whose URLs Shaka would request and Media3 ignores.
+    const events = write('<Period><EventStream schemeIdUri="urn:mpeg:dash:event:callback:2015" value="1"><Event id="1">' + privateValue +
+      '</Event></EventStream><EventStream schemeIdUri="urn:example:other"><Event id="2"/></EventStream></Period>');
     const refusal = (body: string) => {
       const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
       const bytes = new TextEncoder().encode(body);
@@ -313,13 +316,14 @@ test('the SDK reads the written manifest as the audit read it', async ({ page })
     };
     const root = (body: string) => '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">' + body + '</MPD>';
     return {
-      cases: [alias, pattern, representationIndex, prefixTable, text, instruction, prefixed].map(item => ({ boundary: item.boundary, same: item.same })),
+      cases: [alias, pattern, representationIndex, prefixTable, text, instruction, prefixed, events].map(item => ({ boundary: item.boundary, same: item.same })),
       alias: { before: find(alias.before, 'S').attributes.r, after: find(alias.read, 'S').attributes.r ?? null,
         template: Object.keys(find(alias.read, 'SegmentTemplate').attributes) },
       pattern: { patterns: !!find(pattern.read, 'Pattern'), s: find(pattern.read, 'S').attributes,
         template: find(pattern.read, 'SegmentTemplate').attributes.k ?? null },
       representationIndex: !!find(representationIndex.read, 'RepresentationIndex'),
-      prefixRead, privateWritten: [alias, representationIndex, prefixTable].some(item => item.text.includes(privateValue)),
+      events: TXml.findChildren(find(events.read, 'Period'), 'EventStream').map((node: any) => node.attributes.schemeIdUri),
+      prefixRead, privateWritten: [alias, representationIndex, prefixTable, events].some(item => item.text.includes(privateValue)),
       text: { before: TXml.getContents(find(text.before, 'BaseURL')), after: TXml.getContents(find(text.read, 'BaseURL')),
         nested: TXml.getContents(find(find(text.read, 'Period'), 'BaseURL')),
         id: find(text.read, 'Representation').attributes.id, idBefore: find(text.before, 'Representation').attributes.id,
@@ -327,11 +331,12 @@ test('the SDK reads the written manifest as the audit read it', async ({ page })
       instruction: { before: instruction.before, entries: TXml.findChildren(find(instruction.read, 'SegmentTimeline'), 'S').length },
       prefixed: { codecs: TXml.getAttributeNS(representation, scte214, 'supplementalCodecs'),
         profiles: TXml.getAttributeNS(representation, scte214, 'supplementalProfiles'), attributes: Object.keys(representation.attributes) },
-      // What Shaka cannot be given as the audit read it is refused: an entity
-      // in a URL attribute Shaka decodes, a value holding both quotes, and a
-      // prefixed root, which neither player finds.
+      // The core's attribute rule (#1487): an entity left in a URL attribute
+      // and a value holding both quotes, a namespace declaration's too; and
+      // a prefixed root, which neither player finds.
       refused: [refusal(root(timeline('<S t="0" d="1"/>', ' initialization="init&amp;amp;.mp4"'))),
         refusal(root('<Period><AdaptationSet><Representation id="v" label="&quot;\'"/></AdaptationSet></Period>')),
+        refusal(root('<Period xmlns:x="urn:&quot;\'"/>')),
         refusal('<m:MPD xmlns:m="urn:mpeg:dash:schema:mpd:2011" xmlns="urn:mpeg:dash:schema:mpd:2011"><Period/></m:MPD>')],
     };
   }, reader);
@@ -345,11 +350,12 @@ test('the SDK reads the written manifest as the audit read it', async ({ page })
     nested: 'ab/<', id: 'a&b', idBefore: 'a&amp;b', label: 'say "x"' });
   expect(results.instruction).toEqual({ before: null, entries: 1 });
   expect(results.prefixed).toEqual({ codecs: 'dvh1.05.01', profiles: null, attributes: ['id', 'scte214:supplementalCodecs'] });
-  expect(results.refused).toEqual(['MANIFEST', 'MANIFEST', 'MANIFEST']);
+  expect(results.events).toEqual(['urn:example:other']);
+  expect(results.refused).toEqual(['MANIFEST', 'MANIFEST', 'MANIFEST', 'MANIFEST']);
 });
 
 // Shaka's own parser builds from the written manifest the timeline the audit
-// bounded, and finds no XLink to follow (#1487).
+// bounded, finds no XLink to follow and no callback event to request (#1487).
 test('the pinned SDK parser builds only the audited timeline and follows no XLink', async ({ page }) => {
   await page.goto('./');
   const result = await page.evaluate(async () => {
@@ -361,7 +367,7 @@ test('the pinned SDK parser builds only the audited timeline and follows no XLin
     const parser = guardedDashFactory(policy)();
     const configuration = shaka.util.PlayerConfiguration.createDefault().manifest;
     configuration.dash.clockSyncUri = ''; parser.configure(configuration, () => false);
-    const requested: string[] = [];
+    const requested: string[] = [], regions: string[] = [];
     let errors = 0;
     const host = { networkingEngine: { request: (_type: number, request: any) => {
       requested.push(request.uris[0] === source ? 'manifest' : 'other');
@@ -369,13 +375,16 @@ test('the pinned SDK parser builds only the audited timeline and follows no XLin
       const xml = '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:a="http://www.w3.org/1999/xlink" type="static" mediaPresentationDuration="PT100S" minBufferTime="PT1S">' +
         '<BaseURL>https://linear-abematv.akamaized.net/exact/</BaseURL>' +
         '<Period xmlns:a="urn:other" a:href="https://linear-abematv.akamaized.net/exact/remote.mpd" a:actuate="onLoad" duration="PT100S">' +
+        '<EventStream schemeIdUri="urn:mpeg:dash:event:callback:2015"><Event presentationTime="1">https://linear-abematv.akamaized.net/exact/callback</Event></EventStream>' +
+        '<EventStream schemeIdUri="urn:example:other"><Event presentationTime="1"/></EventStream>' +
         '<AdaptationSet mimeType="video/mp4" codecs="avc1.42c01e"><SegmentTemplate timescale="1" initialization="init.mp4" media="segment-$Time$-$SubNumber$.m4s">' +
         '<SegmentTimeline><Pattern id="p"><P d="1" r="99"/></Pattern><S t="0" d="2" p="p" _r="49" k="1000"/></SegmentTimeline></SegmentTemplate>' +
         '<Representation id="v" bandwidth="100000" width="640" height="360"/></AdaptationSet></Period></MPD>';
       let data = new TextEncoder().encode(xml);
       try { policy.audit(data); data = (policy as any).withoutIgnoredFeatures(data); } catch { return shaka.util.AbortableOperation.failed(new Error('Controlled audit refusal')); }
       return shaka.util.AbortableOperation.completed({ uri: source, originalUri: source, data, headers: { 'content-type': 'application/dash+xml' } });
-    } }, filter: async () => {}, makeTextStreamsForClosedCaptions: () => {}, onTimelineRegionAdded: () => {}, onEvent: () => {},
+    } }, filter: async () => {}, makeTextStreamsForClosedCaptions: () => {},
+      onTimelineRegionAdded: (region: any) => { regions.push(region.schemeIdUri); }, onEvent: () => {},
       onError: () => { errors++; }, isLowLatencyMode: () => false, isAutoLowLatencyMode: () => false, enableLowLatencyMode: () => {},
       updateDuration: () => {}, newDrmInfo: () => {}, onManifestUpdated: () => {}, getBandwidthEstimate: () => 1000000,
       onMetadata: () => {}, onInitialVariantChosen: () => {}, getStreamingRetryParameters: () => shaka.util.PlayerConfiguration.createDefault().streaming.retryParameters };
@@ -385,12 +394,12 @@ test('the pinned SDK parser builds only the audited timeline and follows no XLin
       const iterator = stream.segmentIndex!.getIteratorForTime(0)!;
       for (let next = iterator.next(); !next.done; next = iterator.next()) if (next.value) references.push(next.value);
       return { references: references.map(ref => [ref.getStartTime(), ref.getEndTime(), ref.partialReferences.length]), requested, errors,
-        boundary: policy.boundary };
+        regions, boundary: policy.boundary };
     } finally { await parser.stop(); }
   });
   // The audit's reading: one entry, unrepeated and whole (Shaka stretches a
   // static period's last segment to the period's end).
-  expect(result).toEqual({ references: [[0, 100, 0]], requested: ['manifest'], errors: 0, boundary: 'NONE' });
+  expect(result).toEqual({ references: [[0, 100, 0]], requested: ['manifest'], errors: 0, regions: ['urn:example:other'], boundary: 'NONE' });
 });
 
 // Android uses the device's clock for every manifest (#1375): its UTCTiming,

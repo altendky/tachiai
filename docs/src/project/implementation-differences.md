@@ -985,9 +985,9 @@ The web player applies the DASH model rules Android applies while Media3
 builds its model ([#1375](https://github.com/altendky/tachiai/issues/1375)):
 the core's `dash_timeline_element`, `dash_segment_timeline`,
 `dash_base_url_element`, `dash_manifest_shape_allowed`,
-`dash_representation_base_urls_allowed` and `dash_location_allowed`. The
-provider frame cannot compile the core, so `abema-dash-model.ts` copies them,
-tested against the core's vectors. The mechanisms differ where the players do
+`dash_representation_base_urls_allowed`, `dash_location_allowed` and
+`dash_attribute_allowed`. The provider frame cannot compile the core, so
+`abema-dash-model.ts` copies them, tested against the core's vectors. The mechanisms differ where the players do
 (user decision, 2026-12-10, recorded on #1375):
 
 - **Shaka parses a manifest written out from the audit's.** Shaka's XML
@@ -1001,15 +1001,14 @@ tested against the core's vectors. The mechanisms differ where the players do
   it. Prefixed names are kept only where Media3 reads them by their written
   names (`cenc:default_KID`, `cenc:pssh`, `scte214:supplementalCodecs` and
   `scte214:supplementalProfiles`), with the namespaces Shaka finds them by
-  declared on the root. A manifest that cannot be written so (an attribute
-  value holding both quotes, or an entity Shaka would decode in a URL
-  attribute) is refused; Android may play such a manifest.
+  declared on the root.
 - **Ignored features are removed.** Media3 never reads `UTCTiming` (it uses
   the device clock), XLink attributes, `ContentSteering`, `PatchLocation`,
   XInclude elements, `SegmentTemplate@index`, timeline `Pattern`s,
-  `RepresentationIndex` or chunk counts (`k`). Shaka would act on each, fetch
-  more or expand timelines without the audit's bound, so they are left out of
-  the manifest Shaka parses. Both players then play the same manifests
+  `RepresentationIndex` or chunk counts (`k`), and makes no request for a
+  callback event (`urn:mpeg:dash:event:callback:2015`, #1487). Shaka would
+  act on each, fetch more or expand timelines without the audit's bound, so
+  they are left out of the manifest Shaka parses. Both players then play the same manifests
   without those requests.
 - **Open-ended timeline entries are written out.** Shaka expands an `S` with
   a negative `r` from its own inputs (another period end, presentation time

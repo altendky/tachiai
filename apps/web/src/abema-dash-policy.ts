@@ -1,7 +1,7 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { abemaDeclaredMediaVerdict } from './abema-protected-binding';
 import { dashManifestLoad, type DashManifestLoadHistory } from './abema-dash-loads';
-import { dashBaseUrlElement, dashLocationAllowed, dashManifestShapeAllowed, dashRepresentationBaseUrlsAllowed,
+import { dashAttributeAllowed, dashBaseUrlElement, dashLocationAllowed, dashManifestShapeAllowed, dashRepresentationBaseUrlsAllowed,
   dashSegmentTimelineExpansion } from './abema-dash-model';
 import { createClosedBrowserFetch } from './twitch-transport';
 import { MediaRequestTimer, mediaRequestTiming, type MediaRequestTiming } from './media-request-timer';
@@ -79,20 +79,22 @@ export async function loadDashAdmission(): Promise<DashAdmission> {
 // steering, MPD patches, XInclude, a template's index, timeline patterns
 // (which Shaka expands without the audit's bound), an index read from
 // another file, and chunks (`k`, which Shaka splits each segment into).
-// Returns null for a manifest Shaka cannot be given as the audit read it: an
-// attribute value holding both quotes, or an entity in a URL attribute.
+// Callback events are left out too: Shaka requests each one's URL, and
+// Media3 does nothing with them.
+// Returns null for a manifest the core's attribute rule refuses (#1487),
+// which the audit has already refused: a value with both quotes cannot be
+// quoted, and Shaka would decode a URL attribute's entities again.
 const MPD_NAMESPACE = 'urn:mpeg:dash:schema:mpd:2011';
 const SHAKA_PREFIXES = [['cenc', 'urn:mpeg:cenc:2013'], ['scte214', 'urn:scte:dash:scte214-extensions']] as const;
 const PREFIXED_NAMES = new Set(['cenc:default_KID', 'cenc:pssh', 'scte214:supplementalCodecs', 'scte214:supplementalProfiles']);
 const IGNORED_ELEMENTS = new Set(['UTCTiming', 'ContentSteering', 'PatchLocation', 'Pattern', 'RepresentationIndex']);
-// The attributes Shaka reads with StringUtils.htmlUnescape, and its entities.
-const UNESCAPED_ATTRIBUTES = new Set(['media', 'initialization', 'sourceURL']);
-const SHAKA_ENTITY = /&(?:amp|lt|gt|quot|apos|nbsp|lrm|rlm|#[xX]?[0-9a-fA-F]+);/;
+const CALLBACK_EVENTS = 'urn:mpeg:dash:event:callback:2015';
 
 export function shakaManifest(root: Element): string | null {
   const out: string[] = [];
   const kept = (element: Element) => !IGNORED_ELEMENTS.has(element.tagName) && element.namespaceURI !== 'http://www.w3.org/2001/XInclude' &&
-    (!element.tagName.includes(':') || PREFIXED_NAMES.has(element.tagName));
+    (!element.tagName.includes(':') || PREFIXED_NAMES.has(element.tagName)) &&
+    !(element.tagName === 'EventStream' && element.getAttribute('schemeIdUri') === CALLBACK_EVENTS);
   const attributeKept = (element: Element, { name, namespaceURI }: Attr) => namespaceURI !== 'http://www.w3.org/2000/xmlns/' &&
     (name.includes(':') ? PREFIXED_NAMES.has(name) : /^[A-Za-z]/.test(name) &&
       !(name === 'index' && element.tagName === 'SegmentTemplate') && !(name === 'k' && ['S', 'SegmentTemplate'].includes(element.tagName)));
@@ -105,7 +107,7 @@ export function shakaManifest(root: Element): string | null {
     for (const attribute of element.attributes) {
       if (!attributeKept(element, attribute)) continue;
       const value = attribute.value, quote = value.includes('"') ? "'" : '"';
-      if (value.includes(quote) || UNESCAPED_ATTRIBUTES.has(attribute.name) && SHAKA_ENTITY.test(value)) return false;
+      if (!dashAttributeAllowed(attribute.name, value)) return false;
       out.push(' ', attribute.name, '=', quote, value, quote);
     }
     const start = out.push('>');
@@ -238,13 +240,15 @@ export class AbemaDashPolicy {
         document.getElementsByTagName('parsererror').length) this.fail('MANIFEST');
     // The core's document limits (#1276), counted as Android's preflight
     // counts them: elements, depth with the root at 1, and attributes
-    // without namespace declarations.
+    // without namespace declarations. Each attribute as written, namespace
+    // declarations too, by the core's attribute rule (#1487).
     const nodes: [Element, number][] = [[document.documentElement, 1]];
     let count = 0;
     while (nodes.length) {
       const [element, depth] = nodes.pop()!;
       if (++count > limits.elements || depth > limits.depth ||
           [...element.attributes].filter(a => a.namespaceURI !== 'http://www.w3.org/2000/xmlns/').length > limits.attributes) this.fail('LIMIT');
+      if (![...element.attributes].every(a => dashAttributeAllowed(a.name, a.value))) this.fail('MANIFEST');
       this.checkProtectionElement(element);
       for (const child of element.children) nodes.push([child, depth + 1]);
     }

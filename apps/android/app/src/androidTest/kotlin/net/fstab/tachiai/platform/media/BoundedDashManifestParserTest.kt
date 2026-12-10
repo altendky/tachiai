@@ -152,6 +152,20 @@ class BoundedDashManifestParserTest {
         assertFalse(policy.allows(manifest))
     }
 
+    // The core's attribute rule (#1487): an entity left in a URL attribute,
+    // or a value holding both quotes, refuses the manifest.
+    @Test fun attributesTheBrowserCannotReadAlikeAreRefused() {
+        for (media in listOf("a&amp;amp;b-${'$'}Number${'$'}.m4s", "&quot;'-${'$'}Number${'$'}.m4s")) {
+            val body = mpd(segment = template(media = media))
+            val stages = mutableListOf<DashManifestPolicyStage>()
+            val parser = BoundedDashManifestParser(manifest, policy(), { parseAbemaRequestInitialization(it) != null }, { true },
+                { _, _ -> }, stages::add)
+            assertThrows(ParserException::class.java) { parser.parse(Uri.parse(manifest.toString()), body.byteInputStream()) }
+            assertEquals(listOf(DashManifestPolicyStage.ATTRIBUTES), stages)
+        }
+        assertTrue(dashAttributesAllowed(mpd(segment = template(media = "a&amp;b-${'$'}Number${'$'}.m4s")).toByteArray()) { true })
+    }
+
     @Test fun policyRefusalIsNonRetryableAndExposesOnlyItsClosedStage() {
         val stages = mutableListOf<DashManifestPolicyStage>()
         val refused = BoundedDashManifestParser(manifest, policy(), { false }, { true }, { _, _ -> }, stages::add)

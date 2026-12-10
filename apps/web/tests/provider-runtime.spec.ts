@@ -16,11 +16,11 @@ async function fixture(page: Page, options: Options = {}) {
   await page.goto('./');
   await page.evaluate(async options => {
     const { ProviderPairRuntime } = await import('/harness/src/provider-pair-runtime.ts');
-    const { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } = await import('/harness/src/twitch-proof.ts');
     const { ABEMA_SOURCE_ID, TWITCH_SOURCE_IDS } = await import('/harness/src/provider-catalogue.ts');
     const { ProviderDefaultQuality } = await import('/harness/src/provider-quality.ts');
     const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
     const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+    const { clientId: TWITCH_PROOF_CLIENT, catalogScope: TWITCH_PROOF_SCOPE } = core.twitchAccountPolicy();
     if (options.realPlayer) {
       const nativeFetch = globalThis.fetch.bind(globalThis);
       // Exercise the actual SDK/router against an owned transport seam. No
@@ -50,7 +50,7 @@ async function fixture(page: Page, options: Options = {}) {
       if (uri.pathname === '/oauth2/device') { api.push('device'); return json({ device_code: 'synthetic-device', user_code: 'PROOF1234',
         verification_uri: 'https://www.twitch.tv/activate', expires_in: 300, interval: 1 }); }
       if (uri.pathname === '/oauth2/token') { api.push('token'); tokens++; await tokenGate;
-        return json({ access_token: 'PRIVATE_SYNTHETIC_GRANT', token_type: 'bearer', expires_in: options.shortGrant ? 2 : 900 }); }
+        return json({ access_token: 'PRIVATE_SYNTHETIC_GRANT', token_type: 'bearer', refresh_token: 'synthetic-unused-refresh', scope: [TWITCH_PROOF_SCOPE], expires_in: options.shortGrant ? 2 : 900 }); }
       if (uri.pathname === '/oauth2/validate') { api.push('validate'); validationCalls++;
         return options.validationFailureAt === validationCalls ? json({}, 403) :
           json({ client_id: TWITCH_PROOF_CLIENT, scopes: [TWITCH_PROOF_SCOPE], user_id: '12345',

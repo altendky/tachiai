@@ -102,8 +102,8 @@ test('CLI independently projects media enums and bounded numbers only at player 
   expect(JSON.stringify(safe).includes(privateValue)).toBe(false);
   expect(safe).toEqual({ stage: 'player-load', http: 403, media: { checkpoint: 'fetch', refusal: 'fetch-rejected',
     requestKind: 'manifest', method: 'GET', sdkCategory: 1, sdkCode: 1002 } });
-  expect(twitchDiagnosticOutput({ stage: 'token-validation', reason: 'token-type', media })).toEqual({ stage: 'token-validation' });
-  expect(twitchDiagnosticOutput({ stage: 'token-validation', reason: 'expiry-invalid', media })).toEqual({ stage: 'token-validation', reason: 'expiry-invalid' });
+  expect(twitchDiagnosticOutput({ stage: 'token-validation', reason: 'expiry-invalid', media })).toEqual({ stage: 'token-validation' });
+  expect(twitchDiagnosticOutput({ stage: 'token-validation', reason: 'deadline', media })).toEqual({ stage: 'token-validation', reason: 'deadline' });
   expect(twitchDiagnosticOutput({ stage: privateValue, media })).toEqual({ stage: 'unavailable' });
   expect(twitchDiagnosticOutput({ stage: 'player-load', media: { ...media, checkpoint: privateValue } })).toEqual({ stage: 'player-load' });
   expect(twitchDiagnosticOutput({ stage: 'player-load', media: { checkpoint: 'sdk', refusal: privateValue,

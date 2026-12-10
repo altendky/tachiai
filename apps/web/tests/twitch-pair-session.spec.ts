@@ -2,7 +2,8 @@ import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pairFixture, authorizePair } from './twitch-pair-fixture';
-import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE, type TwitchCase } from '../src/twitch-proof';
+import type { TwitchCase } from '../src/twitch-proof';
+import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from './twitch-policy';
 
 test.afterEach(async ({ page }) => {
   await page.evaluate(() => (window as any).pairTest?.pair.close());
@@ -20,7 +21,7 @@ for (const refusal of ['fetch-rejected', 'http-status'] as const) test(`real pai
     const json = (body: unknown) => route.fulfill({json: body});
     if (uri.href === 'https://id.twitch.tv/oauth2/device') await json({device_code: 'synthetic-device', user_code: 'TESTPAIR',
       verification_uri: 'https://www.twitch.tv/activate', expires_in: 600, interval: 1});
-    else if (uri.href === 'https://id.twitch.tv/oauth2/token') await json({access_token: 'synthetic-pair-grant', token_type: 'bearer', expires_in: 3600});
+    else if (uri.href === 'https://id.twitch.tv/oauth2/token') await json({access_token: 'synthetic-pair-grant', token_type: 'bearer', refresh_token: 'synthetic-unused-refresh', scope: [TWITCH_PROOF_SCOPE], expires_in: 3600});
     else if (uri.href === 'https://id.twitch.tv/oauth2/validate') await json({client_id: TWITCH_PROOF_CLIENT, scopes: [TWITCH_PROOF_SCOPE], user_id: '12345', expires_in: 3600});
     else if (uri.href === 'https://id.twitch.tv/oauth2/revoke') { revocations++; await route.fulfill({status: 200, body: ''}); }
     else if (uri.href === 'https://gql.twitch.tv/gql') {

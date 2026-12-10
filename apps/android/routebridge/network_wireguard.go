@@ -70,6 +70,7 @@ func quarantineBoundWireGuard(identity [32]byte, engine *device.Device, bind con
 
 // NewWireGuardBound confines external endpoint DNS and UDP to the exact supplied
 // Network. Inner destination TCP/DNS remain inside the configured userspace peer.
+// config is the model's WireGuard transport values.
 func NewWireGuardBound(config, username, password, realm, allowedHosts string, binding NetworkBinding) (*Route, error) {
 	return newWireGuardBound(config, username, password, realm, allowedHosts, binding, defaultNetworkBind)
 }
@@ -177,7 +178,7 @@ func (p *boundWireGuardPeer) verdict(err error) error {
 }
 
 func startBoundWireGuard(config string, n *boundNetwork, makeBind func(*boundNetwork) (conn.Bind, error)) (*boundWireGuardPeer, error) {
-	parsed, err := parseWireGuard(config)
+	parsed, err := wireGuardValues(config)
 	if err != nil {
 		return nil, n.failure(errConfig)
 	}

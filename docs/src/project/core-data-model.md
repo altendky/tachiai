@@ -479,6 +479,21 @@ rule is Android's.
 over the private and peer public keys
 (`A/platform/network/RouteProtocol.kt:82-104`). Keys are never persisted.
 
+The stored text stays as the user gave it; it is parsed when the route is used
+(user decision, 2026-12-10, #1499). `reveal_route_transport(route)` gives the
+native transport (the Go route bridge on Android and in the desktop sidecar) the
+route's canonical values as one JSON object of its kind's fields, every field
+present, `null` when absent: WireGuard's hex keys, canonical addresses and DNS,
+masked `AllowedIPs`, MTU (1280 when absent), keepalive (`off` is 0) and the
+endpoint host and port; a proxy's host, port and credentials (HTTP CONNECT's as
+its `Proxy-Authorization` value); OpenConnect's server, bootstrap and PEM
+blocks; OpenVPN's canonical profile. The transports keep no route grammar. It
+refuses a stored route where a transport refused one at start: WireGuard's admit
+rules, an unspecified or single-label WireGuard endpoint, HTTP credentials that
+cannot form a header (a colon in the decoded user, CR, LF or NUL) and text over
+8192 bytes. Spellings only the model reads, such as a prefix written `/+24` or
+`/024`, run with their canonical value.
+
 `RouteImportError` has a category (`Size`, `Text`, `Format`, `Option`, `Peers`,
 `Value`, `Kind`) and a fixed detail enum, for example `WireGuardOnePeer` or
 `WireGuardDnsNotRouted`. It never contains imported text

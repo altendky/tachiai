@@ -1,7 +1,6 @@
 // Pure desktop app policy. Nothing here imports Electron, so the same rules
 // are unit-tested directly and the Electron wiring stays thin.
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
-import type { AppRouteKind } from '#shared/app-route-profile';
 import type { TachiaiCore, TachiaiModel } from './core.js';
 
 export const APP_SCHEME = 'tachiai';
@@ -365,8 +364,6 @@ export function frameNavigationAllowed(value: string): boolean {
 // conformance/routes.
 export type RouteProvider = 'abema' | 'twitch';
 export const ROUTE_PROVIDERS: readonly RouteProvider[] = ['abema', 'twitch'];
-// Every kind a saved route can be; a sidecar build runs some of them.
-export const ROUTE_KINDS: readonly AppRouteKind[] = ['http-connect', 'socks5', 'wireguard', 'openvpn', 'openconnect'];
 export type RouteHosts = Readonly<Record<RouteProvider, readonly string[]>>;
 // The core functions the route host rules use.
 export type RouteHostCore = Pick<TachiaiCore, 'routeProviderHosts' | 'routeHostMatch'>;

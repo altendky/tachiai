@@ -18,8 +18,8 @@ export class AppRouteError extends Error {
 // A kind this desktop build does not run (UX-016), in the model's English.
 export const appRouteKindUnavailable = (model: TachiaiModel) => new AppRouteError('KIND', renderText(model.routeKindUnavailableText()));
 // A configuration that could not be read at all (Android's): the model's
-// route_import_unreadable_text, which a test compares, so the line shows
-// without the model too.
+// route_import_unreadable_text, which the Routes screen shows once the model
+// has loaded. This copy, which a test compares, is for when it could not load.
 export const APP_ROUTE_UNREADABLE = 'Could not read the configuration. Try sharing the downloaded file again, or use Import file.';
 export function failAppRoute(category: AppRouteFailure): never { throw new AppRouteError(category); }
 const secret = new WeakMap<AppRouteImport, string>();
@@ -41,20 +41,24 @@ export function privateAppRouteConfiguration(profile: AppRouteImport): string {
 type ModelRouteKind = ReturnType<TachiaiModel['routeKinds']>[number];
 type ModelImportText = Parameters<TachiaiModel['routeImportFailureText']>;
 type ModelRouteError = { kind: 'refused'; category: ModelImportText[0]; detail: ModelImportText[1] };
-export const APP_ROUTE_KINDS: readonly AppRouteKind[] = ['http-connect', 'socks5', 'wireguard', 'openvpn', 'openconnect'];
-const modelKind = (kind: AppRouteKind): ModelRouteKind => (kind === 'http-connect' ? { kind: 'httpConnect' } : { kind });
-// The app's spelling of a model route kind; undefined for a kind it does not run.
-export const appKind = (kind: ModelRouteKind): AppRouteKind | undefined => {
-  const value = kind.kind === 'httpConnect' ? 'http-connect' : kind.kind;
+// The model's kinds (route_kinds), by their tokens, in its order; a test
+// compares the two, so the list is there before the model loads.
+export const APP_ROUTE_KINDS: readonly AppRouteKind[] = ['wireguard', 'http-connect', 'socks5', 'openvpn', 'openconnect'];
+// A kind's model value from its token (route_kind_from_token).
+const modelKind = (model: TachiaiModel, kind: AppRouteKind): ModelRouteKind => model.routeKindFromToken(kind)!;
+// The app's spelling of a model route kind, its token (route_kind_token);
+// undefined for a kind it does not run.
+export const appKind = (model: TachiaiModel, kind: ModelRouteKind): AppRouteKind | undefined => {
+  const value = model.routeKindToken(kind);
   return (APP_ROUTE_KINDS as readonly string[]).includes(value) ? value as AppRouteKind : undefined;
 };
-const modelKinds = (kinds: readonly AppRouteKind[]) => kinds.map(modelKind);
+const modelKinds = (model: TachiaiModel, kinds: readonly AppRouteKind[]) => kinds.map(kind => modelKind(model, kind));
 // A refused import with the core's English (Android's wording) for the
 // offered kinds.
 function refusal(model: TachiaiModel, category: ModelImportText[0], detail: ModelImportText[1], offered: readonly AppRouteKind[]): AppRouteError {
   const failure = detail === 'wireGuardDnsNotRouted' ? 'DNS' :
     (['SIZE', 'TEXT', 'FORMAT', 'OPTION', 'PEERS', 'VALUE'] as const).find(known => known === category.toUpperCase()) ?? 'VALUE';
-  return new AppRouteError(failure, renderText(model.routeImportFailureText(category, detail, modelKinds(offered))));
+  return new AppRouteError(failure, renderText(model.routeImportFailureText(category, detail, modelKinds(model, offered))));
 }
 // A configuration refused before the model reads it: too large, or not text.
 export function appRouteRefusal(model: TachiaiModel, category: 'size' | 'text', offered: readonly AppRouteKind[] = APP_ROUTE_KINDS): AppRouteError {
@@ -76,7 +80,7 @@ function bytes(model: TachiaiModel, input: Uint8Array | string, offered: readonl
 type ParsedRoute = ReturnType<TachiaiModel['admitRouteImport']>;
 // A parsed route's public part and private configuration; the caller frees the handle.
 export function appRouteFromParsed(model: TachiaiModel, handle: ParsedRoute): AppRouteImport {
-  const info = model.parsedRouteInfo(handle), kind = appKind(info.kind);
+  const info = model.parsedRouteInfo(handle), kind = appKind(model, info.kind);
   if (!kind) throw appRouteKindUnavailable(model);
   return new AppRouteImport(kind, info.endpoint, info.publicKey, model.revealRouteConfiguration(handle));
 }
@@ -88,7 +92,7 @@ function route(model: TachiaiModel, offered: readonly AppRouteKind[], parse: () 
 // The model's parsed route of a new import, for a store to save; the caller frees it.
 export function admitAppRoute(model: TachiaiModel, input: Uint8Array | string, offered: readonly AppRouteKind[] = APP_ROUTE_KINDS): ParsedRoute {
   const data = bytes(model, input, offered);
-  try { return model.admitRouteImport(data, modelKinds(offered)); }
+  try { return model.admitRouteImport(data, modelKinds(model, offered)); }
   catch (error) { throw routeFailure(model, error, offered); }
   finally { if (data !== input) data.fill(0); }
 }
@@ -96,20 +100,20 @@ export function admitAppRoute(model: TachiaiModel, input: Uint8Array | string, o
 // runs its kind (`offered`, all kinds unless a host offers fewer).
 export function parseAppRoute(model: TachiaiModel, input: Uint8Array | string, offered: readonly AppRouteKind[] = APP_ROUTE_KINDS): AppRouteImport {
   const data = bytes(model, input, offered);
-  try { return route(model, offered, () => model.admitRouteImport(data, modelKinds(offered))); }
+  try { return route(model, offered, () => model.admitRouteImport(data, modelKinds(model, offered))); }
   finally { if (data !== input) data.fill(0); }
 }
 // A stored profile of `kind`: parse rules only, so a profile saved before a
 // rule tightened (or in an older canonical spelling) stays usable.
 export function restoreAppRoute(model: TachiaiModel, kind: AppRouteKind, configuration: string): AppRouteImport {
   const data = bytes(model, configuration, APP_ROUTE_KINDS);
-  try { return route(model, APP_ROUTE_KINDS, () => model.restoreRoute(modelKind(kind), data)); } finally { data.fill(0); }
+  try { return route(model, APP_ROUTE_KINDS, () => model.restoreRoute(modelKind(model, kind), data)); } finally { data.fill(0); }
 }
 // The core's route text (Android's): a kind's title, the import field's
 // label and the Routes help, for the kinds this host offers.
-export const appRouteTitle = (model: TachiaiModel, kind: AppRouteKind) => renderText(model.routeKindTitle(modelKind(kind)));
-export const appRouteLabel = (model: TachiaiModel, offered: readonly AppRouteKind[]) => renderText(model.routeImportLabelText(modelKinds(offered)));
-export const appRouteHelp = (model: TachiaiModel, offered: readonly AppRouteKind[]) => renderText(model.routeImportHelpText(modelKinds(offered)));
+export const appRouteTitle = (model: TachiaiModel, kind: AppRouteKind) => renderText(model.routeKindTitle(modelKind(model, kind)));
+export const appRouteLabel = (model: TachiaiModel, offered: readonly AppRouteKind[]) => renderText(model.routeImportLabelText(modelKinds(model, offered)));
+export const appRouteHelp = (model: TachiaiModel, offered: readonly AppRouteKind[]) => renderText(model.routeImportHelpText(modelKinds(model, offered)));
 // A route name: the model's text rule up to its route-name limit (Android's
 // validConnectionName), shared by the web app and desktop main.
 export const validAppRouteName = (model: TachiaiModel, value: unknown): value is string => typeof value === 'string' && wellFormed(value) &&

@@ -1,0 +1,206 @@
+{
+  "function": "dash_location_allowed",
+  "description": "Whether a manifest's Location names the manifest itself: resolved against the manifest as RFC 3986 resolves a reference, then equal as Java's URI compares (#1375).",
+  "cases": [
+    {
+      "name": "the same URL",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": true
+    },
+    {
+      "name": "a relative file",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": true
+    },
+    {
+      "name": "a relative file without the query",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "manifest.mpd"
+      },
+      "expected": false
+    },
+    {
+      "name": "a path from the root",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "/program/A_1/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": true
+    },
+    {
+      "name": "a network-path reference",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "//ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": true
+    },
+    {
+      "name": "dot segments",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "https://ds-vod-abematv.akamaized.net/program/B/../A_1/./manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": true
+    },
+    {
+      "name": "relative dot segments",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "../A_1/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": true
+    },
+    {
+      "name": "a query only",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "?t=TOKEN&enc=clear"
+      },
+      "expected": true
+    },
+    {
+      "name": "an empty reference",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": ""
+      },
+      "expected": true
+    },
+    {
+      "name": "an uppercase scheme and host",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "HTTPS://DS-VOD-ABEMATV.AKAMAIZED.NET/program/A_1/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": true
+    },
+    {
+      "name": "an uppercase path",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "https://ds-vod-abematv.akamaized.net/PROGRAM/A_1/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": false
+    },
+    {
+      "name": "another query",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "manifest.mpd?t=OTHER&enc=clear"
+      },
+      "expected": false
+    },
+    {
+      "name": "another file",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "other.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": false
+    },
+    {
+      "name": "another host",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "https://example.com/program/A_1/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": false
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "manifest.mpd?t=TOKEN&enc=clear#part"
+      },
+      "expected": false
+    },
+    {
+      "name": "a leading space",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": " https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": false
+    },
+    {
+      "name": "a trailing newline",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear\n"
+      },
+      "expected": false
+    },
+    {
+      "name": "a space inside",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "manifest .mpd?t=TOKEN&enc=clear"
+      },
+      "expected": false
+    },
+    {
+      "name": "a bad escape",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "manifest.mpd?t=TOKEN&enc=clear%"
+      },
+      "expected": false
+    },
+    {
+      "name": "an explicit port",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "https://ds-vod-abematv.akamaized.net:443/program/A_1/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": false
+    },
+    {
+      "name": "http",
+      "input": {
+        "manifest": "https://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear",
+        "location": "http://ds-vod-abematv.akamaized.net/program/A_1/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": false
+    },
+    {
+      "name": "escapes in another case",
+      "input": {
+        "manifest": "https://example.com/a%2fb/manifest.mpd",
+        "location": "https://example.com/a%2Fb/manifest.mpd"
+      },
+      "expected": true
+    },
+    {
+      "name": "an escape decoded",
+      "input": {
+        "manifest": "https://example.com/a%2fb/manifest.mpd",
+        "location": "https://example.com/a/b/manifest.mpd"
+      },
+      "expected": false
+    },
+    {
+      "name": "a directory manifest",
+      "input": {
+        "manifest": "https://example.com/live/",
+        "location": "https://example.com/live/"
+      },
+      "expected": true
+    },
+    {
+      "name": "a directory manifest relative",
+      "input": {
+        "manifest": "https://example.com/live/",
+        "location": "./"
+      },
+      "expected": true
+    }
+  ]
+}

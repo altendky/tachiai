@@ -261,6 +261,13 @@ functions! {
     dash_manifest_limits();
     dash_manifest_load(loads, dynamic, now_ms);
     dash_declared_files_allowed(urls);
+    // What a DASH manifest's model may hold (#1375).
+    dash_timeline_element(prior, duration);
+    dash_segment_timeline(input);
+    dash_base_url_element(prior, inherited, resolved);
+    dash_manifest_shape_allowed(periods, representations);
+    dash_representation_base_urls_allowed(count);
+    dash_location_allowed(manifest, location);
     media_retry_limits();
     text_may_be_in_language(text, language);
     // Readings of Japanese names in the video (#1383).

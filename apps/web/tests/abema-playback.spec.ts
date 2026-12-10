@@ -79,9 +79,9 @@ test('XML preflight, auxiliary request types and source expiry fail before netwo
     const audit = (body: string) => { const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
       try { policy.audit(new TextEncoder().encode(body)); } catch {} return policy.boundary; };
     const root = (body: string) => '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">' + body + '</MPD>';
-    const boundaries = [audit(root('<Period><ContentProtection/></Period>')), audit(root('<UTCTiming/>')),
-      audit(root('<SegmentBase/>')), audit(root('<Location>https://foreign.invalid/x</Location>')),
-      audit('<!DOCTYPE MPD><MPD/>')];
+    const boundaries = [audit(root('<Period><ContentProtection/></Period>')), audit(root('<UTCTiming/><Period/>')),
+      audit(root('<Period><SegmentBase/></Period>')), audit(root('<Location>https://foreign.invalid/x</Location><Period/>')),
+      audit('<!DOCTYPE MPD><MPD/>'), audit(root('<UTCTiming/>'))];
     const types = [2, 6, 5, 4]; // Pinned LICENSE, KEY, SERVER_CERTIFICATE, TIMING.
     const denied = [];
     for (const type of types) { const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
@@ -92,89 +92,142 @@ test('XML preflight, auxiliary request types and source expiry fail before netwo
     clock = 2; try { expired.active(); } catch {}
     return { boundaries, denied, expired: expired.boundary };
   });
-  expect(result.boundaries).toEqual(['PROTECTION', 'AUXILIARY', 'AUXILIARY', 'AUXILIARY', 'MANIFEST']);
+  // Android's parser ignores UTCTiming and plays a single-file representation;
+  // a manifest without a period is refused, as Android refuses it (#1375).
+  expect(result.boundaries).toEqual(['PROTECTION', 'NONE', 'NONE', 'AUXILIARY', 'MANIFEST', 'LIMIT']);
   expect(result.denied).toEqual(['PROTECTION', 'PROTECTION', 'PROTECTION', 'AUXILIARY']);
   expect(result.expired).toBe('EXPIRED');
 });
 
-test('each auxiliary XML refusal has a fixed latched reason and UTC retains only a scheme class', async ({ page }) => {
+test('features Android ignores pass the audit and are removed before the SDK reads the manifest', async ({ page }) => {
   await page.goto('./');
   const results = await page.evaluate(async () => { const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
     return import('/harness/src/abema-dash-policy.ts').then(({ AbemaDashPolicy }) => {
     const uri = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
     const privateValue = 'PRIVATE_AUXILIARY_VALUE';
-    const cases = ['<SegmentBase/>', '<ContentSteering/>', '<PatchLocation/>',
-      '<Period xmlns:x="http://www.w3.org/1999/xlink" x:href="' + privateValue + '"/>',
-      '<xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="' + privateValue + '"/>',
-      '<Location>' + privateValue + '</Location>', '<SegmentTemplate index="' + privateValue + '"/>',
-      ...['direct:2014', 'direct:2012', 'http-head:2014', 'http-head:2012', 'http-xsdate:2014', 'http-xsdate:2012', 'unknown:2014', ''].map(
-        scheme => '<UTCTiming schemeIdUri="' + (scheme ? 'urn:mpeg:dash:utc:' + scheme : '') + '" value="' + privateValue + '"/>')];
+    // Android's Media3 parser reads none of these (#1375): it uses the
+    // device's clock for every manifest and does not follow XLink, content
+    // steering, MPD patches, XInclude or a template's index.
+    const cases = ['<ContentSteering>' + privateValue + '</ContentSteering><Period/>', '<PatchLocation>' + privateValue + '</PatchLocation><Period/>',
+      '<Period xmlns:x="http://www.w3.org/1999/xlink" x:href="' + privateValue + '" x:actuate="onLoad"/>',
+      '<Period xmlns:xlink="urn:other" xlink:href="' + privateValue + '"/>',
+      '<xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="' + privateValue + '"/><Period/>',
+      '<Period><AdaptationSet><SegmentTemplate index="' + privateValue + '" media="$Number$.m4s"/></AdaptationSet></Period>',
+      '<Period><UTCTiming schemeIdUri="urn:mpeg:dash:utc:http-head:2014" value="' + privateValue + '"/></Period>',
+      ...['direct:2014', 'direct:2012', 'http-head:2014', 'http-xsdate:2014', 'http-iso:2014', 'ntp:2014', 'unknown:2014', ''].map(
+        scheme => '<UTCTiming schemeIdUri="' + (scheme ? 'urn:mpeg:dash:utc:' + scheme : '') + '" value="' + privateValue + '"/><Period/>'),
+      '<UTCTiming schemeIdUri="urn:mpeg:dash:utc:direct:2014" value="2024-02-30T00:00:00Z"/><Period/>'];
     const audit = (body: string) => {
+      const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
+      const bytes = new TextEncoder().encode('<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">' + body + '</MPD>');
+      try { policy.audit(bytes); } catch {}
+      const parsed = new TextDecoder().decode((policy as any).withoutIgnoredFeatures(bytes));
+      return { boundary: policy.boundary, reason: policy.auxiliaryReason, removed: !parsed.includes(privateValue) && !/UTCTiming|XInclude|ContentSteering|PatchLocation|x:href|index=/.test(parsed),
+        period: parsed.includes('Period'), template: !parsed.includes('SegmentTemplate') || parsed.includes('media="$Number$.m4s"') };
+    };
+    const refused = (body: string) => {
       const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
       try { policy.audit(new TextEncoder().encode('<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">' + body + '</MPD>')); } catch {}
       policy.close(); // Retirement and later failure must not relabel the first refusal.
-      try { policy.audit(new TextEncoder().encode('<UTCTiming/>')); } catch {}
-      return { boundary: policy.boundary, reason: policy.auxiliaryReason, scheme: policy.utcScheme,
-        ended: policy.lifetime.signal.aborted, counts: policy.counts };
+      return { boundary: policy.boundary, reason: policy.auxiliaryReason, ended: policy.lifetime.signal.aborted, counts: policy.counts };
     };
-    return { denied: cases.map(audit), unchanged: audit('<Location>' + uri + '</Location><SegmentTemplate/>'),
-      protection: audit('<UTCTiming xmlns:cenc="urn:mpeg:cenc:2013" cenc:default_KID="' + privateValue + '"/>') };
+    return { ignored: cases.map(audit), unchanged: audit('<Location>' + uri + '</Location><Period/>'),
+      location: refused('<Location>' + privateValue + '</Location><Period/>'),
+      relative: audit('<Location>manifest.mpd?t=synthetic</Location><Period/>'),
+      spaced: refused('<Location> ' + uri + '</Location><Period/>'),
+      protection: refused('<UTCTiming xmlns:cenc="urn:mpeg:cenc:2013" cenc:default_KID="' + privateValue + '"/><Period/>') };
   }); });
-  expect(results.denied.map(item => item.reason)).toEqual(['SEGMENT_BASE', 'CONTENT_STEERING', 'PATCH_LOCATION',
-    'XLINK', 'XINCLUDE', 'CHANGED_LOCATION', 'TEMPLATE_INDEX', ...Array(8).fill('UTC_TIMING')]);
-  expect(results.denied.slice(7).map(item => item.scheme)).toEqual(['DIRECT', 'DIRECT', 'HTTP_HEAD', 'HTTP_HEAD', 'HTTP_XSDATE', 'HTTP_XSDATE', 'OTHER', 'OTHER']);
-  for (const item of results.denied) {
-    expect(item.boundary).toBe('AUXILIARY'); expect(item.ended).toBe(true);
-    expect(item.counts).toEqual({ manifest: 0, initialization: 0, segment: 0, deniedDrm: 0 });
+  for (const item of results.ignored) expect(item).toEqual({ boundary: 'NONE', reason: undefined, removed: true, period: true, template: true });
+  expect(results.unchanged).toMatchObject({ boundary: 'NONE', removed: true });
+  expect(results.relative).toMatchObject({ boundary: 'NONE' });
+  for (const item of [results.location, results.spaced]) {
+    expect(item).toEqual({ boundary: 'AUXILIARY', reason: 'CHANGED_LOCATION', ended: true,
+      counts: { manifest: 0, index: 0, initialization: 0, segment: 0, deniedDrm: 0 } });
   }
-  expect(results.unchanged.boundary).toBe('CANCELLED'); expect(results.unchanged.reason).toBeUndefined();
   expect(results.protection.boundary).toBe('PROTECTION'); expect(results.protection.reason).toBeUndefined();
   expect(JSON.stringify(results)).not.toContain('PRIVATE_AUXILIARY_VALUE');
 });
 
-test('direct UTC admits only bounded explicit-zone calendar values and still scans every guard', async ({ page }) => {
+// The core's model rules (#1375), as Android applies them while Media3
+// builds its model: timelines expand as Media3 expands them.
+test('segment timelines, base URLs and periods follow the core model rules', async ({ page }) => {
   await page.goto('./');
   const results = await page.evaluate(async () => {
     const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
     const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
     const uri = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
-    const timing = (value: string, extra = '', scheme = 'direct:2014') =>
-      '<UTCTiming schemeIdUri="urn:mpeg:dash:utc:' + scheme + '" value="' + value + '" ' + extra + '/>';
     const audit = (body: string) => {
       const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
-      const bytes = new TextEncoder().encode('<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">' + body + '</MPD>'), before = bytes.slice();
-      try { policy.audit(bytes); } catch {}
-      return { boundary: policy.boundary, reason: policy.auxiliaryReason, scheme: policy.utcScheme,
-        unchanged: bytes.every((value, index) => value === before[index]) };
+      try { policy.audit(new TextEncoder().encode('<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">' + body + '</MPD>')); } catch {}
+      return policy.boundary;
     };
-    const valid = ['2024-02-29T00:00:00Z', '2000-02-29T23:59:59.123+14:00', '0001-01-01T00:00:00-14:00',
-      '9999-12-31T23:59:59.1Z', '2026-10-27T12:30:45.12-05:30'];
-    const invalid = ['', 'PRIVATE_INVALID_DIRECT', '2024-02-30T00:00:00Z', '2023-02-29T00:00:00Z', '1900-02-29T00:00:00Z',
-      '0000-01-01T00:00:00Z', '2024-00-01T00:00:00Z', '2024-13-01T00:00:00Z', '2024-01-00T00:00:00Z', '2024-04-31T00:00:00Z',
-      '2024-01-01T24:00:00Z', '2024-01-01T00:60:00Z', '2024-01-01T00:00:60Z', '2024-01-01T00:00:00',
-      '2024-01-01', '2024-01-01T00:00:00+15:00', '2024-01-01T00:00:00+14:01', '2024-01-01T00:00:00-01:60',
-      '2024-01-01T00:00:00.1234Z', '2024-01-01T00:00:00Z ', '2024-01-01T00:00:00Z&#10;',
-      '2024-01-01t00:00:00z', '2024-01-01T00:00:00+0000', '2024-01-01T00:00:00.1234+01:00'];
-    const good = timing(valid[0]), http = timing('PRIVATE_TIMING_URL', '', 'http-head:2014');
-    return { valid: valid.flatMap(value => ['direct:2014', 'direct:2012'].map(scheme => audit(timing(value, '', scheme)))),
-      invalid: [...invalid.map(value => audit(timing(value))), audit('<UTCTiming schemeIdUri="urn:mpeg:dash:utc:direct:2014"/>')],
-      guards: [audit(timing(valid[0], 'xmlns:x="http://www.w3.org/1999/xlink" x:href="PRIVATE_XLINK"')),
-        audit(timing(valid[0], 'xmlns:c="urn:mpeg:cenc:2013" c:default_KID="PRIVATE_PROTECTION"')),
-        audit(good + http), audit(http + good), audit(good + '<SegmentBase/>'), audit('<SegmentBase/>' + good),
-        audit(good.replace('/>', '><ContentProtection/></UTCTiming>'))],
-      misplaced: [audit('<Period>' + good + '</Period>'), audit(good.replace('<UTCTiming ', '<UTCTiming xmlns="urn:foreign" ')),
-        audit(good.replace('<UTCTiming ', '<utctiming '))] };
+    const timeline = (entries: string, period = '', timescale = '') => '<Period' + period + '><AdaptationSet><SegmentTemplate' + timescale +
+      ' media="$Time$.m4s"><SegmentTimeline>' + entries + '</SegmentTimeline></SegmentTemplate><Representation id="v"/></AdaptationSet></Period>';
+    const files = admissionLimits.files, segments = admissionLimits.segments;
+    return {
+      // One entry may repeat past one representation's segments while the manifest stays within its files.
+      longEntry: audit(timeline('<S t="0" d="2" r="' + segments + '"/>')),
+      tooMany: audit(timeline('<S t="0" d="2" r="' + files + '"/>')),
+      untilNext: audit(timeline('<S t="0" d="2" r="-1"/><S t="10" d="2"/>')),
+      untilPeriodEnd: audit(timeline('<S t="0" d="1" r="-1"/>', ' duration="PT10S"')),
+      pastFilesToPeriodEnd: audit(timeline('<S t="0" d="1" r="-1"/>', ' duration="PT' + (files + 1) + 'S"')),
+      inheritedTimescale: audit('<Period duration="PT10S"><AdaptationSet><SegmentTemplate timescale="' + files + '"/><Representation id="v">' +
+        '<SegmentTemplate media="$Time$.m4s"><SegmentTimeline><S t="0" d="1" r="-1"/></SegmentTimeline></SegmentTemplate></Representation></AdaptationSet></Period>'),
+      badNumber: audit(timeline('<S t="0" d="2.5"/>')),
+      zeroDuration: audit(timeline('<S t="0" d="0"/>')),
+      prefixed: audit('<Period><AdaptationSet><SegmentTemplate media="$Time$.m4s"><SegmentTimeline><m:S xmlns:m="urn:mpeg:dash:schema:mpd:2011" t="0" d="0"/>' +
+        '</SegmentTimeline></SegmentTemplate></AdaptationSet></Period>'),
+      noPeriod: audit(''),
+      periods: audit('<Period/>'.repeat(admissionLimits.periods)),
+      tooManyPeriods: audit('<Period/>'.repeat(admissionLimits.periods + 1)),
+      relativeBases: audit('<BaseURL>https://linear-abematv.akamaized.net/a/</BaseURL>'.repeat(admissionLimits.baseUrls) +
+        '<Period><BaseURL>b/</BaseURL></Period>'),
+      tooManyResolved: audit('<BaseURL>https://linear-abematv.akamaized.net/a/</BaseURL>'.repeat(admissionLimits.baseUrls + 1) +
+        '<Period><BaseURL>b/</BaseURL></Period>'),
+    };
   });
-  for (const item of results.valid) expect(item).toEqual({ boundary: 'NONE', reason: undefined, scheme: undefined, unchanged: true });
-  for (const item of [...results.invalid, ...results.misplaced])
-    expect(item).toEqual({ boundary: 'AUXILIARY', reason: 'UTC_TIMING', scheme: 'DIRECT', unchanged: true });
-  expect(results.guards.map(item => [item.boundary, item.reason])).toEqual([
-    ['AUXILIARY', 'XLINK'], ['PROTECTION', undefined], ['AUXILIARY', 'UTC_TIMING'], ['AUXILIARY', 'UTC_TIMING'],
-    ['AUXILIARY', 'SEGMENT_BASE'], ['AUXILIARY', 'SEGMENT_BASE'], ['PROTECTION', undefined]]);
-  expect(JSON.stringify(results)).not.toContain('PRIVATE_');
+  expect(results).toEqual({ longEntry: 'NONE', tooMany: 'LIMIT', untilNext: 'NONE', untilPeriodEnd: 'NONE', pastFilesToPeriodEnd: 'LIMIT',
+    inheritedTimescale: 'LIMIT', badNumber: 'LIMIT', zeroDuration: 'LIMIT', prefixed: 'NONE', noPeriod: 'LIMIT', periods: 'NONE',
+    tooManyPeriods: 'LIMIT', relativeBases: 'NONE', tooManyResolved: 'LIMIT' });
 });
 
-test('pinned SDK uses direct clock offset without timing requests and invalid refresh never publishes', async ({ page }) => {
+// Shaka would expand an open-ended entry from its own inputs, without the
+// audit's bound: the SDK reads each as the elements Media3 makes of it.
+test('open-ended timeline entries reach the SDK written out as Android expands them', async ({ page }) => {
+  await page.goto('./');
+  const written = await page.evaluate(async () => {
+    const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
+    const uri = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
+    const write = (entries: string, period = '') => {
+      const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
+      const bytes = new TextEncoder().encode('<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><Period' + period + '><AdaptationSet>' +
+        '<SegmentTemplate media="$Time$.m4s"><SegmentTimeline>' + entries + '</SegmentTimeline></SegmentTemplate><Representation id="v"/></AdaptationSet></Period></MPD>');
+      try { policy.audit(bytes); } catch { return policy.boundary; }
+      const text = new TextDecoder().decode((policy as any).withoutIgnoredFeatures(bytes));
+      return text.slice(text.indexOf('<SegmentTimeline>') + 17, text.indexOf('</SegmentTimeline>')).replace(/ xmlns="[^"]*"/g, '');
+    };
+    return {
+      untilNext: write('<S t="0" d="2" r="-1"/><S t="10" d="2"/>'),
+      untilPeriodEnd: write('<S t="0" d="1" r="-1"/>', ' duration="PT10S"'),
+      // Media3 makes no element of an entry already past the next one's start.
+      none: write('<S t="10" d="2" r="-1"/><S t="4" d="2"/>'),
+      noneThenUntimed: write('<S t="6" d="2"/><S t="10" d="2" r="-1"/><S d="3"/>', ' duration="PT20S"'),
+      unchanged: write('<S t="0" d="2" r="3"/>'),
+    };
+  });
+  expect(written).toEqual({
+    untilNext: '<S t="0" d="2" r="4"/><S t="10" d="2"/>',
+    untilPeriodEnd: '<S t="0" d="1" r="9"/>',
+    none: '<S t="4" d="2"/>',
+    noneThenUntimed: '<S t="6" d="2"/><S d="3" t="10"/>',
+    unchanged: '<S t="0" d="2" r="3"/>',
+  });
+});
+
+// Android uses the device's clock for every manifest (#1375): its UTCTiming,
+// valid or not, is removed before the SDK reads the manifest.
+test('pinned SDK uses the device clock without timing requests whatever the manifest UTCTiming says', async ({ page }) => {
   await page.goto('./');
   const result = await page.evaluate(async () => {
     const { AbemaDashPolicy, guardedDashFactory } = await import('/harness/src/abema-dash-policy.ts');
@@ -195,9 +248,9 @@ test('pinned SDK uses direct clock offset without timing requests and invalid re
       const xml = '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="dynamic" availabilityStartTime="2023-12-31T23:59:40Z" minimumUpdatePeriod="PT60S" timeShiftBufferDepth="PT30S" minBufferTime="PT1S">' +
         '<UTCTiming schemeIdUri="urn:mpeg:dash:utc:direct:2014" value="' + (invalid ? 'PRIVATE_INVALID_REFRESH' : '2024-01-01T00:00:05Z') + '"/>' +
         '<BaseURL>https://linear-abematv.akamaized.net/exact/</BaseURL><Period start="PT0S"><AdaptationSet mimeType="video/mp4" codecs="avc1.42c01e"><SegmentTemplate timescale="1" duration="2" startNumber="1" initialization="init-$RepresentationID$.mp4" media="segment-$Number$.m4s"/><Representation id="v" bandwidth="100000" width="640" height="360"/></AdaptationSet></Period></MPD>';
-      const data = new TextEncoder().encode(xml);
-      try { policy.audit(data); } catch { return shaka.util.AbortableOperation.failed(new Error('Controlled audit refusal')); }
-      unchanged &&= new TextDecoder().decode(data) === xml;
+      let data = new TextEncoder().encode(xml);
+      try { policy.audit(data); data = (policy as any).withoutIgnoredFeatures(data); } catch { return shaka.util.AbortableOperation.failed(new Error('Controlled audit refusal')); }
+      unchanged &&= !new TextDecoder().decode(data).includes('UTCTiming');
       return shaka.util.AbortableOperation.completed({ uri: source, originalUri: source, data, headers: { 'content-type': 'application/dash+xml' } });
     } }, filter: async () => { filters++; }, makeTextStreamsForClosedCaptions: () => {}, onTimelineRegionAdded: () => {}, onEvent: () => {},
       onError: () => { errors++; }, isLowLatencyMode: () => false, isAutoLowLatencyMode: () => false, enableLowLatencyMode: () => {},
@@ -208,12 +261,13 @@ test('pinned SDK uses direct clock offset without timing requests and invalid re
       const model = await parser.start(source, host as any), snapshot = (policy as any).current;
       const offset = (model.presentationTimeline as any).clockOffset_;
       invalid = true; try { await parser.update(); } catch {}
-      return { offset, manifests, timing, filters, unchanged, errors, boundary: policy.boundary, reason: policy.auxiliaryReason,
-        scheme: policy.utcScheme, ended: policy.lifetime.signal.aborted, sameSnapshot: snapshot === (policy as any).current };
+      return { offset, manifests, timing, unchanged, errors, boundary: policy.boundary, reason: policy.auxiliaryReason,
+        ended: policy.lifetime.signal.aborted, published: snapshot !== (policy as any).current, filters };
     } finally { await parser.stop(); Date.now = now; }
   });
-  expect(result).toEqual({ offset: 5000, manifests: 2, timing: 0, filters: 1, unchanged: true, errors: 1,
-    boundary: 'AUXILIARY', reason: 'UTC_TIMING', scheme: 'DIRECT', ended: true, sameSnapshot: true });
+  expect(result).toMatchObject({ offset: 0, manifests: 2, timing: 0, unchanged: true, errors: 0,
+    boundary: 'NONE', reason: undefined, ended: false });
+  expect(result.filters).toBeGreaterThanOrEqual(1);
 });
 
 test('pinned direct parsing never falls back to HTTP; a configured missing-clock HEAD still hits policy denial', async ({ page }) => {
@@ -287,7 +341,7 @@ test('actual owned fixture with inline direct UTC decodes without auxiliary requ
     expect(result.evidence).toMatchObject({ boundary: 'NONE', width: 640, height: 360 });
     expect(result.evidence.frames).toBeGreaterThan(2); expect(result.evidence.counts.initialization).toBeGreaterThan(0);
     expect(result.evidence.counts.segment).toBeGreaterThan(0); expect(result.evidence.counts.deniedDrm).toBe(0);
-    expect(result.evidence.auxiliaryReason).toBeUndefined(); expect(result.evidence.utcScheme).toBeUndefined();
+    expect(result.evidence.auxiliaryReason).toBeUndefined();
     expect(result.cleanup).toEqual(['confirmed', 'confirmed']); expect(manifests).toBe(1); expect(media).toBeGreaterThan(0); expect(denied).toBe(0);
   } finally { server.closeAllConnections(); await new Promise<void>(yes => server.close(() => yes())); }
 });
@@ -317,7 +371,7 @@ test('non-XML auxiliary admission and dispatch mismatch are distinguished before
       fetches, counts: dispatch.counts };
   });
   expect(result).toEqual({ admission: ['AUXILIARY', 'REQUEST_TYPE'], dispatch: ['AUXILIARY', 'DISPATCH_TYPE'], fetches: 0,
-    counts: { manifest: 0, initialization: 0, segment: 0, deniedDrm: 0 } });
+    counts: { manifest: 0, index: 0, initialization: 0, segment: 0, deniedDrm: 0 } });
 });
 
 test('actual controlled MPD audit reason survives owned preparation failure and cleanup', async ({ page }) => {
@@ -325,7 +379,7 @@ test('actual controlled MPD audit reason survives owned preparation failure and 
   const server = createServer((_request, response) => {
     requests++;
     response.writeHead(200, { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/dash+xml' });
-    response.end('<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><UTCTiming schemeIdUri="urn:mpeg:dash:utc:http-head:2014" value="PRIVATE_AUXILIARY_VALUE"/></MPD>');
+    response.end('<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><Location>PRIVATE_AUXILIARY_VALUE</Location><Period/></MPD>');
   });
   await new Promise<void>(yes => server.listen(0, '127.0.0.1', yes));
   const address = server.address(); if (!address || typeof address === 'string') throw new Error();
@@ -340,8 +394,8 @@ test('actual controlled MPD audit reason survives owned preparation failure and 
     }, 'http://127.0.0.1:' + address.port + '/manifest.mpd');
     expect(result.prepared).toBe('refused'); expect(result.cleanup).toBe('confirmed');
     expect(result.after).toEqual(result.before);
-    expect(result.after).toMatchObject({ boundary: 'AUXILIARY', auxiliaryReason: 'UTC_TIMING', utcScheme: 'HTTP_HEAD',
-      http: 200, publicationStage: 'IDLE', frames: 0, counts: { manifest: 0, initialization: 0, segment: 0, deniedDrm: 0 } });
+    expect(result.after).toMatchObject({ boundary: 'AUXILIARY', auxiliaryReason: 'CHANGED_LOCATION',
+      http: 200, publicationStage: 'IDLE', frames: 0, counts: { manifest: 0, index: 0, initialization: 0, segment: 0, deniedDrm: 0 } });
     expect(JSON.stringify(result)).not.toContain('PRIVATE_AUXILIARY_VALUE'); expect(requests).toBe(1);
   } finally { server.closeAllConnections(); await new Promise<void>(yes => server.close(() => yes())); }
 });
@@ -396,6 +450,61 @@ test('exact SDK reference/range/stream ownership, two snapshots and early index 
   });
   expect(observed).toEqual({ valid: true, previous: 'media', evicted: 'UNDECLARED', range: 'UNDECLARED',
     foreign: 'UNDECLARED', earlyIndex: 'EARLY_INDEX', stopped: 'CANCELLED' });
+});
+
+// Android declares a single-file representation's index with its files; the
+// page admits Shaka's read of it while the stream is indexed (#1375).
+test('a single-file index is admitted only while its stream is indexed, as explicit ranges of admitted files', async ({ page }) => {
+  await page.goto('./');
+  const observed = await page.evaluate(async () => {
+    const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
+    const shaka = (await import('/harness/tests/abema-sdk.ts')).default;
+    const source = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
+    const media = (name: string) => 'https://linear-abematv.akamaized.net/media/' + name;
+    const advanced = shaka.net.NetworkingEngine.AdvancedRequestType;
+    const run = async (reads: { uri?: string; range?: string | null; type?: number; method?: string }[]) => {
+      const policy = new AbemaDashPolicy(source, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
+      const kinds: string[] = [];
+      const stream: any = { encrypted: false, drmInfos: [], keyIds: new Set(), createSegmentIndex: async () => {
+        if (stream.segmentIndex) return; // The SDK reads an index once.
+        for (const read of reads) {
+          const request = { method: read.method ?? 'GET', body: null, uris: [read.uri ?? media('single.mp4')],
+            headers: read.range === null ? {} : { Range: read.range ?? 'bytes=0-999' } };
+          kinds.push(await policy.admit(1, request as any, { type: read.type ?? advanced.MEDIA_SEGMENT } as any));
+        }
+        stream.segmentIndex = { getIteratorForTime: () => { let sent = false; return { next: () => {
+          if (sent) return { done: true }; sent = true;
+          return { done: false, value: { getUris: () => [media('single.mp4')], getStartByte: () => 1000, getEndByte: () => 1999,
+            getStartTime: () => 0, getEndTime: () => 10, initSegmentReference: null } };
+        } }; } };
+      } };
+      const model = { variants: [{ audio: stream }], presentationTimeline: { getSegmentAvailabilityStart: () => 0, getSegmentAvailabilityEnd: () => 10 } };
+      try { await policy.publish(model as any); } catch {}
+      return { kinds, boundary: policy.boundary, published: policy.publicationStage };
+    };
+    const outside = new AbemaDashPolicy(source, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
+    try { await outside.admit(1, { method: 'GET', body: null, uris: [media('single.mp4')], headers: { Range: 'bytes=0-999' } } as any,
+      { type: advanced.MEDIA_SEGMENT } as any); } catch {}
+    return {
+      index: await run([{}]),
+      webm: await run([{ type: advanced.INIT_SEGMENT }, {}]),
+      third: await run([{}, {}, {}]),
+      openRange: await run([{ range: 'bytes=0-' }]),
+      noRange: await run([{ range: null }]),
+      foreign: await run([{ uri: 'https://foreign.invalid/single.mp4' }]),
+      query: await run([{ uri: media('single.mp4?token=x') }]),
+      head: await run([{ method: 'HEAD' }]),
+      outside: outside.boundary,
+    };
+  });
+  expect(observed.index).toEqual({ kinds: ['index'], boundary: 'NONE', published: 'PUBLISH' });
+  expect(observed.webm).toEqual({ kinds: ['index', 'index'], boundary: 'NONE', published: 'PUBLISH' });
+  expect(observed.third.boundary).toBe('EARLY_INDEX');
+  for (const refused of [observed.openRange, observed.noRange, observed.foreign, observed.query])
+    expect(refused).toMatchObject({ kinds: [], boundary: 'EARLY_INDEX' });
+  expect(observed.head).toMatchObject({ kinds: [], boundary: 'RESOURCE' });
+  expect(observed.outside).toBe('EARLY_INDEX');
 });
 
 test('actual Fetch CORS and redirect refusal are not changed by browser interception', async ({ page }) => {
@@ -856,10 +965,11 @@ test('a manifest document over the core limits is refused before the SDK parses 
     const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
     const uri = 'https://fixture.invalid/manifest.mpd';
     const open = '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:x="urn:x"><Period>', close = '</Period></MPD>';
-    const nested = (depth: number) => '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">' + '<a>'.repeat(depth - 1) + '</a>'.repeat(depth - 1) + '</MPD>';
+    // A manifest without a period is refused (#1375), so each holds one.
+    const nested = (depth: number) => '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><Period/>' + '<a>'.repeat(depth - 1) + '</a>'.repeat(depth - 1) + '</MPD>';
     const attributes = (count: number) => open + '<a ' + Array.from({ length: count }, (_, index) => `x:a${index}="1"`).join(' ') + '/>' + close;
     const many = (name: string, count: number) => '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">' +
-      `<${name}/>`.repeat(count) + '</MPD>';
+      `<${name}/>`.repeat(count) + (name === 'Period' ? '' : '<Period/>') + '</MPD>';
     const documents: Record<string, string> = {
       bytes: open + '<!--' + ' '.repeat(limits.bytes) + '-->' + close, bytesWithin: open + '<!--' + ' '.repeat(limits.bytes - 200) + '-->' + close,
       elements: open + '<a/>'.repeat(limits.elements) + close, elementsWithin: open + '<a/>'.repeat(limits.elements - 2) + close,

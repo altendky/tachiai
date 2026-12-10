@@ -623,7 +623,7 @@ test('live channel and slot sources bind their own MPD path, legacy query and ct
   expect(result).toEqual({ valid: [true, true, true], denied: Array(13).fill(true), slotDenied: Array(4).fill(true), replayScopeRefused: true });
 });
 
-test('a live manifest keeps refreshing within its rate and drops only top-level clock sources; a replay keeps both limits', async ({ page }) => {
+test('a live manifest keeps refreshing within its rate; every manifest drops its clock sources; a replay keeps both limits', async ({ page }) => {
   const result = await page.evaluate(async liveSource => {
     const { make, xml, shaka } = (window as any).protectedPolicyTest;
     const scope = { mode: 'live', sourceId: liveSource, channelId: 'abema-news' };
@@ -646,14 +646,17 @@ test('a live manifest keeps refreshing within its rate and drops only top-level 
     const later = live(); for (let count = 0; count < 60; count++) await load(later);
     now += 60001; let recovered = false; try { await load(later); recovered = later.policy.boundary === 'NONE'; } catch {}
     body = xml().replace('<Period>', '<Period><UTCTiming schemeIdUri="urn:mpeg:dash:utc:http-xsdate:2014" value="https://time.invalid/"/>');
-    const nested = live(); let nestedRefused = false; try { await load(nested); } catch { nestedRefused = nested.policy.auxiliaryReason === 'UTC_TIMING'; }
+    // Android ignores every UTCTiming, nested or in a replay (#1375).
+    const loaded = async (f: any) => { try { return !new TextDecoder().decode((await load(f)).data).includes('UTCTiming') && f.policy.boundary === 'NONE'; }
+      catch { return false; } };
+    const nestedStripped = await loaded(live());
     body = timed('http-xsdate');
-    const replay = make({ fetch }); let replayRefused = false; try { await load(replay); } catch { replayRefused = replay.policy.auxiliaryReason === 'UTC_TIMING'; }
+    const replayStripped = await loaded(make({ fetch }));
     // A replay's manifest loads: one and the core's six retries (#1279).
     body = xml(); const counted = make({ fetch }); let eighth = false;
     for (let count = 0; count < 7; count++) await load(counted);
     try { await load(counted); } catch { eighth = counted.policy.boundary === 'LIMIT'; }
-    return { stripped, rated, recovered, nestedRefused, replayRefused, eighth };
+    return { stripped, rated, recovered, nestedStripped, replayStripped, eighth };
   }, liveSource);
-  expect(result).toEqual({ stripped: true, rated: true, recovered: true, nestedRefused: true, replayRefused: true, eighth: true });
+  expect(result).toEqual({ stripped: true, rated: true, recovered: true, nestedStripped: true, replayStripped: true, eighth: true });
 });

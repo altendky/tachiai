@@ -1,0 +1,41 @@
+{
+  "function": "dash_representation_base_urls_allowed",
+  "description": "Whether one representation, or a segment it serves, may have this many base URLs: 1 to base_urls (#1375).",
+  "cases": [
+    {
+      "name": "none",
+      "input": {
+        "count": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "one",
+      "input": {
+        "count": 1
+      },
+      "expected": true
+    },
+    {
+      "name": "the most",
+      "input": {
+        "count": 16
+      },
+      "expected": true
+    },
+    {
+      "name": "one too many",
+      "input": {
+        "count": 17
+      },
+      "expected": false
+    },
+    {
+      "name": "negative",
+      "input": {
+        "count": -1
+      },
+      "expected": false
+    }
+  ]
+}

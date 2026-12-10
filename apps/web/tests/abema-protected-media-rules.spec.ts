@@ -110,3 +110,31 @@ test('the provider frame applies the shared core Clear Key licence rule', async 
   expect(mismatches).toEqual([]);
   expect(suite.cases.length).toBeGreaterThan(20);
 });
+
+// The provider frame's copy of the core's DASH model rules (#1375), with the
+// core's limits.
+test('the provider frame applies the shared core DASH model rules', async ({ page }) => {
+  const feed = (name: string) => JSON.parse(readFileSync(new URL(`../../../conformance/feed/${name}.json`, import.meta.url), 'utf8'));
+  const suites = ['dash-timeline-element', 'dash-segment-timeline', 'dash-base-url-element', 'dash-manifest-shape',
+    'dash-representation-base-urls', 'dash-location'].map(feed);
+  const limits = { ...feed('dash-admission-limits').cases[0].expected, ...feed('dash-manifest-limits').cases[0].expected };
+  const mismatches = await page.evaluate(async ({ suites, limits }) => {
+    const model = await import('/harness/src/abema-dash-model.ts');
+    const run: Record<string, (input: any) => unknown> = {
+      dash_timeline_element: input => model.dashTimelineElement(input.prior, input.duration, limits),
+      dash_segment_timeline: input => model.dashSegmentTimeline(input.input, limits),
+      dash_base_url_element: input => model.dashBaseUrlElement(input.prior, input.inherited, input.resolved, limits),
+      dash_manifest_shape_allowed: input => model.dashManifestShapeAllowed(input.periods, input.representations, limits),
+      dash_representation_base_urls_allowed: input => model.dashRepresentationBaseUrlsAllowed(input.count, limits),
+      dash_location_allowed: input => model.dashLocationAllowed(input.manifest, input.location),
+    };
+    const failed: string[] = [];
+    for (const suite of suites) for (const item of suite.cases) {
+      const actual = run[suite.function](item.input) ?? null;
+      if (actual !== item.expected) failed.push(`${suite.function}: ${item.name}: ${String(actual)}`);
+    }
+    return failed;
+  }, { suites, limits });
+  expect(mismatches).toEqual([]);
+  expect(suites.reduce((count: number, suite: any) => count + suite.cases.length, 0)).toBeGreaterThan(100);
+});

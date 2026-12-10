@@ -1,0 +1,1054 @@
+{
+  "function": "dash_segment_timeline",
+  "description": "The manifest's elements after one segment timeline, its entries expanded as Media3's parseSegmentTimeline expands them and each counted by dash_timeline_element; numbers read as Java reads them, the period's duration as Media3's parseXsDuration (#1375).",
+  "cases": [
+    {
+      "name": "no entries",
+      "input": {
+        "input": {
+          "prior": 5,
+          "entries": [],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 5
+    },
+    {
+      "name": "one entry",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 1
+    },
+    {
+      "name": "repeats count each element",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "9"
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 10
+    },
+    {
+      "name": "the prior count carries on",
+      "input": {
+        "input": {
+          "prior": 100,
+          "entries": [
+            {
+              "t": null,
+              "d": "2",
+              "r": "4"
+            },
+            {
+              "t": null,
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 106
+    },
+    {
+      "name": "a zero repeat is one element",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": null,
+              "d": "2",
+              "r": "0"
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 1
+    },
+    {
+      "name": "a plus sign",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "+0",
+              "d": "+2",
+              "r": "+3"
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 4
+    },
+    {
+      "name": "leading zeros",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "000",
+              "d": "0002",
+              "r": "03"
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 4
+    },
+    {
+      "name": "a negative start",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "-10",
+              "d": "2",
+              "r": "1"
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 2
+    },
+    {
+      "name": "a missing duration refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": null,
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a zero duration refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "0",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative duration refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "-2",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty number refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a sign alone refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "-",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a decimal refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2.0",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "spaces refuse",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": " 0",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an exponent refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2e3",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a start too large for a long refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "9223372036854775808",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "the largest start",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "9223372036854775807",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 1
+    },
+    {
+      "name": "a repeat too large for an int refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "2147483648"
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "the largest repeat wraps to no elements",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "2147483647"
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "a later bad number refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": null
+            },
+            {
+              "t": "x",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative repeat runs to the next start",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "-1"
+            },
+            {
+              "t": "10",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 6
+    },
+    {
+      "name": "a negative repeat rounds up to the next start",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "3",
+              "r": "-1"
+            },
+            {
+              "t": "10",
+              "d": "3",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 5
+    },
+    {
+      "name": "any negative repeat runs to the next start",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "-7"
+            },
+            {
+              "t": "10",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 6
+    },
+    {
+      "name": "a negative repeat before an entry without a start adds none",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "-1"
+            },
+            {
+              "t": null,
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 2
+    },
+    {
+      "name": "a negative repeat at a later start adds none",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "20",
+              "d": "2",
+              "r": "-1"
+            },
+            {
+              "t": "10",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 1
+    },
+    {
+      "name": "a last negative repeat without a period duration refuses: Media3's count wraps",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a last negative repeat runs to the period's end",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "90000",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "PT10S",
+          "timescale": "90000"
+        }
+      },
+      "expected": 10
+    },
+    {
+      "name": "the period's end rounds up",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "4",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "PT0.01S",
+          "timescale": "1000"
+        }
+      },
+      "expected": 3
+    },
+    {
+      "name": "the period's end in the default timescale",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "PT1M",
+          "timescale": null
+        }
+      },
+      "expected": 30
+    },
+    {
+      "name": "the period's end after earlier entries",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "1"
+            },
+            {
+              "t": null,
+              "d": "2",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "PT10S",
+          "timescale": null
+        }
+      },
+      "expected": 5
+    },
+    {
+      "name": "a zero duration with a negative repeat refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "0",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "PT10S",
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a period duration in days and hours",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "3600",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "P1DT1H",
+          "timescale": null
+        }
+      },
+      "expected": 25
+    },
+    {
+      "name": "a period duration in years and months",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "86400000",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "P1Y1M",
+          "timescale": "1000"
+        }
+      },
+      "expected": 396
+    },
+    {
+      "name": "a negative period duration adds none",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "-PT10S",
+          "timescale": null
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "an empty period duration group refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": "PTS",
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "seconds with two points refuse",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": "PT1.2.3S",
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "seconds ending in a point",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "1",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "PT5.S",
+          "timescale": null
+        }
+      },
+      "expected": 5
+    },
+    {
+      "name": "a bare P is zero",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "1",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "P",
+          "timescale": null
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "a period duration as hours",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "60",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "0.5",
+          "timescale": null
+        }
+      },
+      "expected": 30
+    },
+    {
+      "name": "a period duration as hours with spaces and a suffix",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "60",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": " 0.5d ",
+          "timescale": null
+        }
+      },
+      "expected": 30
+    },
+    {
+      "name": "a period duration as hours with an exponent",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "3600",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "1e-1",
+          "timescale": null
+        }
+      },
+      "expected": 1
+    },
+    {
+      "name": "a period duration that is not a number refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": "ten seconds",
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a hexadecimal period duration refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": "0x1p3",
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a period duration of NaN",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "NaN",
+          "timescale": null
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "a period duration of Infinity",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": "Infinity",
+          "timescale": null
+        }
+      },
+      "expected": 1
+    },
+    {
+      "name": "a period duration without entries is still read",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [],
+          "periodDuration": "ten seconds",
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a bad period duration refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": "P1W",
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a bad timescale refuses",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": null
+            }
+          ],
+          "periodDuration": null,
+          "timescale": "1.5"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a bad timescale refuses without entries",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [],
+          "periodDuration": null,
+          "timescale": "x"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a zero timescale",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "PT10S",
+          "timescale": "0"
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "a negative timescale",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": "PT10S",
+          "timescale": "-1000"
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "a large timescale",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "3"
+            }
+          ],
+          "periodDuration": "PT10S",
+          "timescale": "9223372036854775807"
+        }
+      },
+      "expected": 4
+    },
+    {
+      "name": "an unset period in an odd timescale",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": null,
+          "timescale": "3"
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "a huge start before an unset period wraps",
+      "input": {
+        "input": {
+          "prior": 0,
+          "entries": [
+            {
+              "t": "9223372036854775000",
+              "d": "1000000000000000000",
+              "r": "-1"
+            }
+          ],
+          "periodDuration": null,
+          "timescale": "1"
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "too many elements refuse",
+      "input": {
+        "input": {
+          "prior": 172811,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "1"
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "elements up to the limit",
+      "input": {
+        "input": {
+          "prior": 172810,
+          "entries": [
+            {
+              "t": "0",
+              "d": "2",
+              "r": "1"
+            }
+          ],
+          "periodDuration": null,
+          "timescale": null
+        }
+      },
+      "expected": 172812
+    }
+  ]
+}

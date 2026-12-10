@@ -907,7 +907,11 @@ runs the provider's pinned runtime and its policy does not allow compiling
 WebAssembly, so it keeps a TypeScript copy of the same rules
 (`abema-protected-binding.ts`) that a test runs against every core vector.
 The desktop matches route hosts with the core's tables; Android's Go route
-bridge keeps its own matcher, tested against the same vectors.
+bridge keeps its own matcher, tested against the same vectors. Desktop main's
+CORS rules admit the player frame's media by the core's CDN family and its
+license by the core's license rule, bound to the content the URL names
+([#1373](https://github.com/altendky/tachiai/issues/1373)), and the guest's
+profile and media token by the core's request grammar, in Android's form.
 
 The app page's guest also builds its ABEMA requests and reads the program,
 channel list, region page and slot with the core

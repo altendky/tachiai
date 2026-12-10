@@ -601,6 +601,198 @@
         }
       },
       "expected": null
+    },
+    {
+      "name": "the guest's profile",
+      "input": {
+        "request": {
+          "kind": "profile",
+          "userId": "Ab_9-xxxxxxxxxx"
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/users/Ab_9-xxxxxxxxxx"
+    },
+    {
+      "name": "a profile ID of 256 characters, starting with a hyphen",
+      "input": {
+        "request": {
+          "kind": "profile",
+          "userId": "-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/users/-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "a profile ID of 257 characters",
+      "input": {
+        "request": {
+          "kind": "profile",
+          "userId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty profile ID",
+      "input": {
+        "request": {
+          "kind": "profile",
+          "userId": ""
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a profile ID with a slash",
+      "input": {
+        "request": {
+          "kind": "profile",
+          "userId": "a/email"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a profile ID with a dot",
+      "input": {
+        "request": {
+          "kind": "profile",
+          "userId": "a.b"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "the media token in Tokyo",
+      "input": {
+        "request": {
+          "kind": "mediaToken",
+          "language": "ja-JP",
+          "timeZone": "Asia/Tokyo"
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0"
+    },
+    {
+      "name": "the media token with a zone of letters, digits, _ and -",
+      "input": {
+        "request": {
+          "kind": "mediaToken",
+          "language": "en",
+          "timeZone": "America/Port-au-Prince_9"
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=en&osTimezone=America%2FPort-au-Prince_9&appVersion=v26.1126.0"
+    },
+    {
+      "name": "a language of 35 characters",
+      "input": {
+        "request": {
+          "kind": "mediaToken",
+          "language": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "timeZone": "UTC"
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&osTimezone=UTC&appVersion=v26.1126.0"
+    },
+    {
+      "name": "a language of 36 characters",
+      "input": {
+        "request": {
+          "kind": "mediaToken",
+          "language": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "timeZone": "UTC"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty language",
+      "input": {
+        "request": {
+          "kind": "mediaToken",
+          "language": "",
+          "timeZone": "UTC"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a language with an underscore",
+      "input": {
+        "request": {
+          "kind": "mediaToken",
+          "language": "ja_JP",
+          "timeZone": "UTC"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a zone with a plus, which encodes as %2B",
+      "input": {
+        "request": {
+          "kind": "mediaToken",
+          "language": "en",
+          "timeZone": "Etc/GMT+9"
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=en&osTimezone=Etc%2FGMT%2B9&appVersion=v26.1126.0"
+    },
+    {
+      "name": "a zone with a space, which encodes as +",
+      "input": {
+        "request": {
+          "kind": "mediaToken",
+          "language": "en",
+          "timeZone": "A B"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a zone with an asterisk",
+      "input": {
+        "request": {
+          "kind": "mediaToken",
+          "language": "en",
+          "timeZone": "A*B"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty zone",
+      "input": {
+        "request": {
+          "kind": "mediaToken",
+          "language": "en",
+          "timeZone": ""
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a zone of 128 encoded characters",
+      "input": {
+        "request": {
+          "kind": "mediaToken",
+          "language": "en",
+          "timeZone": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=en&osTimezone=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%2F&appVersion=v26.1126.0"
+    },
+    {
+      "name": "a zone of 129 encoded characters",
+      "input": {
+        "request": {
+          "kind": "mediaToken",
+          "language": "en",
+          "timeZone": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"
+        }
+      },
+      "expected": null
     }
   ]
 }

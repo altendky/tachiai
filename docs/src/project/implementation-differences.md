@@ -322,6 +322,18 @@ its own outcome. Android sends it after the Connect operation ends, on a job
 Cancel does not stop; the web and desktop send it while restoring the
 reserved record.
 
+Android's own surfaces take their English from the core too
+([#1496](https://github.com/altendky/tachiai/issues/1496)): screen sharing
+setup and the developer menu's Android version notice (`android_text`), and
+the ABEMA share flow (`settings_text`). A few developer-only lines stay
+native: the provider browser pane's failure details (`BrowserPane.kt`, shown
+inside the core's `browser_pane_status_text`), the restricted sign-in popup's
+labels (`res/values/strings.xml`, `RestrictedBrowserPopupHost.kt`), and a
+connection import's message for a file source it cannot read (`SOURCE` in
+`ConnectionProfile.kt`, kept native by the model,
+`packages/model/src/route/messages.rs`). No other platform has these
+surfaces.
+
 ## Other implementations
 
 No iOS or tvOS application implementation differences are established here.
@@ -1290,9 +1302,12 @@ startup line so the picker returns to its idle state
 ([#1262](https://github.com/altendky/tachiai/issues/1262), the user's decision
 of 2026-12-06, on Android too: Android's `onResume` shows the picker again
 without it). A **Stop playback?** asked during the start stays open through
-the return. Its **Stop** then shows “Playback stopped.” as Android's
-`stopToPicker` does (also when asked during an ordinary start), and **Keep
-watching** only closes it. An open viewer, including one still preparing its
+the return. Its **Stop** then returns to the picker without a line, as
+Android's `stopToPicker` does (also when asked during an ordinary start): the
+core's `playback_stopped_text` gives no “Playback stopped.” for a user's own
+Stop (the user's decision of 2026-12-10 on
+[#1496](https://github.com/altendky/tachiai/issues/1496); the web showed it
+before). **Keep watching** only closes it. An open viewer, including one still preparing its
 feeds, stops as Stop stops it: its replay positions are saved, and its
 players, DRM sessions, routes, media session and keep-awake (main's
 `powerSaveBlocker`, or a browser's Screen Wake Lock) are released. The picker

@@ -645,6 +645,22 @@
           }
         ]
       }
+    },
+    {
+      "name": "savedRoutesUnavailable",
+      "input": {
+        "line": {
+          "kind": "savedRoutesUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saved routes unavailable."
+          }
+        ]
+      }
     }
   ]
 }

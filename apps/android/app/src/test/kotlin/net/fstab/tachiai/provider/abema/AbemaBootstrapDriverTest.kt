@@ -11,8 +11,9 @@ import org.junit.Test
 class AbemaBootstrapDriverTest {
     private val now = 1_800_000_000_000L
     private val future = now / 1000 + 600
-    private val token = "TEST MEDIA+/="
-    private val encoded = "TEST+MEDIA%2B%2F%3D"
+    private val token = "TEST_MEDIA+/="
+    private val encoded = "TEST_MEDIA%2B%2F%3D"
+    private val custom = "81376844-f976-481e-a84e-cc25d39b0b33"
 
     private inner class Page(val answers: MutableMap<String, String>) : AbemaBootstrapPage {
         val calls = mutableListOf<Pair<String, List<Any?>>>()
@@ -73,13 +74,22 @@ class AbemaBootstrapDriverTest {
         .put("playback", JSONObject().put("dash", "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd"))
         .apply { for ((key, value) in extra) put(key, value) }).toString()
 
+    // The page's replay selection (#1373): the selected and advertised
+    // manifests, the provider's manifest-query pairs and the stream's facts.
+    private fun replaySource(uri: String, advertised: String, query: List<Pair<String, String>> = emptyList(),
+        adMode: String = "CSAI", systemId: String = custom, rawKey: Boolean = false, technology: String = "dash") =
+        JSONObject().put("uri", uri).put("advertised", advertised)
+            .put("manifestQuery", JSONArray().apply { for ((name, value) in query) put(JSONObject().put("name", name).put("value", value)) })
+            .put("stream", JSONObject().put("technology", technology).put("systemId", systemId).put("rawKey", rawKey)
+                .put("adMode", adMode)).toString()
+
     @Test fun configuredReplayHandsThePageOnlyWhatEachStepNeeds() {
         val id = "fixture-episode"
         val page = Page(mutableMapOf("token" to """{"token":"$token","expiresAt":1}""", "program" to program(id,
             "timelineThumbComponent" to JSONObject().put("extension", "png")
                 .put("urlPrefix", "https://image.p-c2-x.abema-tv.com/media/programs/$id/rec_1/timeline"))))
-        page.answers["programSource"] = JSONObject().put("uri",
-            "https://ds-vod-abematv.akamaized.net/program/$id/manifest.mpd?t=$encoded").toString()
+        page.answers["programSource"] = replaySource("https://ds-vod-abematv.akamaized.net/program/$id/manifest.mpd?t=$encoded&enc=clear",
+            "https://ds-vod-abematv.akamaized.net/program/$id/manifest.mpd")
         page.results["mediaToken"] = JSONObject.quote("ACCEPTED")
         page.results["license"] = JSONObject.quote("READY")
         val driver = driver(AbemaBootstrapSource.Replay(id, true), page)
@@ -107,7 +117,7 @@ class AbemaBootstrapDriverTest {
             assertEquals(refusal, page.refusal())
             assertFalse("programSource" in page.names())
         }
-        for (body in listOf("{}", """{"token":""}""", "[]")) {
+        for (body in listOf("{}", """{"token":""}""", "[]", """{"token":"a b"}""")) {
             val page = Page(mutableMapOf("token" to body))
             driver(AbemaBootstrapSource.Replay(id, true), page).start()
             assertEquals(listOf<Any?>(null, "UNKNOWN"), page.refusal())
@@ -117,12 +127,42 @@ class AbemaBootstrapDriverTest {
         assertEquals(listOf<Any?>(null, "RESPONSE_VALIDATION_REFUSED"), malformed.refusal())
     }
 
+    @Test fun replaysPlayEveryDirectAdModeAndTheProviderSManifestQuery() {
+        val id = "fixture-episode"
+        val advertised = "https://ds-vod-abematv.akamaized.net/program/$id/manifest.mpd"
+        for (answer in listOf(replaySource("$advertised?t=$encoded&enc=clear", advertised, adMode = "NONE"),
+            replaySource("$advertised?t=$encoded&enc=clear", advertised, adMode = "ABEMA_DEFAULT"),
+            replaySource("$advertised?utc_timing=true&t=$encoded&enc=clear", advertised, listOf("utc_timing" to "true")),
+            replaySource("$advertised?aa=1&mh=1080&t=$encoded&enc=clear", "$advertised?aa=1", listOf("mh" to "1080")))) {
+            val page = Page(mutableMapOf("token" to """{"token":"$token"}""", "program" to program(id), "programSource" to answer))
+            page.results["mediaToken"] = JSONObject.quote("ACCEPTED")
+            page.results["license"] = JSONObject.quote("READY")
+            driver(AbemaBootstrapSource.Replay(id, true), page).start()
+            assertNull(page.refusal())
+            assertTrue("license" in page.names())
+        }
+    }
+
     @Test fun refusedSelectedSourcesNeverReachTheLicense() {
         val id = "fixture-episode"
-        for (uri in listOf("https://ds-vod-abematv.akamaized.net/program/$id/manifest.mpd?t=OTHER",
-            "https://ds-vod-abematv.akamaized.net/program/other/manifest.mpd?t=$encoded")) {
+        val advertised = "https://ds-vod-abematv.akamaized.net/program/$id/manifest.mpd"
+        for (answer in listOf(replaySource("$advertised?t=OTHER&enc=clear", advertised),
+            replaySource("https://ds-vod-abematv.akamaized.net/program/other/manifest.mpd?t=$encoded&enc=clear", advertised),
+            // The shared core's binding (#1373): the advertised manifest, the
+            // provider's manifest-query pairs, the token and ClearKey only.
+            replaySource("$advertised?t=$encoded", advertised),
+            replaySource("$advertised?t=$encoded&enc=clear", "https://ds-vod-abematv.akamaized.net/program/$id/other.mpd"),
+            replaySource("$advertised?extra=1&t=$encoded&enc=clear", advertised),
+            replaySource("$advertised?utc_timing=false&t=$encoded&enc=clear", advertised, listOf("utc_timing" to "true")),
+            replaySource("$advertised?t=$encoded&enc=clear", advertised, listOf("utc_timing" to "true")),
+            // And its stream rule: custom Clear Key DASH, not raw-key, a direct ad mode.
+            replaySource("$advertised?t=$encoded&enc=clear", advertised, adMode = "MEDIATAILOR"),
+            replaySource("$advertised?t=$encoded&enc=clear", advertised, systemId = "edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"),
+            replaySource("$advertised?t=$encoded&enc=clear", advertised, rawKey = true),
+            replaySource("$advertised?t=$encoded&enc=clear", advertised, technology = "hls"),
+            JSONObject().put("uri", "$advertised?t=$encoded&enc=clear").toString())) {
             val page = Page(mutableMapOf("token" to """{"token":"$token"}""", "program" to program(id),
-                "programSource" to JSONObject().put("uri", uri).toString()))
+                "programSource" to answer))
             page.results["mediaToken"] = JSONObject.quote("ACCEPTED")
             driver(AbemaBootstrapSource.Replay(id, true), page).start()
             assertEquals(listOf<Any?>(null, "UNKNOWN"), page.refusal())

@@ -1,0 +1,68 @@
+{
+  "function": "catalog_back_line",
+  "description": "A child list's Back label (Android's StreamManagementController.openChildren).",
+  "cases": [
+    {
+      "name": "from a child list with its heading",
+      "input": {
+        "kind": "children",
+        "place": "Videos from Example"
+      },
+      "expected": {
+        "kind": "backTo",
+        "place": "Videos from Example"
+      }
+    },
+    {
+      "name": "from a child list without one",
+      "input": {
+        "kind": "children",
+        "place": null
+      },
+      "expected": {
+        "kind": "backToItems"
+      }
+    },
+    {
+      "name": "from a lookup",
+      "input": {
+        "kind": "lookup",
+        "place": "Live channels"
+      },
+      "expected": {
+        "kind": "backToLookupResults"
+      }
+    },
+    {
+      "name": "from search results",
+      "input": {
+        "kind": "search",
+        "place": null
+      },
+      "expected": {
+        "kind": "backToSearchResults"
+      }
+    },
+    {
+      "name": "from a named tab",
+      "input": {
+        "kind": "tab",
+        "place": "Following"
+      },
+      "expected": {
+        "kind": "backTo",
+        "place": "Following"
+      }
+    },
+    {
+      "name": "from an unnamed tab",
+      "input": {
+        "kind": "tab",
+        "place": null
+      },
+      "expected": {
+        "kind": "backToResults"
+      }
+    }
+  ]
+}

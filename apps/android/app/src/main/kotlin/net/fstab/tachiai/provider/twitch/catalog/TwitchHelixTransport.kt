@@ -7,12 +7,14 @@ import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.TwitchApiRequest
 import net.fstab.tachiai.core.TwitchHelixQuery
 import net.fstab.tachiai.core.twitchHelixLimits
 import net.fstab.tachiai.core.twitchHelixOperation
 import net.fstab.tachiai.core.twitchHelixRetryAtMs
 import net.fstab.tachiai.core.twitchHelixUrl
 import net.fstab.tachiai.core.twitchHelixUrlValid
+import net.fstab.tachiai.core.twitchRequestLimits
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportFailureCarrier
 import net.fstab.tachiai.platform.network.providerTransportEvidence
@@ -64,6 +66,8 @@ internal data class TwitchHelixHttpFailure(val operation: TwitchHelixOperation, 
 internal class TwitchHelixNetworkException(val category: DeviceNetworkFailure,
     override val transportFailure: ProviderTransportEvidence? = null) : IOException(category.name), ProviderTransportFailureCarrier
 private class HelixBudgetExceeded : InterruptedIOException()
+// The shared core's Helix time limits (#1372), as the web's.
+private val HELIX_REQUEST_LIMITS = twitchRequestLimits(TwitchApiRequest.HELIX)
 internal val TWITCH_HELIX_RESPONSE_LIMIT: Int = twitchHelixLimits().responseBytes
 
 // One HTTP exchange only. The catalog owns bounded 401/503 retries and checks
@@ -120,7 +124,7 @@ internal class TwitchHelixHttpTransport(
             if (synchronized(lock) { closed || poisoned }) throw InterruptedIOException()
             if (synchronized(lock) { revision != null && revision != pauseRevision }) throw DeviceRequestPaused()
             val now = clockMs()
-            if (now < started || now - started >= 30_000) throw HelixBudgetExceeded()
+            if (now < started || now - started >= checkNotNull(HELIX_REQUEST_LIMITS.budgetMs)) throw HelixBudgetExceeded()
         }
         try {
             checkActive()
@@ -138,7 +142,8 @@ internal class TwitchHelixHttpTransport(
             }
             stage = DeviceRequestStage.CONFIGURE
             http.instanceFollowRedirects = false; http.useCaches = false
-            http.connectTimeout = 10_000; http.readTimeout = 15_000; http.requestMethod = "GET"
+            http.connectTimeout = HELIX_REQUEST_LIMITS.connectTimeoutMs.toInt(); http.readTimeout = HELIX_REQUEST_LIMITS.readTimeoutMs.toInt()
+            http.requestMethod = "GET"
             http.setRequestProperty("Accept", "application/json")
             http.setRequestProperty("Client-Id", SMART_TV_TWITCH_CLIENT_ID)
             http.setRequestProperty("Authorization", "Bearer $accessToken")

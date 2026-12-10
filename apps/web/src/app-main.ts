@@ -15,7 +15,8 @@ import { AppRouteSettings } from './app-route-settings';
 import { appForeground, onAppForeground } from './app-lifecycle';
 import type { AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
-import type { PickerDestination, PickerLine, RouteStartupStatus, SettingsLine, WatchBackground, WatchLine, WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
+import type { AppShellLine, DesktopUpdateLine, LicenseFile, LicensesLine, PickerDestination, PickerLine, PickerLiveLookup, RouteStartupStatus, SettingsLine, WatchBackground, WatchLine,
+  WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
 import { abemaAccountHelp, abemaAccountOpening, abemaChecksOnForeground, abemaCompactStatus, abemaFinishDialog, abemaOpeningLines, abemaUnopenedStatus,
@@ -33,9 +34,9 @@ export interface AppWatchStartup {
   progress(step: AppWatchProgress): void;
   entered(): void;
   exited(): void;
-  // The viewer found a configured Twitch broadcaster live or not live: the
-  // picker shows it (#1223).
-  liveChecked?(instanceId: string, resource: AppResource, live: boolean): void;
+  // How the viewer's lookup of a configured Twitch broadcaster ended: the
+  // picker shows it live or not live (#1223).
+  liveChecked?(instanceId: string, resource: AppResource, lookup: PickerLiveLookup): void;
 }
 // Supplied by a trusted entry module once normal playback is implemented.
 // Public setup is never interpreted as account, routing or playback authority.
@@ -84,32 +85,28 @@ const licensePath = (encoded: string) => {
   let path: string; try { path = decodeURIComponent(encoded); } catch { return undefined; }
   return path.split('/').every(part => part !== '' && part !== '.' && part !== '..' && !/[\\\p{Cc}]/u.test(part)) ? path : undefined;
 };
-const LICENSES_TITLE = 'Open-source licenses';
-const OWN_LICENSES = ['tachiai-core-licenses/tachiai/LICENSE-MIT', 'tachiai-core-licenses/tachiai/LICENSE-APACHE'];
 // Shipped notice files (#879): the web build's generated index, plus the
 // desktop package's own notices when the desktop app serves them.
 interface LicenseGroup { name: string; files: Array<{ path: string; label: string }> }
 // A numbered build links the exact commit it was built from as its
-// corresponding source; other builds name none.
+// corresponding source; other builds name none. The shared core decides that
+// and orders the notices (#1382).
 async function loadLicenses(): Promise<{ groups: LicenseGroup[]; source?: string }> {
+  const core = await loadPickerCore();
   const list = async (url: string) => {
     const response = await fetch(url, { cache: 'no-cache' }); if (!response.ok) throw Error('Unavailable');
     const value = await response.json() as { files?: unknown; release?: unknown; commit?: unknown };
     if (!Array.isArray(value.files) || value.files.some(file => typeof file !== 'string' || licensePath(encodeURIComponent(file)) === undefined)) throw Error('Invalid');
-    const numbered = Number.isSafeInteger(value.release) && value.release as number > 0;
-    const commit = typeof value.commit === 'string' && /^[0-9a-f]{40}$/.test(value.commit) ? value.commit : undefined;
-    return { files: value.files as string[], source: numbered && commit ? `https://github.com/altendky/tachiai/tree/${commit}` : undefined };
+    const source = core.correspondingSourceUrl(Number.isSafeInteger(value.release) ? value.release as number : 0,
+      typeof value.commit === 'string' ? value.commit : '');
+    return { files: value.files as string[], source: source ?? undefined };
   };
   const { files: web } = await list('./licenses/index.json');
   const { files: desktop, source } = await list('./licenses/desktop/index.json').catch(() => ({ files: [] as string[], source: undefined }));
-  const groups = new Map<string, LicenseGroup>();
-  const add = (name: string, path: string, label: string) => {
-    if (!groups.has(name)) groups.set(name, { name, files: [] }); groups.get(name)!.files.push({ path, label });
-  };
-  for (const file of web) { const [root, ...rest] = file.split('/'); add(root, file, rest.join('/') || root); }
-  for (const file of desktop) { const [root, ...rest] = file.split('/'); add(root === 'native' ? 'native-licenses' : root, 'desktop/' + file, rest.join('/')); }
-  for (const group of groups.values()) group.files.sort((a, b) => a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
-  return { groups: [...groups.values()].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0), source };
+  const files: LicenseFile[] = [];
+  for (const file of web) { const [root, ...rest] = file.split('/'); files.push({ group: root, path: file, label: rest.join('/') || root }); }
+  for (const file of desktop) { const [root, ...rest] = file.split('/'); files.push({ group: root === 'native' ? 'native-licenses' : root, path: 'desktop/' + file, label: rest.join('/') }); }
+  return { groups: core.licenseGroups(files).map(({ name, files }) => ({ name, files: files.map(({ path, label }) => ({ path, label })) })), source };
 }
 const licenseUrl = (path: string) => './licenses/' + path.split('/').map(encodeURIComponent).join('/');
 
@@ -127,6 +124,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // on Android; what shows it waits for the core.
   const say = (line: SettingsLine) => renderText(picker!.settingsText(line));
   const sayPicker = (line: PickerLine) => renderText(picker!.pickerText(line));
+  const sayShell = (line: AppShellLine) => renderText(picker!.appShellText(line));
+  const sayUpdate = (line: DesktopUpdateLine) => renderText(picker!.desktopUpdateText(line));
   let config: AppConfig | undefined, screen = decodeScreen(), writes = 0, watching = false, error = '';
   // The last setup read, shown when a later read fails, as Android keeps its
   // lists; nothing is read yet when both are unset.
@@ -464,7 +463,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         { kind: 'closeToRetry', message: say({ kind: 'changesNotSavedRetry' }) }); });
     };
     const actions = node('div', undefined, 'dialog-actions'); actions.append(button(say({ kind: 'done' }), () => {
-      void store.read().then(() => dialog.close(), () => { hint.textContent = 'Changes could not be read. Try again.'; });
+      void store.read().then(() => dialog.close(), () => { hint.textContent = sayShell('changesUnreadable'); });
     })); content.append(field, hint, actions); input.focus();
   };
   const addLink = (provider: AppProvider) => {
@@ -475,6 +474,14 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     let resolved: Awaited<ReturnType<typeof localPublicLink>>, saving = false, committing = false;
     const lifetime = new AbortController(); dialog.addEventListener('close', () => lifetime.abort(), { once: true });
     dialog.addEventListener('cancel', event => { if (committing) event.preventDefault(); }, { signal: lifetime.signal });
+    // Android's notice when nothing else shows: a duplicate once resolved, or
+    // the stream limit, even before resolving.
+    const linkNotice = () => {
+      const current = config?.providers.find(item => item.id === provider.id);
+      const notice = picker!.catalogLinkNotice(!!resolved && !!current?.streams.some(item => samePublicResource(item.resource, resolved!.resource)),
+        (current?.streams.length ?? appLimits().streams) >= appLimits().streams);
+      return notice ? renderText(picker!.catalogNoticeText(notice)) : '';
+    };
     const submit = button(say({ kind: 'add' }), () => {
       if (saving) return;
       if (!resolved) {
@@ -492,7 +499,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
             if (provider.service === 'abema' && !await localPublicLink('abema', text) && picker!.abemaChannelLookupId(text, null) === null) {
               if (lifetime.signal.aborted) return;
               // A lookup refuses it as Android's does; the local parser keeps its own guidance.
-              input.disabled = false; feedback.textContent = metadata ? catalogFailureExplanation(picker!, 'INVALID_INPUT') : 'Enter a supported public ABEMA URL.'; return;
+              input.disabled = false; feedback.textContent = catalogFailureExplanation(picker!, 'INVALID_INPUT'); return;
             }
             if (lifetime.signal.aborted) return;
             feedback.textContent = say({ kind: 'resolvingStream' });
@@ -502,17 +509,15 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
             if (lifetime.signal.aborted) return;
             if (!resolved) throw new AppCatalogError('INVALID_INPUT');
             preview.append(node('strong', resolved.title), node('p', entryDetails(picker!, resolved)));
-            preview.append(button(say({ kind: 'editLink' }), () => { resolved = undefined; input.disabled = false; preview.replaceChildren(); feedback.textContent = ''; submit.disabled = false; input.focus(); }));
-            const current = config?.providers.find(item => item.id === provider.id);
-            feedback.textContent = current?.streams.some(item => samePublicResource(item.resource, resolved!.resource)) ? renderText(picker!.catalogNoticeText('alreadyConfigured')) :
-              (current?.streams.length ?? appLimits().streams) >= appLimits().streams ? renderText(picker!.catalogNoticeText('streamLimit')) : '';
+            preview.append(button(say({ kind: 'editLink' }), () => { resolved = undefined; input.disabled = false; preview.replaceChildren(); feedback.textContent = linkNotice(); submit.disabled = false; input.focus(); }));
+            feedback.textContent = linkNotice();
           } catch (error) {
             if (lifetime.signal.aborted) return;
             resolved = undefined; input.disabled = false;
-            // A lookup's failure reads as Android's (catalogFailureExplanation).
-            feedback.textContent = metadata ? catalogFailureExplanation(picker!, error instanceof AppCatalogError ? error.failure : 'TEMPORARY',
-              error instanceof AppCatalogError ? error.retryAtMs : undefined) : provider.service === 'twitch' ?
-              'Enter a public Twitch video URL. Channel lookup requires a connected account.' : 'Enter a supported public ABEMA URL.';
+            // A failure reads as Android's (catalogFailureExplanation), the
+            // local import's included.
+            feedback.textContent = catalogFailureExplanation(picker!, error instanceof AppCatalogError ? error.failure : 'TEMPORARY',
+              error instanceof AppCatalogError ? error.retryAtMs : undefined);
           } finally { lookupEnded?.(); saving = false; if (!lifetime.signal.aborted) submit.disabled = !!resolved && !!feedback.textContent; }
         })(); return;
       }
@@ -524,7 +529,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     });
     const cancel = button(say({ kind: 'cancel' }), () => { if (!committing) dialog.close(); });
     input.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); submit.click(); } };
-    feedback.setAttribute('role', 'status'); actions.append(cancel, submit); content.append(field, preview, feedback, actions); input.focus();
+    feedback.setAttribute('role', 'status'); feedback.textContent = linkNotice(); actions.append(cancel, submit); content.append(field, preview, feedback, actions); input.focus();
   };
   const focusKey = (control: HTMLElement, key: string) => { control.dataset.focus = key; return control; };
   // A saved collection's Episodes page (Android's CollectionEpisodesPage):
@@ -807,7 +812,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         button(say({ kind: 'retry' }), () => { void read(); }));
       return;
     }
-    const account = section(say({ kind: provider.service === 'twitch' ? 'twitchAccount' : 'abemaAccount' }), provider.service === 'twitch' ? say({ kind: 'twitchAccountHelp' }) : 'Connect this provider for stream discovery and playback. Each provider instance keeps its own account. Approval happens on the provider’s own page; Tachiai never collects your password. Forget disconnects this provider while keeping configured streams, routes and other instances.');
+    const account = section(say({ kind: provider.service === 'twitch' ? 'twitchAccount' : 'abemaAccount' }), provider.service === 'twitch' ? say({ kind: 'twitchAccountHelp' }) : sayShell('abemaAccountHelp'));
     const accountState = accounts?.observe(provider);
     // The setup is read only once the core has loaded, so it is here.
     if (provider.service === 'abema' && abemaAccounts && picker) {
@@ -820,7 +825,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     } else if (accountState && accounts) {
       const status = node('p', accountState.status); status.setAttribute('role', 'status'); account.value.append(status);
       const actions = node('div', undefined, 'account-actions');
-      const run = (action: () => Promise<void>) => { void action().catch(() => { error = 'Provider account action could not finish. Review its status and retry.'; notice(); }); };
+      const run = (action: () => Promise<void>) => { void action().catch(() => { error = sayShell('accountActionFailed'); notice(); }); };
       // Keyboard focus moves to Cancel with the activation, as remote focus does on Android.
       const connect = button(say({ kind: accountState.saved ? 'reconnectTwitch' : 'connectTwitch' }), () => {
         twitchReveal = { id: provider.id, focus: connect.matches(':focus-visible') }; run(() => accounts.connect(provider));
@@ -851,7 +856,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       if (accountState.message) account.value.append(node('p', accountState.message));
     } else {
       const accountRow = node('div', undefined, 'settings-row'), connect = button(say({ kind: provider.service === 'abema' ? 'connectByEmail' : 'connectTwitch' }), () => {}); connect.disabled = true;
-      accountRow.append(node('span', 'Not connected', 'row-copy'), connect); account.value.append(accountRow, node('p', 'Account connection is not available yet.', 'muted'));
+      accountRow.append(node('span', sayShell('notConnected'), 'row-copy'), connect); account.value.append(accountRow, node('p', sayShell('accountsUnavailable'), 'muted'));
     }
     // Configured streams wait while Find streams reads or saves, as on Android.
     const streamsBusy = () => busy() || !!discovery?.pending;
@@ -863,7 +868,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (capabilities?.lookup !== false) {
       const addLabel = say({ kind: 'addLink' });
       const add = button('', () => addLink(provider), addLabel, 'text-button compact-action'); add.append(icon(LINK, 18), node('span', addLabel));
-      add.disabled = streamsBusy() || provider.streams.length >= appLimits().streams; streams.heading.insertBefore(add, streams.heading.lastElementChild);
+      // Open at the stream limit too, as on Android: the dialog names it.
+      add.disabled = streamsBusy(); streams.heading.insertBefore(add, streams.heading.lastElementChild);
     }
     const streamList = node('div'), streamIds = provider.streams.map(stream => stream.id);
     const reorderStreams = (next: string[]) => { void saveStreams(edit => edit.reorderStreams(provider.id, next)); };
@@ -897,33 +903,35 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // As on Android, the help names each list this instance cannot access and why.
     const find = section(say({ kind: 'findStreams' }), say({ kind: 'findStreamsHelp' }) + (discovery?.accessHelp(provider) ?? ''));
     if (discovery) discovery.render(find.value, provider);
-    else find.value.append(node('p', 'Stream discovery is not available yet.', 'muted'));
+    else find.value.append(node('p', sayShell('discoveryUnavailable'), 'muted'));
     container.append(account.value, streams.value, find.value);
   };
   // Open-source licenses (#879): Tachiai's own license, where the source is,
   // and every notice file this build ships. Entries open their full text.
-  const licenseLabel = (path: string) => OWN_LICENSES.includes(path) ? path.split('/').at(-1)! :
+  const sayLicenses = (line: LicensesLine) => renderText(picker!.licensesText(line));
+  const ownLicenses = () => picker!.licenseSource().own;
+  const licenseLabel = (path: string) => ownLicenses().includes(path) ? path.split('/').at(-1)! :
     path.startsWith('desktop/') ? path.split('/').slice(2).join('/') : path.split('/').slice(1).join('/') || path;
   const licenseEntry = (path: string) => button(licenseLabel(path), () => { void navigate(`licenses/${encodeURIComponent(path)}`); }, undefined, 'license-entry');
   const awaitLicenses = (container: HTMLElement, show: (value: { groups: LicenseGroup[]; source?: string }) => void) => {
     const version = navigationVersion; licenses ??= loadLicenses(); const pending = licenses;
-    container.append(node('p', 'Loading…', 'muted'));
+    container.append(node('p', sayLicenses({ kind: 'loading' }), 'muted'));
     void pending.then(value => { if (version === navigationVersion) { container.replaceChildren(); show(value); } }, () => {
       if (pending === licenses) licenses = undefined;
-      if (version === navigationVersion) container.replaceChildren(node('p', 'The third-party notices could not be read.', 'muted'));
+      if (version === navigationVersion) container.replaceChildren(node('p', sayLicenses({ kind: 'noticesUnreadable' }), 'muted'));
     });
   };
   const renderLicenses = (container: HTMLElement) => {
-    const own = node('section', undefined, 'settings-section'); own.append(node('h2', 'Tachiai'), node('p', 'Tachiai is licensed under MIT OR Apache-2.0, at your option.'));
-    for (const path of OWN_LICENSES) own.append(licenseEntry(path));
+    const own = node('section', undefined, 'settings-section'); own.append(node('h2', sayLicenses({ kind: 'tachiai' })), node('p', sayLicenses({ kind: 'tachiaiLicensed' })));
+    for (const path of ownLicenses()) own.append(licenseEntry(path));
     const source = node('section', undefined, 'settings-section'), sourceBody = node('div');
-    source.append(node('h2', 'Source code'), sourceBody);
+    source.append(node('h2', sayLicenses({ kind: 'sourceCode' })), sourceBody);
     const notices = node('section', undefined, 'settings-section'), noticeBody = node('div');
-    notices.append(node('h2', 'Third-party notices'), noticeBody);
+    notices.append(node('h2', sayLicenses({ kind: 'thirdPartyNotices' })), noticeBody);
     container.append(own, source, notices);
     awaitLicenses(noticeBody, ({ groups, source }) => {
-      sourceBody.append(node('p', 'Source code: https://github.com/altendky/tachiai'));
-      if (source !== undefined) sourceBody.append(node('p', `Corresponding source for this build, including its native components: ${source}`));
+      sourceBody.append(node('p', sayLicenses({ kind: 'sourceCodeAt', url: picker!.licenseSource().url })));
+      if (source !== undefined) sourceBody.append(node('p', sayLicenses({ kind: 'correspondingSource', url: source })));
       for (const group of groups) {
         noticeBody.append(node('h3', group.name));
         for (const file of group.files) noticeBody.append(licenseEntry(file.path));
@@ -933,11 +941,11 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   const renderLicense = (container: HTMLElement, path: string) => {
     const body = node('div'); container.append(body);
     awaitLicenses(body, ({ groups }) => {
-      if (!OWN_LICENSES.includes(path) && !groups.some(group => group.files.some(file => file.path === path))) { body.append(node('p', 'This notice is not part of this build.', 'muted')); return; }
-      const version = navigationVersion, text = node('pre', undefined, 'license-text'); text.textContent = 'Loading…'; body.append(text);
+      if (!ownLicenses().includes(path) && !groups.some(group => group.files.some(file => file.path === path))) { body.append(node('p', sayLicenses({ kind: 'noticeNotShipped' }), 'muted')); return; }
+      const version = navigationVersion, text = node('pre', undefined, 'license-text'); text.textContent = sayLicenses({ kind: 'loading' }); body.append(text);
       void fetch(licenseUrl(path), { cache: 'no-cache' }).then(response => { if (!response.ok) throw Error('Unavailable'); return response.arrayBuffer(); })
         .then(bytes => { if (version === navigationVersion) text.textContent = new TextDecoder().decode(bytes); },
-          () => { if (version === navigationVersion) text.textContent = 'This notice could not be read.'; });
+          () => { if (version === navigationVersion) text.textContent = sayLicenses({ kind: 'noticeUnreadable' }); });
     });
   };
   // Android's "Stop playback?" while Watch still starts (#772); Keep watching
@@ -996,10 +1004,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // The heading's words wait for the core; the page starts with the picker's.
     if (picker) {
       element('app-title').textContent = picking(screen) ? sayPicker({ kind: 'tachiai' }) : screen === 'providers' ? say({ kind: 'providers' }) :
-        screen === 'routes' ? say({ kind: 'routes' }) : screen === 'licenses' ? LICENSES_TITLE : license !== undefined ? licenseLabel(license) :
-          detail ? providerNames(detail).primary : 'Provider unavailable';
+        screen === 'routes' ? say({ kind: 'routes' }) : screen === 'licenses' ? sayLicenses({ kind: 'title' }) : license !== undefined ? licenseLabel(license) :
+          detail ? providerNames(detail).primary : sayShell('providerUnavailable');
       element('app-back').setAttribute('aria-label', screen === 'routes' ? say({ kind: 'back' }) : screen.startsWith('provider/') ? say({ kind: 'backToProviders' }) :
-        license !== undefined ? 'Back to ' + LICENSES_TITLE.toLowerCase() : say({ kind: 'backToStreams' }));
+        license !== undefined ? sayLicenses({ kind: 'backToLicenses' }) : say({ kind: 'backToStreams' }));
       // Android's page help is named for its page (SettingsPageHeader).
       element('app-help').setAttribute('aria-label', say({ kind: 'infoAbout', title: say({ kind: screen === 'routes' ? 'routes' : 'providers' }) }));
     }
@@ -1026,7 +1034,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       routes.render(settings);
     }
     // Kept across renders, so a notice is fetched once and keeps its place.
-    if (screen === 'licenses' || license !== undefined) {
+    if (picker && (screen === 'licenses' || license !== undefined)) {
       if (licenseView?.screen !== screen) {
         const value = node('div'); licenseView = { screen, value };
         if (license !== undefined) renderLicense(value, license); else renderLicenses(value);
@@ -1053,7 +1061,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       !code && !closing && writes === 0 && !routes.pending);
     const lines = state ? pickerStatusLines(picker!, state) : !setupFailed ? [] :
       picker ? pickerStatusLines(picker, picker.pickerStatus(null, true, false, false)) : [BEFORE_CORE.setupUnread];
-    if (state && !state.selection && !playback) lines.unshift('Playback is not connected yet.');
+    if (state && !state.selection && !playback) lines.unshift(sayShell('playbackUnavailable'));
     element('app-selection-status').textContent = lines.join('\n');
     element<HTMLButtonElement>('watch').disabled = !playback || !state?.watch; notice();
     if (code && !viewing && picking(screen)) showRecovery(false);
@@ -1081,33 +1089,32 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const current = () => updateDialog === flow && dialog.open;
     const actions = (...items: HTMLButtonElement[]) => { const row = node('div', undefined, 'dialog-actions'); row.append(...items); content.append(row); };
     const ready = (version: string) => {
-      openDialog('Update ready', `Version ${version} installs when Tachiai restarts.`);
-      actions(button('On next launch', () => dialog.close()), button('Restart now', () => {
-        void updates.restart().then(ok => { if (!ok && current()) info('Update ready', 'Tachiai could not restart. The update installs when you next quit.'); });
+      openDialog(sayUpdate({ kind: 'updateReady' }), sayUpdate({ kind: 'installsOnRestart', version }));
+      actions(button(sayUpdate({ kind: 'onNextLaunch' }), () => dialog.close()), button(sayUpdate({ kind: 'restartNow' }), () => {
+        void updates.restart().then(ok => { if (!ok && current()) info(sayUpdate({ kind: 'updateReady' }), sayUpdate({ kind: 'restartFailed' })); });
       }));
     };
-    openDialog('Check for updates', 'Checking for a newer version…');
+    openDialog(sayUpdate({ kind: 'checkForUpdates' }), sayUpdate({ kind: 'checking' }));
     void updates.check().then(result => {
       if (!current()) return;
-      if (!result) { info('Check for updates', 'Updates could not be checked. Try again later.'); return; }
-      if (result.status === 'current') { info('Check for updates', `Tachiai is up to date (${result.version}).`); return; }
+      if (!result) { info(sayUpdate({ kind: 'checkForUpdates' }), sayUpdate({ kind: 'uncheckable' })); return; }
+      if (result.status === 'current') { info(sayUpdate({ kind: 'checkForUpdates' }), sayUpdate({ kind: 'upToDate', version: result.version })); return; }
       if (result.status === 'ready') { ready(result.version); return; }
       if (result.install === 'system') {
-        info('Update available', `Version ${result.version} is available through your system's software updates. You have ${result.current}.`);
+        info(sayUpdate({ kind: 'updateAvailable' }), sayUpdate({ kind: 'availableFromSystem', version: result.version, current: result.current }));
         return;
       }
-      openDialog('Update available', `Version ${result.version} is available. You have ${result.current}.`);
-      actions(button('Later', () => dialog.close()), button('Update', () => {
+      openDialog(sayUpdate({ kind: 'updateAvailable' }), sayUpdate({ kind: 'available', version: result.version, current: result.current }));
+      actions(button(sayUpdate({ kind: 'later' }), () => dialog.close()), button(sayUpdate({ kind: 'update' }), () => {
         if (result.install === 'download-page') {
-          void updates.download().then(ok => { if (current()) info('Update available', ok
-            ? 'The download page opened in your browser. Install the new version from there.'
-            : 'The download page could not be opened. Try again later.'); });
+          void updates.download().then(ok => { if (current()) info(sayUpdate({ kind: 'updateAvailable' }),
+            sayUpdate({ kind: ok ? 'downloadPageOpened' : 'downloadPageFailed' })); });
           return;
         }
-        openDialog('Updating', `Downloading version ${result.version}…`);
+        openDialog(sayUpdate({ kind: 'updating' }), sayUpdate({ kind: 'downloading', version: result.version }));
         void updates.download().then(ok => {
           if (!current()) return;
-          if (!ok) { info('Updating', 'The update could not be downloaded. Try again later.'); return; }
+          if (!ok) { info(sayUpdate({ kind: 'updating' }), sayUpdate({ kind: 'downloadFailed' })); return; }
           ready(result.version);
         });
       }));
@@ -1120,11 +1127,12 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   }, () => {});
   developer.append(licensesItem);
   const desktopUpdates = desktopAppUpdates();
-  if (desktopUpdates) void desktopUpdates.supported().then(supported => {
+  // The item waits for the core, which names it.
+  if (desktopUpdates) void Promise.all([desktopUpdates.supported(), pickerLoad]).then(([supported, core]) => {
     if (!supported) return;
-    const item = button('Check for updates', () => { closeMenus(); checkForUpdates(desktopUpdates); }); item.setAttribute('role', 'menuitem');
+    const item = button(renderText(core.desktopUpdateText({ kind: 'checkForUpdates' })), () => { closeMenus(); checkForUpdates(desktopUpdates); }); item.setAttribute('role', 'menuitem');
     developer.insertBefore(item, licensesItem);
-  });
+  }, () => {});
   element('app-more').onclick = () => { const show = developer.hidden; closeMenus(); developer.hidden = !show; element('app-more').setAttribute('aria-expanded', String(show)); };
   element('watch').onclick = () => {
     // A second Watch while one starts does nothing, as on Android.
@@ -1165,7 +1173,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       if (abandoned === controller) abandoned = undefined;
       watching = viewing = stopping = false; playMessage = backgroundLine ?? message ?? playMessage; backgroundLine = undefined; syncLive(); render();
     };
-    const failed = () => ended(controller.signal.aborted ? undefined : final ?? 'Playback could not start. Review the selected provider connection.');
+    const failed = () => ended(controller.signal.aborted ? undefined : final ?? sayShell('playbackStartFailed'));
     // A route engine stop names its reason, as Android's viewerStopMessage.
     try { void playback.watch({ A: choice('A', resolved.a), B: choice('B', resolved.b) }, sources, startup)
       .then(stopped => ended(stopped ?? (controller.signal.aborted ? undefined : '')), failed); }

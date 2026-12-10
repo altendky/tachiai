@@ -115,3 +115,26 @@ test('malformed input never reaches the helper', () => {
     assert.equal(value.run('typeof globalThis.__seen'), 'undefined');
   }
 });
+
+// The shared core's Clear Key licence rule (#1373): Kotlin checks the
+// isolate's licence with it, so the isolate's own normalization must give the
+// core's answer for every vector it can receive. The isolate returns text, so
+// it refuses a helper answer that is not ASCII; Kotlin passes it only the
+// key IDs of a standard challenge.
+test('the isolate normalizes a helper answer as the shared core does', () => {
+  const suite = JSON.parse(fs.readFileSync(path.join(__dirname, '../../conformance/playback/clear-key-license.json'), 'utf8'));
+  let compared = 0;
+  for (const item of suite.cases) {
+    const answer = Buffer.from(item.input.answer, 'base64'), request = Buffer.from(item.input.request, 'base64');
+    if (answer.toString('base64') !== item.input.answer || answer.some(byte => byte > 127)) continue;
+    let challenge;
+    try { challenge = JSON.parse(request.toString('utf8')); } catch { continue; }
+    if (Object.keys(challenge).some(key => !['kids', 'type'].includes(key))) continue;
+    const kids = challenge.kids;
+    const { value } = ready(`() => ${bytesOf(answer.toString('latin1'))}`);
+    const result = exchange(value, { kids });
+    assert.equal(result.startsWith('{') ? result : null, item.expected, item.name);
+    compared++;
+  }
+  assert.ok(compared >= 20, String(compared));
+});

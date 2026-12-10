@@ -1,0 +1,423 @@
+{
+  "function": "browser_pane_status_text",
+  "description": "The provider browser pane's status lines (Android's BrowserPaneController and its describeOutcome).",
+  "cases": [
+    {
+      "name": "loading",
+      "input": {
+        "status": {
+          "kind": "loading"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Loading provider page"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready",
+      "input": {
+        "status": {
+          "kind": "ready"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Ready for user interaction"
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed",
+      "input": {
+        "status": {
+          "kind": "failed",
+          "detail": "HTTP 500"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Provider page failed to load (HTTP 500)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "rendererGone",
+      "input": {
+        "status": {
+          "kind": "rendererGone"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Browser renderer stopped; recreating the pane"
+          }
+        ]
+      }
+    },
+    {
+      "name": "reloading",
+      "input": {
+        "status": {
+          "kind": "reloading"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reloading provider page"
+          }
+        ]
+      }
+    },
+    {
+      "name": "surfaceUnavailable",
+      "input": {
+        "status": {
+          "kind": "surfaceUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Browser surface is unavailable"
+          }
+        ]
+      }
+    },
+    {
+      "name": "controlsUnavailable",
+      "input": {
+        "status": {
+          "kind": "controlsUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Provider controls are unavailable on this page"
+          }
+        ]
+      }
+    },
+    {
+      "name": "awaitingAcknowledgment",
+      "input": {
+        "status": {
+          "kind": "awaitingAcknowledgment"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Waiting for player acknowledgment"
+          }
+        ]
+      }
+    },
+    {
+      "name": "notAcknowledged",
+      "input": {
+        "status": {
+          "kind": "notAcknowledged"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Player did not acknowledge the command; use its own controls"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: no outcome",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Command sent; outcome unknown"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: a null outcome",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "null"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Command sent; outcome unknown"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: not ready",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "not ready"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Player is not ready; use its Start control"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: failed",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "failed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Player command failed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: unavailable",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "player unavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The provider player is not currently visible"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: blocked",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "autoplay blocked"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback requires interaction with the provider player"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: paused",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "paused"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Paused"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: muted",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "muted"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Muted"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: unmuted",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "unmuted"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Unmuted"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: a volume",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "volume 50%"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Provider Volume 50%"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: play requested",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "play requested"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Play requested"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: playing",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "playing"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Play requested"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: pause requested",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "pause requested"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Pause requested"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: mute requested",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "mute requested"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Mute requested"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: unmute requested",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "unmute requested"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Sound requested"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome: anything else",
+      "input": {
+        "status": {
+          "kind": "outcome",
+          "outcome": "done"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Command sent"
+          }
+        ]
+      }
+    }
+  ]
+}

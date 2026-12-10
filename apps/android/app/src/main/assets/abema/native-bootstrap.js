@@ -777,15 +777,27 @@
               'SOURCE_SESSION_REQUIRED' : 'SOURCE_MODE_UNSUPPORTED';
             throw new Error();
           }
-          const url = new URL(manifest.url);
+          const url = new URL(manifest.url), manifestQuery = [];
           for (const [name, value] of load(32025).getManifestQuery({ useCase, isAdEnabled: true,
             appType: clientInfo.app.type, stream, manifest, contentSourceType: content.source.type,
-            safariMaxHeight: undefined })) if (value !== undefined) url.searchParams.append(name, value);
+            safariMaxHeight: undefined })) if (value !== undefined) {
+            url.searchParams.append(name, value);
+            manifestQuery.push({ name: String(name), value: String(value) });
+          }
           selected = load(65364).createMediaURL({ playbackURL: url.href, content,
             query: { t: user.mediaToken, enc: 'clear', dtid: content.source.deviceTypeId } });
-          if (typeof selected !== 'string' || selected.length > 2048) throw new Error();
+          if (typeof selected !== 'string' || selected.length > 2048 || typeof manifest.url !== 'string' ||
+            manifest.url.length > 2048 || manifestQuery.length > 64) throw new Error();
           next('license');
-          return stringify({ uri: selected });
+          // What the native host checks with the shared core (#1373): the
+          // stream (abemaReplayStreamAllowed) and the selection's binding to
+          // the advertised manifest and these manifest-query pairs
+          // (abemaReplaySourceBound).
+          const adMode = manifest.adInsertion.mode === modes.AD_INSERTION_MODE_NONE ? 'NONE' :
+            manifest.adInsertion.mode === modes.AD_INSERTION_MODE_CSAI ? 'CSAI' : 'ABEMA_DEFAULT';
+          return stringify({ uri: selected, advertised: manifest.url, manifestQuery,
+            stream: { technology: stream.streamingTechnology, systemId: mapping.DRM_SYSTEMID_MAPPING[stream.drm],
+              rawKey: stream.isRawKey === true, adMode } });
         })());
       }),
       // What Kotlin read from the slot answer: its advertised playlist object

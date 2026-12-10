@@ -54,6 +54,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.LicensesLine
+import net.fstab.tachiai.core.SettingsLine
+import net.fstab.tachiai.core.settingsText
+import net.fstab.tachiai.core.licensesText
+import net.fstab.tachiai.core.render
 import net.fstab.tachiai.feature.presentation.LocalTelevision
 import net.fstab.tachiai.feature.presentation.PageHeading
 import net.fstab.tachiai.feature.presentation.TachiaiPrototypeTheme
@@ -61,7 +66,9 @@ import net.fstab.tachiai.feature.presentation.tvFocusGroup
 import net.fstab.tachiai.feature.presentation.tvFocusIndicator
 
 // #879: the notices of everything this build ships, reached from the streams
-// screen's More options menu.
+// screen's More options menu. Its words come from the shared core (#1382).
+private fun LicensesLine.text(): String = licensesText(this).render()
+
 class OpenSourceLicensesActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,26 +104,24 @@ private fun LicenseList(correspondingSource: String?, listAssets: (String) -> Ar
     }
     LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().tvFocusGroup(groups != null, groups?.isSuccess),
         state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item(key = "heading") { PageHeading("Open-source licenses", onBack, backDescription = "Back to streams") }
+        item(key = "heading") { PageHeading(LicensesLine.Title.text(), onBack, backDescription = settingsText(SettingsLine.BackToStreams).render()) }
         item(key = "tachiai") { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SectionHeading("Tachiai")
-            Text("Tachiai is licensed under MIT OR Apache-2.0, at your option.")
+            SectionHeading(LicensesLine.Tachiai.text())
+            Text(LicensesLine.TachiaiLicensed.text())
         } }
         items(TACHIAI_LICENSES, key = { "tachiai:${it.path}" }) { LicenseEntryRow(it, onOpen) }
         item(key = "source") { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Spacer(Modifier.height(8.dp))
-            SectionHeading("Source code")
+            SectionHeading(LicensesLine.SourceCode.text())
             // Plain selectable text: the screen adds no outbound link handling.
             SelectionContainer(selectionModifier()) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Source code: $SOURCE_CODE_URL")
-                correspondingSource?.let {
-                    Text("Corresponding source for this build, including its native components: $it")
-                }
+                Text(LicensesLine.SourceCodeAt(SOURCE_CODE_URL).text())
+                correspondingSource?.let { Text(LicensesLine.CorrespondingSource(it).text()) }
             } }
             Spacer(Modifier.height(8.dp))
-            SectionHeading("Third-party notices")
+            SectionHeading(LicensesLine.ThirdPartyNotices.text())
         } }
-        groups?.onFailure { item(key = "failure") { Text("The third-party notices could not be read.") } }
+        groups?.onFailure { item(key = "failure") { Text(LicensesLine.NoticesUnreadable.text()) } }
         groups?.getOrNull()?.forEach { group ->
             item(key = "group:${group.root}") {
                 Text(group.root, Modifier.padding(top = 8.dp).semantics { heading() },
@@ -160,8 +165,8 @@ private fun LicenseText(label: String, path: String, readAsset: (String) -> Byte
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().tvFocusGroup(lines != null, path).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PageHeading(label, onBack, backDescription = "Back to open-source licenses")
-        lines?.onFailure { Text("This notice could not be read.") }
+        PageHeading(label, onBack, backDescription = LicensesLine.BackToLicenses.text())
+        lines?.onFailure { Text(LicensesLine.NoticeUnreadable.text()) }
         if (loaded != null) {
             // TV: the text block is one focus stop that D-pad up/down scrolls a
             // page at a time; up at the top moves focus on to the Back button.

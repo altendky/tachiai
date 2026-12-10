@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
         return response();
       });
       const cdm = options.cdm ?? { bindInitialization: (kids: string[], pssh: Uint8Array) => { gate.binds++; gate.kids = [...kids]; gate.pssh = [...pssh]; },
-        admitInitialRequest: () => { gate.requests++; }, expectResponse: () => { gate.responses++; } };
+        admitInitialRequest: () => { gate.requests++; }, expectResponse: (data: ArrayBuffer) => { gate.responses++; return data; } };
       const policy = new AbemaProtectedDashPolicy(binding, { fetch: nativeFetch, scope: options.scope,
         requestMs: 'requestMs' in options ? options.requestMs : requestMs,
         media: 'media' in options ? options.media : core.mediaRequestLimits(),
@@ -312,7 +312,7 @@ test('renewal, certificate and mismatched native request bindings never dispatch
   const results = await page.evaluate(async () => {
     const { make } = (window as any).protectedPolicyTest, out = [];
     for (const type of ['license-renewal', 'individualization-request', 'license-release', 'certificate', 'gate']) {
-      const f = make(type === 'gate' ? { cdm: { bindInitialization: () => {}, admitInitialRequest: () => { throw Error('Native mismatch'); }, expectResponse: () => {} } } : undefined);
+      const f = make(type === 'gate' ? { cdm: { bindInitialization: () => {}, admitInitialRequest: () => { throw Error('Native mismatch'); }, expectResponse: (data: ArrayBuffer) => data } } : undefined);
       f.audit(); const request = f.request(); request.licenseRequestType = type;
       if (type === 'gate') request.licenseRequestType = 'license-request';
       try { await f.policy.admitPlayback(type === 'certificate' ? 5 : 2, request); } catch {}
@@ -382,7 +382,7 @@ test('the license outcome reports how the request ended, never its body', async 
     await run('transform', { transform: () => { throw Error('PRIVATE_HELPER_FAILURE'); } });
     await run('opaque', { fetch: async () => response(undefined, 200, 'opaque') });
     await run('cancelled', { fetch: pending }, true);
-    await run('neverSent', { cdm: { bindInitialization: () => {}, admitInitialRequest: () => { throw Error('Native mismatch'); }, expectResponse: () => {} } });
+    await run('neverSent', { cdm: { bindInitialization: () => {}, admitInitialRequest: () => { throw Error('Native mismatch'); }, expectResponse: (data: ArrayBuffer) => data } });
     return out;
   });
   expect(results).toEqual({

@@ -192,6 +192,29 @@ test('public links preview before Add, persist only normalized resources and rej
   await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
 });
 
+// Android's Add by link: at the stream limit its notice shows before a link
+// is resolved, and resolving is still offered; a resolved link cannot be added.
+test('Add by link names the stream limit before resolving, as on Android', async ({ page }) => {
+  await page.evaluate(async () => {
+    const { AppConfigStore, defaultAppConfig } = await import('/harness/src/app-config.ts');
+    const store = new AppConfigStore(), id = defaultAppConfig().providers[0].id;
+    for (let index = (await store.read()).providers[0].streams.length; index < 32; index++) await store.change(edit => edit.addStream(id, { title: 'Owned public resource ' + index,
+      availability: 'UNKNOWN', resource: { kind: 'episode', identity: 'owned-' + index, intent: 'VIDEO' } }));
+  });
+  await page.reload(); await openProvider(page);
+  await page.getByRole('button', { name: 'Add link', exact: true }).click();
+  const notice = 'Remove a configured stream before adding another.';
+  await expect(page.getByRole('dialog').getByRole('status')).toHaveText(notice);
+  await page.getByRole('textbox', { name: 'Provider URL or channel', exact: true }).fill('https://abema.tv/video/episode/394-72_s10_p9999');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('Availability unknown');
+  await expect(page.getByRole('dialog').getByRole('status')).toHaveText(notice);
+  await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Edit link', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('status')).toHaveText(notice);
+  await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeEnabled();
+});
+
 // The shared model's link parsers (decision Q2): surrounding white space,
 // including a pasted trailing tab or newline, and any scheme case are
 // accepted; an empty userinfo is refused (Android).
@@ -220,6 +243,9 @@ test('public links accept surrounding white space and any scheme case but refuse
       await localPublicLink('abema', 'https://abema.tv/channels/news\u0000'), await localPublicLink('abema', 'https://abema.tv/channels/\ud800')]
       .map(entry => entry?.resource ?? null);
   })).toEqual([{ kind: 'channel', identity: 'news', intent: 'CHANNEL' }, { kind: 'video', identity: '123', intent: 'VIDEO' }, null, null]);
+  // A Twitch video imported without an account takes the core's unchecked title, as on Android.
+  expect(await page.evaluate(async () => (await (await import('/harness/src/app-public-links.ts')).localPublicLink('twitch', 'https://www.twitch.tv/videos/123'))?.title))
+    .toBe('Public Twitch video 123 (metadata not checked)');
 });
 
 // Android's TwitchCatalogPublicInput takes video IDs of up to 32 digits, for

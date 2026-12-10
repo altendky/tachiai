@@ -57,9 +57,18 @@ test('independent replay admission binds eligibility, exact stream, token, adver
       urlTemplate: 'https://license.p-c3-e.abema-tv.com/abematv-dash{?t,pt,ct,cid}' } }, manifests: [manifest] }] };
     const selected = { nonce, episodeId: id, arin: 'OWNED_ARIN', expiresAtMs: end * 1000, browser, streamIndex: 0, manifestIndex: 0,
       uri: manifest.url + '&t=' + token + '&enc=clear', licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=' + token + '&ct=program&cid=' + id,
-      drm: 'CUSTOM', keySystem: 'CUSTOM', adMode: 'CSAI', gatewayCalls: 1 };
+      drm: 'CUSTOM', keySystem: 'CUSTOM', adMode: 'CSAI', gatewayCalls: 1, technology: 'dash', rawKey: false, manifestQuery: [] as { name: string; value: string }[] };
     const eligibility = eligibleAbemaAppReplay(metadata);
     let accepted = false; try { accepted = !!validateAbemaAppSelection(selected, eligibility, nonce, gateway, token, browser); } catch {}
+    // Android's rules (#1373): every ad mode its player opens directly, and
+    // the provider's manifest-query pairs.
+    const modes = [[0, 'NONE'], [1, 'ABEMA_DEFAULT'], ['AD_INSERTION_MODE_CSAI', 'CSAI']].every(([mode, name]) => {
+      const modal = structuredClone(gateway); modal.streams[0].manifests[0].adInsertion.mode = mode as number;
+      try { return !!validateAbemaAppSelection({ ...selected, adMode: name }, eligibility, nonce, modal, token, browser); } catch { return false; }
+    });
+    let queried = false;
+    try { queried = !!validateAbemaAppSelection({ ...selected, uri: manifest.url + '&utc_timing=true&t=' + token + '&enc=clear',
+      manifestQuery: [{ name: 'utc_timing', value: 'true' }] }, eligibility, nonce, gateway, token, browser); } catch {}
     const refusedMetadata = [{ ...metadata, id: 'foreign' }, { ...metadata, label: { free: false } }, { ...metadata, freeEndAt: 1 },
       { ...metadata, rentalInfo: {} }, { ...metadata, trialWatching: { enabled: true } }, { ...metadata, partnerService: { id: null } },
       { ...metadata, partnerContentViewingAuthorities: ['owned'] }, { ...metadata, terms: [] }].every(value => {
@@ -69,6 +78,8 @@ test('independent replay admission binds eligibility, exact stream, token, adver
       { ...selected, streamIndex: 1 }, { ...selected, gatewayCalls: 2 }, { ...selected, drm: 'WIDEVINE', keySystem: 'WIDEVINE' },
       { ...selected, uri: selected.uri + '&t=FOREIGN' }, { ...selected, uri: selected.uri.replace('OWNED_TOKEN', 'FOREIGN') },
       { ...selected, uri: selected.uri.replace('original%2Bvalue', 'changed') }, { ...selected, adMode: 'NONE' },
+      { ...selected, rawKey: true }, { ...selected, technology: 'hls' }, { ...selected, manifestQuery: [{ name: 'utc_timing', value: 'true' }] },
+      { ...selected, uri: selected.uri + '&utc_timing=true' }, { ...selected, manifestQuery: [{ name: 'utc_timing' }] },
       { ...selected, licenseUri: selected.licenseUri.replace('OWNED_TOKEN', 'FOREIGN') },
       { ...selected, licenseUri: selected.licenseUri.replace('ct=program', 'ct=channel') },
       { ...selected, browser: { ...browser, major: '1' } }].every(value => {
@@ -80,9 +91,16 @@ test('independent replay admission binds eligibility, exact stream, token, adver
     const malformed = structuredClone(gateway); malformed.streams[0].drm.license.urlTemplate += '&foreign=fixed';
     let unknownTemplateRefused = false;
     try { validateAbemaAppSelection(selected, eligibility, nonce, malformed, token, browser); } catch { unknownTemplateRefused = true; }
-    return { accepted, refusedMetadata, refusedBindings, duplicateRefused, unknownTemplateRefused };
+    const mediaTailor = structuredClone(gateway); mediaTailor.streams[0].manifests[0].adInsertion.mode = 'AD_INSERTION_MODE_MEDIATAILOR' as unknown as number;
+    let mediaTailorRefused = false;
+    try { validateAbemaAppSelection(selected, eligibility, nonce, mediaTailor, token, browser); } catch { mediaTailorRefused = true; }
+    const widevine = structuredClone(gateway); widevine.streams[0].drm.systemId = 'edef8ba9-79d6-4ace-a3c8-27dcd51d21ed';
+    let widevineRefused = false;
+    try { validateAbemaAppSelection(selected, eligibility, nonce, widevine, token, browser); } catch { widevineRefused = true; }
+    return { accepted, modes, queried, refusedMetadata, refusedBindings, duplicateRefused, unknownTemplateRefused, mediaTailorRefused, widevineRefused };
   });
-  expect(result).toEqual({ accepted: true, refusedMetadata: true, refusedBindings: true, duplicateRefused: true, unknownTemplateRefused: true });
+  expect(result).toEqual({ accepted: true, modes: true, queried: true, refusedMetadata: true, refusedBindings: true, duplicateRefused: true,
+    unknownTemplateRefused: true, mediaTailorRefused: true, widevineRefused: true });
 });
 
 test('guest live channel admission requires one open, non-DRM channel with its own advertised playlist', async ({ page }) => {

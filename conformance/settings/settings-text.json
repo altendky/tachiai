@@ -1546,6 +1546,166 @@
       }
     },
     {
+      "name": "providerDetails",
+      "input": {
+        "line": {
+          "kind": "providerDetails"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Provider"
+          }
+        ]
+      }
+    },
+    {
+      "name": "manageStreams",
+      "input": {
+        "line": {
+          "kind": "manageStreams"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Manage streams"
+          }
+        ]
+      }
+    },
+    {
+      "name": "readingConfiguredStreams",
+      "input": {
+        "line": {
+          "kind": "readingConfiguredStreams"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reading configured streams…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "savingBeforeReturning",
+      "input": {
+        "line": {
+          "kind": "savingBeforeReturning"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saving configured streams before returning…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "updatingProviderAccess",
+      "input": {
+        "line": {
+          "kind": "updatingProviderAccess"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Updating provider access…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sharedPreviewUnavailable",
+      "input": {
+        "line": {
+          "kind": "sharedPreviewUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Shared preview is unavailable. Share the item again to continue."
+          }
+        ]
+      }
+    },
+    {
+      "name": "sharedPreviewFailed",
+      "input": {
+        "line": {
+          "kind": "sharedPreviewFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Shared preview could not be opened. Nothing was added. Share the item again to continue."
+          }
+        ]
+      }
+    },
+    {
+      "name": "instanceUnavailableReturn",
+      "input": {
+        "line": {
+          "kind": "instanceUnavailableReturn"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Selected provider instance is unavailable. Return to providers."
+          }
+        ]
+      }
+    },
+    {
+      "name": "streamSettingsUnreadable",
+      "input": {
+        "line": {
+          "kind": "streamSettingsUnreadable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Provider or stream settings could not be read. Nothing was replaced. Retry or return to providers."
+          }
+        ]
+      }
+    },
+    {
+      "name": "accountChangesUnconfirmed",
+      "input": {
+        "line": {
+          "kind": "accountChangesUnconfirmed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Account changes could not be confirmed. Retry account setup before leaving."
+          }
+        ]
+      }
+    },
+    {
       "name": "findStreams",
       "input": {
         "line": {

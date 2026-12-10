@@ -188,8 +188,9 @@ differ:
   the shared focus owner; browsers have no audio-focus request, so the web
   reports focus granted. This is a mechanism difference with no visible
   flow of its own.
-- **Which feeds can skip.** A feed the web cannot seek has no transport: that
-  includes replays, where Android always seeks. Owned media and the app's
+- **Which feeds can skip.** A feed the web cannot seek has no transport: the
+  core's `viewer_navigation` gives none to a feed its player cannot seek, live
+  or replay (#1376), and Android's players seek every replay. Owned media and the app's
   Twitch videos (VODs) seek on the web (user decisions, 2026-12-03,
   [Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)). Live
   Twitch channels and the app's ABEMA player do not seek on the web yet, so
@@ -412,6 +413,19 @@ adds no media player, product setting, stored account, renewal or UX variation.
 One fresh routed Chrome trial accepted the unchanged helper/serializer output
 in the same temporary browser session and confirmed its closure. This is initial
 exchange acceptance, without segment decoding or protected-playback acceptance.
+
+The Clear Key challenge rule is the shared core's `clear_key_request`, from
+Android's `ClearKeyRequestProbe.kt`
+([#1373](https://github.com/altendky/tachiai/issues/1373)). Android calls the
+core; the provider frame, which cannot compile the core, applies a copy tested
+against its vectors (`abema-clear-key.ts`) and still requires the temporary
+session type, which Android's rule leaves optional. Android checks the
+licence its page or isolate normalized against the core's
+`reveal_clear_key_license` before its CDM reads it; the provider frame's CDM
+owner normalizes the helper's answer with a copy of that rule tested against
+its vectors, so only the standard licence reaches either CDM (user decision,
+2026-12-09, recorded on
+[#1373](https://github.com/altendky/tachiai/issues/1373)).
 
 The distinct [protected replay decoder diagnostic](web-abema-routing.md#separate-protected-replay-decoder-diagnostic)
 adds muted Shaka 5.3.3 MSE decoding to a new fresh CUSTOM/CSAI source and one
@@ -839,7 +853,10 @@ the sign-in. The page ticks the machine each second; Android waits for each
 step's own time. A fetch cannot tell connecting from waiting for Twitch's
 answer, so Android's 10-second connect and 15-second read timeouts become 25
 seconds for the answer to begin and 15 seconds for each later read, within
-the same 30-second budget. Native
+the same 30-second budget. Its Helix and GraphQL requests take Android's
+limits from the core the same way (`twitch_request_limits`, #1372): Helix
+as the authorization endpoints, and GraphQL 20 seconds for the answer to
+begin and 10 for each later read, with no overall budget. Native
 Android uses its encrypted no-backup stores and Keystore. Browser origin storage is not an OS keystore;
 separating databases does not protect against compromised same-origin script.
 No Tachiai server account store is used or selected.
@@ -921,7 +938,11 @@ runs the provider's pinned runtime and its policy does not allow compiling
 WebAssembly, so it keeps a TypeScript copy of the same rules
 (`abema-protected-binding.ts`) that a test runs against every core vector.
 The desktop matches route hosts with the core's tables; Android's Go route
-bridge keeps its own matcher, tested against the same vectors.
+bridge keeps its own matcher, tested against the same vectors. Desktop main's
+CORS rules admit the player frame's media by the core's CDN family and its
+license by the core's license rule, bound to the content the URL names
+([#1373](https://github.com/altendky/tachiai/issues/1373)), and the guest's
+profile and media token by the core's request grammar, in Android's form.
 
 The app page's guest also builds its ABEMA requests and reads the program,
 channel list, region page and slot with the core
@@ -932,6 +953,20 @@ Android reads those answers with the core too: its bootstrap page fetches
 them and `AbemaBootstrapDriver.kt` reads them with the core's bootstrap
 functions, which keep Android's closed refusals. The guest passes its capabilities to the
 slot plan (continuous broadcast playback, no Premium and no Chase authority).
+
+A replay chooses its stream and binds its selected manifest by Android's
+rules on every platform (user decision, 2026-12-09, recorded on
+[#1373](https://github.com/altendky/tachiai/issues/1373)): the core's
+`abema_replay_stream_allowed` and `abema_replay_source_bound`, with the
+provider's manifest-query pairs. The provider's runtimes, which cannot call
+the core, filter the gateway's streams the same way first (Android's
+`native-bootstrap.js`, the web's `abema-app-worker.ts`). The web's player
+packet keeps checks that exist only because the app page hands that packet
+to a separate provider frame: a 32-digit nonce, a deadline at most 120
+seconds after the packet's clock sample, and the license URL expanded from
+the gateway's template. Android's native host selects and plays in one
+process and has no such hand-off; these checks do not change which replays
+play.
 
 ### Route engine on web and desktop
 

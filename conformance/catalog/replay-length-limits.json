@@ -1,0 +1,16 @@
+{
+  "function": "replay_length_limits",
+  "description": "How many replay lengths are kept (Android's ReplayLengthCache) and how ABEMA's are read (AbemaMetadataRuntimeCoordinator's replay-length run).",
+  "cases": [
+    {
+      "name": "2000 lengths; five ABEMA slots at a time, none starting after 16 s, each request within 7 s",
+      "input": {},
+      "expected": {
+        "cachedLengths": 2000,
+        "abemaWorkers": 5,
+        "abemaStartMs": 16000,
+        "abemaRequestMs": 7000
+      }
+    }
+  ]
+}

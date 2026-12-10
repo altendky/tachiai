@@ -7,9 +7,12 @@ import { APP_ENTRY } from '../dist/policy.js';
 import { WINDOW_CHANNELS, WindowShown, installWindowIpc } from '../dist/window-lifecycle.js';
 
 class FakeWindow extends EventEmitter {
-  visible = false; minimized = false;
-  isVisible() { return this.visible; }
-  isMinimized() { return this.minimized; }
+  visible = false; minimized = false; destroyed = false;
+  // As Electron's: a destroyed window's state can no longer be read.
+  alive() { if (this.destroyed) throw new TypeError('Object has been destroyed'); }
+  isVisible() { this.alive(); return this.visible; }
+  isMinimized() { this.alive(); return this.minimized; }
+  isDestroyed() { return this.destroyed; }
   set(visible, minimized, event) { this.visible = visible; this.minimized = minimized; this.emit(event); }
 }
 
@@ -63,6 +66,19 @@ test('on macOS the app\'s own hide and unhide are followed, whatever the window\
   assert.deepEqual(changes, [false, true]);
   shown.close();
   assert.equal(app.listenerCount('changed'), 0);
+});
+
+test('a window\'s events after it is destroyed are ignored rather than thrown, which would stop the quit (#1456)', () => {
+  // macOS can emit hide for a closing window after it is destroyed.
+  const window = new FakeWindow(), changes = [], app = new EventEmitter();
+  let hidden = false;
+  new WindowShown(window, value => changes.push(value),
+    { isHidden: () => hidden, subscribe: changed => { app.on('changed', changed); return () => app.off('changed', changed); } });
+  window.set(true, false, 'show');
+  window.destroyed = true; hidden = true;
+  assert.doesNotThrow(() => window.emit('hide'));
+  assert.doesNotThrow(() => app.emit('changed'));
+  assert.deepEqual(changes, []);
 });
 
 test('the window bridge answers only the app window top frame, with no arguments', () => {

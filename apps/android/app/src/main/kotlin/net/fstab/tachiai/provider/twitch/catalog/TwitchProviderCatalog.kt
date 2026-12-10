@@ -24,6 +24,9 @@ import net.fstab.tachiai.core.TwitchFollowingStep
 import net.fstab.tachiai.core.TwitchHelixQuery
 import net.fstab.tachiai.core.twitchFollowingStart
 import net.fstab.tachiai.core.twitchFollowingStep
+import net.fstab.tachiai.core.TwitchAccountState
+import net.fstab.tachiai.core.TwitchAuthFailure
+import net.fstab.tachiai.core.twitchCatalogAccess
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.defaultProviderInstanceId
@@ -120,21 +123,19 @@ internal class TwitchProviderCatalog(
                     selectGeneration(result.lease)
                     CatalogAccess.AVAILABLE
                 }
-                result.summary.failure == TwitchCatalogAuthFailure.SCOPE_MISMATCH -> CatalogAccess.SCOPE_REQUIRED
-                result.summary.state == TwitchCatalogSessionState.MISSING -> CatalogAccess.AUTHORIZATION_REQUIRED
-                result.summary.state in setOf(TwitchCatalogSessionState.RECONNECT_REQUIRED, TwitchCatalogSessionState.SUPERSEDED) ->
-                    CatalogAccess.RECONNECT_REQUIRED
-                else -> CatalogAccess.NOT_VERIFIED
+                // The shared core's rule (twitch_catalog_access, #1382).
+                else -> twitchCatalogAccess(TwitchAccountState.valueOf(result.summary.state.name),
+                    result.summary.failure?.let { TwitchAuthFailure.valueOf(it.name) }).catalog()
             }
         } catch (_: Exception) { CatalogAccess.NOT_VERIFIED }
         if (access != CatalogAccess.AVAILABLE) clearContinuations()
         CatalogCapabilities(browse = access, search = access, lookup = access, children = access, refresh = access,
             playback = CatalogAccess.NOT_VERIFIED,
-            collections = listOf(CatalogCollection("following", "Following", access),
-                CatalogCollection("history", "History", CatalogAccess.NOT_VERIFIED)),
-            browseTitle = "Live channels", initialCollectionId = "following",
+            collections = listOf(TWITCH_CATALOG_LABELS.collection("following", access),
+                TWITCH_CATALOG_LABELS.collection("history", CatalogAccess.NOT_VERIFIED)),
+            browseTitle = TWITCH_CATALOG_LABELS.browseTitle, initialCollectionId = TWITCH_CATALOG_LABELS.initialCollection,
             childrenTitle = "Videos", childrenHeadingPrefix = "Videos from",
-            childCapabilities = listOf(CatalogChildrenCapability("broadcaster", CatalogIntent.CHANNEL, access, "Browse videos", "Videos from")))
+            childCapabilities = listOf(TWITCH_CATALOG_LABELS.children("broadcaster", access)))
     }
 
     private fun <T> operation(required: Context? = null, work: (Context) -> T): CatalogResult<T> = synchronized(operationLock) {
@@ -485,7 +486,7 @@ internal class TwitchProviderCatalog(
 
 // Tachiai's own titles when Twitch no longer returns the item (#643: never translated).
 internal fun twitchUnavailableTitle(resource: CatalogResource): String =
-    "Unavailable Twitch ${if (resource.kind == "video") "video" else "channel"} ${resource.identity}"
+    net.fstab.tachiai.core.twitchUnavailableTitle(resource.kind == "video", resource.identity)
 
 // Tachiai's own title for a public video link imported without metadata (#643: never translated).
-internal fun twitchUncheckedVideoTitle(id: String): String = "Public Twitch video $id (metadata not checked)"
+internal fun twitchUncheckedVideoTitle(id: String): String = net.fstab.tachiai.core.twitchUncheckedVideoTitle(id)

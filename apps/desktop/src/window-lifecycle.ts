@@ -12,6 +12,7 @@ export const WINDOW_CHANNELS = {
 export interface ShownWindow {
   isVisible(): boolean;
   isMinimized(): boolean;
+  isDestroyed(): boolean;
   on(event: 'show' | 'hide' | 'minimize' | 'restore', listener: () => void): unknown;
 }
 
@@ -43,8 +44,12 @@ export class WindowShown {
   constructor(private readonly window: ShownWindow, changed: (shown: boolean) => void,
     private readonly appHidden?: AppHidden) {
     let last = true;
-    // Each of these events follows the window's first showing.
+    // Each of these events follows the window's first showing. On macOS a
+    // closing window can still emit one after it is destroyed, when reading
+    // its state throws, and that uncaught error's dialog stops the quit
+    // (#1456). Its page is going too, so the event is ignored.
     const update = () => {
+      if (this.window.isDestroyed()) return;
       this.opened = true;
       const value = this.shown();
       if (value === last) return;

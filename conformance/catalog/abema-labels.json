@@ -1,0 +1,48 @@
+{
+  "function": "abema_catalog_labels",
+  "description": "ABEMA's Find streams tabs and child lists, as Android's AbemaChannelCatalog and its Schedule, series and account decorators compose them.",
+  "cases": [
+    {
+      "name": "Channels, then Schedule, My List and History; channels list programs, series and seasons episodes",
+      "input": {},
+      "expected": {
+        "browseTitle": "Channels",
+        "collections": [
+          {
+            "id": "schedule",
+            "title": "Schedule"
+          },
+          {
+            "id": "my_list",
+            "title": "My List"
+          },
+          {
+            "id": "history",
+            "title": "History"
+          }
+        ],
+        "initialCollection": null,
+        "children": [
+          {
+            "kind": "channel",
+            "intent": "channel",
+            "label": "Browse programs",
+            "headingPrefix": "Programs from"
+          },
+          {
+            "kind": "series",
+            "intent": "collection",
+            "label": "Browse episodes",
+            "headingPrefix": "Episodes from"
+          },
+          {
+            "kind": "season",
+            "intent": "collection",
+            "label": "Browse episodes",
+            "headingPrefix": "Episodes from"
+          }
+        ]
+      }
+    }
+  ]
+}

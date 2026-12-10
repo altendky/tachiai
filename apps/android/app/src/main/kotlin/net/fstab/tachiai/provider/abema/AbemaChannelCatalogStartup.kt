@@ -5,7 +5,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import net.fstab.tachiai.core.StartupReadFailure
+import net.fstab.tachiai.core.abemaStartupReadFailure
+import net.fstab.tachiai.feature.connections.page
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.catalog.*
@@ -24,15 +25,11 @@ internal class AbemaChannelStartupObservation {
     fun isCurrent() = runCatching { current.get()?.invoke() == true }.getOrDefault(false)
     fun cleanupConfirmed() = runCatching { cleanup.get().invoke() }.getOrDefault(false)
     val successfulGet get() = status.get() == 200
-    // The shared core's rule (provider_startup_rejection). The startup has
-    // already checked cleanup before it asks.
+    // The shared core's rules (abema_startup_read_failure, then
+    // provider_startup_rejection). The startup has already checked cleanup
+    // before it asks.
     fun rejection(result: CatalogResult.Failure): ProviderStartupRejection =
-        providerStartupRejection(transport.get(), when (result.reason) {
-            CatalogFailure.ACCESS_REQUIRED -> StartupReadFailure.ACCESS_REQUIRED
-            CatalogFailure.RATE_LIMITED -> StartupReadFailure.RATE_LIMITED
-            CatalogFailure.INVALID_INPUT -> StartupReadFailure.MALFORMED
-            else -> StartupReadFailure.OTHER
-        }, httpStatusSeen = status.get() != null)
+        providerStartupRejection(transport.get(), abemaStartupReadFailure(result.reason.page()), httpStatusSeen = status.get() != null)
 }
 
 internal class AbemaChannelStartupCandidate(val catalog: ProviderCatalog, val observation: AbemaChannelStartupObservation)

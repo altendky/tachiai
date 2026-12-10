@@ -1,0 +1,97 @@
+{
+  "function": "catalog_retry_line",
+  "description": "The retry Find streams' notice offers (Android's StreamManagementScreen retryLabel).",
+  "cases": [
+    {
+      "name": "unreadable streams",
+      "input": {
+        "streamsUnreadable": true,
+        "failure": "notFound",
+        "capabilitiesKnown": true
+      },
+      "expected": {
+        "kind": "retry"
+      }
+    },
+    {
+      "name": "no failure",
+      "input": {
+        "streamsUnreadable": false,
+        "failure": null,
+        "capabilitiesKnown": true
+      },
+      "expected": null
+    },
+    {
+      "name": "temporary",
+      "input": {
+        "streamsUnreadable": false,
+        "failure": "temporary",
+        "capabilitiesKnown": true
+      },
+      "expected": {
+        "kind": "retryCatalog"
+      }
+    },
+    {
+      "name": "rate limited",
+      "input": {
+        "streamsUnreadable": false,
+        "failure": "rateLimited",
+        "capabilitiesKnown": true
+      },
+      "expected": {
+        "kind": "retryCatalog"
+      }
+    },
+    {
+      "name": "access required",
+      "input": {
+        "streamsUnreadable": false,
+        "failure": "accessRequired",
+        "capabilitiesKnown": true
+      },
+      "expected": {
+        "kind": "retryCatalog"
+      }
+    },
+    {
+      "name": "refused input before capabilities",
+      "input": {
+        "streamsUnreadable": false,
+        "failure": "invalidInput",
+        "capabilitiesKnown": false
+      },
+      "expected": {
+        "kind": "retryCatalog"
+      }
+    },
+    {
+      "name": "refused input after capabilities",
+      "input": {
+        "streamsUnreadable": false,
+        "failure": "invalidInput",
+        "capabilitiesKnown": true
+      },
+      "expected": null
+    },
+    {
+      "name": "not found",
+      "input": {
+        "streamsUnreadable": false,
+        "failure": "notFound",
+        "capabilitiesKnown": false
+      },
+      "expected": null
+    },
+    {
+      "name": "unsupported",
+      "input": {
+        "streamsUnreadable": false,
+        "failure": "unsupported",
+        "capabilitiesKnown": true
+      },
+      "expected": null
+    }
+  ]
+}

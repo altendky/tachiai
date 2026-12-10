@@ -22,7 +22,7 @@
 //! resolving any login aliases with their exact user lookup first, and send
 //! the answers back as events.
 
-use crate::{CatalogResourceKey, export, twitch_id_valid, twitch_login_valid};
+use crate::{CatalogPageFailure, CatalogResourceKey, export, twitch_id_valid, twitch_login_valid};
 
 use super::{PickerStream, StreamAvailability};
 
@@ -97,6 +97,32 @@ impl PickerLiveState {
 #[export]
 pub fn picker_live_visible(state: PickerLiveState) -> bool {
     state.visible()
+}
+
+/// How the viewer's live lookup of a broadcaster ended.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PickerLiveLookup {
+    /// It found the broadcaster's live stream.
+    Found,
+    Failed {
+        failure: CatalogPageFailure,
+    },
+}
+
+/// Whether the viewer's lookup found the broadcaster live, for its
+/// [`PickerLiveEvent::Viewer`] (Android's `PickerLiveStatusTracker.reporting`):
+/// a found stream is live; not found is a channel that is not live, or no
+/// such broadcaster; any other failure says nothing.
+#[export]
+pub fn picker_live_lookup(lookup: PickerLiveLookup) -> Option<bool> {
+    match lookup {
+        PickerLiveLookup::Found => Some(true),
+        PickerLiveLookup::Failed {
+            failure: CatalogPageFailure::NotFound,
+        } => Some(false),
+        PickerLiveLookup::Failed { .. } => None,
+    }
 }
 
 /// One instance's check: read whether `ids` are live, after resolving

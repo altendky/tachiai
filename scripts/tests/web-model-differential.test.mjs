@@ -44,6 +44,8 @@ const core = createRequire(import.meta.url)('../../build/core/node/tachiai_core_
 // The page loads the model's browser build; Node runs its Node build.
 const model = createRequire(import.meta.url)(join(root, 'build/core/node/tachiai_model_web.js'));
 (await web('app-model-loader')).provideAppModel(model);
+// The local import's unchecked Twitch title is the core's.
+links.provideTwitchTitles(core);
 
 // --- vector values -------------------------------------------------------
 
@@ -245,7 +247,7 @@ const adapters = {
       // Without an expected user the stored pair names whichever user the
       // response does (the web always holds one), so only the response decides.
       let claimed; try { claimed = JSON.parse(text(body)).user_id; } catch {}
-      const user = expectedUser ?? (twitchStore.validTwitchAppUser(claimed) ? claimed : '12345');
+      const user = expectedUser ?? (typeof claimed === 'string' && core.twitchGrantUserValid(claimed) ? claimed : '12345');
       const { account } = twitchController(twitchGrant({ userId: user }),
         { validate: { status, body: bytes(body) } });
       try {

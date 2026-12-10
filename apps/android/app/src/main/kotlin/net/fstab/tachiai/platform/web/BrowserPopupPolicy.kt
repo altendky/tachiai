@@ -1,11 +1,18 @@
 package net.fstab.tachiai.platform.web
 
 import java.net.URI
+import net.fstab.tachiai.core.BrowserPopupAddress
+import net.fstab.tachiai.core.BrowserPopupDecision
+import net.fstab.tachiai.core.BrowserPopupState
+import net.fstab.tachiai.core.browserPopupCanOpen
+import net.fstab.tachiai.core.browserPopupStart
 import net.fstab.tachiai.provider.isExactHttpsOrigin
 
+// The popup policy is the shared core's (#1382); this host parses addresses
+// and checks them against the provider's hosts.
 internal object BrowserPopupPolicy {
     fun canOpen(hosts: Set<String>, userGesture: Boolean, alreadyOpen: Boolean) =
-        hosts.isNotEmpty() && userGesture && !alreadyOpen
+        browserPopupCanOpen(hosts.isNotEmpty(), userGesture, alreadyOpen)
 
     fun allows(uri: URI, hosts: Set<String>) = hosts.any { uri.isExactHttpsOrigin(it) }
 
@@ -20,25 +27,30 @@ internal object BrowserPopupPolicy {
         allows(uri, alternateHosts) -> PopupDestinationClass.ALTERNATE_PROVIDER_HTTPS
         else -> PopupDestinationClass.OTHER
     }
+
+    // Where a navigation goes, for the core's popup rules.
+    fun address(uri: URI?, hosts: Set<String>): BrowserPopupAddress = when {
+        uri == null -> BrowserPopupAddress.MISSING
+        isInitialBlank(uri) -> BrowserPopupAddress.INITIAL_BLANK
+        allows(uri, hosts) -> BrowserPopupAddress.ALLOWED
+        else -> BrowserPopupAddress.OTHER
+    }
 }
 
 internal class BrowserPopupNavigation(private val hosts: Set<String>) {
-    private var visitedHttps = false
+    private var state = BrowserPopupState(visitedHttps = false, blocked = false)
     private var target: URI? = null
-    private var blocked = false
 
     fun start(uri: URI?): Boolean {
         target = null
-        if (blocked || uri == null) { fail(); return false }
-        if (BrowserPopupPolicy.isInitialBlank(uri) && !visitedHttps) return true
-        if (!BrowserPopupPolicy.allows(uri, hosts)) { fail(); return false }
-        visitedHttps = true
-        target = uri
-        return true
+        val step = browserPopupStart(state, BrowserPopupPolicy.address(uri, hosts))
+        state = step.state
+        if (step.decision == BrowserPopupDecision.LOAD) target = uri
+        return step.decision != BrowserPopupDecision.REFUSE
     }
 
-    fun canDisplayCommitted(uri: URI?) = !blocked && uri != null && uri == target &&
+    fun canDisplayCommitted(uri: URI?) = !state.blocked && uri != null && uri == target &&
         BrowserPopupPolicy.allows(uri, hosts)
 
-    fun fail() { blocked = true; target = null }
+    fun fail() { state = state.copy(blocked = true); target = null }
 }

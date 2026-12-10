@@ -181,6 +181,19 @@ pub enum SettingsLine {
     SavingStream,
     EditLink,
 
+    // Manage streams (Android's ManageStreamsActivity) and its provider details.
+    /// The provider details page's heading.
+    ProviderDetails,
+    ManageStreams,
+    ReadingConfiguredStreams,
+    SavingBeforeReturning,
+    UpdatingProviderAccess,
+    SharedPreviewUnavailable,
+    SharedPreviewFailed,
+    InstanceUnavailableReturn,
+    StreamSettingsUnreadable,
+    AccountChangesUnconfirmed,
+
     // Find streams.
     FindStreams,
     FindStreamsHelp,
@@ -365,6 +378,27 @@ pub fn settings_text(line: SettingsLine) -> Text {
         L::ResolvingStream => "Resolving stream".to_owned(),
         L::SavingStream => "Saving stream".to_owned(),
         L::EditLink => "Edit link".to_owned(),
+
+        L::ProviderDetails => "Provider".to_owned(),
+        L::ManageStreams => "Manage streams".to_owned(),
+        L::ReadingConfiguredStreams => "Reading configured streams…".to_owned(),
+        L::SavingBeforeReturning => "Saving configured streams before returning…".to_owned(),
+        L::UpdatingProviderAccess => "Updating provider access…".to_owned(),
+        L::SharedPreviewUnavailable => {
+            "Shared preview is unavailable. Share the item again to continue.".to_owned()
+        }
+        L::SharedPreviewFailed => "Shared preview could not be opened. Nothing was added. Share \
+            the item again to continue."
+            .to_owned(),
+        L::InstanceUnavailableReturn => {
+            "Selected provider instance is unavailable. Return to providers.".to_owned()
+        }
+        L::StreamSettingsUnreadable => "Provider or stream settings could not be read. Nothing \
+            was replaced. Retry or return to providers."
+            .to_owned(),
+        L::AccountChangesUnconfirmed => "Account changes could not be confirmed. Retry account \
+            setup before leaving."
+            .to_owned(),
 
         L::FindStreams => "Find streams".to_owned(),
         L::FindStreamsHelp => {

@@ -1,4 +1,5 @@
 import type shaka from 'shaka-player/dist/shaka-player.compiled.debug';
+import { clearKeyKid, clearKeyLicense, clearKeyRequest } from './abema-clear-key';
 
 type Hook = { target: object; name: string; before?: PropertyDescriptor; installed: unknown };
 const closedError = () => new Error('Protected CDM refused');
@@ -22,7 +23,6 @@ export class AbemaCdmOwner {
   private messageListener?: (event: MediaKeyMessageEvent) => void;
   private pssh?: Uint8Array;
   private kids?: readonly string[];
-  private encodedKids?: ReadonlySet<string>;
   private challenge?: Uint8Array;
   private response?: Uint8Array;
   private generated = false;
@@ -91,11 +91,11 @@ export class AbemaCdmOwner {
             if (event.target !== session || !event.isTrusted || event.messageType !== 'license-request' ||
               owner.counts.messages || !owner.generated || !(event.message instanceof ArrayBuffer) || !event.message.byteLength || event.message.byteLength > 16384) owner.refuse();
             const original = new Uint8Array(event.message);
-            const message: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(original));
-            if (!message || typeof message !== 'object' || Array.isArray(message) || Object.keys(message).sort().join(',') !== 'kids,type') owner.refuse();
-            const packet = message as { kids: unknown; type: unknown };
-            if (packet.type !== 'temporary' || !Array.isArray(packet.kids) || packet.kids.length !== owner.encodedKids?.size ||
-              new Set(packet.kids).size !== packet.kids.length || packet.kids.some(kid => typeof kid !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(kid) || !owner.encodedKids!.has(kid))) owner.refuse();
+            // The shared core's Clear Key challenge rule, as Android's (#1373):
+            // the standard request naming exactly the manifest's key IDs. The
+            // frame still requires the temporary session type it always has.
+            const request = clearKeyRequest(btoa(String.fromCharCode(...original)), owner.kids ?? []);
+            if (request.shape !== 'standardKidsJson' || request.kidMatch !== 'sameSet' || request.sessionType !== 'temporary') owner.refuse();
             owner.challenge = original.slice(); owner.counts.messages++;
           } catch { try { owner.refuse(); } catch {} }
         };
@@ -134,18 +134,17 @@ export class AbemaCdmOwner {
     const expected = new Uint8Array(36 + 16 * kids.length), view = new DataView(expected.buffer);
     view.setUint32(0, expected.length); view.setUint32(4, 0x70737368); view.setUint32(8, 0x01000000);
     expected.set([0x10,0x77,0xef,0xec,0xc0,0xb2,0x4d,0x02,0xac,0xe3,0x3c,0x1e,0x52,0xe2,0xfb,0x4b], 12); view.setUint32(28, kids.length);
-    const encoded = new Set<string>(); let offset = 32;
+    let offset = 32;
     for (const kid of kids) {
       const value = new Uint8Array(16), hex = kid.replaceAll('-', '');
       for (let index = 0; index < 16; index++) value[index] = parseInt(hex.slice(index * 2, index * 2 + 2), 16);
-      expected.set(value, offset); offset += 16;
-      encoded.add(btoa(String.fromCharCode(...value)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')); value.fill(0);
+      expected.set(value, offset); offset += 16; value.fill(0);
     }
     view.setUint32(offset, 0);
     const matches = equal(expected, commonPssh); expected.fill(0);
     if (!matches) this.refuse();
     if (this.pssh) { if (!equal(this.pssh, commonPssh) || this.kids?.join(',') !== kids.join(',')) this.refuse(); return; }
-    this.pssh = commonPssh.slice(); this.kids = [...kids]; this.encodedKids = encoded;
+    this.pssh = commonPssh.slice(); this.kids = [...kids];
   }
 
   readonly initDataTransform = (data: Uint8Array, type: string, info: shaka.extern.DrmInfo | null): Uint8Array => {
@@ -163,10 +162,17 @@ export class AbemaCdmOwner {
     this.counts.initialRequests++; this.challenge.fill(0); this.challenge = undefined;
   }
 
-  expectResponse(data: ArrayBuffer): void {
+  // The helper's answer, as the standard Clear Key licence of the shared
+  // core's rule (#1373), as Android's page and isolate write it: only that
+  // licence reaches the same fresh CDM.
+  expectResponse(data: ArrayBuffer): ArrayBuffer {
     this.active();
     if (this.counts.initialRequests !== 1 || this.counts.responses || !(data instanceof ArrayBuffer) || !data.byteLength || data.byteLength > 65536) this.refuse();
-    this.response = new Uint8Array(data).slice(); this.counts.responses++;
+    const kids = (this.kids ?? []).map(clearKeyKid);
+    const licence = kids.every(kid => kid !== undefined) ? clearKeyLicense(new Uint8Array(data), kids as string[]) : undefined;
+    if (!licence) return this.refuse();
+    this.response = licence.slice(); this.counts.responses++;
+    return licence.buffer as ArrayBuffer;
   }
 
   evidence() { return { ...this.counts, updateAccepted: this.updated, sessionClosed: this.closed, violation: this.failed || this.restoreFailed }; }
@@ -175,7 +181,7 @@ export class AbemaCdmOwner {
     if (!this.closure) {
       this.retired = true;
       this.challenge?.fill(0); this.challenge = undefined; this.response?.fill(0); this.response = undefined;
-      this.pssh?.fill(0); this.pssh = undefined; this.kids = undefined; this.encodedKids = undefined;
+      this.pssh?.fill(0); this.pssh = undefined; this.kids = undefined;
       this.closure = Promise.resolve().then(async () => {
         if (!this.session) return 'confirmed' as const;
         let timer: ReturnType<typeof setTimeout> | undefined;

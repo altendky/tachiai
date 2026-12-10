@@ -1,0 +1,372 @@
+{
+  "function": "media_attempt_outcome",
+  "description": "How one failed media load attempt is classified for the retry rule, from the closed category its data source failed with (#1381, Android's CoreMediaRetryPolicy mediaAttemptOutcome): transport failures are no answer, or a partial body once part of the body arrived; a rejected HTTP status is that answer; cancellations are cancelled; an out-of-sync manifest is stale; anything else is refused.",
+  "cases": [
+    {
+      "name": "an out-of-sync live manifest is stale",
+      "input": {
+        "failure": "manifestOutOfSync",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "stale"
+      }
+    },
+    {
+      "name": "a rejected status is that answer",
+      "input": {
+        "failure": "httpRejected",
+        "httpStatus": 503,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "answered",
+        "httpStatus": 503
+      }
+    },
+    {
+      "name": "a rejected status after part of a body is still that answer",
+      "input": {
+        "failure": "httpRejected",
+        "httpStatus": 404,
+        "bytesLoaded": 10
+      },
+      "expected": {
+        "kind": "answered",
+        "httpStatus": 404
+      }
+    },
+    {
+      "name": "a rejected answer without a status is answered 0",
+      "input": {
+        "failure": "httpRejected",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "answered",
+        "httpStatus": 0
+      }
+    },
+    {
+      "name": "dns before any body is no answer",
+      "input": {
+        "failure": "dns",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "noAnswer"
+      }
+    },
+    {
+      "name": "dns after part of the body is a partial body",
+      "input": {
+        "failure": "dns",
+        "httpStatus": null,
+        "bytesLoaded": 1
+      },
+      "expected": {
+        "kind": "partialBody"
+      }
+    },
+    {
+      "name": "connect before any body is no answer",
+      "input": {
+        "failure": "connect",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "noAnswer"
+      }
+    },
+    {
+      "name": "connect after part of the body is a partial body",
+      "input": {
+        "failure": "connect",
+        "httpStatus": null,
+        "bytesLoaded": 1
+      },
+      "expected": {
+        "kind": "partialBody"
+      }
+    },
+    {
+      "name": "timeout before any body is no answer",
+      "input": {
+        "failure": "timeout",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "noAnswer"
+      }
+    },
+    {
+      "name": "timeout after part of the body is a partial body",
+      "input": {
+        "failure": "timeout",
+        "httpStatus": null,
+        "bytesLoaded": 1
+      },
+      "expected": {
+        "kind": "partialBody"
+      }
+    },
+    {
+      "name": "tls before any body is no answer",
+      "input": {
+        "failure": "tls",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "noAnswer"
+      }
+    },
+    {
+      "name": "tls after part of the body is a partial body",
+      "input": {
+        "failure": "tls",
+        "httpStatus": null,
+        "bytesLoaded": 1
+      },
+      "expected": {
+        "kind": "partialBody"
+      }
+    },
+    {
+      "name": "transportUnknown before any body is no answer",
+      "input": {
+        "failure": "transportUnknown",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "noAnswer"
+      }
+    },
+    {
+      "name": "transportUnknown after part of the body is a partial body",
+      "input": {
+        "failure": "transportUnknown",
+        "httpStatus": null,
+        "bytesLoaded": 1
+      },
+      "expected": {
+        "kind": "partialBody"
+      }
+    },
+    {
+      "name": "requestDeadline before any body is no answer",
+      "input": {
+        "failure": "requestDeadline",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "noAnswer"
+      }
+    },
+    {
+      "name": "requestDeadline after part of the body is a partial body",
+      "input": {
+        "failure": "requestDeadline",
+        "httpStatus": null,
+        "bytesLoaded": 1
+      },
+      "expected": {
+        "kind": "partialBody"
+      }
+    },
+    {
+      "name": "io before any body is no answer",
+      "input": {
+        "failure": "io",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "noAnswer"
+      }
+    },
+    {
+      "name": "io after part of the body is a partial body",
+      "input": {
+        "failure": "io",
+        "httpStatus": null,
+        "bytesLoaded": 1
+      },
+      "expected": {
+        "kind": "partialBody"
+      }
+    },
+    {
+      "name": "other before any body is no answer",
+      "input": {
+        "failure": "other",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "noAnswer"
+      }
+    },
+    {
+      "name": "other after part of the body is a partial body",
+      "input": {
+        "failure": "other",
+        "httpStatus": null,
+        "bytesLoaded": 1
+      },
+      "expected": {
+        "kind": "partialBody"
+      }
+    },
+    {
+      "name": "cancelled is cancelled",
+      "input": {
+        "failure": "cancelled",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "cancelled"
+      }
+    },
+    {
+      "name": "transportCancelled is cancelled",
+      "input": {
+        "failure": "transportCancelled",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "cancelled"
+      }
+    },
+    {
+      "name": "playbackInactive is cancelled",
+      "input": {
+        "failure": "playbackInactive",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "cancelled"
+      }
+    },
+    {
+      "name": "unparsable is refused",
+      "input": {
+        "failure": "unparsable",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "unrecognized is refused",
+      "input": {
+        "failure": "unrecognized",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "requestAdmissionRefused is refused",
+      "input": {
+        "failure": "requestAdmissionRefused",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "rangeNotHonored is refused",
+      "input": {
+        "failure": "rangeNotHonored",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "responseLimit is refused",
+      "input": {
+        "failure": "responseLimit",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "illegalState is refused",
+      "input": {
+        "failure": "illegalState",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "illegalArgument is refused",
+      "input": {
+        "failure": "illegalArgument",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "security is refused",
+      "input": {
+        "failure": "security",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "networkOnMainThread is refused",
+      "input": {
+        "failure": "networkOnMainThread",
+        "httpStatus": null,
+        "bytesLoaded": 0
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a refusal stays refused after part of the body",
+      "input": {
+        "failure": "responseLimit",
+        "httpStatus": null,
+        "bytesLoaded": 4096
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    }
+  ]
+}

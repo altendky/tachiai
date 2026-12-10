@@ -1,0 +1,625 @@
+{
+  "function": "route_feed_moving",
+  "description": "Whether a run's feed is moving to another route: in the run's active switch or queued for one (#1381, Android's ViewerRouteRun.moving; the browser's route-engine host view).",
+  "cases": [
+    {
+      "name": "no switch and nothing queued",
+      "input": {
+        "run": {
+          "run": 1,
+          "feeds": [
+            {
+              "feed": 1,
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "service": "twitch",
+              "failure": null,
+              "waiting": false,
+              "automaticPending": false,
+              "retryable": true,
+              "retrying": false,
+              "routeTry": null,
+              "exhausted": null
+            },
+            {
+              "feed": 2,
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "service": "twitch",
+              "failure": null,
+              "waiting": false,
+              "automaticPending": false,
+              "retryable": true,
+              "retrying": false,
+              "routeTry": null,
+              "exhausted": null
+            }
+          ],
+          "owners": [
+            {
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "pool": {
+                "instanceId": "10000000-0000-0000-0000-00000000000c",
+                "service": "twitch",
+                "proof": "2d83ad5af7dbb2748b28102ec47f0ea6c3111bd19828166857de53a0830dbfc3",
+                "candidates": [
+                  {
+                    "ordinal": 1,
+                    "choice": {
+                      "kind": "saved",
+                      "routeId": "00000000-0000-0000-0000-000000000001"
+                    },
+                    "configuration": "key-tokyo-1",
+                    "name": {
+                      "kind": "imported",
+                      "title": "Tokyo 1"
+                    },
+                    "available": true,
+                    "proof": "351b8fc435f8574642536609de638ea1ac6a1d8b13c450a3cb65739ae1ab806e",
+                    "identity": "49f71b106c9865e7f763ae4f2c599a0d6bab3a034d03377e93fd9a64503a6b99"
+                  },
+                  {
+                    "ordinal": 2,
+                    "choice": {
+                      "kind": "saved",
+                      "routeId": "00000000-0000-0000-0000-000000000002"
+                    },
+                    "configuration": "key-tokyo-2",
+                    "name": {
+                      "kind": "imported",
+                      "title": "Tokyo 2"
+                    },
+                    "available": true,
+                    "proof": "30d0c56dbbe9300cc01b7c4a9720ec94b8019c5b8d85c4ee8c407718a8ad80f7",
+                    "identity": "ed6b5d24ae5126f24a41e8a96c15466a5fbad744b3acf3f6113e8ace26bfbd0f"
+                  }
+                ]
+              },
+              "candidate": {
+                "ordinal": 2,
+                "choice": {
+                  "kind": "saved",
+                  "routeId": "00000000-0000-0000-0000-000000000002"
+                },
+                "configuration": "key-tokyo-2",
+                "name": {
+                  "kind": "imported",
+                  "title": "Tokyo 2"
+                },
+                "available": true,
+                "proof": "30d0c56dbbe9300cc01b7c4a9720ec94b8019c5b8d85c4ee8c407718a8ad80f7",
+                "identity": "ed6b5d24ae5126f24a41e8a96c15466a5fbad744b3acf3f6113e8ace26bfbd0f"
+              }
+            }
+          ],
+          "holds": [
+            "key-tokyo-2"
+          ],
+          "paused": false,
+          "released": false,
+          "passes": {
+            "passes": []
+          },
+          "switch": null,
+          "pending": [],
+          "records": [],
+          "applying": []
+        },
+        "feed": 1
+      },
+      "expected": false
+    },
+    {
+      "name": "a feed in the active switch",
+      "input": {
+        "run": {
+          "run": 1,
+          "feeds": [
+            {
+              "feed": 1,
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "service": "twitch",
+              "failure": null,
+              "waiting": false,
+              "automaticPending": false,
+              "retryable": true,
+              "retrying": false,
+              "routeTry": null,
+              "exhausted": null
+            },
+            {
+              "feed": 2,
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "service": "twitch",
+              "failure": null,
+              "waiting": false,
+              "automaticPending": false,
+              "retryable": true,
+              "retrying": false,
+              "routeTry": null,
+              "exhausted": null
+            }
+          ],
+          "owners": [
+            {
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "pool": {
+                "instanceId": "10000000-0000-0000-0000-00000000000c",
+                "service": "twitch",
+                "proof": "2d83ad5af7dbb2748b28102ec47f0ea6c3111bd19828166857de53a0830dbfc3",
+                "candidates": [
+                  {
+                    "ordinal": 1,
+                    "choice": {
+                      "kind": "saved",
+                      "routeId": "00000000-0000-0000-0000-000000000001"
+                    },
+                    "configuration": "key-tokyo-1",
+                    "name": {
+                      "kind": "imported",
+                      "title": "Tokyo 1"
+                    },
+                    "available": true,
+                    "proof": "351b8fc435f8574642536609de638ea1ac6a1d8b13c450a3cb65739ae1ab806e",
+                    "identity": "49f71b106c9865e7f763ae4f2c599a0d6bab3a034d03377e93fd9a64503a6b99"
+                  },
+                  {
+                    "ordinal": 2,
+                    "choice": {
+                      "kind": "saved",
+                      "routeId": "00000000-0000-0000-0000-000000000002"
+                    },
+                    "configuration": "key-tokyo-2",
+                    "name": {
+                      "kind": "imported",
+                      "title": "Tokyo 2"
+                    },
+                    "available": true,
+                    "proof": "30d0c56dbbe9300cc01b7c4a9720ec94b8019c5b8d85c4ee8c407718a8ad80f7",
+                    "identity": "ed6b5d24ae5126f24a41e8a96c15466a5fbad744b3acf3f6113e8ace26bfbd0f"
+                  }
+                ]
+              },
+              "candidate": {
+                "ordinal": 2,
+                "choice": {
+                  "kind": "saved",
+                  "routeId": "00000000-0000-0000-0000-000000000002"
+                },
+                "configuration": "key-tokyo-2",
+                "name": {
+                  "kind": "imported",
+                  "title": "Tokyo 2"
+                },
+                "available": true,
+                "proof": "30d0c56dbbe9300cc01b7c4a9720ec94b8019c5b8d85c4ee8c407718a8ad80f7",
+                "identity": "ed6b5d24ae5126f24a41e8a96c15466a5fbad744b3acf3f6113e8ace26bfbd0f"
+              }
+            }
+          ],
+          "holds": [
+            "key-tokyo-2"
+          ],
+          "paused": false,
+          "released": false,
+          "passes": {
+            "passes": []
+          },
+          "switch": {
+            "switch": 7,
+            "service": "twitch",
+            "feeds": [
+              1
+            ],
+            "instances": [
+              "10000000-0000-0000-0000-00000000000c"
+            ],
+            "previous": [],
+            "from": null,
+            "fromOrdinal": null,
+            "skip": [],
+            "reason": {
+              "kind": "retry"
+            },
+            "manual": true,
+            "change": null,
+            "editedFailed": false,
+            "step": "walking",
+            "deadlineMs": null,
+            "awaiting": [],
+            "instance": 0,
+            "scope": null,
+            "chosen": [],
+            "walked": null,
+            "trying": null,
+            "started": []
+          },
+          "pending": [],
+          "records": [],
+          "applying": []
+        },
+        "feed": 1
+      },
+      "expected": true
+    },
+    {
+      "name": "another feed while a switch moves feed 1",
+      "input": {
+        "run": {
+          "run": 1,
+          "feeds": [
+            {
+              "feed": 1,
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "service": "twitch",
+              "failure": null,
+              "waiting": false,
+              "automaticPending": false,
+              "retryable": true,
+              "retrying": false,
+              "routeTry": null,
+              "exhausted": null
+            },
+            {
+              "feed": 2,
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "service": "twitch",
+              "failure": null,
+              "waiting": false,
+              "automaticPending": false,
+              "retryable": true,
+              "retrying": false,
+              "routeTry": null,
+              "exhausted": null
+            }
+          ],
+          "owners": [
+            {
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "pool": {
+                "instanceId": "10000000-0000-0000-0000-00000000000c",
+                "service": "twitch",
+                "proof": "2d83ad5af7dbb2748b28102ec47f0ea6c3111bd19828166857de53a0830dbfc3",
+                "candidates": [
+                  {
+                    "ordinal": 1,
+                    "choice": {
+                      "kind": "saved",
+                      "routeId": "00000000-0000-0000-0000-000000000001"
+                    },
+                    "configuration": "key-tokyo-1",
+                    "name": {
+                      "kind": "imported",
+                      "title": "Tokyo 1"
+                    },
+                    "available": true,
+                    "proof": "351b8fc435f8574642536609de638ea1ac6a1d8b13c450a3cb65739ae1ab806e",
+                    "identity": "49f71b106c9865e7f763ae4f2c599a0d6bab3a034d03377e93fd9a64503a6b99"
+                  },
+                  {
+                    "ordinal": 2,
+                    "choice": {
+                      "kind": "saved",
+                      "routeId": "00000000-0000-0000-0000-000000000002"
+                    },
+                    "configuration": "key-tokyo-2",
+                    "name": {
+                      "kind": "imported",
+                      "title": "Tokyo 2"
+                    },
+                    "available": true,
+                    "proof": "30d0c56dbbe9300cc01b7c4a9720ec94b8019c5b8d85c4ee8c407718a8ad80f7",
+                    "identity": "ed6b5d24ae5126f24a41e8a96c15466a5fbad744b3acf3f6113e8ace26bfbd0f"
+                  }
+                ]
+              },
+              "candidate": {
+                "ordinal": 2,
+                "choice": {
+                  "kind": "saved",
+                  "routeId": "00000000-0000-0000-0000-000000000002"
+                },
+                "configuration": "key-tokyo-2",
+                "name": {
+                  "kind": "imported",
+                  "title": "Tokyo 2"
+                },
+                "available": true,
+                "proof": "30d0c56dbbe9300cc01b7c4a9720ec94b8019c5b8d85c4ee8c407718a8ad80f7",
+                "identity": "ed6b5d24ae5126f24a41e8a96c15466a5fbad744b3acf3f6113e8ace26bfbd0f"
+              }
+            }
+          ],
+          "holds": [
+            "key-tokyo-2"
+          ],
+          "paused": false,
+          "released": false,
+          "passes": {
+            "passes": []
+          },
+          "switch": {
+            "switch": 7,
+            "service": "twitch",
+            "feeds": [
+              1
+            ],
+            "instances": [
+              "10000000-0000-0000-0000-00000000000c"
+            ],
+            "previous": [],
+            "from": null,
+            "fromOrdinal": null,
+            "skip": [],
+            "reason": {
+              "kind": "retry"
+            },
+            "manual": true,
+            "change": null,
+            "editedFailed": false,
+            "step": "walking",
+            "deadlineMs": null,
+            "awaiting": [],
+            "instance": 0,
+            "scope": null,
+            "chosen": [],
+            "walked": null,
+            "trying": null,
+            "started": []
+          },
+          "pending": [],
+          "records": [],
+          "applying": []
+        },
+        "feed": 2
+      },
+      "expected": false
+    },
+    {
+      "name": "a feed queued for a switch",
+      "input": {
+        "run": {
+          "run": 1,
+          "feeds": [
+            {
+              "feed": 1,
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "service": "twitch",
+              "failure": null,
+              "waiting": false,
+              "automaticPending": false,
+              "retryable": true,
+              "retrying": false,
+              "routeTry": null,
+              "exhausted": null
+            },
+            {
+              "feed": 2,
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "service": "twitch",
+              "failure": null,
+              "waiting": false,
+              "automaticPending": false,
+              "retryable": true,
+              "retrying": false,
+              "routeTry": null,
+              "exhausted": null
+            }
+          ],
+          "owners": [
+            {
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "pool": {
+                "instanceId": "10000000-0000-0000-0000-00000000000c",
+                "service": "twitch",
+                "proof": "2d83ad5af7dbb2748b28102ec47f0ea6c3111bd19828166857de53a0830dbfc3",
+                "candidates": [
+                  {
+                    "ordinal": 1,
+                    "choice": {
+                      "kind": "saved",
+                      "routeId": "00000000-0000-0000-0000-000000000001"
+                    },
+                    "configuration": "key-tokyo-1",
+                    "name": {
+                      "kind": "imported",
+                      "title": "Tokyo 1"
+                    },
+                    "available": true,
+                    "proof": "351b8fc435f8574642536609de638ea1ac6a1d8b13c450a3cb65739ae1ab806e",
+                    "identity": "49f71b106c9865e7f763ae4f2c599a0d6bab3a034d03377e93fd9a64503a6b99"
+                  },
+                  {
+                    "ordinal": 2,
+                    "choice": {
+                      "kind": "saved",
+                      "routeId": "00000000-0000-0000-0000-000000000002"
+                    },
+                    "configuration": "key-tokyo-2",
+                    "name": {
+                      "kind": "imported",
+                      "title": "Tokyo 2"
+                    },
+                    "available": true,
+                    "proof": "30d0c56dbbe9300cc01b7c4a9720ec94b8019c5b8d85c4ee8c407718a8ad80f7",
+                    "identity": "ed6b5d24ae5126f24a41e8a96c15466a5fbad744b3acf3f6113e8ace26bfbd0f"
+                  }
+                ]
+              },
+              "candidate": {
+                "ordinal": 2,
+                "choice": {
+                  "kind": "saved",
+                  "routeId": "00000000-0000-0000-0000-000000000002"
+                },
+                "configuration": "key-tokyo-2",
+                "name": {
+                  "kind": "imported",
+                  "title": "Tokyo 2"
+                },
+                "available": true,
+                "proof": "30d0c56dbbe9300cc01b7c4a9720ec94b8019c5b8d85c4ee8c407718a8ad80f7",
+                "identity": "ed6b5d24ae5126f24a41e8a96c15466a5fbad744b3acf3f6113e8ace26bfbd0f"
+              }
+            }
+          ],
+          "holds": [
+            "key-tokyo-2"
+          ],
+          "paused": false,
+          "released": false,
+          "passes": {
+            "passes": []
+          },
+          "switch": null,
+          "pending": [
+            {
+              "feed": 2,
+              "change": null
+            }
+          ],
+          "records": [],
+          "applying": []
+        },
+        "feed": 2
+      },
+      "expected": true
+    },
+    {
+      "name": "a queued feed while another is switching",
+      "input": {
+        "run": {
+          "run": 1,
+          "feeds": [
+            {
+              "feed": 1,
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "service": "twitch",
+              "failure": null,
+              "waiting": false,
+              "automaticPending": false,
+              "retryable": true,
+              "retrying": false,
+              "routeTry": null,
+              "exhausted": null
+            },
+            {
+              "feed": 2,
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "service": "twitch",
+              "failure": null,
+              "waiting": false,
+              "automaticPending": false,
+              "retryable": true,
+              "retrying": false,
+              "routeTry": null,
+              "exhausted": null
+            }
+          ],
+          "owners": [
+            {
+              "instanceId": "10000000-0000-0000-0000-00000000000c",
+              "pool": {
+                "instanceId": "10000000-0000-0000-0000-00000000000c",
+                "service": "twitch",
+                "proof": "2d83ad5af7dbb2748b28102ec47f0ea6c3111bd19828166857de53a0830dbfc3",
+                "candidates": [
+                  {
+                    "ordinal": 1,
+                    "choice": {
+                      "kind": "saved",
+                      "routeId": "00000000-0000-0000-0000-000000000001"
+                    },
+                    "configuration": "key-tokyo-1",
+                    "name": {
+                      "kind": "imported",
+                      "title": "Tokyo 1"
+                    },
+                    "available": true,
+                    "proof": "351b8fc435f8574642536609de638ea1ac6a1d8b13c450a3cb65739ae1ab806e",
+                    "identity": "49f71b106c9865e7f763ae4f2c599a0d6bab3a034d03377e93fd9a64503a6b99"
+                  },
+                  {
+                    "ordinal": 2,
+                    "choice": {
+                      "kind": "saved",
+                      "routeId": "00000000-0000-0000-0000-000000000002"
+                    },
+                    "configuration": "key-tokyo-2",
+                    "name": {
+                      "kind": "imported",
+                      "title": "Tokyo 2"
+                    },
+                    "available": true,
+                    "proof": "30d0c56dbbe9300cc01b7c4a9720ec94b8019c5b8d85c4ee8c407718a8ad80f7",
+                    "identity": "ed6b5d24ae5126f24a41e8a96c15466a5fbad744b3acf3f6113e8ace26bfbd0f"
+                  }
+                ]
+              },
+              "candidate": {
+                "ordinal": 2,
+                "choice": {
+                  "kind": "saved",
+                  "routeId": "00000000-0000-0000-0000-000000000002"
+                },
+                "configuration": "key-tokyo-2",
+                "name": {
+                  "kind": "imported",
+                  "title": "Tokyo 2"
+                },
+                "available": true,
+                "proof": "30d0c56dbbe9300cc01b7c4a9720ec94b8019c5b8d85c4ee8c407718a8ad80f7",
+                "identity": "ed6b5d24ae5126f24a41e8a96c15466a5fbad744b3acf3f6113e8ace26bfbd0f"
+              }
+            }
+          ],
+          "holds": [
+            "key-tokyo-2"
+          ],
+          "paused": false,
+          "released": false,
+          "passes": {
+            "passes": []
+          },
+          "switch": {
+            "switch": 7,
+            "service": "twitch",
+            "feeds": [
+              1
+            ],
+            "instances": [
+              "10000000-0000-0000-0000-00000000000c"
+            ],
+            "previous": [],
+            "from": null,
+            "fromOrdinal": null,
+            "skip": [],
+            "reason": {
+              "kind": "retry"
+            },
+            "manual": true,
+            "change": null,
+            "editedFailed": false,
+            "step": "walking",
+            "deadlineMs": null,
+            "awaiting": [],
+            "instance": 0,
+            "scope": null,
+            "chosen": [],
+            "walked": null,
+            "trying": null,
+            "started": []
+          },
+          "pending": [
+            {
+              "feed": 2,
+              "change": null
+            }
+          ],
+          "records": [],
+          "applying": []
+        },
+        "feed": 2
+      },
+      "expected": true
+    }
+  ]
+}

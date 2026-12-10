@@ -251,11 +251,6 @@ class TwitchMediaReadCostDeviceTest {
             preparation = CatalogTwitchPreparation(context, owner.id, accepted.owner.profile, accepted.owner.choice,
                 ::current, ownedRoute::open, expectedOwnerProof = accepted.owner.proof, startupValidation = validation)
             val ownedPreparation = checkNotNull(preparation)
-            // This unused legacy dependency cannot supply credentials or write.
-            val noLegacy = TwitchSavedAuthorization(object : PrivateSecretStore {
-                override fun read(): ByteArray? = error("Legacy authorization unavailable")
-                override fun write(plaintext: ByteArray) = error("Legacy authorization unavailable")
-            }, profile = TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL)
             phase.set(ObservationPhase.COLLECTOR_ALLOCATION)
             costs = NativeMediaReadCosts(maximumDurationMs = 90_000, clockNanos = System::nanoTime)
             budget = NativePlaybackBudget((workDeadline - SystemClock.elapsedRealtime()).coerceAtLeast(0), ::current,
@@ -280,7 +275,7 @@ class TwitchMediaReadCostDeviceTest {
                             }
                             else -> Unit
                         }
-                    }, openConnection = ownedRoute::open, authorization = noLegacy,
+                    }, openConnection = ownedRoute::open,
                     preparationFactory = { ownedPreparation }, onCleanupChanged = {
                         if (session?.cleanupFailed == true) cleanupFailed.set(true)
                     },

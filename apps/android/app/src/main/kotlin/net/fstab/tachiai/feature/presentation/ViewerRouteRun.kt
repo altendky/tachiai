@@ -3,6 +3,7 @@ package net.fstab.tachiai.feature.presentation
 import net.fstab.tachiai.core.FeedFailure
 import net.fstab.tachiai.core.OwnerRead
 import net.fstab.tachiai.core.RouteAnswer
+import net.fstab.tachiai.core.routeFeedMoving
 import net.fstab.tachiai.core.RouteCandidate
 import net.fstab.tachiai.core.RouteChoice
 import net.fstab.tachiai.core.RouteEffect
@@ -135,10 +136,9 @@ internal class ViewerRouteRun(
     // The engine's owner for an instance: the route the run plays through.
     fun owner(instanceId: String): RouteCandidate? = state?.owners?.firstOrNull { it.instanceId == instanceId }?.candidate
 
-    // Whether the slot's feed is moving: in the active switch or queued.
-    fun moving(slot: Int): Boolean = state?.let { run ->
-        run.switch?.feeds?.contains(feeds[slot]) == true || run.pending.any { it.feed == feeds[slot] }
-    } == true
+    // Whether the slot's feed is moving: in the active switch or queued (the
+    // shared core's rule, #1381).
+    fun moving(slot: Int): Boolean = state?.let { routeFeedMoving(it, feeds[slot]) } == true
     val switching get() = state?.let { it.switch != null || it.pending.isNotEmpty() } == true
     // A feed whose configured routes all failed retries them from the top.
     fun exhausted(slot: Int): Boolean = state?.feeds?.firstOrNull { it.feed == feeds[slot] }?.exhausted != null

@@ -92,14 +92,6 @@ internal fun allowedTwitchMediaUri(uri: URI, observedReplayCdn: Boolean = false)
     twitchMediaAdmitted(if (observedReplayCdn) TwitchPlaybackKind.REPLAY else TwitchPlaybackKind.LIVE, uri.toString())
 } catch (_: CharacterCodingException) { false }
 
-// Only a recognizable public CloudFront distribution hostname, never a URL,
-// arbitrary hostname, account identifier, signed query, path or fragment.
-internal fun twitchPublicCdnDiagnosticHost(uri: URI): String? {
-    if (uri.scheme != "https" || uri.rawUserInfo != null || uri.rawFragment != null ||
-        uri.port !in listOf(-1, 443)) return null
-    return uri.host?.takeIf { Regex("d[a-z0-9]{8,32}\\.cloudfront\\.net").matches(it) }
-}
-
 // The shared core's reading of a refused manifest (#1372), for diagnostics.
 internal fun parseTwitchManifestRejection(status: Int, body: String): TwitchManifestRejection = try {
     twitchManifestRejection(status, body)

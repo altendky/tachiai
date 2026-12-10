@@ -17,11 +17,9 @@ export function createClosedBrowserFetch(
   };
 }
 
-export function admittedTwitchApi(url: URL, method: string): boolean {
-  if (url.search || url.port || url.username || url.password || url.hash) return false;
-  if (url.origin === 'https://id.twitch.tv') {
-    return method === 'POST' && ['/oauth2/device', '/oauth2/token', '/oauth2/revoke'].includes(url.pathname) ||
-      method === 'GET' && url.pathname === '/oauth2/validate';
-  }
-  return method === 'POST' && url.href === 'https://gql.twitch.tv/gql';
+export type TwitchApiCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'twitchApiRequestAdmitted'>;
+// Twitch's authorization and GraphQL requests a page may send: the shared
+// core's allowlist (twitch_api_request_admitted, #1372).
+export function admittedTwitchApi(core: TwitchApiCore, url: URL, method: string): boolean {
+  try { return core.twitchApiRequestAdmitted(method, url.href); } catch { return false; }
 }

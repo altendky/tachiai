@@ -18,7 +18,7 @@ import { failureObservation, httpStatus, playbackFailureOf, type PlaybackFailure
 import { mediaGaveUpReason, type FeedObservation } from './feed-failure';
 import type { TwitchAppAccountReason } from './twitch-app-account';
 import type { TwitchSourcePhase } from './twitch-app-source';
-import { shakaPlayerCategory, twitchAccountFeedReason, twitchPlayerReason, twitchRequestReason } from './twitch-feed-failure';
+import { twitchAccountFeedReason, twitchPlayerFailure, twitchRequestReason } from './twitch-feed-failure';
 
 // Why an owner retired this feed without the feed itself failing first.
 export type TwitchFeedRetirement = { kind: 'account'; reason?: TwitchAppAccountReason } | { kind: 'cancelled' };
@@ -296,8 +296,7 @@ export class TwitchProviderPlayer implements PlayerSession {
     } catch { return false; }
   }
   private mediaFailure(behindLiveWindow = false): PlaybackFailure {
-    const media = this.evidence.snapshot(), reason = twitchPlayerReason(media);
-    const category = reason === 'player-failed' ? shakaPlayerCategory(media.sdkCategory, media.sdkCode, behindLiveWindow) : undefined;
+    const media = this.evidence.snapshot(), { reason, category } = twitchPlayerFailure(this.core, media, behindLiveWindow);
     return { stage: 'media', phase: 'media', reason, ...(category ? { playerCategory: category } : {}),
       ...(this.mediaHttp === undefined ? {} : { httpStatus: this.mediaHttp }), media };
   }

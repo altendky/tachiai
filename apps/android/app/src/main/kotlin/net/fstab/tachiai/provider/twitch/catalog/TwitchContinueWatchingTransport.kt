@@ -12,6 +12,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.core.TwitchApiRequest
+import net.fstab.tachiai.core.twitchRequestLimits
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.core.twitchContinueWatchingRequest
 import net.fstab.tachiai.provider.twitch.SMART_TV_TWITCH_CLIENT_ID
@@ -153,7 +155,9 @@ internal class TwitchContinueWatchingHttpTransport(
             check()
             if (connection.url.toExternalForm() != TWITCH_CONTINUE_WATCHING_URL) fail(TwitchContinueWatchingFailure.POLICY_REFUSED)
             connection.instanceFollowRedirects = false; connection.useCaches = false
-            connection.connectTimeout = 10_000; connection.readTimeout = 10_000
+            // The shared core's GraphQL time limits (#1372), as the web's.
+            val limits = twitchRequestLimits(TwitchApiRequest.GQL)
+            connection.connectTimeout = limits.connectTimeoutMs.toInt(); connection.readTimeout = limits.readTimeoutMs.toInt()
             connection.requestMethod = "POST"; connection.doOutput = true
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8")

@@ -1,0 +1,46 @@
+{
+  "function": "twitch_grant_user_valid",
+  "description": "The user ID a Twitch token validation names, as a saved grant keeps it (validCatalogUserId; the web's Connect and validation).",
+  "cases": [
+    {
+      "name": "a numeric ID",
+      "input": {"value":"12345"},
+      "expected": true
+    },
+    {
+      "name": "letters, digits, underscore and hyphen",
+      "input": {"value":"Ab_9-z"},
+      "expected": true
+    },
+    {
+      "name": "128 characters",
+      "input": {"value":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+      "expected": true
+    },
+    {
+      "name": "129 characters",
+      "input": {"value":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {"value":""},
+      "expected": false
+    },
+    {
+      "name": "a space",
+      "input": {"value":"12 345"},
+      "expected": false
+    },
+    {
+      "name": "a dot",
+      "input": {"value":"12.345"},
+      "expected": false
+    },
+    {
+      "name": "non-ASCII",
+      "input": {"value":"12\u00e93"},
+      "expected": false
+    }
+  ]
+}

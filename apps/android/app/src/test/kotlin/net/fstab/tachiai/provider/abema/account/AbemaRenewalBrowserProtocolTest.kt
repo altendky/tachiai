@@ -9,7 +9,7 @@ import org.junit.Test
 
 class AbemaRenewalBrowserProtocolTest {
     private val fields = mapOf("instance" to "00000000-0000-4000-8000-000000000001",
-        "proof" to "a".repeat(64), "nonce" to "b".repeat(32), "deadline" to 91_000L)
+        "proof" to "a".repeat(64), "nonce" to "b".repeat(32), "deadline" to 91_000L, "profile" to false)
     private fun request() = checkNotNull(AbemaRenewalBrowserProtocol.decodeRequest(fields, 10, 10, 1_000))
 
     // JVM mockable SDK identity only. This does not exercise Android Parcelable or a real Network.
@@ -29,7 +29,7 @@ class AbemaRenewalBrowserProtocolTest {
         override fun closeOwnedSockets() = Unit
     }
 
-    @Test fun legacyStartKeepsItsExactFourFieldsAndAllocatesNoNetworkScope() {
+    @Test fun legacyStartKeepsItsExactFieldsAndAllocatesNoNetworkScope() {
         val start = checkNotNull(AbemaRenewalBrowserProtocol.decodeStart(fields, 10, 10, 1_000))
         assertNull(start.network)
         assertEquals(fields, AbemaRenewalBrowserProtocol.startFields(start))
@@ -114,7 +114,8 @@ class AbemaRenewalBrowserProtocolTest {
             fields + ("resetBrowserSession" to true), fields - "nonce", fields + ("deadline" to "91000"),
             fields + ("deadline" to 91_000), fields + ("deadline" to 91_001L), fields + ("deadline" to 1_000L),
             fields + ("deadline" to Long.MAX_VALUE), fields + ("instance" to "invalid"),
-            fields + ("proof" to "invalid"), fields + ("nonce" to "invalid"))) {
+            fields + ("proof" to "invalid"), fields + ("nonce" to "invalid"), fields - "profile",
+            fields + ("profile" to "true"), fields + ("profile" to null))) {
             assertNull(AbemaRenewalBrowserProtocol.decodeRequest(changed, 10, 10, 1_000))
         }
         assertNull(AbemaRenewalBrowserProtocol.decodeRequest(fields, 11, 10, 1_000))
@@ -135,7 +136,8 @@ class AbemaRenewalBrowserProtocolTest {
         assertTrue(AbemaRenewalBrowserProtocol.matches(fields, 10, 10, parsed))
         for (changed in listOf(fields + ("instance" to "00000000-0000-4000-8000-000000000002"),
             fields + ("proof" to "c".repeat(64)), fields + ("nonce" to "d".repeat(32)),
-            fields + ("deadline" to 91_001L), fields - "nonce", fields + ("extra" to true))) {
+            fields + ("deadline" to 91_001L), fields - "nonce", fields + ("extra" to true),
+            fields + ("profile" to true), fields - "profile")) {
             assertFalse(AbemaRenewalBrowserProtocol.matches(changed, 10, 10, parsed))
             assertNull(AbemaRenewalBrowserProtocol.decodeResult(changed + ("result" to "DELIVERED"), 10, 10, parsed))
         }
@@ -170,5 +172,18 @@ class AbemaRenewalBrowserProtocolTest {
         assertNull(AbemaRenewalBrowserProtocol.decodeOutcome(response, 11, 10, parsed))
         assertFalse(diagnostic.toString().contains(parsed.emailNonce!!))
         assertFalse(diagnostic.toString().contains(parsed.ownerProof))
+    }
+
+    // The main process's profile choice (#1467) crosses with the request and
+    // is part of its identity; the browser process cannot change it.
+    @Test fun theOwnProfileChoiceCrossesWithTheRequest() {
+        val own = fields + ("profile" to true)
+        val parsed = checkNotNull(AbemaRenewalBrowserProtocol.decodeRequest(own, 10, 10, 1_000))
+        assertTrue(parsed.ownProfile)
+        assertFalse(request().ownProfile)
+        assertEquals(own, AbemaRenewalBrowserProtocol.requestFields(parsed))
+        assertTrue(AbemaRenewalBrowserProtocol.matches(own, 10, 10, parsed))
+        assertFalse(AbemaRenewalBrowserProtocol.matches(fields, 10, 10, parsed))
+        assertTrue(AbemaRenewalBrowserProtocol.accepts(parsed, 1_000))
     }
 }

@@ -1,0 +1,102 @@
+{
+  "function": "abema_approval_profile",
+  "description": "Which profile an Android approval browser uses (#1467): without WebView multi-profile support every instance uses the shared profile; an interactive sign-in uses the instance's own profile and, on success, moves an instance not yet moved; a renewal uses its own profile only once moved.",
+  "cases": [
+    {
+      "name": "one shared profile, an automatic renewal, not moved",
+      "input": {
+        "supported": false,
+        "interactive": false,
+        "moved": false
+      },
+      "expected": {
+        "own": false,
+        "moves": false
+      }
+    },
+    {
+      "name": "one shared profile, an automatic renewal, moved",
+      "input": {
+        "supported": false,
+        "interactive": false,
+        "moved": true
+      },
+      "expected": {
+        "own": false,
+        "moves": false
+      }
+    },
+    {
+      "name": "one shared profile, an interactive sign-in, not moved",
+      "input": {
+        "supported": false,
+        "interactive": true,
+        "moved": false
+      },
+      "expected": {
+        "own": false,
+        "moves": false
+      }
+    },
+    {
+      "name": "one shared profile, an interactive sign-in, moved",
+      "input": {
+        "supported": false,
+        "interactive": true,
+        "moved": true
+      },
+      "expected": {
+        "own": false,
+        "moves": false
+      }
+    },
+    {
+      "name": "per-instance profiles, an automatic renewal, not moved",
+      "input": {
+        "supported": true,
+        "interactive": false,
+        "moved": false
+      },
+      "expected": {
+        "own": false,
+        "moves": false
+      }
+    },
+    {
+      "name": "per-instance profiles, an automatic renewal, moved",
+      "input": {
+        "supported": true,
+        "interactive": false,
+        "moved": true
+      },
+      "expected": {
+        "own": true,
+        "moves": false
+      }
+    },
+    {
+      "name": "per-instance profiles, an interactive sign-in, not moved",
+      "input": {
+        "supported": true,
+        "interactive": true,
+        "moved": false
+      },
+      "expected": {
+        "own": true,
+        "moves": true
+      }
+    },
+    {
+      "name": "per-instance profiles, an interactive sign-in, moved",
+      "input": {
+        "supported": true,
+        "interactive": true,
+        "moved": true
+      },
+      "expected": {
+        "own": true,
+        "moves": false
+      }
+    }
+  ]
+}

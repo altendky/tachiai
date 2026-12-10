@@ -1496,14 +1496,50 @@ sign-ins and deletes its saved grant
 Forget path: the grant's leases and in-flight saves or renewals lose their
 store revision at once, its renewal jobs and timer stop, its pending sign-in
 handoffs are dropped and the cleared record is written on the account worker.
-Desktop clears the instance's own sign-in profile at once. Android's approval
-WebView profile is shared by every ABEMA instance, and their automatic renewal
-reuses its remembered login, so Android clears it only when the deleted
-instance was the last ABEMA instance: a durable marker makes the approval
-process clear it, with **Sign in again**'s reset but without its status line,
-before its next sign-in page loads. Automatic renewal never resets the profile,
-and a WebView without the complete-deletion API keeps the marker and loads as
-before. The grant is not yet used for desktop playback.
+Desktop clears the instance's own sign-in profile at once. Android marks the
+instance's own approval WebView profile (below) for deletion; the approval
+process deletes it with `ProfileStore.deleteProfile` before its next browser,
+while no browser uses it, and refuses a browser for a deleted instance rather
+than recreate its profile. Android's shared approval profile keeps the
+remembered login of every instance that has not moved to its own, so Android
+clears it only when no remaining instance uses it (every remaining instance
+has moved, or none remains; without WebView profiles, only when none remains,
+as before): a durable marker makes the approval process clear it, with
+**Sign in again**'s reset but without its status line, before its next sign-in
+page loads. The shared core's `abema_approval_profile_removal` decides these
+steps. Automatic renewal never resets a profile, and a WebView without the
+complete-deletion API keeps the marker and loads as before. The grant is not
+yet used for desktop playback.
+
+Android ABEMA sign-in profiles
+([#1467](https://github.com/altendky/tachiai/issues/1467)): where the WebView
+supports `MULTI_PROFILE`, each ABEMA instance's approval browser uses its own
+androidx.webkit `Profile`, `abema-<instanceId>`, set with
+`WebViewCompat.setProfile` before anything else touches the browser, with that
+profile's cookie jar and storage; **Sign in again** clears only that profile.
+No cookie or other browser data is copied or read between profiles. Each
+profile has its own `ServiceWorkerController`, so the approval process installs
+its request interception on the browser's profile and a refusal on every other
+profile's, with network loads blocked until that browser resumes, and blocks
+them all again when it closes; route and request admission therefore cover
+every profile. An interactive sign-in always uses the instance's own profile;
+once its grant is saved the main process records the instance as moved
+(`no_backup/abema-approval-profiles-v1.bin`, the shared core's document, read
+as "none moved" when absent). Instances signed in before this kept the shared
+profile, so their renewals keep using it, without a forced reconnect, until
+their next interactive sign-in moves them; new instances sign in within their
+own profile from the start. The shared core's `abema_approval_profile` makes
+this choice; the approval process refuses an own-profile request its WebView
+cannot honor. Where the WebView lacks `MULTI_PROFILE`, every instance uses the
+shared profile as before, and its visible limit remains: with several ABEMA
+instances signed in to different accounts, only the account signed in last
+can renew automatically, and another instance's renewal asks the user to
+choose its account. Desktop already keeps one sign-in profile per instance.
+Every Android approval profile, shared or own, lives in the one approval
+process's WebView data directory (`app_webview_abema-provider-approval`), and
+a profile cannot move to another process's directory; concurrent renewal with
+several approval processes is
+[#1483](https://github.com/altendky/tachiai/issues/1483).
 
 Desktop ABEMA account renewal
 ([#969](https://github.com/altendky/tachiai/issues/969)) ports Android's
@@ -1538,13 +1574,16 @@ main-frame network or HTTP error, a region rejection, a TLS error, a lost
 renderer or route, or a page that has not committed (Electron's main-frame
 `did-navigate`, for Android's `onPageCommitVisible`) 30 seconds after it
 started ends the attempt. The shared core's readiness memo allows one
-renewal at a time per sign-in profile key (#1374). Android's approval profile
-is shared by every ABEMA instance, so Android passes one shared key, which
-allows one renewal per device, and a manual approval holds the browser;
-per-instance profiles on Android are tracked in
-[#1467](https://github.com/altendky/tachiai/issues/1467). Desktop profiles are
-per instance and desktop passes the instance as the key, so it allows one
-renewal per instance, and a sign-in for that instance ends its renewal, which
+renewal at a time per sign-in profile key (#1374). Android's instances may
+each have their own approval profile
+([#1467](https://github.com/altendky/tachiai/issues/1467)), but every
+profile's browser runs in the one approval process, whose WebView proxy
+override (the instance's route) is process-wide and whose renewal service
+hosts one browser, so that process holds one browser at a time and Android
+passes one shared key: one renewal per device, and a manual approval holds the
+browser. Renewals that fall due together therefore run one after another on
+Android. Desktop profiles are per instance and desktop passes the instance as
+the key, so it allows one renewal per instance, and a sign-in for that instance ends its renewal, which
 the timer then postpones until the sign-in ends. Android's renewal job wakes a process
 that is not running; desktop has no closed-app execution, so both the timer
 and the job run in the main process while the app runs. The job's plan is

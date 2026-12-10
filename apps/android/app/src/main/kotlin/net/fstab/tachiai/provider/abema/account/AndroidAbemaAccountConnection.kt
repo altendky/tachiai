@@ -86,6 +86,8 @@ internal fun androidAbemaAccountConnectionBinding(context: Context, instanceId: 
     return object : AbemaAccountConnectionBinding {
         override val store = store
         override fun accepted() = AndroidAbemaRenewalJobs.accepted(application)
+        override fun approvalProfile(interactive: Boolean) = AndroidAbemaApprovalProfiles.choice(application, instanceId, interactive)
+        override fun approvalProfileMoved() = AndroidAbemaApprovalProfiles.moved(application, instanceId)
         override fun forgotten() = AndroidAbemaRenewalJobs.forgotten(application, instanceId)
         override val routeCurrent get() = routeAdmission.canContinue()
         override val routeRefusal get() = routeAdmission.refusal
@@ -119,12 +121,13 @@ internal fun androidAbemaAccountConnectionBinding(context: Context, instanceId: 
 
 // ProvidersActivity's worker, after the registry removal of an ABEMA instance
 // committed (#893). Failures are diagnostics only: the instance is gone.
-internal fun androidAbemaAccountInstanceRemoved(context: Context, instanceId: String, abemaRemains: Boolean) {
+// remaining: the ABEMA instances left, whose approval profiles stay (#1467).
+internal fun androidAbemaAccountInstanceRemoved(context: Context, instanceId: String, remaining: List<String>) {
     val application = context.applicationContext
     val diagnostics = runCatching { FailureDiagnostics.create(application) }.getOrNull()
     fun failed() { runCatching { diagnostics?.report(FailureStage.CATALOG_AUTH_STORAGE) } }
-    if (!abemaRemains) try {
-        AbemaApprovalProfileResetMarker(File(application.noBackupFilesDir, ABEMA_APPROVAL_PROFILE_RESET_FILE)).mark()
+    try {
+        if (!AndroidAbemaApprovalProfiles.removal(application).remove(instanceId, remaining)) failed()
     } catch (_: Exception) { failed() }
     try {
         AbemaAccountInstanceRemoval(instanceId,

@@ -6,6 +6,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.AbemaApprovalProfileChoice
+import net.fstab.tachiai.core.abemaApprovalProfile
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.abema.AbemaCatalogRouteOwner
 import net.fstab.tachiai.platform.network.parseConnectionProfile
@@ -44,11 +46,21 @@ class AbemaAccountConnectionControllerTest {
         val results = ArrayDeque<AbemaAccountTokenResult>()
         val worker = Work(); val cancel = Work(); val main = ArrayDeque<() -> Unit>()
         val inbox = AbemaEmailGrantInbox({ now }, { wall })
+        // Per-instance profiles (#1467): null keeps the binding's shared default.
+        var profilesSupported: Boolean? = null
+        var moved = false
+        val profileAsks = mutableListOf<Boolean>()
+        var profileMoves = 0
         private val later = mutableListOf<Pair<Long, () -> Unit>>()
         val binding = object : AbemaAccountConnectionBinding {
             override val store = this@Fixture.store
             override fun owner(): AbemaCatalogRouteOwner { ownerReads++; onOwner(); return this@Fixture.owner }
             override fun sameOwner(owner: AbemaCatalogRouteOwner): Boolean { ownerReads++; onMatch(); return matching && owner === this@Fixture.owner }
+            override fun approvalProfile(interactive: Boolean): AbemaApprovalProfileChoice {
+                profileAsks += interactive
+                return profilesSupported?.let { abemaApprovalProfile(it, interactive, moved) } ?: ABEMA_SHARED_APPROVAL_PROFILE
+            }
+            override fun approvalProfileMoved() { profileMoves++; moved = true }
             override fun bootstrap(owner: AbemaCatalogRouteOwner, gate: () -> Boolean, foreground: () -> Boolean) = object : AbemaAccountBootstrap {
                 override fun prepare(): AbemaAccountChallenge? { preparations++; return fixtureAccountChallenge(1000000).takeIf { gate() && foreground() } }
                 override fun cancel() = Unit
@@ -556,6 +568,47 @@ class AbemaAccountConnectionControllerTest {
         assertEquals("intended-account", f.store.read()!!.grant.userId)
         assertEquals(listOf("intended-account"), f.profileIds); assertEquals(1, f.emailChecks)
         assertFalse(f.controller.state.value.canContinue); assertEquals(0, f.tokens)
+    }
+
+    // An interactive sign-in uses the instance's own profile and, once saved,
+    // moves the instance there; without profiles nothing moves (#1467).
+    @Test fun interactiveSignInUsesItsOwnProfileAndMovesTheInstanceOnlyOnceSaved() {
+        for (supported in listOf(null, false, true)) {
+            val f = Fixture(); f.profilesSupported = supported
+            val request = f.emailOpened()
+            assertEquals(supported == true, request.ownProfile); assertEquals(listOf(true), f.profileAsks)
+            f.emailReturned(request); assertEquals(0, f.profileMoves)
+            f.controller.finishEmailConnection(); f.pump()
+            assertEquals(AbemaAccountStatus.CONNECTED, f.controller.state.value.status)
+            assertEquals(if (supported == true) 1 else 0, f.profileMoves)
+        }
+    }
+
+    @Test fun anInteractiveSignInThatIsNotSavedDoesNotMoveTheInstance() {
+        val f = Fixture(); f.profilesSupported = true
+        val request = f.emailOpened(); f.emailReturned(request)
+        f.emailResult = AbemaAccountEmailResult.UNREGISTERED
+        f.controller.finishEmailConnection(); f.pump()
+        assertNull(f.storage.bytes); assertEquals(0, f.profileMoves)
+        val again = Fixture(); again.profilesSupported = true
+        again.controller.load(); again.pump()
+        var opened: AbemaApprovalBrowserRequest? = null
+        again.controller.signInAgain { opened = it; true }; again.pump()
+        assertTrue(checkNotNull(opened).ownProfile); assertTrue(opened!!.resetBrowserSession)
+        again.controller.cancelAction(); again.pump()
+        assertEquals(0, again.profileMoves)
+    }
+
+    @Test fun automaticRenewalKeepsTheSharedProfileUntilTheInstanceMoved() {
+        for (moved in listOf(false, true)) {
+            val f = Fixture(); f.profilesSupported = true; f.moved = moved
+            val completed = mutableListOf<AbemaAutomaticRenewalResult>()
+            val request = checkNotNull(f.renewalOpened(f.expiredSnapshot(), completed))
+            assertEquals(moved, request.ownProfile); assertEquals(listOf(false), f.profileAsks)
+            f.renewalReturned(request, f.renewedGrant())
+            assertEquals(listOf(AbemaAutomaticRenewalResult.SUCCESS), completed)
+            assertEquals(0, f.profileMoves)
+        }
     }
 
     @Test fun returnedRememberedLoginCompletesOnceAfterForegroundWithoutAnotherChallengeOrManualFinish() {

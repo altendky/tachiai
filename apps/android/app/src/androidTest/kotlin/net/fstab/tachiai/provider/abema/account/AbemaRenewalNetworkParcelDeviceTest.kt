@@ -160,7 +160,7 @@ class AbemaRenewalNetworkParcelDeviceTest {
                         AbemaRenewalBrowserProtocol.requestFields(start.request) == AbemaRenewalBrowserProtocol.requestFields(request))
                     // Boolean assertions cannot dump a Network/handle on failure.
                     assertTrue("Private Network equality required", if (index == 0) start!!.network != null && start.network == selected
-                        else start!!.network == null && payload.keySet() == setOf("instance", "proof", "nonce", "deadline"))
+                        else start!!.network == null && payload.keySet() == setOf("instance", "proof", "nonce", "deadline", "profile"))
                 }
             }
             expectedWhat.set(AbemaRenewalNetworkParcelProbe.FINISHED)

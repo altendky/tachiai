@@ -2,9 +2,11 @@
 //! `AbemaRenewalReadinessCoordinator` keeps it: one renewal at a time per
 //! sign-in profile (the profile's browser and its route are shared by its
 //! renewals), and each result remembered for a cooldown so a resumed screen
-//! does not start another at once. Android has one profile for every ABEMA
-//! instance and passes one shared key (per-instance profiles are #1467);
-//! desktop's profiles are per instance, and it passes the instance.
+//! does not start another at once. Android passes one shared key: each
+//! instance may sign in within its own WebView profile (#1467), but every
+//! profile's browser runs in one approval process whose WebView route (the
+//! proxy override) is process-wide, so one browser runs at a time. Desktop's
+//! profiles and routes are per instance, and it passes the instance.
 //!
 //! Hosts keep the memo between calls. Each renewal is known here only by a
 //! number the host assigns (`work`); the host keeps what the work carries

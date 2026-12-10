@@ -77,7 +77,8 @@ internal fun AbemaAccountSettings(instanceId: String, onAccountAction: () -> Uni
                 .putExtra(AbemaApprovalBrowserActivity.DEADLINE, request.deadlineElapsedMs)
                 .putExtra(AbemaApprovalBrowserActivity.EMAIL_NONCE, request.emailNonce)
                 .putExtra(AbemaApprovalBrowserActivity.RESET_BROWSER_SESSION, request.resetBrowserSession)
-                .putExtra(AbemaApprovalBrowserActivity.AUTOMATIC_RETURN, request.automaticReturn))
+                .putExtra(AbemaApprovalBrowserActivity.AUTOMATIC_RETURN, request.automaticReturn)
+                .putExtra(AbemaApprovalBrowserActivity.OWN_PROFILE, request.ownProfile))
             true
         } catch (_: Exception) { owner.browserOpened = false; false }
     }

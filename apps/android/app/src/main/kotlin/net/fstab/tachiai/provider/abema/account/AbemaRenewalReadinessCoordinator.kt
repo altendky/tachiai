@@ -8,9 +8,11 @@ import net.fstab.tachiai.core.abemaReadinessApply
 import net.fstab.tachiai.core.abemaReadinessConfig
 import net.fstab.tachiai.core.abemaReadinessEvidence
 
-// The shared core allows one renewal at a time per sign-in profile. Every
-// ABEMA instance on Android shares one approval-browser profile, so all of
-// them pass this one key (per-instance profiles are #1467).
+// The shared core allows one renewal at a time per readiness key. Each ABEMA
+// instance may keep its own approval-browser profile (#1467), but every
+// profile's browser runs in the one approval process, whose WebView proxy
+// override (the instance's route) is process-wide, so it holds one browser at a
+// time and every instance passes this one key.
 internal const val ABEMA_SHARED_RENEWAL_PROFILE = "device"
 
 // Ordinary-process RAM only. The one-shot ticket is the only value crossing

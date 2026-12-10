@@ -39,16 +39,16 @@ const SCHEDULE_SLOTS: usize = 501;
 /// The longest listed length, in seconds (a week).
 const MAX_SECONDS: i64 = 604_800;
 /// The latest scheduled time, in epoch seconds.
-const MAX_EPOCH_SECONDS: i64 = 99_999_999_999;
+pub(super) const MAX_EPOCH_SECONDS: i64 = 99_999_999_999;
 /// The projections' largest JSON text, in bytes (Android's
 /// `ABEMA_SCHEDULE_PROJECTION_BYTES` and `ABEMA_SEARCH_PROJECTION_BYTES`).
-const SCHEDULE_PROJECTION_BYTES: usize = 256 * 1024;
-const SEARCH_PROJECTION_BYTES: usize = 64 * 1024;
+pub(super) const SCHEDULE_PROJECTION_BYTES: usize = 256 * 1024;
+pub(super) const SEARCH_PROJECTION_BYTES: usize = 64 * 1024;
 /// Result groups an answer may hold, and the content groups it lists.
 const MAX_ANSWER_MODULES: usize = 16;
 const MAX_MODULES: usize = 6;
 /// The largest stated result count.
-const MAX_TOTAL: i64 = 1_000_000;
+pub(super) const MAX_TOTAL: i64 = 1_000_000;
 /// A listed identity's length, in characters.
 const MAX_IDENTITY: usize = 256;
 

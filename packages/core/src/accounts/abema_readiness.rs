@@ -1,8 +1,10 @@
-//! The device's ABEMA renewal readiness memo, as Android's
-//! `AbemaRenewalReadinessCoordinator` keeps it: one renewal at a time on the
-//! device (the approval browser and its route are shared), and each result
-//! remembered for a cooldown so a resumed screen does not start another at
-//! once.
+//! The ABEMA renewal readiness memo, as Android's
+//! `AbemaRenewalReadinessCoordinator` keeps it: one renewal at a time per
+//! sign-in profile (the profile's browser and its route are shared by its
+//! renewals), and each result remembered for a cooldown so a resumed screen
+//! does not start another at once. Android has one profile for every ABEMA
+//! instance and passes one shared key (per-instance profiles are #1467);
+//! desktop's profiles are per instance, and it passes the instance.
 //!
 //! Hosts keep the memo between calls. Each renewal is known here only by a
 //! number the host assigns (`work`); the host keeps what the work carries
@@ -82,6 +84,8 @@ pub enum AbemaReadinessStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AbemaReadinessEntry {
     pub instance: String,
+    /// The sign-in profile whose browser the renewal uses.
+    pub profile: String,
     pub work: i64,
     pub began_ms: i64,
     pub deadline_ms: i64,
@@ -109,13 +113,15 @@ pub struct AbemaReadinessMemo {
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AbemaReadinessEvent {
-    /// A caller asks for readiness of `instance`. `same_scope` lists the
-    /// work with the caller's scope; `work` is a new number, remembered if
-    /// this launches (the host then issues its ticket, and cancels the work
-    /// unclaimed if it cannot). Other unfinished work of the instance is
-    /// superseded.
+    /// A caller asks for readiness of `instance`, whose renewals use the
+    /// sign-in `profile`. `same_scope` lists the work with the caller's
+    /// scope; `work` is a new number, remembered if this launches (the host
+    /// then issues its ticket, and cancels the work unclaimed if it cannot).
+    /// Other unfinished work of the instance is superseded; other work that
+    /// holds the profile makes the caller wait.
     Check {
         instance: String,
+        profile: String,
         same_scope: Vec<i64>,
         now_ms: i64,
         original_deadline_ms: i64,
@@ -125,14 +131,16 @@ pub enum AbemaReadinessEvent {
     /// remembered temporary failure with confirmed cleanup is forgotten and
     /// the answer is `proceed`, after which the host checks again with a new
     /// clock reading; any other remembered or running work answers as a
-    /// check would. It waits for, and never supersedes, other work.
+    /// check would. It waits for, and never supersedes, other work of the
+    /// profile.
     Relaunch {
         instance: String,
+        profile: String,
         same_scope: Vec<i64>,
         now_ms: i64,
     },
-    /// Whether work holds the device, as a check would answer `wait`.
-    Busy { now_ms: i64 },
+    /// Whether work holds the profile, as a check would answer `wait`.
+    Busy { profile: String, now_ms: i64 },
     /// Unfinished work of `instance` among `matching` ends without a result.
     Invalidate {
         instance: String,
@@ -198,6 +206,14 @@ fn decision(status: AbemaReadinessStatus) -> AbemaReadinessAnswer {
     AbemaReadinessAnswer::Decision { status }
 }
 
+/// Who asks: an instance, the sign-in profile its renewals use and its work
+/// with the caller's scope.
+struct Asking<'a> {
+    instance: &'a str,
+    profile: &'a str,
+    same_scope: &'a [i64],
+}
+
 impl AbemaReadinessMemo {
     /// A clock reading: an earlier or negative one refuses the clock for good.
     fn now(&mut self, value: i64) -> Option<i64> {
@@ -240,12 +256,16 @@ impl AbemaReadinessMemo {
     fn check(
         &mut self,
         config: AbemaReadinessConfig,
-        instance: &str,
-        same_scope: &[i64],
+        asking: Asking<'_>,
         now: i64,
         original_deadline: i64,
         work: i64,
     ) -> AbemaReadinessAnswer {
+        let Asking {
+            instance,
+            profile,
+            same_scope,
+        } = asking;
         let Some(now) = self.now(now) else {
             return decision(AbemaReadinessStatus::Failure);
         };
@@ -269,7 +289,11 @@ impl AbemaReadinessMemo {
                 entry.terminal
             });
         }
-        if self.entries.iter().any(Self::holding) {
+        if self
+            .entries
+            .iter()
+            .any(|entry| entry.profile == profile && Self::holding(entry))
+        {
             return decision(AbemaReadinessStatus::Wait);
         }
         let capacity = usize::try_from(config.capacity).unwrap_or(usize::MAX);
@@ -285,6 +309,7 @@ impl AbemaReadinessMemo {
         }
         self.entries.push(AbemaReadinessEntry {
             instance: instance.to_owned(),
+            profile: profile.to_owned(),
             work,
             began_ms: now,
             deadline_ms: (now + config.lifetime_ms).min(original_deadline),
@@ -300,10 +325,14 @@ impl AbemaReadinessMemo {
     fn relaunch(
         &mut self,
         config: AbemaReadinessConfig,
-        instance: &str,
-        same_scope: &[i64],
+        asking: Asking<'_>,
         now: i64,
     ) -> AbemaReadinessAnswer {
+        let Asking {
+            instance,
+            profile,
+            same_scope,
+        } = asking;
         let Some(now) = self.now(now) else {
             return decision(AbemaReadinessStatus::Failure);
         };
@@ -324,12 +353,9 @@ impl AbemaReadinessMemo {
                 return decision(entry.terminal);
             }
         }
-        if self
-            .entries
-            .iter()
-            .enumerate()
-            .any(|(index, entry)| Some(index) != previous && Self::holding(entry))
-        {
+        if self.entries.iter().enumerate().any(|(index, entry)| {
+            Some(index) != previous && entry.profile == profile && Self::holding(entry)
+        }) {
             return decision(AbemaReadinessStatus::Wait);
         }
         if let Some(index) = previous {
@@ -384,30 +410,46 @@ impl AbemaReadinessMemo {
         match event {
             E::Check {
                 instance,
+                profile,
                 same_scope,
                 now_ms,
                 original_deadline_ms,
                 work,
             } => self.check(
                 config,
-                &instance,
-                &same_scope,
+                Asking {
+                    instance: &instance,
+                    profile: &profile,
+                    same_scope: &same_scope,
+                },
                 now_ms,
                 original_deadline_ms,
                 work,
             ),
             E::Relaunch {
                 instance,
+                profile,
                 same_scope,
                 now_ms,
-            } => self.relaunch(config, &instance, &same_scope, now_ms),
-            E::Busy { now_ms } => {
+            } => self.relaunch(
+                config,
+                Asking {
+                    instance: &instance,
+                    profile: &profile,
+                    same_scope: &same_scope,
+                },
+                now_ms,
+            ),
+            E::Busy { profile, now_ms } => {
                 let Some(now) = self.now(now_ms) else {
                     return A::Holds { value: true };
                 };
                 self.prune(config, now);
                 A::Holds {
-                    value: self.entries.iter().any(Self::holding),
+                    value: self
+                        .entries
+                        .iter()
+                        .any(|entry| entry.profile == profile && Self::holding(entry)),
                 }
             }
             E::Invalidate {

@@ -1578,9 +1578,10 @@ turned into vectors under `conformance/accounts`:
 | --- | --- | --- |
 | ABEMA schedule | `abema_renewal_policy`, `abema_renewal_due_times`, `abema_renewal_due_wall_ms`, `abema_renewal_lead_reached` | `AbemaRenewalCore.kt`, `ABEMA_RENEWAL_*` |
 | ABEMA renewal plans | `abema_renewal_reconcile`, `abema_renewal_consume`, `abema_renewal_settle`, `abema_renewal_defer`, `abema_renewal_recovered`, `abema_renewal_plan_valid` | `AbemaRenewalJobLedger` (keeps keys, schedules and storage) |
-| What an ABEMA result means | `abema_renewal_verdict`, `abema_joined_renewal_outcome` | `AbemaRenewalJobRun` |
+| ABEMA renewal ledger document (#1374) | `abema_renewal_ledger_encode`, `abema_renewal_ledger_decode` (`AbemaRenewalJobRecord`: Android's `DataOutputStream` file, versions 1 and 2, byte for byte), `abema_renewal_ledger_limits` (16 KiB, the job ID range) | `AbemaRenewalJobLedger.encode`, `decodeAbemaRenewalJobMetadata`, `JOB_IDS`, `MAX_BYTES` |
+| What an ABEMA result means | `abema_renewal_verdict`, `abema_joined_renewal_outcome`, `abema_renewal_failure_result` (a renewal joined to a failed sign-in, #1374), `abema_renewal_readiness_status` (the readiness status a result is published as), `abema_renewal_retired` (an owner's cancellation with confirmed cleanup has no result), `abema_renewal_completion` (how a joined renewal stands, #1374) | `AbemaRenewalJobRun`, `AbemaAccountConnectionController`, `AbemaRenewalOwnedAdmission` |
 | ABEMA foreground retries | `abema_renewal_retry_reason`, `abema_renewal_retry_apply` | `AbemaRenewalRetryLoop` (keeps each instance's scope) |
-| ABEMA renewal timer | `abema_renewal_timer_retries`, `abema_renewal_timer_wait_ms` | `AbemaRenewalTimer` |
+| ABEMA renewal timer | `abema_renewal_timer_result` (an attempt's result from the readiness status it observed, #1374), `abema_renewal_timer_retries`, `abema_renewal_timer_wait_ms` | `AbemaRenewalTimer` |
 | Twitch schedule and limits | `twitch_account_policy`, `twitch_maintenance_due_ms`, `twitch_maintenance_retry_at_ms`, `twitch_validation_proof`, `twitch_validation_deadline_ms`, `twitch_admission_deadline_ms` | `TwitchCatalogMaintenanceCoordinator`, `TwitchCatalogSession`, the HTTP transports |
 | Twitch validation and refresh | `twitch_validation_plan`, `twitch_validation_status`, `twitch_auth_failure_reconnects` | `TwitchCatalogSession` |
 | Twitch answers | `twitch_token_response`, `twitch_validation_response`, `twitch_lifetime_shape` | `parseTwitchCatalogToken`, `parseTwitchCatalogValidation`, `deviceLifetimeShape` |
@@ -1654,9 +1655,17 @@ Web and desktop use the same exports:
   retry loop (`abema_renewal_retry_*`, `abema_renewal_lead_reached`) and the
   job with its ledger (`abema_renewal_reconcile`, `_consume`, `_settle`,
   `_defer`, `_recovered`, `abema_renewal_verdict`,
-  `abema_joined_renewal_outcome`). The ledger is kept in an encrypted
-  `safeStorage` file (`abema-renewal-ledger.ts`) and checked with
-  `abema_renewal_plan_valid`, as Android checks its entries. See
+  `abema_joined_renewal_outcome`). A timer attempt's result and a joined
+  renewal's completion come from the same mappings as Android's
+  (`abema_renewal_readiness_status`, `abema_renewal_retired`,
+  `abema_renewal_completion`, `abema_renewal_timer_result`, #1374), and its
+  renewals are admitted, joined and replayed by the readiness memo
+  (`abema_readiness_apply`, `abema_readiness_evidence`, #1374) with the
+  instance as the sign-in profile's key. The
+  ledger is kept in an encrypted
+  `safeStorage` file (`abema-renewal-ledger.ts`) as the core's ledger
+  document (`abema_renewal_ledger_encode`, `_decode`, `_limits`), checked as
+  Android checks its file; the former JSON is migrated once (#1374). See
   [Implementation differences](implementation-differences.md) for what
   desktop counts as transport evidence and how its job joins a renewal.
 
@@ -1686,6 +1695,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
 | ABEMA Schedule and Search paging | `abema_schedule_page`, `abema_search_request`, `abema_search_step` | `AbemaScheduleCatalog.kt`, `AbemaSearchCatalog.kt` | `abema-app-discovery.ts` |
+| ABEMA discovery limits and airing (#1374) | `abema_discovery_limits` (the schedule's slot, page and projection bounds, the epoch ceiling and search's projection, offset, total, detail calls and modules), `abema_channel_airing` (a channel's current and next slot) | `AbemaScheduleTransport.kt`, `AbemaSearchTransport.kt`, `AbemaScheduleCatalog.kt` (`abemaChannelAiring`) | not used |
 | ABEMA timetable and search (#946) | `abema_timetable`, `abema_search_modules` | `AbemaMetadataReads.kt` (`abemaScheduleRead`, `abemaSearchRead`, called by `AbemaMetadataRuntimeCoordinator.kt`, #1300) | `abema-app-discovery.ts` |
 | ABEMA metadata read failures | `abema_metadata_read_failure` | `AbemaMetadataReadOutcome.kt` (`AbemaSeriesMetadataService`, `AbemaEpisodeMetadataService`) | `abema-app-series.ts` |
 | ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
@@ -1708,19 +1718,25 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA News sources | `abema_news_playback_urls` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt`, `AbemaNewsNativePlayback.kt` | not used |
 | ABEMA bearer claims | `abema_bearer_expiry_ms`, `abema_bearer_device_id` | `AbemaAccountAuthorization.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account answers | `abema_account_content_type`, `abema_profile_answer`, `abema_profile_user_id`, `abema_email_registration` | `AbemaAccountAuthorization.kt`, `AbemaAccountTransport.kt` | `abema-account-policy.ts` (desktop) |
+| ABEMA account checks (#1374) | `abema_account_profile_check`, `abema_account_email_check`, `abema_account_check_failure` (the profile must name the account and not the guest, then an email must be registered; what a failed step fails the action with), `abema_account_value_valid` (user IDs, bearers and device codes), `abema_account_bytes` (the answer and request body limits) | `AbemaAccountAuthorization.kt` (`check`, `requireVerified`), `AbemaAccountConnectionController.kt`, `AbemaAccountAccessOwner.kt`, `AbemaAccountRenewalOperation.kt`, `AbemaViewerStartup.kt`, `AbemaCollectionAccountBinding.kt`, `AbemaAccountTransport.kt`, `AbemaMyListHttpTransport.kt` | `abema-account-policy.ts`, `abema-account.ts`, `abema-account-store.ts`, `abema-approval.ts` (desktop) |
 | ABEMA account approval browser | `abema_approval_policy`, `abema_approval_navigation_allowed`, `abema_approval_resource_allowed`, `abema_approval_request_allowed`, `abema_approval_trusted_email_page`, `abema_email_registration_id`, `reveal_abema_email_candidate_bearer`, `abema_email_request_origins_allowed`, `abema_approval_region_request_allowed`, `abema_approval_region_reply`, `abema_automatic_return_fatal_resource`, `abema_automatic_commit_delay_ms` | `AbemaApprovalBrowserPolicy.kt`, `AbemaApprovalRegionCheck.kt`, `AbemaApprovalAutomaticReturn.kt`, `AbemaAccountAuthorization.kt`, `AbemaApprovalBrowserRuntime.kt` | `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
-| ABEMA account status and readiness | `abema_account_base_status`, `abema_account_wall_usable`, `abema_account_observed_status`, `abema_account_unopened_status`, `abema_account_failure_status`, `abema_account_compact`, `abema_readiness_config`, `abema_readiness_cooldown_ms`, `abema_readiness_apply`, `abema_readiness_evidence` | `AbemaAccountSession.kt`, `AbemaRenewalReadinessCoordinator.kt`, `AbemaAccountConnectionScreen.kt` | `abema-account.ts` (desktop: status, rollback and replay cooldown), `app-abema-account-desktop.ts` |
-| ABEMA account time limits | `abema_account_limits` (a sign-in, a renewal, a check, one account request and one My List read, and a waiting renewal's polling, #1357) | `AbemaAccountConnectionController.kt`, `AbemaAccountTransport.kt`, `AbemaMyListHttpTransport.kt`, the renewal browser, readiness, job and timer (`AbemaRenewalCore.kt`) | `abema-account.ts` (desktop) |
+| ABEMA account status and readiness | `abema_account_session_start`, `abema_account_session_step` (`AbemaAccountSessionState`, `AbemaAccountSessionEvent`: the session's status, validation and latest usable wall time, #1374), `abema_account_action_start`, `abema_account_maintenance_allowed`, `abema_sign_in_replacement`, `abema_account_action_end` (`AbemaAccountActivity`, `AbemaAccountAction`: which account actions start, what a new sign-in replaces and what an action shows when it ends, #1374), `abema_account_base_status`, `abema_account_wall_usable`, `abema_account_observed_status`, `abema_account_unopened_status`, `abema_account_failure_status`, `abema_account_compact`, `abema_readiness_config`, `abema_readiness_cooldown_ms`, `abema_readiness_apply` (one renewal at a time per sign-in profile, #1374), `abema_readiness_evidence` | `AbemaAccountSession.kt`, `AbemaAccountConnectionController.kt`, `AbemaRenewalReadinessCoordinator.kt`, `AbemaAccountConnectionScreen.kt` | `abema-account.ts` (desktop: the session, its actions, and renewal admission through the readiness memo), `app-abema-account-desktop.ts` |
+| ABEMA account time limits | `abema_account_limits` (a sign-in, a renewal, a check, one account request and one My List read, and a waiting renewal's polling, #1357; a connected account's expiry recheck, #1374) | `AbemaAccountConnectionController.kt`, `AbemaAccountTransport.kt`, `AbemaMyListHttpTransport.kt`, the renewal browser, readiness, job and timer (`AbemaRenewalCore.kt`) | `abema-account.ts` (desktop) |
 | ABEMA account texts | `abema_account_compact_text`, `abema_account_status_text`, `abema_account_progress_text`, `abema_account_help_text`, `abema_account_detail_text`, `abema_account_readiness_text`, `abema_account_checking_text`, `abema_approval_text` | `AbemaAccountConnectionScreen.kt`, `AbemaAccountReadinessMessages.kt`, `AbemaApprovalBrowserActivity.kt`, `AbemaApprovalBrowserRuntime.kt` | `app-abema-account-desktop.ts`, `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
 | ABEMA device authorization | `abema_verification_uri_valid`, `abema_token_body_valid`, `abema_account_challenge_deadline`, `reveal_abema_account_challenge_value`, `reveal_abema_validation_context_value`, `abema_token_answer`, `reveal_abema_token_bearer`, `reveal_abema_token_user_id` | `AbemaAccountAuthorization.kt`, `AbemaAccountValidationContext.kt` | not used |
 | ABEMA subscription profile | `abema_subscription_profile`, `reveal_abema_subscription_chase_ids` | `AbemaSubscriptionEntitlement.kt` | not used |
 | ABEMA runtime projections | `abema_search_projection`, `abema_series_projection`, `abema_schedule_projection`, `abema_replay_length_projection` | `AbemaSearchProjection.kt`, `AbemaSeriesProjection.kt`, `AbemaScheduleProjection.kt`, `AbemaReplayLength.kt` (the results the isolated process returns over IPC) | not used |
 | ABEMA source bindings | `abema_source_binding_uri`, `abema_slot_binding_mode`, `abema_slot_binding_uri`, `abema_playback_window` | `AbemaEpisodeSourceBinding.kt`, `AbemaChannelSourceBinding.kt`, `AbemaSlotSourceBinding.kt`, `AbemaPlaybackAvailability.kt` | not used |
-| ABEMA requests (#1300) | `abema_request_url`, `abema_request_operation`, `abema_request_url_valid` (with the guest's profile and playback's media token, #1373, in Android's `AbemaMetadataRuntimePolicy.kt` form, which Android does not call yet) | the runtimes' admission policies (`AbemaMetadataRuntimePolicy.kt`, `AbemaNativeBootstrapPolicy.kt`) and request builders (`AbemaSeriesTransport.kt`, `AbemaSlotTransport.kt`, `AbemaSearchTransport.kt`, `AbemaChannelHttpTransport.kt`); `AbemaMetadataRuntimeCoordinator.kt` asks `metadata-runtime.js` to fetch the URLs they build, except playback's media-token query; `native-bootstrap.js` still writes the URLs its policy admits | `abema-app-guest.ts`, `abema-app-series.ts`, `abema-app-catalog.ts`; desktop main's CORS rules (`policy.ts`) |
+| ABEMA requests (#1300) | `abema_request_url`, `abema_request_operation`, `abema_request_url_valid` (with the guest's profile and playback's media token, #1373, in Android's `AbemaMetadataRuntimePolicy.kt` form, and the account's email registration and the device authorization and token, #1374) | the runtimes' admission policies (`AbemaMetadataRuntimePolicy.kt`, `AbemaNativeBootstrapPolicy.kt`) and request builders (`AbemaSeriesTransport.kt`, `AbemaSlotTransport.kt`, `AbemaSearchTransport.kt`, `AbemaChannelHttpTransport.kt`); `AbemaMetadataRuntimeCoordinator.kt` asks `metadata-runtime.js` to fetch the URLs they build, including playback's media token from the page's language and time zone (#1374); `AbemaBootstrapDriver.kt` hands `native-bootstrap.js` each URL it fetches (#1374) | `abema-app-guest.ts`, `abema-app-series.ts`, `abema-app-catalog.ts`; desktop main's CORS rules (`policy.ts`); the desktop account's profile and email requests (`abema-account-policy.ts`, #1374) |
 | ABEMA series (#1300) | `abema_series_structure`, `abema_series_sections`, `abema_series_contents` | `AbemaMetadataRuntimeCoordinator.kt` (series chain), `AbemaMetadataReads.kt` (`abemaSeriesPage`) | `abema-app-series.ts` |
 | ABEMA program and slot titles (#1300) | `abema_program_title`, `abema_slot_title` | `AbemaMetadataReads.kt` (`abemaEpisodeRead`, `abemaSlotRead`) | not used |
 | ABEMA guest sources (#1300) | `abema_live_channel`, `abema_region`, `abema_slot_plan`, `abema_replay_eligibility` | `AbemaBootstrapDriver.kt` through the bootstrap reads below (the same rules) | `abema-app-live.ts`, `abema-app-replay.ts` |
+| ABEMA live playlists (#1374) | `abema_live_playlist_usable` (the selector's chosen channel or slot playlist, as the bootstrap reads check it) | `AbemaBootstrapDriver.kt` through the bootstrap reads (the same rule) | `abema-app-live.ts` (`validateAbemaAppLiveSelection`) |
+| ABEMA metadata runtime (#1374) | `abema_metadata_runtime` (its page and verification episode), `abema_metadata_operation_rules` (each operation's failure prefix and whether it runs account-bound), `abema_metadata_refusal` (which page failures an operation reports), `abema_metadata_csp`, `abema_metadata_request` (one request alone: what it is and whether it goes to the provider), `abema_metadata_admission_start`, `abema_metadata_admit` (the run's ordered admission: guest, profile, challenge and token, the series chain, and the replay token, slots and manifests) | `AbemaMetadataRuntimePolicy.kt` (`AbemaMetadataRequestAdmission`), `AndroidAbemaMetadataRuntime.kt`, `AbemaMetadataRuntimeCoordinator.kt` | not used |
+| ABEMA public bundles (#1374) | `abema_public_bundles` (`providers/abema/bundles.json`, compiled in), `abema_public_bundle_limits` (2 MiB, 30 s per file, 10 s to connect and without progress) | `AbemaPublicBundleCache.kt`, `AbemaPublicBundleHttp.kt` | `abema-runtime.ts` (desktop); the web worker and fixtures keep generated copies checked by `scripts/abema-bundle-manifest.py` |
 | ABEMA bootstrap reads (#1300) | `reveal_abema_bootstrap_media_token`, `abema_bootstrap_region`, `abema_bootstrap_channel`, `abema_bootstrap_slot`, `abema_bootstrap_program`, `abema_bootstrap_episode_source`, `abema_bootstrap_channel_source`, `abema_bootstrap_slot_source` | `AbemaBootstrapDriver.kt` (drives `native-bootstrap.js`) | not used |
+| ABEMA native bootstrap page (#1374) | `abema_app_version`, `abema_identity_valid`, `abema_bootstrap_csp`, `abema_bootstrap_request_allowed`, `abema_bootstrap_refusal_category`, `abema_device_type_id_valid`, `abema_modern_channels_url`, `abema_bootstrap_program_url`, `abema_license_url`, `abema_bootstrap_phase_refusal` | `AbemaNativeBootstrapPolicy.kt` (what the page may request, its content security policy and refusal categories); `AbemaBootstrapDriver.kt` (hands `native-bootstrap.js` each request URL, the app version and a channel or slot's license, checks a replay's license and maps a read refusal to the page's phase); `ConfiguredAbemaPlaybackResource.kt` (identity grammar). The page keeps the provider's own module calls and its check of the provider's device type request and answer, which it serves to the provider's module inside the page | not used |
+| ABEMA slot authority (#1374) | `abema_slot_receipt`, `abema_slot_receipt_check`, `abema_slot_mode_select`, `abema_slot_chase_current`, `abema_slot_needs_premium`, `abema_slot_premium_current` | `AbemaSlotAuthorityReceipt.kt`, `AbemaSlotChaseAdmission.kt`, `AbemaSlotLinearAdmission.kt` (they keep the scope identity, the clocks and the lock) | not used |
 | ABEMA replay streams (#1373) | `abema_replay_stream_allowed` | `AbemaBootstrapDriver.kt`, on the stream `native-bootstrap.js` chose (its `nativeFilter` keeps the provider-side choice) | `abema-app-replay.ts` (`validateAbemaAppSelection`), on the stream `abema-app-worker.ts` chose with the same filter; the provider frame checks again with its tested copy in `abema-protected-binding.ts` |
 | ABEMA replay lengths (#672) | `abema_replay_length_slot`, `abema_replay_length_manifest`, `abema_manifest_seconds`, `reveal_abema_media_token` | `AbemaMetadataRuntimeCoordinator.kt` (`replayLengths`, #1340); the provider's selector still runs in `metadata-runtime.js` | `abema-app-guest.ts`; desktop main's CORS rules (`policy.ts`) |
 | ABEMA media URLs | `abema_cdn_host`, `abema_media_source_verdict`, `abema_replay_source_bound`, `abema_declared_media_verdict`, `abema_license_allowed` | `AbemaCdnReview.kt`, `AbemaSlotNativePlayback.kt`, `AbemaReplayNativePlayback.kt`, `AbemaNativeBootstrapPolicy.kt`, `CachedPrototypeAbemaSession.kt`; `AbemaBootstrapDriver.kt` binds a configured replay's selection (#1373) | `abema-app-live.ts`, `abema-app-replay.ts`, and the app page's check of the player packet (`abema-provider-frame.ts`, #1373); desktop main's CORS rules for the player frame's media and license (`policy.ts`, #1373); the provider frame, whose policy does not let it compile the core, checks again with its tested copy in `abema-protected-binding.ts` |
@@ -2109,15 +2125,30 @@ with their tests turned into vectors under `conformance/provider`:
   nothing validated the status is paused in the background, else unverified
   with a saved account, else missing; a failed action leaves reconnection
   for an expired grant, storage for storage, not verified for a refused or
-  unverified answer, and temporary otherwise. The readiness memo is
-  Android's coordinator: one renewal at a time on the device, each with a
-  deadline of at most 90 seconds, at most 32 remembered, each result
-  remembered for a minute (a temporary failure with confirmed cleanup for 10
-  seconds), and a monotonic clock that goes backwards refuses everything
-  after. Each renewal is known to the core only by a number the host
-  assigns; its one-shot ticket and the account projection stay in the host.
-  Desktop uses the cooldown for its own replay of a result and keeps its
-  own renewal bookkeeping rather than the memo.
+  unverified answer, and temporary otherwise. Both apps keep the session as
+  the core's state (#1374) and send it each change: a read, a return to or
+  from the foreground, a grant about to be used (the host says whether its
+  own checks passed: Android's route owner and the bearer's expiry), a
+  validation, a replacement or restored grant, a lost store revision, Forget
+  and a failure, which keeps a validated grant still usable. The hosts keep
+  the grant, its store revision and which work is stale. Desktop's account
+  flow sends the same events at Android's steps. Which action starts is
+  also the core's (#1374): nothing starts once the section has closed, in
+  the background, while another action runs or while Forget runs; reading,
+  checking and an automatic renewal through the sign-in page also wait for
+  any sign-in or renewal in progress; a new sign-in starts while another
+  waits and replaces it (the host ends the waiting one, and cancels a
+  renewal joined to it); an action still busy when it ends shows idle,
+  while a sign-in already handed to ABEMA's page keeps what it showed. The
+  readiness memo is Android's coordinator: one renewal at a time per
+  sign-in profile, each with a deadline of at most 90 seconds, at most 32
+  remembered, each result remembered for a minute (a temporary failure with
+  confirmed cleanup for 10 seconds), and a monotonic clock that goes
+  backwards refuses everything after. The host passes the profile's key:
+  Android passes one shared key, its approval profile being shared by every
+  ABEMA instance, and desktop the instance. Each renewal is known to the
+  core only by a number the host assigns; its one-shot ticket, scope and
+  account projection stay in the host.
 - **ABEMA account texts.** The account section's one-line status, help and
   sign-in line, the readiness notices every Android screen shows and the
   approval browser's lines are Android's English, written once.

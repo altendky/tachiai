@@ -1,13 +1,16 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.core.abemaDiscoveryLimits
 import net.fstab.tachiai.provider.catalog.*
 
-// Local presentation/IPC bounds, not provider limits or a complete timetable.
-internal const val ABEMA_SCHEDULE_PREFIX_LIMIT = 501
-internal const val ABEMA_SCHEDULE_PAGE_LIMIT = 100
-internal const val ABEMA_SCHEDULE_PROJECTION_BYTES = 256 * 1024
+// Local presentation/IPC bounds, not provider limits or a complete timetable;
+// the shared core's (#1374).
+internal val ABEMA_DISCOVERY_LIMITS = abemaDiscoveryLimits()
+internal val ABEMA_SCHEDULE_PREFIX_LIMIT = ABEMA_DISCOVERY_LIMITS.scheduleSlots
+internal val ABEMA_SCHEDULE_PAGE_LIMIT = ABEMA_DISCOVERY_LIMITS.schedulePage
+internal val ABEMA_SCHEDULE_PROJECTION_BYTES = ABEMA_DISCOVERY_LIMITS.scheduleProjectionBytes
 // Epoch seconds; the same ceiling as a scheduled start in milliseconds.
-internal const val ABEMA_SCHEDULE_MAX_EPOCH_SECONDS = 99_999_999_999L
+internal val ABEMA_SCHEDULE_MAX_EPOCH_SECONDS = ABEMA_DISCOVERY_LIMITS.maxEpochSeconds
 
 internal data class AbemaScheduleRequest(val channelId: String? = null) {
     init { require(channelId == null || AbemaSlotRequest.validId(channelId)) }

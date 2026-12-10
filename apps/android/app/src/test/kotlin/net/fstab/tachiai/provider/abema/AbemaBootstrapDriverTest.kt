@@ -1,6 +1,7 @@
 package net.fstab.tachiai.provider.abema
 
 import net.fstab.tachiai.core.AbemaBootstrapReadException
+import net.fstab.tachiai.core.abemaAppVersion
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -14,10 +15,15 @@ class AbemaBootstrapDriverTest {
     private val token = "TEST_MEDIA+/="
     private val encoded = "TEST_MEDIA%2B%2F%3D"
     private val custom = "81376844-f976-481e-a84e-cc25d39b0b33"
+    private val license = "https://license.p-c3-e.abema-tv.com/abematv-dash"
+    private val mediaTokenUrl = "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP" +
+        "&osTimezone=Asia%2FTokyo&appVersion=${abemaAppVersion()}"
 
     private inner class Page(val answers: MutableMap<String, String>) : AbemaBootstrapPage {
         val calls = mutableListOf<Pair<String, List<Any?>>>()
         var step: String? = "token"
+        /** A replay's license configuration, as the provider builds it. */
+        var replayLicense = "$license?t=$encoded&ct=program&cid=fixture-episode"
         private val held = mutableMapOf<Int, String>()
         private var handles = 0
         var results = mutableMapOf<String, String?>()
@@ -36,6 +42,10 @@ class AbemaBootstrapDriverTest {
                 "release" -> { held.remove(arguments[0] as Int); "null" }
                 "refuse" -> { stopped = true; JSONObject.quote("REFUSED") }
                 "regionCheck" -> hold("")
+                "locale" -> JSONObject.quote(JSONObject().put("language", "ja-JP").put("timeZone", "Asia/Tokyo").toString())
+                // The page echoes a legacy license URL, or reads a replay's from the provider.
+                "license" -> JSONObject.quote(JSONObject().put("uri", arguments[0] as String? ?: replayLicense).toString())
+                "ready" -> JSONObject.quote("READY")
                 in results -> results[function]
                 else -> answers[function]?.let(::hold) ?: "null"
             })
@@ -91,14 +101,19 @@ class AbemaBootstrapDriverTest {
         page.answers["programSource"] = replaySource("https://ds-vod-abematv.akamaized.net/program/$id/manifest.mpd?t=$encoded&enc=clear",
             "https://ds-vod-abematv.akamaized.net/program/$id/manifest.mpd")
         page.results["mediaToken"] = JSONObject.quote("ACCEPTED")
-        page.results["license"] = JSONObject.quote("READY")
         val driver = driver(AbemaBootstrapSource.Replay(id, true), page)
         driver.start()
-        assertEquals(listOf("token", "mediaToken", "program", "programSource", "license"), page.names())
-        assertEquals(listOf<Any?>(token), page.calls.single { it.first == "mediaToken" }.second)
+        assertEquals(listOf("locale", "token", "mediaToken", "program", "programSource", "license", "ready"), page.names())
+        // Each request is the shared core's URL (#1374).
+        assertEquals(listOf<Any?>(mediaTokenUrl), page.calls.single { it.first == "token" }.second)
+        assertEquals(listOf<Any?>(token, abemaAppVersion()), page.calls.single { it.first == "mediaToken" }.second)
+        assertEquals(listOf<Any?>("https://api.p-c3-e.abema-tv.com/v1/video/programs/$id"),
+            page.calls.single { it.first == "program" }.second)
         // The program answer stays held for the provider's DTO; its handle comes back.
-        assertEquals(listOf<Any?>(2, "TEST_ARIN", future * 1000, "https://image.p-c2-x.abema-tv.com/media/programs/$id/rec_1/timeline"),
+        assertEquals(listOf<Any?>(2, "TEST_ARIN", future * 1000, "https://image.p-c2-x.abema-tv.com/media/programs/$id/rec_1/timeline",
+            "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/TEST_ARIN"),
             page.calls.single { it.first == "programSource" }.second)
+        assertEquals(listOf<Any?>(null), page.calls.single { it.first == "license" }.second)
         assertFalse(page.calls.any { it.first == "release" && it.second == listOf<Any?>(2) })
         assertNull(page.refusal())
         assertTrue(driver.done)
@@ -136,10 +151,24 @@ class AbemaBootstrapDriverTest {
             replaySource("$advertised?aa=1&mh=1080&t=$encoded&enc=clear", "$advertised?aa=1", listOf("mh" to "1080")))) {
             val page = Page(mutableMapOf("token" to """{"token":"$token"}""", "program" to program(id), "programSource" to answer))
             page.results["mediaToken"] = JSONObject.quote("ACCEPTED")
-            page.results["license"] = JSONObject.quote("READY")
-            driver(AbemaBootstrapSource.Replay(id, true), page).start()
+                driver(AbemaBootstrapSource.Replay(id, true), page).start()
             assertNull(page.refusal())
-            assertTrue("license" in page.names())
+            assertTrue("ready" in page.names())
+        }
+    }
+
+    @Test fun aReplayLicenseOutsideItsEpisodeOrTokenNeverBecomesReady() {
+        val id = "fixture-episode"
+        val advertised = "https://ds-vod-abematv.akamaized.net/program/$id/manifest.mpd"
+        for (configuration in listOf("$license?t=$encoded&ct=program&cid=other", "$license?t=OTHER&ct=program&cid=$id",
+            "$license?t=$encoded&ct=channel&cid=$id", "https://license.example/abematv-dash?t=$encoded&ct=program&cid=$id")) {
+            val page = Page(mutableMapOf("token" to """{"token":"$token"}""", "program" to program(id),
+                "programSource" to replaySource("$advertised?t=$encoded&enc=clear", advertised)))
+            page.results["mediaToken"] = JSONObject.quote("ACCEPTED")
+            page.replayLicense = configuration
+            driver(AbemaBootstrapSource.Replay(id, true), page).start()
+            assertEquals(listOf<Any?>(null, "UNKNOWN"), page.refusal())
+            assertFalse("ready" in page.names())
         }
     }
 
@@ -188,13 +217,17 @@ class AbemaBootstrapDriverTest {
         for ((query, dtid, refused) in listOf(Triple("&dtid=SYNTHETIC", "SYNTHETIC", false),
             Triple("&dtid=OTHER", "SYNTHETIC", true), Triple("", null, false))) {
             val page = Page(mutableMapOf("token" to """{"token":"$token"}""", "region" to region(true),
-                "context" to channels("abema-news", false)))
+                "context" to JSONObject().put("division", JSONObject.NULL).put("dtid", dtid ?: JSONObject.NULL).toString(),
+                "modernChannels" to channels("abema-news", false)))
             page.results["mediaToken"] = JSONObject.quote("ACCEPTED")
             page.results["channelSource"] = JSONObject.quote(JSONObject().put("uri",
                 "$playlist?t=$encoded&enc=clear&dt=pc_chrome&ut=1$query").put("dtid", dtid ?: JSONObject.NULL).toString())
             driver(AbemaBootstrapSource.Channel("abema-news", true, true, true), page).start()
-            assertEquals(listOf("token", "mediaToken", "region", "regionCheck", "context", "channelSource") +
-                if (refused) listOf("refuse") else listOf("license"), page.names())
+            assertEquals(listOf("locale", "token", "mediaToken", "region", "regionCheck", "context", "modernChannels",
+                "channelSource") + if (refused) listOf("refuse") else listOf("license", "ready"), page.names())
+            // The modern channel list is the core's URL for the provider's division and device type ID.
+            assertEquals(listOf<Any?>("https://api.p-c3-e.abema-tv.com/v1/channels" + if (dtid == null) "" else "?dtid=$dtid"),
+                page.calls.single { it.first == "modernChannels" }.second)
             assertEquals(listOf<Any?>("https://ds-glb-linear-abematv.akamaized.net/region"),
                 page.calls.single { it.first == "regionCheck" }.second)
             val handed = JSONObject(page.calls.single { it.first == "context" }.second.single() as String)
@@ -221,12 +254,19 @@ class AbemaBootstrapDriverTest {
         val ended = run(slot(now / 1000 - 7200, now / 1000 - 3600))
         assertEquals(listOf<Any?>("""{"dash":"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd"}""", false,
             future * 1000, null), ended.calls.single { it.first == "slotSource" }.second)
-        assertEquals("license", ended.names().last())
+        assertEquals("ready", ended.names().last())
+        // An ended slot's license names the slot; a live one's its channel.
+        assertEquals(listOf<Any?>("$license?t=$encoded&cid=SLOT_1&ct=slot"), ended.calls.single { it.first == "license" }.second)
+        assertEquals(listOf<Any?>("https://api.p-c3-e.abema-tv.com/v1/media/slots/SLOT_1?include=payperview"),
+            ended.calls.single { it.first == "slot" }.second)
         val linear = run(slot(now / 1000 - 60, now / 1000 + 3600), continuous = true)
-        assertEquals(listOf("token", "mediaToken", "region", "slot", "linear", "channels", "channelSource", "license"), linear.names())
+        assertEquals(listOf("locale", "token", "mediaToken", "region", "slot", "linear", "channels", "channelSource", "license",
+            "ready"), linear.names())
+        assertEquals(listOf<Any?>("$license?t=$encoded&cid=abema-news&ct=channel"), linear.calls.single { it.first == "license" }.second)
+        assertEquals(listOf<Any?>("https://api.abema.io/v1/channels"), linear.calls.single { it.first == "channels" }.second)
         // A continuous run's lapsed Premium still plays live but refuses a slot past it.
         val lapsed = AbemaBootstrapSlotAccount(now, null, emptyList())
-        assertEquals("license", run(slot(now / 1000 - 60, now / 1000 + 3600), lapsed, true).names().last())
+        assertEquals("ready", run(slot(now / 1000 - 60, now / 1000 + 3600), lapsed, true).names().last())
         assertEquals(listOf<Any?>(null, "TIMER_EXPIRED"), run(slot(now / 1000 - 7200, now / 1000 - 3600), lapsed, true).refusal())
         // Chase authorities count only while their candidate is current.
         val chase = slot(now / 1000 - 60, now / 1000 + 3600, "flags" to JSONObject().put("chasePlay", true),

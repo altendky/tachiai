@@ -9,12 +9,16 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import {
-  ABEMA_RUNTIME_PINS, AbemaRuntimeStore, RUNTIME_MANIFEST, downloadPinned, electronRuntimeFetch, readBundled, runtimeManifest,
-  runtimeRequestName, runtimeUrlAllowed, serveAbemaRuntime,
+  AbemaRuntimeStore, RUNTIME_MANIFEST, abemaRuntimeLimits, abemaRuntimePins, downloadPinned, electronRuntimeFetch, readBundled,
+  runtimeManifest, runtimeRequestName, runtimeUrlAllowed, serveAbemaRuntime,
 } from '../dist/abema-runtime.js';
+import { loadCore } from '../dist/core.js';
 import { manifest as preparedManifest, pins as preparedPins } from '../../web/scripts/prepare-abema-app-runtime.mjs';
 
 const bundles = JSON.parse(await readFile(new URL('../../../providers/abema/bundles.json', import.meta.url), 'utf8'));
+// The shared core's pins and limits (#1374).
+const core = loadCore();
+const ABEMA_RUNTIME_PINS = abemaRuntimePins(core);
 
 // Owned fixture files standing in for the five pins.
 const fixture = ['application', 'support', 'legacy', 'utilities', 'dash'].map((role, index) => {
@@ -25,7 +29,7 @@ const fixture = ['application', 'support', 'legacy', 'utilities', 'dash'].map((r
 const pins = fixture.map(({ bytes, ...pin }) => pin);
 const byUrl = new Map(fixture.map(item => [item.url, item]));
 const JS = { 'content-type': 'text/javascript; charset=utf-8' };
-const limits = { totalMs: 2000, idleMs: 1000 };
+const limits = { maximumBytes: 2 * 1024 * 1024, totalMs: 2000, idleMs: 1000 };
 
 async function* chunks(bytes, size = 997) { for (let at = 0; at < bytes.length; at += size) yield bytes.subarray(at, at + size); }
 
@@ -61,7 +65,9 @@ test('the desktop pins are the web runtime pins, with the same manifest the prep
   assert.equal(runtimeManifest(ABEMA_RUNTIME_PINS), preparedManifest);
   const web = ['core', 'eme'].flatMap(set => bundles.bundles.filter(bundle => bundle.web === set));
   assert.deepEqual(ABEMA_RUNTIME_PINS.map(pin => pin.url), web.map(bundle => bundle.url));
-  for (const pin of ABEMA_RUNTIME_PINS) assert.ok(runtimeUrlAllowed(pin.url), pin.url);
+  for (const pin of ABEMA_RUNTIME_PINS) assert.ok(runtimeUrlAllowed(pin.url, ABEMA_RUNTIME_PINS), pin.url);
+  // Android's limits: 2 MiB, 30 s per file and 10 s without progress.
+  assert.deepEqual(abemaRuntimeLimits(core), { maximumBytes: 2 * 1024 * 1024, totalMs: 30000, idleMs: 10000 });
 });
 
 test('only the exact pinned https URLs are fetchable', () => {
@@ -69,8 +75,8 @@ test('only the exact pinned https URLs are fetchable', () => {
   for (const url of [`http://abema.tv${path}`, `https://abema.tv:443${path}`, `https://abema.tv${path}?x=1`, `https://abema.tv${path}#x`,
     `https://u@abema.tv${path}`, `https://www.abema.tv${path}`, `https://abema.tv.example${path}`, `https://ABEMA.tv${path}`,
     'https://abema.tv/assets/compat/0000000000000000.other.js', `https://abema.tv/assets/compat/../compat/${path.split('/').at(-1)}`, 'not a url'])
-    assert.ok(!runtimeUrlAllowed(url), url);
-  assert.ok(!runtimeUrlAllowed(pins[0].url), 'a fixture URL is not a real pin');
+    assert.ok(!runtimeUrlAllowed(url, ABEMA_RUNTIME_PINS), url);
+  assert.ok(!runtimeUrlAllowed(pins[0].url, ABEMA_RUNTIME_PINS), 'a fixture URL is not a real pin');
   assert.ok(runtimeUrlAllowed(pins[0].url, pins));
 });
 
@@ -108,7 +114,7 @@ test('a stalled download times out', async () => {
   const stalled = async (url, signal) => ({ status: 200, url, headers: JS,
     body: (async function* () { yield Buffer.from('/* */'); await new Promise((_, reject) => signal.addEventListener('abort', () => reject(Error('aborted')))); })() });
   const started = Date.now();
-  await assert.rejects(downloadPinned(pins[0], stalled, () => true, pins, { totalMs: 5000, idleMs: 50 }));
+  await assert.rejects(downloadPinned(pins[0], stalled, () => true, pins, { maximumBytes: limits.maximumBytes, totalMs: 5000, idleMs: 50 }));
   assert.ok(Date.now() - started < 2000);
 });
 
@@ -303,7 +309,7 @@ test('the Electron transport sends no cookies, refuses redirects and answers onl
     Object.assign(response, { statusCode: 200, headers: { 'Content-Type': 'text/javascript', 'Content-Length': '4' } });
     outgoing.emit('response', response);
   });
-  const response = await electronRuntimeFetch(ok.request, login, 'session')(pin.url, signal);
+  const response = await electronRuntimeFetch(ok.request, login, ABEMA_RUNTIME_PINS, 'session')(pin.url, signal);
   assert.equal(response.status, 200); assert.equal(response.url, pin.url);
   assert.deepEqual(response.headers, { 'content-type': 'text/javascript', 'content-length': '4' });
   const body = []; for await (const chunk of response.body) body.push(chunk);
@@ -314,16 +320,16 @@ test('the Electron transport sends no cookies, refuses redirects and answers onl
   assert.deepEqual(ok.seen.login, [[credentials.username, credentials.password], []]);
   for (const event of ['redirect', 'error', 'abort']) {
     const failing = electronRequest(outgoing => outgoing.emit(event, ...(event === 'redirect' ? [301, 'GET', 'https://abema.tv/x', {}] : [Error('x')])));
-    await assert.rejects(electronRuntimeFetch(failing.request, login)(pin.url, signal), /ABEMA runtime unavailable/, event);
+    await assert.rejects(electronRuntimeFetch(failing.request, login, ABEMA_RUNTIME_PINS)(pin.url, signal), /ABEMA runtime unavailable/, event);
     assert.ok(failing.seen.aborted >= 1, event);
   }
   // A URL that is not pinned is never requested.
   const never = electronRequest(() => assert.fail());
-  await assert.rejects(electronRuntimeFetch(never.request, login)(`${pin.url}?x=1`, signal));
+  await assert.rejects(electronRuntimeFetch(never.request, login, ABEMA_RUNTIME_PINS)(`${pin.url}?x=1`, signal));
   assert.equal(never.seen.options, undefined);
   // Cancelling aborts the request.
   const hanging = electronRequest(() => {}), controller = new AbortController();
-  const pending = electronRuntimeFetch(hanging.request, login)(pin.url, controller.signal);
+  const pending = electronRuntimeFetch(hanging.request, login, ABEMA_RUNTIME_PINS)(pin.url, controller.signal);
   controller.abort();
   await assert.rejects(pending);
   assert.ok(hanging.seen.aborted >= 1);

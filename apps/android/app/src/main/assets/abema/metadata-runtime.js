@@ -416,12 +416,13 @@
     return {
       ...(accountBound ? {} : { guest: () => startGuest(), bind: (userId, accessToken) => bindGuest(userId, accessToken) }),
       ...(operation === 'GUEST_ONLY' ? {} : { fetch: (url, maximum, timeout, item, bearer) => startFetch(url, maximum, timeout, item, bearer) }),
-      // Playback's media-token query names the WebView's own language and time zone.
-      ...(replay ? { token: () => {
-        const url = new URL('https://api.p-c3-e.abema-tv.com/v1/media/token');
-        for (const [key, value] of Object.entries({ osName: 'pc', osVersion: '1.0.0', osLang: navigator.language,
-          osTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone, appVersion: 'v26.1126.0' })) url.searchParams.set(key, value);
-        return startFetch(url.href, 65536, 7000, false, true);
+      // Playback's media-token query names the WebView's own language and
+      // time zone; Kotlin builds its URL with the shared core (#1374) and
+      // asks for it through fetch.
+      ...(replay ? { client: () => {
+        if (failure !== 'NONE') { end(); return null; }
+        if (stopped || state !== 'READY' || !guest) return null;
+        return stringify({ language: navigator.language, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
       } } : {}),
       ...(device ? { challengeBody: clientId => buildChallengeBody(clientId), challenge: () => startChallenge() } : {}),
       ...(token ? { tokenBody: (deviceCode, expiresIn) => buildTokenBody(deviceCode, expiresIn) } : {}),

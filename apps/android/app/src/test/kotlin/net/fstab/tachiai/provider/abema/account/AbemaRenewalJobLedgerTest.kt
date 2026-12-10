@@ -271,6 +271,31 @@ class AbemaRenewalJobLedgerTest {
         refused { unreadable.recoverCold() }; refused { unreadable.snapshot() }
     }
 
+    // The shared core writes the document byte for byte as this ledger's
+    // former DataOutputStream encoder did, so existing files read unchanged.
+    @Test fun theCoreDocumentIsTheFormerDataOutputStreamEncoding() {
+        fun former(values: List<AbemaRenewalJobEntry>) = java.io.ByteArrayOutputStream().also { output ->
+            java.io.DataOutputStream(output).use { data ->
+                data.writeInt(2); data.writeInt(values.size)
+                values.forEach { value ->
+                    data.writeUTF(value.key.instance); data.writeUTF(value.key.schedule); data.writeInt(value.key.jobId)
+                    data.writeLong(value.generation.generation); data.writeLong(value.generation.acceptedWallMs)
+                    data.writeLong(value.generation.expiresWallMs); data.writeLong(value.dueWallMs)
+                    data.writeInt(value.attempts); data.writeUTF(value.disposition.name); data.writeInt(value.earlyAttempts)
+                }
+            }
+        }.toByteArray()
+        val f = Fixture(); val entry = f.seed()
+        assertArrayEquals(former(f.ledger.snapshot()), f.storage.bytes)
+        f.ledger.consume(entry.key, generation, entry.dueWallMs)
+        f.ledger.reconcile(SECOND, AbemaRenewalGeneration(3, 2_000, 1_000_000))
+        assertEquals(2, f.ledger.snapshot().size)
+        assertArrayEquals(former(f.ledger.snapshot()), f.storage.bytes)
+        assertEquals(f.ledger.snapshot(), decodeAbemaRenewalJobMetadata(former(f.ledger.snapshot())))
+        f.ledger.reconcile(INSTANCE, null); f.ledger.reconcile(SECOND, null)
+        assertArrayEquals(former(emptyList()), f.storage.bytes)
+    }
+
     @Test fun publicSchedulingObjectsKeepOpaqueIdentifiersOutOfDiagnostics() {
         val f = Fixture(); val entry = f.seed()
         val attempt = checkNotNull(f.ledger.consume(entry.key, generation, 10_000))

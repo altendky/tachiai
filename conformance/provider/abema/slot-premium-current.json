@@ -1,0 +1,30 @@
+{
+  "function": "abema_slot_premium_current",
+  "description": "A slot run's mode after its Premium candidate is checked (AbemaSlotLinearAdmission.current, #1374).",
+  "cases": [
+    {
+      "name": "current",
+      "input": {
+        "mode": "ordinary",
+        "premiumCurrent": true
+      },
+      "expected": "ordinary"
+    },
+    {
+      "name": "not current refuses",
+      "input": {
+        "mode": "ordinary",
+        "premiumCurrent": false
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "unselected and current",
+      "input": {
+        "mode": "unselected",
+        "premiumCurrent": true
+      },
+      "expected": "unselected"
+    }
+  ]
+}

@@ -4,9 +4,12 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.core.AbemaSeriesContents
 import net.fstab.tachiai.core.AbemaSeriesStructure
 import net.fstab.tachiai.core.abemaManifestSeconds
+import net.fstab.tachiai.core.abemaMetadataRefusal
+import net.fstab.tachiai.core.abemaRequestUrl
 import net.fstab.tachiai.core.abemaReplayLengthManifest
 import net.fstab.tachiai.core.abemaReplayLengthSlot
 import net.fstab.tachiai.core.abemaSeriesContents
@@ -87,9 +90,9 @@ internal interface AbemaMetadataRuntimeView {
     // discovery), so no guest signs in.
     val accountBound: Boolean get() = false
     // The page's fetch wrapper (#1300): start one GET of a core-built URL
-    // (or the page's media token request) and answer its handle, then its
-    // reply's state, its body in chunks and, for replay lengths, the provider
-    // selector's manifest. complete ends the operation.
+    // and answer its handle, then its reply's state, its body in chunks and,
+    // for replay lengths, the provider selector's manifest. complete ends
+    // the operation.
     fun fetch(url: String, maximum: Int, timeoutMs: Int, item: Boolean, bearer: Boolean, callback: (String?) -> Unit) { callback(null) }
     // The guest chain: the guest login's handle, then binding the ID and
     // bearer the core read; the device-authorization request body (from
@@ -101,7 +104,8 @@ internal interface AbemaMetadataRuntimeView {
     fun challenge(callback: (String?) -> Unit) { callback(null) }
     fun tokenBody(deviceCode: String, expiresIn: Long, callback: (String?) -> Unit) { callback(null) }
     fun deviceToken(callback: (String?) -> Unit) { callback(null) }
-    fun mediaToken(callback: (String?) -> Unit) { callback(null) }
+    // The WebView's language and time zone, which the media token names.
+    fun client(callback: (String?) -> Unit) { callback(null) }
     fun reply(handle: Int, callback: (String?) -> Unit) { callback(null) }
     fun body(handle: Int, offset: Int, callback: (String?) -> Unit) { callback(null) }
     fun release(handle: Int) {}
@@ -266,22 +270,9 @@ internal class AbemaMetadataRuntimeCoordinator(
                     // The page asks for nothing itself; a second READY means a request went missing.
                     if (active.fetching) stop(active, "STATUS_REFUSED")
                     else { active.fetching = true; guarded(active) { drive(active, view) } }
-                state == "REFUSED" && failure in FAILURES && (failure?.startsWith("CHALLENGE_") != true ||
-                    active.request.operation in setOf(AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION,
-                        AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK)) && (failure?.startsWith("TOKEN_") != true ||
-                    active.request.operation == AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN) &&
-                    (failure?.startsWith("SLOT_") != true || active.request.operation == AbemaMetadataRuntimeOperation.FETCH_SLOT) &&
-                    (failure?.startsWith("SCHEDULE_") != true || active.request.operation == AbemaMetadataRuntimeOperation.FETCH_SCHEDULE) &&
-                    (failure?.startsWith("SEARCH_") != true || active.request.operation == AbemaMetadataRuntimeOperation.FETCH_SEARCH) &&
-                    (failure?.startsWith("REPLAY_") != true || active.request.operation == AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS) &&
-                    (active.request.operation != AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS ||
-                        listOf("EPISODE_", "SERIES_", "SLOT_", "SCHEDULE_", "SEARCH_", "PROFILE_").none { failure?.startsWith(it) == true }) &&
-                    (active.request.operation != AbemaMetadataRuntimeOperation.FETCH_SEARCH ||
-                        listOf("EPISODE_", "SERIES_", "SLOT_", "SCHEDULE_", "PROFILE_").none { failure?.startsWith(it) == true }) &&
-                    (active.request.operation != AbemaMetadataRuntimeOperation.FETCH_SCHEDULE ||
-                        failure?.startsWith("EPISODE_") != true && failure?.startsWith("SERIES_") != true && failure?.startsWith("PROFILE_") != true) &&
-                    (active.request.operation != AbemaMetadataRuntimeOperation.FETCH_SLOT ||
-                        failure?.startsWith("EPISODE_") != true && failure?.startsWith("SERIES_") != true && failure?.startsWith("PROFILE_") != true) -> stop(active, "GUEST_$failure")
+                // The shared core reads which closed failures this operation's
+                // requests can give (#1374).
+                state == "REFUSED" && refusal(active, failure) != null -> stop(active, checkNotNull(refusal(active, failure)))
                 raw == null || raw == "null" || (state in setOf("WAITING", "MODULES") && failure == "NONE") ->
                     main.delay(active, 100) { poll(active) }
                 else -> stop(active, "STATUS_REFUSED")
@@ -289,11 +280,14 @@ internal class AbemaMetadataRuntimeCoordinator(
         }
     }
 
+    private fun refusal(active: Attempt, failure: String?): String? =
+        failure?.let { abemaMetadataRefusal(active.request.operation.core, it) }
+
     // Kotlin drives every operation (#1300): a guest signs in first unless the
     // page holds the saved account, then each request is built here, sent by
     // the page and its answer read by the shared core.
     private fun drive(active: Attempt, view: AbemaMetadataRuntimeView) {
-        val discovery = active.request.operation in AbemaMetadataRuntimePolicy.FETCHING
+        val discovery = AbemaMetadataRuntimePolicy.fetchPrefix(active.request.operation) != null
         when {
             view.accountBound -> if (discovery) fetchOperation(active, view) else stop(active, "STATUS_REFUSED")
             discovery -> signIn(active, view) { fetchOperation(active, view) }
@@ -423,7 +417,7 @@ internal class AbemaMetadataRuntimeCoordinator(
     // refused answer ends the operation as the page's refusal of it did.
     private fun fetchOperation(active: Attempt, view: AbemaMetadataRuntimeView) {
         val request = active.request
-        val refused = "GUEST_${AbemaMetadataRuntimePolicy.FETCHING.getValue(request.operation)}RESPONSE"
+        val refused = "GUEST_${checkNotNull(AbemaMetadataRuntimePolicy.fetchPrefix(request.operation))}RESPONSE"
         // Each step ends the operation on a refused read.
         fun <T> step(text: String?, read: (String) -> T?, next: (T) -> Unit) =
             parse(active, view, checkNotNull(text), read) { value -> if (value == null) stop(active, refused) else next(value) }
@@ -493,7 +487,8 @@ internal class AbemaMetadataRuntimeCoordinator(
     }
 
     // Finished broadcasts' replay lengths (#672, #1340), through playback's
-    // own source path: one media token, each slot's answer and the unchanged
+    // own source path: one media token (its URL the shared core's, naming the
+    // WebView's language and time zone, #1374), each slot's answer and the unchanged
     // provider selector's catch-up manifest, read by the core. Five at a
     // time, starting nothing after 16 s so every request ends inside the
     // operation's budget; a slot never started is unread, for another run.
@@ -501,7 +496,20 @@ internal class AbemaMetadataRuntimeCoordinator(
     private fun replayLengths(active: Attempt, view: AbemaMetadataRuntimeView, request: AbemaReplayLengthRequest,
         refused: String, done: (AbemaReplayLengths) -> Unit) {
         val began = clockMs()
-        read(active, view, view::mediaToken, 65536, false) { tokenText ->
+        view.client { raw -> if (live(active, view)) guarded(active) {
+            val client = json(raw, 4096)?.takeIf { it.length() == 2 }
+            val language = client?.opt("language") as? String
+            val timeZone = client?.opt("timeZone") as? String
+            if (language == null || timeZone == null) return@guarded poll(active)
+            // A query the core refuses is the request admission's refusal.
+            val url = abemaRequestUrl(AbemaRequest.MediaToken(language, timeZone)) ?: return@guarded stop(active, "RESOURCE_REFUSED")
+            replayToken(active, view, request, refused, began, url, done)
+        } }
+    }
+
+    private fun replayToken(active: Attempt, view: AbemaMetadataRuntimeView, request: AbemaReplayLengthRequest,
+        refused: String, began: Long, tokenUrl: String, done: (AbemaReplayLengths) -> Unit) {
+        read(active, view, { view.fetch(tokenUrl, 65536, REPLAY_LENGTH_LIMITS.abemaRequestMs.toInt(), false, true, it) }, 65536, false) { tokenText ->
             parse(active, view, checkNotNull(tokenText), ::revealAbemaMediaToken) { mediaToken ->
                 if (mediaToken == null) return@parse stop(active, refused)
                 val found = arrayOfNulls<Long>(request.slots.size)
@@ -706,29 +714,6 @@ internal class AbemaMetadataRuntimeCoordinator(
         private const val BODY_RAW = 8192 * 6 + 2
         // One body chunk's page result: 262,144 units, each escaped at most 6 characters.
         private const val REPLY_CHUNK_RAW = 262_144 * 6 + 2
-        private val FAILURES = setOf("HTTP", "RESPONSE", "POLICY", "RUNTIME", "TIMEOUT", "PROFILE_HTTP", "PROFILE_RESPONSE",
-            "REPLAY_RESPONSE", "REPLAY_TIMEOUT", "REPLAY_TRANSPORT", "REPLAY_REDIRECT",
-            "REPLAY_HTTP_401", "REPLAY_HTTP_403", "REPLAY_HTTP_404", "REPLAY_HTTP_410", "REPLAY_HTTP_429",
-            "REPLAY_HTTP_3XX", "REPLAY_HTTP_4XX", "REPLAY_HTTP_5XX", "REPLAY_HTTP_OTHER",
-            "SEARCH_RESPONSE", "SEARCH_TIMEOUT", "SEARCH_TRANSPORT", "SEARCH_REDIRECT",
-            "SEARCH_HTTP_401", "SEARCH_HTTP_403", "SEARCH_HTTP_404", "SEARCH_HTTP_410", "SEARCH_HTTP_429",
-            "SEARCH_HTTP_3XX", "SEARCH_HTTP_4XX", "SEARCH_HTTP_5XX", "SEARCH_HTTP_OTHER",
-            "SCHEDULE_RESPONSE", "SCHEDULE_TIMEOUT", "SCHEDULE_TRANSPORT", "SCHEDULE_REDIRECT",
-            "SCHEDULE_HTTP_401", "SCHEDULE_HTTP_403", "SCHEDULE_HTTP_404", "SCHEDULE_HTTP_410", "SCHEDULE_HTTP_429",
-            "SCHEDULE_HTTP_3XX", "SCHEDULE_HTTP_4XX", "SCHEDULE_HTTP_5XX", "SCHEDULE_HTTP_OTHER",
-            "SLOT_RESPONSE", "SLOT_TIMEOUT", "SLOT_TRANSPORT", "SLOT_REDIRECT",
-            "SLOT_HTTP_401", "SLOT_HTTP_403", "SLOT_HTTP_404", "SLOT_HTTP_410", "SLOT_HTTP_429",
-            "SLOT_HTTP_3XX", "SLOT_HTTP_4XX", "SLOT_HTTP_5XX", "SLOT_HTTP_OTHER",
-            "SERIES_RESPONSE", "SERIES_TIMEOUT", "SERIES_TRANSPORT", "SERIES_REDIRECT",
-            "SERIES_HTTP_401", "SERIES_HTTP_403", "SERIES_HTTP_404", "SERIES_HTTP_410", "SERIES_HTTP_429",
-            "SERIES_HTTP_3XX", "SERIES_HTTP_4XX", "SERIES_HTTP_5XX", "SERIES_HTTP_OTHER",
-            "PROFILE_TIMEOUT", "EPISODE_RESPONSE", "EPISODE_TIMEOUT", "EPISODE_TRANSPORT", "EPISODE_REDIRECT",
-            "EPISODE_HTTP_401", "EPISODE_HTTP_403", "EPISODE_HTTP_404", "EPISODE_HTTP_410", "EPISODE_HTTP_429",
-            "EPISODE_HTTP_3XX", "EPISODE_HTTP_4XX", "EPISODE_HTTP_5XX", "EPISODE_HTTP_OTHER",
-            "CHALLENGE_POLICY", "CHALLENGE_RESPONSE", "CHALLENGE_TIMEOUT", "CHALLENGE_TRANSPORT", "CHALLENGE_REDIRECT",
-            "CHALLENGE_HTTP_401", "CHALLENGE_HTTP_403", "CHALLENGE_HTTP_404", "CHALLENGE_HTTP_410", "CHALLENGE_HTTP_429",
-            "CHALLENGE_HTTP_3XX", "CHALLENGE_HTTP_4XX", "CHALLENGE_HTTP_5XX", "CHALLENGE_HTTP_OTHER",
-            "TOKEN_POLICY", "TOKEN_RESPONSE", "TOKEN_TIMEOUT", "TOKEN_TRANSPORT", "TOKEN_REDIRECT", "TOKEN_CHALLENGE_EXPIRED")
         fun safeEpisodeTitle(title: String): Boolean {
             if (title.length !in 1..160 || title != title.trim()) return false
             var at = 0

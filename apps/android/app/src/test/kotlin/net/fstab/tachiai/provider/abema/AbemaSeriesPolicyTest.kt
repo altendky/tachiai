@@ -59,7 +59,7 @@ class AbemaSeriesPolicyTest {
         val next = AbemaSeriesPageRequest("series-A", 40, "series-A_s10", "series-A_eg1", listOf(1, 2), newest = true)
         val url = next.contentsUrl("series-A_eg1", "series-A_s10", listOf(1, 2))
         assertTrue(url.endsWith("&orderType=desc&limit=20&offset=40&includes=liveEvent%2Cslot&viewingTypes=1%2C2"))
-        assertEquals(AbemaSeriesStep.CONTENTS, AbemaMetadataRuntimePolicy.seriesStep(URI(url), next)?.step)
+        assertEquals(AbemaSeriesStep.CONTENTS, AbemaMetadataRuntimePolicy.seriesStep(URI(url), next))
         for (other in listOf(url.replace("viewingTypes=1%2C2", "viewingTypes=2%2C1"), url.replace("viewingTypes=1%2C2", "viewingTypes=1"),
             url.replace("offset=40", "offset=20"), url.replace("desc", "asc"), next.seriesUrl(), next.sectionsUrl("series-A_eg1", "series-A_s10")))
             assertNull(other, AbemaMetadataRuntimePolicy.seriesStep(URI(other), next))

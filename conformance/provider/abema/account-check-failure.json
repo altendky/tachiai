@@ -1,0 +1,118 @@
+{
+  "function": "abema_account_check_failure",
+  "description": "How a failed ABEMA account check step fails the action: an inconclusive answer is temporary when checking a saved account or renewing it, refused for a new sign-in; every other failure is refused.",
+  "cases": [
+    {
+      "name": "verified, saved account or renewal",
+      "input": {
+        "check": "verified",
+        "inconclusiveTemporary": true
+      },
+      "expected": null
+    },
+    {
+      "name": "profileRejected, saved account or renewal",
+      "input": {
+        "check": "profileRejected",
+        "inconclusiveTemporary": true
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "profileInconclusive, saved account or renewal",
+      "input": {
+        "check": "profileInconclusive",
+        "inconclusiveTemporary": true
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "identityMismatch, saved account or renewal",
+      "input": {
+        "check": "identityMismatch",
+        "inconclusiveTemporary": true
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "emailUnregistered, saved account or renewal",
+      "input": {
+        "check": "emailUnregistered",
+        "inconclusiveTemporary": true
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "emailRejected, saved account or renewal",
+      "input": {
+        "check": "emailRejected",
+        "inconclusiveTemporary": true
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "emailInconclusive, saved account or renewal",
+      "input": {
+        "check": "emailInconclusive",
+        "inconclusiveTemporary": true
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "verified, new sign-in",
+      "input": {
+        "check": "verified",
+        "inconclusiveTemporary": false
+      },
+      "expected": null
+    },
+    {
+      "name": "profileRejected, new sign-in",
+      "input": {
+        "check": "profileRejected",
+        "inconclusiveTemporary": false
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "profileInconclusive, new sign-in",
+      "input": {
+        "check": "profileInconclusive",
+        "inconclusiveTemporary": false
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "identityMismatch, new sign-in",
+      "input": {
+        "check": "identityMismatch",
+        "inconclusiveTemporary": false
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "emailUnregistered, new sign-in",
+      "input": {
+        "check": "emailUnregistered",
+        "inconclusiveTemporary": false
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "emailRejected, new sign-in",
+      "input": {
+        "check": "emailRejected",
+        "inconclusiveTemporary": false
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "emailInconclusive, new sign-in",
+      "input": {
+        "check": "emailInconclusive",
+        "inconclusiveTemporary": false
+      },
+      "expected": "refused"
+    }
+  ]
+}

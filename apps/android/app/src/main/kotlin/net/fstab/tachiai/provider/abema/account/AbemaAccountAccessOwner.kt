@@ -456,20 +456,12 @@ internal class AbemaAccountAccessOwner(
                 val profile = transport.profile(record.grant.userId, record.grant.bearer)
                 emit(marker("PROFILE_DONE"))
                 check()
-                when (profile) {
-                    is AbemaAccountProfileResult.Identity -> if (profile.id != record.grant.userId) accountRefused()
-                    AbemaAccountProfileResult.Rejected -> accountRefused()
-                    AbemaAccountProfileResult.Inconclusive -> throw AbemaAccountException(AbemaAccountFailure.TEMPORARY)
-                }
+                profile.check(record.grant.userId).requireVerified()
                 check()
                 val email = transport.emailRegistration(record.grant.userId, record.grant.bearer)
                 emit(marker("EMAIL_DONE"))
                 check()
-                when (email) {
-                    AbemaAccountEmailResult.REGISTERED -> Unit
-                    AbemaAccountEmailResult.INCONCLUSIVE -> throw AbemaAccountException(AbemaAccountFailure.TEMPORARY)
-                    else -> accountRefused()
-                }
+                email.check().requireVerified()
                 check()
             }
             accepted = Proof(snapshot, work.generation, synchronized(lock) { lastWall })

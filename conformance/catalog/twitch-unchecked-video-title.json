@@ -1,0 +1,13 @@
+{
+  "function": "twitch_unchecked_video_title",
+  "description": "Tachiai's own title for a public Twitch video link imported without metadata (Android's twitchUncheckedVideoTitle).",
+  "cases": [
+    {
+      "name": "a video",
+      "input": {
+        "id": "123"
+      },
+      "expected": "Public Twitch video 123 (metadata not checked)"
+    }
+  ]
+}

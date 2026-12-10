@@ -6,6 +6,7 @@ import net.fstab.tachiai.core.ReplayLengthOutcome
 import net.fstab.tachiai.core.ReplayLengthRetry
 import net.fstab.tachiai.core.replayLengthAccepted
 import net.fstab.tachiai.core.replayLengthFinish
+import net.fstab.tachiai.core.replayLengthLimits
 import net.fstab.tachiai.core.replayLengthNext
 import net.fstab.tachiai.feature.connections.page
 import net.fstab.tachiai.presentation.coreKey
@@ -14,7 +15,10 @@ import net.fstab.tachiai.presentation.coreKey
 // with their scheduled span. Display metadata only, kept in memory for the app
 // process, so the picker's Episodes and the provider screen's Browse episodes
 // share what either has read. Thread-safe.
-internal class ReplayLengthCache(private val capacity: Int = 2_000) {
+// How many lengths are kept, and how ABEMA's are read: the shared core's (#1382).
+internal val REPLAY_LENGTH_LIMITS = replayLengthLimits()
+
+internal class ReplayLengthCache(private val capacity: Int = REPLAY_LENGTH_LIMITS.cachedLengths) {
     private val known = object : LinkedHashMap<CatalogResource, Long>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CatalogResource, Long>) = size > capacity
     }

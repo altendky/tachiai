@@ -1,6 +1,7 @@
 import type { AppResource, AppService, AppStream } from './app-config';
 import { modelError, wellFormed, type TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
+import { loadCatalogCore, type CatalogCore } from './app-catalog-paging';
 
 type ModelIntent = ReturnType<TachiaiModel['parseAbemaLink']>['resource']['intent'];
 const INTENTS: Partial<Record<string, AppResource['intent']>> = { channel: 'CHANNEL', broadcast: 'BROADCAST', video: 'VIDEO', collection: 'COLLECTION' };
@@ -26,6 +27,14 @@ export function twitchPublicInput(model: TachiaiModel, input: string): TwitchPub
     { kind: parsed.kind === 'videoId' ? 'video' : 'broadcaster', identity: parsed.id };
 }
 
+// A Twitch video's unchecked title is the core's (Android's
+// twitchUncheckedVideoTitle), loaded with the page's core.
+type TitleCore = Pick<CatalogCore, 'twitchUncheckedVideoTitle'>;
+let titles: Promise<TitleCore> | undefined;
+// Supplies an already loaded core instead, for Node test runs of this source,
+// which has no page to load the browser module from.
+export function provideTwitchTitles(core: TitleCore): void { titles = Promise.resolve(core); }
+
 // Native's local import contracts: public syntax only, with availability
 // left unknown. Twitch login aliases require an authenticated metadata lookup.
 export async function localPublicLink(service: AppService, input: string): Promise<Omit<AppStream, 'id'> | undefined> {
@@ -33,8 +42,9 @@ export async function localPublicLink(service: AppService, input: string): Promi
   if (service === 'abema') return abemaPublicLink(model, input);
   const parsed = twitchPublicInput(model, input);
   if (parsed?.kind !== 'video') return;
+  const core = await (titles ??= loadCatalogCore());
   return { resource: { kind: 'video', identity: parsed.identity, intent: 'VIDEO' },
-    title: `Public Twitch video ${parsed.identity} (metadata not checked)`, availability: 'UNKNOWN' };
+    title: core.twitchUncheckedVideoTitle(parsed.identity), availability: 'UNKNOWN' };
 }
 
 export const samePublicResource = (a: AppStream['resource'], b: AppStream['resource']) =>

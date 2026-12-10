@@ -13,7 +13,9 @@ import net.fstab.tachiai.core.CatalogPageEvent
 import net.fstab.tachiai.core.CatalogPageFailure
 import net.fstab.tachiai.core.CatalogPageOutcome
 import net.fstab.tachiai.core.CatalogPageState
-import net.fstab.tachiai.core.SettingsLine
+import net.fstab.tachiai.core.catalogAddRefusal
+import net.fstab.tachiai.core.catalogBackLine
+import net.fstab.tachiai.core.catalogChildHeadingText
 import net.fstab.tachiai.core.catalogNoticeText
 import net.fstab.tachiai.model.linkInput
 import net.fstab.tachiai.core.render
@@ -484,17 +486,15 @@ internal class StreamManagementController(
             val known = (snapshot.entries.firstOrNull { it.resource == resource } ?:
                 snapshot.configured.firstOrNull { it.entry.resource == resource }?.entry)?.title
             val title = known ?: resource.identity
-            val label = when {
-                snapshot.query.parent != null -> snapshot.childHeading?.let { SettingsLine.BackTo(it) } ?: SettingsLine.BackToItems
-                lastLookup != null -> SettingsLine.BackToLookupResults
-                snapshot.query.search != null -> SettingsLine.BackToSearchResults
+            val kind = catalogListingKind(snapshot.query, lastLookup)
+            val label = catalogBackLine(kind, when {
+                snapshot.query.parent != null -> snapshot.childHeading
                 snapshot.query.collectionId != null -> snapshot.capabilities?.collections?.firstOrNull { it.id == snapshot.query.collectionId }?.title
-                    ?.let { SettingsLine.BackTo(it) } ?: SettingsLine.BackToResults
-                else -> snapshot.capabilities?.browseTitle?.let { SettingsLine.BackTo(it) } ?: SettingsLine.BackToResults
-            }
+                else -> snapshot.capabilities?.browseTitle
+            })
             val id = discoveryContexts.incrementAndGet()
             publish { it.copy(discoveryContextId = id, retainedDiscoveryContextIds = retainedIds(id),
-                childHeading = "${snapshot.capabilities?.childrenFor(resource, catalog.providerId)?.headingPrefix ?: "Items under"} $title",
+                childHeading = catalogChildHeadingText(snapshot.capabilities?.childrenFor(resource, catalog.providerId)?.headingPrefix, title).render(),
                 childTitle = known, navigationBackLabel = label.render(),
                 childGroups = emptyList(), childGroup = null) }
         }
@@ -712,12 +712,9 @@ internal class StreamManagementController(
         val dialog = snapshot.link ?: return@synchronized
         val entry = dialog.entry ?: return@synchronized
         if (closed || snapshot.loading || snapshot.saving || dialog.loading || dialog.saving || snapshot.storageFailed || snapshot.configured == null) return@synchronized
-        val message = when {
-            snapshot.configured.any { it.entry.resource == entry.resource } -> catalogNoticeText(CatalogNotice.ALREADY_CONFIGURED).render()
-            snapshot.configured.size >= MAX_CONFIGURED_SOURCES -> catalogNoticeText(CatalogNotice.STREAM_LIMIT_REACHED).render()
-            entry.resource.providerId != catalog.providerId -> catalogNoticeText(CatalogNotice.OTHER_PROVIDER).render()
-            else -> null
-        }
+        val message = catalogAddRefusal(snapshot.configured.any { it.entry.resource == entry.resource },
+            snapshot.configured.size >= MAX_CONFIGURED_SOURCES, entry.resource.providerId != catalog.providerId)
+            ?.let { catalogNoticeText(it).render() }
         if (message != null) { publish { it.copy(link = dialog.copy(message = message)) }; return@synchronized }
         val revision = linkRevision.get()
         mutate(expectedLinkRevision = revision) { store.add(entry, knownReplayLength(entry.resource), legacy) }

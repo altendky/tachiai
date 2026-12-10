@@ -1,15 +1,18 @@
 // ABEMA's media, CDN and license URL rules are the shared core's (#991), as
 // on Android. The app's guest loads them before its source and license
 // checks; the provider frame, which cannot run the core, uses its checked
-// copy (abema-media-rules.ts).
+// copy (abema-protected-binding.ts).
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
-export type AbemaMediaCore = Pick<Core, 'abemaMediaSourceVerdict' | 'abemaReplaySourceBound' | 'abemaLicenseAllowed'>;
+export type AbemaMediaCore = Pick<Core, 'abemaMediaSourceVerdict' | 'abemaReplaySourceBound' | 'abemaReplayStreamAllowed' |
+  'abemaLicenseAllowed'>;
+// One pair the provider's manifest-query builder adds to a replay's manifest.
+export type AbemaQueryPair = Parameters<Core['abemaReplaySourceBound']>[4][number];
 // ABEMA's request URLs and the answers the guest and series pages read are
 // the shared core's too (#1300), as Android's runtime builds and reads them.
 export type AbemaProviderCore = Pick<Core, 'abemaRequestUrl' | 'abemaRequestOperation' | 'abemaSeriesStructure' |
   'abemaSeriesSections' | 'abemaSeriesContents' | 'abemaLiveChannel' | 'abemaRegion' | 'abemaSlotPlan' | 'abemaReplayEligibility' |
   'abemaTimetable' | 'abemaSchedulePage' | 'abemaSearchModules' | 'abemaSearchRequest' | 'abemaSearchStep' | 'abemaReplayLengthSlot' |
-  'abemaManifestSeconds' | 'abemaReplayLengthManifest' | 'dashManifestLimits'>;
+  'abemaManifestSeconds' | 'abemaReplayLengthManifest' | 'dashManifestLimits' | 'replayLengthLimits'>;
 let loadingCore: Promise<Core> | undefined;
 function loadCore(): Promise<Core> {
   const loading = loadingCore ??= (async () => {

@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 // The provider frame's copy of the shared core's ABEMA media, CDN and license
 // rules must give every one of the core's own answers (#991).
 const vectors = (name: string) => JSON.parse(readFileSync(new URL(`../../../conformance/provider/abema/${name}.json`, import.meta.url), 'utf8'));
-const suites = ['cdn-host', 'media-source', 'replay-source-bound', 'declared-media', 'license'].map(name => vectors(name));
+const suites = ['cdn-host', 'media-source', 'replay-source-bound', 'replay-stream', 'declared-media', 'license'].map(name => vectors(name));
 
 test.beforeEach(async ({ page }) => { await page.goto('./'); });
 
@@ -30,7 +30,9 @@ test('the provider frame applies the shared core ABEMA media rules', async ({ pa
     const run: Record<string, (input: any) => unknown> = {
       abema_cdn_host: input => rules.abemaCdnHost(input.host),
       abema_media_source_verdict: input => rules.abemaMediaSourceVerdict(input.url, input.source, input.mediaToken),
-      abema_replay_source_bound: input => rules.abemaReplaySourceBound(input.url, input.advertised, input.episodeId, input.mediaToken),
+      abema_replay_source_bound: input => rules.abemaReplaySourceBound(input.url, input.advertised, input.episodeId, input.mediaToken,
+        input.manifestQuery),
+      abema_replay_stream_allowed: input => rules.abemaReplayStreamAllowed(input.stream),
       abema_declared_media_verdict: input => rules.abemaDeclaredMediaVerdict(input.url, input.manifest),
       abema_license_allowed: input => rules.abemaLicenseAllowed(input.url, input.method, input.binding, input.mediaToken),
     };
@@ -43,4 +45,41 @@ test('the provider frame applies the shared core ABEMA media rules', async ({ pa
   }, suites);
   expect(mismatches).toEqual([]);
   expect(suites.reduce((count, suite) => count + suite.cases.length, 0)).toBeGreaterThan(200);
+});
+
+// The provider frame's copy of the core's Clear Key challenge rule (#1373).
+test('the provider frame applies the shared core Clear Key challenge rule', async ({ page }) => {
+  const suite = JSON.parse(readFileSync(new URL('../../../conformance/playback/clear-key-request.json', import.meta.url), 'utf8'));
+  const mismatches = await page.evaluate(async (suite) => {
+    const { clearKeyRequest } = await import('/harness/src/abema-clear-key.ts');
+    return suite.cases.flatMap((item: any) => {
+      const actual = clearKeyRequest(item.input.body, item.input.expectedKids);
+      return JSON.stringify(actual) === JSON.stringify(item.expected) ? [] : [`${item.name}: ${JSON.stringify(actual)}`];
+    });
+  }, suite);
+  expect(mismatches).toEqual([]);
+  expect(suite.cases.length).toBeGreaterThan(30);
+});
+
+// The provider frame's copy of the core's Clear Key licence rule (#1373),
+// given the challenge's key IDs as the CDM owner gives them.
+test('the provider frame applies the shared core Clear Key licence rule', async ({ page }) => {
+  const suite = JSON.parse(readFileSync(new URL('../../../conformance/playback/clear-key-license.json', import.meta.url), 'utf8'));
+  const mismatches = await page.evaluate(async (suite) => {
+    const { clearKeyLicense, clearKeyRequest } = await import('/harness/src/abema-clear-key.ts');
+    const decoded = (text: string) => {
+      try { const binary = atob(text); return btoa(binary) === text ? Uint8Array.from(binary, character => character.charCodeAt(0)) : undefined; }
+      catch { return undefined; }
+    };
+    return suite.cases.flatMap((item: any) => {
+      const answer = decoded(item.input.answer), request = decoded(item.input.request);
+      const standard = request !== undefined && clearKeyRequest(item.input.request, []).shape === 'standardKidsJson';
+      const kids: string[] = standard ? JSON.parse(new TextDecoder().decode(request)).kids : [];
+      const licence = standard && answer !== undefined ? clearKeyLicense(answer, kids) : undefined;
+      const actual = licence === undefined ? null : new TextDecoder().decode(licence);
+      return actual === item.expected ? [] : [`${item.name}: ${actual}`];
+    });
+  }, suite);
+  expect(mismatches).toEqual([]);
+  expect(suite.cases.length).toBeGreaterThan(20);
 });

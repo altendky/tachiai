@@ -1,0 +1,17 @@
+{
+  "function": "license_source",
+  "description": "Where Tachiai's source is and its own license files (Android's SOURCE_CODE_URL and TACHIAI_LICENSES).",
+  "cases": [
+    {
+      "name": "the repository and the MIT and Apache files",
+      "input": {},
+      "expected": {
+        "url": "https://github.com/altendky/tachiai",
+        "own": [
+          "tachiai-core-licenses/tachiai/LICENSE-MIT",
+          "tachiai-core-licenses/tachiai/LICENSE-APACHE"
+        ]
+      }
+    }
+  ]
+}

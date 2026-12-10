@@ -188,8 +188,13 @@ import net.fstab.tachiai.platform.media.toCore
 import net.fstab.tachiai.core.RouteNotice
 import net.fstab.tachiai.core.TimelineConsistency
 import net.fstab.tachiai.core.RouteSwitchEnd
-import net.fstab.tachiai.core.RouteSwitchReason
 import net.fstab.tachiai.core.RunScope
+import net.fstab.tachiai.core.ViewerDiagnostic
+import net.fstab.tachiai.core.ViewerReplayPositionsProblem
+import net.fstab.tachiai.core.ViewerSideMovement
+import net.fstab.tachiai.core.ViewerTransportMove
+import net.fstab.tachiai.platform.diagnostics.logViewerDiagnostic
+import net.fstab.tachiai.platform.media.core
 import net.fstab.tachiai.core.ViewerStop
 import net.fstab.tachiai.core.PlaybackNotice
 import net.fstab.tachiai.core.PairOffsetMessage
@@ -1102,8 +1107,7 @@ open class PrototypeActivity : ComponentActivity() {
                 val replay = source.kind == PrototypePlaybackKind.REPLAY
                 val events: (PrototypeFeedEvent) -> Unit = { event ->
                     if (currentAttempt() && failures[index] == null) {
-                        viewerLine(DiagnosticKey.SLOT to if (index == 0) "A" else "B", DiagnosticKey.SOURCE to source.diagnosticName,
-                            DiagnosticKey.EVENT to event)
+                        viewer(ViewerDiagnostic.FeedEvent(if (index == 0) FeedSide.A else FeedSide.B, source.diagnosticName, event.name))
                         if (event == PrototypeFeedEvent.NETWORK_APPROVAL_REQUIRED)
                             failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.MEDIA_APPROVAL_REQUIRED))
                         else if (event == PrototypeFeedEvent.FAILED || event == PrototypeFeedEvent.STOPPED)
@@ -1276,22 +1280,21 @@ open class PrototypeActivity : ComponentActivity() {
             val timingStatus = playback?.status
             if (timingStatus != lastTimingStatus) {
                 lastTimingStatus = timingStatus
-                viewerLine(DiagnosticKey.TIMING_STATUS to diagnosticVariant(playback?.statusMessage))
+                viewer(ViewerDiagnostic.TimingStatus(playback?.statusMessage))
             }
             if (playback?.busy == true && playback?.pair?.delayBuild == null && now - lastTimingSample >= 1_000) {
                 lastTimingSample = now
                 logTimingSnapshots("CHECK")
                 playback?.pair?.pendingSeekDiagnostics?.forEach { target ->
-                    val error = target.actualClockMs?.let { runCatching { Math.subtractExact(it, target.targetClockMs) }.getOrNull() }
-                    viewerEvent("TIMING_TARGET", DiagnosticKey.SIDE to target.side, DiagnosticKey.ERROR_MS to error,
-                        DiagnosticKey.LIVE_CLOCK to target.liveClock, DiagnosticKey.STATE to playerStateName(target.state))
+                    viewer(ViewerDiagnostic.TimingTarget(target.side.core(), target.targetClockMs, target.actualClockMs,
+                        target.liveClock, target.state))
                 }
             }
             // A building delay (#618) can last minutes: one line every 10 s.
             playback?.pair?.delayBuild?.let { build ->
                 if (now - lastTimingSample >= 10_000) {
                     lastTimingSample = now
-                    viewerLine(DiagnosticKey.TIMING to "DELAY_BUILD_WAIT", DiagnosticKey.SIDE to build.side, DiagnosticKey.REMAINING_MS to build.remainingMs)
+                    viewer(ViewerDiagnostic.DelayBuildWait(build.side.core(), build.remainingMs))
                 }
             }
             if (now - lastSample >= 5_000) {
@@ -1299,9 +1302,7 @@ open class PrototypeActivity : ComponentActivity() {
                 logPairOffsetDrift(now)
                 NativeMixedSide.entries.forEach { side ->
                     playback?.member(side)?.timingSnapshot()?.let { value ->
-                        viewerLine(DiagnosticKey.SLOT to side, DiagnosticKey.STATE to playerStateName(value.state),
-                            DiagnosticKey.PLAYING to value.playing, DiagnosticKey.POSITION_MS to value.positionMs,
-                            DiagnosticKey.DURATION_MS to value.durationMs)
+                        viewer(ViewerDiagnostic.FeedSample(side.core(), value.state, value.playing, value.positionMs, value.durationMs))
                         playback?.member(side)?.qualitySnapshot()?.closedLines()?.forEach { quality ->
                             logDiagnostic(Log.DEBUG, DiagnosticTag.VIEWER, diagnosticFields(DiagnosticKey.SLOT to side) + quality)
                         }
@@ -1448,8 +1449,8 @@ open class PrototypeActivity : ComponentActivity() {
         val result = current.seekTogether(delta)
         syncDelayBuild()
         if (result.outcome == NativeSeekOutcome.REQUESTED || result.outcome == NativeSeekOutcome.CLAMPED) invalidatePlay()
-        viewerLine(DiagnosticKey.TRANSPORT to "SKIP", DiagnosticKey.DELTA_MS to delta, DiagnosticKey.MOVEMENT_MS to result.movementMs,
-            DiagnosticKey.OUTCOME to result.outcome, *skipRefusal(result))
+        viewer(ViewerDiagnostic.Transport(ViewerTransportMove.SKIP, delta, result.movementMs, null, result.outcome.name,
+            result.blockedBy?.core(), result.reason))
         publishPairTransport()
         return result
     }
@@ -1477,8 +1478,8 @@ open class PrototypeActivity : ComponentActivity() {
             retryIntentPolicy.backToLiveDispatched()
             pairOffsetSession?.invalidate(pair, PairOffsetMessage.ReturnedToLive)
         }
-        viewerLine(DiagnosticKey.TRANSPORT to "LIVE", DiagnosticKey.MOVEMENT_MS to result.movementMs,
-            DiagnosticKey.KEEPS_OFFSET to result.keepsOffset, DiagnosticKey.OUTCOME to result.outcome, *skipRefusal(result))
+        viewer(ViewerDiagnostic.Transport(ViewerTransportMove.LIVE, null, result.movementMs, result.keepsOffset, result.outcome.name,
+            result.blockedBy?.core(), result.reason))
         publishPairTransport()
         return result
     }
@@ -1517,8 +1518,8 @@ open class PrototypeActivity : ComponentActivity() {
             retryIntentPolicy.replayStartedOver()
             pairOffsetSession?.invalidate(pair)
         }
-        viewerLine(DiagnosticKey.TRANSPORT to "START_OVER_REPLAY", DiagnosticKey.MOVEMENT_MS to result.movementMs,
-            DiagnosticKey.KEEPS_OFFSET to result.keepsOffset, DiagnosticKey.OUTCOME to result.outcome, *skipRefusal(result))
+        viewer(ViewerDiagnostic.Transport(ViewerTransportMove.START_OVER_REPLAY, null, result.movementMs, result.keepsOffset,
+            result.outcome.name, result.blockedBy?.core(), result.reason))
         publishPairTransport()
         return result
     }
@@ -1537,7 +1538,7 @@ open class PrototypeActivity : ComponentActivity() {
             handler.post {
                 if (epoch.get() != run || replayPositionKeys !== keys || replayPositionSaver !== saver || isDestroyed) return@post
                 replayPositionsLoading = false
-                val saved = result.getOrElse { viewerLine(DiagnosticKey.REPLAY_POSITIONS to "UNAVAILABLE"); emptyMap() }
+                val saved = result.getOrElse { viewer(ViewerDiagnostic.ReplayPositions(ViewerReplayPositionsProblem.UNAVAILABLE)); emptyMap() }
                 keys.forEachIndexed { index, key -> savedReplayResume[index] = key?.let(saved::get) }
                 saver.seed(saved.filterKeys { it in keys })
             }
@@ -1556,7 +1557,7 @@ open class PrototypeActivity : ComponentActivity() {
         if (due.isEmpty()) return
         worker.execute {
             runCatching { replayPositionStore(this).record(due) }
-                .onFailure { viewerLine(DiagnosticKey.REPLAY_POSITIONS to "SAVE_FAILED") }
+                .onFailure { viewer(ViewerDiagnostic.ReplayPositions(ViewerReplayPositionsProblem.SAVE_FAILED)) }
         }
     }
 
@@ -1567,7 +1568,7 @@ open class PrototypeActivity : ComponentActivity() {
         replayPositionSaver.forget(keys)
         worker.execute {
             runCatching { replayPositionStore(this).forget(keys) }
-                .onFailure { viewerLine(DiagnosticKey.REPLAY_POSITIONS to "FORGET_FAILED") }
+                .onFailure { viewer(ViewerDiagnostic.ReplayPositions(ViewerReplayPositionsProblem.FORGET_FAILED)) }
         }
     }
 
@@ -1603,7 +1604,7 @@ open class PrototypeActivity : ComponentActivity() {
             retryIntentPolicy.backToLiveDispatched()
             pairOffsetSession?.invalidate(pair, PairOffsetMessage.ReturnedToLive)
         }
-        viewerLine(DiagnosticKey.TIMING to "BACK_TO_LIVE", DiagnosticKey.SIDE to side, DiagnosticKey.OUTCOME to result.outcome)
+        viewer(ViewerDiagnostic.BackToLive(side.core(), result.outcome.name))
     }
 
     private fun requestTimingAdjustment(delta: Long, marked: Boolean,
@@ -1636,14 +1637,11 @@ open class PrototypeActivity : ComponentActivity() {
         }
         if (marked) {
             val movements = playback?.pair?.lastAlignmentPlan?.targets.orEmpty()
-            viewerLine(DiagnosticKey.TIMING to "MARK_ALIGNMENT", DiagnosticKey.DELTA_MS to delta,
-                DiagnosticKey.MOVEMENT_A_MS to movements.firstOrNull { it.side == NativeMixedSide.A }?.movementMs,
-                DiagnosticKey.MOVEMENT_B_MS to movements.firstOrNull { it.side == NativeMixedSide.B }?.movementMs,
-                DiagnosticKey.OUTCOME to result.outcome)
+            viewer(ViewerDiagnostic.MarkAlignment(delta, movements.map { ViewerSideMovement(it.side.core(), it.movementMs) },
+                result.outcome.name))
         } else {
             val relative = playback?.pair?.lastRelativePlan
-            viewerLine(DiagnosticKey.TIMING to "RELATIVE", DiagnosticKey.DELTA_MS to delta, DiagnosticKey.SIDE to relative?.side,
-                DiagnosticKey.MOVEMENT_MS to relative?.movementMs, DiagnosticKey.OUTCOME to result.outcome)
+            viewer(ViewerDiagnostic.RelativeTiming(delta, relative?.side?.core(), relative?.movementMs, result.outcome.name))
         }
         logDelayBuildStart()
         return result
@@ -1651,8 +1649,7 @@ open class PrototypeActivity : ComponentActivity() {
 
     private fun logDelayBuildStart() {
         playback?.pair?.delayBuild?.let {
-            viewerLine(DiagnosticKey.TIMING to "DELAY_BUILD", DiagnosticKey.SIDE to it.side, DiagnosticKey.TOTAL_MS to it.totalMs,
-                DiagnosticKey.REMAINING_MS to it.remainingMs)
+            viewer(ViewerDiagnostic.DelayBuild(it.side.core(), it.totalMs, it.remainingMs))
         }
     }
 
@@ -1665,8 +1662,7 @@ open class PrototypeActivity : ComponentActivity() {
         val end = pair.lastDelayBuildEnd ?: return
         if (end === handledDelayBuildEnd) return
         handledDelayBuildEnd = end
-        viewerLine(DiagnosticKey.TIMING to "DELAY_BUILD_END", DiagnosticKey.SIDE to end.side, DiagnosticKey.COMPLETED to end.completed,
-            DiagnosticKey.CANCELED to end.canceled, DiagnosticKey.RESTORED to end.restored)
+        viewer(ViewerDiagnostic.DelayBuildEnd(end.side.core(), end.completed, end.canceled, end.restored))
         if (end.completed) return
         // A user cancel is not a timing failure to record.
         if (end.canceled && timingEvidenceRequest?.pair === pair) timingEvidenceRequest = null
@@ -1685,8 +1681,7 @@ open class PrototypeActivity : ComponentActivity() {
         val adjusted = result == NativeDelayBuildAdjustment.ADDED || result == NativeDelayBuildAdjustment.REDUCED
         // A refused step leaves the build and its command as they were.
         if (!adjusted) session?.adjustPending(pair, -delta)
-        viewerLine(DiagnosticKey.TIMING to "DELAY_BUILD_ADJUST", DiagnosticKey.DELTA_MS to delta, DiagnosticKey.OUTCOME to result,
-            DiagnosticKey.TOTAL_MS to pair.delayBuild?.totalMs, DiagnosticKey.REMAINING_MS to pair.delayBuild?.remainingMs)
+        viewer(ViewerDiagnostic.DelayBuildAdjust(delta, result.name, pair.delayBuild?.totalMs, pair.delayBuild?.remainingMs))
         syncDelayBuild()
         viewer?.refresh()
         return NativeSeekPlan(if (adjusted) NativeSeekOutcome.REQUESTED else NativeSeekOutcome.UNAVAILABLE)
@@ -1786,7 +1781,7 @@ open class PrototypeActivity : ComponentActivity() {
             if (first && !pairOffsetRestoresAfterResume(resumedFromSaved, selection)) {
                 pairOffsetSkipStartup = true
                 retryIntentPolicy.replayResumeKept()
-                viewerLine(DiagnosticKey.TIMING to "OFFSET_RESTORE_SKIPPED", DiagnosticKey.REASON to "REPLAY_RESUMED")
+                viewer(ViewerDiagnostic.OffsetRestoreSkipped)
             }
             if (pairOffsetBaselineLost) state.invalidate(pair, PairOffsetMessage.RestoreAfterRecovery)
             if (pairOffsetSkipStartup) state.skipStartup()
@@ -1824,7 +1819,7 @@ open class PrototypeActivity : ComponentActivity() {
             values[0], values[1], now)?.let { delta ->
             state.planRecovery(pair, settlement?.revision ?: 0L, delta)?.let {
                 pairOffsetDeviation.attempted(now)
-                viewerLine(DiagnosticKey.TIMING to "OFFSET_RECOVERY", DiagnosticKey.DELTA_MS to it.deltaMs)
+                viewer(ViewerDiagnostic.OffsetRecovery(it.deltaMs))
                 dispatchPairOffset(it); return
             }
         }
@@ -1832,9 +1827,7 @@ open class PrototypeActivity : ComponentActivity() {
         if (step.start == PairOffsetRestoreStart.RESTART) {
             val estimate = pairOffsetRetryEstimate.correctionMs(values[0], values[1], now)
             state.planRestart(pair, settlement?.revision ?: 0L, correction, estimate)?.let {
-                viewerLine(DiagnosticKey.TIMING to "RETRY_OFFSET", DiagnosticKey.TIMELINE to timeline.consistency,
-                    DiagnosticKey.SOURCE to if (it.timelineRestore) "MARKED" else if (estimate != null) "PREVIOUS_PLAYBACK" else "SAVED_SECONDS",
-                    DiagnosticKey.DELTA_MS to it.deltaMs)
+                viewer(ViewerDiagnostic.RetryOffset(timeline.consistency.name, it.timelineRestore, estimate != null, it.deltaMs))
                 dispatchPairOffset(it)
             }
         } else if (step.start == PairOffsetRestoreStart.STARTUP)
@@ -1875,8 +1868,7 @@ open class PrototypeActivity : ComponentActivity() {
             pair.lastDelayBuildPlan?.outcome == NativeDelayBuildOutcome.NOT_PLAYING) {
             state.deferRestore(command)
             pairOffsetRestoreAwaitsPlay = true
-            viewerLine(DiagnosticKey.TIMING to "PAIR_OFFSET", DiagnosticKey.ORIGIN to command.origin, DiagnosticKey.DELTA_MS to command.deltaMs,
-                DiagnosticKey.OUTCOME to "DEFERRED_UNTIL_PLAYING")
+            viewer(ViewerDiagnostic.PairOffsetDeferred(command.origin.name, command.deltaMs))
             return
         }
         if (result.outcome in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) ||
@@ -1891,8 +1883,7 @@ open class PrototypeActivity : ComponentActivity() {
             setPlaybackIntent(false, PlaybackHealthIntent.OFFSET_UNCONFIRMED); invalidatePlay()
         }
         savePairOffsetIfNeeded()
-        viewerLine(DiagnosticKey.TIMING to "PAIR_OFFSET", DiagnosticKey.ORIGIN to command.origin, DiagnosticKey.DELTA_MS to command.deltaMs,
-            DiagnosticKey.OUTCOME to result.outcome)
+        viewer(ViewerDiagnostic.PairOffset(command.origin.name, command.deltaMs, result.outcome.name))
         logDelayBuildStart()
     }
 
@@ -1959,7 +1950,7 @@ open class PrototypeActivity : ComponentActivity() {
         val record = TimingFailureEvidence(evidence.kind, evidence.deltaMs, targets)
         worker.execute {
             runCatching { TimingFailureJournal(java.io.File(noBackupFilesDir, "timing-failures.tsv")).append(record) }
-                .onFailure { viewerLine(DiagnosticKey.TIMING_EVIDENCE to "UNAVAILABLE") }
+                .onFailure { viewer(ViewerDiagnostic.TimingEvidenceUnavailable) }
         }
     }
 
@@ -2000,7 +1991,7 @@ open class PrototypeActivity : ComponentActivity() {
             }
             val now = SystemClock.elapsedRealtime()
             val transport = latestFeedTransport(index, snapshot, now)?.let {
-                PlaybackHealthTransport(it.ageMs.coerceAtLeast(0), it.evidence, it.stage)
+                PlaybackHealthTransport(it.ageMs.coerceAtLeast(0), it.evidence.toCore(), it.stage)
             }
             val retry = feedRetries[index]
             val record = PlaybackHealthRecord(System.currentTimeMillis().coerceAtLeast(0),
@@ -2031,21 +2022,18 @@ open class PrototypeActivity : ComponentActivity() {
                 DiagnosticKey.EXCEPTION to transport?.evidence?.exceptionKind)
             worker.execute {
                 runCatching { PlaybackHealthJournal(java.io.File(noBackupFilesDir, "playback-health.tsv")).append(record) }
-                    .onFailure { viewerLine(DiagnosticKey.PLAYBACK_HEALTH_JOURNAL to "UNAVAILABLE") }
+                    .onFailure { viewer(ViewerDiagnostic.PlaybackHealthJournalUnavailable) }
             }
         } catch (_: Throwable) {
-            viewerLine(DiagnosticKey.PLAYBACK_HEALTH to "UNAVAILABLE")
+            viewer(ViewerDiagnostic.PlaybackHealthUnavailable)
         }
     }
 
     private fun logTimingSnapshots(phase: String) {
         NativeMixedSide.entries.forEach { side ->
             runCatching { playback?.member(side)?.timingSnapshot() }.getOrNull()?.let { value ->
-                viewerLine(DiagnosticKey.TIMING_SNAPSHOT to phase, DiagnosticKey.SLOT to side,
-                    DiagnosticKey.STATE to playerStateName(value.state), DiagnosticKey.PLAYING to value.playing,
-                    DiagnosticKey.PLAY_WHEN_READY to value.playWhenReady, DiagnosticKey.POSITION_MS to value.positionMs,
-                    DiagnosticKey.DURATION_MS to value.durationMs, DiagnosticKey.BUFFERED_MS to value.bufferedMs,
-                    DiagnosticKey.SEEKABLE to value.seekable, DiagnosticKey.PLAYING_AD to value.playingAd)
+                viewer(ViewerDiagnostic.TimingSnapshot(phase, side.core(), value.state, value.playing, value.playWhenReady,
+                    value.positionMs, value.durationMs, value.bufferedMs, value.seekable, value.playingAd))
             }
         }
     }
@@ -2109,8 +2097,7 @@ open class PrototypeActivity : ComponentActivity() {
                 }
                 replayResumeLoads[index] = ReplayResumeLoad(requested, SystemClock.elapsedRealtime())
                 replayResumeFromSaved[index] = !(retry.retrying && retry.replayPositionMs != null)
-                viewerLine(DiagnosticKey.SLOT to NativeMixedSide.entries[index], DiagnosticKey.REPLAY_RESUME to "SEEKING",
-                    DiagnosticKey.SAVED to replayResumeFromSaved[index])
+                viewer(ViewerDiagnostic.ReplayResumeSeeking(NativeMixedSide.entries[index].core(), replayResumeFromSaved[index]))
                 return
             }
             if (resumeStatus != ReplayResumeStatus.AT_TARGET) return
@@ -2292,8 +2279,7 @@ open class PrototypeActivity : ComponentActivity() {
                 // #618: a feed that resumed from its oldest recorded point alone
                 // no longer holds the applied offset, as after Back to live.
                 pair?.lastOldestResume?.takeIf { it !== resumedBefore }?.let { resume ->
-                    viewerLine(DiagnosticKey.TIMING to "OLDEST_RESUME", DiagnosticKey.SIDES to sideNames(resume.stale),
-                        DiagnosticKey.KEPT_OFFSET to resume.keepsOffset)
+                    viewer(ViewerDiagnostic.OldestResume(resume.stale.map { it.core() }, resume.keepsOffset))
                     if (!resume.keepsOffset && current.pair === pair) {
                         pairOffsetBaselineLost = true
                         pairOffsetSession?.invalidate(pair, PairOffsetMessage.ResumedFromOldest)
@@ -2556,26 +2542,12 @@ open class PrototypeActivity : ComponentActivity() {
     // and the feeds retry through the existing feed recovery path.
     private fun routeOrdinal(owner: ProviderEffectiveRoute) = owner.candidateProofs.indexOf(owner.proof) + 1
 
-    // TachiaiPrototype's lines through the core (#1320): closed fields only.
-    private fun viewerLine(vararg entries: Pair<DiagnosticKey, Any?>) = logDiagnostic(Log.DEBUG, DiagnosticTag.VIEWER, *entries)
+    // TachiaiPrototype's lines: the core picks the line from what happened (#1380).
+    private fun viewer(diagnostic: ViewerDiagnostic) = logViewerDiagnostic(diagnostic)
+    // The playback health lines stay field lists until the health journal's
+    // record reaches the core.
     private fun viewerEvent(event: String, vararg entries: Pair<DiagnosticKey, Any?>) =
         logDiagnosticEvent(Log.DEBUG, DiagnosticTag.VIEWER, event, *entries)
-    // Sides as one closed name, A_B for both; null for none.
-    private fun sideNames(sides: Collection<NativeMixedSide>) =
-        sides.sorted().joinToString("_") { it.name }.takeIf { it.isNotEmpty() }
-    // Which feed held a skip back, and why a held skip was refused, as closed names.
-    private fun skipRefusal(result: NativePairSkipPlan): Array<Pair<DiagnosticKey, Any?>> = arrayOf(
-        DiagnosticKey.BLOCKED_BY to result.blockedBy, DiagnosticKey.REFUSAL to diagnosticVariant(result.reason),
-        DiagnosticKey.REFUSAL_SIDE to result.reason?.let(::skipRefusalSide))
-    private fun skipRefusalSide(reason: SkipHoldRefusal): FeedSide? = when (reason) {
-        is SkipHoldRefusal.NotReady -> reason.side
-        is SkipHoldRefusal.Changed -> reason.side
-        is SkipHoldRefusal.Advertisement -> reason.side
-        is SkipHoldRefusal.CannotSkip -> reason.side
-        is SkipHoldRefusal.OutsideWindow -> reason.side
-        is SkipHoldRefusal.Live -> reason.side
-        is SkipHoldRefusal.AtLimit -> reason.side
-    }
 
     // Effects reach main in order; one emitted while another is carried out
     // waits for it.
@@ -2637,19 +2609,10 @@ open class PrototypeActivity : ComponentActivity() {
 
     // Closed diagnostics as before: ordinals and slots, never route names.
     private fun logRouteDiagnostic(routeRun: ViewerRouteRun, diagnostic: RouteDiagnostic) {
-        val slots = diagnostic.feeds.mapNotNull(routeRun::slot).map { NativeMixedSide.entries[it] }
-        val reason = when (val value = diagnostic.reason) {
-            is RouteSwitchReason.Feed -> value.reason.name
-            RouteSwitchReason.Retry -> "RETRY"
-            RouteSwitchReason.RouteEdited -> "ROUTE_EDITED"
-            RouteSwitchReason.RouteRemoved -> "ROUTE_REMOVED"
-        }
-        // routeSwitch=SWITCHED, EXHAUSTED or STOPPED (#1320), as desktop and
-        // the web app write it; an unknown origin route is left out.
-        viewerLine(DiagnosticKey.ROUTE_SWITCH to diagnostic.end, DiagnosticKey.FROM to diagnostic.fromOrdinal,
-            DiagnosticKey.TO to diagnostic.toOrdinal.takeIf { diagnostic.end == RouteSwitchEnd.SWITCHED },
-            DiagnosticKey.SLOTS to sideNames(slots), DiagnosticKey.REASON to reason,
-            DiagnosticKey.STARTUP to diagnostic.startup.takeIf { diagnostic.end == RouteSwitchEnd.STOPPED })
+        val slots = diagnostic.feeds.mapNotNull(routeRun::slot).map { NativeMixedSide.entries[it].core() }
+        // routeSwitch=SWITCHED, EXHAUSTED or STOPPED (#1320); the core picks
+        // the fields (#1380).
+        viewer(ViewerDiagnostic.RouteSwitch(diagnostic, slots))
     }
 
     private fun routeSwitchActive(routeRun: ViewerRouteRun) =
@@ -3026,19 +2989,18 @@ open class PrototypeActivity : ComponentActivity() {
         val (cleared, slots) = DebugRouteFaults.take()
         if (cleared) {
             routes.values.forEach { it.debugFault = false }
-            viewerEvent("ROUTE_FAULT_CLEARED")
+            viewer(ViewerDiagnostic.RouteFaultCleared)
         }
         slots.forEach { index ->
             val id = selection?.slots?.getOrNull(index)?.instanceId
             val owner = id?.let(routeOwners::get)
             val route = id?.let(routes::get)
-            val slot = NativeMixedSide.entries[index].name
-            if (owner == null || route == null) viewerEvent("ROUTE_FAULT", DiagnosticKey.SLOT to slot, DiagnosticKey.RESULT to "NO_ROUTE")
+            val slot = NativeMixedSide.entries[index].core()
+            if (owner == null || route == null) viewer(ViewerDiagnostic.RouteFault(slot, null))
             else {
                 DebugRouteFaults.fault(owner.routeIdentity)
                 route.debugFault = true
-                viewerEvent("ROUTE_FAULT", DiagnosticKey.SLOT to slot, DiagnosticKey.ROUTE to routeOrdinal(owner),
-                    DiagnosticKey.RESULT to "APPLIED")
+                viewer(ViewerDiagnostic.RouteFault(slot, routeOrdinal(owner).toLong()))
             }
         }
     }
@@ -3243,7 +3205,7 @@ open class PrototypeActivity : ComponentActivity() {
         budget = null
         disposing = false
         updateRecoveryState()
-        if (cleanupFailed) viewerLine(DiagnosticKey.CLEANUP to "FAILED")
+        if (cleanupFailed) viewer(ViewerDiagnostic.CleanupFailed)
     } }
 
     private fun releaseRoutes() {

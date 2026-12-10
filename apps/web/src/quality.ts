@@ -2,7 +2,6 @@ import type shaka from 'shaka-player/dist/shaka-player.compiled';
 import type { QualityCodec, QualityControl as CoreControl, QualityRequest as CoreRequest, QualityTrack as CoreTrack }
   from '../../../build/core/web/tachiai_core_web.js';
 import { playheadFormat, type FormatCodec, type PlayheadFormat } from './formats';
-import { renderText } from './core-text';
 
 export type QualityKind = 'video' | 'audio';
 export interface QualityTrack {
@@ -49,7 +48,6 @@ export const copyRequest = (value: QualityRequest): QualityRequest => value ? { 
 // The shared core's records (#991), which resolve, decide and word a feed's
 // quality; these types stay the player's and the store's.
 export type QualityCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'qualityResolve'>;
-export type QualityTextCore = typeof import('../../../build/core/web/tachiai_core_web.js');
 export const coreTrack = (value: QualityTrack | PlayheadFormat): CoreTrack => {
   const bitrateBps = 'bitrateBps' in value ? value.bitrateBps : 'declaredBitrateBps' in value ? value.declaredBitrateBps : undefined;
   return { kind: value.kind, codec: value.codec.toLowerCase() as QualityCodec, bitrateBps: bitrateBps ?? null,
@@ -67,16 +65,6 @@ export const coreControl = (kind: QualityKind, control: QualityControl): CoreCon
   options: control.options.map(coreTrack), omitted: control.omitted });
 const webOutcome = (control: CoreControl): QualityControl['outcome'] =>
   ({ auto: 'AUTO', pending: 'PENDING', requested: 'REQUESTED', unavailable: 'UNAVAILABLE' } as const)[control.outcome];
-
-// A player that keeps its default selection (a provider's that admits no
-// manual quality) words its own explanation and request line.
-export function sdkDefaultExplanation(control: QualityControl): string | undefined {
-  if (control.selectionPolicy !== 'sdk-default-only') return undefined;
-  return control.requested ? 'Manual preference unavailable; default player selection' : 'Default player selection; manual preferences unavailable';
-}
-export const sdkDefaultLine = (core: Pick<QualityTextCore, 'qualityRequestText'>, kind: QualityKind, control: QualityControl) =>
-  `${kind.toUpperCase()} requested: ${renderText(core.qualityRequestText(coreRequest(control.requested)))}. ${sdkDefaultExplanation(control)}. ` +
-  'No separate quality alternatives exposed; bundled tracks may be coupled.';
 
 type Variant = shaka.extern.Variant;
 type Stream = shaka.extern.Stream;

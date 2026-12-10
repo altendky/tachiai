@@ -38,7 +38,11 @@ test('renderer refuses stale, substituted, duplicate and unbound source inputs b
       p => { p.deadlineMs = 100; }, p => { p.deadlineMs = 120101; },
       p => { p.request.deadlineNs = '121000000001'; },
       p => { p.request.deadlineNs = '1001000000'; },
-      p => { p.request.adMode = 'NONE'; p.request.advertisement.adMode = 0; },
+      p => { p.request.adMode = 'MEDIATAILOR'; p.request.advertisement.adMode = 'AD_INSERTION_MODE_MEDIATAILOR'; },
+      p => { p.request.advertisement.manifestQuery = [{ name: 'utc_timing', value: 'true' }]; },
+      p => { p.request.uri += '&utc_timing=true'; p.request.advertisement.manifestQuery = [{ name: 'utc_timing', value: 'false' }]; },
+      p => { p.request.advertisement.manifestQuery = {}; },
+      p => { p.request.advertisement.manifestQuery = [{ name: 'utc_timing', value: true }]; },
       p => { p.request.uri += '&t=PUBLIC_SYNTHETIC_TOKEN'; },
       p => { p.request.uri += '&undeclared=extra'; },
       p => { p.request.uri = p.request.uri.replace('vod-abematv', 'foreign-abematv'); },
@@ -52,7 +56,33 @@ test('renderer refuses stale, substituted, duplicate and unbound source inputs b
     ];
     return changes.map(change => { const packet = make(); change(packet); try { protectedReplayBinding(packet, 100, 100000); return false; } catch { return true; } });
   });
-  expect(results).toEqual(Array(23).fill(true));
+  expect(results).toEqual(Array(27).fill(true));
+});
+
+// Android's replay stream and source rules (#1373): every ad mode its player
+// opens directly, and the provider's manifest-query pairs.
+test('renderer accepts the ad modes and manifest-query pairs Android plays', async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const { protectedReplayBinding } = await import('/harness/src/abema-protected-binding.ts');
+    const source = 'https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd';
+    const make = () => ({ request: { episodeId: '394-72_s10_p8529', nonce: 'a'.repeat(32),
+      uri: source + '?t=PUBLIC_SYNTHETIC_TOKEN&enc=clear', advertisement: { uri: source,
+        systemId: '81376844-f976-481e-a84e-cc25d39b0b33', adMode: 4 } as Record<string, unknown>,
+      mediaToken: 'PUBLIC_SYNTHETIC_TOKEN', protection: 'CUSTOM', adMode: 'CSAI',
+      clockSampleNs: '1000000000', deadlineNs: '121000000000', expiresAtMs: 110000 },
+      userId: 'PUBLIC_SYNTHETIC_USER', licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=PUBLIC_SYNTHETIC_TOKEN&ct=program&cid=394-72_s10_p8529', deadlineMs: 10100 });
+    const changes: ((packet: ReturnType<typeof make>) => void)[] = [
+      () => {},
+      p => { p.request.adMode = 'NONE'; p.request.advertisement.adMode = 0; },
+      p => { p.request.adMode = 'ABEMA_DEFAULT'; p.request.advertisement.adMode = 'AD_INSERTION_MODE_ABEMA_DEFAULT'; },
+      p => { p.request.advertisement.manifestQuery = []; },
+      p => { p.request.uri = source + '?utc_timing=true&t=PUBLIC_SYNTHETIC_TOKEN&enc=clear';
+        p.request.advertisement.manifestQuery = [{ name: 'utc_timing', value: 'true' }]; },
+    ];
+    return changes.map(change => { const packet = make(); change(packet);
+      try { return protectedReplayBinding(packet, 100, 100000).uri === packet.request.uri; } catch { return false; } });
+  });
+  expect(results).toEqual(Array(5).fill(true));
 });
 
 test('normal replay scope independently binds two selected episodes and a provider viewing window beyond setup', async ({ page }) => {
@@ -140,4 +170,30 @@ test('renderer binds a live channel or slot packet to its scope, content, token 
   });
   expect(result).toEqual({ channel: [{ type: 'channel', id: 'abema-news' }, Infinity, 'abema-news', true], linear: { type: 'channel', id: 'abema-news' },
     catchUp: [{ type: 'slot', id: 'SLOT_1' }, 110000], refused: Array(10).fill(true), slotAsChannelScope: true, expiredSlot: true, replayScope: true });
+});
+
+test('the app page checks a packet with the shared core rules it passes (#1373)', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { protectedAppBinding } = await import('/harness/src/abema-protected-binding.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+    const original = 'https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?quality=auto';
+    const packet = () => ({ request: { episodeId: '394-72_s10_p8529', nonce: 'a'.repeat(32),
+      uri: original + '&t=PUBLIC_SYNTHETIC_TOKEN&enc=clear', advertisement: { uri: original,
+        systemId: '81376844-f976-481e-a84e-cc25d39b0b33', adMode: 4 },
+      mediaToken: 'PUBLIC_SYNTHETIC_TOKEN', protection: 'CUSTOM', adMode: 'CSAI',
+      clockSampleNs: '1000000000', deadlineNs: '121000000000', expiresAtMs: 110000 },
+      userId: 'PUBLIC_SYNTHETIC_USER', licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=PUBLIC_SYNTHETIC_TOKEN&ct=program&cid=394-72_s10_p8529', deadlineMs: 10100 });
+    const calls: string[] = [];
+    const counting = {
+      abemaMediaSourceVerdict: (...args: Parameters<typeof core.abemaMediaSourceVerdict>) => { calls.push('source'); return core.abemaMediaSourceVerdict(...args); },
+      abemaReplaySourceBound: (...args: Parameters<typeof core.abemaReplaySourceBound>) => { calls.push('replay'); return core.abemaReplaySourceBound(...args); },
+      abemaReplayStreamAllowed: (...args: Parameters<typeof core.abemaReplayStreamAllowed>) => { calls.push('stream'); return core.abemaReplayStreamAllowed(...args); },
+      abemaLicenseAllowed: (...args: Parameters<typeof core.abemaLicenseAllowed>) => { calls.push('license'); return core.abemaLicenseAllowed(...args); },
+    };
+    const bound = protectedAppBinding(packet(), 100, 100000, undefined, counting).episodeId;
+    let refused = false;
+    try { protectedAppBinding(packet(), 100, 100000, undefined, { ...counting, abemaLicenseAllowed: () => false }); } catch { refused = true; }
+    return { bound, calls, refused };
+  });
+  expect(result).toEqual({ bound: '394-72_s10_p8529', calls: ['stream', 'replay', 'license', 'stream', 'replay'], refused: true });
 });

@@ -1,0 +1,81 @@
+{
+  "function": "scrub_preview_size",
+  "description": "The scrub preview's size (#673): 16:9, 192 dp wide or a third of the viewer's width, plus its padding.",
+  "cases": [
+    {
+      "name": "a wide phone: 192 dp at density 2.625",
+      "input": {
+        "width": 2400,
+        "density": 2.625,
+        "horizontalPadding": 8,
+        "verticalPadding": 8
+      },
+      "expected": {
+        "left": 0,
+        "top": 0,
+        "width": 512,
+        "height": 291
+      }
+    },
+    {
+      "name": "a narrow view: a third of the width",
+      "input": {
+        "width": 900,
+        "density": 2.625,
+        "horizontalPadding": 8,
+        "verticalPadding": 8
+      },
+      "expected": {
+        "left": 0,
+        "top": 0,
+        "width": 308,
+        "height": 176
+      }
+    },
+    {
+      "name": "CSS pixels at density 1",
+      "input": {
+        "width": 1280,
+        "density": 1.0,
+        "horizontalPadding": 0,
+        "verticalPadding": 0
+      },
+      "expected": {
+        "left": 0,
+        "top": 0,
+        "width": 192,
+        "height": 108
+      }
+    },
+    {
+      "name": "a television at density 2",
+      "input": {
+        "width": 3840,
+        "density": 2.0,
+        "horizontalPadding": 16,
+        "verticalPadding": 16
+      },
+      "expected": {
+        "left": 0,
+        "top": 0,
+        "width": 400,
+        "height": 232
+      }
+    },
+    {
+      "name": "nothing to show on an empty view",
+      "input": {
+        "width": 0,
+        "density": 2.0,
+        "horizontalPadding": 0,
+        "verticalPadding": 0
+      },
+      "expected": {
+        "left": 0,
+        "top": 0,
+        "width": 0,
+        "height": 0
+      }
+    }
+  ]
+}

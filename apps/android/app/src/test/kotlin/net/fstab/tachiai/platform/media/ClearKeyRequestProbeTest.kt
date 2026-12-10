@@ -19,6 +19,20 @@ class ClearKeyRequestProbeTest {
         assertFalse(result.toString().contains(kids[0].toString()))
     }
 
+    @Test fun `only the core's standard licence for the challenge passes`() {
+        val challenge = "{\"kids\":[\"$encoded\"],\"type\":\"temporary\"}".toByteArray()
+        val key = "BBBBBBBBBBBBBBBBBBBBBA"
+        val licence = "{\"keys\":[{\"kty\":\"oct\",\"k\":\"$key\",\"kid\":\"$encoded\"}],\"type\":\"temporary\"}"
+        assertTrue(standardClearKeyLicense(licence.toByteArray(), challenge))
+        // An answer the page should have normalized, another key ID, or a
+        // challenge that is not standard never reaches the CDM.
+        assertFalse(standardClearKeyLicense(licence.replace("\"k\":\"$key\"", "\"k\":\"$key==\"").toByteArray(), challenge))
+        assertFalse(standardClearKeyLicense(licence.replace(",\"type\":\"temporary\"", "").toByteArray(), challenge))
+        assertFalse(standardClearKeyLicense(licence.replace(encoded, "AAAAAAAAAAAAAAAAAAAAAg").toByteArray(), challenge))
+        assertFalse(standardClearKeyLicense(licence.toByteArray(), "{\"kids\":[\"$encoded\"],\"x\":1}".toByteArray()))
+        assertFalse(standardClearKeyLicense(ByteArray(0), challenge))
+    }
+
     @Test fun `field order whitespace and optional type are recognized`() {
         assertEquals(RequestShape.STANDARD_KIDS_JSON,
             metadata(" { \"type\" : \"temporary\", \"kids\" : [ \"$encoded\" ] } ").shape)

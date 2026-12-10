@@ -15,13 +15,16 @@
 use crate::export;
 
 mod accounts;
+mod app_shell;
 mod catalog;
 mod catalog_notices;
 mod controls;
 mod desktop;
 mod feed;
+mod licenses;
 mod picker;
 mod playback_notices;
+mod provider_cleanup;
 mod quality;
 mod restart;
 mod route_settings;
@@ -32,13 +35,16 @@ mod timing;
 mod viewer;
 
 pub use accounts::*;
+pub use app_shell::*;
 pub use catalog::*;
 pub use catalog_notices::*;
 pub(crate) use controls::*;
 pub use desktop::*;
 pub use feed::*;
+pub use licenses::*;
 pub use picker::*;
 pub use playback_notices::*;
+pub use provider_cleanup::*;
 pub use quality::*;
 pub use restart::*;
 pub use route_settings::*;

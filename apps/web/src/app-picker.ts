@@ -20,8 +20,9 @@ export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection'
   'pickerStatusLines' | 'playbackLimits' | 'viewerSourceLabel' | 'configuredStreamRemoved' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
   'catalogDuration' | 'catalogDurationText' | 'cleanupRecovery' | 'cleanupRecoveryCode' | 'cleanupRecoveryText' | 'catalogFailureNotice' | 'catalogFailureText' |
   'catalogMetadataRefreshText' | 'catalogNoticeText' | 'playbackNoticeText' | 'playbackStoppedText' | 'viewerStopNotice' | 'watchBackground' | 'watchNavigation' |
-  'pickerLiveApply' | 'pickerLiveStatusText' | 'twitchLiveBatches' | 'collectionEpisodesApply' | 'collectionEpisodesFooter' |
-  'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish' |
+  'pickerLiveApply' | 'pickerLiveLookup' | 'catalogLinkNotice' | 'pickerLiveStatusText' | 'twitchLiveBatches' | 'collectionEpisodesApply' | 'collectionEpisodesFooter' |
+  'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish' | 'replayLengthLimits' |
+  'licensesText' | 'appShellText' | 'desktopUpdateText' | 'licenseSource' | 'licenseGroups' | 'correspondingSourceUrl' |
   'collectionEpisodesFooterText' | 'abemaChannelLookupId' | 'pickerText' | 'settingsText' | 'routeSettingsText' | 'routeSetupUrl' | 'accountActionsPendingText' | 'catalogEntryDetailsText'> & AbemaAccountTextCore;
 export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus, PlaybackNotice };
 

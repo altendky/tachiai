@@ -53,9 +53,9 @@ internal class AbemaChannelCatalog(
         val access = if (available()) CatalogAccess.AVAILABLE else CatalogAccess.NOT_VERIFIED
         if (access != CatalogAccess.AVAILABLE) clearSnapshot()
         return CatalogCapabilities(browse = access, search = access, lookup = access, refresh = access,
-            playback = CatalogAccess.NOT_VERIFIED, browseTitle = "Channels",
-            collections = listOf(CatalogCollection("my_list", "My List", CatalogAccess.NOT_VERIFIED),
-                CatalogCollection("history", "History", CatalogAccess.NOT_VERIFIED)))
+            playback = CatalogAccess.NOT_VERIFIED, browseTitle = ABEMA_CATALOG_LABELS.browseTitle,
+            collections = listOf(ABEMA_CATALOG_LABELS.collection("my_list", CatalogAccess.NOT_VERIFIED),
+                ABEMA_CATALOG_LABELS.collection("history", CatalogAccess.NOT_VERIFIED)))
     }
 
     private fun <T> operation(resetSnapshot: Boolean = false,

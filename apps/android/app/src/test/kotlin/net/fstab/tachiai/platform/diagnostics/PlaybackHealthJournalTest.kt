@@ -8,6 +8,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.core.playbackHealthRecordIsValid
 import net.fstab.tachiai.platform.media.NativeFailureStage
 import net.fstab.tachiai.platform.media.NativePlaybackLivenessState
 import net.fstab.tachiai.platform.network.*
@@ -23,7 +24,7 @@ class PlaybackHealthJournalTest {
         -20_000, 60_000, -2_000, 5_000, 7_000, 100, 2, 3)
     private fun transport() = PlaybackHealthTransport(500, ProviderTransportEvidence(ProviderTransportFailure.CANCELLED,
         ProviderTransportPhase.RESPONSE, true, ProviderTransportExceptionKind.INTERRUPTED_IO,
-        ProviderTransportOperation.RESPONSE_BODY, true, true), NativeFailureStage.MEDIA_REQUEST_READ)
+        ProviderTransportOperation.RESPONSE_BODY, true, true).toCore(), NativeFailureStage.MEDIA_REQUEST_READ)
     private fun record(timestamp: Long = 1_000, player: PlaybackHealthPlayer? = player(),
         transport: PlaybackHealthTransport? = transport()) = PlaybackHealthRecord(timestamp, PlaybackHealthSlot.A,
         PlaybackHealthReason.SAMPLE_STATE_CHANGED, NativePlaybackLivenessState.HELD, PlaybackHealthIntent.TIMING,
@@ -108,17 +109,18 @@ class PlaybackHealthJournalTest {
     }
 
     @Test fun modelBoundsAndRecordCountAreCheckedBeforePublication() {
-        assertThrows(IllegalArgumentException::class.java) { record(-1) }
-        assertThrows(IllegalArgumentException::class.java) { record().copy(intentRevision = -1) }
-        assertThrows(IllegalArgumentException::class.java) { player().copy(sampleAgeMs = -1) }
-        assertThrows(IllegalArgumentException::class.java) { player().copy(state = -1) }
-        assertThrows(IllegalArgumentException::class.java) { player().copy(suppressionReason = 5) }
-        assertThrows(IllegalArgumentException::class.java) { player().copy(errorCode = -1) }
-        assertThrows(IllegalArgumentException::class.java) { player().copy(durationMs = -1) }
-        assertThrows(IllegalArgumentException::class.java) { player().copy(renderedFrames = -1) }
-        assertThrows(IllegalArgumentException::class.java) { player().copy(droppedFrames = -1) }
-        assertThrows(IllegalArgumentException::class.java) { player().copy(decoderGeneration = -1) }
-        assertThrows(IllegalArgumentException::class.java) { transport().copy(ageMs = -1) }
+        assertTrue(playbackHealthRecordIsValid(record()))
+        fun refused(value: PlaybackHealthRecord) {
+            assertFalse(playbackHealthRecordIsValid(value))
+            assertThrows(IllegalArgumentException::class.java) { PlaybackHealthJournalCodec.encode(listOf(value)) }
+        }
+        refused(record(-1))
+        refused(record().copy(intentRevision = -1))
+        listOf(player().copy(sampleAgeMs = -1), player().copy(state = -1), player().copy(suppressionReason = 5),
+            player().copy(errorCode = -1), player().copy(durationMs = -1), player().copy(renderedFrames = -1),
+            player().copy(droppedFrames = -1), player().copy(decoderGeneration = -1),
+        ).forEach { refused(record(player = it)) }
+        refused(record(transport = transport().copy(ageMs = -1)))
         assertThrows(IllegalArgumentException::class.java) { PlaybackHealthJournalCodec.encode(List(25) { record() }) }
         val line = PlaybackHealthJournalCodec.encode(listOf(record())).toString(Charsets.US_ASCII).substringAfter('\n')
         assertThrows(PlaybackHealthJournalException::class.java) {

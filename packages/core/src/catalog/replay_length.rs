@@ -14,6 +14,32 @@ use crate::export;
 /// Broadcasts in one request: a listing page.
 const REQUEST_SIZE: usize = 20;
 
+/// How many replay lengths are kept, and how ABEMA's are read (Android's
+/// `ReplayLengthCache` and `AbemaMetadataRuntimeCoordinator`).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ReplayLengthLimits {
+    /// Lengths kept in memory for the app's session: the most recently used.
+    pub cached_lengths: i32,
+    /// ABEMA broadcasts read at once in one request.
+    pub abema_workers: i32,
+    /// No ABEMA broadcast starts this long after its request began.
+    pub abema_start_ms: i64,
+    /// One ABEMA slot, selection or manifest request is abandoned after this.
+    pub abema_request_ms: i64,
+}
+
+/// The replay-length limits.
+#[export]
+pub fn replay_length_limits() -> ReplayLengthLimits {
+    ReplayLengthLimits {
+        cached_lengths: 2000,
+        abema_workers: 5,
+        abema_start_ms: 16_000,
+        abema_request_ms: 7000,
+    }
+}
+
 /// A listed entry, for choosing the next request.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

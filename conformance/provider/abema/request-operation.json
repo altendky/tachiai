@@ -470,6 +470,125 @@
         "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules/spot?query=sumo&device=WEB_MOBILE&limit=20&offset=0"
       },
       "expected": null
+    },
+    {
+      "name": "built: the guest's profile",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/Ab_9-xxxxxxxxxx"
+      },
+      "expected": "profile"
+    },
+    {
+      "name": "built: the media token",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0"
+      },
+      "expected": "mediaToken"
+    },
+    {
+      "name": "refused: a profile's email",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/Ab_9-xxxxxxxxxx/email"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a profile's histories",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/Ab_9-xxxxxxxxxx/histories"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a profile with a query",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/Ab_9-xxxxxxxxxx?a=b"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a profile with a fragment",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/Ab_9-xxxxxxxxxx#a"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a profile with an encoded ID",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/a%2Db"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a profile ID of 257 characters",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the media token without a query",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the media token with a truncated app version",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the media token with another OS",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=android&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the media token with its fields reordered",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osVersion=1.0.0&osName=pc&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the media token with a lowercase escape",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2fTokyo&appVersion=v26.1126.0"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the media token with an unescaped slash",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia/Tokyo&appVersion=v26.1126.0"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the media token with an extra field",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0&drm=clearkey"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the media token with a fragment",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0#a"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the media token on another host",
+      "input": {
+        "url": "https://api.p-c2-x.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0"
+      },
+      "expected": null
     }
   ]
 }

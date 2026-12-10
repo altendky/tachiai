@@ -1,0 +1,67 @@
+{
+  "function": "quality_sdk_default_text",
+  "description": "A quality field's explanation for a player that keeps its default selection (only the web's provider players).",
+  "cases": [
+    {
+      "name": "Auto",
+      "input": {
+        "requested": {
+          "track": null
+        },
+        "message": null
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Default player selection; manual preferences unavailable. No separate quality alternatives exposed; bundled tracks may be coupled."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a manual preference",
+      "input": {
+        "requested": {
+          "track": {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 3000000,
+            "width": 1280,
+            "height": 720,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
+        },
+        "message": null
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Manual preference unavailable; default player selection. No separate quality alternatives exposed; bundled tracks may be coupled."
+          }
+        ]
+      }
+    },
+    {
+      "name": "with the panel's message",
+      "input": {
+        "requested": {
+          "track": null
+        },
+        "message": {
+          "kind": "saveFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Default player selection; manual preferences unavailable. No separate quality alternatives exposed; bundled tracks may be coupled.\nStream quality could not be saved. Saved preferences were not replaced."
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -506,9 +506,9 @@ internal class AbemaMetadataRuntimeCoordinator(
                 if (mediaToken == null) return@parse stop(active, refused)
                 val found = arrayOfNulls<Long>(request.slots.size)
                 var next = 0
-                var running = REPLAY_WORKERS
+                var running = REPLAY_LENGTH_LIMITS.abemaWorkers
                 fun item(url: String, maximum: Int, bearer: Boolean, then: (String?) -> Unit) =
-                    read(active, view, { view.fetch(url, maximum, REPLAY_ITEM_MS, true, bearer, it) }, maximum, true, then)
+                    read(active, view, { view.fetch(url, maximum, REPLAY_LENGTH_LIMITS.abemaRequestMs.toInt(), true, bearer, it) }, maximum, true, then)
                 fun length(slot: AbemaSlotRequest, then: (Long?) -> Unit) = item(slot.url(), 512 * 1024, true) { text ->
                     if (text == null) return@item then(null)
                     parse(active, view, text, { abemaReplayLengthSlot(it, slot.channelId, slot.slotId, wallMs()) }) { admitted ->
@@ -528,7 +528,7 @@ internal class AbemaMetadataRuntimeCoordinator(
                     }
                 }
                 fun nextSlot() {
-                    if (next < request.slots.size && clockMs() - began < REPLAY_START_MS) {
+                    if (next < request.slots.size && clockMs() - began < REPLAY_LENGTH_LIMITS.abemaStartMs) {
                         val index = next++
                         length(request.slots[index]) { seconds -> found[index] = seconds; nextSlot() }
                     } else if (--running == 0) {
@@ -539,7 +539,7 @@ internal class AbemaMetadataRuntimeCoordinator(
                         if (lengths == null) stop(active, refused) else done(lengths)
                     }
                 }
-                repeat(REPLAY_WORKERS) { nextSlot() }
+                repeat(REPLAY_LENGTH_LIMITS.abemaWorkers) { nextSlot() }
             }
         }
     }
@@ -706,11 +706,6 @@ internal class AbemaMetadataRuntimeCoordinator(
         private const val BODY_RAW = 8192 * 6 + 2
         // One body chunk's page result: 262,144 units, each escaped at most 6 characters.
         private const val REPLY_CHUNK_RAW = 262_144 * 6 + 2
-        // A replay-length run (#672): concurrent slots, the time after which
-        // none starts, and one slot or manifest request's limit.
-        private const val REPLAY_WORKERS = 5
-        private const val REPLAY_START_MS = 16_000L
-        private const val REPLAY_ITEM_MS = 7000
         private val FAILURES = setOf("HTTP", "RESPONSE", "POLICY", "RUNTIME", "TIMEOUT", "PROFILE_HTTP", "PROFILE_RESPONSE",
             "REPLAY_RESPONSE", "REPLAY_TIMEOUT", "REPLAY_TRANSPORT", "REPLAY_REDIRECT",
             "REPLAY_HTTP_401", "REPLAY_HTTP_403", "REPLAY_HTTP_404", "REPLAY_HTTP_410", "REPLAY_HTTP_429",

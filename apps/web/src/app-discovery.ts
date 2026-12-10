@@ -4,8 +4,8 @@ import { BEFORE_CORE } from './core-text';
 import type { CatalogEntryIntent, SettingsLine, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
 import { AppCatalogError, type AppAccounts, type AppCatalogAccess, type AppCatalogCapabilities, type AppCatalogFailure, type AppCatalogPage,
   type AppCatalogQuery } from './app-services';
-import { catalogAccessExplanation, catalogFailureClears, catalogFailureExplanation, catalogNavigation, catalogPage, catalogPageEvent, catalogPageState,
-  catalogShownListing, loadCatalogCore, metadataRefreshExplanation, pageFailure, pageFailureExplanation, resolveEntries, type CatalogCore,
+import { catalogAccessExplanation, catalogCapabilities, catalogFailureClears, catalogFailureExplanation, catalogNavigation, catalogPage, catalogPageEvent, catalogPageState,
+  catalogListingKind, catalogShownListing, loadCatalogCore, metadataRefreshExplanation, pageFailure, pageFailureExplanation, resolveEntries, type CatalogCore,
   type CatalogPageFailure, type CatalogPageState } from './app-catalog-paging';
 import { renderText } from './core-text';
 import { diagnostic } from './diagnostics';
@@ -153,19 +153,22 @@ export class AppStreamDiscovery {
   access(provider: AppProvider): AppCatalogAccess {
     return this.available(provider) ? 'AVAILABLE' : this.accounts.access?.(provider) ?? 'NOT_VERIFIED';
   }
-  capabilities(provider: AppProvider): AppCatalogCapabilities {
-    return this.accounts.catalog?.(provider) ?? { browse: { id: 'live', title: 'Live channels' }, collections: [{ id: 'following', title: 'Following' }],
-      initial: 'following', search: true, children: [{ kind: 'broadcaster', intent: 'CHANNEL', label: 'Browse videos', heading: 'Videos from' }] };
+  // The instance's catalog capabilities; without an accounts' catalog,
+  // Twitch's live channels and Following with the shared core's labels
+  // (#1382). Undefined until the labels load.
+  capabilities(provider: AppProvider): AppCatalogCapabilities | undefined {
+    if (this.accounts.catalog) return this.accounts.catalog(provider);
+    return this.core && catalogCapabilities(this.core.twitchCatalogLabels(), 'live', id => id === 'following' ? undefined : false);
   }
   // Android's tabs: the browse list, then each collection, with its access.
   private tabs(provider: AppProvider) {
     const capabilities = this.capabilities(provider), account = this.access(provider);
-    return [capabilities.browse, ...capabilities.collections].map(({ id, title, access }) => ({ id, title, access: access ?? account }));
+    return capabilities ? [capabilities.browse, ...capabilities.collections].map(({ id, title, access }) => ({ id, title, access: access ?? account })) : [];
   }
   // Whether the instance's capabilities are still loading (a list's access
   // is being checked), as Android's null capabilities: every tab and search
   // wait, and each tab shows its icon as not verified.
-  private checking(provider: AppProvider) { return this.tabs(provider).some(tab => tab.access === 'CHECKING'); }
+  private checking(provider: AppProvider) { return !this.capabilities(provider) || this.tabs(provider).some(tab => tab.access === 'CHECKING'); }
   private queryAccess(provider: AppProvider, query: AppCatalogQuery): AppCatalogAccess {
     return 'collection' in query ? this.tabs(provider).find(tab => tab.id === query.collection)?.access ?? 'NOT_VERIFIED' : this.access(provider);
   }
@@ -180,7 +183,7 @@ export class AppStreamDiscovery {
   // A row's child listing (Browse videos ›), Android's childrenFor: the
   // capability for its kind and intent, when its access allows it.
   childrenOf(provider: AppProvider, resource: AppResource) {
-    const children = this.capabilities(provider).children?.find(item => item.kind === resource.kind && item.intent === resource.intent);
+    const children = this.capabilities(provider)?.children?.find(item => item.kind === resource.kind && item.intent === resource.intent);
     return children && this.access(provider) === 'AVAILABLE' ? children : undefined;
   }
   private fail(failure: AppCatalogFailure, retryAtMs?: number) { this.failure = { failure, retryAtMs }; if (this.frame) this.frame.failure = this.failure; }
@@ -386,9 +389,9 @@ export class AppStreamDiscovery {
     if (this.stale.has(frame)) void this.rebuild(frame, paging); else void this.page(frame, outcome.cursor, paging);
   }
   // The shown listing, as the core's navigation reads it.
-  private shownListing() {
+  private shownListing(core: CatalogCore) {
     const query = this.frame?.query ?? { collection: this.tab ?? '' };
-    return catalogShownListing(this.tab, query, this.loading, !!this.frame?.entries.length, this.parents[0]?.query);
+    return catalogShownListing(core, this.tab, query, this.loading, !!this.frame?.entries.length, this.parents[0]?.query);
   }
   // Keeps the shown tab's root listing as the core decided: the first Back
   // step under a child list, otherwise the shown listing.
@@ -402,7 +405,7 @@ export class AppStreamDiscovery {
   private select(id: string) {
     const core = this.core;
     if (this.saving || !core) return;
-    const outcome = catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'selectTab', tab: id, shown: this.shownListing() });
+    const outcome = catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'selectTab', tab: id, shown: this.shownListing(core) });
     if (outcome.kind === 'reload') { const query = this.frame?.query ?? { collection: id }; void this.load(query, emptyFrame(query)); return; }
     if (outcome.kind !== 'restore' && outcome.kind !== 'load') throw Error('Unexpected tab selection');
     this.keepRoot(outcome.kept, outcome.evicted); this.cancel(); this.parents = []; this.lastRefresh = undefined;
@@ -415,7 +418,7 @@ export class AppStreamDiscovery {
     if (this.saving || this.loading || !core) return;
     const query = text.trim();
     if (!query) { this.fail('INVALID_INPUT'); this.changed(); return; }
-    const outcome = catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'leave', shown: this.shownListing() });
+    const outcome = catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'leave', shown: this.shownListing(core) });
     if (outcome.kind !== 'left') throw Error('Unexpected search');
     this.search = query; this.keepRoot(outcome.kept, outcome.evicted); this.cancel(); this.parents = []; this.tab = undefined;
     void this.load({ search: query }, emptyFrame({ search: query }, say(core, { kind: 'searchResults' })));
@@ -428,10 +431,9 @@ export class AppStreamDiscovery {
       this.fail('INVALID_INPUT'); this.changed(); return;
     }
     const place = 'parent' in frame.query ? frame.heading : this.tabs(provider).find(tab => tab.id === (frame.query as { collection: string }).collection)?.title;
-    const label = say(core, 'search' in frame.query ? { kind: 'backToSearchResults' } : place !== undefined ? { kind: 'backTo', place } :
-      { kind: 'parent' in frame.query ? 'backToItems' : 'backToResults' });
+    const label = say(core, core.catalogBackLine(catalogListingKind(core, frame.query), place ?? null));
     this.parents.push(frame); this.lastRefresh = undefined;
-    void this.load({ parent: resource }, emptyFrame({ parent: resource }, `${children.heading} ${title}`, label));
+    void this.load({ parent: resource }, emptyFrame({ parent: resource }, renderText(core.catalogChildHeadingText(children.heading, title)), label));
   }
   // Lists another of the browsed parent's provider groups (#622). Like a
   // Find streams tab it replaces this listing without adding a Back step;
@@ -515,7 +517,8 @@ export class AppStreamDiscovery {
   private feedback() {
     const failure = this.shownPageFailure() ? undefined : this.failure;
     const text = this.message || (failure && this.core ? catalogFailureExplanation(this.core, failure.failure, failure.retryAtMs) : '');
-    const retry = !this.message && !!failure && ['TEMPORARY', 'RATE_LIMITED', 'ACCESS_REQUIRED'].includes(failure.failure);
+    // Android's retry (the shared core's): offered beside any notice.
+    const retry = !!this.core && this.core.catalogRetryLine(false, failure ? pageFailure(failure.failure) : null, !!this.provider && !!this.capabilities(this.provider)) != null;
     return { text, retry };
   }
   // Keeps keyboard focus on the same Find streams control after a re-render;
@@ -557,13 +560,15 @@ export class AppStreamDiscovery {
     const tabs = this.tabs(provider), key = JSON.stringify([provider.id, provider.routes, this.access(provider)]);
     if (this.key !== key) { this.leave(); this.key = key; }
     this.provider = structuredClone(provider);
-    // The shared core's paging rules load with the page; reading waits for them.
-    if (!this.core) {
+    // The shared core's paging rules and labels load with the page; reading
+    // waits for them.
+    const capabilities = this.capabilities(provider);
+    if (!this.core || !capabilities) {
       if (this.coreFailed) { const status = node('p', BEFORE_CORE.catalogUnloaded); status.setAttribute('role', 'status'); container.append(status); }
       else { const bar = node('div', undefined, 'discovery-progress'); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', BEFORE_CORE.readingStreams); container.append(bar); }
       return;
     }
-    const capabilities = this.capabilities(provider), core = this.core;
+    const core = this.core;
     // Results from a collection that lost its access are erased; it is read
     // again once access returns.
     const shown = this.frame && !this.parents.length && 'collection' in this.frame.query ? tabs.find(tab => tab.id === (this.frame!.query as { collection: string }).collection)?.access : undefined;

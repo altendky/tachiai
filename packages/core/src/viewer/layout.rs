@@ -645,3 +645,48 @@ fn observe(
     }
     Some(ViewerNotice { lines: notice })
 }
+
+const SCRUB_PREVIEW_MAX_DP: i32 = 192;
+const SCRUB_PREVIEW_EDGE_DP: i32 = 8;
+const SCRUB_PREVIEW_GAP_DP: i32 = 4;
+
+/// The scrub preview's size (#673): 16:9, 192 dp wide, or a third of the
+/// viewer's `width` on a narrow one, plus its padding on both sides
+/// (`horizontal_padding` and `vertical_padding`, each the sum of both).
+#[export]
+pub fn scrub_preview_size(
+    width: i32,
+    density: f64,
+    horizontal_padding: i32,
+    vertical_padding: i32,
+) -> ViewerRect {
+    let image = px(SCRUB_PREVIEW_MAX_DP, density).min(width / 3);
+    ViewerRect {
+        left: 0,
+        top: 0,
+        width: image + horizontal_padding,
+        height: image * 9 / 16 + vertical_padding,
+    }
+}
+
+/// Where the scrub preview of `size` sits: above the scrub bar's position
+/// row (whose top is `row_top`), centred on the pending position
+/// (`thumb_x`) and kept 8 dp inside the bottom bar `bar`.
+#[export]
+pub fn scrub_preview_place(
+    size: ViewerRect,
+    bar: ViewerRect,
+    row_top: i32,
+    thumb_x: i32,
+    density: f64,
+) -> ViewerRect {
+    let edge = px(SCRUB_PREVIEW_EDGE_DP, density);
+    let min_x = bar.left + edge;
+    let max_x = (bar.left + bar.width - edge - size.width).max(min_x);
+    ViewerRect {
+        left: (thumb_x - size.width / 2).clamp(min_x, max_x),
+        top: (row_top - size.height - px(SCRUB_PREVIEW_GAP_DP, density)).max(0),
+        width: size.width,
+        height: size.height,
+    }
+}

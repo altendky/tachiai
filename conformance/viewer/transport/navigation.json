@@ -1,0 +1,796 @@
+{
+  "function": "viewer_navigation",
+  "description": "What the transport bar, Live and Start over follow (#660, #1376), as Android's NativePairViewer.",
+  "cases": [
+    {
+      "name": "a replay pair follows its primary feed",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "side": "a",
+              "available": true,
+              "sample": {
+                "positionMs": 61000,
+                "durationMs": 3600000,
+                "bufferedMs": 70000,
+                "liveOffsetMs": null,
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null,
+                "defaultPositionMs": null,
+                "live": false,
+                "dynamic": false,
+                "seekable": true,
+                "canSeekDefault": false,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            },
+            {
+              "side": "b",
+              "available": true,
+              "sample": {
+                "positionMs": 75000,
+                "durationMs": 3600000,
+                "bufferedMs": 70000,
+                "liveOffsetMs": null,
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null,
+                "defaultPositionMs": null,
+                "live": false,
+                "dynamic": false,
+                "seekable": true,
+                "canSeekDefault": false,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            }
+          ],
+          "primary": "b",
+          "replayMovesAlone": false
+        }
+      },
+      "expected": {
+        "atLive": false,
+        "liveView": false,
+        "startOver": {
+          "side": "b",
+          "target": {
+            "anyLive": false,
+            "durationMs": 3600000,
+            "live": false,
+            "positionMs": 75000
+          }
+        },
+        "transport": {
+          "side": "b",
+          "target": {
+            "anyLive": false,
+            "durationMs": 3600000,
+            "live": false,
+            "positionMs": 75000
+          }
+        }
+      }
+    },
+    {
+      "name": "a primary that can't show its position gives way to the other feed",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "side": "a",
+              "available": true,
+              "sample": {
+                "positionMs": 61000,
+                "durationMs": 3600000,
+                "bufferedMs": 70000,
+                "liveOffsetMs": null,
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null,
+                "defaultPositionMs": null,
+                "live": false,
+                "dynamic": false,
+                "seekable": true,
+                "canSeekDefault": false,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            },
+            {
+              "side": "b",
+              "available": false,
+              "sample": {
+                "positionMs": 61000,
+                "durationMs": 3600000,
+                "bufferedMs": 70000,
+                "liveOffsetMs": null,
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null,
+                "defaultPositionMs": null,
+                "live": false,
+                "dynamic": false,
+                "seekable": true,
+                "canSeekDefault": false,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            }
+          ],
+          "primary": "b",
+          "replayMovesAlone": false
+        }
+      },
+      "expected": {
+        "atLive": false,
+        "liveView": false,
+        "startOver": {
+          "side": "a",
+          "target": {
+            "anyLive": false,
+            "durationMs": 3600000,
+            "live": false,
+            "positionMs": 61000
+          }
+        },
+        "transport": {
+          "side": "a",
+          "target": {
+            "anyLive": false,
+            "durationMs": 3600000,
+            "live": false,
+            "positionMs": 61000
+          }
+        }
+      }
+    },
+    {
+      "name": "a replay its player can't seek has no bar (#1376)",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "side": "a",
+              "available": true,
+              "sample": {
+                "positionMs": 61000,
+                "durationMs": 3600000,
+                "bufferedMs": 70000,
+                "liveOffsetMs": null,
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null,
+                "defaultPositionMs": null,
+                "live": false,
+                "dynamic": false,
+                "seekable": false,
+                "canSeekDefault": false,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            }
+          ],
+          "primary": null,
+          "replayMovesAlone": false
+        }
+      },
+      "expected": {
+        "atLive": false,
+        "liveView": false,
+        "startOver": null,
+        "transport": null
+      }
+    },
+    {
+      "name": "a replay without a duration has no bar",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "side": "a",
+              "available": true,
+              "sample": {
+                "positionMs": 61000,
+                "durationMs": null,
+                "bufferedMs": 70000,
+                "liveOffsetMs": null,
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null,
+                "defaultPositionMs": null,
+                "live": false,
+                "dynamic": false,
+                "seekable": true,
+                "canSeekDefault": false,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            }
+          ],
+          "primary": null,
+          "replayMovesAlone": false
+        }
+      },
+      "expected": {
+        "atLive": false,
+        "liveView": false,
+        "startOver": null,
+        "transport": null
+      }
+    },
+    {
+      "name": "a position past the end is shown at the end",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "side": "a",
+              "available": true,
+              "sample": {
+                "positionMs": 3700000,
+                "durationMs": 3600000,
+                "bufferedMs": 70000,
+                "liveOffsetMs": null,
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null,
+                "defaultPositionMs": null,
+                "live": false,
+                "dynamic": false,
+                "seekable": true,
+                "canSeekDefault": false,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            }
+          ],
+          "primary": null,
+          "replayMovesAlone": false
+        }
+      },
+      "expected": {
+        "atLive": false,
+        "liveView": false,
+        "startOver": {
+          "side": "a",
+          "target": {
+            "anyLive": false,
+            "durationMs": 3600000,
+            "live": false,
+            "positionMs": 3600000
+          }
+        },
+        "transport": {
+          "side": "a",
+          "target": {
+            "anyLive": false,
+            "durationMs": 3600000,
+            "live": false,
+            "positionMs": 3600000
+          }
+        }
+      }
+    },
+    {
+      "name": "a single live feed's bar spans its window to the live point",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "side": "a",
+              "available": true,
+              "sample": {
+                "positionMs": 100000,
+                "durationMs": 180000,
+                "bufferedMs": 105000,
+                "liveOffsetMs": 25000,
+                "targetLiveOffsetMs": 10000,
+                "windowStartMs": 1000000,
+                "defaultPositionMs": 108000,
+                "live": true,
+                "dynamic": true,
+                "seekable": true,
+                "canSeekDefault": true,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            }
+          ],
+          "primary": null,
+          "replayMovesAlone": false
+        }
+      },
+      "expected": {
+        "atLive": false,
+        "liveView": true,
+        "startOver": null,
+        "transport": {
+          "side": "a",
+          "target": {
+            "anyLive": true,
+            "durationMs": 115000,
+            "live": true,
+            "positionMs": 100000
+          }
+        }
+      }
+    },
+    {
+      "name": "a single live feed at its live point is at live",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "side": "a",
+              "available": true,
+              "sample": {
+                "positionMs": 113000,
+                "durationMs": 180000,
+                "bufferedMs": 105000,
+                "liveOffsetMs": 12000,
+                "targetLiveOffsetMs": 10000,
+                "windowStartMs": 1000000,
+                "defaultPositionMs": 108000,
+                "live": true,
+                "dynamic": true,
+                "seekable": true,
+                "canSeekDefault": true,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            }
+          ],
+          "primary": null,
+          "replayMovesAlone": false
+        }
+      },
+      "expected": {
+        "atLive": true,
+        "liveView": true,
+        "startOver": null,
+        "transport": {
+          "side": "a",
+          "target": {
+            "anyLive": true,
+            "durationMs": 115000,
+            "live": true,
+            "positionMs": 113000
+          }
+        }
+      }
+    },
+    {
+      "name": "a live feed that can't seek leaves no bar, but Live stays for Back to live",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "side": "a",
+              "available": true,
+              "sample": {
+                "positionMs": 100000,
+                "durationMs": 180000,
+                "bufferedMs": 105000,
+                "liveOffsetMs": 25000,
+                "targetLiveOffsetMs": 10000,
+                "windowStartMs": 1000000,
+                "defaultPositionMs": 108000,
+                "live": true,
+                "dynamic": true,
+                "seekable": false,
+                "canSeekDefault": true,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            }
+          ],
+          "primary": null,
+          "replayMovesAlone": false
+        }
+      },
+      "expected": {
+        "atLive": false,
+        "liveView": true,
+        "startOver": null,
+        "transport": null
+      }
+    },
+    {
+      "name": "a live feed with no bar, at its live point, is at live",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "side": "a",
+              "available": true,
+              "sample": {
+                "positionMs": 113000,
+                "durationMs": 180000,
+                "bufferedMs": 105000,
+                "liveOffsetMs": 12000,
+                "targetLiveOffsetMs": 10000,
+                "windowStartMs": 1000000,
+                "defaultPositionMs": 108000,
+                "live": true,
+                "dynamic": true,
+                "seekable": false,
+                "canSeekDefault": true,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            }
+          ],
+          "primary": null,
+          "replayMovesAlone": false
+        }
+      },
+      "expected": {
+        "atLive": true,
+        "liveView": true,
+        "startOver": null,
+        "transport": null
+      }
+    },
+    {
+      "name": "a pair whose live feed can't seek has no bar and no Live",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "side": "a",
+              "available": true,
+              "sample": {
+                "positionMs": 61000,
+                "durationMs": 3600000,
+                "bufferedMs": 70000,
+                "liveOffsetMs": null,
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null,
+                "defaultPositionMs": null,
+                "live": false,
+                "dynamic": false,
+                "seekable": true,
+                "canSeekDefault": false,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            },
+            {
+              "side": "b",
+              "available": true,
+              "sample": {
+                "positionMs": 100000,
+                "durationMs": 180000,
+                "bufferedMs": 105000,
+                "liveOffsetMs": 25000,
+                "targetLiveOffsetMs": 10000,
+                "windowStartMs": 1000000,
+                "defaultPositionMs": 108000,
+                "live": true,
+                "dynamic": true,
+                "seekable": false,
+                "canSeekDefault": true,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            }
+          ],
+          "primary": "a",
+          "replayMovesAlone": false
+        }
+      },
+      "expected": {
+        "atLive": false,
+        "liveView": false,
+        "startOver": null,
+        "transport": null
+      }
+    },
+    {
+      "name": "a replay-and-live pair follows its primary replay, Live shows, and Start over waits for no live feed",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "side": "a",
+              "available": true,
+              "sample": {
+                "positionMs": 61000,
+                "durationMs": 3600000,
+                "bufferedMs": 70000,
+                "liveOffsetMs": null,
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null,
+                "defaultPositionMs": null,
+                "live": false,
+                "dynamic": false,
+                "seekable": true,
+                "canSeekDefault": false,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            },
+            {
+              "side": "b",
+              "available": true,
+              "sample": {
+                "positionMs": 100000,
+                "durationMs": 180000,
+                "bufferedMs": 105000,
+                "liveOffsetMs": 25000,
+                "targetLiveOffsetMs": 10000,
+                "windowStartMs": 1000000,
+                "defaultPositionMs": 108000,
+                "live": true,
+                "dynamic": true,
+                "seekable": true,
+                "canSeekDefault": true,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            }
+          ],
+          "primary": "a",
+          "replayMovesAlone": false
+        }
+      },
+      "expected": {
+        "atLive": false,
+        "liveView": true,
+        "startOver": null,
+        "transport": {
+          "side": "a",
+          "target": {
+            "anyLive": true,
+            "durationMs": 3600000,
+            "live": false,
+            "positionMs": 61000
+          }
+        }
+      }
+    },
+    {
+      "name": "in a replay-and-live view Start over moves the replay alone",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "side": "a",
+              "available": true,
+              "sample": {
+                "positionMs": 100000,
+                "durationMs": 180000,
+                "bufferedMs": 105000,
+                "liveOffsetMs": 25000,
+                "targetLiveOffsetMs": 10000,
+                "windowStartMs": 1000000,
+                "defaultPositionMs": 108000,
+                "live": true,
+                "dynamic": true,
+                "seekable": true,
+                "canSeekDefault": true,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            },
+            {
+              "side": "b",
+              "available": true,
+              "sample": {
+                "positionMs": 61000,
+                "durationMs": 3600000,
+                "bufferedMs": 70000,
+                "liveOffsetMs": null,
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null,
+                "defaultPositionMs": null,
+                "live": false,
+                "dynamic": false,
+                "seekable": true,
+                "canSeekDefault": false,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            }
+          ],
+          "primary": "a",
+          "replayMovesAlone": true
+        }
+      },
+      "expected": {
+        "atLive": false,
+        "liveView": true,
+        "startOver": {
+          "side": "b",
+          "target": {
+            "anyLive": false,
+            "durationMs": 3600000,
+            "live": false,
+            "positionMs": 61000
+          }
+        },
+        "transport": {
+          "side": "a",
+          "target": {
+            "anyLive": true,
+            "durationMs": 115000,
+            "live": true,
+            "positionMs": 100000
+          }
+        }
+      }
+    },
+    {
+      "name": "Start over moves the replay alone even while the live feed can't skip",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "side": "a",
+              "available": true,
+              "sample": {
+                "positionMs": 100000,
+                "durationMs": 180000,
+                "bufferedMs": 105000,
+                "liveOffsetMs": 25000,
+                "targetLiveOffsetMs": 10000,
+                "windowStartMs": 1000000,
+                "defaultPositionMs": 108000,
+                "live": true,
+                "dynamic": true,
+                "seekable": false,
+                "canSeekDefault": true,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            },
+            {
+              "side": "b",
+              "available": true,
+              "sample": {
+                "positionMs": 61000,
+                "durationMs": 3600000,
+                "bufferedMs": 70000,
+                "liveOffsetMs": null,
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null,
+                "defaultPositionMs": null,
+                "live": false,
+                "dynamic": false,
+                "seekable": true,
+                "canSeekDefault": false,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            }
+          ],
+          "primary": "a",
+          "replayMovesAlone": true
+        }
+      },
+      "expected": {
+        "atLive": false,
+        "liveView": false,
+        "startOver": {
+          "side": "b",
+          "target": {
+            "anyLive": false,
+            "durationMs": 3600000,
+            "live": false,
+            "positionMs": 61000
+          }
+        },
+        "transport": null
+      }
+    },
+    {
+      "name": "an unavailable feed is not the bar's",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "side": "a",
+              "available": false,
+              "sample": {
+                "positionMs": 61000,
+                "durationMs": 3600000,
+                "bufferedMs": 70000,
+                "liveOffsetMs": null,
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null,
+                "defaultPositionMs": null,
+                "live": false,
+                "dynamic": false,
+                "seekable": true,
+                "canSeekDefault": false,
+                "playingAd": false,
+                "ready": true,
+                "playRequested": true,
+                "playing": true,
+                "speed": "normal"
+              }
+            }
+          ],
+          "primary": null,
+          "replayMovesAlone": false
+        }
+      },
+      "expected": {
+        "atLive": false,
+        "liveView": false,
+        "startOver": null,
+        "transport": null
+      }
+    },
+    {
+      "name": "no feeds: nothing",
+      "input": {
+        "input": {
+          "feeds": [],
+          "primary": null,
+          "replayMovesAlone": false
+        }
+      },
+      "expected": {
+        "atLive": false,
+        "liveView": false,
+        "startOver": null,
+        "transport": null
+      }
+    }
+  ]
+}

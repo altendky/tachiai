@@ -711,14 +711,15 @@ test('the shared deadline is reported as a timeout naming the source or media ph
 // retry rule gives up on without an answer fails the feed with the core's
 // reason for that request, as on Android, and not the player failure it
 // causes. One answered 503 every time is the provider's refusal with that
-// status (#1348). A playlist the player cannot use (a format failure) stays
-// the player's.
+// status (#1348).
 for (const [name, refused, answer, reason, text] of [
   ['playlist without an answer', 'media_0.m3u8', 'none', 'network-failed', 'Playback connection interrupted.'],
   ['segment without an answer', 'chunk-stream0-00002.m4s', 'none', 'network-failed', 'Playback connection interrupted.'],
   ['playlist answered 503', 'media_0.m3u8', 503, 'http-rejected', 'The provider rejected a playback request. HTTP 503.'],
   ['segment answered 503', 'chunk-stream0-00002.m4s', 503, 'http-rejected', 'The provider rejected a playback request. HTTP 503.'],
-  ['playlist the player cannot use', 'media_0.m3u8', 'broken', 'player-failed', 'The video player could not continue.'],
+  // A playlist that is no playlist is refused by the core's playlist
+  // admission (#1497), as Android's parser refuses it: unsupported media.
+  ['playlist that is no playlist', 'media_0.m3u8', 'broken', 'unsupported-media', 'This prototype cannot play the media format or provider configuration.'],
 ] as const) test(`a Twitch ${name} fails the feed with the core's reason`, async ({ page, baseURL }) => {
   test.setTimeout(90000);
   const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
@@ -820,4 +821,70 @@ test('ABEMA admits configured episodes, live channels and broadcast slots by the
     return { abema: resources.map(value => pickerPlayable(core, 'abema', value)), twitch: pickerPlayable(core, 'twitch', resources[1]) };
   });
   expect(result).toEqual({ abema: [true, true, true, false, false, false, false, false, false], twitch: false });
+});
+
+// Each feed's playback kind is the core's picker feed kind, as Android's
+// (#1497): an exact ABEMA broadcast (slot) is a replay, so its position is
+// remembered and its recovery is a replay's; only channels play live.
+test('a feed plays live or as a replay by the shared core\'s picker kind', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto('app.html');
+  const result = await page.evaluate(async () => {
+    const { loadPickerCore, pickerPlaybackKind } = await import('/harness/src/app-picker.ts'), core = await loadPickerCore();
+    const resource = (kind: string, identity: string, intent: string) => ({ kind, identity, intent }) as any;
+    return [pickerPlaybackKind(core, 'abema', resource('episode', '394-72_s10_p8529', 'VIDEO')),
+      pickerPlaybackKind(core, 'abema', resource('channel', 'abema-news', 'CHANNEL')),
+      pickerPlaybackKind(core, 'abema', resource('slot', 'abema-news/SLOT_1', 'BROADCAST')),
+      pickerPlaybackKind(core, 'twitch', resource('video', '123', 'VIDEO')),
+      pickerPlaybackKind(core, 'twitch', resource('broadcaster', '123', 'CHANNEL')),
+      pickerPlaybackKind(core, 'abema', resource('series', 'x', 'COLLECTION')) ?? null];
+  });
+  expect(result).toEqual(['replay', 'live', 'replay', 'replay', 'live', null]);
+});
+
+// The core's buffer policy (#1497), as Android's load control applies it:
+// Shaka keeps the policy's media buffered ahead, starts at the start goal,
+// and once playback has started resumes from a rebuffer at the rebuffer goal.
+test('a Shaka player buffers by the shared core policy', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto('app.html');
+  const expected = JSON.parse(await readFile(new URL('../../../conformance/playback/player-buffer-policy.json', import.meta.url), 'utf8')).cases[0].expected;
+  const result = await page.evaluate(async () => {
+    const { applyBufferPolicy } = await import('/harness/src/player-buffer.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+    const policy = core.playerBufferPolicy();
+    const configured: unknown[] = [], listeners = new Set<(event: Event) => void>();
+    const player = { configure: (config: unknown) => { configured.push(config); return true; },
+      addEventListener: (_type: string, listener: (event: Event) => void) => { listeners.add(listener); },
+      removeEventListener: (_type: string, listener: (event: Event) => void) => { listeners.delete(listener); } };
+    const buffering = (value: boolean) => { for (const listener of [...listeners]) listener(Object.assign(new Event('buffering'), { buffering: value })); };
+    const applied = applyBufferPolicy(player, policy);
+    const before = configured.length;
+    buffering(true);
+    const whileBuffering = configured.length;
+    buffering(false); buffering(true); buffering(false);
+    const refused = applyBufferPolicy({ ...player, configure: () => false }, policy);
+    return { policy, applied, before, whileBuffering, configured, listeners: listeners.size, refused };
+  });
+  expect(result).toEqual({ policy: expected, applied: true, before: 1, whileBuffering: 1,
+    configured: [{ streaming: { bufferingGoal: 30, rebufferingGoal: 1 } }, { streaming: { bufferingGoal: 30, rebufferingGoal: 2 } }],
+    listeners: 0, refused: false });
+});
+
+// The provider frame has no core: it checks the policy the app sends exactly.
+test('the provider frame checks the buffer policy the app sends', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto('app.html');
+  const result = await page.evaluate(async () => {
+    const { playerBufferPolicy } = await import('/harness/src/player-buffer.ts');
+    const check = (value: unknown) => { try { return playerBufferPolicy(value); } catch { return 'refused'; } };
+    return [check({ aheadMs: 30000, startMs: 1000, rebufferMs: 2000 }), check({ aheadMs: 30000, startMs: 1000 }),
+      check({ aheadMs: 30000, startMs: 1000, rebufferMs: 2000, extra: 1 }), check({ aheadMs: 1000, startMs: 1000, rebufferMs: 2000 }),
+      check({ aheadMs: 30000, startMs: -1, rebufferMs: 2000 }), check({ aheadMs: 30000.5, startMs: 1000, rebufferMs: 2000 }),
+      check({ aheadMs: 120001, startMs: 1000, rebufferMs: 2000 }), check(null), check([30000, 1000, 2000])];
+  });
+  expect(result).toEqual([{ aheadMs: 30000, startMs: 1000, rebufferMs: 2000 }, ...Array(8).fill('refused')]);
 });

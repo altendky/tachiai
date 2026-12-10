@@ -600,7 +600,7 @@ and follow `NativePlaybackDiagnosticsTest`'s sequences step by step.
 | Liveness | `NativePlaybackLivenessState`, `NativePlaybackLivenessSample`, `NativePlaybackLivenessTracker`, `NativePlaybackLivenessObservation`, `native_playback_liveness_tracker`, `native_playback_liveness_observe` | `NativePlaybackLivenessTracker` keeps the core's tracker and passes each `NativePlaybackDiagnosticSnapshot`'s scalars; the state and observation are aliases |
 | Ages | `native_diagnostic_age` | `nativeDiagnosticAge` |
 | Decoder counters | `NativeVideoCounterState`, `NativeVideoDiagnosticCounters`, `native_video_counter_state`, `native_video_counters_observe` | `NativeVideoCounterTracker` compares decoder identities and passes whether it is the same decoder |
-| Clear Key exchange (#1373) | `clear_key_request` (a challenge's closed shape and whether it names the manifest's key IDs), `reveal_clear_key_license` (the standard licence of a helper's answer, in memory, for the same fresh CDM) | `ClearKeyRequestProbe.kt` (`clearKeyRequestMetadata`, `standardClearKeyLicense`), used by `OpaqueClearKeyExchange.kt`, `OneShotOpaquePlaybackLicense.kt` and `CachedPrototypeAbemaSession.kt`; `native-bootstrap.js` and `isolate-exchange.js` keep their minimum normalization, which Kotlin checks with the core. The browser's provider frame checks the challenge and normalizes the licence with tested copies (`abema-clear-key.ts`, used by `abema-cdm-owner.ts`) |
+| Clear Key exchange (#1373) | `clear_key_limits` (the challenge and answer size bounds, #1497), `clear_key_request` (a challenge's closed shape and whether it names the manifest's key IDs), `reveal_clear_key_license` (the standard licence of a helper's answer, in memory, for the same fresh CDM) | `ClearKeyRequestProbe.kt` (`clearKeyRequestMetadata`, `standardClearKeyLicense`), used by `OpaqueClearKeyExchange.kt`, `OneShotOpaquePlaybackLicense.kt` and `CachedPrototypeAbemaSession.kt`; `native-bootstrap.js` and `isolate-exchange.js` keep their minimum normalization, which Kotlin checks with the core. The browser's provider frame checks the challenge and normalizes the licence with tested copies (`abema-clear-key.ts`, whose size bounds a test checks against the core's, used by `abema-cdm-owner.ts` and `abema-protected-dash-policy.ts`) |
 
 ### Live rewind and player tuning
 
@@ -611,7 +611,8 @@ and the logs. The HLS recorder's state crosses into the core on each refresh
 and comes back with the rewritten playlist. The host resolves segment
 references the way its own player does, because the cache is keyed by the
 URLs that player requests. Only Android has a native player and a rewind
-buffer; the web and desktop players use neither.
+buffer; the web and desktop players use neither, but
+follow its buffer policy and playlist admission.
 
 | Area | Exports | Android adapter |
 | --- | --- | --- |
@@ -619,6 +620,8 @@ buffer; the web and desktop players use neither.
 | Rewind buffer | `live_cache_limits`, `live_cache_rendition`, `live_recorded_format`, `live_recorded_rendition_pinned`, `live_cache_record_due_ms`, `live_cache_horizon_ms`, `live_cache_byte_evictions` | `NativeLiveSegmentCache.kt`, `NativeRecordedRenditionSelection.kt` |
 | Live DASH retention | `dash_retention_limits`, `dash_live_window_extension_ms`, `dash_timeline_retention`, `dash_retained_periods`, `dash_periods_out_of_sync`, `dash_segment_window`, `dash_segment_range` | `BoundedDashManifestParser.kt` (Media3's parser, segment index and URL templates stay) |
 | Player tuning | `native_player_tuning` (buffer durations, the live target range and catch-up speeds, the rewritten playlist cap, the DRM keepalive, playback budgets and the media setup limit), `quality_track_of_format` | `BoundedNativePlayer.kt`, `BoundedNativeDashPlayer.kt`, `NativePlaybackBudget.kt`, `BoundedMediaDataSource.kt`, `NativePlayerQuality.kt` |
+| Buffering (#1497) | `player_buffer_policy` (media kept ahead, to start and after a rebuffer; `native_player_tuning`'s buffer durations come from it) | `NativePlaybackBudget.kt` through `native_player_tuning`; the web Twitch player and the ABEMA provider frame's player (`player-buffer.ts`, the frame receiving the policy from the app) |
+| Playlist admission (#1497) | `hls_playlist_admission` (a playlist starts `#EXTM3U` and asks for no key but `METHOD=NONE`) | `BoundedNativePlayer.kt`'s playlist parser and `NativePlaybackBudget.kt` (`unencryptedHls`); the web Twitch transport (`twitch-shaka-transport.ts`), which fails the feed with unsupported media as Android does |
 
 ## Failure journal
 
@@ -1481,7 +1484,7 @@ ported from Android's selection with its tests turned into vectors under
 | --- | --- | --- | --- |
 | Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) | `pickerAssign`, `pickerAssignEpisode`, `pickerSetupRead`, `pickerApply` |
 | Former built-in entries | `configured_legacy_id`, `picker_legacy_twitch_live` | Not yet (`configuredLegacyId`, `legacyTwitchLiveSource`) | The model's web setup migration |
-| Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerCollectionEpisodes` |
+| Playable identities | `picker_playback`, `picker_playback_kind` (live or replay, #1497), `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerPlaybackKind` (replay positions and recovery's live flag), `pickerCollectionEpisodes` |
 | Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
 | Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |

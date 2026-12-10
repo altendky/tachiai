@@ -42,7 +42,8 @@ export function twitchCatalogFeedReason(core: FeedOutcomeCore, error: unknown): 
 
 // A refused owned media request, observed before the player fails, as a
 // media event: an HTTP refusal, the media network policy, a request that
-// failed or timed out without a usable response, or the media size limit.
+// failed or timed out without a usable response, the media size limit, or
+// a playlist the core's admission refused (#1497), as Android's parser.
 // Undefined for a request that wasn't refused this way. Which response
 // status is a refusal is the shared core's, as on Android (#1234).
 export function twitchRequestReason(core: MediaRequestCore, http: number | undefined, refusal: MediaRefusal | undefined): FeedFailureReason | undefined {
@@ -51,6 +52,8 @@ export function twitchRequestReason(core: MediaRequestCore, http: number | undef
   else if (refusal === 'policy') event = 'sourceNotAllowed';
   else if (refusal === 'fetch-rejected' || refusal === 'fetch-timeout' || refusal === 'body-read') event = 'requestFailed';
   else if (refusal === 'body-limit') event = 'limitReached';
+  else if (refusal === 'playlist-unsupported') event = 'playlistUnsupported';
+  else if (refusal === 'encryption-unsupported') event = 'encryptionUnsupported';
   return event === undefined ? undefined : webFeedReason(core.providerMediaFailureReason(event, http ?? null));
 }
 

@@ -8,8 +8,8 @@
 use serde_json::Value;
 
 use crate::export;
+use crate::playback::hls_lines;
 use crate::provider::json;
-use crate::provider::text::kotlin_space;
 
 use super::AbemaResponseError;
 
@@ -209,17 +209,6 @@ pub fn abema_dash_format_classification(status: i32, body: String) -> AbemaManif
         }
         [] => original,
     }
-}
-
-/// The playlist's non-blank lines, trimmed, after a byte-order mark; lines
-/// end at CR LF, LF or CR.
-fn hls_lines(body: &str) -> Vec<&str> {
-    let body = body.strip_prefix('\u{feff}').unwrap_or(body);
-    body.split('\n')
-        .flat_map(|line| line.split('\r'))
-        .map(|line| line.trim_matches(kotlin_space))
-        .filter(|line| !line.is_empty())
-        .collect()
 }
 
 /// Android's `abemaHlsClassification`: a playlist starting `#EXTM3U`, its key

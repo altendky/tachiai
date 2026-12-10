@@ -1997,7 +1997,7 @@ open class PrototypeActivity : ComponentActivity() {
             }
             val now = SystemClock.elapsedRealtime()
             val transport = latestFeedTransport(index, snapshot, now)?.let {
-                PlaybackHealthTransport(it.ageMs.coerceAtLeast(0), it.evidence, it.stage)
+                PlaybackHealthTransport(it.ageMs.coerceAtLeast(0), it.evidence.toCore(), it.stage)
             }
             val retry = feedRetries[index]
             val record = PlaybackHealthRecord(System.currentTimeMillis().coerceAtLeast(0),

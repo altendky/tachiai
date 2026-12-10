@@ -1,0 +1,15 @@
+{
+  "function": "playback_health_journal_limits",
+  "description": "The playback health journal's header and bounds (#1380, PlaybackHealthJournalCodec): 24 records in at most 32 KiB.",
+  "cases": [
+    {
+      "name": "version 1",
+      "input": {},
+      "expected": {
+        "header": "tachiai-playback-health-v1",
+        "records": 24,
+        "bytes": 32768
+      }
+    }
+  ]
+}

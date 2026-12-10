@@ -16,7 +16,8 @@ export function relativePlan(core: TimingCore, observation: Observation, deltaMs
       case 'adBlocked': return { outcome: 'ad-blocked' };
       case 'outsideWindow': return { outcome: 'outside-window' };
       case 'requested': case 'clamped':
-        return { outcome: plan.kind, targetMs: BigInt(plan.targetMs), originMs: observation.live ? observation.windowStartMs : 0 };
+        return { outcome: plan.kind, targetMs: BigInt(plan.targetMs), originMs: observation.live ? observation.windowStartMs : 0,
+          toleranceMs: core.playbackLimits().seekToleranceMs };
     }
   } catch { return { outcome: signal?.aborted ? 'cancelled' : 'invalid' }; }
 }
@@ -25,14 +26,15 @@ export function dispatchRelativeSeek(plan: RelativePlan, deltaMs: bigint, fullSt
   dispatch: (seconds: number, toleranceMs: number, accepted?: () => void) => Promise<CommandResult>, accepted?: () => void): Promise<CommandResult> {
   if (plan.outcome !== 'requested' && plan.outcome !== 'clamped') return Promise.resolve(plan.outcome);
   if (fullStep && plan.outcome !== 'requested') return Promise.resolve('outside-window');
-  if (plan.targetMs === undefined || plan.originMs === undefined) return Promise.resolve('unavailable');
+  if (plan.targetMs === undefined || plan.originMs === undefined || plan.toleranceMs === undefined) return Promise.resolve('unavailable');
   if (!Number.isSafeInteger(plan.originMs)) return Promise.resolve('invalid');
   const absoluteMs = BigInt(plan.originMs) + plan.targetMs;
   if (absoluteMs < 0n || absoluteMs > BigInt(Number.MAX_SAFE_INTEGER)) return Promise.resolve('invalid');
   const movement = Number(deltaMs < 0n ? -deltaMs : deltaMs);
   if (!Number.isSafeInteger(movement)) return Promise.resolve('invalid');
-  // A 100 ms nudge cannot settle at its unchanged starting position.
-  return dispatch(Number(absoluteMs) / 1000, Math.min(100, movement / 2), accepted);
+  // A nudge shorter than the core's tolerance cannot settle at its unchanged
+  // starting position.
+  return dispatch(Number(absoluteMs) / 1000, Math.min(plan.toleranceMs, movement / 2), accepted);
 }
 
 // The player's error and gap-jump events.
@@ -76,7 +78,7 @@ export function seekTo(core: TimingCore, video: HTMLVideoElement, player: Player
     const jumped = () => step({ kind: 'gapJumped', landed: landed(), seekingSeen });
     const failed = () => finish('failed');
     const cancelled = () => finish('cancelled');
-    const timer = window.setTimeout(() => finish('failed'), 5000);
+    const timer = window.setTimeout(() => finish('failed'), core.playbackLimits().seekSettleMs);
     video.addEventListener('seeked', seeked); video.addEventListener('error', failed);
     video.addEventListener('seeking', seeking, { capture: true });
     player.addEventListener('error', failed); player.addEventListener('gapjumped', jumped);

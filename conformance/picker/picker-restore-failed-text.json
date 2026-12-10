@@ -1,0 +1,18 @@
+{
+  "function": "picker_restore_failed_text",
+  "description": "\"Playback recovery required\"'s English when the saved picker choices could not be restored (#1381, Android's PICKER_RESTORE_FAILED).",
+  "cases": [
+    {
+      "name": "text",
+      "input": {},
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The saved picker choices could not be restored. Choose the feeds again, then restart Tachiai. Saved routes and authorization will be kept."
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -76,6 +76,8 @@ export interface RelativePlan {
   readonly outcome: CommandResult | 'requested' | 'clamped';
   readonly targetMs?: bigint;
   readonly originMs?: number;
+  // How far from its target the seek may land (the core's playback limits).
+  readonly toleranceMs?: number;
 }
 
 export interface PlayerSession extends Omit<PlayerAdapter, 'video'> {

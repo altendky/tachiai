@@ -1,0 +1,15 @@
+{
+  "function": "restart_relay_limits",
+  "description": "A restart relay's timing (#1381, Android's RestartRelay): the old process ends once covered or after 2 s; the message stays at least 0.5 s once shown, and one never drawn delays the restart at most 1 s.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "coverLimitMs": 2000,
+        "messageMinMs": 500,
+        "messageWaitMs": 1000
+      }
+    }
+  ]
+}

@@ -10,6 +10,9 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.widget.Button
+import net.fstab.tachiai.core.RestartRelayLine
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.restartRelayText
 import androidx.activity.ComponentActivity
 import net.fstab.tachiai.MainActivity
 
@@ -96,7 +99,7 @@ class MainProcessRestartActivity : ComponentActivity() {
         }
     }
 
-    private fun showWaiting() { message.show("Restarting Tachiai…") }
+    private fun showWaiting() { message.show(restartRelayText(RestartRelayLine.APP_RESTARTING).render()) }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -105,9 +108,9 @@ class MainProcessRestartActivity : ComponentActivity() {
 
     private fun showFailure() {
         handler.removeCallbacks(poll)
-        setContentView(restartRelayLayout(this, "Tachiai could not be restarted safely. Saved app data has been kept.").apply {
+        setContentView(restartRelayLayout(this, restartRelayText(RestartRelayLine.APP_RESTART_FAILED).render()).apply {
             if (coordinator != null) addView(Button(this@MainProcessRestartActivity).apply {
-                text = "Check again"
+                text = restartRelayText(RestartRelayLine.CHECK_AGAIN).render()
                 setOnClickListener {
                     coordinator = PlaybackRestartCoordinator(priorPid, Process.myUid(), packageName, SystemClock.elapsedRealtime())
                     showWaiting()

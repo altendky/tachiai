@@ -33,7 +33,9 @@ internal class AbemaSlotLinearAdmission(private val allowed: Boolean = false) {
         if (mode == AbemaSlotMode.REFUSED) return false
         // The candidate is read only while the run depends on it.
         if (!abemaSlotNeedsPremium(mode, allowed)) return true
-        mode = abemaSlotPremiumCurrent(mode, runCatching(premiumCurrent).getOrDefault(false))
+        // Read the mode after the candidate: it may re-enter and refuse.
+        val candidate = runCatching(premiumCurrent).getOrDefault(false)
+        mode = abemaSlotPremiumCurrent(mode, candidate)
         return mode != AbemaSlotMode.REFUSED
     }
 

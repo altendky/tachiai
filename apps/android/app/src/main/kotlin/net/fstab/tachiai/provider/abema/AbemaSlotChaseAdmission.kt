@@ -26,8 +26,11 @@ internal class AbemaSlotChaseAdmission(private val candidateCurrent: () -> Boole
     }
     @Synchronized fun current(): Boolean {
         // The candidate is read only while Chase depends on it.
-        if (mode == AbemaSlotMode.CHASE)
-            mode = abemaSlotChaseCurrent(mode, runCatching(candidateCurrent).getOrDefault(false))
+        // Read the mode after the candidate: it may re-enter and refuse.
+        if (mode == AbemaSlotMode.CHASE) {
+            val candidate = runCatching(candidateCurrent).getOrDefault(false)
+            mode = abemaSlotChaseCurrent(mode, candidate)
+        }
         return mode != AbemaSlotMode.REFUSED
     }
     override fun toString() = "AbemaSlotChaseAdmission(redacted)"

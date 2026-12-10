@@ -89,7 +89,6 @@ import net.fstab.tachiai.provider.abema.account.AbemaAccountException
 import net.fstab.tachiai.provider.abema.account.AbemaAccountFailure
 import net.fstab.tachiai.provider.abema.account.AbemaSubscriptionProfileResult
 import net.fstab.tachiai.provider.abema.account.AbemaChaseFieldState
-import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import javax.net.ssl.HttpsURLConnection
@@ -747,10 +746,11 @@ internal class CachedPrototypeAbemaSession(
                                                 throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
                                             slotChaseScope.set(scope); slotChaseReceipt.set(receipt)
                                         }
+                                        // The driver claims the authorities with the shared
+                                        // core; the page needs only the candidate's window.
                                         val authorityIds = chase.claims.map { it.id }.distinct()
                                         argument.put("slotChase", JSONObject().put("channelId", slotChannelId)
-                                            .put("slotId", slotId).put("expiresAtMs", expiry)
-                                            .put("authorityIds", JSONArray(authorityIds)))
+                                            .put("slotId", slotId).put("expiresAtMs", expiry))
                                         slotAccountChase = expiry to authorityIds
                                     }
                                 }

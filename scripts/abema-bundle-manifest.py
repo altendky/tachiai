@@ -141,7 +141,6 @@ CLIENT_VERSION = re.compile(r"\bversion: '([^']*)', environment: 'production'")
 MEDIA_TOKEN_VERSION = re.compile(r"&appVersion=(v\d+\.\d+\.\d+)(?=[\"&#])")
 # (pattern with one value group, expected match count, value)
 PATTERNS = {
-    ASSETS + "native-bootstrap.js": ((APP_VERSION, 1, version), (CLIENT_VERSION, 1, version)),
     ASSETS + "metadata-runtime.js": ((APP_VERSION, 1, version),),
     "apps/web/src/abema-app-worker.ts": ((CLIENT_VERSION, 1, version),
                                          (re.compile(r"\[([\d, ]*)\]\.includes\(Number\(name\)\)"), 1, refused)),
@@ -156,6 +155,8 @@ PATTERNS = {
     "conformance/provider/abema/request-url.json": ((MEDIA_TOKEN_VERSION, 5, version),),
     "conformance/provider/abema/request-operation.json": ((MEDIA_TOKEN_VERSION, 8, version),),
     "conformance/provider/abema/request-url-valid.json": ((MEDIA_TOKEN_VERSION, 8, version),),
+    # The version the native bootstrap page names, from the core (#1374).
+    "conformance/provider/abema/app-version.json": ((re.compile(r'"expected": "([^"]*)"'), 1, version),),
 }
 
 

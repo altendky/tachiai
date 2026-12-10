@@ -1,0 +1,11 @@
+{
+  "function": "abema_app_version",
+  "description": "The provider web app version the bootstrap page's client and the media token name, as providers/abema/bundles.json pins it (#1374).",
+  "cases": [
+    {
+      "name": "the pinned version",
+      "input": {},
+      "expected": "v26.1126.0"
+    }
+  ]
+}

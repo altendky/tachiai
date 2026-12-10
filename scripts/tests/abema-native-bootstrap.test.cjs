@@ -11,6 +11,33 @@ const requestMs = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../conf
   .cases[0].expected.requestMs;
 const source = fs.readFileSync(path.join(assets, 'native-bootstrap.js'), 'utf8').replaceAll('__ABEMA_REQUEST_MS__', String(requestMs));
 const nonce = '1234567890abcdef1234567890abcdef';
+// The provider app version Kotlin hands the page from the shared core (#1374).
+const appVersion = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../providers/abema/bundles.json'), 'utf8')).appVersion;
+// The request URLs Kotlin builds with the shared core and hands the page (#1374).
+const urls = {
+  channels: 'https://api.abema.io/v1/channels',
+  region: 'https://abema.tv/now-on-air/abema-news',
+  slot: id => 'https://api.p-c3-e.abema-tv.com/v1/media/slots/' + id + '?include=payperview',
+  program: (id, configured) => configured ? 'https://api.p-c3-e.abema-tv.com/v1/video/programs/' + id :
+    'https://api.abema.io/v1/video/programs/394-72_s10_p8529',
+  gateway: arin => 'https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/' + arin,
+  mediaToken: (language, timeZone) => 'https://api.p-c3-e.abema-tv.com/v1/media/token?' + new URLSearchParams({
+    osName: 'pc', osVersion: '1.0.0', osLang: language, osTimezone: timeZone, appVersion }),
+  modernChannels: (division, dtid) => {
+    const query = new URLSearchParams();
+    if (division) query.set('division', '1');
+    if (dtid !== null) query.set('dtid', dtid);
+    return 'https://api.p-c3-e.abema-tv.com/v1/channels' + (String(query) ? '?' + query : '');
+  },
+  license: (token, cid, ct) => 'https://license.p-c3-e.abema-tv.com/abematv-dash?' + new URLSearchParams({ t: token, cid, ct }),
+};
+// The account Kotlin hands the page: a Chase candidate without its
+// authorities, which Kotlin claims itself (#1374).
+const pageAccount = account => {
+  if (!account?.slotChase) return account;
+  const { authorityIds, ...chase } = account.slotChase;
+  return { ...account, slotChase: chase };
+};
 const name = '__tachiaiNative_' + nonce;
 // Entirely synthetic protocol fixtures, never provider responses or credentials.
 const kid = 'AAAAAAAAAAAAAAAAAAAAAA';
@@ -539,7 +566,18 @@ function standIn(value, options, kind, id) {
       /^[A-Za-z0-9_-]{1,64}\/timeline$/.test(component.urlPrefix.slice(expected.length)) ? component.urlPrefix : null;
   };
   let token, regionObject;
-  const license = () => { value.driven.push('license'); return call('license'); };
+  // A channel or slot's legacy license is Kotlin's core-built URL; a
+  // replay's is the provider's, which Kotlin checks before ready (#1374).
+  const license = (url = null, check = uri => uri === url) => {
+    value.driven.push('license');
+    const result = call('license', url);
+    if (result === null) return null;
+    const verdict = options.core?.license;
+    const uri = JSON.parse(result).uri;
+    if (!(verdict !== undefined ? verdict(uri) : check(uri))) return refuse([null, 'UNKNOWN']);
+    return call('ready');
+  };
+  const legacyLicense = (cid, ct) => license(urls.license(token, cid, ct));
   // The core's checks (bootstrap-*-source.json) in outline: the owner in the
   // path and each query name once, with the current token.
   const selectedCheck = (which, uri, owner, ...rest) => {
@@ -558,7 +596,7 @@ function standIn(value, options, kind, id) {
     return new RegExp('(^|/)' + owner + '([/.]|$)').test(url.pathname);
   };
   const region = async () => {
-    const handle = await step('region');
+    const handle = await step('region', urls.region);
     const text = handle && await read(handle);
     if (text === null || text === undefined) return false;
     const result = core('region', () => {
@@ -598,11 +636,11 @@ function standIn(value, options, kind, id) {
     if (chosen === null) return;
     const { uri, dtid } = JSON.parse(chosen);
     if (configured && !selectedCheck('channelSource', uri, channelId, modern, dtid)) return refuse([null, 'UNKNOWN']);
-    return license();
+    return legacyLicense(channelId, 'channel');
   };
   const slot = async (channelId, slotId) => {
     if (!await region()) return;
-    const handle = await step('slot');
+    const handle = await step('slot', urls.slot(slotId));
     const text = handle && await read(handle);
     if (text === null || text === undefined) return;
     const saved = account();
@@ -634,21 +672,18 @@ function standIn(value, options, kind, id) {
     if (result.kind === 'linear') {
       value.driven.push('linear');
       const mode = call('linear');
-      if (mode === 'MODERN') {
-        const handle = await step('context', regionObject);
-        return channel(handle, channelId, true, false, true);
-      }
+      if (mode === 'MODERN') return channel(await context(), channelId, true, false, true);
       if (mode !== 'LEGACY') return;
-      return channel(await step('channels'), channelId, true, false, false);
+      return channel(await step('channels', urls.channels), channelId, true, false, false);
     }
     value.driven.push('slotSource');
     const chosen = call('slotSource', result.playlistsJson, result.kind === 'chase', result.expiresAtMs, result.timelinePrefix ?? null);
     if (chosen === null) return;
     if (!selectedCheck('slotSource', JSON.parse(chosen).uri, slotId)) return refuse([null, 'UNKNOWN']);
-    return license();
+    return legacyLicense(slotId, 'slot');
   };
   const program = async (episodeId, configured) => {
-    const handle = await step('program');
+    const handle = await step('program', urls.program(episodeId, configured));
     const text = handle && await read(handle, true);
     if (text === null || text === undefined) return;
     const result = core('program', () => {
@@ -657,23 +692,49 @@ function standIn(value, options, kind, id) {
       if (item?.id !== episodeId || item.label?.free !== true) return refusal('REPLAY_FREE');
       const ends = [item.freeEndAt, ...(configured ? [] : [item.endAt]), ...(item.terms ?? []).map(term => term.endAt)];
       if (ends.some(end => !(end * 1000 > now()))) return refusal('REPLAY_WINDOW');
-      return { arin: item.playback?.arin, expiresAtMs: Math.min(...ends) * 1000,
+      const arin = item.playback?.arin;
+      if (typeof arin !== 'string' || !/^[A-Za-z0-9_:.~-]{1,256}$/.test(arin) || arin === '.' || arin === '..') return refusal(null);
+      return { arin, expiresAtMs: Math.min(...ends) * 1000,
         timelinePrefix: timelineOf(item, 'programs', episodeId) };
     });
     if (result.refusal) return refuse(result.refusal);
-    const chosenHandle = await step('programSource', handle, result.arin, result.expiresAtMs, result.timelinePrefix ?? null);
+    const chosenHandle = await step('programSource', handle, result.arin, result.expiresAtMs, result.timelinePrefix ?? null,
+      configured ? urls.gateway(result.arin) : null);
     const chosen = chosenHandle && await read(chosenHandle);
     if (chosen === null || chosen === undefined) return;
     value.replaySelection = JSON.parse(chosen);
     if (configured && !selectedCheck('episodeSource', JSON.parse(chosen).uri, episodeId)) return refuse([null, 'UNKNOWN']);
-    return license();
+    // The core's license binding (abema_license_allowed) in outline.
+    return license(null, uri => {
+      let url;
+      try { url = new URL(uri); } catch { return false; }
+      if (url.origin + url.pathname !== 'https://license.p-c3-e.abema-tv.com/abematv-dash' || url.hash) return false;
+      const names = [...url.searchParams.keys()];
+      return new Set(names).size === names.length && names.every(key => ['t', 'ct', 'cid', 'tt', 'tk', 'dt'].includes(key)) &&
+        url.searchParams.has('t') && (!configured || url.searchParams.get('ct') === 'program' &&
+          url.searchParams.get('cid') === episodeId && url.searchParams.get('t') === token);
+    });
+  };
+  // The modern context: the page names the division and device type ID, and
+  // the channel list is Kotlin's URL for them.
+  const context = async () => {
+    const handle = await step('context', regionObject);
+    const text = handle && await read(handle);
+    if (text === null || text === undefined) return null;
+    const { division, dtid } = JSON.parse(text);
+    if (division !== null && division !== 1) { refuse([null, 'UNKNOWN']); return null; }
+    const list = call('modernChannels', urls.modernChannels(division === 1, dtid));
+    return typeof list === 'number' ? list : null;
   };
   return (async () => {
     for (let attempt = 0; call('step') !== 'token'; attempt++) {
       if (attempt > 5000 || value.context[name] === undefined && attempt > 50) return;
       await tick();
     }
-    const handle = await step('token');
+    const locale = call('locale');
+    if (locale === null) return;
+    const { language, timeZone } = JSON.parse(locale);
+    const handle = await step('token', urls.mediaToken(language, timeZone));
     const text = handle && await read(handle);
     if (text === null || text === undefined) return;
     const result = core('token', () => {
@@ -685,16 +746,16 @@ function standIn(value, options, kind, id) {
     if (result.refusal) return refuse(result.refusal);
     token = result.token;
     value.driven.push('mediaToken');
-    if (call('mediaToken', token) !== 'ACCEPTED') return;
+    if (call('mediaToken', token, appVersion) !== 'ACCEPTED') return;
     if (kind === 'slot') { const [channelId, slotId] = id.split('/'); return slot(channelId, slotId); }
     if (kind === 'channel') {
       const configured = id !== undefined;
       const { diagnostic, modern } = modes;
       if (modern) {
         if (!await region()) return;
-        return channel(await step('context', regionObject), id, true, diagnostic, true);
+        return channel(await context(), id, true, diagnostic, true);
       }
-      return channel(await step('channels'), id ?? 'abema-news', configured, diagnostic, false);
+      return channel(await step('channels', urls.channels), id ?? 'abema-news', configured, diagnostic, false);
     }
     return program(id ?? '394-72_s10_p8529', id !== undefined);
   })().catch(error => { value.drivingError = error; });
@@ -939,9 +1000,9 @@ function fixture(options = {}) {
   const value = {
     requests, events, release, context, evaluate, persistentStorageTouches: () => persistentStorageTouches,
     expireTimers: () => { for (const callback of [...timers.values()]) callback(); },
-    start: (replay = false, id) => drive(replay ? 'replay' : 'channel', replay ? id : undefined, `window.__tachiaiStartNativeBootstrap('${nonce}', ${replay}, ${id === undefined ? 'undefined' : JSON.stringify(id)}, undefined, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
-    startChannel: id => drive('channel', id, `window.__tachiaiStartNativeBootstrap('${nonce}', false, undefined, ${JSON.stringify(id)}, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
-    startSlot: id => drive('slot', id, `window.__tachiaiStartNativeBootstrap('${nonce}', true, undefined, undefined, ${JSON.stringify(id)}, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
+    start: (replay = false, id) => drive(replay ? 'replay' : 'channel', replay ? id : undefined, `window.__tachiaiStartNativeBootstrap('${nonce}', ${replay}, ${id === undefined ? 'undefined' : JSON.stringify(id)}, undefined, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(pageAccount(options.account)) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
+    startChannel: id => drive('channel', id, `window.__tachiaiStartNativeBootstrap('${nonce}', false, undefined, ${JSON.stringify(id)}, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(pageAccount(options.account)) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
+    startSlot: id => drive('slot', id, `window.__tachiaiStartNativeBootstrap('${nonce}', true, undefined, undefined, ${JSON.stringify(id)}, ${Object.hasOwn(options, 'account') ? JSON.stringify(pageAccount(options.account)) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
     status: () => evaluate(`window['${name}']?.status()`),
     metadata: () => JSON.parse(evaluate(`window['${name}'].metadata()`)),
     stop: () => evaluate(`window['${name}'].stop()`),
@@ -1499,11 +1560,11 @@ test('held answers read back in chunks that never split a surrogate pair and end
   const api = () => value.context[name];
   await waitUntil(() => api()?.step() === 'token');
   const done = async handle => { await waitUntil(() => JSON.parse(api().reply(handle)).state === 'DONE'); return JSON.parse(api().reply(handle)); };
-  const token = api().token(); await done(token);
+  const token = api().token(urls.mediaToken('en-US', 'UTC')); await done(token);
   assert.equal(JSON.parse(api().body(token, 0)).token, 'TEST_MEDIA'); api().release(token);
   assert.equal(api().reply(token), null);
-  assert.equal(api().mediaToken('TEST_MEDIA'), 'ACCEPTED'); assert.equal(api().step(), 'channels');
-  const handle = api().channels(); assert.equal(api().step(), null);
+  assert.equal(api().mediaToken('TEST_MEDIA', appVersion), 'ACCEPTED'); assert.equal(api().step(), 'channels');
+  const handle = api().channels(urls.channels); assert.equal(api().step(), null);
   const { length } = await done(handle); assert.equal(length, text.length);
   const first = api().body(handle, 0);
   // The chunk ends before the pair's high half rather than between its halves.
@@ -1611,11 +1672,11 @@ test('configured linear source refuses the selection Kotlin refuses and an unsaf
     assert.equal(value.metadata().phase, 'SOURCE'); assert.equal(value.metadata().failure, 'UNKNOWN');
     assert.equal(value.evaluate('observed.legacy.length'), 1); assert.equal(value.evaluate('observed.sources.length'), 0);
   }
-  for (const licenseURL of ['https://license.p-c3-e.abema-tv.com/abematv-dash?cid=other', 'https://unapproved.invalid/abematv-dash']) {
-    const value = fixture({ configuredLinear: true, channels: { channels: [configuredLinearChannel(id)] }, licenseURL });
-    value.startChannel(id); await waitFor(value, 'FAILED'); assert.equal(value.requests.length, 3);
-    assert.equal(value.metadata().phase, 'CONFIG');
-  }
+  // Kotlin refuses a license other than its own URL before ready (#1374).
+  const refused = fixture({ configuredLinear: true, channels: { channels: [configuredLinearChannel(id)] },
+    core: { license: () => false } });
+  refused.startChannel(id); await waitFor(refused, 'FAILED'); assert.equal(refused.requests.length, 3);
+  assert.equal(refused.metadata().phase, 'CONFIG');
 });
 test('configured linear keeps advertised yospace selection and cancellation refuses delayed snapshot publication', async () => {
   const id = 'fixture-one'; const channel = configuredLinearChannel(id);
@@ -1701,21 +1762,17 @@ test('live provider-selected ad-bearing URI is preserved without forcing a plain
   assert.equal(value.evaluate('observed.legacy[0].enforcePlainStream'), false);
 });
 
-test('live selection refuses absent/empty output and legacy license requires the exact clean HTTPS base', async () => {
-  const variants = [{ selectedURL: '' }, { selectedURL: null }, ...[
-    'http://license.p-c3-e.abema-tv.com/abematv-dash',
-    'https://unexpected.invalid/abematv-dash',
-    'https://license.p-c3-e.abema-tv.com:8443/abematv-dash',
-    'https://license.p-c3-e.abema-tv.com/other',
-    'https://synthetic-user:synthetic-password@license.p-c3-e.abema-tv.com/abematv-dash',
-    'https://license.p-c3-e.abema-tv.com/abematv-dash?t=unexpected',
-    'https://license.p-c3-e.abema-tv.com/abematv-dash#unexpected',
-  ].map(licenseURL => ({ licenseURL }))];
-  for (const options of variants) {
+// A legacy license is the core's URL (license-url.json), handed in by
+// Kotlin, which refuses any other the page reports (#1374).
+test('live selection refuses absent/empty output and legacy license is Kotlin\'s exact URL', async () => {
+  for (const options of [{ selectedURL: '' }, { selectedURL: null }, { core: { license: () => false } }]) {
     const value = fixture(options); value.start(); await waitFor(value, 'FAILED');
     assert.equal(value.begin(challenge), 'REFUSED');
     assert.equal(value.evaluate(`window['${name}'].selectedSource()`), null);
   }
+  const value = fixture(); value.start(); await waitFor(value, 'READY');
+  assert.deepEqual(value.driven.slice(-1), ['license']);
+  assert.equal(value.evaluate('observed.legacy.length'), 1);
 });
 
 test('replay uses provider metadata arin and vod rather than guessing a source', async () => {
@@ -2077,8 +2134,10 @@ test('two configured episodes bind modern raw metadata, gateway, source and lice
   }
 });
 
+// Kotlin checks each configured identity's grammar with the shared core
+// (identity-valid.json, #1374); the page refuses only another kind of value.
 test('configured identity is validated before guest and coherent origin cannot fall back to the historical API', async () => {
-  for (const id of ['', '.', '../episode', 'a'.repeat(129), 'episode?x=1', 'épisode']) {
+  for (const id of [1, {}, ['episode'], false]) {
     const value = fixture(); value.start(true, id);
     assert.equal(value.requests.length, 0); assert.equal(value.status(), undefined);
   }
@@ -2330,16 +2389,13 @@ test('ongoing exact Chase selects only returned chasePlayback and binds the same
   }
 });
 
-test('Chase context validates exact selected scope bounded raw IDs and positive integer candidate expiry before HTTP', async () => {
-  const exact = slotChaseAccount().slotChase;
-  const tooMany = Array.from({ length: 1001 }, (_, index) => String(index));
-  const tooLarge = Array.from({ length: 300 }, (_, index) => String(index).padStart(256, 'a'));
+// Kotlin claims a Chase candidate's authority IDs, which the shared core's
+// subscription read bounds (#1374); the page gets only the candidate's window.
+test('Chase context validates exact selected scope and positive integer candidate expiry before HTTP', async () => {
+  const exact = pageAccount(slotChaseAccount()).slotChase;
   for (const slotChase of [null, false, true, [], {}, { ...exact, extra: true },
     { ...exact, channelId: 'other-channel' }, { ...exact, slotId: 'other-slot' },
-    { ...exact, channelId: ['sumo'] }, { ...exact, authorityIds: null }, { ...exact, authorityIds: [] },
-    { ...exact, authorityIds: [0] }, { ...exact, authorityIds: [''] }, { ...exact, authorityIds: ['x'.repeat(257)] },
-    { ...exact, authorityIds: ['same', 'same'] }, { ...exact, authorityIds: tooMany }, { ...exact, authorityIds: tooLarge },
-    { ...exact, expiresAtMs: 0 }, { ...exact, expiresAtMs: -1 }, { ...exact, expiresAtMs: String(exact.expiresAtMs) },
+    { ...exact, channelId: ['sumo'] }, { ...exact, expiresAtMs: 0 }, { ...exact, expiresAtMs: -1 }, { ...exact, expiresAtMs: String(exact.expiresAtMs) },
     { ...exact, expiresAtMs: exact.expiresAtMs + 0.5 }, { ...exact, expiresAtMs: Number.MAX_SAFE_INTEGER + 1 }]) {
     const value = fixture({ configuredSlot: true, account: { ...savedAccount(), slotChase }, forbidGuest: true });
     value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
@@ -2488,7 +2544,8 @@ test('slot region accepts either reviewed provider-selected endpoint and only th
   value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
   assert.equal(value.metadata().phase, 'SLOT_REGION_CDN'); assert.equal(value.metadata().failure, 'HTTP_REFUSED');
   assert.equal(value.requests.some(item => item.uri.pathname === '/v1/media/slots/fixture-slot'), false);
-  for (const other of [cdnURL + '?token=fixture', cdnURL.replace('.net/', '.net.evil/')]) {
+  // Only the core's region read names the CDN check (bootstrap-region.json, #1374).
+  for (const other of [null, 7, '']) {
     const value = fixture({ configuredSlot: true, regionPage: slotRegion({ cdnURL, status: true }),
       core: { region: { status: true, cdnUrl: other, objectJson: '{}' } } });
     value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
@@ -2526,8 +2583,9 @@ test('slot stop and timer reject ignored-abort late region or metadata without s
 });
 
 test('slot identity and mutually exclusive resource arguments reject before any provider operation', () => {
-  for (const id of ['sumo', 'sumo/', '/fixture-slot', 'sumo/fixture-slot/extra', 'sumo/fixture%2Dslot',
-    'sumo/fixture slot', 'sumo/..', 'sumo/' + 'x'.repeat(65), 'x'.repeat(65) + '/fixture-slot', 42, null]) {
+  // The slot grammar is the core's (identity-valid.json, #1374); the page
+  // refuses only a value that is not one channel and one slot.
+  for (const id of ['sumo', 'sumo/fixture-slot/extra', 42, null]) {
     const value = fixture({ configuredSlot: true }); value.startSlot(id);
     assert.equal(value.requests.length, 0); assert.equal(value.status(), undefined);
   }

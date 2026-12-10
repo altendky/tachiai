@@ -557,7 +557,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       if (screen === `episodes/${provider.id}/${stream.id}` && !current.loaded && !current.loading) episodes!.load(source, false);
     });
     const heading = node('div', undefined, 'episodes-heading'), copy = node('div', undefined, 'source-copy');
-    const title = node('h2', streamTitle(stream, provider.service));
+    const title = node('h2', streamTitle(picker!, stream, provider.service));
     copy.append(title, node('small', sayPicker({ kind: 'episodeSubtitle', provider: inlineName(provider) })));
     heading.append(focusKey(button(sayPicker({ kind: 'back' }), back), 'episodes-back'), copy); page.append(heading);
     if (state.groups.length) {
@@ -637,7 +637,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       group.append(header);
       if (!provider.streams.length) group.append(node('p', sayPicker({ kind: 'noConfiguredStreams' }), 'muted'));
       for (const stream of provider.streams) {
-        const row = node('div', undefined, 'source-row'), title = node('div', undefined, 'source-copy'); title.append(node('span', streamTitle(stream, provider.service)));
+        const row = node('div', undefined, 'source-row'), title = node('div', undefined, 'source-copy'); title.append(node('span', streamTitle(picker!, stream, provider.service)));
         const choosable = browsable(provider, stream);
         if (choosable) {
           // Each feed's chosen episode, or the request to choose one.
@@ -664,7 +664,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         for (const side of ['A', 'B'] as const) {
           const label = node('label'), checkbox = node('input'); checkbox.type = 'checkbox';
           // Named by the title as shown (Android's shownTitle).
-          const shown = streamTitle(stream, provider.service);
+          const shown = streamTitle(picker!, stream, provider.service);
           checkbox.setAttribute('aria-label', sayPicker(isDefaultProvider(provider) ? { kind: 'assign', title: shown, feed: side } :
             { kind: 'assignUsing', title: shown, provider: inlineName(provider), feed: side }));
           checkbox.checked = setup.assignments[side]?.itemId === stream.id && setup.assignments[side]?.instanceId === provider.id;
@@ -889,7 +889,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (!provider.streams.length) streamList.append(node('p', say({ kind: 'noConfiguredStreams' })));
     for (const stream of provider.streams) {
       const row = node('div', undefined, 'settings-row configured-row'); row.dataset.id = stream.id;
-      const shown = streamTitle(stream, provider.service), children = discovery?.childrenOf(provider, stream.resource);
+      const shown = streamTitle(picker!, stream, provider.service), children = discovery?.childrenOf(provider, stream.resource);
       // A browsable item's title and details are one target, its subtitle naming the action.
       const copy = children ? node('button', undefined, 'row-copy') : node('div', undefined, 'row-copy');
       // A saved real replay length shows in place of the listed one (#713).

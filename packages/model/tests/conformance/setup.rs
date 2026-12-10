@@ -26,6 +26,8 @@ crate::functions! {
     provider_names_match(plain first, plain second) -> plain;
     provider_reserved_instance_id(plain service) -> plain;
     provider_display_names(plain name, plain service) -> plain;
+    provider_is_service_default(plain id, plain service, plain custom_name) -> plain;
+    service_title(plain service) -> plain;
     provider_name_draft(plain registry, plain id, plain draft) -> plain;
     quality_preference_problem(plain quality) -> plain;
     stream_list_from_json(bytes json, plain instance, plain provider) -> plain or error;

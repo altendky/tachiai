@@ -419,6 +419,10 @@ functions! {
     picker_text(line);
     provider_inline_name(primary, provider);
     android_text(line);
+    configured_stream_display_title(resource, title);
+    catalog_title_is_tachiai(resource, title, link_title);
+    frame_text_block(texts, bounds, lines);
+    frame_text_romanizes(target_language);
     picker_legacy_twitch_live(instance, stream, resource);
     configured_legacy_id(instance_id, source);
     picker_choice_encode(choice);

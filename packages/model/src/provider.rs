@@ -309,6 +309,25 @@ pub fn provider_reserved_instance_id(service: Service) -> Option<String> {
     }
 }
 
+/// Whether an instance is its service's original one, still under its
+/// default name (#1496). The picker's Assign names only the stream and feed
+/// for it, and names any other instance too ("Assign … using …").
+#[export]
+pub fn provider_is_service_default(
+    id: String,
+    service: Service,
+    custom_name: Option<String>,
+) -> bool {
+    custom_name.is_none()
+        && provider_reserved_instance_id(service).is_some_and(|reserved| reserved == id)
+}
+
+/// A service's title, "ABEMA" or "Twitch"; `None` when unsupported (#1496).
+#[export]
+pub fn service_title(service: Service) -> Option<String> {
+    service.title().map(str::to_owned)
+}
+
 /// How a provider instance is named in lists and headings: its name, and the
 /// service title beside it unless the name already says it.
 #[export]

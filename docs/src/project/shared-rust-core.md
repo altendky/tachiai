@@ -345,7 +345,18 @@ chosen episode and the Episodes subtitle, and `provider_inline_name` joins a
 provider instance's display names on one line (#1496). After a user's own
 Stop that cleaned up, `playback_stopped_text` gives no picker line (#1496).
 Text only Android shows (screen sharing setup, the developer menu's Android
-version notice) is `android_text`. `route_display_name` names a
+version notice) is `android_text`. The former built-in streams' titles are
+the core's too (#1496): `configured_stream_display_title` shows a saved
+built-in stream's short title, and `catalog_title_is_tachiai` says which
+catalog titles are Tachiai's own and never translated (an ABEMA link's
+placeholder, which the host passes from the model's `abema_link_title`,
+Twitch's unavailable and unchecked titles, and the built-in titles). The
+model gives a service's title (`service_title`), its default instances
+(`provider_registry_uncommitted_default`) and whether an instance is its
+service's original one under its default name, which the picker's Assign
+does not name (`provider_is_service_default`). The web keeps its default
+instances and service titles as a copy for a setup that could not be read
+before the model loaded. `route_display_name` names a
 configured route for the route engine: the System network's name, or the
 saved route's own ("Saved route" where the web or desktop cannot read it). The pair offset reasons the hosts
 gave as text (returned to live, waiting to restore after recovery, resumed from
@@ -2252,11 +2263,11 @@ sends them. Text recognition, translation and their models stay native.
 
 | Area | Exports | Android adapter |
 | --- | --- | --- |
-| A name's printed reading (#664) | `japanese_kana_only`, `japanese_short_kanji_only`, `japanese_kanji_only`, `romanize_kana` | `JapaneseReading.kt` |
+| A name's printed reading (#664) | `japanese_kana_only`, `japanese_short_kanji_only`, `japanese_kanji_only`, `romanize_kana`, `frame_text_romanizes` (romanized unless the target is Japanese, #1496) | `JapaneseReading.kt`, `FrameTextOverlay.kt` |
 | Pairing readings with names (#664) | `frame_text_names_start`, `frame_text_names_pair`, `frame_text_name_tuning` | `JapaneseReading.kt` |
 | Translate text in video (#664) | `frame_text_notice_text`, `frame_text_tuning`, `frame_text_enabled`, `frame_text_run`, `frame_text_main_feed` | `FrameTextTranslation.kt`, `NativePairViewer.kt` |
 | Sample and chip geometry (#664) | `frame_text_sample_size`, `frame_text_detail_size`, `frame_text_view_box`, `frame_text_clear_area`, `frame_text_chip_place`, `frame_text_chip_text_px`, `frame_text_detail_crop`, `frame_text_detail_box` | `FrameTextTranslation.kt`, `FrameTextOverlay.kt` |
-| Stable text (#664) | `frame_text_unchanged`, `frame_text_normalized`, `frame_text_same_box`, `frame_text_boxes_overlap`, `frame_text_stability_start`, `frame_text_stability_update`, `frame_text_stability_clear` | `FrameTextTranslation.kt` |
+| Stable text (#664) | `frame_text_block` (a block's text and line height from the recognizer's lines, #1496), `frame_text_unchanged`, `frame_text_normalized`, `frame_text_same_box`, `frame_text_boxes_overlap`, `frame_text_stability_start`, `frame_text_stability_update`, `frame_text_stability_clear` | `MlKitFrameTextRecognizer.kt`, `FrameTextTranslation.kt` |
 | Translating provider text (#643, #765) | `translation_source_languages`, `translation_source_language_valid`, `translation_source_language_label`, `translation_limits`, `translation_wanted`, `translation_target_language`, `translation_source`, `translation_keeps_original`, `translation_model_retry_due`, `translation_availability`, `translation_settings_text` | `ProviderTextTranslation.kt`, `ProviderTextTranslationSettings.kt`, `MlKitTextTranslationEngine.kt` |
 | Picture jumps (#723) | `frame_text_position_check`, `frame_text_stream_position_ms`, `frame_text_discontinuity_action`, `frame_text_discontinuity_resets` | `FrameTextTranslation.kt` |
 

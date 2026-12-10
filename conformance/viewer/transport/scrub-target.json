@@ -1,0 +1,57 @@
+{
+  "function": "scrub_target_text",
+  "description": "The scrub bar's pending choice before it commits (Android's formatScrubTarget; #1376).",
+  "cases": [
+    {
+      "name": "replay",
+      "input": {
+        "position": {
+          "kind": "replay",
+          "positionMs": 6130000,
+          "spanMs": 12240000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "→ 1:42:10 / 3:24:00"
+          }
+        ]
+      }
+    },
+    {
+      "name": "behind live",
+      "input": {
+        "position": {
+          "kind": "behindLive",
+          "behindMs": 95000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "→ −1:35"
+          }
+        ]
+      }
+    },
+    {
+      "name": "live",
+      "input": {
+        "position": {
+          "kind": "live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "→ LIVE"
+          }
+        ]
+      }
+    }
+  ]
+}

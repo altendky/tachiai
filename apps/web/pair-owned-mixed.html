@@ -25,56 +25,56 @@
       </section>
       <section id="viewer" hidden aria-label="Controlled pair viewer">
         <div id="stage">
-          <div id="pane-A" class="pane" data-side="A"><div id="mount-A" class="mount"></div><div id="message-A" class="message"><span></span><button id="retry-A" hidden>Retry</button></div></div>
-          <div id="pane-B" class="pane" data-side="B"><div id="mount-B" class="mount"></div><div id="message-B" class="message"><span></span><button id="retry-B" hidden>Retry</button></div></div>
+          <div id="pane-A" class="pane" data-side="A"><div id="mount-A" class="mount"></div><div id="message-A" class="message"><span></span><button id="retry-A" hidden></button></div></div>
+          <div id="pane-B" class="pane" data-side="B"><div id="mount-B" class="mount"></div><div id="message-B" class="message"><span></span><button id="retry-B" hidden></button></div></div>
         </div>
         <div id="dock">
           <nav id="top-bar" class="overlay-bar" aria-label="Playback controls">
-            <button id="stop" aria-label="Stop playback"><span aria-hidden="true">‹</span> Stop</button>
+            <button id="stop"><span aria-hidden="true">‹</span> <span id="stop-label"></span></button>
             <span class="bar-gap"></span>
-            <button id="audio">Audio</button>
-            <button id="timing">Timing</button>
-            <button id="more" aria-label="More" aria-haspopup="menu" aria-expanded="false">⋯</button>
+            <button id="audio"></button>
+            <button id="timing"></button>
+            <button id="more" aria-haspopup="menu" aria-expanded="false">⋯</button>
           </nav>
           <div id="panel-body" hidden>
             <div id="panel-header">
-              <button id="panel-back" aria-label="Back to playback controls">←</button>
+              <button id="panel-back">←</button>
               <span id="panel-title"></span>
-              <button id="fit-video" aria-label="Fit video beside visible controls; toggle without restarting playback" aria-pressed="true">Fit video: on</button>
+              <button id="fit-video" aria-pressed="true"></button>
             </div>
             <section id="audio-panel" hidden aria-label="Audio">
-              <div><span id="overall-label">Overall · 50%</span><input id="overall" type="range" min="0" max="100" step="1" value="50" aria-label="Overall mix volume"></div>
-              <p id="mix-label">Mix A ↔ B · 50% toward B (50% = equal)</p>
+              <div><span id="overall-label"></span><input id="overall" type="range" min="0" max="100" step="1" value="50"></div>
+              <p id="mix-label"></p>
               <div id="mix-row"><button id="toward-A">◀</button><input id="balance" type="range" min="0" max="100" step="1" value="50"><button id="toward-B">▶</button></div>
-              <div><button id="mute-A" aria-pressed="false">Mute A</button><button id="centre">Centre mix</button><button id="mute-B" aria-pressed="false">Mute B</button></div>
+              <div><button id="mute-A" aria-pressed="false"></button><button id="centre"></button><button id="mute-B" aria-pressed="false"></button></div>
             </section>
             <section id="timing-panel" hidden aria-label="Timing">
-              <div id="advance-A"><strong id="advance-A-label">Advance A</strong></div>
-              <div id="advance-B"><strong id="advance-B-label">Advance B</strong></div>
+              <div id="advance-A"><strong id="advance-A-label"></strong></div>
+              <div id="advance-B"><strong id="advance-B-label"></strong></div>
               <p id="mark-result"></p>
               <p id="adjustment"></p>
             </section>
-            <section id="status-panel" hidden aria-label="Playback status"><button id="status-copy" aria-label="Copy playback status">Copy</button><pre id="observations"></pre><p id="status-note"></p></section>
+            <section id="status-panel" hidden aria-label="Playback status"><button id="status-copy"></button><pre id="observations"></pre><p id="status-note"></p></section>
             <section id="quality-panel" hidden aria-label="Quality">
-              <p>Feed overrides last for this session. Save stream defaults explicitly. Auto retains audio-first selection and device constraints.</p>
+              <p id="quality-note"></p>
               <div id="quality-fields"></div>
               <p id="quality-message"></p>
             </section>
           </div>
           <div id="more-menu" hidden role="menu" aria-label="More">
-            <button id="status" role="menuitem">Playback status</button>
-            <button id="quality" role="menuitem">Quality</button>
-            <button id="layout-toggle" role="menuitem">Landscape / PiP layout</button>
-            <button id="swap" role="menuitem">Swap primary feed</button>
-            <button id="stop-menu" role="menuitem">Stop both</button>
+            <button id="status" role="menuitem"></button>
+            <button id="quality" role="menuitem"></button>
+            <button id="layout-toggle" role="menuitem"></button>
+            <button id="swap" role="menuitem"></button>
+            <button id="stop-menu" role="menuitem"></button>
           </div>
-          <div id="bottom-bar" class="overlay-bar"><button id="transport" disabled>Play</button></div>
+          <div id="bottom-bar" class="overlay-bar"><button id="transport" disabled></button></div>
         </div>
         <p id="viewer-notice" aria-live="polite" aria-atomic="true"></p>
         <dialog id="stop-dialog" aria-labelledby="stop-dialog-title" aria-describedby="stop-dialog-message">
-          <h2 id="stop-dialog-title">Stop playback?</h2>
-          <p id="stop-dialog-message">Playback stops and you return to streams.</p>
-          <div class="dialog-actions"><button id="keep-watching">Keep watching</button><button id="confirm-stop">Stop</button></div>
+          <h2 id="stop-dialog-title"></h2>
+          <p id="stop-dialog-message"></p>
+          <div class="dialog-actions"><button id="keep-watching"></button><button id="confirm-stop"></button></div>
         </dialog>
       </section>
       <p id="pair-result" role="status">Loading timing core…</p>

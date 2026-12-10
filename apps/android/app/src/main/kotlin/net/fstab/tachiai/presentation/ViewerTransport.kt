@@ -110,11 +110,6 @@ internal fun viewerMediaSkipMs(keyCode: Int): Long? = coreViewerMediaSkipMs(when
 // stay at 10 s.
 internal fun viewerScrubStepMs(heldMs: Long, durationMs: Long): Long = coreViewerScrubStepMs(heldMs, durationMs)
 
-// The scrub bar's pending target while choosing, before it commits:
-// "→ 1:42:10 / 3:24:00", or "→ −1:35" or "→ LIVE" on a live feed.
-internal fun formatScrubTarget(targetMs: Long, durationMs: Long, live: Boolean = false): String =
-    "→ ${formatTransportPosition(targetMs, durationMs, live)}"
-
 internal enum class ViewerTap { TOGGLE_NOW, DEFER_TOGGLE, SKIP_BACK, SKIP_FORWARD }
 
 // Phone video taps: one tap shows or hides the overlay; a double tap on the

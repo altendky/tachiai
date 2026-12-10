@@ -8,6 +8,22 @@ const suites = ['cdn-host', 'media-source', 'replay-source-bound', 'declared-med
 
 test.beforeEach(async ({ page }) => { await page.goto('./'); });
 
+// The provider frame's copy of the core's manifest load rule (#1373), with
+// the core's limits.
+test('the provider frame counts manifest loads by the shared core rule', async ({ page }) => {
+  const feed = (name: string) => JSON.parse(readFileSync(new URL(`../../../conformance/feed/${name}.json`, import.meta.url), 'utf8'));
+  const suite = feed('dash-manifest-load'), limits = feed('dash-manifest-limits').cases[0].expected;
+  const mismatches = await page.evaluate(async ({ suite, limits }) => {
+    const { dashManifestLoad } = await import('/harness/src/abema-dash-loads.ts');
+    return suite.cases.flatMap((item: any) => {
+      const actual = dashManifestLoad(item.input.loads, item.input.dynamic, item.input.nowMs, limits);
+      return JSON.stringify(actual) === JSON.stringify(item.expected) ? [] : [`${item.name}: ${JSON.stringify(actual)}`];
+    });
+  }, { suite, limits });
+  expect(mismatches).toEqual([]);
+  expect(suite.cases.length).toBeGreaterThan(10);
+});
+
 test('the provider frame applies the shared core ABEMA media rules', async ({ page }) => {
   const mismatches = await page.evaluate(async (suites) => {
     const rules = await import('/harness/src/abema-protected-binding.ts');

@@ -8,7 +8,6 @@ import { renderText } from './core-text';
 // panel and its brief notices. The statuses and their words are the shared
 // core's (#991), from Android's NativeMixedPair and PrototypePlaybackController.
 
-export const STATUS_NOTE = 'Requested offsets are not measured synchronization. Live movement is limited to the available window.';
 export const TIMING_HOLDING: ViewerStatus = { kind: 'timingHolding' };
 export const MARK_HOLDING: ViewerStatus = { kind: 'markHolding' };
 
@@ -91,15 +90,6 @@ export function qualityDetails(core: QualityDetailsCore, feed: Observation): str
     controls: kinds.filter(manual).map(kind => coreControl(kind, quality[kind])),
   })));
   return text + kinds.filter(kind => !manual(kind)).map(kind => `\n${sdkDefaultLine(core, kind, quality[kind])}`).join('');
-}
-
-// The Status panel's text: audio warning and play status, the requested
-// adjustment, one route line per selected feed and each feed's quality.
-export function statusDetails(status: string, adjustment: string,
-  routes: ReadonlyArray<readonly [string, string | undefined]>, quality: ReadonlyArray<readonly [string, string | undefined]>): string {
-  const routeLines = routes.flatMap(([feed, route]) => route === undefined ? [] : [`${feed} route: ${route}`]);
-  const qualityLines = quality.flatMap(([feed, details]) => details === undefined ? [] : [`${feed} quality:\n${details}`]);
-  return [status, adjustment, ...routeLines, ...qualityLines].join('\n');
 }
 
 // Full status lives in the Status panel. A change shows as a brief notice

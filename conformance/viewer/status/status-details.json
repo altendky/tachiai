@@ -1,0 +1,102 @@
+{
+  "function": "viewer_status_details_text",
+  "description": "The Status panel's text: status, adjustment, each feed's route and quality (Android's NativePairViewer refreshControls; #1376).",
+  "cases": [
+    {
+      "name": "status and adjustment only",
+      "input": {
+        "details": {
+          "volumeFailed": false,
+          "status": {
+            "kind": "noPlayback"
+          },
+          "adjustment": {
+            "kind": "unpaired"
+          },
+          "routes": [],
+          "quality": []
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Use setup to prepare playback.\nRelative timing requires two playable feeds."
+          }
+        ]
+      }
+    },
+    {
+      "name": "routes and quality",
+      "input": {
+        "details": {
+          "volumeFailed": true,
+          "status": {
+            "kind": "paused"
+          },
+          "adjustment": {
+            "kind": "requested",
+            "requestedMs": 2000
+          },
+          "routes": [
+            {
+              "side": "a",
+              "text": "Direct"
+            },
+            {
+              "side": "b",
+              "text": "Tokyo 2"
+            }
+          ],
+          "quality": [
+            {
+              "side": "a",
+              "text": "VIDEO requested: Auto"
+            },
+            {
+              "side": "b",
+              "text": "AUDIO requested: Auto"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Volume request failed; shown mix is requested, not confirmed.\nPaused.\nRequested A relative to B: 2.0 s (not measured).\nA route: Direct\nB route: Tokyo 2\nA quality:\nVIDEO requested: Auto\nB quality:\nAUDIO requested: Auto"
+          }
+        ]
+      }
+    },
+    {
+      "name": "one feed",
+      "input": {
+        "details": {
+          "volumeFailed": false,
+          "status": {
+            "kind": "paused"
+          },
+          "adjustment": {
+            "kind": "unknown"
+          },
+          "routes": [
+            {
+              "side": "b",
+              "text": "Direct"
+            }
+          ],
+          "quality": []
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Paused.\nEarlier adjustment total is unknown. Fresh marks can still align the feeds.\nB route: Direct"
+          }
+        ]
+      }
+    }
+  ]
+}

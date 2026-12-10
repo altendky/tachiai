@@ -1,0 +1,106 @@
+{
+  "function": "frame_text_main_feed",
+  "description": "The pane that may read text (Android's frameTextMainFeed): the primary feed when selected, otherwise the only selected feed.",
+  "cases": [
+    {
+      "name": "none selected, a primary",
+      "input": {
+        "selected": [],
+        "primary": "a"
+      },
+      "expected": null
+    },
+    {
+      "name": "none selected, b primary",
+      "input": {
+        "selected": [],
+        "primary": "b"
+      },
+      "expected": null
+    },
+    {
+      "name": "a selected, a primary",
+      "input": {
+        "selected": [
+          "a"
+        ],
+        "primary": "a"
+      },
+      "expected": "a"
+    },
+    {
+      "name": "a selected, b primary",
+      "input": {
+        "selected": [
+          "a"
+        ],
+        "primary": "b"
+      },
+      "expected": "a"
+    },
+    {
+      "name": "b selected, a primary",
+      "input": {
+        "selected": [
+          "b"
+        ],
+        "primary": "a"
+      },
+      "expected": "b"
+    },
+    {
+      "name": "b selected, b primary",
+      "input": {
+        "selected": [
+          "b"
+        ],
+        "primary": "b"
+      },
+      "expected": "b"
+    },
+    {
+      "name": "a+b selected, a primary",
+      "input": {
+        "selected": [
+          "a",
+          "b"
+        ],
+        "primary": "a"
+      },
+      "expected": "a"
+    },
+    {
+      "name": "a+b selected, b primary",
+      "input": {
+        "selected": [
+          "a",
+          "b"
+        ],
+        "primary": "b"
+      },
+      "expected": "b"
+    },
+    {
+      "name": "b+a selected, a primary",
+      "input": {
+        "selected": [
+          "b",
+          "a"
+        ],
+        "primary": "a"
+      },
+      "expected": "a"
+    },
+    {
+      "name": "b+a selected, b primary",
+      "input": {
+        "selected": [
+          "b",
+          "a"
+        ],
+        "primary": "b"
+      },
+      "expected": "b"
+    }
+  ]
+}

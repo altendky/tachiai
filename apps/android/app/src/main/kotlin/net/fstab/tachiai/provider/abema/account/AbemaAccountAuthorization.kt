@@ -3,9 +3,16 @@ package net.fstab.tachiai.provider.abema.account
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
+import net.fstab.tachiai.core.AbemaAccountCheck
 import net.fstab.tachiai.core.AbemaAccountException as CoreAccountException
+import net.fstab.tachiai.core.AbemaAccountProfile
+import net.fstab.tachiai.core.AbemaAccountValue
 import net.fstab.tachiai.core.AbemaEmailRegistration
 import net.fstab.tachiai.core.AbemaTokenAnswer
+import net.fstab.tachiai.core.abemaAccountCheckFailure
+import net.fstab.tachiai.core.abemaAccountEmailCheck
+import net.fstab.tachiai.core.abemaAccountProfileCheck
+import net.fstab.tachiai.core.abemaAccountValueValid
 import net.fstab.tachiai.core.abemaBearerDeviceId
 import net.fstab.tachiai.core.abemaBearerExpiryMs
 import net.fstab.tachiai.core.abemaEmailRegistration
@@ -24,8 +31,31 @@ internal class AbemaAccountException(val category: AbemaAccountFailure,
     override val transportFailure: ProviderTransportEvidence? = null) :
     Exception(category.name, null, false, false), ProviderTransportFailureCarrier
 internal fun accountRefused(): Nothing = throw AbemaAccountException(AbemaAccountFailure.REFUSED)
-internal fun accountId(value: String) = value.matches(Regex("[A-Za-z0-9_-]{1,256}"))
-internal fun accountToken(value: String) = value.length in 1..6144 && value.all { it.code in 33..126 }
+// The shared core's value checks (#1374); a string it cannot receive (an
+// unpaired surrogate) is invalid.
+internal fun accountValue(kind: AbemaAccountValue, value: String) =
+    try { abemaAccountValueValid(kind, value) } catch (_: CharacterCodingException) { false }
+internal fun accountId(value: String) = accountValue(AbemaAccountValue.USER_ID, value)
+internal fun accountToken(value: String) = accountValue(AbemaAccountValue.BEARER, value)
+internal fun validGuestBearer(value: String) = accountValue(AbemaAccountValue.GUEST_BEARER, value)
+
+// The shared core's account check (#1374): the profile must name the account
+// (and not the guest), then the account must have an email registered.
+internal fun AbemaAccountProfileResult.check(userId: String, guestId: String? = null): AbemaAccountCheck = try {
+    abemaAccountProfileCheck(when (this) {
+        is AbemaAccountProfileResult.Identity -> AbemaAccountProfile.Identity(id)
+        AbemaAccountProfileResult.Rejected -> AbemaAccountProfile.Rejected
+        AbemaAccountProfileResult.Inconclusive -> AbemaAccountProfile.Inconclusive
+    }, userId, guestId)
+} catch (_: CharacterCodingException) { AbemaAccountCheck.IDENTITY_MISMATCH }
+internal fun AbemaAccountEmailResult.check(): AbemaAccountCheck = abemaAccountEmailCheck(AbemaEmailRegistration.valueOf(name))
+// The action's failure for a failed step, or null when it passed.
+internal fun AbemaAccountCheck.failure(inconclusiveTemporary: Boolean = true): AbemaAccountFailure? =
+    abemaAccountCheckFailure(this, inconclusiveTemporary)?.let { AbemaAccountFailure.valueOf(it.name) }
+// Throws the action's failure for a failed step.
+internal fun AbemaAccountCheck.requireVerified(inconclusiveTemporary: Boolean = true) {
+    failure(inconclusiveTemporary)?.let { throw AbemaAccountException(it) }
+}
 
 // Values stay inside the protected account flow. None are generic UI state,
 // diagnostic fields, saved-state values or catalog IPC projections.
@@ -36,8 +66,8 @@ internal class AbemaAccountChallenge(
 ) {
     init {
         require(accountId(guestId) && guestId == clientId)
-        require(guestBearer.length in 1..8192 && guestBearer.all { it.code in 33..126 })
-        require(deviceCode.length in 1..2048 && deviceCode.all { it.code in 33..126 })
+        require(validGuestBearer(guestBearer))
+        require(accountValue(AbemaAccountValue.DEVICE_CODE, deviceCode))
         require(validAbemaVerificationUri(verificationUri) && deadlineElapsedMs >= 0)
         require(validAbemaTokenBody(tokenBody, clientId, deviceCode))
     }

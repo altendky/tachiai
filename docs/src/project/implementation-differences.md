@@ -915,7 +915,10 @@ profile and media token by the core's request grammar, in Android's form.
 
 The app page's guest also builds its ABEMA requests and reads the program,
 channel list, region page and slot with the core
-([#1300](https://github.com/altendky/tachiai/issues/1300)), following
+([#1300](https://github.com/altendky/tachiai/issues/1300)), and its guest
+login, profile and media token with the core's grammar, reading the profile
+with the core as Android's runtime does
+([#1374](https://github.com/altendky/tachiai/issues/1374)), following
 Android's `native-bootstrap.js`; desktop main's CORS rules for those requests
 match the core's request grammar. Since the 2026-12-08 decision on #1300
 Android reads those answers with the core too: its bootstrap page fetches

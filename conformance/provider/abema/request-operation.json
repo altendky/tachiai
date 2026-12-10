@@ -486,11 +486,11 @@
       "expected": "mediaToken"
     },
     {
-      "name": "refused: a profile's email",
+      "name": "built: a profile's email registration (#1374)",
       "input": {
         "url": "https://api.p-c3-e.abema-tv.com/v1/users/Ab_9-xxxxxxxxxx/email"
       },
-      "expected": null
+      "expected": "email"
     },
     {
       "name": "refused: a profile's histories",
@@ -587,6 +587,83 @@
       "name": "refused: the media token on another host",
       "input": {
         "url": "https://api.p-c2-x.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0"
+      },
+      "expected": null
+    },
+    {
+      "name": "an account's email registration",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/Ab_9-xxxxxxxxxx/email"
+      },
+      "expected": "email"
+    },
+    {
+      "name": "the device authorization",
+      "input": {
+        "url": "https://abema.tv/api/auth/oauth/device/authorization"
+      },
+      "expected": "deviceAuthorization"
+    },
+    {
+      "name": "the device token",
+      "input": {
+        "url": "https://abema.tv/api/auth/oauth/device/token"
+      },
+      "expected": "deviceToken"
+    },
+    {
+      "name": "refused: an email registration with an empty user ID",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users//email"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: an email registration with a trailing slash",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/email/"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: an email registration with a query",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/email?x=1"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a profile path below the email",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/email/x"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the device token with a query",
+      "input": {
+        "url": "https://abema.tv/api/auth/oauth/device/token?a=1"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the device token with a trailing slash",
+      "input": {
+        "url": "https://abema.tv/api/auth/oauth/device/token/"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the device authorization on another host",
+      "input": {
+        "url": "https://auth.abema.tv/api/auth/oauth/device/authorization"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the device authorization over http",
+      "input": {
+        "url": "http://abema.tv/api/auth/oauth/device/authorization"
       },
       "expected": null
     }

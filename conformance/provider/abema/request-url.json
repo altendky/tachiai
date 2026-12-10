@@ -793,6 +793,64 @@
         }
       },
       "expected": null
+    },
+    {
+      "name": "an account's email registration",
+      "input": {
+        "request": {
+          "kind": "email",
+          "userId": "Ab_9-xxxxxxxxxx"
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/users/Ab_9-xxxxxxxxxx/email"
+    },
+    {
+      "name": "an email registration with a user ID of 257 characters",
+      "input": {
+        "request": {
+          "kind": "email",
+          "userId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an email registration with an empty user ID",
+      "input": {
+        "request": {
+          "kind": "email",
+          "userId": ""
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an email registration with a slash in the user ID",
+      "input": {
+        "request": {
+          "kind": "email",
+          "userId": "a/b"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "the device authorization",
+      "input": {
+        "request": {
+          "kind": "deviceAuthorization"
+        }
+      },
+      "expected": "https://abema.tv/api/auth/oauth/device/authorization"
+    },
+    {
+      "name": "the device token",
+      "input": {
+        "request": {
+          "kind": "deviceToken"
+        }
+      },
+      "expected": "https://abema.tv/api/auth/oauth/device/token"
     }
   ]
 }

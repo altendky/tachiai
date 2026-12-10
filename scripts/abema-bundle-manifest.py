@@ -148,8 +148,6 @@ PATTERNS = {
     "apps/web/scripts/abema-episode-source-helper.cjs": ((CLIENT_VERSION, 1, version),),
     "apps/web/scripts/abema-guest-helper.cjs": ((re.compile(r"\[([\d, ]*)\]\.includes\(Number\(id\)\)"), 1, refused),),
     ANDROID + "/test" + KOTLIN + "AbemaReplayLengthTest.kt": ((re.compile(r"&appVersion=([^\"&]*)\""), 1, version),),
-    ANDROID + "/main" + KOTLIN + "AbemaMetadataRuntimePolicy.kt":
-        ((re.compile(r"&appVersion=(v[0-9\\.]+)\"\)"), 1, version_kotlin_regex),),
     "scripts/tests/abema-metadata-runtime.test.cjs": ((re.compile(r"&appVersion=(v[0-9\\.]+)\$/"), 1, version_regex),),
     ANDROID + "/androidTest" + KOTLIN + "AbemaModernChannelContextDeviceTest.kt":
         ((re.compile(r"get\('appVersion'\) !== '([^']*)'"), 1, version),),

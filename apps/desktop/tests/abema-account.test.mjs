@@ -12,7 +12,8 @@ import {
   abemaApprovalResourceAllowed, abemaEmailRegistrationId, abemaEmailRequestFromPage, abemaEmailResult, abemaGrantDeviceId, abemaProfileResult,
   abemaTrustedEmailPage, accountJsonContentType, decodedAbemaGrant,
   parseAbemaAccountProfile, parseAbemaEmailCandidate, strictAccountUtf8, validAbemaInstanceId, approvalText, APPROVAL_BAR_MIN_HEIGHT, approvalBarHeight,
-  APPROVAL_WINDOW, approvalWindowBounds,
+  APPROVAL_WINDOW, approvalWindowBounds, abemaProfileUrl, abemaEmailUrl, abemaProfileCheck, abemaEmailCheck, requireVerified, accountId, accountToken,
+  accountResponseLimit,
 } from '../dist/abema-account-policy.js';
 import { readFileSync } from 'node:fs';
 import { AbemaAccountStore } from '../dist/abema-account-store.js';
@@ -136,7 +137,7 @@ test('profile and email responses map as on Android; the email itself is never r
   assert.equal(parseAbemaAccountProfile(core, '{"profile":{"userId":"user_1-A","name":"x"},"other":[1]}'), USER);
   for (const body of ['{"profile":{}}', '{"profile":{"userId":"a b"}}', '{"profile":"x"}', '{"userId":"x"}', '{"profile":{"userId":"x","userId":"x"}}'])
     assert.throws(() => parseAbemaAccountProfile(core, body), refusedWith('REFUSED'), body);
-  assert.deepEqual(abemaProfileResult(core, 200, '{"profile":{"userId":"user_1-A"}}'), { kind: 'identity', id: USER });
+  assert.deepEqual(abemaProfileResult(core, 200, '{"profile":{"userId":"user_1-A"}}'), { kind: 'identity', userId: USER });
   assert.throws(() => abemaProfileResult(core, 200, undefined), refusedWith('REFUSED'));
   assert.deepEqual(abemaProfileResult(core, 401, undefined), { kind: 'rejected' });
   assert.deepEqual(abemaProfileResult(core, 403, undefined), { kind: 'rejected' });
@@ -154,6 +155,31 @@ test('profile and email responses map as on Android; the email itself is never r
   assert.equal(abemaEmailResult(core, 500), 'INCONCLUSIVE');
   for (const type of ['application/json', 'application/json; charset=utf-8', 'Application/JSON;charset="UTF-8"']) assert.ok(accountJsonContentType(core, type), type);
   for (const type of [undefined, 'text/json', 'application/json; charset=latin1', 'application/json, text/html']) assert.ok(!accountJsonContentType(core, type), String(type));
+});
+
+test('the account check and its URLs are the core\'s (#1374)', () => {
+  assert.equal(abemaProfileUrl(core, USER), `https://api.p-c3-e.abema-tv.com/v1/users/${USER}`);
+  assert.equal(abemaEmailUrl(core, USER), `https://api.p-c3-e.abema-tv.com/v1/users/${USER}/email`);
+  for (const id of ['', 'a/b', 'a'.repeat(257)]) {
+    assert.throws(() => abemaProfileUrl(core, id), refusedWith('REFUSED'), id);
+    assert.throws(() => abemaEmailUrl(core, id), refusedWith('REFUSED'), id);
+  }
+  assert.equal(abemaProfileCheck(core, { kind: 'identity', userId: USER }, USER), 'verified');
+  assert.equal(abemaProfileCheck(core, { kind: 'identity', userId: 'other' }, USER), 'identityMismatch');
+  assert.equal(abemaProfileCheck(core, { kind: 'identity', userId: USER }, USER, USER), 'identityMismatch');
+  assert.equal(abemaProfileCheck(core, { kind: 'rejected' }, USER), 'profileRejected');
+  assert.equal(abemaEmailCheck(core, 'REGISTERED'), 'verified');
+  assert.equal(abemaEmailCheck(core, 'UNREGISTERED'), 'emailUnregistered');
+  requireVerified(core, 'verified');
+  // Checking a saved account: an inconclusive answer is temporary.
+  assert.throws(() => requireVerified(core, 'profileInconclusive'), refusedWith('TEMPORARY'));
+  assert.throws(() => requireVerified(core, 'emailInconclusive'), refusedWith('TEMPORARY'));
+  assert.throws(() => requireVerified(core, 'emailRejected'), refusedWith('REFUSED'));
+  // A new sign-in refuses it.
+  assert.throws(() => requireVerified(core, 'emailInconclusive', false), refusedWith('REFUSED'));
+  assert.ok(accountId(core, USER) && !accountId(core, 'a b') && !accountId(core, 1));
+  assert.ok(accountToken(core, 'a.b.c') && !accountToken(core, 'a'.repeat(6145)) && !accountToken(core, 'a b'));
+  assert.equal(accountResponseLimit(core), 65536);
 });
 
 // A stand-in for safeStorage: AES-GCM with a per-test key.

@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.abema
 import net.fstab.tachiai.core.abemaJsonContentType
 import net.fstab.tachiai.core.abemaRetryAtMs
 import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_LIMITS
+import net.fstab.tachiai.provider.abema.account.accountToken
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.CookieHandler
@@ -105,7 +106,7 @@ internal class AbemaMyListHttpTransport(
             val url = try { abemaCollectionRequestUri(kind, next).toURL() } catch (_: Throwable) { fail(AbemaCollectionFailure.POLICY_REFUSED) }
             val token = bearer()
             check()
-            if (token == null || token.length !in 1..6144 || token.any { it.code !in 33..126 })
+            if (token == null || !accountToken(token))
                 fail(AbemaCollectionFailure.POLICY_REFUSED)
             // Reserve before invoking the route factory. A concurrent close
             // retains this owner even before the eventual connection exists.

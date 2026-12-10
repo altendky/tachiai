@@ -1,0 +1,62 @@
+{
+  "function": "abema_renewal_failure_result",
+  "description": "The result an ABEMA renewal joined to a failed sign-in ends with, by the sign-in's failure.",
+  "cases": [
+    {
+      "name": "refused",
+      "input": {
+        "failure": "refused"
+      },
+      "expected": "interactionRequired"
+    },
+    {
+      "name": "notVerified",
+      "input": {
+        "failure": "notVerified"
+      },
+      "expected": "interactionRequired"
+    },
+    {
+      "name": "temporary",
+      "input": {
+        "failure": "temporary"
+      },
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "timeLimitReached",
+      "input": {
+        "failure": "timeLimitReached"
+      },
+      "expected": "interactionRequired"
+    },
+    {
+      "name": "expired",
+      "input": {
+        "failure": "expired"
+      },
+      "expected": "interactionRequired"
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "failure": "cancelled"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "cleanupFailed",
+      "input": {
+        "failure": "cleanupFailed"
+      },
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "storageFailed",
+      "input": {
+        "failure": "storageFailed"
+      },
+      "expected": "storageFailure"
+    }
+  ]
+}

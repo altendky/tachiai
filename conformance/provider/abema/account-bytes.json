@@ -1,0 +1,14 @@
+{
+  "function": "abema_account_bytes",
+  "description": "The byte limits on an ABEMA account request and its answer: 64 KiB read, 8 KiB sent.",
+  "cases": [
+    {
+      "name": "android",
+      "input": {},
+      "expected": {
+        "responseBytes": 65536,
+        "requestBytes": 8192
+      }
+    }
+  ]
+}

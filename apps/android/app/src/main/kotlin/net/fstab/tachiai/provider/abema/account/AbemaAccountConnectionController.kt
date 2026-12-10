@@ -7,10 +7,12 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import net.fstab.tachiai.core.AbemaAccountCheck
 import net.fstab.tachiai.core.AbemaAccountForegroundAction
 import net.fstab.tachiai.core.AbemaSignInReturn
 import net.fstab.tachiai.core.abemaAccountExpiryWaitMs
 import net.fstab.tachiai.core.abemaAccountForegroundAction
+import net.fstab.tachiai.core.abemaRenewalFailureResult
 import net.fstab.tachiai.core.abemaSignInOffersFinish
 import net.fstab.tachiai.core.abemaSignInReturn
 import net.fstab.tachiai.provider.abema.AbemaCatalogRouteOwner
@@ -111,7 +113,7 @@ internal class AbemaAccountConnectionController(
         val expires = session.expiresAtMs() ?: return
         if (watchedExpiry.getAndSet(expires) == expires) return
         // Uptime stops while the device sleeps, so a long wait looks again.
-        val wait = abemaAccountExpiryWaitMs(expires, wallMs(), EXPIRY_RECHECK_MS) ?: return
+        val wait = abemaAccountExpiryWaitMs(expires, wallMs(), ABEMA_ACCOUNT_LIMITS.expiryRecheckMs) ?: return
         delay(wait) { if (watchedExpiry.compareAndSet(expires, Long.MIN_VALUE) && !closed) publish() }
     }
     private fun publish(progress: AbemaAccountProgress = AbemaAccountProgress.IDLE) {
@@ -303,16 +305,12 @@ internal class AbemaAccountConnectionController(
                 return emailLink === prepared && binding.store.usable(prepared.storeRevision) &&
                     (renewal == null || renewalOriginalCurrent(renewal))
             }
-            val profile = request(run, prepared.owner, prepared.deadline, ::grantCurrent) { it.profile(grant.userId, grant.bearer) }
-            if (renewal != null && profile === AbemaAccountProfileResult.Inconclusive)
-                throw AbemaAccountException(AbemaAccountFailure.TEMPORARY)
-            if (profile !is AbemaAccountProfileResult.Identity || profile.id != grant.userId)
-                throw AbemaAccountException(AbemaAccountFailure.REFUSED)
-            val email = request(run, prepared.owner, prepared.deadline, ::grantCurrent) { it.emailRegistration(grant.userId, grant.bearer) }
-            if (renewal != null && email == AbemaAccountEmailResult.INCONCLUSIVE)
-                throw AbemaAccountException(AbemaAccountFailure.TEMPORARY)
-            if (email != AbemaAccountEmailResult.REGISTERED) throw AbemaAccountException(AbemaAccountFailure.REFUSED)
-            if (!session.acceptReplacement(grant, profile.id, prepared.storeRevision,
+            // An inconclusive answer is temporary only while renewing the saved account.
+            request(run, prepared.owner, prepared.deadline, ::grantCurrent) { it.profile(grant.userId, grant.bearer) }
+                .check(grant.userId).requireVerified(inconclusiveTemporary = renewal != null)
+            request(run, prepared.owner, prepared.deadline, ::grantCurrent) { it.emailRegistration(grant.userId, grant.bearer) }
+                .check().requireVerified(inconclusiveTemporary = renewal != null)
+            if (!session.acceptReplacement(grant, grant.userId, prepared.storeRevision,
                 canCommitLocally = { current(run) && binding.routeCurrent && emailLink === prepared && elapsedMs() < prepared.deadline &&
                     (renewal == null || automaticRenewal === renewal && renewal.clock(elapsedMs(), wallMs())) }) {
                     same(run, prepared.owner) && emailLink === prepared && elapsedMs() < prepared.deadline &&
@@ -370,13 +368,8 @@ internal class AbemaAccountConnectionController(
             abemaRenewalSnapshotMatches(renewal.expected, binding.store.readSnapshot(), now) &&
             binding.store.usable(renewal.expected.revision)
     }
-    private fun renewalFailure(category: AbemaAccountFailure): AbemaAutomaticRenewalResult = when (category) {
-        AbemaAccountFailure.STORAGE_FAILED -> AbemaAutomaticRenewalResult.STORAGE_FAILURE
-        AbemaAccountFailure.CANCELLED -> AbemaAutomaticRenewalResult.CANCELLED
-        AbemaAccountFailure.REFUSED, AbemaAccountFailure.NOT_VERIFIED, AbemaAccountFailure.EXPIRED,
-        AbemaAccountFailure.TIME_LIMIT_REACHED -> AbemaAutomaticRenewalResult.INTERACTION_REQUIRED
-        else -> AbemaAutomaticRenewalResult.TEMPORARY_FAILURE
-    }
+    private fun renewalFailure(category: AbemaAccountFailure): AbemaAutomaticRenewalResult =
+        AbemaAutomaticRenewalResult.valueOf(abemaRenewalFailureResult(category.core()).name)
     private fun completeRenewal(renewal: Renewal, result: AbemaAutomaticRenewalResult,
         successAllowed: () -> Boolean = { true }) {
         if (!renewal.finished.compareAndSet(false, true)) return
@@ -420,7 +413,7 @@ internal class AbemaAccountConnectionController(
         deadline: Long = challenge.deadlineElapsedMs): Boolean {
         if (elapsedMs() >= deadline) return false
         val positive = request(run, owner, deadline) { it.profile(challenge.guestId, challenge.guestBearer) }
-        if (positive !is AbemaAccountProfileResult.Identity || positive.id != challenge.guestId) return false
+        if (positive.check(challenge.guestId) != AbemaAccountCheck.VERIFIED) return false
         // Deliberately invalid public sentinel, never a saved/account token.
         val negative = request(run, owner, deadline) { it.profile(challenge.guestId, "tachiai-invalid-bearer") }
         return negative === AbemaAccountProfileResult.Rejected && same(run, owner) && elapsedMs() < deadline
@@ -502,11 +495,10 @@ internal class AbemaAccountConnectionController(
                 }
                 is AbemaAccountTokenResult.Granted -> {
                     if (result.grant.userId == prepared.challenge.guestId) throw AbemaAccountException(AbemaAccountFailure.REFUSED)
-                    val profile = request(run, prepared.owner, deadline) { it.profile(result.grant.userId, result.grant.bearer) }
-                    if (profile !is AbemaAccountProfileResult.Identity || profile.id != result.grant.userId || profile.id == prepared.challenge.guestId)
-                        throw AbemaAccountException(AbemaAccountFailure.REFUSED)
+                    request(run, prepared.owner, deadline) { it.profile(result.grant.userId, result.grant.bearer) }
+                        .check(result.grant.userId, prepared.challenge.guestId).requireVerified(inconclusiveTemporary = false)
                     if (elapsedMs() >= deadline) throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
-                    if (!session.acceptReplacement(result.grant, profile.id, prepared.storeRevision,
+                    if (!session.acceptReplacement(result.grant, result.grant.userId, prepared.storeRevision,
                             canCommitLocally = { current(run) && binding.routeCurrent && elapsedMs() < deadline }) {
                             same(run, prepared.owner) && elapsedMs() < deadline })
                         throw AbemaAccountException(if (elapsedMs() >= deadline) AbemaAccountFailure.EXPIRED else AbemaAccountFailure.STORAGE_FAILED)
@@ -602,23 +594,14 @@ internal class AbemaAccountConnectionController(
             it.profile(value.grant.userId, value.grant.bearer)
         }
         checkTime()
-        when (profile) {
-            AbemaAccountProfileResult.Inconclusive -> throw AbemaAccountException(AbemaAccountFailure.TEMPORARY)
-            AbemaAccountProfileResult.Rejected -> throw AbemaAccountException(AbemaAccountFailure.REFUSED)
-            is AbemaAccountProfileResult.Identity -> if (profile.id != value.grant.userId)
-                throw AbemaAccountException(AbemaAccountFailure.REFUSED)
-        }
+        profile.check(value.grant.userId).requireVerified()
         val email = request(run, owner, additionalGate = ::grantCurrent, checkOperationTime = ::checkTime) {
             it.emailRegistration(value.grant.userId, value.grant.bearer)
         }
         checkTime()
-        when (email) {
-            AbemaAccountEmailResult.INCONCLUSIVE -> throw AbemaAccountException(AbemaAccountFailure.TEMPORARY)
-            AbemaAccountEmailResult.REGISTERED -> Unit
-            else -> throw AbemaAccountException(AbemaAccountFailure.REFUSED)
-        }
+        email.check().requireVerified()
         if (!grantCurrent()) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
-        if (!session.acceptExisting(value, profile.id))
+        if (!session.acceptExisting(value, value.grant.userId))
             throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
         try {
             if (!grantCurrent()) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
@@ -692,5 +675,4 @@ internal class AbemaAccountConnectionController(
     fun cancelAction() { cancel(false); publish() }
     override fun close() { synchronized(lock) { closed = true }; cancel(false); session.setForeground(false) }
     override fun toString() = "AbemaAccountConnectionController(redacted)"
-    private companion object { const val EXPIRY_RECHECK_MS = 5 * 60_000L }
 }

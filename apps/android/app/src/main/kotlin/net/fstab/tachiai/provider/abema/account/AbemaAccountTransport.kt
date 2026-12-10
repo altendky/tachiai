@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.core.AbemaProfileAnswer
+import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.abemaAccountContentType
@@ -18,6 +19,7 @@ import net.fstab.tachiai.core.abemaProfileAnswer
 import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
 import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.platform.network.providerTransportEvidence
+import net.fstab.tachiai.provider.abema.abemaUrl
 import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 internal sealed interface AbemaAccountProfileResult {
@@ -164,7 +166,7 @@ internal class AbemaAccountHttpTransport(
         var input: java.io.InputStream? = null
         try {
             checkCurrent()
-            if (bearer.length !in 1..8192 || bearer.any { it.code !in 33..126 }) accountRefused()
+            if (!validGuestBearer(bearer)) accountRefused()
             handle = Handle(open(url), cleanupWaitMs)
             synchronized(lock) { active = handle }
             val connection = handle.connection
@@ -177,7 +179,7 @@ internal class AbemaAccountHttpTransport(
             connection.setRequestProperty("Authorization", "Bearer $bearer")
             if (body != null) {
                 val bytes = body.toByteArray(Charsets.UTF_8)
-                if (bytes.size > 8192) accountRefused()
+                if (bytes.size > ABEMA_ACCOUNT_BYTES.requestBytes) accountRefused()
                 connection.doOutput = true; connection.setFixedLengthStreamingMode(bytes.size)
                 connection.setRequestProperty("Content-Type", "application/json")
                 try { connection.outputStream.use { checkCurrent(); it.write(bytes); checkCurrent() } }
@@ -190,7 +192,7 @@ internal class AbemaAccountHttpTransport(
             val type = connection.contentType ?: accountRefused()
             if (!abemaAccountContentType(type)) accountRefused()
             val length = connection.contentLengthLong
-            if (length > 65536) accountRefused()
+            if (length > ABEMA_ACCOUNT_BYTES.responseBytes) accountRefused()
             input = if (status == 400) connection.errorStream ?: accountRefused() else connection.inputStream
             handle.own(input)
             val bytes = ByteArrayOutputStream()
@@ -199,7 +201,7 @@ internal class AbemaAccountHttpTransport(
                 while (true) {
                     checkCurrent(); val count = input.read(buffer); checkCurrent()
                     if (count < 0) break
-                    if (bytes.size() + count > 65536) accountRefused()
+                    if (bytes.size() + count > ABEMA_ACCOUNT_BYTES.responseBytes) accountRefused()
                     bytes.write(buffer, 0, count)
                 }
                 if (length >= 0 && length != bytes.size().toLong()) accountRefused()
@@ -218,7 +220,7 @@ internal class AbemaAccountHttpTransport(
     }
     override fun profile(id: String, bearer: String): AbemaAccountProfileResult {
         if (!accountId(id)) accountRefused()
-        val result = request(URL("https://api.p-c3-e.abema-tv.com/v1/users/$id"), bearer)
+        val result = request(URL(abemaUrl(AbemaRequest.Profile(id))), bearer)
         return when (abemaProfileAnswer(result.status)) {
             AbemaProfileAnswer.READ -> AbemaAccountProfileResult.Identity(parseAbemaAccountProfile(result.body ?: accountRefused()))
             AbemaProfileAnswer.REJECTED -> AbemaAccountProfileResult.Rejected
@@ -227,7 +229,7 @@ internal class AbemaAccountHttpTransport(
     }
     override fun subscriptionProfile(id: String, bearer: String): AbemaSubscriptionProfileResult {
         if (!accountId(id)) accountRefused()
-        val result = request(URL("https://api.p-c3-e.abema-tv.com/v1/users/$id"), bearer)
+        val result = request(URL(abemaUrl(AbemaRequest.Profile(id))), bearer)
         return when (abemaProfileAnswer(result.status)) {
             AbemaProfileAnswer.READ -> parseAbemaSubscriptionProfile(result.body ?: accountRefused(), id, wallMs())
             AbemaProfileAnswer.REJECTED -> AbemaSubscriptionProfileResult.Rejected
@@ -236,12 +238,12 @@ internal class AbemaAccountHttpTransport(
     }
     override fun emailRegistration(id: String, bearer: String): AbemaAccountEmailResult {
         if (!accountId(id)) accountRefused()
-        val result = request(URL("https://api.p-c3-e.abema-tv.com/v1/users/$id/email"), bearer)
+        val result = request(URL(abemaUrl(AbemaRequest.Email(id))), bearer)
         return abemaAccountEmailResult(result.status, result.body)
     }
     override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult {
         if (!validAbemaTokenBody(challenge.tokenBody, challenge.clientId, challenge.deviceCode)) accountRefused()
-        val result = request(URL("https://abema.tv/api/auth/oauth/device/token"), challenge.guestBearer,
+        val result = request(URL(abemaUrl(AbemaRequest.DeviceToken)), challenge.guestBearer,
             challenge.tokenBody, challenge.deadlineElapsedMs)
         return parseAbemaAccountToken(result.status, result.body, challenge.guestId, wallMs())
     }

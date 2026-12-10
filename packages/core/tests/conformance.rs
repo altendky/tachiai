@@ -498,6 +498,11 @@ functions! {
     abema_dash_format_classification(status, body);
     abema_first_hls_variant(body);
     abema_hls_classification(status, body);
+    abema_request_initialization(document);
+    abema_manifest_transitions(expected_kids);
+    abema_manifest_transition(transitions, document);
+    abema_manifest_declares_no_protection(document);
+    abema_common_pssh_hex(kids);
     abema_news_playback_urls(body_text, format) -> Result;
     abema_collection_continuation_valid(value);
     abema_collection_url(collection, next);

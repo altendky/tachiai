@@ -107,7 +107,11 @@ migration, sync and the conformance vectors, and the web binding marshals
 through serde, so the earlier "dependency-free" goal no longer applies.
 `sha2` computes route proofs byte for byte with Android's
 ([D7](https://github.com/altendky/tachiai/pull/993)). `serde_json` reads
-provider response bodies. The
+provider response bodies. `quick-xml`, without default features, reads
+protected manifests for their audits (#1375): the core refuses document types
+and entities before reading, bounds the input by the manifest's byte, element
+and depth limits and never recurses, and checks the namespace well-formedness
+Android's parsers check. The
 core still has no I/O, networking, platform or binding dependency in its
 default build. New core dependencies are pinned exactly (`=x.y.z`), at least
 two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
@@ -1553,6 +1557,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA request limit | `abema_request_limits` (one provider request: guest, profile, media token, program, gateway, region, channel, slot or license, #1258) | `AbemaHelperScripts.kt` (puts it in `native-bootstrap.js` and `metadata-runtime.js`) | `abema-app-guest.ts`; the player frame's license request (`abema-protected-dash-policy.ts`, sent by `abema-provider-frame.ts`) |
 | ABEMA strict JSON check | `abema_json_check` | `checkAbemaCollectionJson` (app-owned JSON) | not used |
 | ABEMA manifests | `abema_dash_classification`, `abema_dash_format_classification`, `abema_hls_classification`, `abema_first_hls_variant` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt` (diagnostic probe) | not used |
+| ABEMA protected manifest audits | `abema_request_initialization` (a manifest's default key IDs by scope, with closed reasons and counts), `abema_manifest_transitions`, `abema_manifest_transition` (which live refreshes keep the bound key IDs and the first manifest's protection shapes and markers, or declare none), `abema_manifest_declares_no_protection` (#557), `abema_common_pssh_hex` (#1375) | `AbemaRequestInitialization.kt`, `AbemaManifestTransitionPolicy.kt` | not used: ABEMA's provider frame has no core, and `abema-dash-policy.ts` and `abema-protected-dash-policy.ts` keep their own checks (#1430) |
 | ABEMA News sources | `abema_news_playback_urls` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt`, `AbemaNewsNativePlayback.kt` | not used |
 | ABEMA bearer claims | `abema_bearer_expiry_ms`, `abema_bearer_device_id` | `AbemaAccountAuthorization.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account answers | `abema_account_content_type`, `abema_profile_answer`, `abema_profile_user_id`, `abema_email_registration` | `AbemaAccountAuthorization.kt`, `AbemaAccountTransport.kt` | `abema-account-policy.ts` (desktop) |

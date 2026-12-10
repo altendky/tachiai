@@ -1,0 +1,1207 @@
+{
+  "function": "abema_request_initialization",
+  "description": "A protected ABEMA manifest's request initialization as Android admits it (AbemaRequestInitializationTest): its closed reason, structural counts and, when accepted, its default key IDs in document order as lowercase canonical UUIDs.",
+  "cases": [
+    {
+      "name": "adaptation and representation identifiers in document order",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection><Representation><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='66666666-7777-8888-9999-aaaaaaaaaaaa'></ContentProtection></Representation></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "accepted",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 2,
+        "defaultIdDeclarations": 2,
+        "cencProtections": 2,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": [
+          "11111111-2222-3333-4444-555555555555",
+          "66666666-7777-8888-9999-aaaaaaaaaaaa"
+        ]
+      }
+    },
+    {
+      "name": "distinct audio and video scopes may differ",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet contentType='audio'><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet><AdaptationSet contentType='video'><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='66666666-7777-8888-9999-aaaaaaaaaaaa'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "accepted",
+        "periods": 1,
+        "adaptationSets": 2,
+        "protections": 2,
+        "defaultIdDeclarations": 2,
+        "cencProtections": 2,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": [
+          "11111111-2222-3333-4444-555555555555",
+          "66666666-7777-8888-9999-aaaaaaaaaaaa"
+        ]
+      }
+    },
+    {
+      "name": "namespace prefixes do not change the schema",
+      "input": {
+        "document": "<dash:MPD xmlns:dash='urn:mpeg:dash:schema:mpd:2011' xmlns:x='urn:mpeg:cenc:2013'><dash:Period><dash:AdaptationSet><dash:ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' x:default_KID='11111111-2222-3333-4444-555555555555'/></dash:AdaptationSet></dash:Period></dash:MPD>"
+      },
+      "expected": {
+        "reason": "accepted",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": [
+          "11111111-2222-3333-4444-555555555555"
+        ]
+      }
+    },
+    {
+      "name": "whitespace, uppercase and repeats normalize",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID=' 11111111-2222-3333-4444-555555555555  66666666-7777-8888-9999-aaaaaaaaaaaa 11111111-2222-3333-4444-555555555555 '></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "accepted",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": [
+          "11111111-2222-3333-4444-555555555555",
+          "66666666-7777-8888-9999-aaaaaaaaaaaa"
+        ]
+      }
+    },
+    {
+      "name": "Kotlin's trim removes a no-break space",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID=' 11111111-2222-3333-4444-555555555555 '></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "accepted",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": [
+          "11111111-2222-3333-4444-555555555555"
+        ]
+      }
+    },
+    {
+      "name": "a scope may repeat the same set",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555 66666666-7777-8888-9999-aaaaaaaaaaaa'></ContentProtection><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='66666666-7777-8888-9999-aaaaaaaaaaaa 11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "accepted",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 2,
+        "defaultIdDeclarations": 2,
+        "cencProtections": 2,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": [
+          "11111111-2222-3333-4444-555555555555",
+          "66666666-7777-8888-9999-aaaaaaaaaaaa"
+        ]
+      }
+    },
+    {
+      "name": "a scope may not declare another set",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='66666666-7777-8888-9999-aaaaaaaaaaaa'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "sameScopeConflict",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 2,
+        "defaultIdDeclarations": 2,
+        "cencProtections": 2,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a representation may not declare another set",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><Representation><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='66666666-7777-8888-9999-aaaaaaaaaaaa'></ContentProtection></Representation></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "sameScopeConflict",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 2,
+        "defaultIdDeclarations": 2,
+        "cencProtections": 2,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "another root namespace",
+      "input": {
+        "document": "<MPD xmlns='urn:other' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "rootOrHierarchy",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "another key ID namespace",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:other'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "protectionNamespaceOrScope",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "another scheme",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:uuid:unsupported' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "schemeOrCipher",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 1,
+        "kids": []
+      }
+    },
+    {
+      "name": "the cbcs cipher",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cbcs' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "schemeOrCipher",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 0,
+        "cbcsProtections": 1,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "no cipher",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011'  cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "schemeOrCipher",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 1,
+        "kids": []
+      }
+    },
+    {
+      "name": "an unprefixed key ID",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "protectionNamespaceOrScope",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "protection directly in a period",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></Period></MPD>"
+      },
+      "expected": {
+        "reason": "protectionNamespaceOrScope",
+        "periods": 1,
+        "adaptationSets": 0,
+        "protections": 1,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "protection in another element",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><SupplementalProperty><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></SupplementalProperty></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "protectionNamespaceOrScope",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a representation outside an adaptation set",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><Representation><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></Representation></Period></MPD>"
+      },
+      "expected": {
+        "reason": "rootOrHierarchy",
+        "periods": 1,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "no protection",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet/></Period></MPD>"
+      },
+      "expected": {
+        "reason": "noDefaultId",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "protection without key IDs",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc'/></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "noDefaultId",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "an empty key ID",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID=''></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "idFormat",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a blank key ID",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID=' '></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "idFormat",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "the zero key ID",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0000-0000-000000000000'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "zeroId",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a short key ID",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='1-2-3-4-5'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "idFormat",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a non-UUID key ID",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='not-an-id'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "idFormat",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a braced key ID",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='{11111111-2222-3333-4444-555555555555}'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "idFormat",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a comma-joined key ID",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555,bad'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "idFormat",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a zero key ID beside another",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555 00000000-0000-0000-0000-000000000000'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "zeroId",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "sixteen key IDs",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-000000000001 00000000-0000-0001-0000-000000000002 00000000-0000-0001-0000-000000000003 00000000-0000-0001-0000-000000000004 00000000-0000-0001-0000-000000000005 00000000-0000-0001-0000-000000000006 00000000-0000-0001-0000-000000000007 00000000-0000-0001-0000-000000000008 00000000-0000-0001-0000-000000000009 00000000-0000-0001-0000-00000000000a 00000000-0000-0001-0000-00000000000b 00000000-0000-0001-0000-00000000000c 00000000-0000-0001-0000-00000000000d 00000000-0000-0001-0000-00000000000e 00000000-0000-0001-0000-00000000000f 00000000-0000-0001-0000-000000000010'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "accepted",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": [
+          "00000000-0000-0001-0000-000000000001",
+          "00000000-0000-0001-0000-000000000002",
+          "00000000-0000-0001-0000-000000000003",
+          "00000000-0000-0001-0000-000000000004",
+          "00000000-0000-0001-0000-000000000005",
+          "00000000-0000-0001-0000-000000000006",
+          "00000000-0000-0001-0000-000000000007",
+          "00000000-0000-0001-0000-000000000008",
+          "00000000-0000-0001-0000-000000000009",
+          "00000000-0000-0001-0000-00000000000a",
+          "00000000-0000-0001-0000-00000000000b",
+          "00000000-0000-0001-0000-00000000000c",
+          "00000000-0000-0001-0000-00000000000d",
+          "00000000-0000-0001-0000-00000000000e",
+          "00000000-0000-0001-0000-00000000000f",
+          "00000000-0000-0001-0000-000000000010"
+        ]
+      }
+    },
+    {
+      "name": "seventeen key IDs in one declaration",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-000000000001 00000000-0000-0001-0000-000000000002 00000000-0000-0001-0000-000000000003 00000000-0000-0001-0000-000000000004 00000000-0000-0001-0000-000000000005 00000000-0000-0001-0000-000000000006 00000000-0000-0001-0000-000000000007 00000000-0000-0001-0000-000000000008 00000000-0000-0001-0000-000000000009 00000000-0000-0001-0000-00000000000a 00000000-0000-0001-0000-00000000000b 00000000-0000-0001-0000-00000000000c 00000000-0000-0001-0000-00000000000d 00000000-0000-0001-0000-00000000000e 00000000-0000-0001-0000-00000000000f 00000000-0000-0001-0000-000000000010 00000000-0000-0001-0000-000000000011'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "idLimit",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "seventeen key IDs across scopes",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-000000000001'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-000000000002'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-000000000003'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-000000000004'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-000000000005'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-000000000006'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-000000000007'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-000000000008'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-000000000009'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-00000000000a'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-00000000000b'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-00000000000c'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-00000000000d'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-00000000000e'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-00000000000f'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-000000000010'></ContentProtection></AdaptationSet><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0001-0000-000000000011'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "idLimit",
+        "periods": 1,
+        "adaptationSets": 17,
+        "protections": 17,
+        "defaultIdDeclarations": 17,
+        "cencProtections": 17,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "opaque payloads are not read",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'><cenc:pssh>NOT_BASE64_DO_NOT_INSPECT</cenc:pssh><Opaque xmlns='urn:other'>not initialization</Opaque></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "accepted",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": [
+          "11111111-2222-3333-4444-555555555555"
+        ]
+      }
+    },
+    {
+      "name": "an external document type",
+      "input": {
+        "document": "<!DOCTYPE MPD SYSTEM 'file:///must-not-open'><MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "declaration",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "an internal entity",
+      "input": {
+        "document": "<!DOCTYPE MPD [<!ENTITY value 'expanded'>]><MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "declaration",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "an entity declaration alone",
+      "input": {
+        "document": "<!ENTITY value SYSTEM 'https://must-not-open.invalid/'><MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "declaration",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a spaced, lowercase document type",
+      "input": {
+        "document": "<! doctype MPD><MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "declaration",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "an undeclared entity",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='&unknown;'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "an unclosed element",
+      "input": {
+        "document": "<MPD><invalid></MPD>"
+      },
+      "expected": {
+        "reason": "rootOrHierarchy",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "an unclosed root",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "predefined escapes are ordinary XML",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet label='audio &amp; video'><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "accepted",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": [
+          "11111111-2222-3333-4444-555555555555"
+        ]
+      }
+    },
+    {
+      "name": "character references, CDATA, comments and instructions",
+      "input": {
+        "document": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'><!-- ok --><?pi x?>&amp;&#65;<![CDATA[<]]></MPD>\n"
+      },
+      "expected": {
+        "reason": "noDefaultId",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "the depth limit",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></MPD>"
+      },
+      "expected": {
+        "reason": "accepted",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": [
+          "11111111-2222-3333-4444-555555555555"
+        ]
+      }
+    },
+    {
+      "name": "one past the depth limit",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></MPD>"
+      },
+      "expected": {
+        "reason": "depthLimit",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "far past the depth limit",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x><x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></x></MPD>"
+      },
+      "expected": {
+        "reason": "depthLimit",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "the attribute limit without namespace declarations",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period><x xmlns:a='urn:a' xmlns:b='urn:b' a1='1' a2='1' a3='1' a4='1' a5='1' a6='1' a7='1' a8='1' a9='1' a10='1' a11='1' a12='1' a13='1' a14='1' a15='1' a16='1' a17='1' a18='1' a19='1' a20='1' a21='1' a22='1' a23='1' a24='1' a25='1' a26='1' a27='1' a28='1' a29='1' a30='1' a31='1' a32='1' a33='1' a34='1' a35='1' a36='1' a37='1' a38='1' a39='1' a40='1' a41='1' a42='1' a43='1' a44='1' a45='1' a46='1' a47='1' a48='1' a49='1' a50='1' a51='1' a52='1' a53='1' a54='1' a55='1' a56='1' a57='1' a58='1' a59='1' a60='1' a61='1' a62='1' a63='1' a64='1'/></MPD>"
+      },
+      "expected": {
+        "reason": "accepted",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": [
+          "11111111-2222-3333-4444-555555555555"
+        ]
+      }
+    },
+    {
+      "name": "one past the attribute limit",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period><x xmlns:a='urn:a' xmlns:b='urn:b' a1='1' a2='1' a3='1' a4='1' a5='1' a6='1' a7='1' a8='1' a9='1' a10='1' a11='1' a12='1' a13='1' a14='1' a15='1' a16='1' a17='1' a18='1' a19='1' a20='1' a21='1' a22='1' a23='1' a24='1' a25='1' a26='1' a27='1' a28='1' a29='1' a30='1' a31='1' a32='1' a33='1' a34='1' a35='1' a36='1' a37='1' a38='1' a39='1' a40='1' a41='1' a42='1' a43='1' a44='1' a45='1' a46='1' a47='1' a48='1' a49='1' a50='1' a51='1' a52='1' a53='1' a54='1' a55='1' a56='1' a57='1' a58='1' a59='1' a60='1' a61='1' a62='1' a63='1' a64='1' a65='1'/></MPD>"
+      },
+      "expected": {
+        "reason": "attributeLimit",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "closed counts of ignored protection",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cbcs'/><Representation><ContentProtection schemeIdUri='urn:unknown' value='private'/></Representation></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "accepted",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 3,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 1,
+        "otherProtections": 1,
+        "kids": [
+          "11111111-2222-3333-4444-555555555555"
+        ]
+      }
+    },
+    {
+      "name": "the first refusal reason is kept",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:other'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cbcs' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "protectionNamespaceOrScope",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 0,
+        "cbcsProtections": 1,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a zero key ID after a valid one",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='00000000-0000-0000-0000-000000000000'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "zeroId",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 2,
+        "defaultIdDeclarations": 2,
+        "cencProtections": 2,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a private URL and payload are only counted",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet label='https://private.invalid/manifest?token=private-fixture'><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' cenc:default_KID='11111111-2222-3333-4444-555555555555'><cenc:pssh>opaque-payload-do-not-output</cenc:pssh></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "accepted",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 1,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 1,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": [
+          "11111111-2222-3333-4444-555555555555"
+        ]
+      }
+    },
+    {
+      "name": "an empty document",
+      "input": {
+        "document": ""
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a declaration after whitespace",
+      "input": {
+        "document": " <?xml version=\"1.0\"?><MPD xmlns='urn:mpeg:dash:schema:mpd:2011'/>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a declaration without a version",
+      "input": {
+        "document": "<?xml foo?><MPD xmlns='urn:mpeg:dash:schema:mpd:2011'/>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "two roots",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'/><MPD xmlns='urn:mpeg:dash:schema:mpd:2011'/>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "text after the root",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'/>x"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a repeated attribute",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' a='1' a='2'/>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a repeated expanded attribute name",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:a='urn:x' xmlns:b='urn:x' a:k='1' b:k='2'/>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "an unbound prefix",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'><y:z/></MPD>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "an unbound namespace declaration",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:a=''/>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a double hyphen in a comment",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'><!-- a -- b --></MPD>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a control character",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'>\u0001</MPD>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "an unquoted attribute",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' a=1/>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "attributes without a space",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' a='1'b='2'/>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a less-than sign in an attribute",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' a='<'/>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "an invalid element name",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'><1x/></MPD>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a space before an end tag's close",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'></MPD >"
+      },
+      "expected": {
+        "reason": "noDefaultId",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a root key ID is out of scope",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013' cenc:default_KID='11111111-2222-3333-4444-555555555555'/>"
+      },
+      "expected": {
+        "reason": "protectionNamespaceOrScope",
+        "periods": 0,
+        "adaptationSets": 0,
+        "protections": 0,
+        "defaultIdDeclarations": 1,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "two key ID attributes on one element",
+      "input": {
+        "document": "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' xmlns:cenc='urn:mpeg:cenc:2013'><Period><AdaptationSet><ContentProtection schemeIdUri='urn:mpeg:dash:mp4protection:2011' value='cenc' xmlns:c2='urn:mpeg:cenc:2013' c2:default_KID='11111111-2222-3333-4444-555555555555' cenc:default_KID='11111111-2222-3333-4444-555555555555'></ContentProtection></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "xmlMalformed",
+        "periods": 1,
+        "adaptationSets": 1,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    },
+    {
+      "name": "a live channel without protection",
+      "input": {
+        "document": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" xmlns:cenc=\"urn:mpeg:cenc:2013\" type=\"dynamic\"><Period id=\"p0\"><AdaptationSet mimeType=\"video/mp4\"><Representation id=\"v0\" bandwidth=\"1\"/></AdaptationSet><AdaptationSet mimeType=\"audio/mp4\"><Representation id=\"a0\" bandwidth=\"1\"/></AdaptationSet></Period></MPD>"
+      },
+      "expected": {
+        "reason": "noDefaultId",
+        "periods": 1,
+        "adaptationSets": 2,
+        "protections": 0,
+        "defaultIdDeclarations": 0,
+        "cencProtections": 0,
+        "cbcsProtections": 0,
+        "otherProtections": 0,
+        "kids": []
+      }
+    }
+  ]
+}

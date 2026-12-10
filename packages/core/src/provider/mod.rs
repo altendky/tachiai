@@ -21,6 +21,7 @@ mod text;
 mod time;
 mod twitch;
 mod url;
+mod xml;
 
 pub use abema::*;
 pub use catalog::*;

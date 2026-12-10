@@ -6,7 +6,7 @@ internal class AbemaAccountValidationContext(val guestId: String, val guestBeare
     val deadlineElapsedMs: Long) {
     init {
         require(accountId(guestId))
-        require(guestBearer.length in 1..8192 && guestBearer.all { it.code in 33..126 })
+        require(validGuestBearer(guestBearer))
         require(deadlineElapsedMs >= 0)
     }
     override fun toString() = "AbemaAccountValidationContext(redacted)"

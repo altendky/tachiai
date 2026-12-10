@@ -10,6 +10,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.AbemaAccountCheck
+import net.fstab.tachiai.core.AbemaProfileAnswer
+import net.fstab.tachiai.core.abemaProfileAnswer
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.abema.account.*
@@ -221,10 +224,10 @@ internal class AbemaCollectionAccountBinding(
         val profileId = owned({ profileTransportFactory(::gate) }, AbemaAccountTransport::cancelActiveRequest, ::gate) {
             val positive = it.profile(context.guestId, context.guestBearer)
             requireCurrent(::gate)
-            if (positive !is AbemaAccountProfileResult.Identity || positive.id != context.guestId) throw Denied()
+            if (positive.check(context.guestId) != AbemaAccountCheck.VERIFIED) throw Denied()
             val account = it.profile(record.grant.userId, record.grant.bearer)
-            if (account !is AbemaAccountProfileResult.Identity || account.id != record.grant.userId || account.id == context.guestId) throw Denied()
-            account.id
+            if (account.check(record.grant.userId, context.guestId) != AbemaAccountCheck.VERIFIED) throw Denied()
+            record.grant.userId
         }
         requireCurrent(::gate)
         if (!session.acceptExisting(record, profileId)) throw Denied()
@@ -236,8 +239,12 @@ internal class AbemaCollectionAccountBinding(
             it.fetch(null)
         }
         if (positive.kind != kind) throw Denied()
-        if (positive.status in setOf(401, 403)) throw Denied(CatalogAccess.AUTHORIZATION_REQUIRED)
-        if (positive.status != 200 || positive.page?.let(::validPage) != true) throw Denied()
+        // The core's account answer rule (#1374): 401 or 403 means the bearer is no longer accepted.
+        when (abemaProfileAnswer(positive.status)) {
+            AbemaProfileAnswer.REJECTED -> throw Denied(CatalogAccess.AUTHORIZATION_REQUIRED)
+            AbemaProfileAnswer.INCONCLUSIVE -> throw Denied()
+            AbemaProfileAnswer.READ -> if (positive.page?.let(::validPage) != true) throw Denied()
+        }
         requireCurrent(::listGate)
         val key = MessageDigest.getInstance("SHA-256").digest("${kind.collectionId}:$ownerProof:${record.generation}:$savedRevision".toByteArray(Charsets.US_ASCII))
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }

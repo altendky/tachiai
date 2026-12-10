@@ -1,0 +1,54 @@
+{
+  "function": "abema_modern_channels_url",
+  "description": "The modern context's channel list: division=1 when the region names it, then the provider's device type ID form-encoded (#1374); null for an invalid ID.",
+  "cases": [
+    {
+      "name": "neither",
+      "input": {
+        "division": false,
+        "deviceTypeId": null
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/channels"
+    },
+    {
+      "name": "the division",
+      "input": {
+        "division": true,
+        "deviceTypeId": null
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/channels?division=1"
+    },
+    {
+      "name": "the device type ID",
+      "input": {
+        "division": false,
+        "deviceTypeId": "pc"
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/channels?dtid=pc"
+    },
+    {
+      "name": "both, encoded",
+      "input": {
+        "division": true,
+        "deviceTypeId": "a/b*c"
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/channels?division=1&dtid=a%2Fb*c"
+    },
+    {
+      "name": "refused: a space",
+      "input": {
+        "division": true,
+        "deviceTypeId": "a b"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: empty",
+      "input": {
+        "division": false,
+        "deviceTypeId": ""
+      },
+      "expected": null
+    }
+  ]
+}

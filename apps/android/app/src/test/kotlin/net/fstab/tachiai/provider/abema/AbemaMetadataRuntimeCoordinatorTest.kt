@@ -1,6 +1,8 @@
 package net.fstab.tachiai.provider.abema
 
 import java.util.concurrent.Executor
+import net.fstab.tachiai.core.AbemaRequest
+import net.fstab.tachiai.core.abemaRequestUrl
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -148,7 +150,8 @@ class AbemaMetadataRuntimeCoordinatorTest {
             }
             override fun fetch(url: String, maximum: Int, timeoutMs: Int, item: Boolean, bearer: Boolean, callback: (String?) -> Unit) =
                 start(url, callback)
-            override fun mediaToken(callback: (String?) -> Unit) = start("https://api.p-c3-e.abema-tv.com/v1/media/token", callback)
+            override fun client(callback: (String?) -> Unit) =
+                callback(JSONObject.quote(JSONObject().put("language", "ja-JP").put("timeZone", "Asia/Tokyo").toString()))
             override fun reply(handle: Int, callback: (String?) -> Unit) {
                 val body = bodies.getValue(handle)
                 callback(JSONObject.quote((if (body == null) JSONObject().put("state", "FAILED")
@@ -459,7 +462,9 @@ class AbemaMetadataRuntimeCoordinatorTest {
         val result = f.results.single(); assertEquals("REPLAY_LENGTHS", result.category)
         assertEquals(listOf(7083L, 7083L), f.replayRequest.slots.map { result.replayLengths!!.seconds.getValue(it.resource) })
         assertTrue(result.replayLengths!!.unread.isEmpty())
-        assertEquals("https://api.p-c3-e.abema-tv.com/v1/media/token", f.fetched.first())
+        // The media token's URL is the shared core's, naming the page's language and time zone (#1374).
+        assertEquals(abemaRequestUrl(AbemaRequest.MediaToken("ja-JP", "Asia/Tokyo")), f.fetched.first())
+        assertTrue(f.fetched.first().startsWith("https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion="))
         assertEquals(f.replayRequest.slots.map { it.url() }.toSet(), f.fetched.filter { it.contains("/v1/media/slots/") }.toSet())
         assertEquals(2, f.fetched.count { it.contains("akamaized.net") })
         // A refused, live or unreadable slot keeps its listed span.

@@ -1,0 +1,41 @@
+{
+  "function": "abema_renewal_readiness_status",
+  "description": "The readiness status a renewal's result is published as (AbemaRenewalOwnedAdmission.status).",
+  "cases": [
+    {
+      "name": "success is ready",
+      "input": {
+        "result": "success"
+      },
+      "expected": "ready"
+    },
+    {
+      "name": "interaction required",
+      "input": {
+        "result": "interactionRequired"
+      },
+      "expected": "interactionRequired"
+    },
+    {
+      "name": "storage failure",
+      "input": {
+        "result": "storageFailure"
+      },
+      "expected": "storageFailure"
+    },
+    {
+      "name": "temporary failure",
+      "input": {
+        "result": "temporaryFailure"
+      },
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "a cancellation is a temporary failure",
+      "input": {
+        "result": "cancelled"
+      },
+      "expected": "temporaryFailure"
+    }
+  ]
+}

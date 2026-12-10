@@ -1,0 +1,88 @@
+{
+  "function": "abema_account_profile_check",
+  "description": "The profile step of an ABEMA account check: the profile must name the account, and not the guest when the check holds one.",
+  "cases": [
+    {
+      "name": "the account",
+      "input": {
+        "profile": {
+          "kind": "identity",
+          "userId": "user-1"
+        },
+        "userId": "user-1",
+        "guestId": null
+      },
+      "expected": "verified"
+    },
+    {
+      "name": "the account, beside another guest",
+      "input": {
+        "profile": {
+          "kind": "identity",
+          "userId": "user-1"
+        },
+        "userId": "user-1",
+        "guestId": "guest-1"
+      },
+      "expected": "verified"
+    },
+    {
+      "name": "another account",
+      "input": {
+        "profile": {
+          "kind": "identity",
+          "userId": "user-2"
+        },
+        "userId": "user-1",
+        "guestId": null
+      },
+      "expected": "identityMismatch"
+    },
+    {
+      "name": "the IDs differ only in case",
+      "input": {
+        "profile": {
+          "kind": "identity",
+          "userId": "User-1"
+        },
+        "userId": "user-1",
+        "guestId": null
+      },
+      "expected": "identityMismatch"
+    },
+    {
+      "name": "the guest's own profile",
+      "input": {
+        "profile": {
+          "kind": "identity",
+          "userId": "guest-1"
+        },
+        "userId": "guest-1",
+        "guestId": "guest-1"
+      },
+      "expected": "identityMismatch"
+    },
+    {
+      "name": "rejected",
+      "input": {
+        "profile": {
+          "kind": "rejected"
+        },
+        "userId": "user-1",
+        "guestId": null
+      },
+      "expected": "profileRejected"
+    },
+    {
+      "name": "inconclusive",
+      "input": {
+        "profile": {
+          "kind": "inconclusive"
+        },
+        "userId": "user-1",
+        "guestId": null
+      },
+      "expected": "profileInconclusive"
+    }
+  ]
+}

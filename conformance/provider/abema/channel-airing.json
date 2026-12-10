@@ -1,0 +1,181 @@
+{
+  "function": "abema_channel_airing",
+  "description": "A channel's current and next programs as indices into its listed slots (AbemaScheduleCatalog.kt abemaChannelAiring): the slot covering now (the latest-starting of overlaps), the earliest starting after now; slots without times are skipped.",
+  "cases": [
+    {
+      "name": "nothing listed",
+      "input": {
+        "slots": [],
+        "nowEpochMs": 1000
+      },
+      "expected": {
+        "current": null,
+        "next": null
+      }
+    },
+    {
+      "name": "one airing and one next",
+      "input": {
+        "slots": [
+          {
+            "startEpochSeconds": 100,
+            "endEpochSeconds": 200
+          },
+          {
+            "startEpochSeconds": 200,
+            "endEpochSeconds": 300
+          }
+        ],
+        "nowEpochMs": 150000
+      },
+      "expected": {
+        "current": 0,
+        "next": 1
+      }
+    },
+    {
+      "name": "at a slot's start",
+      "input": {
+        "slots": [
+          {
+            "startEpochSeconds": 100,
+            "endEpochSeconds": 200
+          },
+          {
+            "startEpochSeconds": 200,
+            "endEpochSeconds": 300
+          }
+        ],
+        "nowEpochMs": 200000
+      },
+      "expected": {
+        "current": 1,
+        "next": null
+      }
+    },
+    {
+      "name": "at a slot's end",
+      "input": {
+        "slots": [
+          {
+            "startEpochSeconds": 100,
+            "endEpochSeconds": 200
+          }
+        ],
+        "nowEpochMs": 200000
+      },
+      "expected": {
+        "current": null,
+        "next": null
+      }
+    },
+    {
+      "name": "before everything",
+      "input": {
+        "slots": [
+          {
+            "startEpochSeconds": 300,
+            "endEpochSeconds": 400
+          },
+          {
+            "startEpochSeconds": 100,
+            "endEpochSeconds": 200
+          }
+        ],
+        "nowEpochMs": 50000
+      },
+      "expected": {
+        "current": null,
+        "next": 1
+      }
+    },
+    {
+      "name": "overlapping slots",
+      "input": {
+        "slots": [
+          {
+            "startEpochSeconds": 100,
+            "endEpochSeconds": 400
+          },
+          {
+            "startEpochSeconds": 150,
+            "endEpochSeconds": 300
+          },
+          {
+            "startEpochSeconds": 120,
+            "endEpochSeconds": 500
+          }
+        ],
+        "nowEpochMs": 200000
+      },
+      "expected": {
+        "current": 1,
+        "next": null
+      }
+    },
+    {
+      "name": "equal starts",
+      "input": {
+        "slots": [
+          {
+            "startEpochSeconds": 100,
+            "endEpochSeconds": 300
+          },
+          {
+            "startEpochSeconds": 100,
+            "endEpochSeconds": 200
+          },
+          {
+            "startEpochSeconds": 400,
+            "endEpochSeconds": 500
+          },
+          {
+            "startEpochSeconds": 400,
+            "endEpochSeconds": 600
+          }
+        ],
+        "nowEpochMs": 150000
+      },
+      "expected": {
+        "current": 0,
+        "next": 2
+      }
+    },
+    {
+      "name": "slots without times",
+      "input": {
+        "slots": [
+          null,
+          {
+            "startEpochSeconds": 100,
+            "endEpochSeconds": 200
+          },
+          null,
+          {
+            "startEpochSeconds": 300,
+            "endEpochSeconds": 400
+          }
+        ],
+        "nowEpochMs": 150000
+      },
+      "expected": {
+        "current": 1,
+        "next": 3
+      }
+    },
+    {
+      "name": "only untimed slots",
+      "input": {
+        "slots": [
+          null,
+          null
+        ],
+        "nowEpochMs": 150000
+      },
+      "expected": {
+        "current": null,
+        "next": null
+      }
+    }
+  ]
+}

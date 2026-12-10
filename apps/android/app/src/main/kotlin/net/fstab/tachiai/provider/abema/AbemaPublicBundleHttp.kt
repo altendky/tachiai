@@ -11,6 +11,7 @@ import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 // A separate public-code transport, not a widening of the media/access policy.
 // No provider identity, token, license data, redirect, TLS override or logging.
+// Its time limits are the shared core's (ABEMA_PUBLIC_BUNDLE_LIMITS, #1374).
 internal class AbemaPublicBundleHttp(
     private val canRun: () -> Boolean = { true },
     private val identity: AbemaPublicBundleIdentity = AbemaPublicBundleIdentity(),
@@ -44,7 +45,7 @@ internal class AbemaPublicBundleHttp(
         fun checkActive() {
             if (synchronized(lock) { closed } || !canRun() || Thread.currentThread().isInterrupted)
                 throw AbemaBundleException(AbemaBundleFailure.CANCELLED)
-            if (clockMs() - started >= 30_000)
+            if (clockMs() - started >= ABEMA_PUBLIC_BUNDLE_LIMITS.totalMs)
                 throw AbemaBundleException(AbemaBundleFailure.TIME_LIMIT_REACHED)
             if (CookieHandler.getDefault() != null)
                 throw AbemaBundleException(AbemaBundleFailure.COOKIE_HANDLER_REFUSED)
@@ -70,8 +71,8 @@ internal class AbemaPublicBundleHttp(
             checkActive()
             if (request.url.toURI() != identity.uri) throw AbemaBundleException(AbemaBundleFailure.POLICY_REFUSED)
             request.instanceFollowRedirects = false
-            request.connectTimeout = 10_000
-            request.readTimeout = 10_000
+            request.connectTimeout = ABEMA_PUBLIC_BUNDLE_LIMITS.connectMs
+            request.readTimeout = ABEMA_PUBLIC_BUNDLE_LIMITS.readMs
             request.useCaches = false
             request.requestMethod = "GET"
             request.setRequestProperty("Accept", "application/javascript, text/javascript")

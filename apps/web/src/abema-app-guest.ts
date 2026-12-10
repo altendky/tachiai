@@ -4,7 +4,6 @@ import { ABEMA_APP_REPLAY, eligibleAbemaAppReplay, validateAbemaAppSelection } f
 import { abemaAppLiveScope, abemaAppReplayScope, type AbemaAppLiveScope, type AbemaAppReplayScope } from './abema-app-scope';
 import { ABEMA_APP_GUEST_ACCESS, AbemaAppLiveRefusal, abemaAppLiveChannel, abemaAppRegion, abemaAppSlotPlan,
   validateAbemaAppLiveSelection, type AbemaAppLivePlaylists } from './abema-app-live';
-import { ABEMA_APP_VERSION } from './abema-bundles';
 import { loadAbemaMediaCore, loadAbemaProviderCore, type AbemaProviderCore, type AbemaQueryPair } from './abema-media-core';
 import type { FeedFailureReason } from './feed-failure';
 import { abemaAppRequestReason, type AbemaAppOutcomeCore } from './abema-feed-failure';
@@ -225,22 +224,25 @@ export class AbemaAppGuest {
     const dto = abemaAppJson(prepared.body, 16384);
     if (!abemaAppExact(dto, ['application_key_secret', 'device_id', 'device_type']) || dto.device_type !== 3 ||
       dto.device_id !== prepared.deviceId || !abemaAppToken(dto.application_key_secret)) throw refused();
+    // The guest, its profile and the media token are the core's requests,
+    // and the core reads the profile, as on Android (#1374).
+    const provider = await loadAbemaProviderCore(); this.active();
     this.state.phase = 'guest';
-    const guest = await this.json('https://abema.tv/api/auth/login/guest', { method: 'POST',
+    const guest = await this.json(request(provider, { kind: 'guest' }), { method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: prepared.body });
     if (Object.keys(guest).some(key => !['user_id', 'access_token', 'refresh_token'].includes(key)) ||
       !user(guest.user_id) || !abemaAppToken(guest.access_token) || 'refresh_token' in guest && !abemaAppToken(guest.refresh_token)) throw refused();
     const context: Context = { userId: guest.user_id, bearer: guest.access_token, deviceId: prepared.deviceId, mediaToken: '' };
     this.#context = context; this.state.guestAccepted = true; this.state.phase = 'profile';
-    const profile = await this.json('https://api.p-c3-e.abema-tv.com/v1/users/' + context.userId, {
-      method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer } });
-    if (!profile.profile || typeof profile.profile !== 'object' || (profile.profile as Record<string, unknown>).userId !== context.userId) throw refused();
+    const profile = await this.answer(request(provider, { kind: 'profile', userId: context.userId }), {
+      method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer } }, 65536);
+    let profileId: string;
+    try { profileId = provider.abemaGuestProfileUserId(profile); } catch { throw refused(); }
+    this.active(); if (profileId !== context.userId) throw refused();
     this.state.profileMatched = true;
     if (this.options.metadata) { this.state.phase = 'ready'; return; }
     this.state.phase = 'token'; this.tokenRequested = performance.now();
-    const query = new URLSearchParams({ osName: 'pc', osVersion: '1.0.0', osLang: this.browser.osLang,
-      osTimezone: this.browser.osTimezone, appVersion: ABEMA_APP_VERSION });
-    const token = await this.json('https://api.p-c3-e.abema-tv.com/v1/media/token?' + query, {
+    const token = await this.json(request(provider, { kind: 'mediaToken', language: this.browser.osLang, timeZone: this.browser.osTimezone }), {
       method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer } });
     if (!abemaAppToken(token.token)) throw refused(); context.mediaToken = token.token;
     this.state.tokenAccepted = true; this.state.phase = 'ready';

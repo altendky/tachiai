@@ -6,22 +6,38 @@
 //! argument may be `null` or `undefined`. Error messages name the function and
 //! parameter but never quote the rejected value. An `Err` is thrown as an
 //! `Error` whose `name` is the error type and whose `detail` is the error's
-//! canonical value (errors never hold input values).
+//! canonical value (errors never hold input values). `Vec<u8>` crosses as a
+//! `Uint8Array` in both directions.
 
 use serde::{Serialize, de::DeserializeOwned};
-use wasm_bindgen::JsValue;
+use wasm_bindgen::{JsCast, JsValue};
 
 pub fn argument<T: DeserializeOwned>(
     value: JsValue,
     function: &str,
     parameter: &str,
 ) -> Result<T, JsValue> {
-    serde_wasm_bindgen::from_value(value).map_err(|_| {
-        js_sys::TypeError::new(&format!(
-            "{function}: `{parameter}` does not match its declared type"
-        ))
-        .into()
-    })
+    serde_wasm_bindgen::from_value(value).map_err(|_| mismatch(function, parameter))
+}
+
+fn mismatch(function: &str, parameter: &str) -> JsValue {
+    js_sys::TypeError::new(&format!(
+        "{function}: `{parameter}` does not match its declared type"
+    ))
+    .into()
+}
+
+/// A `Uint8Array` argument, copied into Rust.
+pub fn bytes_argument(value: JsValue, function: &str, parameter: &str) -> Result<Vec<u8>, JsValue> {
+    value
+        .dyn_into::<js_sys::Uint8Array>()
+        .map(|array| array.to_vec())
+        .map_err(|_| mismatch(function, parameter))
+}
+
+/// Bytes as a new `Uint8Array`.
+pub fn bytes_result(value: &[u8]) -> JsValue {
+    js_sys::Uint8Array::from(value).into()
 }
 
 fn serializer() -> serde_wasm_bindgen::Serializer {

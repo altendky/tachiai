@@ -1,0 +1,844 @@
+{
+  "function": "abema_account_action_start",
+  "description": "Whether an account action starts and what it replaces (runAction, load, revalidate, beginEmail, renewEmail, finishEmailConnection; AbemaAccountConnectionController; AbemaAccountConnectionControllerTest).",
+  "cases": [
+    {
+      "name": "load starts in an idle foreground section",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "load"
+      },
+      "expected": {
+        "kind": "start",
+        "replacement": {
+          "endWaiting": false,
+          "cancelRenewal": false
+        }
+      }
+    },
+    {
+      "name": "load is refused closed",
+      "input": {
+        "activity": {
+          "closed": true,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "load"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "load is refused in the background",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": false,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "load"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "load is refused busy",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": true,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "load"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "load is refused while Forget runs",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": true,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "load"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "check starts in an idle foreground section",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "check"
+      },
+      "expected": {
+        "kind": "start",
+        "replacement": {
+          "endWaiting": false,
+          "cancelRenewal": false
+        }
+      }
+    },
+    {
+      "name": "check is refused closed",
+      "input": {
+        "activity": {
+          "closed": true,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "check"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "check is refused in the background",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": false,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "check"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "check is refused busy",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": true,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "check"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "check is refused while Forget runs",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": true,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "check"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "signIn starts in an idle foreground section",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "signIn"
+      },
+      "expected": {
+        "kind": "start",
+        "replacement": {
+          "endWaiting": false,
+          "cancelRenewal": false
+        }
+      }
+    },
+    {
+      "name": "signIn is refused closed",
+      "input": {
+        "activity": {
+          "closed": true,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "signIn"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "signIn is refused in the background",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": false,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "signIn"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "signIn is refused busy",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": true,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "signIn"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "signIn is refused while Forget runs",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": true,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "signIn"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "deviceLink starts in an idle foreground section",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "deviceLink"
+      },
+      "expected": {
+        "kind": "start",
+        "replacement": {
+          "endWaiting": false,
+          "cancelRenewal": false
+        }
+      }
+    },
+    {
+      "name": "deviceLink is refused closed",
+      "input": {
+        "activity": {
+          "closed": true,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "deviceLink"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "deviceLink is refused in the background",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": false,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "deviceLink"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "deviceLink is refused busy",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": true,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "deviceLink"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "deviceLink is refused while Forget runs",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": true,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "deviceLink"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "automaticRenewal starts in an idle foreground section",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "automaticRenewal"
+      },
+      "expected": {
+        "kind": "start",
+        "replacement": {
+          "endWaiting": false,
+          "cancelRenewal": false
+        }
+      }
+    },
+    {
+      "name": "automaticRenewal is refused closed",
+      "input": {
+        "activity": {
+          "closed": true,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "automaticRenewal"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "automaticRenewal is refused in the background",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": false,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "automaticRenewal"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "automaticRenewal is refused busy",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": true,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "automaticRenewal"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "automaticRenewal is refused while Forget runs",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": true,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "automaticRenewal"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "reading is refused while a sign-in waits",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "load"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a check is refused while a sign-in waits",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "check"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a check is refused while a device link is in progress",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": true,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "check"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a check is refused while an automatic renewal holds the section",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": true
+        },
+        "action": "check"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "an automatic renewal is refused while a sign-in waits",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "automaticRenewal"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "an automatic renewal is refused while another holds the section",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": true
+        },
+        "action": "automaticRenewal"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a new sign-in replaces the waiting one",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "signIn"
+      },
+      "expected": {
+        "kind": "start",
+        "replacement": {
+          "endWaiting": true,
+          "cancelRenewal": false
+        }
+      }
+    },
+    {
+      "name": "a new sign-in replaces the waiting one and cancels its joined renewal",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": true,
+          "renewal": true
+        },
+        "action": "signIn"
+      },
+      "expected": {
+        "kind": "start",
+        "replacement": {
+          "endWaiting": true,
+          "cancelRenewal": true
+        }
+      }
+    },
+    {
+      "name": "a new sign-in is refused while another action runs, even with one waiting",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": true,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "signIn"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a new sign-in is refused in the background, the waiting one kept",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": false,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "signIn"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a device-link step starts while a sign-in waits, replacing nothing",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "deviceLink"
+      },
+      "expected": {
+        "kind": "start",
+        "replacement": {
+          "endWaiting": false,
+          "cancelRenewal": false
+        }
+      }
+    },
+    {
+      "name": "finishing a waiting sign-in starts, replacing nothing",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "finishSignIn"
+      },
+      "expected": {
+        "kind": "start",
+        "replacement": {
+          "endWaiting": false,
+          "cancelRenewal": false
+        }
+      }
+    },
+    {
+      "name": "finishing a waiting renewal's sign-in starts while that renewal holds the section",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": true,
+          "renewal": true
+        },
+        "action": "finishSignIn"
+      },
+      "expected": {
+        "kind": "start",
+        "replacement": {
+          "endWaiting": false,
+          "cancelRenewal": false
+        }
+      }
+    },
+    {
+      "name": "finishing is refused while another action runs",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": true,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "finishSignIn"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "finishing is refused in the background",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": false,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "finishSignIn"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "finishing is refused while Forget runs",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": true,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "finishSignIn"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "finishing is refused once closed",
+      "input": {
+        "activity": {
+          "closed": true,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": false,
+          "renewal": false
+        },
+        "action": "finishSignIn"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    }
+  ]
+}

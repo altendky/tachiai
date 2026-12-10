@@ -3,6 +3,8 @@ package net.fstab.tachiai.provider.abema.account
 import net.fstab.tachiai.core.DiagnosticKey
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.AbemaRenewalTimerResult
+import net.fstab.tachiai.core.abemaRenewalTimerResult
 import net.fstab.tachiai.core.abemaRenewalTimerRetries
 import net.fstab.tachiai.core.abemaRenewalTimerWaitMs
 
@@ -157,7 +159,7 @@ internal class AbemaRenewalTimerRun(
     private val ended = AtomicBoolean()
     private var target: AbemaReadinessTarget? = null // Worker only.
 
-    fun start() = try { worker.execute(::step) } catch (_: Throwable) { end("ERROR") }
+    fun start() = try { worker.execute(::step) } catch (_: Throwable) { end(AbemaRenewalTimerResult.ERROR) }
 
     private fun within() = runCatching { elapsed().let { it >= 0 && it < deadline } }.getOrDefault(false)
     private fun gate() = within() && runCatching(admitted).getOrDefault(false)
@@ -168,10 +170,10 @@ internal class AbemaRenewalTimerRun(
             val selected = target ?: run {
                 val preflight = inspect(instance)
                 // A changed or removed grant is rescheduled by its own acceptance or Forget.
-                if (preflight == null || preflight.generation != generation) { end("STALE"); return }
+                if (preflight == null || preflight.generation != generation) { end(AbemaRenewalTimerResult.STALE); return }
                 preflight.target.also { target = it }
             }
-            if (!gate()) { end("STOPPED"); return }
+            if (!gate()) { end(AbemaRenewalTimerResult.STOPPED); return }
             when (val reservation = reserve(selected, deadline, ::gate)) {
                 is AbemaRenewalReservation.Owned -> {
                     // Application-owned work outlives this observer, as for the readiness service.
@@ -180,30 +182,30 @@ internal class AbemaRenewalTimerRun(
                 }
                 is AbemaRenewalReservation.Observed ->
                     if (reservation.status == AbemaRenewalReadinessCoordinator.Status.WAIT) poll()
-                    else end(reservation.status.name)
-                is AbemaRenewalReservation.NoWork -> end(reservation.status.name)
-                AbemaRenewalReservation.Deferred -> end("STOPPED")
+                    else end(abemaRenewalTimerResult(reservation.status.core(), true))
+                is AbemaRenewalReservation.NoWork -> end(abemaRenewalTimerResult(reservation.status.core(), true))
+                AbemaRenewalReservation.Deferred -> end(AbemaRenewalTimerResult.STOPPED)
             }
-        } catch (_: Throwable) { end("ERROR") }
+        } catch (_: Throwable) { end(AbemaRenewalTimerResult.ERROR) }
     }
 
     private fun poll() {
-        if (!within()) { end("TIMED_OUT"); return }
+        if (!within()) { end(AbemaRenewalTimerResult.TIMED_OUT); return }
         val scheduled = runCatching {
-            delay(pollMs) { try { worker.execute(::step) } catch (_: Throwable) { end("ERROR") } }
+            delay(pollMs) { try { worker.execute(::step) } catch (_: Throwable) { end(AbemaRenewalTimerResult.ERROR) } }
         }.getOrDefault(false)
-        if (!scheduled) end("ERROR")
+        if (!scheduled) end(AbemaRenewalTimerResult.ERROR)
     }
 
-    private fun end(result: String) {
+    private fun end(result: AbemaRenewalTimerResult) {
         if (!ended.compareAndSet(false, true)) return
-        log(abemaRenewalLine("TIMER_RESULT", DiagnosticKey.RESULT to result))
+        log(abemaRenewalLine("TIMER_RESULT", DiagnosticKey.RESULT to result.name))
         // A temporary failure, or a stop or timeout before any result (for
         // example a deadline that passed while the process was frozen, #682).
         // Final, interaction and storage results are not retried. An unconfirmed
         // cleanup reads as a temporary failure here, but its retained work
         // keeps the renewal slot, so a retry only observes that result again.
-        runCatching { finished(abemaRenewalTimerResult(result)?.let(::abemaRenewalTimerRetries) == true) }
+        runCatching { finished(abemaRenewalTimerRetries(result)) }
     }
 
     override fun toString() = "AbemaRenewalTimerRun(redacted)"

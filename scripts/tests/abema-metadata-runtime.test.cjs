@@ -529,9 +529,14 @@ test('a replay-length run reads the media token, slot items and the provider sel
   const f = await ready({ operation: 'FETCH_REPLAY_LENGTHS', accountContext: sharedAccount(), wallMs: 1000,
     replaySlots: { missing: 404 } });
   assert.deepEqual(Object.keys(f.call(`window['${apiName}']`)),
-    ['status', 'stop', 'fetch', 'token', 'reply', 'body', 'release', 'select', 'complete']);
-  const tokenHandle = api(f, 'token()'); await settle();
-  assert.ok(f.requests[0].url.startsWith(mediaTokenUrl)); assert.match(f.requests[0].url, /&appVersion=v26\.1126\.0$/);
+    ['status', 'stop', 'fetch', 'client', 'reply', 'body', 'release', 'select', 'complete']);
+  // Kotlin builds the media token's URL with the shared core from the
+  // WebView's language and time zone (#1374), then fetches it like any other.
+  const client = JSON.parse(api(f, 'client()'));
+  assert.deepEqual(client, { language: 'ja-JP', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  const tokenHandle = startFetch(f, `${mediaTokenUrl}${encodeURIComponent(client.timeZone)}&appVersion=v0.0.0`,
+    { maximum: 65536, timeout: 7000 }); await settle();
+  assert.ok(f.requests[0].url.startsWith(mediaTokenUrl));
   assert.equal(f.requests[0].request.headers.authorization, 'Bearer PRIVATE_ACCOUNT_BEARER');
   assert.equal(JSON.parse(api(f, `reply(${tokenHandle})`)).state, 'DONE');
   const slot = await read(f, 'https://api.p-c3-e.abema-tv.com/v1/media/slots/slot-A?include=payperview', { item: true, timeout: 7000 });
@@ -567,7 +572,7 @@ test('a selector refusal keeps the slot unread while a malformed playback call i
   assert.deepEqual(broken.state(), { state: 'REFUSED', failure: 'RUNTIME' });
   // Other operations have no token, selector or optional items.
   const schedule = await ready({ operation: 'FETCH_SCHEDULE' });
-  assert.equal(schedule.call(`window['${apiName}'].token`), undefined);
+  assert.equal(schedule.call(`window['${apiName}'].client`), undefined);
   assert.equal(schedule.call(`window['${apiName}'].select`), undefined);
 });
 test('malformed or expired supplied account and diagnostic misuse refuse before helper or network without guest fallback', async () => {

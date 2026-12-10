@@ -16,6 +16,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 1000,
             "originalDeadlineMs": 9007199254740991,
@@ -28,6 +29,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 1000,
               "deadlineMs": 91000,
@@ -63,6 +65,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 1000,
             "originalDeadlineMs": 9007199254740991,
@@ -71,6 +74,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -85,6 +89,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 1000,
               "deadlineMs": 91000,
@@ -124,6 +129,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 1000,
             "originalDeadlineMs": 9007199254740991,
@@ -132,6 +138,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 2000,
             "originalDeadlineMs": 9007199254740991,
@@ -144,6 +151,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 1000,
               "deadlineMs": 91000,
@@ -183,6 +191,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 1000,
             "originalDeadlineMs": 9007199254740991,
@@ -196,6 +205,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 2000,
             "originalDeadlineMs": 9007199254740991,
@@ -208,6 +218,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 1000,
               "deadlineMs": 91000,
@@ -251,6 +262,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 1000,
             "originalDeadlineMs": 9007199254740991,
@@ -259,6 +271,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 2000,
             "originalDeadlineMs": 9007199254740991,
@@ -271,6 +284,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 1000,
               "deadlineMs": 91000,
@@ -282,6 +296,7 @@
             },
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 2000,
               "deadlineMs": 92000,
@@ -321,6 +336,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 1000,
             "originalDeadlineMs": 9007199254740991,
@@ -341,6 +357,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -355,6 +372,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 1000,
               "deadlineMs": 91000,
@@ -403,6 +421,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 1000,
             "originalDeadlineMs": 9007199254740991,
@@ -418,6 +437,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -432,6 +452,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 1000,
               "deadlineMs": 91000,
@@ -476,6 +497,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -496,6 +518,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -506,6 +529,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -520,6 +544,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 3,
               "beganMs": 61000,
               "deadlineMs": 151000,
@@ -572,6 +597,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -592,6 +618,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -602,6 +629,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -616,6 +644,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 3,
               "beganMs": 11000,
               "deadlineMs": 101000,
@@ -668,6 +697,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -687,11 +717,13 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 200000
           },
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 200000,
             "originalDeadlineMs": 9007199254740991,
@@ -700,6 +732,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -714,6 +747,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -770,6 +804,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -783,6 +818,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -792,6 +828,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 90001
           }
         ]
@@ -801,6 +838,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -848,6 +886,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 5000,
@@ -875,6 +914,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 5000,
@@ -922,6 +962,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 5000,
             "originalDeadlineMs": 5000,
@@ -957,6 +998,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 100,
@@ -970,6 +1012,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -997,6 +1040,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 100,
@@ -1052,6 +1096,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 1000,
             "originalDeadlineMs": 9007199254740991,
@@ -1064,11 +1109,13 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 2000
           },
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 3000,
             "originalDeadlineMs": 9007199254740991,
@@ -1101,6 +1148,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 1000,
               "deadlineMs": 91000,
@@ -1161,6 +1209,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": -1,
             "originalDeadlineMs": 9007199254740991,
@@ -1196,6 +1245,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 1000,
             "originalDeadlineMs": 9007199254740991,
@@ -1208,6 +1258,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 500
           },
           {
@@ -1228,6 +1279,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 1000,
               "deadlineMs": 91000,
@@ -1314,6 +1366,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -1334,6 +1387,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -1348,6 +1402,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -1396,6 +1451,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -1422,6 +1478,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 4
           }
         ]
@@ -1431,6 +1488,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -1484,6 +1542,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -1496,6 +1555,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -1510,6 +1570,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 1,
               "deadlineMs": 90001,
@@ -1552,6 +1613,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -1569,6 +1631,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 2,
             "originalDeadlineMs": 9007199254740991,
@@ -1581,6 +1644,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -1627,6 +1691,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -1651,6 +1716,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -1665,6 +1731,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 3,
               "deadlineMs": 90003,
@@ -1716,6 +1783,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 100,
@@ -1740,6 +1808,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -1754,6 +1823,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 100,
@@ -1805,6 +1875,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -1833,6 +1904,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -1847,6 +1919,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -1898,6 +1971,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -1929,6 +2003,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -1974,6 +2049,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -2028,6 +2104,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -2088,6 +2165,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -2113,6 +2191,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -2155,11 +2234,13 @@
         "events": [
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 0
           },
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -2167,6 +2248,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 1
           },
           {
@@ -2183,6 +2265,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 3
           }
         ]
@@ -2192,6 +2275,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -2248,6 +2332,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -2268,6 +2353,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -2276,6 +2362,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -2290,6 +2377,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 4,
               "deadlineMs": 90004,
@@ -2341,6 +2429,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -2361,6 +2450,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -2373,6 +2463,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -2421,6 +2512,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -2429,6 +2521,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -2441,6 +2534,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -2480,6 +2574,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -2500,6 +2595,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 3,
             "originalDeadlineMs": 9007199254740991,
@@ -2508,6 +2604,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -2520,6 +2617,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -2531,6 +2629,7 @@
             },
             {
               "instance": "b",
+              "profile": "device",
               "work": 2,
               "beganMs": 3,
               "deadlineMs": 90003,
@@ -2583,6 +2682,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 3
           }
@@ -2615,6 +2715,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -2635,6 +2736,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -2647,6 +2749,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -2695,6 +2798,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -2707,6 +2811,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 1,
             "originalDeadlineMs": 9007199254740991,
@@ -2722,6 +2827,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 3,
             "originalDeadlineMs": 9007199254740991,
@@ -2734,6 +2840,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 1,
               "deadlineMs": 90001,
@@ -2785,6 +2892,7 @@
           {
             "kind": "check",
             "instance": "i0",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -2800,6 +2908,7 @@
           {
             "kind": "check",
             "instance": "i1",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 10,
             "originalDeadlineMs": 9007199254740991,
@@ -2815,6 +2924,7 @@
           {
             "kind": "check",
             "instance": "i2",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 20,
             "originalDeadlineMs": 9007199254740991,
@@ -2830,6 +2940,7 @@
           {
             "kind": "check",
             "instance": "i3",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 30,
             "originalDeadlineMs": 9007199254740991,
@@ -2845,6 +2956,7 @@
           {
             "kind": "check",
             "instance": "i4",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 40,
             "originalDeadlineMs": 9007199254740991,
@@ -2860,6 +2972,7 @@
           {
             "kind": "check",
             "instance": "i5",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 50,
             "originalDeadlineMs": 9007199254740991,
@@ -2875,6 +2988,7 @@
           {
             "kind": "check",
             "instance": "i6",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 60,
             "originalDeadlineMs": 9007199254740991,
@@ -2890,6 +3004,7 @@
           {
             "kind": "check",
             "instance": "i7",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 70,
             "originalDeadlineMs": 9007199254740991,
@@ -2905,6 +3020,7 @@
           {
             "kind": "check",
             "instance": "i8",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 80,
             "originalDeadlineMs": 9007199254740991,
@@ -2920,6 +3036,7 @@
           {
             "kind": "check",
             "instance": "i9",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 90,
             "originalDeadlineMs": 9007199254740991,
@@ -2935,6 +3052,7 @@
           {
             "kind": "check",
             "instance": "i10",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 100,
             "originalDeadlineMs": 9007199254740991,
@@ -2950,6 +3068,7 @@
           {
             "kind": "check",
             "instance": "i11",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 110,
             "originalDeadlineMs": 9007199254740991,
@@ -2965,6 +3084,7 @@
           {
             "kind": "check",
             "instance": "i12",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 120,
             "originalDeadlineMs": 9007199254740991,
@@ -2980,6 +3100,7 @@
           {
             "kind": "check",
             "instance": "i13",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 130,
             "originalDeadlineMs": 9007199254740991,
@@ -2995,6 +3116,7 @@
           {
             "kind": "check",
             "instance": "i14",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 140,
             "originalDeadlineMs": 9007199254740991,
@@ -3010,6 +3132,7 @@
           {
             "kind": "check",
             "instance": "i15",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 150,
             "originalDeadlineMs": 9007199254740991,
@@ -3025,6 +3148,7 @@
           {
             "kind": "check",
             "instance": "i16",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 160,
             "originalDeadlineMs": 9007199254740991,
@@ -3040,6 +3164,7 @@
           {
             "kind": "check",
             "instance": "i17",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 170,
             "originalDeadlineMs": 9007199254740991,
@@ -3055,6 +3180,7 @@
           {
             "kind": "check",
             "instance": "i18",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 180,
             "originalDeadlineMs": 9007199254740991,
@@ -3070,6 +3196,7 @@
           {
             "kind": "check",
             "instance": "i19",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 190,
             "originalDeadlineMs": 9007199254740991,
@@ -3085,6 +3212,7 @@
           {
             "kind": "check",
             "instance": "i20",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 200,
             "originalDeadlineMs": 9007199254740991,
@@ -3100,6 +3228,7 @@
           {
             "kind": "check",
             "instance": "i21",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 210,
             "originalDeadlineMs": 9007199254740991,
@@ -3115,6 +3244,7 @@
           {
             "kind": "check",
             "instance": "i22",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 220,
             "originalDeadlineMs": 9007199254740991,
@@ -3130,6 +3260,7 @@
           {
             "kind": "check",
             "instance": "i23",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 230,
             "originalDeadlineMs": 9007199254740991,
@@ -3145,6 +3276,7 @@
           {
             "kind": "check",
             "instance": "i24",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 240,
             "originalDeadlineMs": 9007199254740991,
@@ -3160,6 +3292,7 @@
           {
             "kind": "check",
             "instance": "i25",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 250,
             "originalDeadlineMs": 9007199254740991,
@@ -3175,6 +3308,7 @@
           {
             "kind": "check",
             "instance": "i26",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 260,
             "originalDeadlineMs": 9007199254740991,
@@ -3190,6 +3324,7 @@
           {
             "kind": "check",
             "instance": "i27",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 270,
             "originalDeadlineMs": 9007199254740991,
@@ -3205,6 +3340,7 @@
           {
             "kind": "check",
             "instance": "i28",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 280,
             "originalDeadlineMs": 9007199254740991,
@@ -3220,6 +3356,7 @@
           {
             "kind": "check",
             "instance": "i29",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 290,
             "originalDeadlineMs": 9007199254740991,
@@ -3235,6 +3372,7 @@
           {
             "kind": "check",
             "instance": "i30",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 300,
             "originalDeadlineMs": 9007199254740991,
@@ -3250,6 +3388,7 @@
           {
             "kind": "check",
             "instance": "i31",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 310,
             "originalDeadlineMs": 9007199254740991,
@@ -3265,6 +3404,7 @@
           {
             "kind": "check",
             "instance": "i32",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 320,
             "originalDeadlineMs": 9007199254740991,
@@ -3284,6 +3424,7 @@
           "entries": [
             {
               "instance": "i0",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -3295,6 +3436,7 @@
             },
             {
               "instance": "i1",
+              "profile": "device",
               "work": 2,
               "beganMs": 10,
               "deadlineMs": 90010,
@@ -3306,6 +3448,7 @@
             },
             {
               "instance": "i2",
+              "profile": "device",
               "work": 3,
               "beganMs": 20,
               "deadlineMs": 90020,
@@ -3317,6 +3460,7 @@
             },
             {
               "instance": "i3",
+              "profile": "device",
               "work": 4,
               "beganMs": 30,
               "deadlineMs": 90030,
@@ -3328,6 +3472,7 @@
             },
             {
               "instance": "i4",
+              "profile": "device",
               "work": 5,
               "beganMs": 40,
               "deadlineMs": 90040,
@@ -3339,6 +3484,7 @@
             },
             {
               "instance": "i5",
+              "profile": "device",
               "work": 6,
               "beganMs": 50,
               "deadlineMs": 90050,
@@ -3350,6 +3496,7 @@
             },
             {
               "instance": "i6",
+              "profile": "device",
               "work": 7,
               "beganMs": 60,
               "deadlineMs": 90060,
@@ -3361,6 +3508,7 @@
             },
             {
               "instance": "i7",
+              "profile": "device",
               "work": 8,
               "beganMs": 70,
               "deadlineMs": 90070,
@@ -3372,6 +3520,7 @@
             },
             {
               "instance": "i8",
+              "profile": "device",
               "work": 9,
               "beganMs": 80,
               "deadlineMs": 90080,
@@ -3383,6 +3532,7 @@
             },
             {
               "instance": "i9",
+              "profile": "device",
               "work": 10,
               "beganMs": 90,
               "deadlineMs": 90090,
@@ -3394,6 +3544,7 @@
             },
             {
               "instance": "i10",
+              "profile": "device",
               "work": 11,
               "beganMs": 100,
               "deadlineMs": 90100,
@@ -3405,6 +3556,7 @@
             },
             {
               "instance": "i11",
+              "profile": "device",
               "work": 12,
               "beganMs": 110,
               "deadlineMs": 90110,
@@ -3416,6 +3568,7 @@
             },
             {
               "instance": "i12",
+              "profile": "device",
               "work": 13,
               "beganMs": 120,
               "deadlineMs": 90120,
@@ -3427,6 +3580,7 @@
             },
             {
               "instance": "i13",
+              "profile": "device",
               "work": 14,
               "beganMs": 130,
               "deadlineMs": 90130,
@@ -3438,6 +3592,7 @@
             },
             {
               "instance": "i14",
+              "profile": "device",
               "work": 15,
               "beganMs": 140,
               "deadlineMs": 90140,
@@ -3449,6 +3604,7 @@
             },
             {
               "instance": "i15",
+              "profile": "device",
               "work": 16,
               "beganMs": 150,
               "deadlineMs": 90150,
@@ -3460,6 +3616,7 @@
             },
             {
               "instance": "i16",
+              "profile": "device",
               "work": 17,
               "beganMs": 160,
               "deadlineMs": 90160,
@@ -3471,6 +3628,7 @@
             },
             {
               "instance": "i17",
+              "profile": "device",
               "work": 18,
               "beganMs": 170,
               "deadlineMs": 90170,
@@ -3482,6 +3640,7 @@
             },
             {
               "instance": "i18",
+              "profile": "device",
               "work": 19,
               "beganMs": 180,
               "deadlineMs": 90180,
@@ -3493,6 +3652,7 @@
             },
             {
               "instance": "i19",
+              "profile": "device",
               "work": 20,
               "beganMs": 190,
               "deadlineMs": 90190,
@@ -3504,6 +3664,7 @@
             },
             {
               "instance": "i20",
+              "profile": "device",
               "work": 21,
               "beganMs": 200,
               "deadlineMs": 90200,
@@ -3515,6 +3676,7 @@
             },
             {
               "instance": "i21",
+              "profile": "device",
               "work": 22,
               "beganMs": 210,
               "deadlineMs": 90210,
@@ -3526,6 +3688,7 @@
             },
             {
               "instance": "i22",
+              "profile": "device",
               "work": 23,
               "beganMs": 220,
               "deadlineMs": 90220,
@@ -3537,6 +3700,7 @@
             },
             {
               "instance": "i23",
+              "profile": "device",
               "work": 24,
               "beganMs": 230,
               "deadlineMs": 90230,
@@ -3548,6 +3712,7 @@
             },
             {
               "instance": "i24",
+              "profile": "device",
               "work": 25,
               "beganMs": 240,
               "deadlineMs": 90240,
@@ -3559,6 +3724,7 @@
             },
             {
               "instance": "i25",
+              "profile": "device",
               "work": 26,
               "beganMs": 250,
               "deadlineMs": 90250,
@@ -3570,6 +3736,7 @@
             },
             {
               "instance": "i26",
+              "profile": "device",
               "work": 27,
               "beganMs": 260,
               "deadlineMs": 90260,
@@ -3581,6 +3748,7 @@
             },
             {
               "instance": "i27",
+              "profile": "device",
               "work": 28,
               "beganMs": 270,
               "deadlineMs": 90270,
@@ -3592,6 +3760,7 @@
             },
             {
               "instance": "i28",
+              "profile": "device",
               "work": 29,
               "beganMs": 280,
               "deadlineMs": 90280,
@@ -3603,6 +3772,7 @@
             },
             {
               "instance": "i29",
+              "profile": "device",
               "work": 30,
               "beganMs": 290,
               "deadlineMs": 90290,
@@ -3614,6 +3784,7 @@
             },
             {
               "instance": "i30",
+              "profile": "device",
               "work": 31,
               "beganMs": 300,
               "deadlineMs": 90300,
@@ -3625,6 +3796,7 @@
             },
             {
               "instance": "i31",
+              "profile": "device",
               "work": 32,
               "beganMs": 310,
               "deadlineMs": 90310,
@@ -3953,6 +4125,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 0,
             "originalDeadlineMs": 9007199254740991,
@@ -3999,6 +4172,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 180154
           },
           {
@@ -4009,6 +4183,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 180659,
             "originalDeadlineMs": 336345,
@@ -4017,6 +4192,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 190659,
             "originalDeadlineMs": 370743,
@@ -4054,6 +4230,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 180659,
               "deadlineMs": 270659,
@@ -4065,6 +4242,7 @@
             },
             {
               "instance": "b",
+              "profile": "device",
               "work": 2,
               "beganMs": 190659,
               "deadlineMs": 280659,
@@ -4143,6 +4321,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 120252,
             "originalDeadlineMs": 154013,
@@ -4164,6 +4343,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 133751,
             "originalDeadlineMs": 9007199254740991,
@@ -4185,6 +4365,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 120252,
               "deadlineMs": 154013,
@@ -4196,6 +4377,7 @@
             },
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 133751,
               "deadlineMs": 223751,
@@ -4258,6 +4440,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 10823
           },
           {
@@ -4267,6 +4450,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 20823,
             "originalDeadlineMs": 9007199254740991,
@@ -4275,6 +4459,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -4287,6 +4472,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -4302,6 +4488,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               2
             ],
@@ -4316,6 +4503,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 20823,
               "deadlineMs": 110823,
@@ -4397,6 +4585,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 60814,
             "originalDeadlineMs": 9007199254740991,
@@ -4409,6 +4598,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 60814,
               "deadlineMs": 150814,
@@ -4452,6 +4642,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 10898
           },
@@ -4468,6 +4659,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 170897,
             "originalDeadlineMs": 320830,
@@ -4545,6 +4737,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 130397,
             "originalDeadlineMs": 211485,
@@ -4553,6 +4746,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -4567,6 +4761,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 130397,
               "deadlineMs": 211485,
@@ -4622,6 +4817,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 130236
           },
           {
@@ -4641,6 +4837,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 250237,
             "originalDeadlineMs": 9007199254740991,
@@ -4653,6 +4850,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -4668,6 +4866,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1,
               2
@@ -4702,6 +4901,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 250237,
               "deadlineMs": 340237,
@@ -4713,6 +4913,7 @@
             },
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 380237,
               "deadlineMs": 470237,
@@ -4800,6 +5001,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 483,
             "originalDeadlineMs": 183048,
@@ -4820,6 +5022,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 16482,
             "originalDeadlineMs": 9007199254740991,
@@ -4832,6 +5035,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 483,
               "deadlineMs": 90483,
@@ -4843,6 +5047,7 @@
             },
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 16482,
               "deadlineMs": 106482,
@@ -4891,6 +5096,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 637,
             "originalDeadlineMs": 4082,
@@ -4906,6 +5112,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -4914,6 +5121,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 7137,
             "originalDeadlineMs": 144657,
@@ -4922,6 +5130,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 7142,
             "originalDeadlineMs": 43602,
@@ -4930,6 +5139,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1,
               2,
@@ -4961,6 +5171,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1,
               2,
@@ -4973,6 +5184,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1,
               3
@@ -4994,6 +5206,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               3,
               5,
@@ -5006,6 +5219,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               3,
               4,
@@ -5019,6 +5233,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               3,
               4,
@@ -5036,6 +5251,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 7,
               "beganMs": 270147,
               "deadlineMs": 333903,
@@ -5146,6 +5362,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 241321
           },
@@ -5157,6 +5374,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 244821,
             "originalDeadlineMs": 9007199254740991,
@@ -5170,6 +5388,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 334821
           }
@@ -5180,6 +5399,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 244821,
               "deadlineMs": 334821,
@@ -5243,11 +5463,13 @@
         "events": [
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 90845
           },
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 150844,
             "originalDeadlineMs": 296324,
@@ -5269,6 +5491,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -5279,6 +5502,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1,
               2
@@ -5292,6 +5516,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 2,
               "beganMs": 231344,
               "deadlineMs": 321344,
@@ -5349,6 +5574,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 209,
             "originalDeadlineMs": 167769,
@@ -5357,6 +5583,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -5373,6 +5600,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1,
               2
@@ -5398,6 +5626,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               2
             ],
@@ -5434,6 +5663,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 4,
               "beganMs": 370708,
               "deadlineMs": 460708,
@@ -5528,11 +5758,13 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 101497
           },
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 111497
           },
@@ -5543,6 +5775,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 111997,
             "originalDeadlineMs": 195336,
@@ -5555,6 +5788,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 111997,
               "deadlineMs": 195336,
@@ -5617,6 +5851,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 10706
           },
           {
@@ -5675,6 +5910,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 811,
             "originalDeadlineMs": 96323,
@@ -5696,6 +5932,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 811,
               "deadlineMs": 90811,
@@ -5737,11 +5974,13 @@
         "events": [
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 10673
           },
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 20672,
             "originalDeadlineMs": 87015,
@@ -5777,6 +6016,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -5795,6 +6035,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               2
             ],
@@ -5805,6 +6046,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1,
               2
@@ -5826,6 +6068,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -5847,6 +6090,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 3,
               "beganMs": 151187,
               "deadlineMs": 194992,
@@ -5938,6 +6182,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 127
           },
@@ -5949,6 +6194,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 133
           },
@@ -5973,6 +6219,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 213634,
             "originalDeadlineMs": 9007199254740991,
@@ -5981,6 +6228,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -5989,6 +6237,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 226633,
             "originalDeadlineMs": 328123,
@@ -6001,6 +6250,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 213634,
               "deadlineMs": 303634,
@@ -6012,6 +6262,7 @@
             },
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 226633,
               "deadlineMs": 316633,
@@ -6085,6 +6336,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 70250,
             "originalDeadlineMs": 9007199254740991,
@@ -6102,6 +6354,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 70755
           },
@@ -6113,6 +6366,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 73756,
             "originalDeadlineMs": 79566,
@@ -6121,6 +6375,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1,
               2
@@ -6131,6 +6386,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 83757
           }
         ]
@@ -6140,6 +6396,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 70250,
               "deadlineMs": 160250,
@@ -6225,6 +6482,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 80572,
             "originalDeadlineMs": 215615,
@@ -6283,6 +6541,7 @@
         "events": [
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 58
           },
           {
@@ -6315,6 +6574,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 63062
           },
           {
@@ -6325,6 +6585,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 66067
           },
           {
@@ -6408,6 +6669,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 123058
           },
@@ -6421,6 +6683,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 136058,
             "originalDeadlineMs": 217328,
@@ -6433,6 +6696,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 136058,
               "deadlineMs": 217328,
@@ -6484,6 +6748,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 15,
             "originalDeadlineMs": 32564,
@@ -6533,6 +6798,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 350515,
             "originalDeadlineMs": 9007199254740991,
@@ -6560,6 +6826,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 350515,
               "deadlineMs": 440515,
@@ -6642,6 +6909,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 180594,
             "originalDeadlineMs": 9007199254740991,
@@ -6650,6 +6918,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -6660,6 +6929,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1,
               2
@@ -6669,6 +6939,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 194093,
             "originalDeadlineMs": 293192,
@@ -6677,6 +6948,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 254092,
             "originalDeadlineMs": 9007199254740991,
@@ -6728,6 +7000,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 180594,
               "deadlineMs": 270594,
@@ -6739,6 +7012,7 @@
             },
             {
               "instance": "a",
+              "profile": "device",
               "work": 4,
               "beganMs": 254092,
               "deadlineMs": 344092,
@@ -6821,6 +7095,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 90561,
             "originalDeadlineMs": 9007199254740991,
@@ -6829,6 +7104,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 91061,
             "originalDeadlineMs": 9007199254740991,
@@ -6848,6 +7124,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 84061,
             "originalDeadlineMs": 9007199254740991,
@@ -6856,6 +7133,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1,
               3
@@ -6867,6 +7145,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               2,
               3
@@ -6882,6 +7161,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 90561,
               "deadlineMs": 180561,
@@ -6893,6 +7173,7 @@
             },
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 91061,
               "deadlineMs": 181061,
@@ -6957,6 +7238,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 3183,
             "originalDeadlineMs": 9007199254740991,
@@ -6977,6 +7259,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -6991,6 +7274,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 3183,
               "deadlineMs": 93183,
@@ -7063,6 +7347,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 273804,
             "originalDeadlineMs": 366177,
@@ -7078,6 +7363,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -7088,6 +7374,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -7098,6 +7385,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -7112,6 +7400,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 3,
               "beganMs": 334303,
               "deadlineMs": 424303,
@@ -7123,6 +7412,7 @@
             },
             {
               "instance": "a",
+              "profile": "device",
               "work": 4,
               "beganMs": 424303,
               "deadlineMs": 514303,
@@ -7190,12 +7480,14 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 818
           },
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 120818,
             "originalDeadlineMs": 9007199254740991,
@@ -7211,6 +7503,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -7243,6 +7536,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 2,
               "beganMs": 270818,
               "deadlineMs": 328032,
@@ -7301,6 +7595,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 692
           },
@@ -7330,6 +7625,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 240693
           },
           {
@@ -7341,6 +7637,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 301192,
             "originalDeadlineMs": 9007199254740991,
@@ -7353,6 +7650,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 301192,
               "deadlineMs": 391192,
@@ -7414,6 +7712,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 3296
           },
@@ -7436,6 +7735,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 33299,
             "originalDeadlineMs": 96949,
@@ -7465,6 +7765,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -7475,6 +7776,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               2
             ],
@@ -7485,6 +7787,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               2,
               3
@@ -7502,6 +7805,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 93313,
               "deadlineMs": 182806,
@@ -7575,6 +7879,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 487,
             "originalDeadlineMs": 9007199254740991,
@@ -7626,6 +7931,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 240988,
             "originalDeadlineMs": 408435,
@@ -7662,6 +7968,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 240988,
               "deadlineMs": 330988,
@@ -7755,6 +8062,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 121177
           },
           {
@@ -7766,6 +8074,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 121187,
             "originalDeadlineMs": 9007199254740991,
@@ -7784,6 +8093,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 130686,
             "originalDeadlineMs": 181333,
@@ -7792,6 +8102,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 190686,
             "originalDeadlineMs": 295042,
@@ -7810,6 +8121,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 370686,
             "originalDeadlineMs": 9007199254740991,
@@ -7818,6 +8130,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1,
               2,
@@ -7841,6 +8154,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 3,
               "beganMs": 190686,
               "deadlineMs": 280686,
@@ -7852,6 +8166,7 @@
             },
             {
               "instance": "a",
+              "profile": "device",
               "work": 4,
               "beganMs": 370686,
               "deadlineMs": 460686,
@@ -7932,6 +8247,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 120945,
             "originalDeadlineMs": 130708,
@@ -7939,6 +8255,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 130945
           },
           {
@@ -8040,6 +8357,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 300717,
             "originalDeadlineMs": 9007199254740991,
@@ -8048,6 +8366,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 420717
           },
@@ -8064,6 +8383,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -8074,6 +8394,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -8083,6 +8404,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 650722
           },
           {
@@ -8092,6 +8414,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               3
             ],
@@ -8100,6 +8423,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1,
               3
@@ -8116,6 +8440,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1,
               3,
@@ -8130,6 +8455,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 4,
               "beganMs": 721222,
               "deadlineMs": 811222,
@@ -8231,6 +8557,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 20005,
             "originalDeadlineMs": 35645,
@@ -8239,6 +8566,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -8302,6 +8630,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 60569,
             "originalDeadlineMs": 9007199254740991,
@@ -8310,12 +8639,14 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 63569
           },
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 63569,
             "originalDeadlineMs": 9007199254740991,
@@ -8324,6 +8655,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1,
               2
@@ -8364,6 +8696,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 254570
           },
           {
@@ -8385,6 +8718,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 60569,
               "deadlineMs": 150569,
@@ -8468,6 +8802,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 60966,
             "originalDeadlineMs": 149556,
@@ -8487,6 +8822,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -8497,6 +8833,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               2
             ],
@@ -8511,6 +8848,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 60966,
               "deadlineMs": 149556,
@@ -8522,6 +8860,7 @@
             },
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 180972,
               "deadlineMs": 221002,
@@ -8573,6 +8912,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 3744,
             "originalDeadlineMs": 172513,
@@ -8598,6 +8938,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 4246,
             "originalDeadlineMs": 9007199254740991,
@@ -8606,6 +8947,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 14246,
             "originalDeadlineMs": 171809,
@@ -8626,6 +8968,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               3
             ],
@@ -8643,6 +8986,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               2
             ],
@@ -8662,6 +9006,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 3744,
               "deadlineMs": 93744,
@@ -8797,11 +9142,13 @@
         "events": [
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 1360
           },
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 11359,
             "originalDeadlineMs": 67495,
@@ -8821,6 +9168,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 191357,
             "originalDeadlineMs": 272013,
@@ -8836,6 +9184,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 191857
           }
         ]
@@ -8845,6 +9194,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 2,
               "beganMs": 191357,
               "deadlineMs": 272013,
@@ -8903,11 +9253,13 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 120897
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 121397
           },
           {
@@ -8920,6 +9272,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 131397,
             "originalDeadlineMs": 9007199254740991,
@@ -8928,6 +9281,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 251397,
             "originalDeadlineMs": 9007199254740991,
@@ -8945,11 +9299,13 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 261396
           },
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 261401,
             "originalDeadlineMs": 348757,
@@ -8958,6 +9314,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1,
               2
@@ -8978,6 +9335,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 131397,
               "deadlineMs": 221397,
@@ -8989,6 +9347,7 @@
             },
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 251397,
               "deadlineMs": 341397,
@@ -9072,6 +9431,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 53437,
             "originalDeadlineMs": 141977,
@@ -9080,6 +9440,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -9107,6 +9468,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -9124,6 +9486,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 272443,
             "originalDeadlineMs": 426300,
@@ -9132,6 +9495,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               2
             ],
@@ -9149,6 +9513,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 2,
               "beganMs": 269443,
               "deadlineMs": 359443,
@@ -9260,6 +9625,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 197057,
             "originalDeadlineMs": 9007199254740991,
@@ -9268,6 +9634,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -9293,6 +9660,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1,
               2
@@ -9302,6 +9670,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -9427,6 +9796,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 293673,
             "originalDeadlineMs": 9007199254740991,
@@ -9435,6 +9805,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -9449,6 +9820,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1,
               2
@@ -9485,6 +9857,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 427671
           },
           {
@@ -9604,6 +9977,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 934,
             "originalDeadlineMs": 9007199254740991,
@@ -9713,6 +10087,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 881,
             "originalDeadlineMs": 48008,
@@ -9735,6 +10110,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 61382
           },
           {
@@ -9755,6 +10131,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 881,
               "deadlineMs": 48008,
@@ -9855,6 +10232,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 161883,
             "originalDeadlineMs": 217531,
@@ -9978,6 +10356,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 618,
             "originalDeadlineMs": 9007199254740991,
@@ -9986,6 +10365,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 1118
           },
@@ -10005,6 +10385,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -10020,6 +10401,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               2
             ],
@@ -10039,6 +10421,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 2,
               "beganMs": 91118,
               "deadlineMs": 181118,
@@ -10102,6 +10485,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 60532,
             "originalDeadlineMs": 9007199254740991,
@@ -10120,6 +10504,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -10130,6 +10515,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -10158,6 +10544,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 421035,
             "originalDeadlineMs": 9007199254740991,
@@ -10188,6 +10575,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 3,
               "beganMs": 421035,
               "deadlineMs": 511035,
@@ -10265,6 +10653,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 383,
             "originalDeadlineMs": 49495,
@@ -10273,6 +10662,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -10300,6 +10690,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -10317,6 +10708,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -10343,6 +10735,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 3,
               "beganMs": 260386,
               "deadlineMs": 350386,
@@ -10415,12 +10808,14 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 90008
           },
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 90009,
             "originalDeadlineMs": 229379,
@@ -10428,6 +10823,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 150009
           },
           {
@@ -10439,6 +10835,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 213008
           }
@@ -10449,6 +10846,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 90009,
               "deadlineMs": 180009,
@@ -10656,6 +11054,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 110104,
             "originalDeadlineMs": 259156,
@@ -10664,6 +11063,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 170103,
             "originalDeadlineMs": 302207,
@@ -10690,6 +11090,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 350104,
             "originalDeadlineMs": 9007199254740991,
@@ -10697,6 +11098,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 410104
           },
           {
@@ -10720,6 +11122,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 110104,
               "deadlineMs": 200104,
@@ -10809,6 +11212,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 130646
           },
@@ -10820,6 +11224,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 250646,
             "originalDeadlineMs": 9007199254740991,
@@ -10832,6 +11237,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 250646,
               "deadlineMs": 340646,
@@ -10929,6 +11335,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 186616
           },
@@ -11002,6 +11409,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 200,
             "originalDeadlineMs": 125703,
@@ -11009,6 +11417,7 @@
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 10199
           }
         ]
@@ -11018,6 +11427,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 200,
               "deadlineMs": 90200,
@@ -11060,6 +11470,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 934,
             "originalDeadlineMs": 187273,
@@ -11075,11 +11486,13 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 1934
           },
           {
             "kind": "busy",
+            "profile": "device",
             "nowMs": 4934
           },
           {
@@ -11101,6 +11514,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 165433,
             "originalDeadlineMs": 9007199254740991,
@@ -11128,6 +11542,7 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -11136,6 +11551,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 535433,
             "originalDeadlineMs": 9007199254740991,
@@ -11148,6 +11564,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 3,
               "beganMs": 535433,
               "deadlineMs": 625433,
@@ -11234,12 +11651,14 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 90297
           },
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 210297,
             "originalDeadlineMs": 9007199254740991,
@@ -11268,6 +11687,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 450294,
             "originalDeadlineMs": 473125,
@@ -11276,6 +11696,7 @@
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [
               2
             ],
@@ -11286,6 +11707,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1,
               3
@@ -11304,6 +11726,7 @@
           {
             "kind": "relaunch",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               3
             ],
@@ -11316,6 +11739,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1,
               3
@@ -11331,6 +11755,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 210297,
               "deadlineMs": 300297,
@@ -11415,12 +11840,14 @@
           {
             "kind": "relaunch",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 60140
           },
           {
             "kind": "check",
             "instance": "b",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 120139,
             "originalDeadlineMs": 273581,
@@ -11429,6 +11856,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -11448,6 +11876,7 @@
           "entries": [
             {
               "instance": "b",
+              "profile": "device",
               "work": 1,
               "beganMs": 120139,
               "deadlineMs": 210139,
@@ -11459,6 +11888,7 @@
             },
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 210139,
               "deadlineMs": 300139,
@@ -11523,6 +11953,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [],
             "nowMs": 191132,
             "originalDeadlineMs": 9007199254740991,
@@ -11549,6 +11980,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 191132,
               "deadlineMs": 281132,
@@ -11607,6 +12039,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -11624,6 +12057,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -11634,6 +12068,7 @@
           {
             "kind": "check",
             "instance": "a",
+            "profile": "device",
             "sameScope": [
               1
             ],
@@ -11648,6 +12083,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 3,
               "beganMs": 10002,
               "deadlineMs": 100002,
@@ -11669,6 +12105,647 @@
           {
             "kind": "decision",
             "status": "launch"
+          }
+        ]
+      }
+    },
+    {
+      "name": "two profiles renew at once",
+      "input": {
+        "config": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 10000,
+          "capacity": 32
+        },
+        "memo": null,
+        "events": [
+          {
+            "kind": "check",
+            "instance": "a",
+            "profile": "a",
+            "sameScope": [],
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 1
+          },
+          {
+            "kind": "claim",
+            "work": 1,
+            "nowMs": 1001
+          },
+          {
+            "kind": "check",
+            "instance": "b",
+            "profile": "b",
+            "sameScope": [],
+            "nowMs": 1002,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 2
+          },
+          {
+            "kind": "busy",
+            "profile": "a",
+            "nowMs": 1003
+          },
+          {
+            "kind": "busy",
+            "profile": "c",
+            "nowMs": 1004
+          }
+        ]
+      },
+      "expected": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "profile": "a",
+              "work": 1,
+              "beganMs": 1000,
+              "deadlineMs": 91000,
+              "claimed": true,
+              "released": false,
+              "finishedMs": null,
+              "terminal": "failure",
+              "cleanupRefused": false
+            },
+            {
+              "instance": "b",
+              "profile": "b",
+              "work": 2,
+              "beganMs": 1002,
+              "deadlineMs": 91002,
+              "claimed": false,
+              "released": false,
+              "finishedMs": null,
+              "terminal": "failure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 1004,
+          "refusedClock": false
+        },
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "decision",
+            "status": "launch"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "holds",
+            "value": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "one profile serialises its instances",
+      "input": {
+        "config": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 10000,
+          "capacity": 32
+        },
+        "memo": null,
+        "events": [
+          {
+            "kind": "check",
+            "instance": "a",
+            "profile": "shared",
+            "sameScope": [],
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 1
+          },
+          {
+            "kind": "claim",
+            "work": 1,
+            "nowMs": 1001
+          },
+          {
+            "kind": "check",
+            "instance": "b",
+            "profile": "shared",
+            "sameScope": [],
+            "nowMs": 1002,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 2
+          }
+        ]
+      },
+      "expected": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "profile": "shared",
+              "work": 1,
+              "beganMs": 1000,
+              "deadlineMs": 91000,
+              "claimed": true,
+              "released": false,
+              "finishedMs": null,
+              "terminal": "failure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 1002,
+          "refusedClock": false
+        },
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "decision",
+            "status": "wait"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a profile is free again once its renewal is released",
+      "input": {
+        "config": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 10000,
+          "capacity": 32
+        },
+        "memo": null,
+        "events": [
+          {
+            "kind": "check",
+            "instance": "a",
+            "profile": "shared",
+            "sameScope": [],
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 1
+          },
+          {
+            "kind": "claim",
+            "work": 1,
+            "nowMs": 1001
+          },
+          {
+            "kind": "finish",
+            "work": 1,
+            "result": "ready",
+            "cleanupConfirmed": true,
+            "nowMs": 2000
+          },
+          {
+            "kind": "check",
+            "instance": "b",
+            "profile": "shared",
+            "sameScope": [],
+            "nowMs": 2001,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 2
+          }
+        ]
+      },
+      "expected": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "profile": "shared",
+              "work": 1,
+              "beganMs": 1000,
+              "deadlineMs": 91000,
+              "claimed": true,
+              "released": true,
+              "finishedMs": 2000,
+              "terminal": "ready",
+              "cleanupRefused": false
+            },
+            {
+              "instance": "b",
+              "profile": "shared",
+              "work": 2,
+              "beganMs": 2001,
+              "deadlineMs": 92001,
+              "claimed": false,
+              "released": false,
+              "finishedMs": null,
+              "terminal": "failure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 2001,
+          "refusedClock": false
+        },
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "finished",
+            "found": true,
+            "cleanupRefused": false
+          },
+          {
+            "kind": "decision",
+            "status": "launch"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the same scope joins its renewal in flight, per profile",
+      "input": {
+        "config": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 10000,
+          "capacity": 32
+        },
+        "memo": null,
+        "events": [
+          {
+            "kind": "check",
+            "instance": "a",
+            "profile": "a",
+            "sameScope": [],
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 1
+          },
+          {
+            "kind": "claim",
+            "work": 1,
+            "nowMs": 1001
+          },
+          {
+            "kind": "check",
+            "instance": "b",
+            "profile": "b",
+            "sameScope": [],
+            "nowMs": 1002,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 2
+          },
+          {
+            "kind": "check",
+            "instance": "a",
+            "profile": "a",
+            "sameScope": [
+              1
+            ],
+            "nowMs": 1003,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 3
+          },
+          {
+            "kind": "check",
+            "instance": "b",
+            "profile": "b",
+            "sameScope": [
+              2
+            ],
+            "nowMs": 1004,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 4
+          }
+        ]
+      },
+      "expected": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "profile": "a",
+              "work": 1,
+              "beganMs": 1000,
+              "deadlineMs": 91000,
+              "claimed": true,
+              "released": false,
+              "finishedMs": null,
+              "terminal": "failure",
+              "cleanupRefused": false
+            },
+            {
+              "instance": "b",
+              "profile": "b",
+              "work": 2,
+              "beganMs": 1002,
+              "deadlineMs": 91002,
+              "claimed": false,
+              "released": false,
+              "finishedMs": null,
+              "terminal": "failure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 1004,
+          "refusedClock": false
+        },
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "decision",
+            "status": "launch"
+          },
+          {
+            "kind": "decision",
+            "status": "wait"
+          },
+          {
+            "kind": "decision",
+            "status": "wait"
+          }
+        ]
+      }
+    },
+    {
+      "name": "each profile replays its own result",
+      "input": {
+        "config": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 10000,
+          "capacity": 32
+        },
+        "memo": null,
+        "events": [
+          {
+            "kind": "check",
+            "instance": "a",
+            "profile": "a",
+            "sameScope": [],
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 1
+          },
+          {
+            "kind": "claim",
+            "work": 1,
+            "nowMs": 1001
+          },
+          {
+            "kind": "check",
+            "instance": "b",
+            "profile": "b",
+            "sameScope": [],
+            "nowMs": 1002,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 2
+          },
+          {
+            "kind": "claim",
+            "work": 2,
+            "nowMs": 1003
+          },
+          {
+            "kind": "finish",
+            "work": 1,
+            "result": "interactionRequired",
+            "cleanupConfirmed": true,
+            "nowMs": 2000
+          },
+          {
+            "kind": "finish",
+            "work": 2,
+            "result": "storageFailure",
+            "cleanupConfirmed": true,
+            "nowMs": 2001
+          },
+          {
+            "kind": "check",
+            "instance": "a",
+            "profile": "a",
+            "sameScope": [
+              1
+            ],
+            "nowMs": 3000,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 3
+          },
+          {
+            "kind": "check",
+            "instance": "b",
+            "profile": "b",
+            "sameScope": [
+              2
+            ],
+            "nowMs": 3001,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 4
+          }
+        ]
+      },
+      "expected": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "profile": "a",
+              "work": 1,
+              "beganMs": 1000,
+              "deadlineMs": 91000,
+              "claimed": true,
+              "released": true,
+              "finishedMs": 2000,
+              "terminal": "interactionRequired",
+              "cleanupRefused": false
+            },
+            {
+              "instance": "b",
+              "profile": "b",
+              "work": 2,
+              "beganMs": 1002,
+              "deadlineMs": 91002,
+              "claimed": true,
+              "released": true,
+              "finishedMs": 2001,
+              "terminal": "storageFailure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 3001,
+          "refusedClock": false
+        },
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "decision",
+            "status": "launch"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "finished",
+            "found": true,
+            "cleanupRefused": false
+          },
+          {
+            "kind": "finished",
+            "found": true,
+            "cleanupRefused": false
+          },
+          {
+            "kind": "decision",
+            "status": "interactionRequired"
+          },
+          {
+            "kind": "decision",
+            "status": "storageFailure"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a relaunch waits only for its own profile",
+      "input": {
+        "config": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 10000,
+          "capacity": 32
+        },
+        "memo": null,
+        "events": [
+          {
+            "kind": "check",
+            "instance": "a",
+            "profile": "a",
+            "sameScope": [],
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 1
+          },
+          {
+            "kind": "claim",
+            "work": 1,
+            "nowMs": 1001
+          },
+          {
+            "kind": "finish",
+            "work": 1,
+            "result": "temporaryFailure",
+            "cleanupConfirmed": true,
+            "nowMs": 2000
+          },
+          {
+            "kind": "check",
+            "instance": "b",
+            "profile": "b",
+            "sameScope": [],
+            "nowMs": 2001,
+            "originalDeadlineMs": 9007199254740991,
+            "work": 2
+          },
+          {
+            "kind": "claim",
+            "work": 2,
+            "nowMs": 2002
+          },
+          {
+            "kind": "relaunch",
+            "instance": "a",
+            "profile": "a",
+            "sameScope": [
+              1
+            ],
+            "nowMs": 3000
+          },
+          {
+            "kind": "relaunch",
+            "instance": "c",
+            "profile": "b",
+            "sameScope": [],
+            "nowMs": 3001
+          }
+        ]
+      },
+      "expected": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "b",
+              "profile": "b",
+              "work": 2,
+              "beganMs": 2001,
+              "deadlineMs": 92001,
+              "claimed": true,
+              "released": false,
+              "finishedMs": null,
+              "terminal": "failure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 3001,
+          "refusedClock": false
+        },
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "finished",
+            "found": true,
+            "cleanupRefused": false
+          },
+          {
+            "kind": "decision",
+            "status": "launch"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "proceed"
+          },
+          {
+            "kind": "decision",
+            "status": "wait"
           }
         ]
       }

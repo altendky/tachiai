@@ -1,0 +1,55 @@
+{
+  "function": "abema_device_type_id_valid",
+  "description": "Whether a device type ID may be sent: 1 to 256 printable ASCII characters other than space (#1374).",
+  "cases": [
+    {
+      "name": "an ID",
+      "input": {
+        "value": "pc_web-1"
+      },
+      "expected": true
+    },
+    {
+      "name": "punctuation",
+      "input": {
+        "value": "!~/"
+      },
+      "expected": true
+    },
+    {
+      "name": "256 characters",
+      "input": {
+        "value": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: 257 characters",
+      "input": {
+        "value": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: empty",
+      "input": {
+        "value": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a space",
+      "input": {
+        "value": "a b"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: outside ASCII",
+      "input": {
+        "value": "é"
+      },
+      "expected": false
+    }
+  ]
+}

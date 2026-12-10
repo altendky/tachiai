@@ -1,0 +1,478 @@
+{
+  "function": "abema_metadata_refusal",
+  "description": "The operation's result for the metadata page's refusal (AbemaMetadataRuntimeCoordinator.kt poll): GUEST_ and the failure when it is one of the page's closed failures that this operation's requests can give, otherwise null.",
+  "cases": [
+    {
+      "name": "RESPONSE in guestOnly",
+      "input": {
+        "operation": "guestOnly",
+        "failure": "RESPONSE"
+      },
+      "expected": "GUEST_RESPONSE"
+    },
+    {
+      "name": "RESPONSE in verifyProfile",
+      "input": {
+        "operation": "verifyProfile",
+        "failure": "RESPONSE"
+      },
+      "expected": "GUEST_RESPONSE"
+    },
+    {
+      "name": "RESPONSE in verifyEpisode",
+      "input": {
+        "operation": "verifyEpisode",
+        "failure": "RESPONSE"
+      },
+      "expected": "GUEST_RESPONSE"
+    },
+    {
+      "name": "RESPONSE in fetchEpisode",
+      "input": {
+        "operation": "fetchEpisode",
+        "failure": "RESPONSE"
+      },
+      "expected": "GUEST_RESPONSE"
+    },
+    {
+      "name": "RESPONSE in verifyDeviceAuthorization",
+      "input": {
+        "operation": "verifyDeviceAuthorization",
+        "failure": "RESPONSE"
+      },
+      "expected": "GUEST_RESPONSE"
+    },
+    {
+      "name": "RESPONSE in observeDeviceToken",
+      "input": {
+        "operation": "observeDeviceToken",
+        "failure": "RESPONSE"
+      },
+      "expected": "GUEST_RESPONSE"
+    },
+    {
+      "name": "RESPONSE in prepareAccountLink",
+      "input": {
+        "operation": "prepareAccountLink",
+        "failure": "RESPONSE"
+      },
+      "expected": "GUEST_RESPONSE"
+    },
+    {
+      "name": "RESPONSE in prepareAccountValidation",
+      "input": {
+        "operation": "prepareAccountValidation",
+        "failure": "RESPONSE"
+      },
+      "expected": "GUEST_RESPONSE"
+    },
+    {
+      "name": "RESPONSE in fetchSeries",
+      "input": {
+        "operation": "fetchSeries",
+        "failure": "RESPONSE"
+      },
+      "expected": "GUEST_RESPONSE"
+    },
+    {
+      "name": "RESPONSE in fetchSlot",
+      "input": {
+        "operation": "fetchSlot",
+        "failure": "RESPONSE"
+      },
+      "expected": "GUEST_RESPONSE"
+    },
+    {
+      "name": "RESPONSE in fetchSchedule",
+      "input": {
+        "operation": "fetchSchedule",
+        "failure": "RESPONSE"
+      },
+      "expected": "GUEST_RESPONSE"
+    },
+    {
+      "name": "RESPONSE in fetchSearch",
+      "input": {
+        "operation": "fetchSearch",
+        "failure": "RESPONSE"
+      },
+      "expected": "GUEST_RESPONSE"
+    },
+    {
+      "name": "RESPONSE in fetchReplayLengths",
+      "input": {
+        "operation": "fetchReplayLengths",
+        "failure": "RESPONSE"
+      },
+      "expected": "GUEST_RESPONSE"
+    },
+    {
+      "name": "RUNTIME in guestOnly",
+      "input": {
+        "operation": "guestOnly",
+        "failure": "RUNTIME"
+      },
+      "expected": "GUEST_RUNTIME"
+    },
+    {
+      "name": "RUNTIME in fetchReplayLengths",
+      "input": {
+        "operation": "fetchReplayLengths",
+        "failure": "RUNTIME"
+      },
+      "expected": "GUEST_RUNTIME"
+    },
+    {
+      "name": "PROFILE_HTTP in verifyProfile",
+      "input": {
+        "operation": "verifyProfile",
+        "failure": "PROFILE_HTTP"
+      },
+      "expected": "GUEST_PROFILE_HTTP"
+    },
+    {
+      "name": "PROFILE_HTTP in fetchEpisode",
+      "input": {
+        "operation": "fetchEpisode",
+        "failure": "PROFILE_HTTP"
+      },
+      "expected": "GUEST_PROFILE_HTTP"
+    },
+    {
+      "name": "PROFILE_HTTP in fetchReplayLengths",
+      "input": {
+        "operation": "fetchReplayLengths",
+        "failure": "PROFILE_HTTP"
+      },
+      "expected": null
+    },
+    {
+      "name": "PROFILE_HTTP in fetchSearch",
+      "input": {
+        "operation": "fetchSearch",
+        "failure": "PROFILE_HTTP"
+      },
+      "expected": null
+    },
+    {
+      "name": "PROFILE_HTTP in fetchSchedule",
+      "input": {
+        "operation": "fetchSchedule",
+        "failure": "PROFILE_HTTP"
+      },
+      "expected": null
+    },
+    {
+      "name": "PROFILE_HTTP in fetchSlot",
+      "input": {
+        "operation": "fetchSlot",
+        "failure": "PROFILE_HTTP"
+      },
+      "expected": null
+    },
+    {
+      "name": "PROFILE_TIMEOUT in prepareAccountValidation",
+      "input": {
+        "operation": "prepareAccountValidation",
+        "failure": "PROFILE_TIMEOUT"
+      },
+      "expected": "GUEST_PROFILE_TIMEOUT"
+    },
+    {
+      "name": "PROFILE_TIMEOUT in fetchSeries",
+      "input": {
+        "operation": "fetchSeries",
+        "failure": "PROFILE_TIMEOUT"
+      },
+      "expected": "GUEST_PROFILE_TIMEOUT"
+    },
+    {
+      "name": "CHALLENGE_POLICY in verifyDeviceAuthorization",
+      "input": {
+        "operation": "verifyDeviceAuthorization",
+        "failure": "CHALLENGE_POLICY"
+      },
+      "expected": "GUEST_CHALLENGE_POLICY"
+    },
+    {
+      "name": "CHALLENGE_POLICY in prepareAccountLink",
+      "input": {
+        "operation": "prepareAccountLink",
+        "failure": "CHALLENGE_POLICY"
+      },
+      "expected": "GUEST_CHALLENGE_POLICY"
+    },
+    {
+      "name": "CHALLENGE_POLICY in observeDeviceToken",
+      "input": {
+        "operation": "observeDeviceToken",
+        "failure": "CHALLENGE_POLICY"
+      },
+      "expected": "GUEST_CHALLENGE_POLICY"
+    },
+    {
+      "name": "CHALLENGE_POLICY in verifyProfile",
+      "input": {
+        "operation": "verifyProfile",
+        "failure": "CHALLENGE_POLICY"
+      },
+      "expected": null
+    },
+    {
+      "name": "CHALLENGE_HTTP_429 in prepareAccountLink",
+      "input": {
+        "operation": "prepareAccountLink",
+        "failure": "CHALLENGE_HTTP_429"
+      },
+      "expected": "GUEST_CHALLENGE_HTTP_429"
+    },
+    {
+      "name": "CHALLENGE_HTTP_429 in fetchEpisode",
+      "input": {
+        "operation": "fetchEpisode",
+        "failure": "CHALLENGE_HTTP_429"
+      },
+      "expected": null
+    },
+    {
+      "name": "TOKEN_CHALLENGE_EXPIRED in observeDeviceToken",
+      "input": {
+        "operation": "observeDeviceToken",
+        "failure": "TOKEN_CHALLENGE_EXPIRED"
+      },
+      "expected": "GUEST_TOKEN_CHALLENGE_EXPIRED"
+    },
+    {
+      "name": "TOKEN_CHALLENGE_EXPIRED in prepareAccountLink",
+      "input": {
+        "operation": "prepareAccountLink",
+        "failure": "TOKEN_CHALLENGE_EXPIRED"
+      },
+      "expected": null
+    },
+    {
+      "name": "TOKEN_HTTP_401 in observeDeviceToken",
+      "input": {
+        "operation": "observeDeviceToken",
+        "failure": "TOKEN_HTTP_401"
+      },
+      "expected": null
+    },
+    {
+      "name": "EPISODE_HTTP_404 in fetchEpisode",
+      "input": {
+        "operation": "fetchEpisode",
+        "failure": "EPISODE_HTTP_404"
+      },
+      "expected": "GUEST_EPISODE_HTTP_404"
+    },
+    {
+      "name": "EPISODE_HTTP_404 in verifyEpisode",
+      "input": {
+        "operation": "verifyEpisode",
+        "failure": "EPISODE_HTTP_404"
+      },
+      "expected": "GUEST_EPISODE_HTTP_404"
+    },
+    {
+      "name": "EPISODE_HTTP_404 in fetchSeries",
+      "input": {
+        "operation": "fetchSeries",
+        "failure": "EPISODE_HTTP_404"
+      },
+      "expected": "GUEST_EPISODE_HTTP_404"
+    },
+    {
+      "name": "EPISODE_HTTP_404 in fetchSlot",
+      "input": {
+        "operation": "fetchSlot",
+        "failure": "EPISODE_HTTP_404"
+      },
+      "expected": null
+    },
+    {
+      "name": "EPISODE_HTTP_404 in fetchSchedule",
+      "input": {
+        "operation": "fetchSchedule",
+        "failure": "EPISODE_HTTP_404"
+      },
+      "expected": null
+    },
+    {
+      "name": "EPISODE_HTTP_404 in fetchSearch",
+      "input": {
+        "operation": "fetchSearch",
+        "failure": "EPISODE_HTTP_404"
+      },
+      "expected": null
+    },
+    {
+      "name": "EPISODE_HTTP_404 in fetchReplayLengths",
+      "input": {
+        "operation": "fetchReplayLengths",
+        "failure": "EPISODE_HTTP_404"
+      },
+      "expected": null
+    },
+    {
+      "name": "SERIES_REDIRECT in fetchSeries",
+      "input": {
+        "operation": "fetchSeries",
+        "failure": "SERIES_REDIRECT"
+      },
+      "expected": "GUEST_SERIES_REDIRECT"
+    },
+    {
+      "name": "SERIES_REDIRECT in fetchEpisode",
+      "input": {
+        "operation": "fetchEpisode",
+        "failure": "SERIES_REDIRECT"
+      },
+      "expected": "GUEST_SERIES_REDIRECT"
+    },
+    {
+      "name": "SERIES_REDIRECT in fetchSlot",
+      "input": {
+        "operation": "fetchSlot",
+        "failure": "SERIES_REDIRECT"
+      },
+      "expected": null
+    },
+    {
+      "name": "SLOT_HTTP_5XX in fetchSlot",
+      "input": {
+        "operation": "fetchSlot",
+        "failure": "SLOT_HTTP_5XX"
+      },
+      "expected": "GUEST_SLOT_HTTP_5XX"
+    },
+    {
+      "name": "SLOT_HTTP_5XX in fetchSchedule",
+      "input": {
+        "operation": "fetchSchedule",
+        "failure": "SLOT_HTTP_5XX"
+      },
+      "expected": null
+    },
+    {
+      "name": "SLOT_HTTP_5XX in fetchEpisode",
+      "input": {
+        "operation": "fetchEpisode",
+        "failure": "SLOT_HTTP_5XX"
+      },
+      "expected": null
+    },
+    {
+      "name": "SCHEDULE_TIMEOUT in fetchSchedule",
+      "input": {
+        "operation": "fetchSchedule",
+        "failure": "SCHEDULE_TIMEOUT"
+      },
+      "expected": "GUEST_SCHEDULE_TIMEOUT"
+    },
+    {
+      "name": "SCHEDULE_TIMEOUT in fetchSearch",
+      "input": {
+        "operation": "fetchSearch",
+        "failure": "SCHEDULE_TIMEOUT"
+      },
+      "expected": null
+    },
+    {
+      "name": "SCHEDULE_TIMEOUT in fetchSeries",
+      "input": {
+        "operation": "fetchSeries",
+        "failure": "SCHEDULE_TIMEOUT"
+      },
+      "expected": null
+    },
+    {
+      "name": "SEARCH_HTTP_OTHER in fetchSearch",
+      "input": {
+        "operation": "fetchSearch",
+        "failure": "SEARCH_HTTP_OTHER"
+      },
+      "expected": "GUEST_SEARCH_HTTP_OTHER"
+    },
+    {
+      "name": "SEARCH_HTTP_OTHER in fetchReplayLengths",
+      "input": {
+        "operation": "fetchReplayLengths",
+        "failure": "SEARCH_HTTP_OTHER"
+      },
+      "expected": null
+    },
+    {
+      "name": "REPLAY_TRANSPORT in fetchReplayLengths",
+      "input": {
+        "operation": "fetchReplayLengths",
+        "failure": "REPLAY_TRANSPORT"
+      },
+      "expected": "GUEST_REPLAY_TRANSPORT"
+    },
+    {
+      "name": "REPLAY_TRANSPORT in fetchSearch",
+      "input": {
+        "operation": "fetchSearch",
+        "failure": "REPLAY_TRANSPORT"
+      },
+      "expected": null
+    },
+    {
+      "name": "REPLAY_TRANSPORT in guestOnly",
+      "input": {
+        "operation": "guestOnly",
+        "failure": "REPLAY_TRANSPORT"
+      },
+      "expected": null
+    },
+    {
+      "name": "REPLAY_POLICY in fetchReplayLengths",
+      "input": {
+        "operation": "fetchReplayLengths",
+        "failure": "REPLAY_POLICY"
+      },
+      "expected": null
+    },
+    {
+      "name": "SEARCH_HTTP_400 in fetchSearch",
+      "input": {
+        "operation": "fetchSearch",
+        "failure": "SEARCH_HTTP_400"
+      },
+      "expected": null
+    },
+    {
+      "name": "NONE in guestOnly",
+      "input": {
+        "operation": "guestOnly",
+        "failure": "NONE"
+      },
+      "expected": null
+    },
+    {
+      "name": "empty in guestOnly",
+      "input": {
+        "operation": "guestOnly",
+        "failure": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "response in guestOnly",
+      "input": {
+        "operation": "guestOnly",
+        "failure": "response"
+      },
+      "expected": null
+    },
+    {
+      "name": "GUEST_RESPONSE in guestOnly",
+      "input": {
+        "operation": "guestOnly",
+        "failure": "GUEST_RESPONSE"
+      },
+      "expected": null
+    }
+  ]
+}

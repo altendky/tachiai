@@ -1,0 +1,54 @@
+{
+  "function": "abema_slot_needs_premium",
+  "description": "Whether a slot run still depends on its unused Premium candidate (AbemaSlotLinearAdmission.current, #1374).",
+  "cases": [
+    {
+      "name": "an ended source",
+      "input": {
+        "mode": "ordinary",
+        "continuous": false
+      },
+      "expected": true
+    },
+    {
+      "name": "an unselected ended run",
+      "input": {
+        "mode": "unselected",
+        "continuous": false
+      },
+      "expected": true
+    },
+    {
+      "name": "an unselected continuous run",
+      "input": {
+        "mode": "unselected",
+        "continuous": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a continuous run's ordinary source",
+      "input": {
+        "mode": "ordinary",
+        "continuous": true
+      },
+      "expected": true
+    },
+    {
+      "name": "the live channel",
+      "input": {
+        "mode": "linear",
+        "continuous": true
+      },
+      "expected": false
+    },
+    {
+      "name": "Chase",
+      "input": {
+        "mode": "chase",
+        "continuous": false
+      },
+      "expected": true
+    }
+  ]
+}

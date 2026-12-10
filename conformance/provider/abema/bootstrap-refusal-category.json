@@ -1,0 +1,186 @@
+{
+  "function": "abema_bootstrap_refusal_category",
+  "description": "The closed category a refused bootstrap request is reported with, by its shape alone (Android's AbemaNativeBootstrapPolicy.refusalCategory, #1374).",
+  "cases": [
+    {
+      "name": "an unreadable URL",
+      "input": {
+        "url": null,
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "invalidUri"
+    },
+    {
+      "name": "plain http",
+      "input": {
+        "url": "http://abema.tv/x",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a port",
+      "input": {
+        "url": "https://abema.tv:443/x",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "user information",
+      "input": {
+        "url": "https://user@abema.tv/x",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "url": "https://abema.tv/x#y",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "too long",
+      "input": {
+        "url": "https://abema.tv/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "tooLong"
+    },
+    {
+      "name": "an escaped path",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/fixture%3Apart",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "encodedPath"
+    },
+    {
+      "name": "a dot segment",
+      "input": {
+        "url": "https://abema.tv/a/./b",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "pathNormalization"
+    },
+    {
+      "name": "a repeated slash",
+      "input": {
+        "url": "https://abema.tv/a//b",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "pathNormalization"
+    },
+    {
+      "name": "a main frame",
+      "input": {
+        "url": "https://abema.tv/x",
+        "mainFrame": true,
+        "method": "GET"
+      },
+      "expected": "mainFrame"
+    },
+    {
+      "name": "a gateway preflight",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/fixture",
+        "mainFrame": false,
+        "method": "OPTIONS"
+      },
+      "expected": "gatewayOptions"
+    },
+    {
+      "name": "a gateway post",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/fixture",
+        "mainFrame": false,
+        "method": "POST"
+      },
+      "expected": "gatewayMethod"
+    },
+    {
+      "name": "a gateway query",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/fixture?t=PRIVATE_FIXTURE",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "gatewayQuery"
+    },
+    {
+      "name": "a gateway resource of 257 characters",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "gatewayTooLong"
+    },
+    {
+      "name": "a gateway slash",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/fixture/part",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "gatewaySlash"
+    },
+    {
+      "name": "a gateway resource outside ASCII",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/fixtureé",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "gatewayNonAscii"
+    },
+    {
+      "name": "a gateway dot",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/fixture.part",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "gatewayDotTilde"
+    },
+    {
+      "name": "a gateway tilde",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/fixture~part",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "gatewayDotTilde"
+    },
+    {
+      "name": "another gateway shape",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/fixture+part",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "gatewayOtherShape"
+    },
+    {
+      "name": "another request",
+      "input": {
+        "url": "https://unrelated.example/private",
+        "mainFrame": false,
+        "method": "GET"
+      },
+      "expected": "otherPolicy"
+    }
+  ]
+}

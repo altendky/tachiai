@@ -1,0 +1,102 @@
+{
+  "function": "abema_account_maintenance_allowed",
+  "description": "Whether the saved account may be read, checked or renewed through the sign-in page (maintenanceAllowed; AbemaAccountConnectionController; AbemaAccountConnectionControllerTest).",
+  "cases": [
+    {
+      "name": "nothing in progress",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a busy or background section is still maintainable; the action itself is refused",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": false,
+          "busy": true,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a device link in progress",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": true,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a sign-in waits",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": true,
+          "signInRenewal": false,
+          "renewal": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an automatic renewal holds the section",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": false,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": true
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "Forget runs",
+      "input": {
+        "activity": {
+          "closed": false,
+          "foreground": true,
+          "busy": false,
+          "forgetting": true,
+          "deviceLink": false,
+          "signIn": false,
+          "signInRenewal": false,
+          "renewal": false
+        }
+      },
+      "expected": false
+    }
+  ]
+}

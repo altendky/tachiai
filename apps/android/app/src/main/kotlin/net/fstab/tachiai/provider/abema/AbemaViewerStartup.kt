@@ -65,17 +65,18 @@ internal fun prepareAbemaViewerStartup(startup: ProviderRouteStartup,
             val transport = lease.transport
             val profile = transport.profile(record.grant.userId, record.grant.bearer)
             checkWorker()
-            when (profile) {
-                is AbemaAccountProfileResult.Identity -> if (profile.id != record.grant.userId) accountRefused()
-                AbemaAccountProfileResult.Rejected -> accountRefused()
-                AbemaAccountProfileResult.Inconclusive -> return@runReadOnly ProviderStartupAttempt.Rejected(ProviderStartupRejection(ProviderStartupFailure.HTTP))
+            // An inconclusive answer is an HTTP failure; any other failed step refuses the account.
+            when (profile.check(record.grant.userId).failure()) {
+                null -> Unit
+                AbemaAccountFailure.TEMPORARY -> return@runReadOnly ProviderStartupAttempt.Rejected(ProviderStartupRejection(ProviderStartupFailure.HTTP))
+                else -> accountRefused()
             }
             val email = transport.emailRegistration(record.grant.userId, record.grant.bearer)
             checkWorker()
-            when (email) {
-                AbemaAccountEmailResult.REGISTERED -> Unit
-                AbemaAccountEmailResult.UNREGISTERED, AbemaAccountEmailResult.REJECTED -> accountRefused()
-                AbemaAccountEmailResult.INCONCLUSIVE -> return@runReadOnly ProviderStartupAttempt.Rejected(ProviderStartupRejection(ProviderStartupFailure.HTTP))
+            when (email.check().failure()) {
+                null -> Unit
+                AbemaAccountFailure.TEMPORARY -> return@runReadOnly ProviderStartupAttempt.Rejected(ProviderStartupRejection(ProviderStartupFailure.HTTP))
+                else -> accountRefused()
             }
             // No retained validator/backend: cleanup must finish before pinning.
             if (!lease.closeAndConfirm()) return@runReadOnly ProviderStartupAttempt.Rejected(ProviderStartupRejection(ProviderStartupFailure.CLEANUP_UNCONFIRMED))

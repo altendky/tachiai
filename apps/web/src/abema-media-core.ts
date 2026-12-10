@@ -4,7 +4,7 @@
 // copy (abema-protected-binding.ts).
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type AbemaMediaCore = Pick<Core, 'abemaMediaSourceVerdict' | 'abemaReplaySourceBound' | 'abemaReplayStreamAllowed' |
-  'abemaLicenseAllowed'>;
+  'abemaLicenseAllowed' | 'abemaLivePlaylistUsable'>;
 // One pair the provider's manifest-query builder adds to a replay's manifest.
 export type AbemaQueryPair = Parameters<Core['abemaReplaySourceBound']>[4][number];
 // ABEMA's request URLs and the answers the guest and series pages read are
@@ -12,7 +12,8 @@ export type AbemaQueryPair = Parameters<Core['abemaReplaySourceBound']>[4][numbe
 export type AbemaProviderCore = Pick<Core, 'abemaRequestUrl' | 'abemaRequestOperation' | 'abemaSeriesStructure' |
   'abemaSeriesSections' | 'abemaSeriesContents' | 'abemaLiveChannel' | 'abemaRegion' | 'abemaSlotPlan' | 'abemaReplayEligibility' |
   'abemaTimetable' | 'abemaSchedulePage' | 'abemaSearchModules' | 'abemaSearchRequest' | 'abemaSearchStep' | 'abemaReplayLengthSlot' |
-  'abemaManifestSeconds' | 'abemaReplayLengthManifest' | 'dashManifestLimits' | 'replayLengthLimits'>;
+  'abemaManifestSeconds' | 'abemaReplayLengthManifest' | 'dashManifestLimits' | 'abemaGuestProfileUserId' |
+  'replayLengthLimits'>;
 let loadingCore: Promise<Core> | undefined;
 function loadCore(): Promise<Core> {
   const loading = loadingCore ??= (async () => {

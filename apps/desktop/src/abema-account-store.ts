@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { withHandle } from '#shared/app-model';
-import { AbemaAccountError, accountId, accountToken, validAbemaInstanceId, type AbemaAccountGrant } from './abema-account-policy.js';
-import { loadModel, type TachiaiModel } from './core.js';
+import {
+  AbemaAccountError, accountId, accountToken, validAbemaInstanceId, type AbemaAccountGrant, type AbemaAccountValueCore,
+} from './abema-account-policy.js';
+import { loadCore, loadModel, type TachiaiModel } from './core.js';
 import { syncDirectory, writeSynced } from './durable-file.js';
 import type { RouteEncryption } from './route-store.js';
 
@@ -22,6 +24,8 @@ type Grant = ReturnType<TachiaiModel['abemaGrantEmpty']>;
 const temporary = (name: string) => /^.+\.bin\..*tmp$/.test(name);
 const time = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 const failed = (): never => { throw new AbemaAccountError('STORAGE_FAILED'); };
+const sameAccount = (a: StoredAbemaAccount, b: StoredAbemaAccount) => a.userId === b.userId && a.bearer === b.bearer &&
+  a.expiresAtMs === b.expiresAtMs && a.acceptedAtMs === b.acceptedAtMs && a.generation === b.generation;
 const refused = (): never => { throw new AbemaAccountError('REFUSED'); };
 // The model's plaintext as text; its bytes are zero-filled.
 function text(bytes: Uint8Array): string {
@@ -48,9 +52,13 @@ function account(model: TachiaiModel, grant: Grant): StoredAbemaAccount | null {
 // atomically.
 export class AbemaAccountStore {
   private queue: Promise<unknown> = Promise.resolve();
+  // Each instance's latest replacement and the encrypted file it replaced
+  // (null: none), until the instance's next write, rollback or Forget.
+  private readonly replaced = new Map<string, { record: StoredAbemaAccount; prior: Buffer | null }>();
   private readonly directory: string;
   private readonly formerDirectory: string;
-  constructor(userData: string, private readonly encryption: RouteEncryption, private readonly model: () => TachiaiModel = loadModel) {
+  constructor(userData: string, private readonly encryption: RouteEncryption, private readonly model: () => TachiaiModel = loadModel,
+    private readonly core: () => AbemaAccountValueCore = loadCore) {
     this.directory = join(userData, DIRECTORY); this.formerDirectory = join(userData, FORMER);
   }
   private run<T>(work: () => Promise<T>): Promise<T> {
@@ -174,9 +182,14 @@ export class AbemaAccountStore {
   replace(instanceId: string, grant: AbemaAccountGrant, acceptedAtMs: number, canCommit: () => boolean = () => true): Promise<StoredAbemaAccount> {
     return this.run(async () => {
       const { file } = this.files(instanceId);
-      if (!accountId(grant.userId) || !accountToken(grant.bearer) || !time(grant.expiresAtMs) || !time(acceptedAtMs) ||
+      const core = this.core();
+      if (!accountId(core, grant.userId) || !accountToken(core, grant.bearer) || !time(grant.expiresAtMs) || !time(acceptedAtMs) ||
         grant.expiresAtMs <= acceptedAtMs) refused();
+      this.replaced.delete(instanceId);
       const model = this.model(), saved = await this.readNow(model, instanceId);
+      let priorFile: Buffer | null = null;
+      try { priorFile = await readFile(file); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') { saved?.free(); return failed(); } }
       // The model refuses the other service's reserved ID (drift 12).
       let previous: Grant;
       try { previous = saved ?? model.abemaGrantEmpty(instanceId); } catch { return refused(); }
@@ -191,8 +204,40 @@ export class AbemaAccountStore {
         if (!stored || stored.userId !== grant.userId || stored.bearer !== grant.bearer || stored.expiresAtMs !== grant.expiresAtMs ||
           stored.acceptedAtMs !== acceptedAtMs || stored.generation !== generation) return refused();
         await this.write(model, file, next, canCommit);
+        this.replaced.set(instanceId, { record: stored, prior: priorFile });
         return stored;
       } finally { next.free(); }
+    });
+  }
+  // A replacement its verification did not accept is rolled back, as
+  // Android's store rolls back a published replacement: while the file
+  // still holds `replaced`, the file it replaced is put back as it was (or
+  // removed, if there was none). The record restored, or null.
+  rollback(instanceId: string, replaced: StoredAbemaAccount): Promise<StoredAbemaAccount | null> {
+    return this.run(async () => {
+      const kept = this.replaced.get(instanceId);
+      if (!kept || !sameAccount(kept.record, replaced)) return failed();
+      this.replaced.delete(instanceId);
+      const { file } = this.files(instanceId);
+      const model = this.model(), current = await this.readNow(model, instanceId);
+      const holding = current === null ? null : withHandle(current, handle => account(model, handle));
+      if (!holding || !sameAccount(holding, replaced)) return failed();
+      if (kept.prior === null) {
+        await rm(file, { force: true });
+        await syncDirectory(this.directory);
+        return null;
+      }
+      const partial = `${file}.${randomUUID()}.tmp`;
+      try {
+        await writeSynced(partial, kept.prior);
+        await rename(partial, file);
+        await syncDirectory(this.directory);
+      } catch {
+        await rm(partial, { force: true }).catch(() => {});
+        return failed();
+      }
+      const restored = await this.readNow(model, instanceId);
+      return restored === null ? null : withHandle(restored, handle => account(model, handle));
     });
   }
   // Deletes the saved grant only; the sign-in browser's login is kept. The
@@ -202,6 +247,7 @@ export class AbemaAccountStore {
   forget(instanceId: string): Promise<void> {
     return this.run(async () => {
       const { file, former } = this.files(instanceId);
+      this.replaced.delete(instanceId);
       await rm(former, { force: true });
       await rm(file, { force: true });
       await this.sweep(instanceId);

@@ -1,0 +1,50 @@
+{
+  "function": "abema_sign_in_replacement",
+  "description": "What a new sign-in does to the one waiting (beginEmail; AbemaAccountConnectionController; AbemaAccountConnectionControllerTest).",
+  "cases": [
+    {
+      "name": "none waits",
+      "input": {
+        "waiting": false,
+        "waitingRenewal": false
+      },
+      "expected": {
+        "endWaiting": false,
+        "cancelRenewal": false
+      }
+    },
+    {
+      "name": "a waiting sign-in ends",
+      "input": {
+        "waiting": true,
+        "waitingRenewal": false
+      },
+      "expected": {
+        "endWaiting": true,
+        "cancelRenewal": false
+      }
+    },
+    {
+      "name": "a waiting sign-in ends and its joined renewal is cancelled",
+      "input": {
+        "waiting": true,
+        "waitingRenewal": true
+      },
+      "expected": {
+        "endWaiting": true,
+        "cancelRenewal": true
+      }
+    },
+    {
+      "name": "a renewal without a waiting sign-in is not this sign-in's to cancel",
+      "input": {
+        "waiting": false,
+        "waitingRenewal": true
+      },
+      "expected": {
+        "endWaiting": false,
+        "cancelRenewal": false
+      }
+    }
+  ]
+}

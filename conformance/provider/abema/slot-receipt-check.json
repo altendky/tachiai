@@ -1,0 +1,181 @@
+{
+  "function": "abema_slot_receipt_check",
+  "description": "Whether a run's receipt still grants authority, and the receipt after the check (Android's AbemaSlotAuthorityReceipt.current, #1374).",
+  "cases": [
+    {
+      "name": "current",
+      "input": {
+        "receipt": {
+          "expiresAtMs": 5000,
+          "playbackDeadline": 500,
+          "minimumWall": 1000,
+          "minimumElapsed": 10,
+          "refused": false
+        },
+        "sameScope": true,
+        "wall": 2000,
+        "elapsed": 30
+      },
+      "expected": {
+        "current": true,
+        "receipt": {
+          "expiresAtMs": 5000,
+          "playbackDeadline": 500,
+          "minimumWall": 2000,
+          "minimumElapsed": 30,
+          "refused": false
+        }
+      }
+    },
+    {
+      "name": "another scope refuses for good",
+      "input": {
+        "receipt": {
+          "expiresAtMs": 5000,
+          "playbackDeadline": 500,
+          "minimumWall": 1000,
+          "minimumElapsed": 10,
+          "refused": false
+        },
+        "sameScope": false,
+        "wall": 2000,
+        "elapsed": 30
+      },
+      "expected": {
+        "current": false,
+        "receipt": {
+          "expiresAtMs": 5000,
+          "playbackDeadline": 500,
+          "minimumWall": 2000,
+          "minimumElapsed": 30,
+          "refused": true
+        }
+      }
+    },
+    {
+      "name": "expired",
+      "input": {
+        "receipt": {
+          "expiresAtMs": 5000,
+          "playbackDeadline": 500,
+          "minimumWall": 1000,
+          "minimumElapsed": 10,
+          "refused": false
+        },
+        "sameScope": true,
+        "wall": 5000,
+        "elapsed": 30
+      },
+      "expected": {
+        "current": false,
+        "receipt": {
+          "expiresAtMs": 5000,
+          "playbackDeadline": 500,
+          "minimumWall": 5000,
+          "minimumElapsed": 30,
+          "refused": true
+        }
+      }
+    },
+    {
+      "name": "past the playback deadline",
+      "input": {
+        "receipt": {
+          "expiresAtMs": 5000,
+          "playbackDeadline": 500,
+          "minimumWall": 1000,
+          "minimumElapsed": 10,
+          "refused": false
+        },
+        "sameScope": true,
+        "wall": 2000,
+        "elapsed": 500
+      },
+      "expected": {
+        "current": false,
+        "receipt": {
+          "expiresAtMs": 5000,
+          "playbackDeadline": 500,
+          "minimumWall": 2000,
+          "minimumElapsed": 500,
+          "refused": true
+        }
+      }
+    },
+    {
+      "name": "a wall clock rollback keeps the latest",
+      "input": {
+        "receipt": {
+          "expiresAtMs": 5000,
+          "playbackDeadline": 500,
+          "minimumWall": 1000,
+          "minimumElapsed": 10,
+          "refused": false
+        },
+        "sameScope": true,
+        "wall": 999,
+        "elapsed": 10
+      },
+      "expected": {
+        "current": false,
+        "receipt": {
+          "expiresAtMs": 5000,
+          "playbackDeadline": 500,
+          "minimumWall": 1000,
+          "minimumElapsed": 10,
+          "refused": true
+        }
+      }
+    },
+    {
+      "name": "an elapsed clock rollback",
+      "input": {
+        "receipt": {
+          "expiresAtMs": 5000,
+          "playbackDeadline": 500,
+          "minimumWall": 1000,
+          "minimumElapsed": 10,
+          "refused": false
+        },
+        "sameScope": true,
+        "wall": 1500,
+        "elapsed": 9
+      },
+      "expected": {
+        "current": false,
+        "receipt": {
+          "expiresAtMs": 5000,
+          "playbackDeadline": 500,
+          "minimumWall": 1500,
+          "minimumElapsed": 10,
+          "refused": true
+        }
+      }
+    },
+    {
+      "name": "refused stays refused",
+      "input": {
+        "receipt": {
+          "expiresAtMs": 5000,
+          "playbackDeadline": 500,
+          "minimumWall": 1000,
+          "minimumElapsed": 10,
+          "refused": true
+        },
+        "sameScope": true,
+        "wall": 1500,
+        "elapsed": 20
+      },
+      "expected": {
+        "current": false,
+        "receipt": {
+          "expiresAtMs": 5000,
+          "playbackDeadline": 500,
+          "minimumWall": 1500,
+          "minimumElapsed": 20,
+          "refused": true
+        }
+      }
+    }
+  ]
+}

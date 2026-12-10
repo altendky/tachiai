@@ -1,0 +1,396 @@
+{
+  "function": "abema_bootstrap_phase_refusal",
+  "description": "The bootstrap page's phase and failure category for a bootstrap read's refusal (Android's AbemaBootstrapDriver mapping, #1374).",
+  "cases": [
+    {
+      "name": "validation keeps the phase",
+      "input": {
+        "error": {
+          "kind": "validation"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": null,
+        "failure": "RESPONSE_VALIDATION_REFUSED"
+      }
+    },
+    {
+      "name": "a refusal without its own phase",
+      "input": {
+        "error": {
+          "kind": "refused"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": null,
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "a lapsed Premium",
+      "input": {
+        "error": {
+          "kind": "premiumLapsed"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": null,
+        "failure": "TIMER_EXPIRED"
+      }
+    },
+    {
+      "name": "replayFree names REPLAY_FREE",
+      "input": {
+        "error": {
+          "kind": "replayFree"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "REPLAY_FREE",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "replayWindow names REPLAY_WINDOW",
+      "input": {
+        "error": {
+          "kind": "replayWindow"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "REPLAY_WINDOW",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "replayRental names REPLAY_RENTAL",
+      "input": {
+        "error": {
+          "kind": "replayRental"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "REPLAY_RENTAL",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "replayPrecedence names REPLAY_PRECEDENCE",
+      "input": {
+        "error": {
+          "kind": "replayPrecedence"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "REPLAY_PRECEDENCE",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "replayDevice names REPLAY_DEVICE",
+      "input": {
+        "error": {
+          "kind": "replayDevice"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "REPLAY_DEVICE",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "replayTrial names REPLAY_TRIAL",
+      "input": {
+        "error": {
+          "kind": "replayTrial"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "REPLAY_TRIAL",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "replayPartner names REPLAY_PARTNER",
+      "input": {
+        "error": {
+          "kind": "replayPartner"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "REPLAY_PARTNER",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "replayExternalContent names REPLAY_EXTERNAL_CONTENT",
+      "input": {
+        "error": {
+          "kind": "replayExternalContent"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "REPLAY_EXTERNAL_CONTENT",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "replayExternalProvider names REPLAY_EXTERNAL_PROVIDER",
+      "input": {
+        "error": {
+          "kind": "replayExternalProvider"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "REPLAY_EXTERNAL_PROVIDER",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "replayAuthorities names REPLAY_AUTHORITIES",
+      "input": {
+        "error": {
+          "kind": "replayAuthorities"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "REPLAY_AUTHORITIES",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "replayTerms names REPLAY_TERMS",
+      "input": {
+        "error": {
+          "kind": "replayTerms"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "REPLAY_TERMS",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "slotFree names SLOT_FREE",
+      "input": {
+        "error": {
+          "kind": "slotFree"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "SLOT_FREE",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "slotRestrictions names SLOT_RESTRICTIONS",
+      "input": {
+        "error": {
+          "kind": "slotRestrictions"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "SLOT_RESTRICTIONS",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "slotWindow names SLOT_WINDOW",
+      "input": {
+        "error": {
+          "kind": "slotWindow"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "SLOT_WINDOW",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "slotSource names SOURCE",
+      "input": {
+        "error": {
+          "kind": "slotSource"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "SOURCE",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "channelUnavailable names CHANNEL_UNAVAILABLE",
+      "input": {
+        "error": {
+          "kind": "channelUnavailable"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": "CHANNEL_UNAVAILABLE",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "channelEnvelope names CHANNEL_ENVELOPE_REFUSED in the diagnostic mode",
+      "input": {
+        "error": {
+          "kind": "channelEnvelope"
+        },
+        "diagnostic": true
+      },
+      "expected": {
+        "phase": "CHANNEL_ENVELOPE_REFUSED",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "channelEnvelope keeps the phase otherwise",
+      "input": {
+        "error": {
+          "kind": "channelEnvelope"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": null,
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "channelSelection names CHANNEL_SELECTION_REFUSED in the diagnostic mode",
+      "input": {
+        "error": {
+          "kind": "channelSelection"
+        },
+        "diagnostic": true
+      },
+      "expected": {
+        "phase": "CHANNEL_SELECTION_REFUSED",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "channelSelection keeps the phase otherwise",
+      "input": {
+        "error": {
+          "kind": "channelSelection"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": null,
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "channelPlaylist names CHANNEL_PLAYLIST_REFUSED in the diagnostic mode",
+      "input": {
+        "error": {
+          "kind": "channelPlaylist"
+        },
+        "diagnostic": true
+      },
+      "expected": {
+        "phase": "CHANNEL_PLAYLIST_REFUSED",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "channelPlaylist keeps the phase otherwise",
+      "input": {
+        "error": {
+          "kind": "channelPlaylist"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": null,
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "channelDrm names CHANNEL_DRM_REFUSED in the diagnostic mode",
+      "input": {
+        "error": {
+          "kind": "channelDrm"
+        },
+        "diagnostic": true
+      },
+      "expected": {
+        "phase": "CHANNEL_DRM_REFUSED",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "channelDrm keeps the phase otherwise",
+      "input": {
+        "error": {
+          "kind": "channelDrm"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": null,
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "channelAlternate names CHANNEL_ALTERNATE_REFUSED in the diagnostic mode",
+      "input": {
+        "error": {
+          "kind": "channelAlternate"
+        },
+        "diagnostic": true
+      },
+      "expected": {
+        "phase": "CHANNEL_ALTERNATE_REFUSED",
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "channelAlternate keeps the phase otherwise",
+      "input": {
+        "error": {
+          "kind": "channelAlternate"
+        },
+        "diagnostic": false
+      },
+      "expected": {
+        "phase": null,
+        "failure": "UNKNOWN"
+      }
+    },
+    {
+      "name": "an unavailable channel in the diagnostic mode",
+      "input": {
+        "error": {
+          "kind": "channelUnavailable"
+        },
+        "diagnostic": true
+      },
+      "expected": {
+        "phase": "CHANNEL_UNAVAILABLE",
+        "failure": "UNKNOWN"
+      }
+    }
+  ]
+}

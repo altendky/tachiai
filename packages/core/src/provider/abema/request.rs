@@ -10,7 +10,10 @@
 //! URLs, so a route or CORS guard can call it. Methods, headers, credentials
 //! and origins stay with the host. The guest's profile and the playback
 //! media token (#1373) follow Android's `AbemaMetadataRuntimePolicy.kt`
-//! (`isProfile` and its media-token query).
+//! (`isProfile` and its media-token query). The account's email
+//! registration and the device authorization and token requests (#1374)
+//! follow Android's `AbemaAccountTransport.kt` and
+//! `AbemaMetadataRuntimePolicy.kt`.
 
 use super::valid_id;
 use crate::export;
@@ -46,10 +49,13 @@ const REGION_PAGE: &str = "https://abema.tv/now-on-air/abema-news";
 const REGION_GLOBAL: &str = "https://ds-glb-linear-abematv.akamaized.net/region";
 const REGION_JAPAN: &str = "https://ds-linear-abematv.akamaized.net/region";
 const PROFILE: &str = "https://api.p-c3-e.abema-tv.com/v1/users/";
+const EMAIL_SUFFIX: &str = "/email";
+const DEVICE_AUTHORIZATION: &str = "https://abema.tv/api/auth/oauth/device/authorization";
+const DEVICE_TOKEN: &str = "https://abema.tv/api/auth/oauth/device/token";
 const MEDIA_TOKEN: &str = "https://api.p-c3-e.abema-tv.com/v1/media/token";
 /// The provider web app version the media token names, kept equal to
 /// `providers/abema/bundles.json` by `scripts/abema-bundle-manifest.py`.
-const APP_VERSION: &str = "v26.1126.0";
+pub(super) const APP_VERSION: &str = "v26.1126.0";
 /// The longest profile user ID, language tag and encoded time zone.
 const PROFILE_ID: usize = 256;
 const LANGUAGE: usize = 35;
@@ -115,6 +121,13 @@ pub enum AbemaRequest {
     /// `[A-Za-z0-9-]`) and time zone (1 to 128 characters once
     /// form-encoded, of `[A-Za-z0-9_.%-]`) beside the fixed PC client fields.
     MediaToken { language: String, time_zone: String },
+    /// An account's email registration (`GET`): a user ID as for
+    /// [`AbemaRequest::Profile`].
+    Email { user_id: String },
+    /// The device authorization challenge (`POST`).
+    DeviceAuthorization,
+    /// The device authorization's token (`POST`).
+    DeviceToken,
 }
 
 /// The endpoint a request reads.
@@ -135,6 +148,9 @@ pub enum AbemaRequestOperation {
     Search,
     Profile,
     MediaToken,
+    Email,
+    DeviceAuthorization,
+    DeviceToken,
 }
 
 fn valid_arin(value: &str) -> bool {
@@ -297,6 +313,10 @@ fn url_of(request: &AbemaRequest) -> Option<String> {
             language,
             time_zone,
         } => format!("{MEDIA_TOKEN}?{}", media_token_query(language, time_zone)?),
+        AbemaRequest::Email { user_id } => valid_profile_id(user_id)
+            .then(|| format!("{PROFILE}{user_id}{EMAIL_SUFFIX}"))?,
+        AbemaRequest::DeviceAuthorization => DEVICE_AUTHORIZATION.to_owned(),
+        AbemaRequest::DeviceToken => DEVICE_TOKEN.to_owned(),
         AbemaRequest::Search {
             query,
             module_id,
@@ -332,7 +352,7 @@ pub fn abema_request_url(request: AbemaRequest) -> Option<String> {
 
 /// The request `url` would be, read part by part; the caller compares its
 /// canonical URL.
-fn parsed(url: &str) -> Option<AbemaRequest> {
+pub(super) fn parsed(url: &str) -> Option<AbemaRequest> {
     if url.len() > MAX_URL_BYTES {
         return None;
     }
@@ -343,6 +363,8 @@ fn parsed(url: &str) -> Option<AbemaRequest> {
         REGION_GLOBAL => return Some(AbemaRequest::RegionCheck { global: true }),
         REGION_JAPAN => return Some(AbemaRequest::RegionCheck { global: false }),
         TIMETABLE => return Some(AbemaRequest::Timetable),
+        DEVICE_AUTHORIZATION => return Some(AbemaRequest::DeviceAuthorization),
+        DEVICE_TOKEN => return Some(AbemaRequest::DeviceToken),
         _ => {}
     }
     if let Some(search) = url.strip_prefix(SEARCH) {
@@ -368,6 +390,11 @@ fn parsed(url: &str) -> Option<AbemaRequest> {
         });
     }
     if let Some(user_id) = url.strip_prefix(PROFILE) {
+        if let Some(user_id) = user_id.strip_suffix(EMAIL_SUFFIX) {
+            return Some(AbemaRequest::Email {
+                user_id: user_id.to_owned(),
+            });
+        }
         return Some(AbemaRequest::Profile {
             user_id: user_id.to_owned(),
         });
@@ -468,6 +495,9 @@ pub fn abema_request_operation(url: String) -> Option<AbemaRequestOperation> {
         AbemaRequest::Search { .. } => AbemaRequestOperation::Search,
         AbemaRequest::Profile { .. } => AbemaRequestOperation::Profile,
         AbemaRequest::MediaToken { .. } => AbemaRequestOperation::MediaToken,
+        AbemaRequest::Email { .. } => AbemaRequestOperation::Email,
+        AbemaRequest::DeviceAuthorization => AbemaRequestOperation::DeviceAuthorization,
+        AbemaRequest::DeviceToken => AbemaRequestOperation::DeviceToken,
     })
 }
 

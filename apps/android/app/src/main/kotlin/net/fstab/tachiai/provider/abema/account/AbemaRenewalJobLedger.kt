@@ -1,9 +1,5 @@
 package net.fstab.tachiai.provider.abema.account
 
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
-import java.io.DataOutputStream
 import java.util.UUID
 import net.fstab.tachiai.core.AbemaRenewalAttempt
 import net.fstab.tachiai.core.AbemaRenewalReconciled
@@ -11,6 +7,9 @@ import net.fstab.tachiai.core.abemaRenewalConsume
 import net.fstab.tachiai.core.abemaRenewalDefer
 import net.fstab.tachiai.core.abemaRenewalDueTimes as coreDueTimes
 import net.fstab.tachiai.core.abemaRenewalDueWallMs as coreDueWallMs
+import net.fstab.tachiai.core.abemaRenewalLedgerDecode
+import net.fstab.tachiai.core.abemaRenewalLedgerEncode
+import net.fstab.tachiai.core.abemaRenewalLedgerLimits
 import net.fstab.tachiai.core.abemaRenewalPlanValid
 import net.fstab.tachiai.core.abemaRenewalReconcile
 import net.fstab.tachiai.core.abemaRenewalRecovered
@@ -64,8 +63,10 @@ internal data class AbemaRenewalJobAttempt(val key: AbemaRenewalJobKey, val numb
 internal class AbemaRenewalJobLedger(private val storage: AbemaRenewalJobStorage,
     private val scheduleId: () -> String = { UUID.randomUUID().toString() }) {
     companion object {
-        val JOB_IDS = 0x54410000 until 0x54410000 + MAX_PROVIDER_INSTANCES
-        const val MAX_BYTES = 16 * 1024
+        // The document's bounds are the shared core's (#991).
+        private val LIMITS = abemaRenewalLedgerLimits()
+        val JOB_IDS = LIMITS.firstJobId until LIMITS.firstJobId + LIMITS.jobs
+        val MAX_BYTES = LIMITS.bytes
         const val FILE_NAME = "abema-renewal-jobs-v1.bin"
     }
     private var entries: List<AbemaRenewalJobEntry>? = null
@@ -180,18 +181,8 @@ internal class AbemaRenewalJobLedger(private val storage: AbemaRenewalJobStorage
         catch (error: Throwable) { refused = true; throw error }
     }
 
-    private fun encode(values: List<AbemaRenewalJobEntry>): ByteArray {
-        require(values.size <= MAX_PROVIDER_INSTANCES)
-        return ByteArrayOutputStream().also { output -> DataOutputStream(output).use { data ->
-            data.writeInt(2); data.writeInt(values.size)
-            values.forEach { value ->
-                data.writeUTF(value.key.instance); data.writeUTF(value.key.schedule); data.writeInt(value.key.jobId)
-                data.writeLong(value.generation.generation); data.writeLong(value.generation.acceptedWallMs)
-                data.writeLong(value.generation.expiresWallMs); data.writeLong(value.dueWallMs)
-                data.writeInt(value.attempts); data.writeUTF(value.disposition.name); data.writeInt(value.earlyAttempts)
-            }
-        } }.toByteArray().also { check(it.size <= MAX_BYTES) }
-    }
+    // The shared core's document (#991), which refuses what would not read back.
+    private fun encode(values: List<AbemaRenewalJobEntry>): ByteArray = abemaRenewalLedgerEncode(values.map { it.record() })
 
     override fun toString() = "AbemaRenewalJobLedger(redacted)"
 }
@@ -203,20 +194,7 @@ internal fun abemaRenewalDueWallMs(generation: AbemaRenewalGeneration): Long = c
 
 // Read-only validation for bounded inventory observations too. No file access,
 // recovery transition or authority is acquired by decoding public metadata.
-internal fun decodeAbemaRenewalJobMetadata(bytes: ByteArray): List<AbemaRenewalJobEntry> {
-    check(bytes.size <= AbemaRenewalJobLedger.MAX_BYTES)
-    return DataInputStream(ByteArrayInputStream(bytes)).use { data ->
-        // Version 1 predates early attempts; it is read as having none.
-        val version = data.readInt(); check(version in 1..2)
-        val count = data.readInt(); check(count in 0..MAX_PROVIDER_INSTANCES)
-        val result = List(count) {
-            val key = AbemaRenewalJobKey(data.readUTF(), data.readUTF(), data.readInt())
-            val generation = AbemaRenewalGeneration(data.readLong(), data.readLong(), data.readLong())
-            AbemaRenewalJobEntry(key, generation, data.readLong(), data.readInt(),
-                AbemaRenewalJobDisposition.valueOf(data.readUTF()), if (version == 1) 0 else data.readInt())
-        }
-        check(data.read() == -1 && result.map { it.key.instance }.distinct().size == count &&
-            result.map { it.key.schedule }.distinct().size == count && result.map { it.key.jobId }.distinct().size == count)
-        result
-    }
-}
+// The shared core reads the document (#991): versions 1 and 2, where version
+// 1 predates early attempts and is read as having none.
+internal fun decodeAbemaRenewalJobMetadata(bytes: ByteArray): List<AbemaRenewalJobEntry> =
+    abemaRenewalLedgerDecode(bytes).map { it.android() }

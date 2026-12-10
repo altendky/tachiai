@@ -944,7 +944,10 @@ profile and media token by the core's request grammar, in Android's form.
 
 The app page's guest also builds its ABEMA requests and reads the program,
 channel list, region page and slot with the core
-([#1300](https://github.com/altendky/tachiai/issues/1300)), following
+([#1300](https://github.com/altendky/tachiai/issues/1300)), and its guest
+login, profile and media token with the core's grammar, reading the profile
+with the core as Android's runtime does
+([#1374](https://github.com/altendky/tachiai/issues/1374)), following
 Android's `native-bootstrap.js`; desktop main's CORS rules for those requests
 match the core's request grammar. Since the 2026-12-08 decision on #1300
 Android reads those answers with the core too: its bootstrap page fetches
@@ -1469,17 +1472,29 @@ return is the same: the first trusted grant closes the browser at once; a
 main-frame network or HTTP error, a region rejection, a TLS error, a lost
 renderer or route, or a page that has not committed (Electron's main-frame
 `did-navigate`, for Android's `onPageCommitVisible`) 30 seconds after it
-started ends the attempt. Android's approval profile is shared by every ABEMA
-instance, so it allows one renewal per device and a manual approval holds the
-browser; desktop profiles are per instance, so it allows one renewal per
-instance, and a sign-in for that instance ends its renewal, which the timer
-then postpones until the sign-in ends. Android's renewal job wakes a process
+started ends the attempt. The shared core's readiness memo allows one
+renewal at a time per sign-in profile key (#1374). Android's approval profile
+is shared by every ABEMA instance, so Android passes one shared key, which
+allows one renewal per device, and a manual approval holds the browser;
+per-instance profiles on Android are tracked in
+[#1467](https://github.com/altendky/tachiai/issues/1467). Desktop profiles are
+per instance and desktop passes the instance as the key, so it allows one
+renewal per instance, and a sign-in for that instance ends its renewal, which
+the timer then postpones until the sign-in ends. Android's renewal job wakes a process
 that is not running; desktop has no closed-app execution, so both the timer
 and the job run in the main process while the app runs. The job's plan is
 kept, as Android's job ledger keeps it, in an encrypted `safeStorage` file of
 public scheduling metadata (`abema-renewal-jobs.bin`), so a restart continues
 the plan without repeating spent attempts, and a plan that was running when
-the app stopped is interrupted, as after Android's process death. A failed
+the app stopped is interrupted, as after Android's process death. Its
+plaintext is the shared core's ledger document, Android's file byte for byte,
+as base64 text because `safeStorage` encrypts text (#1374). The document
+names each plan's renewal job for Android's `JobScheduler`; desktop gives a
+plan a fresh schedule UUID and the lowest free job ID in the core's range
+when its instance is first stored, and keeps both while the instance has a
+plan. Desktop's former schema-1 JSON plaintext is migrated on its first read
+with every plan unchanged; a former file that cannot be migrated is left as
+it was. A failed
 ledger read or write stops automatic renewal for that run of the app, as it
 disables Android's jobs and timer; a check still renews. After natural expiry
 the plan retries only a failure with transport evidence that ABEMA was
@@ -1492,15 +1507,20 @@ only a renewal in flight. A renewal uses ABEMA's single app route
 rather than a captured job `Network`, so the timer and the job wait, 30
 seconds at a time, while a sign-in holds the browser, the page has not
 reported its routes or ABEMA instances ask for different ones; Android's job
-waits for its network constraint instead. Closing an Electron window is synchronous in main, so
-Android's unconfirmed-cleanup result, its readiness coordinator's memo
-(including its refusal of a monotonic clock that went backwards) and its
-closed-constant diagnostics are not ported; desktop logs nothing
-about a renewal. Desktop replays a remembered renewal result for the
-coordinator's cooldown from the shared core, and, as Android's session does
-(also from the core), stops using a saved grant whose wall clock reads
-before the latest time it was validated or accepted: a connected account
-then needs reconnection until the clock passes that time again. A renewed grant keeps the account connected and My List's access
+waits for its network constraint instead. Desktop's renewal admission is
+the core's readiness memo keyed per instance, as Android's coordinator uses
+it: it joins a renewal in flight for the same grant and route, replays a
+remembered result for the cooldown, lets the retry loop relaunch a temporary
+failure, and waits while another renewal still holds the instance's profile,
+on Electron's monotonic clock (`performance.now()`). A job that finds the
+profile held waits 30 seconds without spending its attempt, as for a
+sign-in. Closing an Electron window is synchronous in main, so every
+desktop renewal's cleanup is confirmed: Android's unconfirmed-cleanup result
+and its closed-constant diagnostics are not ported, and desktop logs nothing
+about a renewal. As Android's session does (also from the core), desktop
+stops using a saved grant whose wall clock reads before the latest time it
+was validated or accepted: a connected account then needs reconnection until
+the clock passes that time again. A renewed grant keeps the account connected and My List's access
 follows it, as Android's leases follow a direct same-account successor.
 
 Android shows **Checking account connection…** and then **Renewing the

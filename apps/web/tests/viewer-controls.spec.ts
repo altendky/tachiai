@@ -149,10 +149,19 @@ test('status changes, timing results and refusals show as brief notices that fad
   await page.getByRole('button', { name: 'Timing', exact: true }).click();
   await page.getByRole('button', { name: 'Advance A · Fixture A · DASH by 0.5 s relative to B · Fixture B · HLS', exact: true }).click();
   await expect(notice).toHaveText('Selected held target observed within 100 ms; no frame/audio precision claim.', { timeout: 10000 });
-  // A refusal: no full step in either direction.
-  await page.evaluate(() => { for (const side of ['A', 'B'] as const) (window.pair.slots[side].current as any).relativePlan = () => ({ outcome: 'outside-window' }); });
+  // A refusal: no full step in either direction. The core plans the step
+  // from both feeds' samples, so A reports itself near its start and B near
+  // its end.
+  await page.evaluate(() => {
+    const pair = window.pair as any, sample = pair.sample.bind(pair);
+    pair.sample = (side: 'A' | 'B') => {
+      const value = sample(side);
+      return value && (side === 'A' ? { ...value, positionMs: 1_000 } : { ...value, durationMs: (value.positionMs ?? 0) + 1_000 });
+    };
+  });
   await page.getByRole('button', { name: 'Advance B · Fixture B · HLS by 5 s relative to A · Fixture A · DASH', exact: true }).click();
   await expect(notice).toHaveText('Relative shift: NO_FULL_STEP; no full step selected.');
+  await page.evaluate(() => { delete (window.pair as any).sample; });
   // A feed that becomes unavailable is named by its letter.
   await page.evaluate(() => (window.pair.slots.B.current as any).player.dispatchEvent({ type: 'error' }));
   await expect(notice).toContainText('B unavailable');

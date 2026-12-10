@@ -1,0 +1,1110 @@
+{
+  "function": "abema_bootstrap_request_allowed",
+  "description": "Whether the native bootstrap page of one run may send a request (Android's AbemaNativeBootstrapPolicy.allows, #1374).",
+  "cases": [
+    {
+      "name": "the page as the main frame",
+      "input": {
+        "url": "https://abema.tv/_tachiai/native/index.html",
+        "mainFrame": true,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: the page posted",
+      "input": {
+        "url": "https://abema.tv/_tachiai/native/index.html",
+        "mainFrame": true,
+        "method": "POST",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: another main frame",
+      "input": {
+        "url": "https://abema.tv/api/auth/login/guest",
+        "mainFrame": true,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the page's control script",
+      "input": {
+        "url": "https://abema.tv/_tachiai/native/control.js",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: another page file",
+      "input": {
+        "url": "https://abema.tv/_tachiai/native/other.js",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a page file posted",
+      "input": {
+        "url": "https://abema.tv/_tachiai/native/bundle.js",
+        "mainFrame": false,
+        "method": "POST",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a page file with a query",
+      "input": {
+        "url": "https://abema.tv/_tachiai/native/bundle.js?x=1",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the guest login",
+      "input": {
+        "url": "https://abema.tv/api/auth/login/guest",
+        "mainFrame": false,
+        "method": "POST",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: the guest login read",
+      "input": {
+        "url": "https://abema.tv/api/auth/login/guest",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: the guest login in the modern context",
+      "input": {
+        "url": "https://abema.tv/api/auth/login/guest",
+        "mainFrame": false,
+        "method": "POST",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the public channel list",
+      "input": {
+        "url": "https://api.abema.io/v1/channels",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "the public channel list preflight",
+      "input": {
+        "url": "https://api.abema.io/v1/channels",
+        "mainFrame": false,
+        "method": "OPTIONS",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: the public channel list with a query",
+      "input": {
+        "url": "https://api.abema.io/v1/channels?x=1",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: the public channel list for an episode",
+      "input": {
+        "url": "https://api.abema.io/v1/channels",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: the public channel list for an ended slot",
+      "input": {
+        "url": "https://api.abema.io/v1/channels",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the public channel list for a continuous slot",
+      "input": {
+        "url": "https://api.abema.io/v1/channels",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": true
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "the sample's program",
+      "input": {
+        "url": "https://api.abema.io/v1/video/programs/394-72_s10_p8529",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: the sample's program for a channel",
+      "input": {
+        "url": "https://api.abema.io/v1/video/programs/394-72_s10_p8529",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a configured program",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/video/programs/fixture-episode",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: another program",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/video/programs/other-episode",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a program posted",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/video/programs/fixture-episode",
+        "mainFrame": false,
+        "method": "POST",
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a program with a port",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com:443/v1/video/programs/fixture-episode",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a program with user information",
+      "input": {
+        "url": "https://user@api.p-c3-e.abema-tv.com/v1/video/programs/fixture-episode",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a program with a fragment",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/video/programs/fixture-episode#x",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the slot",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/slots/fixture-slot?include=payperview",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: the slot without its query",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/slots/fixture-slot",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: another slot",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/slots/other-slot?include=payperview",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a slot with an episode run",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/slots/fixture-slot?include=payperview",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": "fixture",
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "playback resources",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/TEST_ARIN",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: playback resources preflight",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/TEST_ARIN",
+        "mainFrame": false,
+        "method": "OPTIONS",
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: playback resources for a channel",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/TEST_ARIN",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: playback resources with a slash",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/TEST_ARIN/part",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: playback resources with a plus",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/TEST_ARIN+part",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the region page for a slot",
+      "input": {
+        "url": "https://abema.tv/now-on-air/abema-news",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "the region page in the modern context",
+      "input": {
+        "url": "https://abema.tv/now-on-air/abema-news",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: the region page for an episode",
+      "input": {
+        "url": "https://abema.tv/now-on-air/abema-news",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: the region page posted",
+      "input": {
+        "url": "https://abema.tv/now-on-air/abema-news",
+        "mainFrame": false,
+        "method": "POST",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the global region check",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "the Japanese region check",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/region",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: the region check preflight",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "mainFrame": false,
+        "method": "OPTIONS",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: the region check for a legacy channel",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the device type request",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId?os=unknown&osVersion=10&drm=Widevine",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "the device type request in another order",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId?drm=PlayReady&os=Windows&osVersion=10.0+x",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": true,
+          "continuous": true
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: the device type request outside the modern context",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId?os=unknown&osVersion=10&drm=Widevine",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an unknown operating system",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId?os=Linux&osVersion=10&drm=Widevine",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an unknown DRM",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId?os=unknown&osVersion=10&drm=ClearKey",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a repeated field",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId?os=unknown&osVersion=10&drm=Widevine&os=unknown",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an extra field",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId?os=unknown&osVersion=10&drm=Widevine&x=1",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a version of 65 characters",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId?os=unknown&osVersion=11111111111111111111111111111111111111111111111111111111111111111&drm=Widevine",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a lower-case escape",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId?os=unknown&osVersion=a%2fb&drm=Widevine",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an empty query",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId?",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: the device type request posted",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId?os=unknown&osVersion=10&drm=Widevine",
+        "mainFrame": false,
+        "method": "POST",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the modern channel list",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/channels",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "the modern channel list with its division and device",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/channels?division=1&dtid=a%2Fb",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "the modern channel list's fields in another order",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/channels?dtid=pc&division=1",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": true,
+          "continuous": true
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: another division",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/channels?division=2",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an unescaped device type ID",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/channels?dtid=a/b",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: the modern channel list outside the modern context",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/channels",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a slot license",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&cid=fixture-slot&ct=slot",
+        "mainFrame": false,
+        "method": "POST",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a continuous slot's channel license",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&cid=sumo&ct=channel",
+        "mainFrame": false,
+        "method": "POST",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": true
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: an ended slot's channel license",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&cid=sumo&ct=channel",
+        "mainFrame": false,
+        "method": "POST",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a channel license",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&cid=abema-news&ct=channel",
+        "mainFrame": false,
+        "method": "POST",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: a license in the modern context",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&cid=abema-news&ct=channel",
+        "mainFrame": false,
+        "method": "POST",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an episode license",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=fixture-episode&tt=1",
+        "mainFrame": false,
+        "method": "POST",
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "the sample's license",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=anything",
+        "mainFrame": false,
+        "method": "OPTIONS",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: a license read",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&cid=abema-news&ct=channel",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an unrelated host",
+      "input": {
+        "url": "https://unrelated.example/private",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: plain http",
+      "input": {
+        "url": "http://api.abema.io/v1/channels",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an invalid run",
+      "input": {
+        "url": "https://api.abema.io/v1/channels",
+        "mainFrame": false,
+        "method": "GET",
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": true
+        }
+      },
+      "expected": false
+    }
+  ]
+}

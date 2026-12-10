@@ -7,6 +7,8 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import net.fstab.tachiai.core.abemaPublicBundleLimits
+import net.fstab.tachiai.core.abemaPublicBundles
 
 internal enum class AbemaBundleFailure {
     POLICY_REFUSED, PIN_REFUSED, SIZE_REFUSED, CACHE_READ_FAILED, CACHE_WRITE_FAILED,
@@ -21,20 +23,25 @@ internal enum class AbemaBundleOrigin { CACHE_HIT, DOWNLOADED_VERIFIED, REPLACED
 
 internal class AbemaBundlePrepared(val bytes: ByteArray, val origin: AbemaBundleOrigin)
 
-// abema-bundles:begin android-enum (generated from providers/abema/bundles.json by scripts/abema-bundle-manifest.py --write)
-internal enum class AbemaPublicBundleAsset(val uri: URI, val sha256: String, val expectedBytes: Int) {
-    APPLICATION(URI("https://abema.tv/assets/compat/5083be6bba2108a9.5031.js"),
-        "066627ea685c0a14613a5c12c3ef6477dab7ae9cc61c08e88783e75b28192641", 1_802_688),
-    BOOTSTRAP_SUPPORT(URI("https://abema.tv/assets/compat/103d5ac8e799b1bd.framework.js"),
-        "54467577627909bc5a1ab44416eeb70d7a969c0545f5fac7ae4c4c6e9e044ca1", 326_358),
-    LEGACY_SOURCE(URI("https://abema.tv/assets/compat/5c29cc3de2059175.8204.bundle.js"),
-        "14357253b476d07fa9fa06e81cc8718375a2f79dfe022c0dc06af898dcd690e2", 18_618),
-    SOURCE_UTILITIES(URI("https://abema.tv/assets/compat/7a062232a0d42935.9328.js"),
-        "712796e9983a77f4271ecbaa64172fc7eb04f562e9d792b44b7a7a01ca600482", 186_518),
-    CSAI_SUPPORT(URI("https://abema.tv/assets/compat/7459be98c1074c5c.youboralib.js"),
-        "c7c1b2c250b5f526ebefc7085a54b50e338d636421729d5a2ead3d5315640fea", 160_733),
+// Each pin is the shared core's (#1374), read at compile time from
+// providers/abema/bundles.json; the entries are its Android names.
+internal enum class AbemaPublicBundleAsset {
+    // abema-bundles:begin android-enum (generated from providers/abema/bundles.json by scripts/abema-bundle-manifest.py --write)
+    APPLICATION,
+    BOOTSTRAP_SUPPORT,
+    LEGACY_SOURCE,
+    SOURCE_UTILITIES,
+    CSAI_SUPPORT,
+    // abema-bundles:end android-enum
+    ;
+    private val pin = abemaPublicBundles().single { it.android == name }
+    val uri: URI = URI(pin.url)
+    val sha256: String = pin.sha256
+    val expectedBytes: Int = pin.size
 }
-// abema-bundles:end android-enum
+
+// The shared core's limits on fetching one public bundle (#1374).
+internal val ABEMA_PUBLIC_BUNDLE_LIMITS = abemaPublicBundleLimits()
 
 internal fun allowedAbemaPublicBundleUri(uri: URI): Boolean = AbemaPublicBundleAsset.entries.any { it.uri.toString() == uri.toString() }
 
@@ -53,7 +60,8 @@ internal class AbemaPublicBundleIdentity(
         fun sourceUtilities() = pinned(AbemaPublicBundleAsset.SOURCE_UTILITIES)
         fun csaiSupport() = pinned(AbemaPublicBundleAsset.CSAI_SUPPORT)
     }
-    val maximumBytes = 2 * 1024 * 1024
+    // The shared core's limit (#1374).
+    val maximumBytes = ABEMA_PUBLIC_BUNDLE_LIMITS.maximumBytes
     val fileName: String
         get() = "application-$sha256.js"
 

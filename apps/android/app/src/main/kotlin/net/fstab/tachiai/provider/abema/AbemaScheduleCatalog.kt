@@ -2,6 +2,8 @@ package net.fstab.tachiai.provider.abema
 
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.AbemaSlotSpan
+import net.fstab.tachiai.core.abemaChannelAiring as coreChannelAiring
 import net.fstab.tachiai.core.abemaSchedulePage
 import net.fstab.tachiai.provider.catalog.*
 
@@ -127,13 +129,16 @@ internal class AbemaScheduleCatalog(
 }
 
 // The slot covering now (the latest-starting if several overlap) and the
-// earliest slot starting after now. Slots without times are skipped; a
-// channel absent from the timetable has neither.
+// earliest slot starting after now, as the shared core chooses them (#1374).
+// Slots without times are skipped; a channel absent from the timetable has
+// neither.
 internal fun abemaChannelAiring(snapshot: AbemaScheduleSnapshot, nowEpochMs: Long): CatalogAiring {
-    val programs = snapshot.entries.zip(snapshot.times).mapNotNull { (entry, times) ->
-        times?.let { CatalogScheduledProgram(entry.title, it.startEpochSeconds * 1000, it.endEpochSeconds * 1000) }
+    val entries = snapshot.entries.take(snapshot.times.size)
+    val airing = coreChannelAiring(entries.indices.map { at ->
+        snapshot.times[at]?.let { AbemaSlotSpan(it.startEpochSeconds, it.endEpochSeconds) } }, nowEpochMs)
+    fun program(at: Int?) = at?.let {
+        val times = checkNotNull(snapshot.times[it])
+        CatalogScheduledProgram(entries[it].title, times.startEpochSeconds * 1000, times.endEpochSeconds * 1000)
     }
-    val current = programs.filter { nowEpochMs >= it.startEpochMs && nowEpochMs < it.endEpochMs }.maxByOrNull { it.startEpochMs }
-    val next = programs.filter { it.startEpochMs > nowEpochMs }.minByOrNull { it.startEpochMs }
-    return CatalogAiring(current, next)
+    return CatalogAiring(program(airing.current), program(airing.next))
 }

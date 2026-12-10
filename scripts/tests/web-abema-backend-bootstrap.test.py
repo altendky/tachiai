@@ -255,12 +255,13 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(len(transport.calls), 1)
 
     def test_diagnostic_pins_are_existing_reviewed_android_public_assets(self):
-        policy = SOURCE.parents[2] / "android/app/src/main/kotlin/net/fstab/tachiai/provider/abema/AbemaPublicBundleCache.kt"
-        source = policy.read_text()
+        # Android reads its pins from the shared core, which compiles in
+        # providers/abema/bundles.json (#1374).
+        manifest = json.loads((SOURCE.parents[3] / "providers/abema/bundles.json").read_text())
+        android = {(bundle["url"], bundle["sha256"], bundle["size"])
+                   for bundle in manifest["bundles"] if bundle.get("android")}
         for _, filename, size, digest in module.ASSETS:
-            self.assertIn("https://abema.tv/assets/compat/" + filename, source)
-            self.assertIn(digest, source)
-            self.assertIn(str(size), source.replace("_", ""))
+            self.assertIn(("https://abema.tv/assets/compat/" + filename, digest, size), android)
 
     def test_conflicting_preexisting_container_is_not_deleted(self):
         status, output, docker, transport = self.attempt(docker=Docker(conflict=True))

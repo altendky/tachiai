@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.abema
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import net.fstab.tachiai.core.AbemaRequest
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -297,7 +298,9 @@ class AbemaNativeBootstrapPolicyTest {
         assertFalse(AbemaNativeBootstrapPolicy.allows(URI("https://abema.tv/api/auth/accessToken"), false, "POST"))
         assertTrue(AbemaNativeBootstrapPolicy.allows(URI("https://api.abema.io/v1/channels"), false, "GET"))
         assertFalse(AbemaNativeBootstrapPolicy.allows(URI("https://api.abema.io/v1/channels?dtid=fixture"), false, "GET"))
-        val token = "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=fixture&osLang=en&osTimezone=UTC&appVersion=fixture"
+        // The media token is the shared core's canonical request (#1374).
+        val token = abemaUrl(AbemaRequest.MediaToken("en", "UTC"))
+        assertFalse(AbemaNativeBootstrapPolicy.allows(URI(token.replace("osVersion=1.0.0", "osVersion=fixture")), false, "GET"))
         assertTrue(AbemaNativeBootstrapPolicy.allows(URI(token), false, "GET"))
         assertTrue(AbemaNativeBootstrapPolicy.allows(URI(token), false, "OPTIONS"))
         assertFalse(AbemaNativeBootstrapPolicy.allows(URI(token), false, "POST"))

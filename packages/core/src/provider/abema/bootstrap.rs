@@ -87,8 +87,10 @@ pub enum AbemaBootstrapReadError {
     ChannelAlternate,
 }
 
-/// `GET /v1/media/token` (secret): the answer's `token`, a string of 1 to
-/// 8,192 UTF-16 units, as Android's bootstrap reads it. Not bounded JSON is
+/// `GET /v1/media/token` (secret): the answer's `token`, 1 to 8,192
+/// printable ASCII characters (`!` to `~`), the rule the replay-length read
+/// (`reveal_abema_media_token`) and the
+/// browser's player packet apply to the same token (#1373). Not bounded JSON is
 /// [`AbemaBootstrapReadError::Validation`]; anything else
 /// [`AbemaBootstrapReadError::Refused`].
 #[export]
@@ -98,7 +100,10 @@ pub fn reveal_abema_bootstrap_media_token(
     let root =
         reply::parse(&body_text, TOKEN_ANSWER).map_err(|_| AbemaBootstrapReadError::Validation)?;
     reply::string(reply::record(Some(&root)).and_then(|root| root.get("token")))
-        .filter(|token| (1..=MAX_TOKEN_UNITS).contains(&token.encode_utf16().count()))
+        .filter(|token| {
+            (1..=MAX_TOKEN_UNITS).contains(&token.len())
+                && token.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
+        })
         .map(str::to_owned)
         .ok_or(AbemaBootstrapReadError::Refused)
 }

@@ -175,12 +175,22 @@
           const info = { app: { type: 'web', version: 'v26.1126.0', environment: 'production' },
             appEngine: { name: browser.browser.name, version: browser.browser.version }, os: { name: browser.os.name, version: browser.os.version },
             device: { id: identity.deviceId, mode: 'normal' }, user: { id: identity.userId, mediaToken: identity.mediaToken } };
-          const filter = new (load(18278).WebStreamFilter)(info, content.source, { getValue: refuse });
+          // Android's stream choice (native-bootstrap.js nativeFilter, #1373):
+          // the provider's custom Clear Key DASH streams that are not raw-key,
+          // before its unchanged availability and ordering. The app page checks
+          // the choice with the shared core.
+          const provider = new (load(18278).WebStreamFilter)(info, content.source, { getValue: refuse }), mapping = load(43306);
+          const filter = {
+            isAvailableStream: async (stream, kind) => mapping.STREAMING_TECHNOLOGY_MAPPING[stream.streamingTechnology] === 'dash' &&
+              stream.drm?.systemId === mapping.DRM_SYSTEMID_MAPPING.custom && !mapping.isRawKeyStream(stream) &&
+              await provider.isAvailableStream(stream, kind),
+            isAvailableManifest: (manifest, kind) => provider.isAvailableManifest(manifest, kind),
+          };
           const gateway = new (load(17046).PlaybackResourceGateway)(content, filter, new (load(29067).WebManifestComparator)(), load(87).DOMAINS);
           const available = await gateway.fetchAvailableStreams('vod');
           if (!Array.isArray(available) || !available.length || available.length > 128) throw Error();
           const chosen = available[0];
-          if (chosen.streamingTechnology !== 'dash' || chosen.isRawKey || !['widevine', 'custom'].includes(chosen.drm) ||
+          if (chosen.streamingTechnology !== 'dash' || chosen.isRawKey || chosen.drm !== 'custom' ||
               !Array.isArray(chosen.manifestChain) || !chosen.manifestChain.length) throw Error();
           const manifest = chosen.manifestChain[0], modes = load(45808).PlaybackResourceAdInsertionMode;
           const adMode = manifest.adInsertion?.mode === modes.AD_INSERTION_MODE_NONE ? 'NONE' :
@@ -194,15 +204,22 @@
             }
           }));
           if (matches.length !== 1) throw Error();
-          if (load(32025).getManifestQuery({ useCase: 'vod', isAdEnabled: true, appType: 'web', stream: chosen, manifest,
-            contentSourceType: 'program', safariMaxHeight: undefined }).length !== 0) throw Error();
-          const uri = load(65364).createMediaURL({ playbackURL: new URL(manifest.url).href, content,
-            query: { t: identity.mediaToken, enc: chosen.drm === 'widevine' ? 'wv' : 'clear', dtid: content.source.deviceTypeId } });
+          // The provider's manifest-query pairs, appended as Android's page
+          // appends them; the shared core binds the selection to them.
+          const url = new URL(manifest.url), manifestQuery = [];
+          const pairs = load(32025).getManifestQuery({ useCase: 'vod', isAdEnabled: true, appType: 'web', stream: chosen, manifest,
+            contentSourceType: 'program', safariMaxHeight: undefined });
+          if (!Array.isArray(pairs) || pairs.length > 64) throw Error();
+          for (const [name, value] of pairs) if (value !== undefined) {
+            url.searchParams.append(name, value); manifestQuery.push({ name: String(name), value: String(value) });
+          }
+          const uri = load(65364).createMediaURL({ playbackURL: url.href, content,
+            query: { t: identity.mediaToken, enc: 'clear', dtid: content.source.deviceTypeId } });
           const config = load(73418).createConfiguration(chosen.drm, chosen.licenseTemplateURL, chosen.certificateTemplateURL, info, content);
-          const systems = load(75284), drm = chosen.drm === 'widevine' ? 'WIDEVINE' : 'CUSTOM';
-          if (config?.keySystemId !== (drm === 'WIDEVINE' ? systems.WIDEVINE_KEY_SYSTEM_ID : systems.CUSTOM_KEY_SYSTEM_ID) ||
-              typeof config.licenseUrl !== 'string' || typeof uri !== 'string') throw Error();
-          result = { ...common, ...matches[0], uri, licenseUri: config.licenseUrl, drm, keySystem: drm, adMode, gatewayCalls };
+          const systems = load(75284), drm = 'CUSTOM';
+          if (config?.keySystemId !== systems.CUSTOM_KEY_SYSTEM_ID || typeof config.licenseUrl !== 'string' || typeof uri !== 'string') throw Error();
+          result = { ...common, ...matches[0], uri, licenseUri: config.licenseUrl, drm, keySystem: drm, adMode, gatewayCalls,
+            technology: chosen.streamingTechnology, rawKey: chosen.isRawKey === true, manifestQuery };
         }
         if (gatewayCalls !== (message.phase === 'selection' ? 1 : 0) || violation || input.expiresAtMs <= Date.now()) throw Error();
       }

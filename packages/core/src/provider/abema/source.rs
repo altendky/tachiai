@@ -163,6 +163,23 @@ pub(super) fn usable_playlist(value: &str, owner: &Owner) -> bool {
         }
 }
 
+/// Whether `url` is a usable advertised playlist for the channel (or, with
+/// `slot`, the broadcast slot) `content_id`, by the rules above (#1374):
+/// the check Android's `usableChannelPlaylist` and `usableSlotPlaylist`
+/// make before the source rules, for a host checking a provider selector's
+/// choice.
+#[export]
+pub fn abema_live_playlist_usable(url: String, slot: bool, content_id: String) -> bool {
+    usable_playlist(
+        &url,
+        &if slot {
+            Owner::Slot(&content_id)
+        } else {
+            Owner::Channel(&content_id)
+        },
+    )
+}
+
 /// The advertised playlists: an object whose `dash` is usable for `owner`,
 /// and an optional `yospace` object whose optional `dash` is a string of at
 /// most 2,048 units without control characters, spaces or `\`.

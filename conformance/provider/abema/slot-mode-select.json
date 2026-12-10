@@ -1,0 +1,96 @@
+{
+  "function": "abema_slot_mode_select",
+  "description": "A slot run's source mode once its source binding selects one (Android's AbemaSlotChaseAdmission and AbemaSlotLinearAdmission select, #1374).",
+  "cases": [
+    {
+      "name": "an ordinary source",
+      "input": {
+        "mode": "unselected",
+        "selected": "ordinary",
+        "continuous": false
+      },
+      "expected": "ordinary"
+    },
+    {
+      "name": "Chase",
+      "input": {
+        "mode": "unselected",
+        "selected": "chase",
+        "continuous": false
+      },
+      "expected": "chase"
+    },
+    {
+      "name": "a continuous run's live channel",
+      "input": {
+        "mode": "unselected",
+        "selected": "linear",
+        "continuous": true
+      },
+      "expected": "linear"
+    },
+    {
+      "name": "refused: a live channel outside a continuous run",
+      "input": {
+        "mode": "unselected",
+        "selected": "linear",
+        "continuous": false
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "the same selection again",
+      "input": {
+        "mode": "chase",
+        "selected": "chase",
+        "continuous": false
+      },
+      "expected": "chase"
+    },
+    {
+      "name": "refused: another selection",
+      "input": {
+        "mode": "ordinary",
+        "selected": "chase",
+        "continuous": false
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "refused: leaving the live channel",
+      "input": {
+        "mode": "linear",
+        "selected": "ordinary",
+        "continuous": true
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "refused stays refused",
+      "input": {
+        "mode": "refused",
+        "selected": "ordinary",
+        "continuous": false
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "refused: not a selection",
+      "input": {
+        "mode": "unselected",
+        "selected": "unselected",
+        "continuous": false
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "refused: a refusal",
+      "input": {
+        "mode": "unselected",
+        "selected": "refused",
+        "continuous": true
+      },
+      "expected": "refused"
+    }
+  ]
+}

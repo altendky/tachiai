@@ -11,29 +11,22 @@ import { lstat, mkdir, open, readdir, readFile, rename, rm } from 'node:fs/promi
 import { join } from 'node:path';
 import type { ClientRequest, ClientRequestConstructorOptions, IncomingMessage } from 'electron';
 import { APP_BASE, APP_ORIGIN, providerFrameOf, providerFrameOrigin } from './policy.js';
+import type { TachiaiCore } from './core.js';
 import type { ProxyLogin } from './route-manager.js';
 
 export interface RuntimePin { name: string; url: string; size: number; sha256: string }
 
-// The web build's core then eme bundles, in the order the prepare script
-// publishes them (providers/abema/bundles.json is the source).
-export const ABEMA_RUNTIME_PINS: readonly RuntimePin[] = Object.freeze([
-  // abema-bundles:begin desktop-runtime-pins (generated from providers/abema/bundles.json by scripts/abema-bundle-manifest.py --write)
-  { name: 'application.js', size: 1802688, sha256: '066627ea685c0a14613a5c12c3ef6477dab7ae9cc61c08e88783e75b28192641',
-    url: 'https://abema.tv/assets/compat/5083be6bba2108a9.5031.js' },
-  { name: 'support.js', size: 326358, sha256: '54467577627909bc5a1ab44416eeb70d7a969c0545f5fac7ae4c4c6e9e044ca1',
-    url: 'https://abema.tv/assets/compat/103d5ac8e799b1bd.framework.js' },
-  { name: 'legacy.js', size: 18618, sha256: '14357253b476d07fa9fa06e81cc8718375a2f79dfe022c0dc06af898dcd690e2',
-    url: 'https://abema.tv/assets/compat/5c29cc3de2059175.8204.bundle.js' },
-  { name: 'utilities.js', size: 186518, sha256: '712796e9983a77f4271ecbaa64172fc7eb04f562e9d792b44b7a7a01ca600482',
-    url: 'https://abema.tv/assets/compat/7a062232a0d42935.9328.js' },
-  { name: 'dash.js', size: 617937, sha256: '6197a79266356fb848c3852c4f12fe3c19d5af31679572aa1810a3a37f69d58a',
-    url: 'https://abema.tv/assets/compat/55bace6996bf58ad.abema-dashjs.js' },
-  // abema-bundles:end desktop-runtime-pins
-].map(pin => Object.freeze(pin)));
+export type RuntimeCore = Pick<TachiaiCore, 'abemaPublicBundles' | 'abemaPublicBundleLimits'>;
 
-// AbemaPublicBundleIdentity.maximumBytes on Android.
-export const RUNTIME_MAXIMUM_BYTES = 2 * 1024 * 1024;
+// The web build's core then eme bundles, in the order the prepare script
+// publishes them: the shared core's pins (#1374), which it reads from
+// providers/abema/bundles.json when it is built.
+export function abemaRuntimePins(core: RuntimeCore): readonly RuntimePin[] {
+  const bundles = core.abemaPublicBundles();
+  return Object.freeze((['core', 'eme'] as const).flatMap(web => bundles.filter(bundle => bundle.web === web))
+    .map(({ name, url, size, sha256 }) => Object.freeze({ name: name ?? '', url, size, sha256 })));
+}
+
 export const RUNTIME_DIRECTORY = 'abema-app-runtime';
 export const RUNTIME_MANIFEST = 'manifest.json';
 // Under the profile directory; public provider code only, never credentials,
@@ -50,7 +43,7 @@ const refused = () => Error('ABEMA runtime unavailable.');
 
 // The exact pinned URLs and nothing else: https, abema.tv, one file under
 // /assets/compat/, no port, user info, query or fragment.
-export function runtimeUrlAllowed(value: string, pins: readonly RuntimePin[] = ABEMA_RUNTIME_PINS): boolean {
+export function runtimeUrlAllowed(value: string, pins: readonly RuntimePin[]): boolean {
   let url: URL;
   try { url = new URL(value); } catch { return false; }
   return url.href === value && url.protocol === 'https:' && url.hostname === 'abema.tv' && !url.port && !url.username &&
@@ -58,11 +51,11 @@ export function runtimeUrlAllowed(value: string, pins: readonly RuntimePin[] = A
     pins.some(pin => pin.url === value);
 }
 
-function checkPins(pins: readonly RuntimePin[]): void {
+function checkPins(pins: readonly RuntimePin[], maximumBytes: number): void {
   const names = new Set(pins.map(pin => pin.name)), digests = new Set(pins.map(pin => pin.sha256));
   if (!pins.length || names.size !== pins.length || digests.size !== pins.length || names.has(RUNTIME_MANIFEST) || pins.some(pin =>
     !/^[a-z]+\.js$/.test(pin.name) || !SHA256.test(pin.sha256) || !Number.isSafeInteger(pin.size) || pin.size < 1 ||
-    pin.size > RUNTIME_MAXIMUM_BYTES || !runtimeUrlAllowed(pin.url, pins))) throw refused();
+    pin.size > maximumBytes || !runtimeUrlAllowed(pin.url, pins))) throw refused();
 }
 
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
@@ -78,15 +71,19 @@ export interface RuntimeResponse {
 }
 export type RuntimeFetch = (url: string, signal: AbortSignal) => Promise<RuntimeResponse>;
 
-export interface RuntimeLimits { totalMs: number; idleMs: number }
-// Android's: 30 s per file, 10 s without progress.
-export const RUNTIME_LIMITS: RuntimeLimits = { totalMs: 30000, idleMs: 10000 };
+export interface RuntimeLimits { maximumBytes: number; totalMs: number; idleMs: number }
+// Android's, from the shared core (#1374): at most 2 MiB, 30 s per file and
+// 10 s without progress.
+export function abemaRuntimeLimits(core: RuntimeCore): RuntimeLimits {
+  const limits = core.abemaPublicBundleLimits();
+  return Object.freeze({ maximumBytes: limits.maximumBytes, totalMs: limits.totalMs, idleMs: limits.readMs });
+}
 
 // One pinned file, streamed with a size bound and verified. `admitted` is
 // asked before the request and between chunks, so a route that stops being
 // ready ends the download.
 export async function downloadPinned(pin: RuntimePin, fetch: RuntimeFetch, admitted: (url: string) => boolean,
-  pins: readonly RuntimePin[] = ABEMA_RUNTIME_PINS, limits: RuntimeLimits = RUNTIME_LIMITS): Promise<Buffer> {
+  pins: readonly RuntimePin[], limits: RuntimeLimits): Promise<Buffer> {
   if (!runtimeUrlAllowed(pin.url, pins) || !admitted(pin.url)) throw refused();
   const life = new AbortController();
   let idle: ReturnType<typeof setTimeout> | undefined;
@@ -134,7 +131,7 @@ async function regularFile(path: string): Promise<'missing' | 'file' | 'other'> 
 
 // A build prepared with --from: exactly the prepare script's output, checked
 // as that script checks it. Anything else is not used.
-export async function readBundled(directory: string, pins: readonly RuntimePin[] = ABEMA_RUNTIME_PINS): Promise<Map<string, Buffer> | undefined> {
+export async function readBundled(directory: string, pins: readonly RuntimePin[]): Promise<Map<string, Buffer> | undefined> {
   try {
     const root = await lstat(directory);
     if (!root.isDirectory() || root.isSymbolicLink()) return undefined;
@@ -166,8 +163,9 @@ export interface RuntimeStoreOptions {
   fetch?: RuntimeFetch;
   // Whether ABEMA's route admits this URL now.
   admitted: (url: string) => boolean;
-  pins?: readonly RuntimePin[];
-  limits?: RuntimeLimits;
+  // The pins and limits (abemaRuntimePins and abemaRuntimeLimits).
+  pins: readonly RuntimePin[];
+  limits: RuntimeLimits;
   // How long a fetch waits for ABEMA's route to be ready (the core's route
   // startup deadline), and how often it looks.
   routeWaitMs: number;
@@ -183,8 +181,8 @@ export class AbemaRuntimeStore {
   private ready?: ReadonlyMap<string, Buffer>;
   private pending?: Promise<ReadonlyMap<string, Buffer> | undefined>;
   constructor(private readonly options: RuntimeStoreOptions) {
-    this.pins = options.pins ?? ABEMA_RUNTIME_PINS;
-    checkPins(this.pins);
+    this.pins = options.pins;
+    checkPins(this.pins, options.limits.maximumBytes);
   }
 
   get names(): readonly string[] { return [...this.pins.map(pin => pin.name), RUNTIME_MANIFEST]; }
@@ -288,7 +286,8 @@ const notFound = () => new Response(null, { status: 404, headers: { 'Cache-Contr
 // Serves a runtime request from verified bytes only, or 404 while there are
 // none. Returns undefined for every other request.
 export async function serveAbemaRuntime(store: AbemaRuntimeStore | undefined, request: Request): Promise<Response | undefined> {
-  const names = store?.names ?? [...ABEMA_RUNTIME_PINS.map(pin => pin.name), RUNTIME_MANIFEST];
+  // Without a store every runtime path is answered 404.
+  const names = store?.names ?? [];
   const name = runtimeRequestName(request.url, names);
   if (name === undefined) return undefined;
   if (!name || !store || (request.method !== 'GET' && request.method !== 'HEAD')) return notFound();
@@ -313,7 +312,7 @@ export async function serveAbemaRuntime(store: AbemaRuntimeStore | undefined, re
 // the response is logged.
 export type RuntimeRequest = (options: ClientRequestConstructorOptions) => ClientRequest;
 export function electronRuntimeFetch(request: RuntimeRequest, proxyLogin: (auth: ProxyLogin) => { username: string; password: string } | undefined,
-  session?: ClientRequestConstructorOptions['session'], pins: readonly RuntimePin[] = ABEMA_RUNTIME_PINS): RuntimeFetch {
+  pins: readonly RuntimePin[], session?: ClientRequestConstructorOptions['session']): RuntimeFetch {
   return (url, signal) => new Promise<RuntimeResponse>((resolve, reject) => {
     if (!runtimeUrlAllowed(url, pins)) { reject(refused()); return; }
     const outgoing = request({ method: 'GET', url, session, redirect: 'error', useSessionCookies: false, cache: 'no-store',

@@ -1,5 +1,9 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.core.AbemaSlotMode
+import net.fstab.tachiai.core.abemaSlotModeSelect
+import net.fstab.tachiai.core.abemaSlotNeedsPremium
+import net.fstab.tachiai.core.abemaSlotPremiumCurrent
 import net.fstab.tachiai.platform.media.NativeTimingSnapshot
 import net.fstab.tachiai.platform.media.NativeSeekOutcome
 import net.fstab.tachiai.platform.media.nativeLiveDefaultPlan
@@ -7,39 +11,32 @@ import net.fstab.tachiai.platform.media.nativeLiveDefaultPlan
 // Selection only. The session independently checks its account, owner and
 // source binding. An opt-in linear source never consumes an unused Premium
 // candidate; ended sources and the default path retain that candidate gate.
+// The mode rules are the shared core's (#1374).
 internal class AbemaSlotLinearAdmission(private val allowed: Boolean = false) {
-    private enum class Mode { UNSELECTED, NON_LINEAR, LINEAR, REFUSED }
-    private var mode = Mode.UNSELECTED
+    private var mode = AbemaSlotMode.UNSELECTED
 
-    @get:Synchronized val linearSelected get() = mode == Mode.LINEAR
+    @get:Synchronized val linearSelected get() = mode == AbemaSlotMode.LINEAR
 
     @Synchronized fun initialLiveStartAllowed(snapshot: NativeTimingSnapshot?): Boolean {
-        if (mode == Mode.REFUSED) return false
-        if (mode != Mode.LINEAR) return true
+        if (mode == AbemaSlotMode.REFUSED) return false
+        if (mode != AbemaSlotMode.LINEAR) return true
         return snapshot != null && snapshot.state == 3 && !snapshot.playWhenReady &&
             nativeLiveDefaultPlan(snapshot).outcome in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE)
     }
 
     @Synchronized fun select(linear: Boolean): Boolean {
-        val selected = if (linear) Mode.LINEAR else Mode.NON_LINEAR
-        if (mode == Mode.REFUSED || linear && !allowed ||
-            mode != Mode.UNSELECTED && mode != selected) {
-            mode = Mode.REFUSED
-            return false
-        }
-        mode = selected
-        return true
+        mode = abemaSlotModeSelect(mode, if (linear) AbemaSlotMode.LINEAR else AbemaSlotMode.ORDINARY, allowed)
+        return mode != AbemaSlotMode.REFUSED
     }
 
     @Synchronized fun current(premiumCurrent: () -> Boolean): Boolean {
-        if (mode == Mode.REFUSED) return false
-        if (mode == Mode.LINEAR || allowed && mode == Mode.UNSELECTED) return true
+        if (mode == AbemaSlotMode.REFUSED) return false
+        // The candidate is read only while the run depends on it.
+        if (!abemaSlotNeedsPremium(mode, allowed)) return true
+        // Read the mode after the candidate: it may re-enter and refuse.
         val candidate = runCatching(premiumCurrent).getOrDefault(false)
-        if (!candidate || mode == Mode.REFUSED) {
-            mode = Mode.REFUSED
-            return false
-        }
-        return true
+        mode = abemaSlotPremiumCurrent(mode, candidate)
+        return mode != AbemaSlotMode.REFUSED
     }
 
     override fun toString() = "AbemaSlotLinearAdmission(redacted)"

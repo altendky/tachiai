@@ -1,0 +1,134 @@
+{
+  "function": "abema_identity_valid",
+  "description": "Whether an ID is a configured ABEMA episode, channel or slot identity (Android's validAbema*Identity, #1374).",
+  "cases": [
+    {
+      "name": "an episode",
+      "input": {
+        "kind": "episode",
+        "id": "394-72_s10_p8529"
+      },
+      "expected": true
+    },
+    {
+      "name": "an episode of 128 characters",
+      "input": {
+        "kind": "episode",
+        "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: an episode of 129 characters",
+      "input": {
+        "kind": "episode",
+        "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an episode starting with a dash",
+      "input": {
+        "kind": "episode",
+        "id": "-e"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an empty episode",
+      "input": {
+        "kind": "episode",
+        "id": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an episode outside ASCII",
+      "input": {
+        "kind": "episode",
+        "id": "é"
+      },
+      "expected": false
+    },
+    {
+      "name": "a channel",
+      "input": {
+        "kind": "channel",
+        "id": "abema-news"
+      },
+      "expected": true
+    },
+    {
+      "name": "a channel of 64 characters",
+      "input": {
+        "kind": "channel",
+        "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: a channel of 65 characters",
+      "input": {
+        "kind": "channel",
+        "id": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a channel with a slash",
+      "input": {
+        "kind": "channel",
+        "id": "a/b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a slot",
+      "input": {
+        "kind": "slot",
+        "id": "sumo/fixture-slot"
+      },
+      "expected": true
+    },
+    {
+      "name": "a slot of two 64-character parts",
+      "input": {
+        "kind": "slot",
+        "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: a slot part of 65 characters",
+      "input": {
+        "kind": "slot",
+        "id": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/s"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a slot without its channel",
+      "input": {
+        "kind": "slot",
+        "id": "/fixture-slot"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a slot with three parts",
+      "input": {
+        "kind": "slot",
+        "id": "sumo/fixture-slot/extra"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a slot without a slash",
+      "input": {
+        "kind": "slot",
+        "id": "sumo"
+      },
+      "expected": false
+    }
+  ]
+}

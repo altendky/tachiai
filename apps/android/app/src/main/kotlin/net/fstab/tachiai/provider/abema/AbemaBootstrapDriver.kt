@@ -5,15 +5,30 @@ import android.webkit.WebView
 import java.util.concurrent.Executor
 import net.fstab.tachiai.core.AbemaBootstrapReadException
 import net.fstab.tachiai.core.AbemaBootstrapSlot
+import net.fstab.tachiai.core.AbemaLicenseBinding
+import net.fstab.tachiai.core.AbemaLicenseContent
+import net.fstab.tachiai.core.AbemaQueryPair
+import net.fstab.tachiai.core.AbemaReplayStream
+import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.core.AbemaSlotAccess
+import net.fstab.tachiai.core.abemaAppVersion
 import net.fstab.tachiai.core.abemaBootstrapChannel
 import net.fstab.tachiai.core.abemaBootstrapChannelSource
 import net.fstab.tachiai.core.abemaBootstrapEpisodeSource
+import net.fstab.tachiai.core.abemaBootstrapPhaseRefusal
 import net.fstab.tachiai.core.abemaBootstrapProgram
+import net.fstab.tachiai.core.abemaBootstrapProgramUrl
 import net.fstab.tachiai.core.abemaBootstrapRegion
 import net.fstab.tachiai.core.abemaBootstrapSlot
 import net.fstab.tachiai.core.abemaBootstrapSlotSource
+import net.fstab.tachiai.core.abemaLicenseAllowed
+import net.fstab.tachiai.core.abemaLicenseUrl
+import net.fstab.tachiai.core.abemaModernChannelsUrl
+import net.fstab.tachiai.core.abemaReplaySourceBound
+import net.fstab.tachiai.core.abemaRequestUrl
+import net.fstab.tachiai.core.abemaReplayStreamAllowed
 import net.fstab.tachiai.core.revealAbemaBootstrapMediaToken
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
@@ -39,41 +54,12 @@ internal class AbemaBootstrapSlotAccount(val premiumExpiresAtMs: Long?, val chas
 internal data class AbemaBootstrapPageRefusal(val phase: String?, val failure: String)
 
 /**
- * The page's refusal for a core read refusal: validation keeps the current
- * phase with `RESPONSE_VALIDATION_REFUSED`; a rule with its own phase names
- * it (the channel phases only in the diagnostic channel mode, except
- * `CHANNEL_UNAVAILABLE`); a lapsed Premium is `TIMER_EXPIRED`.
+ * The page's refusal for a core read refusal: the shared core's mapping
+ * (#1374). Validation keeps the current phase; a rule with its own phase
+ * names it; the channel phases only in the diagnostic channel mode.
  */
-internal fun abemaBootstrapReadRefusal(error: AbemaBootstrapReadException, diagnostic: Boolean): AbemaBootstrapPageRefusal {
-    fun channel(phase: String) = AbemaBootstrapPageRefusal(phase.takeIf { diagnostic }, UNKNOWN)
-    fun phase(phase: String) = AbemaBootstrapPageRefusal(phase, UNKNOWN)
-    return when (error) {
-        is AbemaBootstrapReadException.Validation -> AbemaBootstrapPageRefusal(null, "RESPONSE_VALIDATION_REFUSED")
-        is AbemaBootstrapReadException.Refused -> AbemaBootstrapPageRefusal(null, UNKNOWN)
-        is AbemaBootstrapReadException.PremiumLapsed -> AbemaBootstrapPageRefusal(null, "TIMER_EXPIRED")
-        is AbemaBootstrapReadException.ReplayFree -> phase("REPLAY_FREE")
-        is AbemaBootstrapReadException.ReplayWindow -> phase("REPLAY_WINDOW")
-        is AbemaBootstrapReadException.ReplayRental -> phase("REPLAY_RENTAL")
-        is AbemaBootstrapReadException.ReplayPrecedence -> phase("REPLAY_PRECEDENCE")
-        is AbemaBootstrapReadException.ReplayDevice -> phase("REPLAY_DEVICE")
-        is AbemaBootstrapReadException.ReplayTrial -> phase("REPLAY_TRIAL")
-        is AbemaBootstrapReadException.ReplayPartner -> phase("REPLAY_PARTNER")
-        is AbemaBootstrapReadException.ReplayExternalContent -> phase("REPLAY_EXTERNAL_CONTENT")
-        is AbemaBootstrapReadException.ReplayExternalProvider -> phase("REPLAY_EXTERNAL_PROVIDER")
-        is AbemaBootstrapReadException.ReplayAuthorities -> phase("REPLAY_AUTHORITIES")
-        is AbemaBootstrapReadException.ReplayTerms -> phase("REPLAY_TERMS")
-        is AbemaBootstrapReadException.SlotFree -> phase("SLOT_FREE")
-        is AbemaBootstrapReadException.SlotRestrictions -> phase("SLOT_RESTRICTIONS")
-        is AbemaBootstrapReadException.SlotWindow -> phase("SLOT_WINDOW")
-        is AbemaBootstrapReadException.SlotSource -> phase("SOURCE")
-        is AbemaBootstrapReadException.ChannelUnavailable -> phase("CHANNEL_UNAVAILABLE")
-        is AbemaBootstrapReadException.ChannelEnvelope -> channel("CHANNEL_ENVELOPE_REFUSED")
-        is AbemaBootstrapReadException.ChannelSelection -> channel("CHANNEL_SELECTION_REFUSED")
-        is AbemaBootstrapReadException.ChannelPlaylist -> channel("CHANNEL_PLAYLIST_REFUSED")
-        is AbemaBootstrapReadException.ChannelDrm -> channel("CHANNEL_DRM_REFUSED")
-        is AbemaBootstrapReadException.ChannelAlternate -> channel("CHANNEL_ALTERNATE_REFUSED")
-    }
-}
+internal fun abemaBootstrapReadRefusal(error: AbemaBootstrapReadException, diagnostic: Boolean): AbemaBootstrapPageRefusal =
+    abemaBootstrapPhaseRefusal(error, diagnostic).let { AbemaBootstrapPageRefusal(it.phase, it.failure) }
 
 private const val UNKNOWN = "UNKNOWN"
 
@@ -118,9 +104,10 @@ internal class AbemaBootstrapHandlerMain(private val handler: Handler) : AbemaBo
 /**
  * Drives the native bootstrap page after its identity is ready (#1300): it
  * asks the page for each request, reads each answer back with the shared
- * core on [worker] and hands the page only what its next step needs. A
- * refusal names the page's closed phase and category; the page's own
- * failures stand. The media token is held in memory for the run only.
+ * core on [worker] and hands the page only what its next step needs: each
+ * request's URL is the core's too (#1374). A refusal names the page's
+ * closed phase and category; the page's own failures stand. The media token
+ * is held in memory for the run only.
  */
 internal class AbemaBootstrapDriver(
     private val source: AbemaBootstrapSource,
@@ -151,7 +138,7 @@ internal class AbemaBootstrapDriver(
         engaged = true
         page.call("step", emptyList()) { raw ->
             if (finished || !live()) return@call
-            if (quoted(raw, 256) == "token") guarded { token() } else engaged = false
+            if (quoted(raw, 256) == "token") guarded { locale() } else engaged = false
         }
     }
 
@@ -233,11 +220,19 @@ internal class AbemaBootstrapDriver(
         }
     }
 
-    private fun token() = start("token") { handle ->
+    /** The browser's language and time zone, which the media token names. */
+    private fun locale() = call("locale") { raw ->
+        val value = nested(raw, 1024) ?: return@call ended(raw)
+        val language = value.opt("language") as? String ?: return@call protocol()
+        val timeZone = value.opt("timeZone") as? String ?: return@call protocol()
+        token(abemaRequestUrl(AbemaRequest.MediaToken(language, timeZone)) ?: return@call protocol())
+    }
+
+    private fun token(url: String) = start("token", listOf(url)) { handle ->
         read(handle, TOKEN_UNITS) { text ->
             parse(read = { revealAbemaBootstrapMediaToken(text) }) { token ->
                 mediaToken = token
-                call("mediaToken", listOf(token)) { raw ->
+                call("mediaToken", listOf(token, abemaAppVersion())) { raw ->
                     if (quoted(raw, 256) != "ACCEPTED") return@call ended(raw)
                     when (source) {
                         is AbemaBootstrapSource.Replay -> program(source)
@@ -253,7 +248,7 @@ internal class AbemaBootstrapDriver(
     }
 
     /** The public region page, then its CDN check when it asks for one. */
-    private fun region(next: () -> Unit) = start("region") { handle ->
+    private fun region(next: () -> Unit) = start("region", listOf(abemaUrl(AbemaRequest.RegionPage))) { handle ->
         read(handle, PAGE_UNITS) { text ->
             parse(read = { abemaBootstrapRegion(text) }) { region ->
                 regionObject = region.objectJson
@@ -263,10 +258,27 @@ internal class AbemaBootstrapDriver(
         }
     }
 
-    private fun context(channel: ChannelRun) =
-        start("context", listOf(checkNotNull(regionObject))) { handle -> channelList(handle, channel) }
+    /**
+     * The modern context: the page names the provider's division and device
+     * type ID, and the channel list is the core's URL for them.
+     */
+    private fun context(channel: ChannelRun) = start("context", listOf(checkNotNull(regionObject))) { handle ->
+        read(handle, CONTEXT_UNITS) { text ->
+            val value = json(text) ?: return@read protocol()
+            val division = when (value.opt("division")) {
+                JSONObject.NULL -> false
+                1 -> true
+                else -> return@read protocol()
+            }
+            val dtid = value.opt("dtid").takeUnless { it == JSONObject.NULL }
+            if (value.length() != 2 || dtid != null && dtid !is String) return@read protocol()
+            val url = abemaModernChannelsUrl(division, dtid as String?) ?: return@read protocol()
+            start("modernChannels", listOf(url)) { list -> channelList(list, channel) }
+        }
+    }
 
-    private fun channels(channel: ChannelRun) = start("channels") { handle -> channelList(handle, channel) }
+    private fun channels(channel: ChannelRun) =
+        start("channels", listOf(abemaUrl(AbemaRequest.Channels))) { handle -> channelList(handle, channel) }
 
     private fun channelList(handle: Int, channel: ChannelRun) =
         read(handle, if (channel.configured) ANSWER_UNITS else SAMPLE_CHANNEL_UNITS) { text ->
@@ -276,16 +288,16 @@ internal class AbemaBootstrapDriver(
                     val uri = value.opt("uri") as? String ?: return@call protocol()
                     val dtid = value.opt("dtid").takeUnless { it == JSONObject.NULL }
                     if (dtid != null && dtid !is String) return@call protocol()
-                    if (!channel.configured) return@call license()
+                    if (!channel.configured) return@call legacyLicense(AbemaLicenseContent.Channel(channel.id))
                     val token = checkNotNull(mediaToken)
                     parse(read = { abemaBootstrapChannelSource(uri, channel.id, token, channel.modern, dtid as String?) }) {
-                        if (it) license() else protocol()
+                        if (it) legacyLicense(AbemaLicenseContent.Channel(channel.id)) else protocol()
                     }
                 }
             }
         }
 
-    private fun slot(slot: AbemaBootstrapSource.Slot) = start("slot") { handle ->
+    private fun slot(slot: AbemaBootstrapSource.Slot) = start("slot", listOf(abemaUrl(AbemaRequest.Slot(slot.slotId)))) { handle ->
         read(handle, ANSWER_UNITS) { text ->
             val at = now()
             val account = slotAccount()
@@ -316,20 +328,30 @@ internal class AbemaBootstrapDriver(
         timeline: String?) = call("slotSource", listOf(playlists, chase, expiresAtMs, timeline)) { raw ->
         val uri = nested(raw, SOURCE_RAW)?.opt("uri") as? String ?: return@call ended(raw)
         val token = checkNotNull(mediaToken)
-        parse(read = { abemaBootstrapSlotSource(uri, slot.slotId, token) }) { if (it) license() else protocol() }
+        parse(read = { abemaBootstrapSlotSource(uri, slot.slotId, token) }) {
+            if (it) legacyLicense(AbemaLicenseContent.Slot(slot.slotId)) else protocol()
+        }
     }
 
-    private fun program(replay: AbemaBootstrapSource.Replay) = start("program") { handle ->
+    private fun program(replay: AbemaBootstrapSource.Replay) = start("program",
+        listOf(checkNotNull(abemaBootstrapProgramUrl(replay.episodeId.takeIf { replay.configured })))) { handle ->
         // The page keeps the answer for the provider's program DTO.
         read(handle, ANSWER_UNITS, keep = true) { text ->
             parse(read = { abemaBootstrapProgram(text, replay.episodeId, replay.configured, now()) }) { program ->
-                start("programSource", listOf(handle, program.arin, program.expiresAtMs, program.timelinePrefix)) { chosen ->
-                    read(chosen, SOURCE_UNITS) { result ->
-                        val uri = json(result)?.opt("uri") as? String ?: return@read protocol()
-                        if (!replay.configured) return@read license()
+                // A configured program's gateway is the core's URL for its arin.
+                val gateway = if (!replay.configured) null
+                    else abemaRequestUrl(AbemaRequest.PlaybackResources(program.arin)) ?: return@parse protocol()
+                start("programSource", listOf(handle, program.arin, program.expiresAtMs, program.timelinePrefix, gateway)) { chosen ->
+                    read(chosen, REPLAY_SOURCE_UNITS) { result ->
+                        val source = json(result)?.let(::replaySource) ?: return@read protocol()
+                        if (!abemaReplayStreamAllowed(source.stream)) return@read protocol()
+                        if (!replay.configured) return@read replayLicense(replay)
                         val token = checkNotNull(mediaToken)
-                        parse(read = { abemaBootstrapEpisodeSource(uri, replay.episodeId, token) }) {
-                            if (it) license() else protocol()
+                        parse(read = {
+                            abemaBootstrapEpisodeSource(source.uri, replay.episodeId, token) &&
+                                abemaReplaySourceBound(source.uri, source.advertised, replay.episodeId, token, source.manifestQuery)
+                        }) {
+                            if (it) replayLicense(replay) else protocol()
                         }
                     }
                 }
@@ -337,8 +359,51 @@ internal class AbemaBootstrapDriver(
         }
     }
 
+    private class ReplaySource(val uri: String, val advertised: String, val manifestQuery: List<AbemaQueryPair>,
+        val stream: AbemaReplayStream)
+
+    /** The page's replay selection: what the core checks before the license (#1373). */
+    private fun replaySource(value: JSONObject): ReplaySource? {
+        val uri = value.opt("uri") as? String ?: return null
+        val advertised = value.opt("advertised") as? String ?: return null
+        val query = value.opt("manifestQuery") as? JSONArray ?: return null
+        val stream = value.opt("stream") as? JSONObject ?: return null
+        if (value.length() != 4 || stream.length() != 4 || query.length() > MANIFEST_QUERY_PAIRS) return null
+        val pairs = (0 until query.length()).map { index ->
+            val pair = query.opt(index) as? JSONObject ?: return null
+            if (pair.length() != 2) return null
+            AbemaQueryPair(pair.opt("name") as? String ?: return null, pair.opt("value") as? String ?: return null)
+        }
+        return ReplaySource(uri, advertised, pairs, AbemaReplayStream(
+            stream.opt("technology") as? String ?: return null, stream.opt("systemId") as? String ?: return null,
+            stream.opt("rawKey") as? Boolean ?: return null, stream.opt("adMode") as? String ?: return null))
+    }
+
+    /**
+     * A channel or slot's legacy ClearKey license: the core's URL with the
+     * run's media token.
+     */
+    private fun legacyLicense(content: AbemaLicenseContent) {
+        val url = abemaLicenseUrl(content, checkNotNull(mediaToken)) ?: return protocol()
+        license(url) { it == url }
+    }
+
+    /**
+     * A replay's license is the provider's configuration: bound to the
+     * configured episode and the run's media token, or any content for the
+     * historical sample.
+     */
+    private fun replayLicense(replay: AbemaBootstrapSource.Replay) = license(null) { uri ->
+        if (replay.configured) abemaLicenseAllowed(uri, "POST", AbemaLicenseBinding.Episode(replay.episodeId), mediaToken)
+        else abemaLicenseAllowed(uri, "POST", AbemaLicenseBinding.Unbound, null)
+    }
+
     /** The license configuration; at READY the session's own poll takes over. */
-    private fun license() = call("license") { halt() }
+    private fun license(url: String?, accepted: (String) -> Boolean) = call("license", listOf(url)) { raw ->
+        val uri = nested(raw, SOURCE_RAW)?.opt("uri") as? String ?: return@call ended(raw)
+        if (!accepted(uri)) return@call protocol()
+        call("ready") { ready -> if (quoted(ready, 256) == "READY") halt() else ended(ready) }
+    }
 
     private fun quoted(raw: String?, maximum: Int): String? = runCatching {
         val outer = JSONTokener(raw?.takeIf { it.length <= maximum } ?: return null)
@@ -360,8 +425,14 @@ internal class AbemaBootstrapDriver(
         private const val PAGE_UNITS = 512 * 1024
         private const val ANSWER_UNITS = 512 * 1024
         private const val SAMPLE_CHANNEL_UNITS = 1024 * 1024
+        /** The modern context's division and device type ID. */
+        private const val CONTEXT_UNITS = 1024
         /** A selected source's result: a URL of at most 2,048 units, then escaped. */
         private const val SOURCE_UNITS = 2048 + 256
+        private const val MANIFEST_QUERY_PAIRS = 64
+        // A replay's selection: the selected and advertised manifests (2,048
+        // each), the provider's manifest-query pairs and the stream's facts.
+        private const val REPLAY_SOURCE_UNITS = 2048 * 2 + 8192 + 512
         private const val SOURCE_RAW = (SOURCE_UNITS * 6 + 2) * 2
     }
 }

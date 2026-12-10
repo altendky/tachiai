@@ -4,7 +4,7 @@ import { ABEMA_APP_REPLAY, eligibleAbemaAppReplay, validateAbemaAppSelection } f
 import { abemaAppLiveScope, abemaAppReplayScope, type AbemaAppLiveScope, type AbemaAppReplayScope } from './abema-app-scope';
 import { ABEMA_APP_GUEST_ACCESS, AbemaAppLiveRefusal, abemaAppLiveChannel, abemaAppRegion, abemaAppSlotPlan,
   validateAbemaAppLiveSelection, type AbemaAppLivePlaylists } from './abema-app-live';
-import { loadAbemaMediaCore, loadAbemaProviderCore, type AbemaProviderCore } from './abema-media-core';
+import { loadAbemaMediaCore, loadAbemaProviderCore, type AbemaProviderCore, type AbemaQueryPair } from './abema-media-core';
 import type { FeedFailureReason } from './feed-failure';
 import { abemaAppRequestReason, type AbemaAppOutcomeCore } from './abema-feed-failure';
 import { ABEMA_WORKER_STAGES, httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailurePhase,
@@ -34,8 +34,9 @@ export interface AbemaAppGuestDiagnostic { phase: AbemaAppGuestPhase; guestAccep
 export interface AbemaAppBrowserContext { userAgent: string; platform: string; vendor: string; maxTouchPoints: number; osLang: string; osTimezone: string }
 interface Context { userId: string; bearer: string; deviceId: string; mediaToken: string }
 export interface AbemaAppReplayPacket {
-  request: { episodeId: string; nonce: string; uri: string; advertisement: { uri: string; systemId: string; adMode: number | string };
-    mediaToken: string; protection: 'CUSTOM' | 'WIDEVINE'; adMode: string; clockSampleNs: string; deadlineNs: string; expiresAtMs: number };
+  request: { episodeId: string; nonce: string; uri: string;
+    advertisement: { uri: string; systemId: string; adMode: number | string; manifestQuery: AbemaQueryPair[] };
+    mediaToken: string; protection: 'CUSTOM'; adMode: string; clockSampleNs: string; deadlineNs: string; expiresAtMs: number };
   userId: string; licenseUri: string; requestStartedNs: string;
 }
 // A live channel, or a broadcast slot's catch-up. A channel (including a slot
@@ -301,7 +302,8 @@ export class AbemaAppGuest {
       const sample = performance.now(), end = Math.min(this.deadline, this.resourceDeadline);
       const ns = (value: number) => BigInt(Math.floor(value * 1_000_000)).toString();
       const result: AbemaAppReplayPacket = { request: { episodeId, nonce, uri: selected.uri,
-        advertisement: { uri: manifest.url, systemId: stream.drm.systemId, adMode: manifest.adInsertion.mode },
+        advertisement: { uri: manifest.url, systemId: stream.drm.systemId, adMode: manifest.adInsertion.mode,
+          manifestQuery: selected.manifestQuery },
         mediaToken: context.mediaToken, protection: selected.drm, adMode: selected.adMode,
         clockSampleNs: ns(sample), deadlineNs: ns(end), expiresAtMs: eligibility.expiresAtMs },
       userId: context.userId, licenseUri: selected.licenseUri, requestStartedNs: ns(this.started) };

@@ -1,0 +1,72 @@
+{
+  "function": "abema_license_url",
+  "description": "A channel or slot's legacy ClearKey license URL with the run's media token form-encoded (the page's former prepareLegacyLicense, #1374); null for an invalid identity or token.",
+  "cases": [
+    {
+      "name": "a channel",
+      "input": {
+        "content": {
+          "kind": "channel",
+          "channelId": "abema-news"
+        },
+        "mediaToken": "TOKEN"
+      },
+      "expected": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&cid=abema-news&ct=channel"
+    },
+    {
+      "name": "a slot, its token encoded",
+      "input": {
+        "content": {
+          "kind": "slot",
+          "slotId": "fixture-slot"
+        },
+        "mediaToken": "TEST_MEDIA+/="
+      },
+      "expected": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TEST_MEDIA%2B%2F%3D&cid=fixture-slot&ct=slot"
+    },
+    {
+      "name": "refused: an invalid channel",
+      "input": {
+        "content": {
+          "kind": "channel",
+          "channelId": "a/b"
+        },
+        "mediaToken": "TOKEN"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a slot of 65 characters",
+      "input": {
+        "content": {
+          "kind": "slot",
+          "slotId": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+        },
+        "mediaToken": "TOKEN"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: an empty token",
+      "input": {
+        "content": {
+          "kind": "channel",
+          "channelId": "abema-news"
+        },
+        "mediaToken": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a token with a space",
+      "input": {
+        "content": {
+          "kind": "channel",
+          "channelId": "abema-news"
+        },
+        "mediaToken": "a b"
+      },
+      "expected": null
+    }
+  ]
+}

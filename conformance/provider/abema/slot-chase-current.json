@@ -1,0 +1,46 @@
+{
+  "function": "abema_slot_chase_current",
+  "description": "A Chase run's mode once its candidate is checked (AbemaSlotChaseAdmission.current, #1374).",
+  "cases": [
+    {
+      "name": "Chase with its candidate",
+      "input": {
+        "mode": "chase",
+        "candidateCurrent": true
+      },
+      "expected": "chase"
+    },
+    {
+      "name": "Chase without it refuses",
+      "input": {
+        "mode": "chase",
+        "candidateCurrent": false
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "an ordinary source does not depend on it",
+      "input": {
+        "mode": "ordinary",
+        "candidateCurrent": false
+      },
+      "expected": "ordinary"
+    },
+    {
+      "name": "unselected",
+      "input": {
+        "mode": "unselected",
+        "candidateCurrent": false
+      },
+      "expected": "unselected"
+    },
+    {
+      "name": "refused stays refused",
+      "input": {
+        "mode": "refused",
+        "candidateCurrent": true
+      },
+      "expected": "refused"
+    }
+  ]
+}

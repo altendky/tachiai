@@ -1,7 +1,7 @@
 import { abemaAppExact } from './abema-app-json';
 import { AbemaAppLiveRefusal } from './abema-app-live';
 import { abemaAppEpisode } from './abema-app-scope';
-import type { AbemaMediaCore, AbemaProviderCore } from './abema-media-core';
+import type { AbemaMediaCore, AbemaProviderCore, AbemaQueryPair } from './abema-media-core';
 
 export const ABEMA_APP_REPLAY = '394-72_s10_p8529';
 export interface AbemaAppEligibility { metadata: Record<string, any>; arin: string; expiresAtMs: number }
@@ -9,14 +9,14 @@ export interface AbemaAppSelection extends Record<string, unknown> {
   nonce: string; episodeId: string; arin: string; expiresAtMs: number;
   browser: { name: string; major: string; os: string; engine: string };
   uri: string; licenseUri: string; streamIndex: number; manifestIndex: number;
-  drm: 'CUSTOM' | 'WIDEVINE'; keySystem: 'CUSTOM' | 'WIDEVINE'; adMode: 'NONE' | 'CSAI' | 'ABEMA_DEFAULT'; gatewayCalls: 1;
+  drm: 'CUSTOM'; keySystem: 'CUSTOM'; adMode: 'NONE' | 'CSAI' | 'ABEMA_DEFAULT'; gatewayCalls: 1;
+  technology: string; rawKey: boolean; manifestQuery: AbemaQueryPair[];
 }
 const refused = (): never => { throw Error('ABEMA replay binding refused.'); };
 const object = (value: unknown): value is Record<string, any> => !!value && typeof value === 'object' && !Array.isArray(value);
 const arin = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_:.~-]{1,256}$/.test(value) && !['.', '..'].includes(value);
 const modes = new Map<unknown, string>([[0, 'NONE'], [1, 'ABEMA_DEFAULT'], [4, 'CSAI'],
   ['AD_INSERTION_MODE_NONE', 'NONE'], ['AD_INSERTION_MODE_ABEMA_DEFAULT', 'ABEMA_DEFAULT'], ['AD_INSERTION_MODE_CSAI', 'CSAI']]);
-const systems = { CUSTOM: '81376844-f976-481e-a84e-cc25d39b0b33', WIDEVINE: 'edef8ba9-79d6-4ace-a3c8-27dcd51d21ed' };
 
 // Conservative free-window checks, independent of the unchanged DTO helper:
 // the shared core reads the program's body as Android's replay eligibility
@@ -82,18 +82,28 @@ function validateLicense(template: unknown, actual: unknown, token: string, epis
 // the license bound to this episode.
 export function validateAbemaAppSelection(core: AbemaMediaCore, raw: unknown, eligibility: AbemaAppEligibility, nonce: string, gateway: unknown,
   token: string, expectedBrowser: { name: string; major: string; os: string; engine: string }, episodeId = ABEMA_APP_REPLAY): AbemaAppSelection {
-  const keys = ['nonce', 'episodeId', 'arin', 'expiresAtMs', 'browser', 'uri', 'licenseUri', 'streamIndex', 'manifestIndex', 'drm', 'keySystem', 'adMode', 'gatewayCalls'];
+  const keys = ['nonce', 'episodeId', 'arin', 'expiresAtMs', 'browser', 'uri', 'licenseUri', 'streamIndex', 'manifestIndex', 'drm', 'keySystem', 'adMode', 'gatewayCalls',
+    'technology', 'rawKey', 'manifestQuery'];
   if (!abemaAppEpisode(episodeId) || eligibility.metadata.id !== episodeId || !abemaAppExact(raw, keys) || raw.nonce !== nonce || raw.episodeId !== episodeId || raw.arin !== eligibility.arin ||
     raw.expiresAtMs !== eligibility.expiresAtMs || !abemaAppExact(raw.browser, ['name', 'major', 'os', 'engine']) ||
     Object.entries(expectedBrowser).some(([key, value]) => (raw.browser as Record<string, unknown>)[key] !== value) ||
-    !['CUSTOM', 'WIDEVINE'].includes(raw.drm as string) || raw.keySystem !== raw.drm || !['NONE', 'CSAI', 'ABEMA_DEFAULT'].includes(raw.adMode as string) ||
+    raw.drm !== 'CUSTOM' || raw.keySystem !== raw.drm || typeof raw.adMode !== 'string' ||
+    typeof raw.technology !== 'string' || typeof raw.rawKey !== 'boolean' || !Array.isArray(raw.manifestQuery) || raw.manifestQuery.length > 64 ||
+    !raw.manifestQuery.every(pair => abemaAppExact(pair, ['name', 'value']) && typeof pair.name === 'string' && typeof pair.value === 'string') ||
     raw.gatewayCalls !== 1 || !object(gateway) || !Array.isArray(gateway.streams) || gateway.streams.length < 1 || gateway.streams.length > 128 ||
     !Number.isSafeInteger(raw.streamIndex) || !Number.isSafeInteger(raw.manifestIndex)) return refused();
   const stream = gateway.streams[raw.streamIndex as number], manifest = stream?.manifests?.[raw.manifestIndex as number];
-  if (!object(stream) || !object(manifest) || stream.drm?.systemId !== systems[raw.drm as keyof typeof systems] ||
+  // Android's replay stream rule (#1373): the shared core's, on the
+  // advertised stream's system ID and ad mode and the provider's technology
+  // and raw-key verdict the worker read.
+  if (!object(stream) || !object(manifest) || typeof stream.drm?.systemId !== 'string' ||
     modes.get(manifest.adInsertion?.mode) !== raw.adMode || !arin(manifest.arin) ||
+    !core.abemaReplayStreamAllowed({ technology: raw.technology as string, systemId: stream.drm.systemId, rawKey: raw.rawKey as boolean,
+      adMode: raw.adMode as string }) ||
     gateway.streams.reduce((count: number, item: any) => count + (Array.isArray(item?.manifests) ? item.manifests.filter((candidate: any) => candidate?.arin === manifest.arin).length : 0), 0) !== 1) return refused();
-  if (typeof manifest.url !== 'string' || typeof raw.uri !== 'string' || !core.abemaReplaySourceBound(raw.uri, manifest.url, episodeId, token)) return refused();
+  const manifestQuery = (raw.manifestQuery as AbemaQueryPair[]).map(({ name, value }) => ({ name, value }));
+  if (typeof manifest.url !== 'string' || typeof raw.uri !== 'string' ||
+    !core.abemaReplaySourceBound(raw.uri, manifest.url, episodeId, token, manifestQuery)) return refused();
   validateLicense(stream.drm.license?.urlTemplate, raw.licenseUri, token, episodeId);
   if (!core.abemaLicenseAllowed(raw.licenseUri as string, 'POST', { kind: 'episode', episodeId }, token)) return refused();
   return structuredClone(raw) as unknown as AbemaAppSelection;

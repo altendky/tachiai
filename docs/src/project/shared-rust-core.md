@@ -1556,6 +1556,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
 | ABEMA Schedule and Search paging | `abema_schedule_page`, `abema_search_request`, `abema_search_step` | `AbemaScheduleCatalog.kt`, `AbemaSearchCatalog.kt` | `abema-app-discovery.ts` |
+| ABEMA discovery limits and airing (#1374) | `abema_discovery_limits` (the schedule's slot, page and projection bounds, the epoch ceiling and search's projection, offset, total, detail calls and modules), `abema_channel_airing` (a channel's current and next slot) | `AbemaScheduleTransport.kt`, `AbemaSearchTransport.kt`, `AbemaScheduleCatalog.kt` (`abemaChannelAiring`) | not used |
 | ABEMA timetable and search (#946) | `abema_timetable`, `abema_search_modules` | `AbemaMetadataReads.kt` (`abemaScheduleRead`, `abemaSearchRead`, called by `AbemaMetadataRuntimeCoordinator.kt`, #1300) | `abema-app-discovery.ts` |
 | ABEMA metadata read failures | `abema_metadata_read_failure` | `AbemaMetadataReadOutcome.kt` (`AbemaSeriesMetadataService`, `AbemaEpisodeMetadataService`) | `abema-app-series.ts` |
 | ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
@@ -1586,13 +1587,19 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA subscription profile | `abema_subscription_profile`, `reveal_abema_subscription_chase_ids` | `AbemaSubscriptionEntitlement.kt` | not used |
 | ABEMA runtime projections | `abema_search_projection`, `abema_series_projection`, `abema_schedule_projection`, `abema_replay_length_projection` | `AbemaSearchProjection.kt`, `AbemaSeriesProjection.kt`, `AbemaScheduleProjection.kt`, `AbemaReplayLength.kt` (the results the isolated process returns over IPC) | not used |
 | ABEMA source bindings | `abema_source_binding_uri`, `abema_slot_binding_mode`, `abema_slot_binding_uri`, `abema_playback_window` | `AbemaEpisodeSourceBinding.kt`, `AbemaChannelSourceBinding.kt`, `AbemaSlotSourceBinding.kt`, `AbemaPlaybackAvailability.kt` | not used |
-| ABEMA requests (#1300) | `abema_request_url`, `abema_request_operation`, `abema_request_url_valid` (with the guest's profile and playback's media token, #1373, in Android's `AbemaMetadataRuntimePolicy.kt` form, and the account's email registration and the device authorization and token, #1374) | the runtimes' admission policies (`AbemaMetadataRuntimePolicy.kt`, `AbemaNativeBootstrapPolicy.kt`) and request builders (`AbemaSeriesTransport.kt`, `AbemaSlotTransport.kt`, `AbemaSearchTransport.kt`, `AbemaChannelHttpTransport.kt`); `AbemaMetadataRuntimeCoordinator.kt` asks `metadata-runtime.js` to fetch the URLs they build, except playback's media-token query; `native-bootstrap.js` still writes the URLs its policy admits | `abema-app-guest.ts`, `abema-app-series.ts`, `abema-app-catalog.ts`; desktop main's CORS rules (`policy.ts`); the desktop account's profile and email requests (`abema-account-policy.ts`, #1374) |
+| ABEMA requests (#1300) | `abema_request_url`, `abema_request_operation`, `abema_request_url_valid` (with the guest's profile and playback's media token, #1373, in Android's `AbemaMetadataRuntimePolicy.kt` form, and the account's email registration and the device authorization and token, #1374) | the runtimes' admission policies (`AbemaMetadataRuntimePolicy.kt`, `AbemaNativeBootstrapPolicy.kt`) and request builders (`AbemaSeriesTransport.kt`, `AbemaSlotTransport.kt`, `AbemaSearchTransport.kt`, `AbemaChannelHttpTransport.kt`); `AbemaMetadataRuntimeCoordinator.kt` asks `metadata-runtime.js` to fetch the URLs they build, including playback's media token from the page's language and time zone (#1374); `AbemaBootstrapDriver.kt` hands `native-bootstrap.js` each URL it fetches (#1374) | `abema-app-guest.ts`, `abema-app-series.ts`, `abema-app-catalog.ts`; desktop main's CORS rules (`policy.ts`); the desktop account's profile and email requests (`abema-account-policy.ts`, #1374) |
 | ABEMA series (#1300) | `abema_series_structure`, `abema_series_sections`, `abema_series_contents` | `AbemaMetadataRuntimeCoordinator.kt` (series chain), `AbemaMetadataReads.kt` (`abemaSeriesPage`) | `abema-app-series.ts` |
 | ABEMA program and slot titles (#1300) | `abema_program_title`, `abema_slot_title` | `AbemaMetadataReads.kt` (`abemaEpisodeRead`, `abemaSlotRead`) | not used |
 | ABEMA guest sources (#1300) | `abema_live_channel`, `abema_region`, `abema_slot_plan`, `abema_replay_eligibility` | `AbemaBootstrapDriver.kt` through the bootstrap reads below (the same rules) | `abema-app-live.ts`, `abema-app-replay.ts` |
+| ABEMA live playlists (#1374) | `abema_live_playlist_usable` (the selector's chosen channel or slot playlist, as the bootstrap reads check it) | `AbemaBootstrapDriver.kt` through the bootstrap reads (the same rule) | `abema-app-live.ts` (`validateAbemaAppLiveSelection`) |
+| ABEMA metadata runtime (#1374) | `abema_metadata_runtime` (its page and verification episode), `abema_metadata_operation_rules` (each operation's failure prefix and whether it runs account-bound), `abema_metadata_refusal` (which page failures an operation reports), `abema_metadata_csp`, `abema_metadata_request` (one request alone: what it is and whether it goes to the provider), `abema_metadata_admission_start`, `abema_metadata_admit` (the run's ordered admission: guest, profile, challenge and token, the series chain, and the replay token, slots and manifests) | `AbemaMetadataRuntimePolicy.kt` (`AbemaMetadataRequestAdmission`), `AndroidAbemaMetadataRuntime.kt`, `AbemaMetadataRuntimeCoordinator.kt` | not used |
+| ABEMA public bundles (#1374) | `abema_public_bundles` (`providers/abema/bundles.json`, compiled in), `abema_public_bundle_limits` (2 MiB, 30 s per file, 10 s to connect and without progress) | `AbemaPublicBundleCache.kt`, `AbemaPublicBundleHttp.kt` | `abema-runtime.ts` (desktop); the web worker and fixtures keep generated copies checked by `scripts/abema-bundle-manifest.py` |
 | ABEMA bootstrap reads (#1300) | `reveal_abema_bootstrap_media_token`, `abema_bootstrap_region`, `abema_bootstrap_channel`, `abema_bootstrap_slot`, `abema_bootstrap_program`, `abema_bootstrap_episode_source`, `abema_bootstrap_channel_source`, `abema_bootstrap_slot_source` | `AbemaBootstrapDriver.kt` (drives `native-bootstrap.js`) | not used |
+| ABEMA native bootstrap page (#1374) | `abema_app_version`, `abema_identity_valid`, `abema_bootstrap_csp`, `abema_bootstrap_request_allowed`, `abema_bootstrap_refusal_category`, `abema_device_type_id_valid`, `abema_modern_channels_url`, `abema_bootstrap_program_url`, `abema_license_url`, `abema_bootstrap_phase_refusal` | `AbemaNativeBootstrapPolicy.kt` (what the page may request, its content security policy and refusal categories); `AbemaBootstrapDriver.kt` (hands `native-bootstrap.js` each request URL, the app version and a channel or slot's license, checks a replay's license and maps a read refusal to the page's phase); `ConfiguredAbemaPlaybackResource.kt` (identity grammar). The page keeps the provider's own module calls and its check of the provider's device type request and answer, which it serves to the provider's module inside the page | not used |
+| ABEMA slot authority (#1374) | `abema_slot_receipt`, `abema_slot_receipt_check`, `abema_slot_mode_select`, `abema_slot_chase_current`, `abema_slot_needs_premium`, `abema_slot_premium_current` | `AbemaSlotAuthorityReceipt.kt`, `AbemaSlotChaseAdmission.kt`, `AbemaSlotLinearAdmission.kt` (they keep the scope identity, the clocks and the lock) | not used |
+| ABEMA replay streams (#1373) | `abema_replay_stream_allowed` | `AbemaBootstrapDriver.kt`, on the stream `native-bootstrap.js` chose (its `nativeFilter` keeps the provider-side choice) | `abema-app-replay.ts` (`validateAbemaAppSelection`), on the stream `abema-app-worker.ts` chose with the same filter; the provider frame checks again with its tested copy in `abema-protected-binding.ts` |
 | ABEMA replay lengths (#672) | `abema_replay_length_slot`, `abema_replay_length_manifest`, `abema_manifest_seconds`, `reveal_abema_media_token` | `AbemaMetadataRuntimeCoordinator.kt` (`replayLengths`, #1340); the provider's selector still runs in `metadata-runtime.js` | `abema-app-guest.ts`; desktop main's CORS rules (`policy.ts`) |
-| ABEMA media URLs | `abema_cdn_host`, `abema_media_source_verdict`, `abema_replay_source_bound`, `abema_declared_media_verdict`, `abema_license_allowed` | `AbemaCdnReview.kt`, `AbemaSlotNativePlayback.kt`, `AbemaReplayNativePlayback.kt`, `AbemaNativeBootstrapPolicy.kt`, `CachedPrototypeAbemaSession.kt` | `abema-app-live.ts`, `abema-app-replay.ts`, and the app page's check of the player packet (`abema-provider-frame.ts`, #1373); desktop main's CORS rules for the player frame's media and license (`policy.ts`, #1373); the provider frame, whose policy does not let it compile the core, checks again with its tested copy in `abema-protected-binding.ts` |
+| ABEMA media URLs | `abema_cdn_host`, `abema_media_source_verdict`, `abema_replay_source_bound`, `abema_declared_media_verdict`, `abema_license_allowed` | `AbemaCdnReview.kt`, `AbemaSlotNativePlayback.kt`, `AbemaReplayNativePlayback.kt`, `AbemaNativeBootstrapPolicy.kt`, `CachedPrototypeAbemaSession.kt`; `AbemaBootstrapDriver.kt` binds a configured replay's selection (#1373) | `abema-app-live.ts`, `abema-app-replay.ts`, and the app page's check of the player packet (`abema-provider-frame.ts`, #1373); desktop main's CORS rules for the player frame's media and license (`policy.ts`, #1373); the provider frame, whose policy does not let it compile the core, checks again with its tested copy in `abema-protected-binding.ts` |
 | ABEMA timeline thumbnails (#673) | `abema_timeline_prefix`, `abema_timeline_geometry`, `abema_timeline_sheet_url`, `abema_timeline_sprite_allowed` | `AbemaTimelineThumbnails.kt` | not read yet |
 | ABEMA guest chain (#1300) | `reveal_abema_guest_value`, `abema_guest_profile_user_id`, `abema_challenge_body_valid`, `abema_challenge_uri_valid`, `abema_device_challenge_expires_in`, `reveal_abema_device_challenge_value`, `abema_device_token_refusal` (the answers and request bodies `metadata-runtime.js` used to read itself; with `abema_token_body_valid` for the token request body) | `AbemaMetadataRuntimeCoordinator.kt` (guest sign-in and the account operations), `AbemaMetadataGuestReads.kt`; Android no longer calls `abema_account_challenge_deadline`, `reveal_abema_account_challenge_value` or `reveal_abema_validation_context_value`, which read the page's former projections | not used |
 
@@ -1695,7 +1702,10 @@ with their tests turned into vectors under `conformance/provider`:
 - **ABEMA bootstrap reads.** Android's native bootstrap reads its guest
   sources with these rules and returns Android's closed refusals
   (`AbemaBootstrapReadError`): each names the page phase and category it
-  reported before (#1300). The media token answer is at most 64 KiB, the
+  reported before (#1300). The media token answer is at most 64 KiB and
+  its token 1 to 8,192 printable ASCII characters, the rule
+  `reveal_abema_media_token` and the web's player packet apply to the same
+  token (#1373). The
   region page, configured channel list and answers 512 KiB, the fixed
   diagnostic sample's channel list 1 MiB with its earlier, looser rules. A
   slot read also takes whether a continuous run's Premium has lapsed, which
@@ -1706,6 +1716,14 @@ with their tests turned into vectors under `conformance/provider`:
   token; a channel playlist keeps the core's canonical playlist, the closed
   legacy query and, for the modern context, the device type the page used;
   a slot manifest follows the replay-length manifest rule.
+- **ABEMA replay streams.** A replay plays the provider's first available
+  stream that is DASH with ABEMA's custom Clear Key system ID and not
+  raw-key, as Android's native host chose before (#1373); its advertised
+  manifest's ad mode is one the player opens directly: none, client-side
+  ads (CSAI) or ABEMA's default. A MediaTailor manifest needs a server-made
+  session manifest the player does not have. The provider's runtimes filter
+  the gateway's streams; the native host or app page checks the chosen one
+  with the core.
 - **ABEMA replay lengths.** As Android's metadata runtime reads a listed
   broadcast's length (#672): its slot answer must be the requested slot and
   channel, ended by now, with `flags.timeshift` true and a `playback` object,
@@ -1747,9 +1765,10 @@ with their tests turned into vectors under `conformance/provider`:
   slashes or dot segments. A selected manifest is the content's own `.mpd`
   with its closed query: a replay's `t` and `enc=clear` without `dtid`, a
   channel's legacy selector keys, a broadcast slot's with `ccf=0`. A replay
-  is also bound to the provider's advertised manifest with only `t` and
-  `enc=clear` added, where the host has it (the web; Android's embedded
-  runtime builds the selection from it). Declared files stay on the
+  is also bound to the provider's advertised manifest with only the
+  provider's manifest-query pairs (`getManifestQuery`), `t` and `enc=clear`
+  added, on every platform: Android's bootstrap driver, the web's app page
+  and its provider frame (#1373). Declared files stay on the
   manifest's host with no query. The ClearKey license is a `POST` or its
   preflight to the exact endpoint, bound to the content. Route host
   allowlists are tables of the purposes' hosts; matching lowercases a host

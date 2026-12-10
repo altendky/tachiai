@@ -492,12 +492,12 @@
     if (channelDiagnostic && (!configuredChannel || replay || requestedAccount == null)) return;
     if (requestedModernChannelContext !== undefined && typeof requestedModernChannelContext !== 'boolean') return;
     if (requestedModernChannelContext === true && (!channelDiagnostic || !configuredChannel || replay || requestedAccount == null)) return;
+    // Kotlin checks each identity with the shared core before it starts the
+    // page (#1374); the page only refuses the wrong kind of argument.
     if (configuredSlot && (configured || configuredChannel || !replay || typeof requestedSlot !== 'string' ||
-      !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\/[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(requestedSlot))) return;
-    if (configuredChannel && (configured || replay || typeof requestedChannel !== 'string' ||
-      !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(requestedChannel))) return;
-    if (configured && (!replay || typeof requestedEpisode !== 'string' ||
-      !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(requestedEpisode))) return;
+      requestedSlot.split('/').length !== 2)) return;
+    if (configuredChannel && (configured || replay || typeof requestedChannel !== 'string')) return;
+    if (configured && (!replay || typeof requestedEpisode !== 'string')) return;
     const episodeId = configured ? requestedEpisode : '394-72_s10_p8529';
     const slotRequest = configuredSlot ? requestedSlot.split('/') : undefined;
     const channelId = configuredSlot ? slotRequest[0] : configuredChannel ? requestedChannel : 'abema-news';
@@ -520,7 +520,11 @@
     };
     const regionStep = () => configuredSlot ? 'SLOT' : 'CHANNEL';
     const afterRegion = () => configuredSlot ? 'slot' : 'context';
-    const channelsURL = () => 'https://api.abema.io/v1/channels';
+    // Every request URL is the shared core's, handed in by Kotlin (#1374).
+    const requestURL = value => {
+      if (typeof value !== 'string' || !value || value.length > 4096) throw new Error();
+      return value;
+    };
     const fetchChannels = url => {
       if (channelDiagnostic) phase = 'CHANNEL_REQUEST';
       return answer(url, { credentials: 'omit' }, configuredChannel || channelSlot ? 512 * 1024 : 1024 * 1024)
@@ -562,6 +566,9 @@
       },
       // The step Kotlin may call next, once the run's identity is ready.
       step: () => usable() && steps.size ? [...steps].join(',') : null,
+      // What the media token names: the browser's language and time zone.
+      locale: () => usable() && steps.has('token') ? stringify({ language: navigator.language,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }) : null,
       reply: handle => {
         const entry = usable() && replies.get(handle);
         if (!entry) return null;
@@ -577,24 +584,23 @@
         return entry.text.slice(offset, to);
       },
       release: handle => { replies.delete(handle); },
-      token: () => run('token', () => {
+      token: url => run('token', () => {
         // No refresh is attempted; only this foreground bootstrap owns the grant.
-        const tokenURL = new URL('https://api.p-c3-e.abema-tv.com/v1/media/token');
-        for (const [key, value] of Object.entries({ osName: 'pc', osVersion: '1.0.0', osLang: navigator.language,
-          osTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone, appVersion: 'v26.1126.0' })) tokenURL.searchParams.set(key, value);
-        return hold(answer(tokenURL, { credentials: 'omit', headers: { Authorization: 'Bearer ' + user.accessToken } }, 65536)
+        return hold(answer(requestURL(url), { credentials: 'omit', headers: { Authorization: 'Bearer ' + user.accessToken } }, 65536)
           .then(text => { next('mediaToken'); return text; }));
       }),
-      // The token Kotlin read from the token answer.
-      mediaToken: value => run('mediaToken', () => {
-        if (typeof value !== 'string' || !value || value.length > 8192) throw new Error();
+      // The token Kotlin read from the token answer, and the app version the
+      // client names.
+      mediaToken: (value, appVersion) => run('mediaToken', () => {
+        if (typeof value !== 'string' || !value || value.length > 8192 ||
+          typeof appVersion !== 'string' || !appVersion || appVersion.length > 64) throw new Error();
         user.mediaToken = value;
         state = 'WAITING_SOURCE'; phase = 'CONTENT';
         // Source/session construction below is supplied from reviewed provider
         // interfaces; never fall back to the original page or a guessed MPD.
         browser = load(60506).N;
         clientInfo = {
-          app: { type: load(87328).xl() ? 'web' : 'webmobile', version: 'v26.1126.0', environment: 'production' },
+          app: { type: load(87328).xl() ? 'web' : 'webmobile', version: appVersion, environment: 'production' },
           appEngine: { name: browser.browser.name, version: browser.browser.version },
           os: { name: browser.os.name, version: browser.os.version },
           device: { id: deviceId, mode: 'normal' },
@@ -616,25 +622,25 @@
         return 'ACCEPTED';
       }),
       // The public region page, for the slot or the modern channel context.
-      region: () => run('region', () => {
+      region: url => run('region', () => {
         // The caller owns this role. Provider data cannot supply phase names.
         phase = regionStep() + '_REGION_PAGE';
-        return hold(answer('https://abema.tv/now-on-air/abema-news', { credentials: 'omit', cache: 'no-store' }, 512 * 1024, true)
+        return hold(answer(requestURL(url), { credentials: 'omit', cache: 'no-store' }, 512 * 1024, true)
           .then(text => { next('regionCheck', afterRegion()); return text; }));
       }),
       // Provider status=true requires this additional CDN check. Requiring200
       // rather than its transport-error fallback is a stricter local refusal;
       // this status alone is never treated as returned Japan/country evidence.
       regionCheck: cdnURL => run('regionCheck', () => {
-        if (!['https://ds-glb-linear-abematv.akamaized.net/region', 'https://ds-linear-abematv.akamaized.net/region'].includes(cdnURL)) throw new Error();
+        const url = requestURL(cdnURL);
         phase = regionStep() + '_REGION_CDN';
-        return hold(fetchBytes(cdnURL, { credentials: 'omit', cache: 'no-store' }, 4096)
+        return hold(fetchBytes(url, { credentials: 'omit', cache: 'no-store' }, 4096)
           .then(checked => { checked.fill(0); alive(); next(afterRegion()); return ''; }));
       }),
-      slot: () => run('slot', () => {
+      slot: url => run('slot', () => {
         alive();
         phase = 'CONTENT';
-        return hold(answer('https://api.p-c3-e.abema-tv.com/v1/media/slots/' + slotRequest[1] + '?include=payperview', {
+        return hold(answer(requestURL(url), {
           credentials: 'omit', cache: 'no-store', headers: { Authorization: 'Bearer ' + user.accessToken },
         }, 512 * 1024).then(text => { next('linear', 'slotSource'); return text; }));
       }),
@@ -651,8 +657,9 @@
         else next('channels');
         return modernContext ? 'MODERN' : 'LEGACY';
       }),
-      // The modern channel context with the region object Kotlin read, then
-      // the channel list it selects.
+      // The modern channel context with the region object Kotlin read: the
+      // division and device type ID the provider chose, for Kotlin's channel
+      // list URL.
       context: regionText => run('context', () => {
         const region = handed(regionText);
         if (!record(region)) throw new Error();
@@ -676,13 +683,13 @@
           if (!division || typeof division !== 'object' || Array.isArray(division) ||
             (region.divisionCode === 0 ? Object.keys(division).length !== 0 :
               Object.keys(division).join(',') !== 'division' || division.division !== region.divisionCode)) refuseContext();
-          const channelURL = new URL('/v1/channels', load(74284).kt.api);
-          for (const [key, value] of Object.entries(division)) channelURL.searchParams.set(key, value);
-          if (deviceTypeId !== undefined) channelURL.searchParams.set('dtid', deviceTypeId);
-          return fetchChannels(channelURL);
+          next('modernChannels');
+          return stringify({ division: region.divisionCode === 0 ? null : division.division,
+            dtid: deviceTypeId === undefined ? null : String(deviceTypeId) });
         })());
       }),
-      channels: () => run('channels', () => hold(fetchChannels(channelsURL()))),
+      modernChannels: url => run('modernChannels', () => hold(fetchChannels(requestURL(url)))),
+      channels: url => run('channels', () => hold(fetchChannels(requestURL(url)))),
       // The selected channel object Kotlin read from the channel list; the
       // provider's selector picks its source.
       channelSource: channelText => run('channelSource', () => {
@@ -710,19 +717,19 @@
         next('license');
         return stringify({ uri: selected, dtid: modernContext && deviceTypeId !== undefined ? String(deviceTypeId) : null });
       }),
-      program: () => run('program', () => {
-        const metadataOrigin = configured ? load(74284).kt.api : 'https://api.abema.io';
-        return hold(answer(metadataOrigin + '/v1/video/programs/' + episodeId, {
+      program: url => run('program', () => {
+        return hold(answer(requestURL(url), {
           credentials: 'omit', headers: { Authorization: 'Bearer ' + user.accessToken },
         }, 512 * 1024).then(text => { next('programSource'); return text; }));
       }),
       // The program answer still held, with what Kotlin read from it: the
       // provider's DTO and gateway choose the stream.
-      programSource: (handle, arin, expiresAtMs, timelinePrefix) => run('programSource', () => {
+      // With the gateway URL Kotlin built for a configured program's arin.
+      programSource: (handle, arin, expiresAtMs, timelinePrefix, gateway) => run('programSource', () => {
         const entry = replies.get(handle);
         replies.delete(handle);
-        if (entry?.state !== 'DONE' || typeof arin !== 'string' || !/^[A-Za-z0-9_:.~-]{1,256}$/.test(arin) ||
-          arin === '.' || arin === '..' || !expiry(expiresAtMs) || !prefix(timelinePrefix)) throw new Error();
+        if (entry?.state !== 'DONE' || typeof arin !== 'string' || !arin || !expiry(expiresAtMs) ||
+          !prefix(timelinePrefix) || (configured ? typeof gateway !== 'string' : gateway !== null)) throw new Error();
         let metadata;
         try { metadata = parseBoundedJsonText(entry.text); } catch { refuseResponse(); }
         // Publish the selected availability window for the native host to
@@ -736,7 +743,7 @@
         if (program.id !== episodeId || program.playback?.arin !== arin) throw new Error();
         content = { source: { type: 'program', programId: episodeId, arin } };
         timeline = timelinePrefix ?? undefined;
-        if (configured) expectedGateway = 'https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/' + arin;
+        if (configured) expectedGateway = requestURL(gateway);
         return hold((async () => {
           const useCase = 'vod';
           phase = 'SOURCE';
@@ -777,15 +784,27 @@
               'SOURCE_SESSION_REQUIRED' : 'SOURCE_MODE_UNSUPPORTED';
             throw new Error();
           }
-          const url = new URL(manifest.url);
+          const url = new URL(manifest.url), manifestQuery = [];
           for (const [name, value] of load(32025).getManifestQuery({ useCase, isAdEnabled: true,
             appType: clientInfo.app.type, stream, manifest, contentSourceType: content.source.type,
-            safariMaxHeight: undefined })) if (value !== undefined) url.searchParams.append(name, value);
+            safariMaxHeight: undefined })) if (value !== undefined) {
+            url.searchParams.append(name, value);
+            manifestQuery.push({ name: String(name), value: String(value) });
+          }
           selected = load(65364).createMediaURL({ playbackURL: url.href, content,
             query: { t: user.mediaToken, enc: 'clear', dtid: content.source.deviceTypeId } });
-          if (typeof selected !== 'string' || selected.length > 2048) throw new Error();
+          if (typeof selected !== 'string' || selected.length > 2048 || typeof manifest.url !== 'string' ||
+            manifest.url.length > 2048 || manifestQuery.length > 64) throw new Error();
           next('license');
-          return stringify({ uri: selected });
+          // What the native host checks with the shared core (#1373): the
+          // stream (abemaReplayStreamAllowed) and the selection's binding to
+          // the advertised manifest and these manifest-query pairs
+          // (abemaReplaySourceBound).
+          const adMode = manifest.adInsertion.mode === modes.AD_INSERTION_MODE_NONE ? 'NONE' :
+            manifest.adInsertion.mode === modes.AD_INSERTION_MODE_CSAI ? 'CSAI' : 'ABEMA_DEFAULT';
+          return stringify({ uri: selected, advertised: manifest.url, manifestQuery,
+            stream: { technology: stream.streamingTechnology, systemId: mapping.DRM_SYSTEMID_MAPPING[stream.drm],
+              rawKey: stream.isRawKey === true, adMode } });
         })());
       }),
       // What Kotlin read from the slot answer: its advertised playlist object
@@ -826,38 +845,32 @@
         return stringify({ uri: selected });
       }),
       // After Kotlin accepts the selected source: the license configuration.
-      license: () => run('license', () => {
+      // A channel or slot's legacy license is Kotlin's URL; a replay's is the
+      // provider's configuration, which Kotlin checks before ready (#1374).
+      license: url => run('license', () => {
         phase = 'CONFIG';
         if (configuredSlot && !linearSlot) {
-          prepareLegacyLicense(load, user, slotRequest[1], 'slot');
+          license = requestURL(url);
           selectedChannel = channelId;
           selectedSlot = slotRequest[1];
           timeline = pendingTimeline;
-          return ready();
-        }
-        if (!replay || linearSlot) {
-          prepareLegacyLicense(load, user, channelId);
+        } else if (!replay || linearSlot) {
+          license = requestURL(url);
           selectedChannel = channelId;
           if (linearSlot) { selectedSlot = slotRequest[1]; selectedLinear = true; }
-          return ready();
+        } else {
+          if (url !== null) throw new Error();
+          const configuration = load(73418).createConfiguration(stream.drm, stream.licenseTemplateURL,
+            stream.certificateTemplateURL, clientInfo, content);
+          if (configuration?.keySystemId !== load(75284).CUSTOM_KEY_SYSTEM_ID ||
+            typeof configuration.licenseUrl !== 'string') throw new Error();
+          selectedEpisode = episodeId;
+          license = requestURL(configuration.licenseUrl);
         }
-        const configuration = load(73418).createConfiguration(stream.drm, stream.licenseTemplateURL,
-          stream.certificateTemplateURL, clientInfo, content);
-        if (configuration?.keySystemId !== load(75284).CUSTOM_KEY_SYSTEM_ID) throw new Error();
-        const licenseURL = new URL(configuration?.licenseUrl);
-        if (licenseURL.protocol !== 'https:' || licenseURL.hostname !== 'license.p-c3-e.abema-tv.com' || licenseURL.port ||
-          licenseURL.pathname !== '/abematv-dash' || licenseURL.username || licenseURL.password || licenseURL.hash) throw new Error();
-        if (configured) {
-          const names = Array.from(licenseURL.searchParams.keys());
-          if (new Set(names).size !== names.length ||
-            names.some(name => !['t', 'ct', 'cid', 'tt', 'tk', 'dt'].includes(name)) ||
-            licenseURL.searchParams.get('ct') !== 'program' || licenseURL.searchParams.get('cid') !== episodeId ||
-            licenseURL.searchParams.get('t') !== user.mediaToken) throw new Error();
-        }
-        selectedEpisode = episodeId;
-        license = licenseURL.href;
-        return ready();
+        next('ready');
+        return stringify({ uri: license });
       }),
+      ready: () => run('ready', ready),
       // Kotlin's refusal of an answer: a closed phase or the current one, a
       // closed category and, for a future slot, its start in epoch seconds.
       refuse: (refusedPhase, category, startAt) => {
@@ -922,10 +935,9 @@
           if (chasePresent) {
             const chase = requestedAccount.slotChase;
             if (!configuredSlot || !chase || typeof chase !== 'object' || Array.isArray(chase) ||
-              Object.keys(chase).sort().join(',') !== 'authorityIds,channelId,expiresAtMs,slotId' ||
+              Object.keys(chase).sort().join(',') !== 'channelId,expiresAtMs,slotId' ||
               chase.channelId !== slotRequest[0] || chase.slotId !== slotRequest[1] ||
-              !Number.isSafeInteger(chase.expiresAtMs) || chase.expiresAtMs <= 0 ||
-              !boundedAuthorityIds(chase.authorityIds)) refuseResponse();
+              !Number.isSafeInteger(chase.expiresAtMs) || chase.expiresAtMs <= 0) refuseResponse();
             // An unused candidate may expire without revoking ordinary ended
             // playback. Only the selected Chase arm activates its lifetime;
             // Kotlin claims its authorities against the slot.
@@ -958,22 +970,4 @@
       } catch { stop(true); }
     })();
   };
-  function prepareLegacyLicense(load, identity, contentId, contentType = 'channel') {
-    // Public legacy DASH wrapper binds the Clear Key endpoint to a Linear
-    // channel, or Timeshift slot, using these three parameters. Compose URL fields only;
-    // response processing stays in the unchanged provider helper.
-    const url = new URL(load(78307).rC.CLEARKEY);
-    if (url.protocol !== 'https:' || url.hostname !== 'license.p-c3-e.abema-tv.com' || url.port ||
-      url.pathname !== '/abematv-dash' || url.username || url.password || url.search || url.hash) throw new Error();
-    url.searchParams.set('t', identity.mediaToken);
-    if (!['channel', 'slot'].includes(contentType)) throw new Error();
-    url.searchParams.set('cid', contentId);
-    url.searchParams.set('ct', contentType);
-    license = url.href;
-  }
-  function boundedAuthorityIds(value) {
-    return Array.isArray(value) && value.length >= 1 && value.length <= 1000 &&
-      value.every(id => typeof id === 'string' && id.length >= 1 && id.length <= 256) &&
-      new Set(value).size === value.length && value.reduce((size, id) => size + id.length, 0) <= 65536;
-  }
 })();

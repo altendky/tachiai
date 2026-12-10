@@ -1,12 +1,10 @@
 package net.fstab.tachiai.feature.presentation
 
-import net.fstab.tachiai.platform.diagnostics.playerStateName
 import net.fstab.tachiai.core.FeedSide
 import net.fstab.tachiai.core.ConfiguredStreams
 import net.fstab.tachiai.core.configuredStreamRemoved
 import net.fstab.tachiai.core.SkipHoldRefusal
 import net.fstab.tachiai.platform.diagnostics.diagnosticVariant
-import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
@@ -2006,17 +2004,8 @@ open class PrototypeActivity : ComponentActivity() {
             if (reason == PlaybackHealthReason.SAMPLE_STATE_CHANGED && healthSignatures[index] == signature) return
             healthSignatures[index] = signature
             // Two lines (#1320): the app's view of the feed, then its player's.
-            viewerEvent("PLAYBACK_HEALTH", DiagnosticKey.SLOT to record.slot, DiagnosticKey.HEALTH to record.health,
-                DiagnosticKey.INTENT to record.intent, DiagnosticKey.INTENT_REVISION to record.intentRevision,
-                DiagnosticKey.DESIRED to record.appDesiredPlaying, DiagnosticKey.PREPARED to record.prepared,
-                DiagnosticKey.RETRYING to record.retrying, DiagnosticKey.TIMING_BUSY to record.timingBusy)
-            viewerEvent("PLAYBACK_HEALTH_PLAYER", DiagnosticKey.SLOT to record.slot, DiagnosticKey.PWR to player?.playWhenReady,
-                DiagnosticKey.PLAYING to player?.playing, DiagnosticKey.STATE to playerStateName(player?.state),
-                DiagnosticKey.SUPPRESSION to player?.suppressionReason, DiagnosticKey.ERROR_CODE to player?.errorCode,
-                DiagnosticKey.CLOCK_AGE_MS to player?.clockProgressAgeMs, DiagnosticKey.RENDER_AGE_MS to player?.renderProgressAgeMs,
-                DiagnosticKey.RENDERED to player?.renderedFrames, DiagnosticKey.TRANSPORT to transport?.evidence?.failure,
-                DiagnosticKey.OPERATION to transport?.evidence?.operation,
-                DiagnosticKey.EXCEPTION to transport?.evidence?.exceptionKind)
+            viewer(ViewerDiagnostic.PlaybackHealth(record))
+            viewer(ViewerDiagnostic.PlaybackHealthPlayer(record))
             worker.execute {
                 runCatching { PlaybackHealthJournal(java.io.File(noBackupFilesDir, "playback-health.tsv")).append(record) }
                     .onFailure { viewer(ViewerDiagnostic.PlaybackHealthJournalUnavailable) }
@@ -2541,10 +2530,6 @@ open class PrototypeActivity : ComponentActivity() {
 
     // TachiaiPrototype's lines: the core picks the line from what happened (#1380).
     private fun viewer(diagnostic: ViewerDiagnostic) = logViewerDiagnostic(diagnostic)
-    // The playback health lines stay field lists until the health journal's
-    // record reaches the core.
-    private fun viewerEvent(event: String, vararg entries: Pair<DiagnosticKey, Any?>) =
-        logDiagnosticEvent(Log.DEBUG, DiagnosticTag.VIEWER, event, *entries)
 
     // Effects reach main in order; one emitted while another is carried out
     // waits for it.

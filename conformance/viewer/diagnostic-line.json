@@ -575,6 +575,278 @@
       "expected": "TachiaiPrototype ROUTE_FAULT slot=B result=NO_ROUTE"
     },
     {
+      "name": "a feed's health as the app sees it",
+      "input": {
+        "diagnostic": {
+          "kind": "playbackHealth",
+          "record": {
+            "timestampMs": 1000,
+            "slot": "a",
+            "reason": "sampleStateChanged",
+            "health": "held",
+            "intent": "timing",
+            "intentRevision": 4,
+            "appDesiredPlaying": false,
+            "prepared": true,
+            "retryRequested": false,
+            "retrying": true,
+            "timingBusy": true,
+            "offsetBusy": false,
+            "barrierPending": false,
+            "player": {
+              "sampleAgeMs": 250,
+              "released": false,
+              "playWhenReady": true,
+              "playing": false,
+              "state": 3,
+              "suppressionReason": 0,
+              "errorCode": 2000,
+              "positionMs": -20000,
+              "durationMs": 60000,
+              "bufferedMs": -2000,
+              "clockProgressAgeMs": 5000,
+              "renderProgressAgeMs": 7000,
+              "renderedFrames": 100,
+              "droppedFrames": 2,
+              "decoderGeneration": 3
+            },
+            "transport": {
+              "ageMs": 500,
+              "evidence": {
+                "failure": "cancelled",
+                "phase": "response",
+                "localCancellation": true,
+                "exceptionKind": "interruptedIo",
+                "operation": "responseBody",
+                "phaseAvailable": true,
+                "proxyPresent": true
+              },
+              "stage": "mediaRequestRead"
+            }
+          }
+        }
+      },
+      "expected": "TachiaiPrototype PLAYBACK_HEALTH slot=A health=HELD intent=TIMING intentRevision=4 desired=false prepared=true retrying=true timingBusy=true"
+    },
+    {
+      "name": "a two-word health and intent",
+      "input": {
+        "diagnostic": {
+          "kind": "playbackHealth",
+          "record": {
+            "timestampMs": 1000,
+            "slot": "b",
+            "reason": "sampleStateChanged",
+            "health": "readyNotPlaying",
+            "intent": "offsetUnconfirmed",
+            "intentRevision": 4,
+            "appDesiredPlaying": false,
+            "prepared": true,
+            "retryRequested": false,
+            "retrying": true,
+            "timingBusy": true,
+            "offsetBusy": false,
+            "barrierPending": false,
+            "player": {
+              "sampleAgeMs": 250,
+              "released": false,
+              "playWhenReady": true,
+              "playing": false,
+              "state": 3,
+              "suppressionReason": 0,
+              "errorCode": 2000,
+              "positionMs": -20000,
+              "durationMs": 60000,
+              "bufferedMs": -2000,
+              "clockProgressAgeMs": 5000,
+              "renderProgressAgeMs": 7000,
+              "renderedFrames": 100,
+              "droppedFrames": 2,
+              "decoderGeneration": 3
+            },
+            "transport": {
+              "ageMs": 500,
+              "evidence": {
+                "failure": "cancelled",
+                "phase": "response",
+                "localCancellation": true,
+                "exceptionKind": "interruptedIo",
+                "operation": "responseBody",
+                "phaseAvailable": true,
+                "proxyPresent": true
+              },
+              "stage": "mediaRequestRead"
+            }
+          }
+        }
+      },
+      "expected": "TachiaiPrototype PLAYBACK_HEALTH slot=B health=READY_NOT_PLAYING intent=OFFSET_UNCONFIRMED intentRevision=4 desired=false prepared=true retrying=true timingBusy=true"
+    },
+    {
+      "name": "a feed's player and last transport failure",
+      "input": {
+        "diagnostic": {
+          "kind": "playbackHealthPlayer",
+          "record": {
+            "timestampMs": 1000,
+            "slot": "a",
+            "reason": "sampleStateChanged",
+            "health": "held",
+            "intent": "timing",
+            "intentRevision": 4,
+            "appDesiredPlaying": false,
+            "prepared": true,
+            "retryRequested": false,
+            "retrying": true,
+            "timingBusy": true,
+            "offsetBusy": false,
+            "barrierPending": false,
+            "player": {
+              "sampleAgeMs": 250,
+              "released": false,
+              "playWhenReady": true,
+              "playing": false,
+              "state": 3,
+              "suppressionReason": 0,
+              "errorCode": 2000,
+              "positionMs": -20000,
+              "durationMs": 60000,
+              "bufferedMs": -2000,
+              "clockProgressAgeMs": 5000,
+              "renderProgressAgeMs": 7000,
+              "renderedFrames": 100,
+              "droppedFrames": 2,
+              "decoderGeneration": 3
+            },
+            "transport": {
+              "ageMs": 500,
+              "evidence": {
+                "failure": "cancelled",
+                "phase": "response",
+                "localCancellation": true,
+                "exceptionKind": "interruptedIo",
+                "operation": "responseBody",
+                "phaseAvailable": true,
+                "proxyPresent": true
+              },
+              "stage": "mediaRequestRead"
+            }
+          }
+        }
+      },
+      "expected": "TachiaiPrototype PLAYBACK_HEALTH_PLAYER slot=A pwr=true playing=false state=READY suppression=0 errorCode=2000 clockAgeMs=5000 renderAgeMs=7000 rendered=100 transport=CANCELLED operation=RESPONSE_BODY exception=INTERRUPTED_IO"
+    },
+    {
+      "name": "no player or transport leaves their fields out",
+      "input": {
+        "diagnostic": {
+          "kind": "playbackHealthPlayer",
+          "record": {
+            "timestampMs": 1000,
+            "slot": "b",
+            "reason": "sampleStateChanged",
+            "health": "held",
+            "intent": "timing",
+            "intentRevision": 4,
+            "appDesiredPlaying": false,
+            "prepared": true,
+            "retryRequested": false,
+            "retrying": true,
+            "timingBusy": true,
+            "offsetBusy": false,
+            "barrierPending": false,
+            "player": null,
+            "transport": null
+          }
+        }
+      },
+      "expected": "TachiaiPrototype PLAYBACK_HEALTH_PLAYER slot=B"
+    },
+    {
+      "name": "a player state with no name",
+      "input": {
+        "diagnostic": {
+          "kind": "playbackHealthPlayer",
+          "record": {
+            "timestampMs": 1000,
+            "slot": "a",
+            "reason": "sampleStateChanged",
+            "health": "held",
+            "intent": "timing",
+            "intentRevision": 4,
+            "appDesiredPlaying": false,
+            "prepared": true,
+            "retryRequested": false,
+            "retrying": true,
+            "timingBusy": true,
+            "offsetBusy": false,
+            "barrierPending": false,
+            "player": {
+              "sampleAgeMs": 250,
+              "released": false,
+              "playWhenReady": true,
+              "playing": false,
+              "state": 0,
+              "suppressionReason": 4,
+              "errorCode": 2000,
+              "positionMs": -20000,
+              "durationMs": 60000,
+              "bufferedMs": -2000,
+              "clockProgressAgeMs": 5000,
+              "renderProgressAgeMs": 7000,
+              "renderedFrames": 100,
+              "droppedFrames": 2,
+              "decoderGeneration": 3
+            },
+            "transport": null
+          }
+        }
+      },
+      "expected": "TachiaiPrototype PLAYBACK_HEALTH_PLAYER slot=A pwr=true playing=false state=UNKNOWN suppression=4 errorCode=2000 clockAgeMs=5000 renderAgeMs=7000 rendered=100"
+    },
+    {
+      "name": "Media3's -1 for no suppression is outside the count and redacted, as before",
+      "input": {
+        "diagnostic": {
+          "kind": "playbackHealthPlayer",
+          "record": {
+            "timestampMs": 1000,
+            "slot": "a",
+            "reason": "sampleStateChanged",
+            "health": "held",
+            "intent": "timing",
+            "intentRevision": 4,
+            "appDesiredPlaying": false,
+            "prepared": true,
+            "retryRequested": false,
+            "retrying": true,
+            "timingBusy": true,
+            "offsetBusy": false,
+            "barrierPending": false,
+            "player": {
+              "sampleAgeMs": 250,
+              "released": false,
+              "playWhenReady": true,
+              "playing": false,
+              "state": 3,
+              "suppressionReason": -1,
+              "errorCode": 2000,
+              "positionMs": -20000,
+              "durationMs": 60000,
+              "bufferedMs": -2000,
+              "clockProgressAgeMs": 5000,
+              "renderProgressAgeMs": 7000,
+              "renderedFrames": 100,
+              "droppedFrames": 2,
+              "decoderGeneration": 3
+            },
+            "transport": null
+          }
+        }
+      },
+      "expected": "TachiaiPrototype PLAYBACK_HEALTH_PLAYER slot=A pwr=true playing=false state=READY suppression=REDACTED errorCode=2000 clockAgeMs=5000 renderAgeMs=7000 rendered=100"
+    },
+    {
       "name": "cleanup failed",
       "input": {
         "diagnostic": {

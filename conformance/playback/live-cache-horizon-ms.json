@@ -1,0 +1,42 @@
+{
+  "function": "live_cache_horizon_ms",
+  "description": "Where the rewind buffer evicts media (#618, Android's NativeLiveSegmentCache.evictLocked).",
+  "cases": [
+    {
+      "name": "nothing declared yet",
+      "input": {
+        "newestEndMs": null,
+        "providerWindowMs": 30000,
+        "behindLiveMs": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "near live: the window and two minutes",
+      "input": {
+        "newestEndMs": 1000000,
+        "providerWindowMs": 30000,
+        "behindLiveMs": 0
+      },
+      "expected": 850000
+    },
+    {
+      "name": "held behind: its distance and a margin",
+      "input": {
+        "newestEndMs": 1000000,
+        "providerWindowMs": 30000,
+        "behindLiveMs": 200000
+      },
+      "expected": 770000
+    },
+    {
+      "name": "capped at the delay limit",
+      "input": {
+        "newestEndMs": 1000000,
+        "providerWindowMs": 30000,
+        "behindLiveMs": 900000
+      },
+      "expected": 610000
+    }
+  ]
+}

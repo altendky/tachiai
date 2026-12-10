@@ -107,7 +107,11 @@ migration, sync and the conformance vectors, and the web binding marshals
 through serde, so the earlier "dependency-free" goal no longer applies.
 `sha2` computes route proofs byte for byte with Android's
 ([D7](https://github.com/altendky/tachiai/pull/993)). `serde_json` reads
-provider response bodies. The
+provider response bodies. `quick-xml`, without default features, reads
+protected manifests for their audits (#1375): the core refuses document types
+and entities before reading, bounds the input by the manifest's byte, element
+and depth limits and never recurses, and checks the namespace well-formedness
+Android's parsers check. The
 core still has no I/O, networking, platform or binding dependency in its
 default build. New core dependencies are pinned exactly (`=x.y.z`), at least
 two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
@@ -597,6 +601,24 @@ and follow `NativePlaybackDiagnosticsTest`'s sequences step by step.
 | Ages | `native_diagnostic_age` | `nativeDiagnosticAge` |
 | Decoder counters | `NativeVideoCounterState`, `NativeVideoDiagnosticCounters`, `native_video_counter_state`, `native_video_counters_observe` | `NativeVideoCounterTracker` compares decoder identities and passes whether it is the same decoder |
 | Clear Key exchange (#1373) | `clear_key_request` (a challenge's closed shape and whether it names the manifest's key IDs), `reveal_clear_key_license` (the standard licence of a helper's answer, in memory, for the same fresh CDM) | `ClearKeyRequestProbe.kt` (`clearKeyRequestMetadata`, `standardClearKeyLicense`), used by `OpaqueClearKeyExchange.kt`, `OneShotOpaquePlaybackLicense.kt` and `CachedPrototypeAbemaSession.kt`; `native-bootstrap.js` and `isolate-exchange.js` keep their minimum normalization, which Kotlin checks with the core. The browser's provider frame checks the challenge and normalizes the licence with tested copies (`abema-clear-key.ts`, used by `abema-cdm-owner.ts`) |
+
+### Live rewind and player tuning
+
+The same module holds the rules of a live feed's in-memory rewind buffer
+(#568, #618, #711, #722) and a native player's fixed tuning (#1375). The host
+keeps the bodies, its player's parser and segment index, the recording queue
+and the logs. The HLS recorder's state crosses into the core on each refresh
+and comes back with the rewritten playlist. The host resolves segment
+references the way its own player does, because the cache is keyed by the
+URLs that player requests. Only Android has a native player and a rewind
+buffer; the web and desktop players use neither.
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| HLS recorder | `hls_recorder_references`, `hls_recorder_rewrite`, `hls_recorder_report_due` and their records | `NativeHlsLiveRecorder.kt` keeps the state, resolves references with `java.net.URI`, publishes to the cache and logs |
+| Rewind buffer | `live_cache_limits`, `live_cache_rendition`, `live_recorded_format`, `live_recorded_rendition_pinned`, `live_cache_record_due_ms`, `live_cache_horizon_ms`, `live_cache_byte_evictions` | `NativeLiveSegmentCache.kt`, `NativeRecordedRenditionSelection.kt` |
+| Live DASH retention | `dash_retention_limits`, `dash_live_window_extension_ms`, `dash_timeline_retention`, `dash_retained_periods`, `dash_periods_out_of_sync`, `dash_segment_window`, `dash_segment_range` | `BoundedDashManifestParser.kt` (Media3's parser, segment index and URL templates stay) |
+| Player tuning | `native_player_tuning` (buffer durations, the live target range and catch-up speeds, the rewritten playlist cap, the DRM keepalive, playback budgets and the media setup limit), `quality_track_of_format` | `BoundedNativePlayer.kt`, `BoundedNativeDashPlayer.kt`, `NativePlaybackBudget.kt`, `BoundedMediaDataSource.kt`, `NativePlayerQuality.kt` |
 
 ## Failure journal
 
@@ -1715,6 +1737,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA request limit | `abema_request_limits` (one provider request: guest, profile, media token, program, gateway, region, channel, slot or license, #1258) | `AbemaHelperScripts.kt` (puts it in `native-bootstrap.js` and `metadata-runtime.js`) | `abema-app-guest.ts`; the player frame's license request (`abema-protected-dash-policy.ts`, sent by `abema-provider-frame.ts`) |
 | ABEMA strict JSON check | `abema_json_check` | `checkAbemaCollectionJson` (app-owned JSON) | not used |
 | ABEMA manifests | `abema_dash_classification`, `abema_dash_format_classification`, `abema_hls_classification`, `abema_first_hls_variant` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt` (diagnostic probe) | not used |
+| ABEMA protected manifest audits | `abema_request_initialization` (a manifest's default key IDs by scope, with closed reasons and counts), `abema_manifest_transitions`, `abema_manifest_transition` (which live refreshes keep the bound key IDs and the first manifest's protection shapes and markers, or declare none), `abema_manifest_declares_no_protection` (#557), `abema_common_pssh_hex` (#1375) | `AbemaRequestInitialization.kt`, `AbemaManifestTransitionPolicy.kt` | ABEMA's provider frame has no core (#1430): `abema-manifest-audit.ts` copies all but `abema_manifest_declares_no_protection`, tested against the core's vectors, for `abema-protected-dash-policy.ts` (a live clear period plays, as on Android) |
 | ABEMA News sources | `abema_news_playback_urls` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt`, `AbemaNewsNativePlayback.kt` | not used |
 | ABEMA bearer claims | `abema_bearer_expiry_ms`, `abema_bearer_device_id` | `AbemaAccountAuthorization.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account answers | `abema_account_content_type`, `abema_profile_answer`, `abema_profile_user_id`, `abema_email_registration` | `AbemaAccountAuthorization.kt`, `AbemaAccountTransport.kt` | `abema-account-policy.ts` (desktop) |

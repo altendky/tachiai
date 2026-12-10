@@ -1,0 +1,106 @@
+{
+  "function": "dash_periods_out_of_sync",
+  "description": "Whether a live refresh lost a period Media3 still plays (#722, Android's nativeDashPeriodsOutOfSync, from NativeRetainedDashPeriodsTest).",
+  "cases": [
+    {
+      "name": "the same periods",
+      "input": {
+        "previousStartsMs": [
+          0,
+          600000,
+          630000
+        ],
+        "firstStartMs": 0,
+        "count": 3
+      },
+      "expected": false
+    },
+    {
+      "name": "the first period left",
+      "input": {
+        "previousStartsMs": [
+          0,
+          600000,
+          630000
+        ],
+        "firstStartMs": 600000,
+        "count": 2
+      },
+      "expected": false
+    },
+    {
+      "name": "two periods left",
+      "input": {
+        "previousStartsMs": [
+          0,
+          600000,
+          630000
+        ],
+        "firstStartMs": 630000,
+        "count": 1
+      },
+      "expected": false
+    },
+    {
+      "name": "a new period",
+      "input": {
+        "previousStartsMs": [
+          0,
+          600000,
+          630000
+        ],
+        "firstStartMs": 600000,
+        "count": 3
+      },
+      "expected": false
+    },
+    {
+      "name": "no previous periods",
+      "input": {
+        "previousStartsMs": [],
+        "firstStartMs": 0,
+        "count": 1
+      },
+      "expected": false
+    },
+    {
+      "name": "a period lost after the first",
+      "input": {
+        "previousStartsMs": [
+          0,
+          600000,
+          630000
+        ],
+        "firstStartMs": 0,
+        "count": 2
+      },
+      "expected": true
+    },
+    {
+      "name": "two lost after the first left",
+      "input": {
+        "previousStartsMs": [
+          0,
+          600000,
+          630000
+        ],
+        "firstStartMs": 600000,
+        "count": 1
+      },
+      "expected": true
+    },
+    {
+      "name": "a first period that starts earlier",
+      "input": {
+        "previousStartsMs": [
+          0,
+          600000,
+          630000
+        ],
+        "firstStartMs": -1,
+        "count": 2
+      },
+      "expected": true
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "function": "live_cache_record_due_ms",
+  "description": "When a declared segment is due for recording (#618, Android's NativeLiveSegmentCache.recordableLocked).",
+  "cases": [
+    {
+      "name": "a 30 s window records at a quarter of the window",
+      "input": {
+        "newestEndMs": 230000,
+        "providerWindowMs": 30000,
+        "recordMarginMs": 30000
+      },
+      "expected": 222500
+    },
+    {
+      "name": "a long window records 30 s before a segment leaves",
+      "input": {
+        "newestEndMs": 1000000,
+        "providerWindowMs": 600000,
+        "recordMarginMs": 30000
+      },
+      "expected": 430000
+    },
+    {
+      "name": "no window",
+      "input": {
+        "newestEndMs": 1000000,
+        "providerWindowMs": 0,
+        "recordMarginMs": 30000
+      },
+      "expected": 1000000
+    },
+    {
+      "name": "a smaller margin",
+      "input": {
+        "newestEndMs": 1000000,
+        "providerWindowMs": 600000,
+        "recordMarginMs": 1000
+      },
+      "expected": 401000
+    }
+  ]
+}

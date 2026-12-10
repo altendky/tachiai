@@ -683,6 +683,16 @@ differ:
   (including the replay-length helper), and counts loads when each manifest
   request opens; the browser checks the document in its policy's audit and
   counts loads when it admits each manifest request and each retry of it.
+- Which protected ABEMA manifests play comes from the shared core
+  (`abema_request_initialization`, `abema_manifest_transition`,
+  [#1375](https://github.com/altendky/tachiai/issues/1375)). A replay's every
+  manifest declares the bound key IDs. A live source's first manifest must
+  declare them. Each refresh keeps them and only the first manifest's
+  protection shapes and DRM markers, or declares no protection at all: a
+  clear period, which plays. Android calls the core. ABEMA's player frame
+  has no core and uses a copy tested against the core's vectors
+  (`abema-manifest-audit.ts`). It still never reads a licence URL or payload
+  from the manifest. Its stream checks and licence request are its own.
 - The most bytes one media response may carry comes from the shared core
   (`media_request_limits`, [#1357](https://github.com/altendky/tachiai/issues/1357)):
   a segment 32 MiB, and a DASH manifest or an HLS playlist the DASH

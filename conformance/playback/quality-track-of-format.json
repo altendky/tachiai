@@ -1,0 +1,328 @@
+{
+  "function": "quality_track_of_format",
+  "description": "A player's track format as a quality track (Android's nativeQualityTrack).",
+  "cases": [
+    {
+      "name": "an AVC video track",
+      "input": {
+        "format": {
+          "kind": "video",
+          "sampleMimeType": "video/avc",
+          "bitrate": 3000000,
+          "width": 1280,
+          "height": 720,
+          "channelCount": -1,
+          "sampleRate": -1
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "codec": "avc",
+        "bitrateBps": 3000000,
+        "width": 1280,
+        "height": 720,
+        "channelCount": null,
+        "sampleRateHz": null
+      }
+    },
+    {
+      "name": "an HEVC video track without a bitrate",
+      "input": {
+        "format": {
+          "kind": "video",
+          "sampleMimeType": "video/hevc",
+          "bitrate": -1,
+          "width": 3840,
+          "height": 2160,
+          "channelCount": -1,
+          "sampleRate": -1
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "codec": "hevc",
+        "bitrateBps": null,
+        "width": 3840,
+        "height": 2160,
+        "channelCount": null,
+        "sampleRateHz": null
+      }
+    },
+    {
+      "name": "AV1",
+      "input": {
+        "format": {
+          "kind": "video",
+          "sampleMimeType": "video/av01",
+          "bitrate": 1,
+          "width": 16384,
+          "height": 1,
+          "channelCount": -1,
+          "sampleRate": -1
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "codec": "av1",
+        "bitrateBps": 1,
+        "width": 16384,
+        "height": 1,
+        "channelCount": null,
+        "sampleRateHz": null
+      }
+    },
+    {
+      "name": "VP8",
+      "input": {
+        "format": {
+          "kind": "video",
+          "sampleMimeType": "video/x-vnd.on2.vp8",
+          "bitrate": 0,
+          "width": 0,
+          "height": 0,
+          "channelCount": 2,
+          "sampleRate": 48000
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "codec": "vp8",
+        "bitrateBps": null,
+        "width": null,
+        "height": null,
+        "channelCount": null,
+        "sampleRateHz": null
+      }
+    },
+    {
+      "name": "VP9 over the size bound",
+      "input": {
+        "format": {
+          "kind": "video",
+          "sampleMimeType": "video/x-vnd.on2.vp9",
+          "bitrate": 5,
+          "width": 16385,
+          "height": 720,
+          "channelCount": -1,
+          "sampleRate": -1
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "codec": "vp9",
+        "bitrateBps": 5,
+        "width": null,
+        "height": 720,
+        "channelCount": null,
+        "sampleRateHz": null
+      }
+    },
+    {
+      "name": "an AAC audio track",
+      "input": {
+        "format": {
+          "kind": "audio",
+          "sampleMimeType": "audio/mp4a-latm",
+          "bitrate": 128000,
+          "width": -1,
+          "height": -1,
+          "channelCount": 2,
+          "sampleRate": 48000
+        }
+      },
+      "expected": {
+        "kind": "audio",
+        "codec": "aac",
+        "bitrateBps": 128000,
+        "width": null,
+        "height": null,
+        "channelCount": 2,
+        "sampleRateHz": 48000
+      }
+    },
+    {
+      "name": "Opus",
+      "input": {
+        "format": {
+          "kind": "audio",
+          "sampleMimeType": "audio/opus",
+          "bitrate": 96000,
+          "width": 1920,
+          "height": 1080,
+          "channelCount": 64,
+          "sampleRate": 768000
+        }
+      },
+      "expected": {
+        "kind": "audio",
+        "codec": "opus",
+        "bitrateBps": 96000,
+        "width": null,
+        "height": null,
+        "channelCount": 64,
+        "sampleRateHz": 768000
+      }
+    },
+    {
+      "name": "Vorbis over the bounds",
+      "input": {
+        "format": {
+          "kind": "audio",
+          "sampleMimeType": "audio/vorbis",
+          "bitrate": 96000,
+          "width": -1,
+          "height": -1,
+          "channelCount": 65,
+          "sampleRate": 768001
+        }
+      },
+      "expected": {
+        "kind": "audio",
+        "codec": "vorbis",
+        "bitrateBps": 96000,
+        "width": null,
+        "height": null,
+        "channelCount": null,
+        "sampleRateHz": null
+      }
+    },
+    {
+      "name": "AC-3",
+      "input": {
+        "format": {
+          "kind": "audio",
+          "sampleMimeType": "audio/ac3",
+          "bitrate": 384000,
+          "width": -1,
+          "height": -1,
+          "channelCount": 6,
+          "sampleRate": 48000
+        }
+      },
+      "expected": {
+        "kind": "audio",
+        "codec": "ac3",
+        "bitrateBps": 384000,
+        "width": null,
+        "height": null,
+        "channelCount": 6,
+        "sampleRateHz": 48000
+      }
+    },
+    {
+      "name": "E-AC-3",
+      "input": {
+        "format": {
+          "kind": "audio",
+          "sampleMimeType": "audio/eac3",
+          "bitrate": 384000,
+          "width": -1,
+          "height": -1,
+          "channelCount": 6,
+          "sampleRate": 48000
+        }
+      },
+      "expected": {
+        "kind": "audio",
+        "codec": "eac3",
+        "bitrateBps": 384000,
+        "width": null,
+        "height": null,
+        "channelCount": 6,
+        "sampleRateHz": 48000
+      }
+    },
+    {
+      "name": "E-AC-3 JOC",
+      "input": {
+        "format": {
+          "kind": "audio",
+          "sampleMimeType": "audio/eac3-joc",
+          "bitrate": 768000,
+          "width": -1,
+          "height": -1,
+          "channelCount": 16,
+          "sampleRate": 48000
+        }
+      },
+      "expected": {
+        "kind": "audio",
+        "codec": "eac3",
+        "bitrateBps": 768000,
+        "width": null,
+        "height": null,
+        "channelCount": 16,
+        "sampleRateHz": 48000
+      }
+    },
+    {
+      "name": "MP3",
+      "input": {
+        "format": {
+          "kind": "audio",
+          "sampleMimeType": "audio/mpeg",
+          "bitrate": 128000,
+          "width": -1,
+          "height": -1,
+          "channelCount": 2,
+          "sampleRate": 44100
+        }
+      },
+      "expected": {
+        "kind": "audio",
+        "codec": "mp3",
+        "bitrateBps": 128000,
+        "width": null,
+        "height": null,
+        "channelCount": 2,
+        "sampleRateHz": 44100
+      }
+    },
+    {
+      "name": "an unknown codec",
+      "input": {
+        "format": {
+          "kind": "audio",
+          "sampleMimeType": "audio/flac",
+          "bitrate": 900000,
+          "width": -1,
+          "height": -1,
+          "channelCount": 2,
+          "sampleRate": 96000
+        }
+      },
+      "expected": {
+        "kind": "audio",
+        "codec": "other",
+        "bitrateBps": 900000,
+        "width": null,
+        "height": null,
+        "channelCount": 2,
+        "sampleRateHz": 96000
+      }
+    },
+    {
+      "name": "no MIME type",
+      "input": {
+        "format": {
+          "kind": "video",
+          "sampleMimeType": null,
+          "bitrate": 1000000,
+          "width": 640,
+          "height": 360,
+          "channelCount": -1,
+          "sampleRate": -1
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "codec": "other",
+        "bitrateBps": 1000000,
+        "width": 640,
+        "height": 360,
+        "channelCount": null,
+        "sampleRateHz": null
+      }
+    }
+  ]
+}

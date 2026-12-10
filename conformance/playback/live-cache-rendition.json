@@ -1,0 +1,186 @@
+{
+  "function": "live_cache_rendition",
+  "description": "The rendition the rewind buffer records for one adaptation set (#618, #711, Android's NativeLiveSegmentCache.renditionLocked).",
+  "cases": [
+    {
+      "name": "no candidates",
+      "input": {
+        "candidates": [],
+        "refreshed": "720",
+        "active": {
+          "id": "720",
+          "bandwidth": 3000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "the refreshed playlist's rendition wins",
+      "input": {
+        "candidates": [
+          {
+            "id": "360",
+            "bandwidth": 800000
+          },
+          {
+            "id": "720",
+            "bandwidth": 3000000
+          },
+          {
+            "id": "1080",
+            "bandwidth": 6000000
+          }
+        ],
+        "refreshed": "1080",
+        "active": {
+          "id": "720",
+          "bandwidth": 3000000
+        }
+      },
+      "expected": "1080"
+    },
+    {
+      "name": "a refreshed rendition not declared here falls back to the active one",
+      "input": {
+        "candidates": [
+          {
+            "id": "360",
+            "bandwidth": 800000
+          },
+          {
+            "id": "720",
+            "bandwidth": 3000000
+          },
+          {
+            "id": "1080",
+            "bandwidth": 6000000
+          }
+        ],
+        "refreshed": "480",
+        "active": {
+          "id": "720",
+          "bandwidth": 3000000
+        }
+      },
+      "expected": "720"
+    },
+    {
+      "name": "the rendition the player is using",
+      "input": {
+        "candidates": [
+          {
+            "id": "360",
+            "bandwidth": 800000
+          },
+          {
+            "id": "720",
+            "bandwidth": 3000000
+          },
+          {
+            "id": "1080",
+            "bandwidth": 6000000
+          }
+        ],
+        "refreshed": null,
+        "active": {
+          "id": "360",
+          "bandwidth": 800000
+        }
+      },
+      "expected": "360"
+    },
+    {
+      "name": "in another period, the closest bandwidth",
+      "input": {
+        "candidates": [
+          {
+            "id": "ad-lo",
+            "bandwidth": 700000
+          },
+          {
+            "id": "ad-mid",
+            "bandwidth": 2500000
+          },
+          {
+            "id": "ad-hi",
+            "bandwidth": 5000000
+          }
+        ],
+        "refreshed": null,
+        "active": {
+          "id": "720",
+          "bandwidth": 3000000
+        }
+      },
+      "expected": "ad-mid"
+    },
+    {
+      "name": "equal distances keep the first",
+      "input": {
+        "candidates": [
+          {
+            "id": "a",
+            "bandwidth": 1000
+          },
+          {
+            "id": "b",
+            "bandwidth": 3000
+          }
+        ],
+        "refreshed": null,
+        "active": {
+          "id": "x",
+          "bandwidth": 2000
+        }
+      },
+      "expected": "a"
+    },
+    {
+      "name": "a repeated id takes its last bandwidth",
+      "input": {
+        "candidates": [
+          {
+            "id": "a",
+            "bandwidth": 1000
+          },
+          {
+            "id": "b",
+            "bandwidth": 5000
+          },
+          {
+            "id": "a",
+            "bandwidth": 4000
+          }
+        ],
+        "refreshed": null,
+        "active": {
+          "id": "x",
+          "bandwidth": 4200
+        }
+      },
+      "expected": "a"
+    },
+    {
+      "name": "nothing played yet",
+      "input": {
+        "candidates": [
+          {
+            "id": "360",
+            "bandwidth": 800000
+          },
+          {
+            "id": "720",
+            "bandwidth": 3000000
+          },
+          {
+            "id": "1080",
+            "bandwidth": 6000000
+          }
+        ],
+        "refreshed": null,
+        "active": null
+      },
+      "expected": null
+    }
+  ]
+}

@@ -210,6 +210,26 @@ functions! {
     viewer_main_step_fields(step, ms);
     native_playback_liveness_tracker();
     native_playback_liveness_observe(tracker, sample);
+    // A live feed's rewind recording and the player's tuning (#1375).
+    hls_recorder_references(text);
+    hls_recorder_rewrite(input);
+    hls_recorder_report_due(previous, refresh, now_ms, last_logged_ms);
+    live_cache_limits();
+    live_cache_rendition(candidates, refreshed, active);
+    live_recorded_format(formats, recorded);
+    live_recorded_rendition_pinned(provider_window_ms, behind_live_ms);
+    live_cache_record_due_ms(newest_end_ms, provider_window_ms, record_margin_ms);
+    live_cache_horizon_ms(newest_end_ms, provider_window_ms, behind_live_ms);
+    live_cache_byte_evictions(bodies, stored_bytes, max_bytes);
+    dash_retention_limits();
+    dash_live_window_extension_ms(window_ms, behind_live_ms);
+    dash_timeline_retention(input);
+    dash_retained_periods(previous, server, retainable);
+    dash_periods_out_of_sync(previous_starts_ms, first_start_ms, count);
+    dash_segment_window(input);
+    dash_segment_range(input);
+    native_player_tuning();
+    quality_track_of_format(format);
     native_diagnostic_age(now, began);
     native_video_counter_state();
     native_video_counters_observe(state, same_decoder, rendered, dropped, now);
@@ -676,6 +696,11 @@ functions! {
     abema_dash_format_classification(status, body);
     abema_first_hls_variant(body);
     abema_hls_classification(status, body);
+    abema_request_initialization(document);
+    abema_manifest_transitions(expected_kids);
+    abema_manifest_transition(transitions, document);
+    abema_manifest_declares_no_protection(document);
+    abema_common_pssh_hex(kids);
     abema_news_playback_urls(body_text, format) -> Result;
     abema_collection_continuation_valid(value);
     abema_collection_url(collection, next);

@@ -1,0 +1,15 @@
+{
+  "function": "live_cache_limits",
+  "description": "The rewind buffer's fixed limits (#618, Android's NativeLiveSegmentCache).",
+  "cases": [
+    {
+      "name": "the limits",
+      "input": {},
+      "expected": {
+        "maxBytes": 268435456,
+        "recordMarginMs": 30000,
+        "recordingThreads": 2
+      }
+    }
+  ]
+}

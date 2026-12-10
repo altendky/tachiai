@@ -160,6 +160,8 @@ functions! {
     media_request_limits();
     dash_admission_limits();
     dash_manifest_limits();
+    dash_manifest_load(loads, dynamic, now_ms);
+    dash_declared_files_allowed(urls);
     media_retry_limits();
     text_may_be_in_language(text, language);
     // Readings of Japanese names in the video (#1383).

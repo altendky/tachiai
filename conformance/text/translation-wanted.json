@@ -1,0 +1,6594 @@
+{
+  "function": "translation_wanted",
+  "description": "Whether provider text is sent to the translator (Android's ProviderTextTranslationSettings.languageRequest), for the effective Source language and the device language: never without a target, over 2000 UTF-16 units or without a letter; a fixed language never into itself nor for text without its script. Synthetic strings.",
+  "cases": [
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from auto into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from auto into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from auto into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from auto into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from en into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from en into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from en into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "Hello"
+      },
+      "name": "\"Hello\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from auto into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from auto into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from auto into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from auto into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ja into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ja into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ja into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from en into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from en into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from en into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ja into no target (2)"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ja into ja (2)"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ja into ko (2)"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "こんにちは"
+      },
+      "name": "\"こんにちは\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "山田"
+      },
+      "name": "\"山田\" from auto into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "山田"
+      },
+      "name": "\"山田\" from auto into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "山田"
+      },
+      "name": "\"山田\" from auto into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "山田"
+      },
+      "name": "\"山田\" from auto into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "山田"
+      },
+      "name": "\"山田\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "山田"
+      },
+      "name": "\"山田\" from ja into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ja into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ja into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "山田"
+      },
+      "name": "\"山田\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "山田"
+      },
+      "name": "\"山田\" from en into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "山田"
+      },
+      "name": "\"山田\" from en into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "山田"
+      },
+      "name": "\"山田\" from en into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "山田"
+      },
+      "name": "\"山田\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "山田"
+      },
+      "name": "\"山田\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "山田"
+      },
+      "name": "\"山田\" from zh into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "山田"
+      },
+      "name": "\"山田\" from zh into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "山田"
+      },
+      "name": "\"山田\" from zh into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "山田"
+      },
+      "name": "\"山田\" from zh into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "山田"
+      },
+      "name": "\"山田\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "山田"
+      },
+      "name": "\"山田\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "山田"
+      },
+      "name": "\"山田\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "山田"
+      },
+      "name": "\"山田\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "山田"
+      },
+      "name": "\"山田\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "山田"
+      },
+      "name": "\"山田\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "山田"
+      },
+      "name": "\"山田\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "山田"
+      },
+      "name": "\"山田\" from ja into no target (2)"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ja into ja (2)"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ja into ko (2)"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "山田"
+      },
+      "name": "\"山田\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from auto into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from auto into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from auto into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from auto into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ja into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ja into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ja into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from en into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from en into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from en into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from zh into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from zh into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from zh into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from zh into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ja into no target (2)"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ja into ja (2)"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ja into ko (2)"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "Hello 世界"
+      },
+      "name": "\"Hello 世界\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "123"
+      },
+      "name": "\"123\" from auto into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "123"
+      },
+      "name": "\"123\" from auto into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "123"
+      },
+      "name": "\"123\" from auto into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "123"
+      },
+      "name": "\"123\" from auto into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "123"
+      },
+      "name": "\"123\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "123"
+      },
+      "name": "\"123\" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "123"
+      },
+      "name": "\"123\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "123"
+      },
+      "name": "\"123\" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "123"
+      },
+      "name": "\"123\" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "123"
+      },
+      "name": "\"123\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "123"
+      },
+      "name": "\"123\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "123"
+      },
+      "name": "\"123\" from en into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "123"
+      },
+      "name": "\"123\" from en into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "123"
+      },
+      "name": "\"123\" from en into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "123"
+      },
+      "name": "\"123\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "123"
+      },
+      "name": "\"123\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "123"
+      },
+      "name": "\"123\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "123"
+      },
+      "name": "\"123\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "123"
+      },
+      "name": "\"123\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "123"
+      },
+      "name": "\"123\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "123"
+      },
+      "name": "\"123\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "123"
+      },
+      "name": "\"123\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "123"
+      },
+      "name": "\"123\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "123"
+      },
+      "name": "\"123\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "123"
+      },
+      "name": "\"123\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "123"
+      },
+      "name": "\"123\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "123"
+      },
+      "name": "\"123\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "123"
+      },
+      "name": "\"123\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "123"
+      },
+      "name": "\"123\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "123"
+      },
+      "name": "\"123\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "123"
+      },
+      "name": "\"123\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "123"
+      },
+      "name": "\"123\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "123"
+      },
+      "name": "\"123\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "123"
+      },
+      "name": "\"123\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "123"
+      },
+      "name": "\"123\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "123"
+      },
+      "name": "\"123\" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "123"
+      },
+      "name": "\"123\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "123"
+      },
+      "name": "\"123\" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "123"
+      },
+      "name": "\"123\" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "123"
+      },
+      "name": "\"123\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "   "
+      },
+      "name": "\"   \" from auto into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "   "
+      },
+      "name": "\"   \" from auto into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "   "
+      },
+      "name": "\"   \" from auto into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "   "
+      },
+      "name": "\"   \" from auto into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "   "
+      },
+      "name": "\"   \" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "   "
+      },
+      "name": "\"   \" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "   "
+      },
+      "name": "\"   \" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "   "
+      },
+      "name": "\"   \" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "   "
+      },
+      "name": "\"   \" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "   "
+      },
+      "name": "\"   \" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "   "
+      },
+      "name": "\"   \" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "   "
+      },
+      "name": "\"   \" from en into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "   "
+      },
+      "name": "\"   \" from en into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "   "
+      },
+      "name": "\"   \" from en into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "   "
+      },
+      "name": "\"   \" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "   "
+      },
+      "name": "\"   \" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "   "
+      },
+      "name": "\"   \" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "   "
+      },
+      "name": "\"   \" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "   "
+      },
+      "name": "\"   \" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "   "
+      },
+      "name": "\"   \" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "   "
+      },
+      "name": "\"   \" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "   "
+      },
+      "name": "\"   \" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "   "
+      },
+      "name": "\"   \" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "   "
+      },
+      "name": "\"   \" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "   "
+      },
+      "name": "\"   \" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "   "
+      },
+      "name": "\"   \" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "   "
+      },
+      "name": "\"   \" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "   "
+      },
+      "name": "\"   \" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "   "
+      },
+      "name": "\"   \" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "   "
+      },
+      "name": "\"   \" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "   "
+      },
+      "name": "\"   \" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "   "
+      },
+      "name": "\"   \" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "   "
+      },
+      "name": "\"   \" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "   "
+      },
+      "name": "\"   \" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "   "
+      },
+      "name": "\"   \" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "   "
+      },
+      "name": "\"   \" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "   "
+      },
+      "name": "\"   \" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "   "
+      },
+      "name": "\"   \" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "   "
+      },
+      "name": "\"   \" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "   "
+      },
+      "name": "\"   \" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": ""
+      },
+      "name": "\"\" from auto into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": ""
+      },
+      "name": "\"\" from auto into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": ""
+      },
+      "name": "\"\" from auto into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": ""
+      },
+      "name": "\"\" from auto into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": ""
+      },
+      "name": "\"\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": ""
+      },
+      "name": "\"\" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": ""
+      },
+      "name": "\"\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": ""
+      },
+      "name": "\"\" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": ""
+      },
+      "name": "\"\" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": ""
+      },
+      "name": "\"\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": ""
+      },
+      "name": "\"\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": ""
+      },
+      "name": "\"\" from en into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": ""
+      },
+      "name": "\"\" from en into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": ""
+      },
+      "name": "\"\" from en into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": ""
+      },
+      "name": "\"\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": ""
+      },
+      "name": "\"\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": ""
+      },
+      "name": "\"\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": ""
+      },
+      "name": "\"\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": ""
+      },
+      "name": "\"\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": ""
+      },
+      "name": "\"\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": ""
+      },
+      "name": "\"\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": ""
+      },
+      "name": "\"\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": ""
+      },
+      "name": "\"\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": ""
+      },
+      "name": "\"\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": ""
+      },
+      "name": "\"\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": ""
+      },
+      "name": "\"\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": ""
+      },
+      "name": "\"\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": ""
+      },
+      "name": "\"\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": ""
+      },
+      "name": "\"\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": ""
+      },
+      "name": "\"\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": ""
+      },
+      "name": "\"\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": ""
+      },
+      "name": "\"\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": ""
+      },
+      "name": "\"\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": ""
+      },
+      "name": "\"\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": ""
+      },
+      "name": "\"\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": ""
+      },
+      "name": "\"\" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": ""
+      },
+      "name": "\"\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": ""
+      },
+      "name": "\"\" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": ""
+      },
+      "name": "\"\" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": ""
+      },
+      "name": "\"\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from auto into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from auto into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from auto into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from auto into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from en into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from en into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from en into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "!!!"
+      },
+      "name": "\"!!!\" from ja into xx (2)"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "name": "2000 UTF-16 units of 'x' from auto into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "name": "2000 UTF-16 units of 'x' from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "name": "2000 UTF-16 units of 'x' from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "name": "2001 UTF-16 units of 'x' from auto into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "name": "2001 UTF-16 units of 'x' from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "name": "2001 UTF-16 units of 'x' from ja into en (2)"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+      },
+      "name": "2000 UTF-16 units of 'あ' from auto into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+      },
+      "name": "2000 UTF-16 units of 'あ' from ja into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+      },
+      "name": "2000 UTF-16 units of 'あ' from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from auto into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from auto into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from auto into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from auto into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from en into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from en into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from en into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "𠮷"
+      },
+      "name": "\"𠮷\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from auto into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from auto into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from auto into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from auto into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from en into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from en into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from en into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "𝐀"
+      },
+      "name": "\"𝐀\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "〇"
+      },
+      "name": "\"〇\" from auto into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "〇"
+      },
+      "name": "\"〇\" from auto into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "〇"
+      },
+      "name": "\"〇\" from auto into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "〇"
+      },
+      "name": "\"〇\" from auto into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "〇"
+      },
+      "name": "\"〇\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "〇"
+      },
+      "name": "\"〇\" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "〇"
+      },
+      "name": "\"〇\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "〇"
+      },
+      "name": "\"〇\" from en into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "〇"
+      },
+      "name": "\"〇\" from en into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "〇"
+      },
+      "name": "\"〇\" from en into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "〇"
+      },
+      "name": "\"〇\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "〇"
+      },
+      "name": "\"〇\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "〇"
+      },
+      "name": "\"〇\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "〇"
+      },
+      "name": "\"〇\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "〇"
+      },
+      "name": "\"〇\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "〇"
+      },
+      "name": "\"〇\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "〇"
+      },
+      "name": "\"〇\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "〇"
+      },
+      "name": "\"〇\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "〇"
+      },
+      "name": "\"〇\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "〇"
+      },
+      "name": "\"〇\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "〇"
+      },
+      "name": "\"〇\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "〇"
+      },
+      "name": "\"〇\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "〇"
+      },
+      "name": "\"〇\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "〇"
+      },
+      "name": "\"〇\" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "〇"
+      },
+      "name": "\"〇\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from auto into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from auto into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from auto into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from auto into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from en into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from en into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from en into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "Ⅳ"
+      },
+      "name": "\"Ⅳ\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from auto into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from auto into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from auto into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from auto into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from en into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from en into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from en into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "Ⓐ"
+      },
+      "name": "\"Ⓐ\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from auto into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from auto into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from auto into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from auto into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from en into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from en into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from en into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "́"
+      },
+      "name": "\"\\u{301}\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from auto into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from auto into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from auto into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from auto into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from en into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from en into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from en into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ko into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ko into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ko into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "안녕"
+      },
+      "name": "\"안녕\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from auto into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from auto into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from auto into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from auto into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from en into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from en into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from en into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ru into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ru into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ru into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ru into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "Привет"
+      },
+      "name": "\"Привет\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from auto into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from auto into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from auto into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from auto into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from en into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from en into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from en into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from th into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from th into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from th into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from th into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "สวัสดี"
+      },
+      "name": "\"สว\\u{e31}สด\\u{e35}\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": null,
+        "text": "ー"
+      },
+      "name": "\"ー\" from auto into no target"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "ー"
+      },
+      "name": "\"ー\" from auto into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ja",
+        "text": "ー"
+      },
+      "name": "\"ー\" from auto into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "ko",
+        "text": "ー"
+      },
+      "name": "\"ー\" from auto into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "xx",
+        "text": "ー"
+      },
+      "name": "\"ー\" from auto into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "ー"
+      },
+      "name": "\"ー\" from ja into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ja into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ja into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ja into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": null,
+        "text": "ー"
+      },
+      "name": "\"ー\" from en into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "en",
+        "text": "ー"
+      },
+      "name": "\"ー\" from en into en"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ja",
+        "text": "ー"
+      },
+      "name": "\"ー\" from en into ja"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "ko",
+        "text": "ー"
+      },
+      "name": "\"ー\" from en into ko"
+    },
+    {
+      "expected": true,
+      "input": {
+        "sourceLanguage": "en",
+        "targetLanguage": "xx",
+        "text": "ー"
+      },
+      "name": "\"ー\" from en into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": null,
+        "text": "ー"
+      },
+      "name": "\"ー\" from ko into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "en",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ko into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ja",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ko into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "ko",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ko into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ko",
+        "targetLanguage": "xx",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ko into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": null,
+        "text": "ー"
+      },
+      "name": "\"ー\" from zh into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "en",
+        "text": "ー"
+      },
+      "name": "\"ー\" from zh into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ja",
+        "text": "ー"
+      },
+      "name": "\"ー\" from zh into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "ko",
+        "text": "ー"
+      },
+      "name": "\"ー\" from zh into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "zh",
+        "targetLanguage": "xx",
+        "text": "ー"
+      },
+      "name": "\"ー\" from zh into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": null,
+        "text": "ー"
+      },
+      "name": "\"ー\" from ru into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "en",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ru into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ja",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ru into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "ko",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ru into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ru",
+        "targetLanguage": "xx",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ru into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": null,
+        "text": "ー"
+      },
+      "name": "\"ー\" from th into no target"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "en",
+        "text": "ー"
+      },
+      "name": "\"ー\" from th into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ja",
+        "text": "ー"
+      },
+      "name": "\"ー\" from th into ja"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "ko",
+        "text": "ー"
+      },
+      "name": "\"ー\" from th into ko"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "th",
+        "targetLanguage": "xx",
+        "text": "ー"
+      },
+      "name": "\"ー\" from th into xx"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": null,
+        "text": "ー"
+      },
+      "name": "\"ー\" from ja into no target (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ja into en (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ja",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ja into ja (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "ko",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ja into ko (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "xx",
+        "text": "ー"
+      },
+      "name": "\"ー\" from ja into xx (2)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "auto",
+        "targetLanguage": "en",
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀"
+      },
+      "name": "2001 UTF-16 units of 'a' from auto into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀"
+      },
+      "name": "2001 UTF-16 units of 'a' from ja into en"
+    },
+    {
+      "expected": false,
+      "input": {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀"
+      },
+      "name": "2001 UTF-16 units of 'a' from ja into en (2)"
+    }
+  ]
+}

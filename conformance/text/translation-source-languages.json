@@ -1,0 +1,64 @@
+{
+  "function": "translation_source_languages",
+  "description": "The fixed Source language choices in Android's order (PROVIDER_SOURCE_LANGUAGES); Auto comes first, apart.",
+  "cases": [
+    {
+      "name": "Android's choices",
+      "input": {},
+      "expected": [
+        {
+          "tag": "ja",
+          "label": "Japanese"
+        },
+        {
+          "tag": "en",
+          "label": "English"
+        },
+        {
+          "tag": "ko",
+          "label": "Korean"
+        },
+        {
+          "tag": "zh",
+          "label": "Chinese"
+        },
+        {
+          "tag": "es",
+          "label": "Spanish"
+        },
+        {
+          "tag": "pt",
+          "label": "Portuguese"
+        },
+        {
+          "tag": "fr",
+          "label": "French"
+        },
+        {
+          "tag": "de",
+          "label": "German"
+        },
+        {
+          "tag": "it",
+          "label": "Italian"
+        },
+        {
+          "tag": "ru",
+          "label": "Russian"
+        },
+        {
+          "tag": "th",
+          "label": "Thai"
+        },
+        {
+          "tag": "vi",
+          "label": "Vietnamese"
+        },
+        {
+          "tag": "id",
+          "label": "Indonesian"
+        }
+      ]
+    }
+  ]
+}

@@ -192,6 +192,7 @@ functions! {
     frame_text_run(feed, override_on, main_pane, surface_readable);
     frame_text_main_feed(selected, primary);
     frame_text_sample_size(width, height, long_edge);
+    frame_text_detail_size(width, height, sample_width);
     frame_text_view_box(bounds, frame_width, frame_height, video);
     frame_text_clear_area(width, height, insets);
     frame_text_chip_place(target, chip_width, chip_height, clear);
@@ -212,6 +213,24 @@ functions! {
     frame_text_name_tuning();
     frame_text_names_start();
     frame_text_names_pair(state, blocks, romanize, frame_width, frame_height, detail_possible, detail_reads);
+    // Translating provider text (#1383).
+    translation_source_languages();
+    translation_source_language_valid(tag);
+    translation_source_language_label(tag);
+    translation_limits();
+    translation_wanted(text, source_language, target_language);
+    translation_target_language(locale_tag);
+    translation_source(source_language, detected, target_language);
+    translation_keeps_original(text, translated);
+    translation_model_retry_due(failed_at_ms, now_ms);
+    translation_availability(unsupported_target, models);
+    translation_settings_text(line);
+    // Seek-preview tiles (#1383).
+    scrub_sheet_geometry_valid(geometry);
+    scrub_tile_at(geometry, position_ms, duration_ms);
+    scrub_tile_bounds(geometry, column, row, image_width, image_height);
+    scrub_sheets_to_fetch(geometry, position_ms, duration_ms);
+    scrub_preview_limits();
     feed_failure_limits();
     feed_failure_reasons();
     failure_journal_vocabulary();

@@ -1,7 +1,22 @@
 package net.fstab.tachiai.presentation
 
 import java.util.Locale
-import net.fstab.tachiai.core.textMayBeInLanguage
+import net.fstab.tachiai.core.TranslationAvailability
+import net.fstab.tachiai.core.TranslationModel
+import net.fstab.tachiai.core.TranslationModelState
+import net.fstab.tachiai.core.TranslationSettingsLine
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.translationAvailability
+import net.fstab.tachiai.core.translationKeepsOriginal
+import net.fstab.tachiai.core.translationLimits
+import net.fstab.tachiai.core.translationModelRetryDue
+import net.fstab.tachiai.core.translationSettingsText
+import net.fstab.tachiai.core.translationSource
+import net.fstab.tachiai.core.translationSourceLanguageLabel
+import net.fstab.tachiai.core.translationSourceLanguageValid
+import net.fstab.tachiai.core.translationSourceLanguages
+import net.fstab.tachiai.core.translationTargetLanguage as coreTranslationTargetLanguage
+import net.fstab.tachiai.core.translationWanted
 import net.fstab.tachiai.model.LanguageChoice
 import net.fstab.tachiai.model.ProviderTextSettings
 import net.fstab.tachiai.model.SourceLanguage
@@ -26,7 +41,9 @@ import kotlinx.coroutines.flow.flow
 
 // Display-only translation of provider-supplied text (#643). Search, matching,
 // persistence and IDs always keep the original; Tachiai's own strings never
-// enter this layer.
+// enter this layer. The shared core decides what is translated, what an
+// answer means, when a failed model is retried and what the settings say
+// (#1383); ML Kit stays here.
 
 /** A provider instance's Source language: [AUTO] detects each string, otherwise a fixed BCP-47 language. */
 @JvmInline
@@ -35,19 +52,14 @@ internal value class ProviderSourceLanguage(val tag: String) {
     companion object {
         const val AUTO_TAG = "auto"
         val AUTO = ProviderSourceLanguage(AUTO_TAG)
-        fun valid(tag: String) = tag == AUTO_TAG || PROVIDER_SOURCE_LANGUAGES.any { it.first == tag }
+        fun valid(tag: String) = translationSourceLanguageValid(tag)
     }
 }
 
 /** The common Source language choices. Labels are Tachiai UI text, not provider text. */
-internal val PROVIDER_SOURCE_LANGUAGES: List<Pair<String, String>> = listOf(
-    "ja" to "Japanese", "en" to "English", "ko" to "Korean", "zh" to "Chinese", "es" to "Spanish",
-    "pt" to "Portuguese", "fr" to "French", "de" to "German", "it" to "Italian", "ru" to "Russian",
-    "th" to "Thai", "vi" to "Vietnamese", "id" to "Indonesian",
-)
+internal val PROVIDER_SOURCE_LANGUAGES: List<Pair<String, String>> = translationSourceLanguages().map { it.tag to it.label }
 
-internal fun providerSourceLanguageLabel(language: ProviderSourceLanguage): String =
-    if (language.auto) "Auto" else PROVIDER_SOURCE_LANGUAGES.firstOrNull { it.first == language.tag }?.second ?: language.tag
+internal fun providerSourceLanguageLabel(language: ProviderSourceLanguage): String = translationSourceLanguageLabel(language.tag)
 
 /** The model's provider default: ABEMA text is Japanese; kanji-only strings would otherwise be detected as Chinese. */
 internal fun defaultProviderSourceLanguage(service: PrototypeService): ProviderSourceLanguage =
@@ -142,18 +154,18 @@ internal data class ProviderTextTranslationSettings(
      * in-stream override, and uses this provider's Source language.
      */
     fun languageRequest(text: String, source: ProviderTextSource, target: String?): TranslationRequest? {
-        if (target == null || text.length > MAX_TRANSLATED_TEXT || text.none(Char::isLetter)) return null
+        if (target == null) return null
         val language = sourceLanguage(source)
-        if (!language.auto && (language.tag == target || !textMayBeInLanguage(text, language.tag))) return null
-        return TranslationRequest(text, language, target)
+        return if (translationWanted(text, language.tag, target)) TranslationRequest(text, language, target) else null
     }
 }
 
-internal const val MAX_TRANSLATED_TEXT = 2_000
+private val LIMITS = translationLimits()
+
+internal val MAX_TRANSLATED_TEXT = LIMITS.maxTextUnits
 
 /** Device language as the translation target, or null when it is not a plain language. */
-internal fun translationTargetLanguage(locale: Locale): String? =
-    locale.toLanguageTag().substringBefore('-').lowercase(Locale.ROOT).takeIf { it.length in 2..3 && it != "und" }
+internal fun translationTargetLanguage(locale: Locale): String? = coreTranslationTargetLanguage(locale.toLanguageTag())
 
 internal data class TranslationRequest(val text: String, val source: ProviderSourceLanguage, val target: String)
 
@@ -167,29 +179,8 @@ internal interface TextTranslationEngine {
     suspend fun translate(text: String, source: String, target: String): String
 }
 
-internal sealed interface TranslationAvailability {
-    data object Idle : TranslationAvailability
-    data class Downloading(val languages: Set<String>) : TranslationAvailability
-    data object Ready : TranslationAvailability
-    data class TargetUnsupported(val target: String) : TranslationAvailability
-    data class DownloadFailed(val languages: Set<String>) : TranslationAvailability
-}
-
-internal fun translationAvailabilityText(enabled: Boolean, availability: TranslationAvailability): String = when {
-    !enabled -> "Off. Provider text is shown as supplied."
-    else -> when (availability) {
-        TranslationAvailability.Idle -> "On. Text is translated as it appears."
-        is TranslationAvailability.Downloading -> "Downloading ${languageNames(availability.languages)} translation model… Originals are shown until it is ready."
-        TranslationAvailability.Ready -> "On. Translated text replaces originals once ready."
-        is TranslationAvailability.TargetUnsupported -> "Translation is unavailable: this device language is not supported. Originals are shown."
-        is TranslationAvailability.DownloadFailed -> "Translation is unavailable: the ${languageNames(availability.languages)} model could not be downloaded. Originals are shown; it is retried later."
-    }
-}
-
-private fun languageNames(languages: Set<String>) = languages.sorted().joinToString(", ") { tag ->
-    PROVIDER_SOURCE_LANGUAGES.firstOrNull { it.first == tag }?.second
-        ?: Locale.forLanguageTag(tag).getDisplayLanguage(Locale.ENGLISH).ifBlank { tag }
-}
+internal fun translationAvailabilityText(enabled: Boolean, availability: TranslationAvailability): String =
+    translationSettingsText(TranslationSettingsLine.ProviderTextStatus(enabled, true, availability)).render()
 
 /** Android's view of a model text settings document; a language Android does not offer is left out. */
 internal fun ProviderTextSettings.android() = ProviderTextTranslationSettings(
@@ -206,8 +197,7 @@ internal fun ProviderTextSettings.android() = ProviderTextTranslationSettings(
 internal class ProviderTextTranslator(
     private val engine: TextTranslationEngine,
     private val scope: CoroutineScope,
-    private val cacheEntries: Int = 1_024,
-    private val retryAfterMillis: Long = 5 * 60_000L,
+    private val cacheEntries: Int = LIMITS.cacheEntries,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private sealed interface Outcome {
@@ -267,12 +257,13 @@ internal class ProviderTextTranslator(
     private suspend fun resolve(request: TranslationRequest): Outcome {
         val outcome = try {
             if (!checkTarget(request.target)) Outcome.Unavailable else {
-                val source = if (request.source.auto) normalizedDetection(engine.identify(request.text)) else request.source.tag
+                val detected = if (request.source.auto) engine.identify(request.text) else null
+                val source = translationSource(request.source.tag, detected, request.target)
                 when {
-                    source == null || source == request.target || !engine.supports(source) -> Outcome.KeepOriginal
+                    source == null || !engine.supports(source) -> Outcome.KeepOriginal
                     !model(Pair(source, request.target)).await() -> Outcome.Unavailable
                     else -> engine.translate(request.text, source, request.target).let {
-                        if (it.isBlank() || it == request.text) Outcome.KeepOriginal else Outcome.Translated(it)
+                        if (translationKeepsOriginal(request.text, it)) Outcome.KeepOriginal else Outcome.Translated(it)
                     }
                 }
             }
@@ -281,10 +272,6 @@ internal class ProviderTextTranslator(
         if (outcome != Outcome.Unavailable) synchronized(lock) { cache[request] = outcome }
         return outcome
     }
-
-    // A script subtag (for example ja-Latn) is romanized text; treat it as unsure.
-    private fun normalizedDetection(tag: String?): String? =
-        tag?.lowercase(Locale.ROOT)?.takeIf { it != "und" && '-' !in it && it.length in 2..3 }
 
     private fun checkTarget(target: String): Boolean = synchronized(lock) {
         if (engine.supports(target)) { if (unsupportedTarget == target) unsupportedTarget = null; publish(); true }
@@ -295,7 +282,7 @@ internal class ProviderTextTranslator(
         when (val state = models[pair]) {
             ModelState.Ready -> return CompletedTrue
             is ModelState.Downloading -> return state.work
-            is ModelState.Failed -> if (clock() - state.atMillis < retryAfterMillis) return CompletedFalse
+            is ModelState.Failed -> if (!translationModelRetryDue(state.atMillis, clock())) return CompletedFalse
             null -> Unit
         }
         val work = scope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -312,16 +299,13 @@ internal class ProviderTextTranslator(
     }
 
     private fun publish() {
-        mutableAvailability.value = unsupportedTarget?.let { TranslationAvailability.TargetUnsupported(it) } ?: run {
-            val downloading = models.filterValues { it is ModelState.Downloading }.keys.map { it.source }.toSet()
-            val failed = models.filterValues { it is ModelState.Failed }.keys.map { it.source }.toSet()
-            when {
-                downloading.isNotEmpty() -> TranslationAvailability.Downloading(downloading)
-                failed.isNotEmpty() -> TranslationAvailability.DownloadFailed(failed)
-                models.isNotEmpty() -> TranslationAvailability.Ready
-                else -> TranslationAvailability.Idle
-            }
-        }
+        mutableAvailability.value = translationAvailability(unsupportedTarget, models.map { (pair, state) ->
+            TranslationModel(pair.source, when (state) {
+                is ModelState.Downloading -> TranslationModelState.DOWNLOADING
+                ModelState.Ready -> TranslationModelState.READY
+                is ModelState.Failed -> TranslationModelState.FAILED
+            })
+        })
     }
 
     private companion object {

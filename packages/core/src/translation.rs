@@ -5,10 +5,12 @@
 mod frame;
 mod letters;
 mod names;
+mod provider;
 mod reading;
 
 pub use frame::*;
 pub use names::*;
+pub use provider::*;
 pub use reading::*;
 
 use unicode_script::{Script, UnicodeScript};

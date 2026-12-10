@@ -1,0 +1,160 @@
+{
+  "function": "scrub_sheet_geometry_valid",
+  "description": "Whether a seek-preview sheet layout is usable (Android's ScrubSpriteSheets require): a positive interval, 1 to 64 columns and rows, tiles of 1 to 2048 pixels each way and a positive tile count when one is given.",
+  "cases": [
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        }
+      },
+      "expected": true
+    }
+  ]
+}

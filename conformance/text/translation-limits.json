@@ -1,0 +1,16 @@
+{
+  "function": "translation_limits",
+  "description": "Android's translation limits: MAX_TRANSLATED_TEXT, the translator's cache and retry defaults and ML Kit's language identification confidence threshold.",
+  "cases": [
+    {
+      "name": "Android's limits",
+      "input": {},
+      "expected": {
+        "maxTextUnits": 2000,
+        "cacheEntries": 1024,
+        "retryAfterMs": 300000,
+        "identificationConfidence": 0.5
+      }
+    }
+  ]
+}

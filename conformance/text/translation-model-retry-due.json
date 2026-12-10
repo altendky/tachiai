@@ -1,0 +1,54 @@
+{
+  "function": "translation_model_retry_due",
+  "description": "Whether a model whose download failed may be tried again (Android's ProviderTextTranslator.model): after five minutes.",
+  "cases": [
+    {
+      "name": "failed at 0, now 0",
+      "input": {
+        "failedAtMs": 0,
+        "nowMs": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "failed at 0, now 299999",
+      "input": {
+        "failedAtMs": 0,
+        "nowMs": 299999
+      },
+      "expected": false
+    },
+    {
+      "name": "failed at 0, now 300000",
+      "input": {
+        "failedAtMs": 0,
+        "nowMs": 300000
+      },
+      "expected": true
+    },
+    {
+      "name": "failed at 1000000, now 1299999",
+      "input": {
+        "failedAtMs": 1000000,
+        "nowMs": 1299999
+      },
+      "expected": false
+    },
+    {
+      "name": "failed at 1000000, now 1300000",
+      "input": {
+        "failedAtMs": 1000000,
+        "nowMs": 1300000
+      },
+      "expected": true
+    },
+    {
+      "name": "failed at 1000000, now 999000",
+      "input": {
+        "failedAtMs": 1000000,
+        "nowMs": 999000
+      },
+      "expected": false
+    }
+  ]
+}

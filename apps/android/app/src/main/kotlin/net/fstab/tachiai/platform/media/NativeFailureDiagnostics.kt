@@ -8,7 +8,7 @@ import net.fstab.tachiai.platform.network.providerTransportEvidence
 
 // The release media layer knows only operations, never a diagnostic store or
 // provider identity. Debug callers can preserve sanitized evidence separately.
-internal enum class NativeFailureStage { MEDIA_REQUEST_OPEN, MEDIA_REQUEST_READ, MEDIA_DISCONNECT, BEFORE_PLAYER_RELEASE, PLAYER_RELEASE, QUALITY_RELEASE, PLAYER_ERROR, DRM_ERROR }
+internal typealias NativeFailureStage = net.fstab.tachiai.core.NativeFailureStage
 
 internal enum class NativeMediaRequestFailure {
     DNS, CONNECT, TIMEOUT, TLS, TRANSPORT_CANCELLED, TRANSPORT_UNKNOWN,

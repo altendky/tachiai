@@ -20,20 +20,14 @@ import net.fstab.tachiai.core.TransportRecord
 import net.fstab.tachiai.core.routeTransportRetryable
 import net.fstab.tachiai.core.transportErrorRecord
 
-internal enum class ProviderTransportFailure { DNS, CONNECT, TIMEOUT, TLS, CANCELLED, UNKNOWN }
-internal enum class ProviderTransportPhase { UNKNOWN, DNS, CONNECT, TLS, REQUEST, RESPONSE }
-// Diagnostic-only detail. These values never participate in retry/admission
+// The shared core's transport vocabulary. The exception kind and operation
+// are diagnostic-only detail: they never participate in retry/admission
 // decisions and cannot distinguish socket reset/closure from private messages.
-internal enum class ProviderTransportExceptionKind {
-    UNKNOWN, TLS_HANDSHAKE, TLS_PEER, TLS_OTHER, DNS, CONNECT, SOCKET_TIMEOUT,
-    PROTOCOL, EOF, SOCKET, CHANNEL_CLOSED, INTERRUPTED_IO, IO, OTHER,
-    // Our own loopback route refused the CONNECT; the bridge logs the reason.
-    ROUTE_REFUSED,
-}
-internal enum class ProviderTransportOperation {
-    UNKNOWN, CALL, DNS, CONNECT, TLS, REQUEST_HEADERS, REQUEST_HEADERS_COMPLETE,
-    REQUEST_BODY, RESPONSE_HEADERS, RESPONSE_BODY,
-}
+// ROUTE_REFUSED: our own loopback route refused the CONNECT; the bridge logs the reason.
+internal typealias ProviderTransportFailure = TransportFailure
+internal typealias ProviderTransportPhase = TransportPhase
+internal typealias ProviderTransportExceptionKind = TransportExceptionKind
+internal typealias ProviderTransportOperation = TransportOperation
 
 // Request-local evidence only. A timeout without a known pre-TLS phase is not
 // proof of route availability failure. HTTP/provider outcomes are separate.
@@ -62,12 +56,10 @@ internal class ProviderTransportException(val evidence: ProviderTransportEvidenc
 }
 
 // The record as the shared core sees it, and back.
-internal fun ProviderTransportEvidence.toCore() = TransportRecord(TransportFailure.valueOf(failure.name),
-    TransportPhase.valueOf(phase.name), localCancellationRequested, TransportExceptionKind.valueOf(exceptionKind.name),
-    TransportOperation.valueOf(operation.name), phaseAvailable, proxyPresent)
-internal fun TransportRecord.toEvidence() = ProviderTransportEvidence(ProviderTransportFailure.valueOf(failure.name),
-    ProviderTransportPhase.valueOf(phase.name), localCancellation, ProviderTransportExceptionKind.valueOf(exceptionKind.name),
-    ProviderTransportOperation.valueOf(operation.name), phaseAvailable, proxyPresent)
+internal fun ProviderTransportEvidence.toCore() = TransportRecord(failure, phase, localCancellationRequested,
+    exceptionKind, operation, phaseAvailable, proxyPresent)
+internal fun TransportRecord.toEvidence() = ProviderTransportEvidence(failure, phase, localCancellation,
+    exceptionKind, operation, phaseAvailable, proxyPresent)
 
 // The platform's error classes as the shared core's neutral kinds, in this
 // order of precedence: subclasses before the classes they extend.
@@ -91,7 +83,7 @@ internal fun providerTransportExceptionKind(error: Throwable): ProviderTransport
 // (transport_error_record).
 internal fun providerTransportEvidence(error: Throwable): ProviderTransportEvidence =
     (error as? ProviderTransportFailureCarrier)?.transportFailure ?: transportErrorRecord(
-        TransportExceptionKind.valueOf(providerTransportExceptionKind(error).name)).toEvidence()
+        providerTransportExceptionKind(error)).toEvidence()
 
 // OkHttp's only report of the status our own loopback route answered a
 // CONNECT with: exactly a plain IOException with this message. The shared

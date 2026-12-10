@@ -609,6 +609,24 @@ relative to its own window. The core writes and reads version 1
 | Retention | `timing_failure_journal_append` | `TimingFailureJournal.append` (file lock, atomic replace) |
 | Text format | `timing_failure_journal_encode`, `timing_failure_journal_decode` | `TimingFailureJournalCodec` |
 
+The playback health journal (`journal/health.rs`, #1380) keeps the newest 24
+samples of each viewer slot's health, in `no_backup/playback-health.tsv`. Each
+record holds closed names, flags, ages and window-relative positions, and the
+sanitized transport record of the feed's last failure. The core writes and
+reads version 1 (`tachiai-playback-health-v1`) byte for byte, so it needs no
+migration (`conformance/diagnostics/playback-health-*.json`; the decode vector
+includes a journal in the format the app writes):
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Records | `PlaybackHealthSlot`, `PlaybackHealthReason`, `PlaybackHealthIntent`, `NativeFailureStage`, `PlaybackHealthPlayer`, `PlaybackHealthTransport`, `PlaybackHealthRecord`, `playback_health_record_is_valid`, `playback_health_journal_limits` | The same names, as aliases (`PlaybackHealthJournal.kt`, `NativeFailureDiagnostics.kt`). The transport evidence is the core's `TransportRecord` (`ProviderTransportEvidence.toCore`); `ProviderTransportFailure`, `ProviderTransportPhase`, `ProviderTransportExceptionKind` and `ProviderTransportOperation` are aliases of the core's transport enums |
+| Retention | `playback_health_journal_append` | `PlaybackHealthJournal.append` (file lock, atomic replace) |
+| Text format | `playback_health_journal_encode`, `playback_health_journal_decode` | `PlaybackHealthJournalCodec` (bytes as Latin-1 characters) |
+
+An invalid record is refused when it is written, not when it is built: the
+core's records are plain values, so `PlaybackHealthJournalCodec.encode`
+throws instead of the old constructors.
+
 ## Feed failures
 
 `packages/core/src/feed` holds the feed-failure engine (#991 phase 3), ported

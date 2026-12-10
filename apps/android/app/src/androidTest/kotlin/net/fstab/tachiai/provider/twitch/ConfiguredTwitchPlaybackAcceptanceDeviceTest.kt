@@ -487,12 +487,6 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
                 }
                 override fun close() = preparation.close()
             }
-            // This unused legacy constructor dependency cannot read, write or
-            // provide a token. The real catalog preparation above owns access.
-            val noLegacy = TwitchSavedAuthorization(object : PrivateSecretStore {
-                override fun read(): ByteArray? { mutationRefused.set(true); admit(false, Failure.MUTATION); return null }
-                override fun write(plaintext: ByteArray) { mutationRefused.set(true); admit(false, Failure.MUTATION) }
-            }, profile = TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL)
             budget = NativePlaybackBudget(BUDGET_MS, ::localCurrent, maximumDurationMs = BUDGET_MS)
             instrumentation.runOnMainSync {
                 val events: (PrototypeFeedEvent) -> Unit = events@ { event ->
@@ -520,7 +514,7 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
                     }
                 }
                 session = if (mode == Mode.REPLAY) PrototypeTwitchSession(checkNotNull(activity.get()), true,
-                    feed.resource.identity, ::localCurrent, events, openConnection = ::open, authorization = noLegacy, diagnostics = reporter,
+                    feed.resource.identity, ::localCurrent, events, openConnection = ::open, diagnostics = reporter,
                     preparationFactory = { observedPreparation }, onCleanupChanged = { cleanupFailed.set(true) })
                 else configuredTwitchBroadcasterSession(checkNotNull(activity.get()), feed.resource, ::localCurrent, events,
                     liveIdentityResolverFactory = {
@@ -571,7 +565,7 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
                                     override fun close() = remote.close()
                                 }
                             }, diagnostics = reporter, expectedRoute = owner.instance.setup.route).also { identityResolver = it }
-                    }, openConnection = ::open, authorization = noLegacy, diagnostics = reporter,
+                    }, openConnection = ::open, diagnostics = reporter,
                     preparationFactory = { observedPreparation }, onCleanupChanged = { cleanupFailed.set(true) })
                 sessionWorker = PrototypeTwitchSession::class.java.getDeclaredField("worker").apply { isAccessible = true }
                     .get(checkNotNull(session)) as ExecutorService

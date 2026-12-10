@@ -2,10 +2,12 @@ package net.fstab.tachiai.platform.media
 
 import net.fstab.tachiai.core.AlignmentTarget
 import net.fstab.tachiai.core.MarkedAlignmentPlan
+import net.fstab.tachiai.core.TimingSettlement
 import net.fstab.tachiai.core.markedAlignmentPlan
 
 // An observed completed timing transaction, separate from requested history.
 internal data class NativeTimingSettlement(val revision: Long, val deltaMs: Long)
+internal fun NativeTimingSettlement.core() = TimingSettlement(revision, deltaMs)
 
 internal data class NativeAlignmentTarget(val side: NativeMixedSide, val movementMs: Long,
     val targetMs: Long, val targetClockMs: Long, val liveClock: Boolean)

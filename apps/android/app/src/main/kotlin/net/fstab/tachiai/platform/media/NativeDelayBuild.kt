@@ -8,6 +8,7 @@ import net.fstab.tachiai.core.delayBuildRemainingMs
 import net.fstab.tachiai.core.countdownClockText
 import net.fstab.tachiai.core.ViewerStatus
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.timingConstants
 import net.fstab.tachiai.core.viewerStatusText
 
 // Building delay (#618, user decision 5 of 2026-11-25); the rules are the
@@ -53,11 +54,11 @@ internal fun nativeDelayBuildPlan(a: NativeTimingSnapshot?, b: NativeTimingSnaps
 // starts up to 30 s (or half the window) ahead. At startup a frame held only
 // 5 s (the skip margin) inside was overtaken within a second on the emulator,
 // so a held frame keeps the rewind buffer's own 30 s margin (#707).
-internal const val DELAY_BUILD_HOLD_MARGIN_MS = LIVE_REWIND_MARGIN_MS
+internal val DELAY_BUILD_HOLD_MARGIN_MS: Long = timingConstants().delayBuildHoldMarginMs
 
 // If the window slides past the held frame anyway, the frame moves back
 // inside, which only lengthens the build, up to this many times.
-internal const val DELAY_BUILD_REANCHOR_LIMIT = 3
+internal val DELAY_BUILD_REANCHOR_LIMIT: Int = timingConstants().delayBuildReanchorLimit.toInt()
 
 // How far back the feed to delay moves at once, using the history it already
 // has: back to DELAY_BUILD_HOLD_MARGIN_MS inside its oldest point, and never
@@ -84,13 +85,13 @@ internal enum class NativeDelayBuildAdjustment { ADDED, REDUCED, DELAY_LIMITED, 
 
 // Beyond the requested amount, how long the other feed may stall (buffering,
 // advertisements) before the build gives up.
-internal const val DELAY_BUILD_SLACK_MS = 60_000L
+internal val DELAY_BUILD_SLACK_MS: Long = timingConstants().delayBuildSlackMs
 
 // The held feed resumes by a seek, which also resets Media3's live target
 // offset to the built delay; resuming without one would let live speed
 // control play it faster until the delay was gone. A resume that has not
 // reached playback by then fails.
-internal const val DELAY_BUILD_RESUME_LIMIT_MS = 8_000L
+internal val DELAY_BUILD_RESUME_LIMIT_MS: Long = timingConstants().delayBuildResumeLimitMs
 
 // What the viewer shows in the held feed's pane, counting down.
 internal data class NativeDelayBuildState(val side: NativeMixedSide, val remainingMs: Long, val totalMs: Long)

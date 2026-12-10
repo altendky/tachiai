@@ -12,7 +12,7 @@ import { MARK_HOLDING, markStatus } from './viewer-status';
 import type { ReplayPositionStore, StoredReplayPosition } from './replay-position-record';
 import type { EventMarkNotice, EventMarksEvent, EventMarksOutcome, EventMarksState, FeedSample, LiveCatchUpEvent, LiveCatchUpUpdate, MarkAlignment, PairMoveEvent,
   PairMoveKind, PairMoveState, PairSkipPlan, PlaybackItem, PairOffsetCommandOrigin, PlaybackKind, ReplayPositionSaverState, ReplayResumeLoadState, SeekOutcome, SeekPlan,
-  OldestResumePlan, ResumeProof, SeekReply, TimingSample, TransactionResumeEvent, TransactionResumeStart, TransportCheck, ViewerTransaction } from '../../../build/core/web/tachiai_core_web.js';
+  OldestResumePlan, PlayPlan, ResumeProof, TimingSettlement, SeekReply, TimingSample, TransactionResumeEvent, TransactionResumeStart, TransportCheck, ViewerTransaction } from '../../../build/core/web/tachiai_core_web.js';
 
 export type Side = 'A' | 'B';
 export const SIDES: readonly Side[] = ['A', 'B'];
@@ -260,6 +260,9 @@ export class PairFixture {
   // its frozen relationship as Android's timing settlements do.
   private offsetDeviation?: PairOffsetDeviationGuard;
   private settlements = 0;
+  // The last settled Timing step or marked alignment, as Android's
+  // lastTimingSettlement: what Mark's receipt waits for (#1377).
+  private timingSettlement?: TimingSettlement;
   // Waiting for live shows (#587): each slot's state in the core, the feed
   // run whose failure it has seen, and the one-second ticker that runs its checks.
   private waiting: Record<Side, FeedWaitingState | null> = { A: null, B: null };
@@ -601,7 +604,7 @@ export class PairFixture {
     this.qualityApplication = { A: undefined, B: undefined };
     this.mix = { overall: 50, balance: 50, muteA: false, muteB: false };
     this.primary = 'A'; this.floating = { x: 1, y: 0 }; this.fitVideo = true;
-    this.adjustment = 0; this.adjustmentValid = true;
+    this.adjustment = 0; this.adjustmentValid = true; this.timingSettlement = undefined;
     this.attempt = undefined; this.clearMarks(); this.markPlayers = undefined;
     this.offsetRun?.close(); this.offsetToken = undefined; this.offsetDeferredPlay = false;
     // Only a pair has a remembered offset; a single feed has none, as on Android.
@@ -722,11 +725,23 @@ export class PairFixture {
     this.publish();
     const players = SIDES.map((side) => ({ side, player: this.slots[side].current }))
       .filter((entry) => entry.player?.observe().state === 'ready');
-    // #618: a live feed paused past its oldest recorded point resumes there.
     this.playStatusLeft = undefined;
     const scope = this.core.viewerTransportOffer(this.observe().transportMode).scope;
-    const oldest = this.resumeFromOldest(players.map(({ side }) => side));
-    if (oldest === 'refused') {
+    // Play's checks are the shared core's (#1377), as Android's: every feed
+    // the transport controls must be ready (a pair does not play one feed
+    // while the other buffers); #618: a live feed paused past its oldest
+    // recorded point resumes there.
+    let plan: PlayPlan;
+    try { plan = this.core.playPlan(feedSamples(this.samples(players.map(({ side }) => side))), true); }
+    catch { plan = { kind: 'notReady' }; }
+    if (plan.kind === 'noFeeds' || plan.kind === 'notReady') {
+      this.pendingPlay = undefined; this.status = 'unavailable';
+      this.reconcileBlockedPlay();
+      this.publish();
+      return 'unavailable';
+    }
+    const oldest = plan.kind === 'resumeOldest' ? plan.plan : undefined;
+    if (oldest && !this.resumeFromOldest(oldest, players.length > 1)) {
       this.playStatusLeft = { kind: 'oldestResumeRefused', scope, held: this.hold() };
       this.pendingPlay = undefined; this.status = 'failed';
       this.publish();
@@ -736,11 +751,9 @@ export class PairFixture {
     // that the oldest-point resume could not repair fails as
     // LIVE_WINDOW_EXPIRED, and any other feed plays on alone (onStaleLive).
     let playing = players;
-    if (oldest === undefined) {
-      const stale = players.filter(({ side }) => {
-        const sample = this.sample(side);
-        try { return sample !== null && this.core.outsideLiveWindow(sample); } catch { return false; }
-      });
+    if (plan.kind === 'stale') {
+      const sides = plan.sides.map(webSide);
+      const stale = players.filter(({ side }) => sides.includes(side));
       if (stale.length) {
         for (const { side, player } of stale) {
           this.liveWindowExpired[side] = true; this.results[side] = 'failed';
@@ -789,20 +802,16 @@ export class PairFixture {
   // offset when both can move together, and each is sought there before it
   // plays. A seek refused or not to its exact target refuses the Play. A
   // feed resumed alone drops the pair's offset (#618).
-  private resumeFromOldest(sides: readonly Side[]): OldestResumePlan | 'refused' | undefined {
-    let plan: OldestResumePlan | null;
-    try { plan = this.core.oldestResumePlan(feedSamples(this.samples(sides))); } catch { return undefined; }
-    if (!plan) return undefined;
-    const paired = sides.length > 1;
+  private resumeFromOldest(plan: OldestResumePlan, paired: boolean): boolean {
     if (paired && !plan.keepsOffset) { this.adjustmentValid = false; this.offsetRun?.resumedFromOldest(this.offsetToken); }
     for (const target of plan.targets) {
       const sought = this.seekFeed(webSide(target.side), target.targetMs);
       if (sought.kind !== 'sought' || sought.outcome !== 'requested' || sought.targetMs !== target.targetMs) {
         if (paired) this.adjustmentValid = false;
-        return 'refused';
+        return false;
       }
     }
-    return plan;
+    return true;
   }
 
   pause(): boolean {
@@ -1155,6 +1164,7 @@ export class PairFixture {
         resumed = ended === 'resumed';
         if (!resumed) outcome = 'failed';
       }
+      if (outcome === 'completed') this.recordSettlement(deltaMs);
       this.status = outcome;
       settle(outcome, accepted > 0);
       return outcome;
@@ -1184,6 +1194,12 @@ export class PairFixture {
       }
       this.publish();
     }
+  }
+
+  // Android's recordSettlement: the next revision with the movement applied.
+  private recordSettlement(deltaMs: number): void {
+    const revision = (this.timingSettlement?.revision ?? 0) + 1;
+    if (Number.isSafeInteger(revision)) this.timingSettlement = { revision, deltaMs };
   }
 
   // A feed's own clock: content time on a live window (the core's content
@@ -1278,25 +1294,31 @@ export class PairFixture {
     const [measured] = this.applyMarks([{ kind: 'offset', ...samples }]);
     const offset = measured.kind === 'offset' ? measured.offsetMs : null;
     const adjustment = offset === null ? null : offset === 0 ? 0 : -offset;
+    // The shared core's receipt (#1377), as Android's: the alignment waits
+    // for the pair's next timing settlement with exactly its movement.
+    const receipt = this.core.markReceipt(this.timingSettlement ?? null, adjustment);
     let result: Promise<CommandResult> | undefined;
     let outcome: SeekOutcome | null = null;
+    let attempt: TimingAttempt | undefined;
     if (adjustment !== null && adjustment !== 0) {
       result = this.requestAlignment(adjustment);
+      attempt = this.attempt;
       outcome = this.lastTiming?.planned ?? 'unavailable';
     }
     this.markMessage = this.core.markAlignment(offset, outcome);
-    if (adjustment === 0) {
-      // A zero gap needs no seek; the marks clear at once.
-      this.clearMarks(); this.markMessage = 'notNeededCleared';
-    }
+    const dispatch = receipt && adjustment !== null ? this.core.markDispatch(adjustment, outcome, false) : 'drop';
+    // A zero gap needs no seek; the marks clear at once.
+    if (dispatch === 'cleared') { this.clearMarks(); this.markMessage = 'notNeededCleared'; }
     this.publish();
     if (!result) return adjustment === 0 ? 'completed' : 'unavailable';
     const settled = await result;
-    // Successful alignment clears both marks once its settlement is observed.
-    if (settled === 'completed' && outcome === 'requested' && generation === this.markGeneration &&
-        this.marks?.a != null && this.marks.b != null) {
-      this.clearMarks(); this.markMessage = 'applied';
-      this.publish();
+    // The marks clear once the alignment's own settlement is observed.
+    if (dispatch === 'await' && receipt) {
+      const current = generation === this.markGeneration && this.marks?.a != null && this.marks.b != null && this.attempt === attempt;
+      if (this.core.markReceiptCheck(receipt, current, this.timingBusy(), this.timingSettlement ?? null) === 'applied') {
+        this.clearMarks(); this.markMessage = 'applied';
+        this.publish();
+      }
     }
     return settled;
   }

@@ -648,6 +648,24 @@ test('Play with every feed outside its live window fails both and stays paused (
   expect(both.status?.kind).not.toBe('playRequested');
 });
 
+test('Play refuses while either feed of a pair is not ready, and plays neither, as Android (#1377)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await pause(page);
+  const refused = await page.evaluate(async () => {
+    const b = window.pair.slots.B.current!, observe = b.observe.bind(b);
+    // Seeking: not ready to play at its position.
+    b.observe = () => ({ ...observe(), seeking: true });
+    try {
+      const outcome = await window.pair.play(), feeds = window.pair.observe().feeds;
+      return { outcome, aPaused: feeds.A?.paused, bPaused: observe().paused };
+    } finally { b.observe = observe; }
+  });
+  expect(refused).toEqual({ outcome: 'unavailable', aPaused: true, bPaused: true });
+  expect(await page.evaluate(() => window.pair.play())).toBe('completed');
+  await playing(page);
+});
+
 test('a refused Advance holds nothing and the pair plays on (#973)', async ({ page }) => {
   await watch(page);
   await playing(page);

@@ -2,6 +2,7 @@ package net.fstab.tachiai.platform.media
 
 import net.fstab.tachiai.core.OldestResumeNotice
 import net.fstab.tachiai.core.OldestResumePlan
+import net.fstab.tachiai.core.PlayPlan
 import net.fstab.tachiai.core.SideTarget
 import net.fstab.tachiai.core.StaleLiveResume
 import net.fstab.tachiai.core.behindLiveMs
@@ -12,8 +13,9 @@ import net.fstab.tachiai.core.liveDelayRoomMs
 import net.fstab.tachiai.core.liveRewindSpanMs as coreLiveRewindSpanMs
 import net.fstab.tachiai.core.oldestResumeNotice
 import net.fstab.tachiai.core.oldestResumePlan
-import net.fstab.tachiai.core.outsideLiveWindow
+import net.fstab.tachiai.core.playPlan
 import net.fstab.tachiai.core.staleLiveResume
+import net.fstab.tachiai.core.timingConstants
 
 // #618: how much history a live feed's in-memory rewind buffer keeps. The rule
 // is the same for every provider; only the recorder is format specific.
@@ -25,11 +27,12 @@ import net.fstab.tachiai.core.staleLiveResume
 //
 // The span is recomputed on every manifest or playlist refresh, and ordinary
 // oldest-first eviction shrinks it as soon as the delay drops.
-internal const val LIVE_REWIND_FLOOR_BEYOND_WINDOW_MS = 120_000L
-internal const val LIVE_REWIND_MARGIN_MS = 30_000L
-internal const val LIVE_DELAY_LIMIT_MS = 360_000L
-internal const val LIVE_REWIND_MAX_SPAN_MS = LIVE_DELAY_LIMIT_MS + LIVE_REWIND_MARGIN_MS
-internal const val LIVE_REWIND_MAX_BYTES = 256L * 1024 * 1024
+// The values are the shared core's (#1377).
+internal val LIVE_REWIND_FLOOR_BEYOND_WINDOW_MS: Long = timingConstants().liveRewindFloorBeyondWindowMs
+internal val LIVE_REWIND_MARGIN_MS: Long = timingConstants().liveRewindMarginMs
+internal val LIVE_DELAY_LIMIT_MS: Long = timingConstants().liveDelayLimitMs
+internal val LIVE_REWIND_MAX_SPAN_MS: Long = timingConstants().liveRewindMaxSpanMs
+internal val LIVE_REWIND_MAX_BYTES: Long = timingConstants().liveRewindMaxBytes
 
 // The rules below are the shared core's (#991); these keep Android's signatures.
 
@@ -57,7 +60,7 @@ internal fun nativeLiveDelayExceeded(sample: NativeTimingSnapshot, movementMs: L
 
 // A paused live feed that fell past its oldest recorded point resumes this far
 // inside the window, so the next eviction does not immediately pass it again.
-internal const val LIVE_OLDEST_RESUME_MARGIN_MS = 5_000L
+internal val LIVE_OLDEST_RESUME_MARGIN_MS: Long = timingConstants().liveOldestResumeMarginMs
 
 // #895: Media3 places an HLS live window's default position by the device
 // clock: the configured target behind "now", where the window's end in
@@ -98,15 +101,31 @@ internal data class NativeOldestResumePlan(val targets: List<NativeOldestResumeT
 // otherwise only the stale feeds move. Null when some feed is outside its
 // window in a way this cannot repair (unknown, or ahead of its end).
 internal fun nativeOldestResumePlan(feeds: Map<NativeMixedSide, NativeTimingSnapshot?>): NativeOldestResumePlan? =
-    oldestResumePlan(feeds.core())?.let { plan ->
-        NativeOldestResumePlan(plan.targets.map { NativeOldestResumeTarget(it.side.native(), it.targetMs) },
-            plan.keepsOffset, plan.stale.mapTo(LinkedHashSet()) { it.native() })
-    }
+    oldestResumePlan(feeds.core())?.native()
 
-// Play's live window check: a live feed whose position is unknown or outside
-// its current window. One the oldest-point resume cannot repair fails as
-// LIVE_WINDOW_EXPIRED (#1328: the shared core's rule).
-internal fun nativeOutsideLiveWindow(sample: NativeTimingSnapshot): Boolean = outsideLiveWindow(sample.core())
+private fun OldestResumePlan.native() =
+    NativeOldestResumePlan(targets.map { NativeOldestResumeTarget(it.side.native(), it.targetMs) },
+        keepsOffset, stale.mapTo(LinkedHashSet()) { it.native() })
+
+// Play's checks (#1377), the shared core's: every feed the transport controls
+// is ready; a live feed paused past its oldest recorded point resumes there;
+// one still outside its window fails as LIVE_WINDOW_EXPIRED.
+internal sealed interface NativePlayPlan {
+    data object NoFeeds : NativePlayPlan
+    data object NotReady : NativePlayPlan
+    data class ResumeOldest(val plan: NativeOldestResumePlan) : NativePlayPlan
+    data class Stale(val sides: Set<NativeMixedSide>) : NativePlayPlan
+    data object Play : NativePlayPlan
+}
+
+internal fun nativePlayPlan(feeds: Map<NativeMixedSide, NativeTimingSnapshot?>, checkLiveWindow: Boolean): NativePlayPlan =
+    when (val plan = playPlan(feeds.core(), checkLiveWindow)) {
+        is PlayPlan.NoFeeds -> NativePlayPlan.NoFeeds
+        is PlayPlan.NotReady -> NativePlayPlan.NotReady
+        is PlayPlan.ResumeOldest -> NativePlayPlan.ResumeOldest(plan.plan.native())
+        is PlayPlan.Stale -> NativePlayPlan.Stale(plan.sides.mapTo(LinkedHashSet()) { it.native() })
+        is PlayPlan.Play -> NativePlayPlan.Play
+    }
 
 internal fun nativeOldestResumeNotice(plan: NativeOldestResumePlan, pair: Boolean): OldestResumeNotice =
     oldestResumeNotice(OldestResumePlan(plan.targets.map { SideTarget(it.side.core(), it.targetMs) },

@@ -17,10 +17,12 @@ use crate::{
 };
 
 mod delay_build;
+mod mark_receipt;
 mod marks;
 mod nudge;
 mod pair_move;
 mod pair_offset;
+mod play;
 mod recovery;
 mod replay;
 mod resume;
@@ -30,10 +32,12 @@ mod skip;
 mod transport;
 
 pub use delay_build::*;
+pub use mark_receipt::*;
 pub use marks::*;
 pub use nudge::*;
 pub use pair_move::*;
 pub use pair_offset::*;
+pub use play::*;
 pub use recovery::*;
 pub use replay::*;
 pub use resume::*;
@@ -566,6 +570,7 @@ pub struct TimingConstants {
     pub replay_resume_stall_ms: i64,
     pub replay_resume_limit_ms: i64,
     pub replay_resume_target_tolerance_ms: i64,
+    pub max_timeline_samples: i64,
 }
 
 /// Every timing constant, for hosts that schedule or label by them.
@@ -600,5 +605,6 @@ pub fn timing_constants() -> TimingConstants {
         replay_resume_stall_ms: REPLAY_RESUME_STALL_MS,
         replay_resume_limit_ms: REPLAY_RESUME_LIMIT_MS,
         replay_resume_target_tolerance_ms: REPLAY_RESUME_TARGET_TOLERANCE_MS,
+        max_timeline_samples: MAX_TIMELINE_SAMPLES,
     }
 }

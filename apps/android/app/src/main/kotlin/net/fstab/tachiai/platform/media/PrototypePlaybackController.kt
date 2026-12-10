@@ -107,32 +107,34 @@ internal class PrototypePlaybackController(
         val selected = members().singleOrNull()
         if (selected == null) { message = ViewerStatus.NoPlayableFeeds; return false }
         val side = if (a === selected) NativeMixedSide.A else NativeMixedSide.B
-        val value = snapshot(selected)
-        if (value == null || value.state != 3 || value.playingAd) {
-            message = ViewerStatus.NotReadyForPlay(FEED)
-            return false
-        }
-        // #618: a feed paused past its oldest recorded point resumes there.
+        // Play's checks are the shared core's (#1377); #618: a feed paused past
+        // its oldest recorded point resumes there.
         var resumed: NativeOldestResumePlan? = null
-        if (value.live || value.dynamic) {
-            if (nativeOutsideLiveWindow(value))
-                resumed = nativeOldestResumePlan(mapOf(side to value))
-            resumed?.targets?.single()?.let { target ->
-                val accepted = try { selected.seekToMs(target.targetMs) }
-                    catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
-                if (accepted.outcome != NativeSeekOutcome.REQUESTED || accepted.targetMs != target.targetMs) {
-                    val held = pause()
-                    message = ViewerStatus.OldestResumeRefused(FEED, held)
-                    return false
+        when (val plan = nativePlayPlan(mapOf(side to snapshot(selected)), checkLiveWindow = true)) {
+            NativePlayPlan.NoFeeds, NativePlayPlan.NotReady -> {
+                message = ViewerStatus.NotReadyForPlay(FEED)
+                return false
+            }
+            is NativePlayPlan.ResumeOldest -> {
+                resumed = plan.plan
+                plan.plan.targets.single().let { target ->
+                    val accepted = try { selected.seekToMs(target.targetMs) }
+                        catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
+                    if (accepted.outcome != NativeSeekOutcome.REQUESTED || accepted.targetMs != target.targetMs) {
+                        val held = pause()
+                        message = ViewerStatus.OldestResumeRefused(FEED, held)
+                        return false
+                    }
                 }
             }
-            if (resumed == null && nativeOutsideLiveWindow(value)) {
+            is NativePlayPlan.Stale -> {
                 if (onStaleLive != null) return isolateStale(
                     setOf(side), original, onStaleLive)
                 val held = pause()
                 message = ViewerStatus.PlayStaleLive(FEED, held)
                 return false
             }
+            NativePlayPlan.Play -> Unit
         }
         val focused = try { acquireFocus() } catch (_: Exception) { false }
         if (!focused || member(side) !== selected ||

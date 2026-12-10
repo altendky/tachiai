@@ -1,6 +1,12 @@
 package net.fstab.tachiai.feature.presentation
 
 import net.fstab.tachiai.core.MarkAlignment
+import net.fstab.tachiai.core.MarkDispatch
+import net.fstab.tachiai.core.MarkReceipt
+import net.fstab.tachiai.core.MarkReceiptCheck
+import net.fstab.tachiai.core.markDispatch
+import net.fstab.tachiai.core.markReceipt
+import net.fstab.tachiai.core.markReceiptCheck
 import net.fstab.tachiai.core.eventMarkNotice
 import net.fstab.tachiai.core.markAlignment
 import android.annotation.SuppressLint
@@ -1009,10 +1015,9 @@ internal class NativePairViewer(
             // Install before calling out: the callback may synchronously poll
             // playback or refresh this viewer. Saving uses the captured immutable
             // correspondence, independently of the local button selection.
-            val receipt = adjustment?.let { delta ->
-                runCatching { Math.addExact(current.lastTimingSettlement?.revision ?: 0L, 1L) }.getOrNull()
-                    ?.let { MarkAlignmentReceipt(current, markGeneration, it, delta) }
-            }
+            // The receipt and its checks are the shared core's (#1377).
+            val receipt = markReceipt(current.lastTimingSettlement?.core(), adjustment)
+                ?.let { MarkAlignmentReceipt(current, markGeneration, it.revision, it.deltaMs) }
             pendingMarkAlignment = receipt
             val generation = markGeneration
             val beforeAttempt = current.lastTimingAttempt
@@ -1024,14 +1029,15 @@ internal class NativePairViewer(
             }
             markAlignmentMessage = markAlignment(offset, result?.outcome?.core())
             if (receipt != null && pendingMarkAlignment === receipt) {
-                if (adjustment == 0L && (result == null || result.outcome == NativeSeekOutcome.NO_CHANGE)) {
-                    completeMarkAlignment(receipt, MarkAlignment.NOT_NEEDED_CLEARED)
-                } else if (result?.outcome == NativeSeekOutcome.REQUESTED ||
-                    result == null && current.lastTimingAttempt !== beforeAttempt) {
-                    receipt.attempt = current.lastTimingAttempt
-                    receipt.accepted = true
-                    reconcileMarkAlignment(current)
-                } else pendingMarkAlignment = null
+                when (markDispatch(receipt.deltaMs, result?.outcome?.core(), current.lastTimingAttempt !== beforeAttempt)) {
+                    MarkDispatch.CLEARED -> completeMarkAlignment(receipt, MarkAlignment.NOT_NEEDED_CLEARED)
+                    MarkDispatch.AWAIT -> {
+                        receipt.attempt = current.lastTimingAttempt
+                        receipt.accepted = true
+                        reconcileMarkAlignment(current)
+                    }
+                    MarkDispatch.DROP -> pendingMarkAlignment = null
+                }
             }
         }
         showControls(); refresh()
@@ -1047,18 +1053,15 @@ internal class NativePairViewer(
     private fun reconcileMarkAlignment(current: NativeMixedPair?) {
         val receipt = pendingMarkAlignment ?: return
         if (!receipt.accepted) return
-        if (current == null || current !== receipt.owner || markGeneration != receipt.generation || !eventMarks.complete ||
-            current.lastTimingAttempt !== receipt.attempt) {
-            pendingMarkAlignment = null
-            return
-        }
-        val settlement = current.lastTimingSettlement
-        if (!current.busy && settlement?.revision == receipt.revision && settlement.deltaMs == receipt.deltaMs) {
-            completeMarkAlignment(receipt, MarkAlignment.APPLIED)
-        } else if (!current.busy || settlement != null && settlement.revision >= receipt.revision) {
-            // A cancelled/refused transaction must not acquire a later receipt
-            // from an unrelated timing action, even one with the same delta.
-            pendingMarkAlignment = null
+        val owned = current != null && current === receipt.owner && markGeneration == receipt.generation &&
+            eventMarks.complete && current.lastTimingAttempt === receipt.attempt
+        // A cancelled/refused transaction must not acquire a later receipt
+        // from an unrelated timing action, even one with the same delta.
+        when (markReceiptCheck(MarkReceipt(receipt.revision, receipt.deltaMs), owned, current?.busy == true,
+            current?.lastTimingSettlement?.core())) {
+            MarkReceiptCheck.APPLIED -> completeMarkAlignment(receipt, MarkAlignment.APPLIED)
+            MarkReceiptCheck.DROP -> pendingMarkAlignment = null
+            MarkReceiptCheck.WAIT -> Unit
         }
     }
     private fun pairOffsetAction(value: ViewerPairOffsetReadback): Boolean? = value.view().action
@@ -2019,6 +2022,6 @@ private const val OVERLAY_TEXT = 0xFFE8ECEE.toInt()
 
 // A skip's settling (a pair hold, or a feed buffering at its new position)
 // stops queuing further presses after this long, like the pair hold.
-private const val SKIP_SETTLE_LIMIT_MS = 8_000L
+private val SKIP_SETTLE_LIMIT_MS: Long = net.fstab.tachiai.core.timingConstants().settleLimitMs
 // State description of Live while the view is already at live (#660).
 internal const val LIVE_AT_EDGE = "At live"

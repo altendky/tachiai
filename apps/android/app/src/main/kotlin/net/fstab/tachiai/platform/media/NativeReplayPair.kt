@@ -4,6 +4,7 @@ import net.fstab.tachiai.core.ReplayAlignmentOutcome
 import net.fstab.tachiai.core.ViewerStatus
 import net.fstab.tachiai.core.ViewerStatusScope
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.settleExpired
 import net.fstab.tachiai.core.viewerStatusText
 
 internal interface NativePairMember : AutoCloseable {
@@ -109,7 +110,7 @@ internal class NativeReplayPair(
         if (closed) return
         val plan = pending ?: return
         val elapsed = clockMs() - startedMs
-        if (elapsed < 0 || elapsed >= 8_000) {
+        if (settleExpired(elapsed)) {
             pause(); statusMessage = ViewerStatus.ReplaySeekTimedOut
         } else if (nativePairSettled(plan, a.timingSnapshot(), b.timingSnapshot())) {
             val shouldResume = resume

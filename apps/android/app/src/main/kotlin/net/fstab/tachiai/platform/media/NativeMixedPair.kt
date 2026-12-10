@@ -40,6 +40,7 @@ import net.fstab.tachiai.core.heldReady as coreHeldReady
 import net.fstab.tachiai.core.settleExpired
 import net.fstab.tachiai.core.settleToleranceMs
 import net.fstab.tachiai.core.targetSettled
+import net.fstab.tachiai.core.timingConstants
 import net.fstab.tachiai.core.timingTargetProblem as coreTimingTargetProblem
 
 internal enum class NativeMixedSide { A, B }
@@ -196,29 +197,28 @@ internal class NativeMixedPair(
     fun play(playAdmission: () -> Boolean = { true }, onStaleLive: ((Set<NativeMixedSide>) -> Boolean)? = null): Boolean {
         if (closed) return false
         if (busy && !pause()) return false
-        val sa = snapshot(a)
-        val sb = snapshot(b)
-        if (sa == null || sb == null || sa.state != 3 || sb.state != 3 || sa.playingAd || sb.playingAd) {
-            statusMessage = ViewerStatus.NotReadyForPlay(PAIR)
-            return false
-        }
-        fun inLiveWindow(value: NativeTimingSnapshot): Boolean = !nativeOutsideLiveWindow(value)
-        // #618: a feed paused past its oldest recorded point resumes there.
+        // Play's checks are the shared core's (#1377): both feeds ready; #618:
+        // a feed paused past its oldest recorded point resumes there.
         var resumed: NativeOldestResumePlan? = null
-        if (requireCurrentLiveWindowOnPlay && (!inLiveWindow(sa) || !inLiveWindow(sb))) {
-            resumed = nativeOldestResumePlan(mapOf(NativeMixedSide.A to sa, NativeMixedSide.B to sb))
-            if (resumed != null && !resumeFromOldest(resumed)) return false
-        }
-        if (resumed == null && requireCurrentLiveWindowOnPlay && (!inLiveWindow(sa) || !inLiveWindow(sb))) {
-            // The presentation owner may retire just the affected sessions.
-            // Return immediately: that callback can detach or close this pair.
-            if (onStaleLive != null) return onStaleLive(buildSet {
-                if (!inLiveWindow(sa)) add(NativeMixedSide.A)
-                if (!inLiveWindow(sb)) add(NativeMixedSide.B)
-            })
-            val held = pause()
-            statusMessage = ViewerStatus.PlayStaleLive(PAIR, held)
-            return false
+        when (val plan = nativePlayPlan(mapOf(NativeMixedSide.A to snapshot(a), NativeMixedSide.B to snapshot(b)),
+            requireCurrentLiveWindowOnPlay)) {
+            NativePlayPlan.NoFeeds, NativePlayPlan.NotReady -> {
+                statusMessage = ViewerStatus.NotReadyForPlay(PAIR)
+                return false
+            }
+            is NativePlayPlan.ResumeOldest -> {
+                resumed = plan.plan
+                if (!resumeFromOldest(plan.plan)) return false
+            }
+            is NativePlayPlan.Stale -> {
+                // The presentation owner may retire just the affected sessions.
+                // Return immediately: that callback can detach or close this pair.
+                if (onStaleLive != null) return onStaleLive(plan.sides)
+                val held = pause()
+                statusMessage = ViewerStatus.PlayStaleLive(PAIR, held)
+                return false
+            }
+            NativePlayPlan.Play -> Unit
         }
         val focused = try { acquireFocus() } catch (_: Exception) { false }
         val admitted = try { playAdmission() } catch (_: Exception) { false }
@@ -347,8 +347,9 @@ internal class NativeMixedPair(
         }
         requestedAdjustmentMs = adjustment
         // A full relative step smaller than 200 ms must not settle at its
-        // unchanged starting point. Historical direct shifts retain 100 ms.
-        val tolerance = if (requireFullStep) settleToleranceMs(movement) else 100L
+        // unchanged starting point. Historical direct shifts retain the core's
+        // full settle tolerance.
+        val tolerance = if (requireFullStep) settleToleranceMs(movement) else timingConstants().settleToleranceMs
         pending = Pending(side, targetClock, liveClock, resume, started, tolerance, expected, continuation,
             if (side == NativeMixedSide.A) movement else Math.negateExact(movement))
         busy = true

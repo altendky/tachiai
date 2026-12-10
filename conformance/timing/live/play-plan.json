@@ -1,0 +1,676 @@
+{
+  "function": "play_plan",
+  "description": "#1377. Play's checks, from Android's NativeMixedPair.play and PrototypePlaybackController.play (NativeMixedPairTest, NativeLiveRewindPairTest, SingleFeedPlaybackTest).",
+  "cases": [
+    {
+      "name": "no feed to play",
+      "input": {
+        "feeds": [],
+        "checkLiveWindow": true
+      },
+      "expected": {
+        "kind": "noFeeds"
+      }
+    },
+    {
+      "name": "a single replay that is ready plays",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 30000,
+              "durationMs": 600000,
+              "bufferedMs": 30000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ],
+        "checkLiveWindow": true
+      },
+      "expected": {
+        "kind": "play"
+      }
+    },
+    {
+      "name": "a single live feed inside its window plays",
+      "input": {
+        "feeds": [
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 380000,
+              "durationMs": 390000,
+              "bufferedMs": 400000,
+              "liveOffsetMs": 10000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 380000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ],
+        "checkLiveWindow": true
+      },
+      "expected": {
+        "kind": "play"
+      }
+    },
+    {
+      "name": "a feed that is buffering is not ready",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 30000,
+              "durationMs": 600000,
+              "bufferedMs": 30000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ],
+        "checkLiveWindow": true
+      },
+      "expected": {
+        "kind": "notReady"
+      }
+    },
+    {
+      "name": "a pair refuses while either feed is buffering, rather than playing the ready one",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 30000,
+              "durationMs": 600000,
+              "bufferedMs": 30000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 380000,
+              "durationMs": 390000,
+              "bufferedMs": 400000,
+              "liveOffsetMs": 10000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 380000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ],
+        "checkLiveWindow": true
+      },
+      "expected": {
+        "kind": "notReady"
+      }
+    },
+    {
+      "name": "a pair refuses while a feed can't be read",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 30000,
+              "durationMs": 600000,
+              "bufferedMs": 30000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": null
+          }
+        ],
+        "checkLiveWindow": true
+      },
+      "expected": {
+        "kind": "notReady"
+      }
+    },
+    {
+      "name": "a pair refuses during an advertisement",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 30000,
+              "durationMs": 600000,
+              "bufferedMs": 30000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": true,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 30000,
+              "durationMs": 600000,
+              "bufferedMs": 30000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ],
+        "checkLiveWindow": true
+      },
+      "expected": {
+        "kind": "notReady"
+      }
+    },
+    {
+      "name": "a single feed paused past its oldest point resumes there",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": -20000,
+              "durationMs": 390000,
+              "bufferedMs": 400000,
+              "liveOffsetMs": 10000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 380000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ],
+        "checkLiveWindow": true
+      },
+      "expected": {
+        "kind": "resumeOldest",
+        "plan": {
+          "targets": [
+            {
+              "side": "a",
+              "targetMs": 5000
+            }
+          ],
+          "keepsOffset": true,
+          "stale": [
+            "a"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a pair both past its oldest point moves together and keeps its offset",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": -20000,
+              "durationMs": 390000,
+              "bufferedMs": 400000,
+              "liveOffsetMs": 10000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 380000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": -10000,
+              "durationMs": 390000,
+              "bufferedMs": 400000,
+              "liveOffsetMs": 10000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 380000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ],
+        "checkLiveWindow": true
+      },
+      "expected": {
+        "kind": "resumeOldest",
+        "plan": {
+          "targets": [
+            {
+              "side": "a",
+              "targetMs": 5000
+            },
+            {
+              "side": "b",
+              "targetMs": 15000
+            }
+          ],
+          "keepsOffset": true,
+          "stale": [
+            "a",
+            "b"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a live feed ahead of its window end is stale",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 400000,
+              "durationMs": 390000,
+              "bufferedMs": 400000,
+              "liveOffsetMs": 10000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 380000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ],
+        "checkLiveWindow": true
+      },
+      "expected": {
+        "kind": "stale",
+        "sides": [
+          "a"
+        ]
+      }
+    },
+    {
+      "name": "a live feed whose position is unknown is stale",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": null,
+              "durationMs": 390000,
+              "bufferedMs": 400000,
+              "liveOffsetMs": 10000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 380000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ],
+        "checkLiveWindow": true
+      },
+      "expected": {
+        "kind": "stale",
+        "sides": [
+          "a"
+        ]
+      }
+    },
+    {
+      "name": "a stale feed beside a replay fails alone",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 30000,
+              "durationMs": 600000,
+              "bufferedMs": 30000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 400000,
+              "durationMs": 390000,
+              "bufferedMs": 400000,
+              "liveOffsetMs": 10000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 380000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ],
+        "checkLiveWindow": true
+      },
+      "expected": {
+        "kind": "stale",
+        "sides": [
+          "b"
+        ]
+      }
+    },
+    {
+      "name": "a feed past its oldest point beside one ahead of its window can't be repaired",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": -20000,
+              "durationMs": 390000,
+              "bufferedMs": 400000,
+              "liveOffsetMs": 10000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 380000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 400000,
+              "durationMs": 390000,
+              "bufferedMs": 400000,
+              "liveOffsetMs": 10000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 380000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ],
+        "checkLiveWindow": true
+      },
+      "expected": {
+        "kind": "stale",
+        "sides": [
+          "a",
+          "b"
+        ]
+      }
+    },
+    {
+      "name": "without the live window check a stale feed plays",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 400000,
+              "durationMs": 390000,
+              "bufferedMs": 400000,
+              "liveOffsetMs": 10000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 380000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 30000,
+              "durationMs": 600000,
+              "bufferedMs": 30000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ],
+        "checkLiveWindow": false
+      },
+      "expected": {
+        "kind": "play"
+      }
+    },
+    {
+      "name": "without the live window check readiness still applies",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 400000,
+              "durationMs": 390000,
+              "bufferedMs": 400000,
+              "liveOffsetMs": 10000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 380000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": null
+          }
+        ],
+        "checkLiveWindow": false
+      },
+      "expected": {
+        "kind": "notReady"
+      }
+    },
+    {
+      "name": "a repeated side counts once",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 30000,
+              "durationMs": 600000,
+              "bufferedMs": 30000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "a",
+            "sample": null
+          }
+        ],
+        "checkLiveWindow": true
+      },
+      "expected": {
+        "kind": "play"
+      }
+    }
+  ]
+}

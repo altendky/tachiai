@@ -1,8 +1,10 @@
 package net.fstab.tachiai.platform.media
 
 import net.fstab.tachiai.core.compareTimelineEvidence
+import net.fstab.tachiai.core.timingConstants
 
-internal const val MAX_NATIVE_TIMELINE_SAMPLES = 8
+// The shared core's bound (#1377).
+internal val MAX_NATIVE_TIMELINE_SAMPLES: Int = timingConstants().maxTimelineSamples.toInt()
 
 // Bounded raw manifest scalars, never provider identity or playback authority.
 // Absolute times are private continuity inputs: do not log/toString this data.

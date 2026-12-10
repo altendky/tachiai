@@ -52,6 +52,13 @@ async function launch(userData: string, options: Options = {}): Promise<Electron
     ...(options.fixture ? { TACHIAI_DESKTOP_TEST_ROUTE_FIXTURE: '1' } : {}) } as Record<string, string> });
 }
 
+// The page's first read after a launch loads the core model and opens the
+// new profile's storage before it reports its routes and lists its sources.
+// A Windows runner occasionally stalls a whole launch for seconds (its first
+// navigation taking over 4 s where it usually takes under 1 s, #1456), so
+// waits on that first read allow more than expect's default 5 s.
+const FIRST_READ = { timeout: 15000 };
+
 async function ready(app: ElectronApplication): Promise<Page> {
   const page = await app.firstWindow();
   await expect(page.locator('#picker')).toBeVisible();
@@ -401,11 +408,17 @@ test.describe('desktop routes', () => {
       await page.evaluate(() => { location.hash = 'routes'; });
       await expect(page.getByText('No saved routes.')).toBeVisible();
       await page.getByRole('button', { name: 'Paste / enter manually' }).click();
-      // Android's label, naming the kinds this build runs.
-      await page.getByLabel(/http:\/\/ proxy URL/).fill('http://127.0.0.1:9');
-      await page.getByRole('button', { name: 'Preview import' }).click();
-      // The form may render again (the route kinds arriving, for one) while the
-      // name is typed, so fill until Save accepts it.
+      // Android's label, naming the kinds this build runs. The form may render
+      // again (the route kinds arriving, for one) between the field being found
+      // and filled, which leaves the text in the replaced field and the new
+      // Preview disabled, so fill until Preview accepts it.
+      const preview = page.getByRole('button', { name: 'Preview import' });
+      await expect(async () => {
+        await page.getByLabel(/http:\/\/ proxy URL/).fill('http://127.0.0.1:9');
+        await expect(preview).toBeEnabled({ timeout: 1000 });
+      }).toPass();
+      await preview.click();
+      // Likewise while the name is typed, so fill until Save accepts it.
       const save = page.getByRole('button', { name: 'Save route' });
       await expect(async () => {
         await page.getByLabel('Route name').fill('Fixture');
@@ -454,7 +467,7 @@ test.describe('desktop routes', () => {
     try {
       const page = await ready(app);
       // The page reports its setup's System network routes itself.
-      await expect.poll(() => bridge(page, 'ready', 'abema')).toEqual({ ok: true });
+      await expect.poll(() => bridge(page, 'ready', 'abema'), FIRST_READ).toEqual({ ok: true });
       const instance = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
       const account = (method: string) => page.evaluate(({ method, instance }) => (window as any).tachiaiDesktop.abemaAccount[method](instance), { method, instance });
       expect(await account('connect')).toEqual({ ok: true });
@@ -527,7 +540,7 @@ test.describe('desktop routes', () => {
     const app = await launch(userData, { fixture: true });
     try {
       const page = await ready(app);
-      await expect.poll(() => bridge(page, 'ready', 'abema')).toEqual({ ok: true });
+      await expect.poll(() => bridge(page, 'ready', 'abema'), FIRST_READ).toEqual({ ok: true });
       const instance = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', now = Date.now();
       // A synthetic unsigned token that expired an hour ago, saved as the former
       // store saved one; it moves into the model's record once read (#991).
@@ -574,7 +587,7 @@ test.describe('desktop routes', () => {
     const app = await launch(userData, { fixture: true });
     try {
       const page = await ready(app);
-      await expect(page.locator('#app-source-list .source-group-heading').first()).toBeAttached();
+      await expect(page.locator('#app-source-list .source-group-heading').first()).toBeAttached(FIRST_READ);
       const added = await bridge(page, 'add', 'Fixture', `http://fixture_user:${SECRET}@127.0.0.1:${proxyPort}`) as any;
       const id = added.value[0].id;
       await setup(page, null, [id]);
@@ -654,7 +667,7 @@ test.describe('desktop routes', () => {
     const app = await launch(userData, { fixture: true });
     try {
       const page = await ready(app);
-      await expect(page.locator('#app-source-list .source-group-heading').first()).toBeAttached();
+      await expect(page.locator('#app-source-list .source-group-heading').first()).toBeAttached(FIRST_READ);
       const added = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
       const id = added.value[0].id;
       await setup(page, [id]);

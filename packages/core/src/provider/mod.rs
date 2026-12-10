@@ -11,6 +11,7 @@
 //! body, and errors never carry a value from it.
 
 mod abema;
+mod browser;
 mod catalog;
 mod json;
 mod redirect;
@@ -23,6 +24,7 @@ mod twitch;
 mod url;
 
 pub use abema::*;
+pub use browser::*;
 pub use catalog::*;
 pub use redirect::*;
 pub use route_hosts::*;

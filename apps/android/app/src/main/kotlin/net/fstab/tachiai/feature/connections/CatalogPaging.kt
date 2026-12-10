@@ -13,6 +13,7 @@ import net.fstab.tachiai.core.CatalogPageTail
 import net.fstab.tachiai.core.CatalogResourceKey
 import net.fstab.tachiai.core.CatalogShownListing
 import net.fstab.tachiai.core.catalogLimits
+import net.fstab.tachiai.core.catalogListingKind
 import net.fstab.tachiai.core.catalogNavigationApply
 import net.fstab.tachiai.core.catalogPageApply
 import net.fstab.tachiai.core.catalogPageTail
@@ -83,12 +84,8 @@ internal fun CatalogFailure.page() = when (this) {
 internal fun catalogFailureClears(failure: CatalogFailure, cursor: String? = null, paging: CatalogPageState? = null) =
     catalogPage(paging, CatalogPageEvent.Failed(failure.page(), cursor)).second == CatalogPageOutcome.Cleared
 
-internal fun catalogListingKind(query: CatalogQuery, lookup: String?) = when {
-    query.parent != null -> CatalogListingKind.CHILDREN
-    lookup != null -> CatalogListingKind.LOOKUP
-    query.search != null -> CatalogListingKind.SEARCH
-    else -> CatalogListingKind.TAB
-}
+internal fun catalogListingKind(query: CatalogQuery, lookup: String?): CatalogListingKind =
+    catalogListingKind(query.parent != null, lookup != null, query.search != null)
 
 internal fun catalogNavigation(childLists: Int, tabs: Collection<String>, event: CatalogNavigationEvent): CatalogNavigationApplied =
     catalogNavigationApply(CatalogNavigationState(childLists, tabs.toList()), listOf(event))

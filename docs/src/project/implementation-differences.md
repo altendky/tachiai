@@ -188,8 +188,9 @@ differ:
   the shared focus owner; browsers have no audio-focus request, so the web
   reports focus granted. This is a mechanism difference with no visible
   flow of its own.
-- **Which feeds can skip.** A feed the web cannot seek has no transport: that
-  includes replays, where Android always seeks. Owned media and the app's
+- **Which feeds can skip.** A feed the web cannot seek has no transport: the
+  core's `viewer_navigation` gives none to a feed its player cannot seek, live
+  or replay (#1376), and Android's players seek every replay. Owned media and the app's
   Twitch videos (VODs) seek on the web (user decisions, 2026-12-03,
   [Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)). Live
   Twitch channels and the app's ABEMA player do not seek on the web yet, so
@@ -412,6 +413,19 @@ adds no media player, product setting, stored account, renewal or UX variation.
 One fresh routed Chrome trial accepted the unchanged helper/serializer output
 in the same temporary browser session and confirmed its closure. This is initial
 exchange acceptance, without segment decoding or protected-playback acceptance.
+
+The Clear Key challenge rule is the shared core's `clear_key_request`, from
+Android's `ClearKeyRequestProbe.kt`
+([#1373](https://github.com/altendky/tachiai/issues/1373)). Android calls the
+core; the provider frame, which cannot compile the core, applies a copy tested
+against its vectors (`abema-clear-key.ts`) and still requires the temporary
+session type, which Android's rule leaves optional. Android checks the
+licence its page or isolate normalized against the core's
+`reveal_clear_key_license` before its CDM reads it; the provider frame's CDM
+owner normalizes the helper's answer with a copy of that rule tested against
+its vectors, so only the standard licence reaches either CDM (user decision,
+2026-12-09, recorded on
+[#1373](https://github.com/altendky/tachiai/issues/1373)).
 
 The distinct [protected replay decoder diagnostic](web-abema-routing.md#separate-protected-replay-decoder-diagnostic)
 adds muted Shaka 5.3.3 MSE decoding to a new fresh CUSTOM/CSAI source and one
@@ -829,7 +843,10 @@ the sign-in. The page ticks the machine each second; Android waits for each
 step's own time. A fetch cannot tell connecting from waiting for Twitch's
 answer, so Android's 10-second connect and 15-second read timeouts become 25
 seconds for the answer to begin and 15 seconds for each later read, within
-the same 30-second budget. Native
+the same 30-second budget. Its Helix and GraphQL requests take Android's
+limits from the core the same way (`twitch_request_limits`, #1372): Helix
+as the authorization endpoints, and GraphQL 20 seconds for the answer to
+begin and 10 for each later read, with no overall budget. Native
 Android uses its encrypted no-backup stores and Keystore. Browser origin storage is not an OS keystore;
 separating databases does not protect against compromised same-origin script.
 No Tachiai server account store is used or selected.

@@ -2,7 +2,7 @@ import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { type CommandResult, type TimingCore } from './player';
 import { viewerMediaKeys } from './viewer-media-keys';
 import { PairFixture, SIDES, pairBounds, type MarkView, type PairObservation, type Side } from './pair';
-import { coreControl, coreRequest, coreTrack, sameRequest, sdkDefaultExplanation, type QualityKind } from './quality';
+import { coreControl, coreRequest, coreTrack, sameRequest, type QualityKind } from './quality';
 import { panelSpace, viewerOverlayPlan, viewerPaneInsets, viewerSheetCap, viewerSheetWidth, viewerSideSheet,
   type ViewerOverlayPlan } from './viewer-layout';
 import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
@@ -16,7 +16,7 @@ import { renderText, type Text as CoreText } from './core-text';
 import type { PairMove, TransportTarget } from './pair';
 import type { QualityMessage, SkipHoldRefusal, ViewerControl, ViewerControls, ViewerControlsFeed, ViewerLine, PickerLine, ViewerStatus, ViewerTapState,
   ViewerTransportAction, ViewerTransportEvent, ViewerTransportMode, ViewerTransportState,
-  ViewerTransportTarget } from '../../../build/core/web/tachiai_core_web.js';
+  ViewerScrubEvent, ViewerScrubState, ViewerTransportBar, ViewerTransportTarget } from '../../../build/core/web/tachiai_core_web.js';
 import './pair-style.css';
 
 
@@ -63,11 +63,12 @@ export const mountedViewerObservation = (): PairObservation | undefined => mount
 // Keys that reveal the hidden overlay without acting, as Android's remote
 // keys: the arrows and Select (Enter). The first press is consumed.
 const REVEAL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter']);
-// A double tap's or double click's interval, as Android's default double-tap timeout.
-const DOUBLE_TAP_MS = 300;
 
 export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise<SharedViewer> {
   const core = await loadCore(), fixtures = bootstrap.sources;
+  // The viewer's timings and distances (#1376). The hold, double tap and
+  // slop stand in for Android's system long-press, double-tap and touch slop.
+  const interaction = core.viewerInteraction();
   const events = new AbortController(), generated: HTMLElement[] = [];
   const handlers = ['onclick', 'onchange', 'oninput', 'onpointerdown', 'onpointermove', 'onpointerup', 'onpointercancel', 'onlostpointercapture', 'oncancel', 'onclose'] as const;
   const touched = new Map<HTMLElement, Map<string, unknown>>();
@@ -141,7 +142,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   // Whether this viewer's own move still settles, and whether the pair is held.
   const settling = (state: PairObservation) => transportState?.skipInFlight === true && state.skipping;
   const pairHeld = (state: PairObservation) => state.busy || state.holding;
-  let tapState: ViewerTapState = { windowMs: DOUBLE_TAP_MS, pendingTapMs: null, lastSkipMs: null };
+  let tapState: ViewerTapState = { windowMs: interaction.doubleTapMs, pendingTapMs: null, lastSkipMs: null };
   let tapTimer: number | undefined;
   const landscape = () => layoutOverride ?? true;
   const clearIdle = () => { clearTimeout(idle); idle = undefined; };
@@ -422,11 +423,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
           control: control && !control.selectionPolicy ? coreControl(kind, control) : null, message: qualityMessage,
           busy: state.busy || state.savingQuality || state.qualityStore !== 'ready' });
         element(`${field}-readback`).textContent = renderText(core.qualityFieldReadbackText(view));
-        const sdkDefault = control && sdkDefaultExplanation(control);
-        element(`${field}-capability`).textContent = sdkDefault ?
-          `${sdkDefault}. No separate quality alternatives exposed; bundled tracks may be coupled.` +
-            (qualityMessage ? `\n${renderText(core.qualityMessageText(qualityMessage))}` : '') :
-          renderText(core.qualityFieldCapabilityText(view));
+        element(`${field}-capability`).textContent = renderText(control?.selectionPolicy === 'sdk-default-only' ?
+          core.qualitySdkDefaultText(coreRequest(control.requested), qualityMessage ?? null) : core.qualityFieldCapabilityText(view));
         const enabled = view.enabled;
         select.disabled = !enabled;
         element<HTMLButtonElement>(`${field}-save`).disabled = !enabled;
@@ -478,8 +476,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     if (startFocusPending && viewing && controls && !panel && !menu && !confirming && !transport.disabled) {
       startFocusPending = false; if (!keyboardFocus()) transport.focus();
     }
-    if (!controls || panel || menu || confirming || !state.desiredPlaying || !viewing || focusHeld() || scrubbingMs !== undefined) clearIdle();
-    else if (idle === undefined) idle = window.setTimeout(() => { idle = undefined; if (!focusHeld()) hide(); }, 4000);
+    if (!core.viewerControlsAutoHide({ shown: controls && viewing, covered: Boolean(panel) || menu || confirming,
+      playing: state.desiredPlaying, focusHeld: focusHeld(), scrubbing: scrubbingMs !== undefined })) clearIdle();
+    else if (idle === undefined) idle = window.setTimeout(() => { idle = undefined; if (!focusHeld()) hide(); }, interaction.controlsHideMs);
     layout();
   };
 
@@ -753,38 +752,51 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
 
   // The scrub bar: drags commit on release; Left/Right (hold to speed up)
   // commit on Enter or after a second without a change; Escape abandons.
-  // A live bar's pending choice keeps its distance behind live as the window moves.
-  const rebaseScrub = (ms: number, from: TransportTarget | undefined, to: TransportTarget) =>
-    from && from.live && to.live && from.side === to.side ? Math.min(Math.max(ms + to.durationMs - from.durationMs, 0), to.durationMs) : ms;
-  const showScrub = (ms: number) => {
+  // The shared core's scrub (viewer_scrub_next), as Android's: a press shows
+  // its pending choice at once and commits on release, even when the platform
+  // cancels the press. A live bar's pending choice keeps its distance behind
+  // live as the window moves. The viewer keeps the commit timer it asks for.
+  let scrubState: ViewerScrubState = { pendingMs: null, touch: false };
+  const coreBar = (target: TransportTarget | undefined): ViewerTransportBar | null =>
+    target ? { side: coreSide(target.side), target: coreTarget(target)! } : null;
+  const scrubNext = (event: ViewerScrubEvent, bar: TransportTarget | undefined = shownTarget): number | undefined => {
+    const update = core.viewerScrubNext(scrubState, coreBar(bar), event);
+    scrubState = update.state; scrubbingMs = update.state.pendingMs ?? undefined; scrubTouch = update.state.touch;
+    if (update.idle !== 'keep') { clearTimeout(scrubTimer); scrubTimer = undefined; }
+    if (update.idle === 'restart') scrubTimer = window.setTimeout(commitScrub, constants.scrubCommitIdleMs);
+    return update.skipMs ?? undefined;
+  };
+  const showScrub = () => {
     const target = shownTarget;
-    if (!target) return;
-    scrubbingMs = Math.min(Math.max(ms, 0), target.durationMs);
+    if (!target || scrubbingMs === undefined) return;
     positionTime.textContent = scrubTarget(scrubbingMs, target);
     clearIdle();
   };
-  const updateScrub = (ms: number) => {
+  const updateScrub = () => {
     const target = shownTarget;
-    if (!target) return;
-    showScrub(ms);
-    scrub.value = String(Math.floor(scrubbingMs! / 1000));
-    scrub.setAttribute('aria-valuetext', positionDescription(scrubbingMs!, target));
-    clearTimeout(scrubTimer); scrubTimer = window.setTimeout(commitScrub, constants.scrubCommitIdleMs);
+    if (!target || scrubbingMs === undefined) return;
+    showScrub();
+    scrub.value = String(Math.floor(scrubbingMs / 1000));
+    scrub.setAttribute('aria-valuetext', positionDescription(scrubbingMs, target));
   };
-  function cancelScrub() { clearTimeout(scrubTimer); scrubTimer = undefined; scrubbingMs = undefined; scrubTouch = false; scrubKeyAt = undefined; }
+  function cancelScrub() { scrubNext({ kind: 'cancel' }); scrubKeyAt = undefined; }
   // A scrub is a skip by the distance from the target feed's current position.
-  function commitScrub() {
-    const chosen = scrubbingMs, from = shownTarget;
+  function commitScrub(touchEnd = false) {
+    const chosen = scrubbingMs, current = coreBar(pair.observe().transport);
+    const skip = scrubNext(touchEnd ? { kind: 'touchEnd', current } : { kind: 'commit', current });
     if (chosen === undefined) return;
-    cancelScrub();
-    const target = pair.observe().transport;
-    if (target) requestSkip(rebaseScrub(chosen, from, target) - target.positionMs, false);
+    scrubKeyAt = undefined;
+    if (skip !== undefined) requestSkip(skip, false);
     if (controls) reveal(); else render();
   }
-  scrub.oninput = () => { if (scrubTouch) showScrub(Number(scrub.value) * 1000); else updateScrub(Number(scrub.value) * 1000); };
-  scrub.onpointerdown = () => { scrubTouch = true; clearTimeout(scrubTimer); };
-  scrub.onchange = () => { if (scrubTouch) { scrubTouch = false; commitScrub(); } };
-  scrub.onpointercancel = () => { if (scrubTouch) { cancelScrub(); render(); } };
+  scrub.oninput = () => {
+    const valueMs = Number(scrub.value) * 1000;
+    if (scrubTouch) { scrubNext({ kind: 'touchMove', valueMs }); showScrub(); } else { scrubNext({ kind: 'set', valueMs }); updateScrub(); }
+  };
+  scrub.onpointerdown = () => { scrubNext({ kind: 'touchStart', valueMs: Number(scrub.value) * 1000 }); showScrub(); };
+  scrub.onchange = () => { if (scrubTouch) commitScrub(true); };
+  scrub.onpointerup = () => { if (scrubTouch) commitScrub(true); };
+  scrub.onpointercancel = () => { if (scrubTouch) commitScrub(true); };
   scrub.addEventListener('blur', () => { if (scrubbingMs !== undefined && !scrubTouch) commitScrub(); });
   scrub.addEventListener('keydown', (event) => {
     const target = shownTarget;
@@ -792,8 +804,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault(); event.stopPropagation();
       if (!event.repeat || scrubKeyAt === undefined) scrubKeyAt = performance.now();
-      const step = core.viewerScrubStepMs(Math.max(0, Math.round(performance.now() - scrubKeyAt)), target.durationMs);
-      updateScrub((scrubbingMs ?? target.positionMs) + (event.key === 'ArrowRight' ? step : -step));
+      scrubNext({ kind: 'step', forward: event.key === 'ArrowRight', heldMs: Math.max(0, Math.round(performance.now() - scrubKeyAt)) });
+      updateScrub();
     } else if (event.key === 'Enter' && scrubbingMs !== undefined) {
       event.preventDefault(); event.stopPropagation();
       if (!event.repeat) commitScrub();
@@ -824,7 +836,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     else {
       const title = pair.paired ? label(state, target.side) : sourceLabel(state, target.side);
       positionTitle.textContent = title;
-      if (!scrubTouch && scrubbingMs !== undefined) scrubbingMs = rebaseScrub(scrubbingMs, previous, target);
+      scrubNext({ kind: 'retarget', to: coreBar(target) }, previous);
       const shown = transportState ? core.viewerTransportShownMs(transportState, settling(state), scrubbingMs === undefined ? null : Math.round(scrubbingMs),
           Math.round(target.positionMs))
         : scrubbingMs ?? target.positionMs;
@@ -963,8 +975,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       repeatOwner = owner;
       held = window.setTimeout(() => {
         if (repeatOwner !== owner) return;
-        owner.repeated = true; nudge(); repeat = window.setInterval(nudge, 150);
-      }, 500);
+        owner.repeated = true; nudge(); repeat = window.setInterval(nudge, interaction.nudgeRepeatMs);
+      }, interaction.nudgeHoldMs);
     };
     button.onpointerup = (event) => stopRepeat(false, event.pointerId);
     for (const event of ['pointercancel', 'pointerleave', 'lostpointercapture']) {
@@ -1002,7 +1014,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     pane.onpointermove = (event) => {
       if (!current(event) || !gesture || !event.isPrimary) return;
       const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
-      if (Math.hypot(dx, dy) > 8) gesture.moving = true;
+      if (Math.hypot(dx, dy) > interaction.dragSlopDp) gesture.moving = true;
       if (!gesture.moving || !landscape() || !pair.paired || side === pair.observe().primary) return;
       const size = pane.getBoundingClientRect(), top = measuredLayout?.floatingTop ?? 0;
       const tx = (measuredLayout?.floatingRight ?? stage.clientWidth) - size.width;
@@ -1037,7 +1049,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
         tapTimer = window.setTimeout(() => {
           tapTimer = undefined; tapState = core.viewerTapApply(tapState, [{ kind: 'deferredDone' }]).state;
           if (controls) hide(); else reveal();
-        }, DOUBLE_TAP_MS);
+        }, interaction.doubleTapMs);
         break;
       case 'skipBack': hiddenSkip(-constants.skipShortMs); break;
       case 'skipForward': hiddenSkip(constants.skipShortMs); break;
@@ -1047,9 +1059,16 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   stage.onclick = (event) => { if (event.target === stage) { if (controls) hide(); else reveal(); } };
   window.addEventListener('keydown', (event) => {
     if (dialog.open) return;
-    // Escape abandons a pending scrub before it goes back.
-    if (event.key === 'Escape' && scrubbingMs !== undefined) { event.preventDefault(); cancelScrub(); reveal(); return; }
-    if (event.key === 'Escape') { event.preventDefault(); revealKey = undefined; void back(); return; }
+    // Escape is Back: the core orders the layers (viewer_back_step), as on
+    // Android; a pending scrub is abandoned here and the others unwind
+    // through the history entries.
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (core.viewerBackStep({ menu, scrubbing: scrubbingMs !== undefined, panel: panel !== undefined, controls }) === 'cancelScrub') {
+        cancelScrub(); reveal(); return;
+      }
+      revealKey = undefined; void back(); return;
+    }
     if (pair.observe().mode !== 'viewer') return;
     // Media fast-forward and rewind skip 10 s, once per press.
     const media = core.viewerMediaSkipMs(mediaKey(event));

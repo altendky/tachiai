@@ -138,7 +138,7 @@ class ManageStreamsActivity : ComponentActivity() {
             if (current != null && message == null) {
                 val state by current.state.collectAsState()
                 StreamManagementScreen(state.copy(loading = reading || state.loading, saving = savingWhileLeaving || state.saving || preferenceState?.saving == true,
-                    message = if (savingWhileLeaving) "Saving configured streams before returning…" else state.message), current::search, current::all,
+                    message = if (savingWhileLeaving) SettingsLine.SavingBeforeReturning.render() else state.message), current::search, current::all,
                     current::collection, current::children, current::more,
                     current::add, current::remove, current::move, current::retry, ::finish,
                     backLabel = (if (sharedOwnerProvider != null || rejectedPreview) SettingsLine.Done else SettingsLine.BackToProviders).render(),
@@ -150,12 +150,12 @@ class ManageStreamsActivity : ComponentActivity() {
             } else LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().tvFocusGroup(!reading).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (header != null) item { header() }
-                else item { SettingsPageHeader(if (providerDetails) "Provider" else "Manage streams", onBack = ::finish,
+                else item { SettingsPageHeader((if (providerDetails) SettingsLine.ProviderDetails else SettingsLine.ManageStreams).render(), onBack = ::finish,
                     backDescription = (if (sharedOwnerProvider != null || rejectedPreview) SettingsLine.Done else SettingsLine.BackToProviders).render()) }
                 item {
-                Text(if (savingWhileLeaving) "Saving configured streams before returning…" else message ?:
+                Text(if (savingWhileLeaving) SettingsLine.SavingBeforeReturning.render() else message ?:
                     if (checkingAccount) (if (renewingAccount) ABEMA_ACCOUNT_RENEWING_MESSAGE else ABEMA_ACCOUNT_CHECKING_MESSAGE)
-                    else "Reading configured streams…")
+                    else SettingsLine.ReadingConfiguredStreams.render())
                 if (!reading) {
                     if (cleanupRestart) Button(onClick = ::restartForCleanup, enabled = !restartingForCleanup) { Text(SettingsLine.Restart.render()) }
                     else Button(onClick = ::readOwner) { Text(SettingsLine.Retry.render()) }
@@ -195,11 +195,11 @@ class ManageStreamsActivity : ComponentActivity() {
     private fun readOwner() {
         if (!resumed || isDestroyed || savingWhileLeaving || accountActionPending) return
         if (rejectedPreview) {
-            reading = false; message = "Shared preview is unavailable. Share the item again to continue."; return
+            reading = false; message = SettingsLine.SharedPreviewUnavailable.render(); return
         }
         val id = selectedInstanceId
         if (id == null || !validProviderInstanceId(id)) {
-            reading = false; message = "Selected provider instance is unavailable. Return to providers."; return
+            reading = false; message = SettingsLine.InstanceUnavailableReturn.render(); return
         }
         val current = ++revision
         retireRouteStartup()
@@ -223,7 +223,7 @@ class ManageStreamsActivity : ComponentActivity() {
                     val owner = loaded.first.singleOrNull { it.id == id }
                     if (owner == null) {
                         preferences?.close(); preferences = null
-                        reading = false; message = "Selected provider instance is unavailable. Return to providers."
+                        reading = false; message = SettingsLine.InstanceUnavailableReturn.render()
                         return@launch
                     }
                     profiles = loaded.second
@@ -380,7 +380,7 @@ class ManageStreamsActivity : ComponentActivity() {
                     val entry = if (previewOwner == null) { handoff.discard(); null } else handoff.take(previewOwner)
                     pendingPreview = null
                     if (ready.configured == null || ready.storageFailed || entry == null || !target.preview(entry))
-                        message = "Shared preview could not be opened. Nothing was added. Share the item again to continue."
+                        message = SettingsLine.SharedPreviewFailed.render()
                 }
             } catch (_: CancellationException) { }
             catch (error: Exception) {
@@ -388,7 +388,7 @@ class ManageStreamsActivity : ComponentActivity() {
                 diagnostics.report(FailureStage.CONFIGURED_SOURCES_READ, error)
                 if (!isDestroyed && revision == current) {
                     reading = false
-                    message = "Provider or stream settings could not be read. Nothing was replaced. Retry or return to providers."
+                    message = SettingsLine.StreamSettingsUnreadable.render()
                 }
             } finally {
                 if (revision == current) checkingAccount = false
@@ -434,7 +434,7 @@ class ManageStreamsActivity : ComponentActivity() {
         retireRouteStartup()
         revision++; readJob?.cancel(); controller?.close(); controller = null
         if (!accountActionPending) detailOwnerProof = null
-        reading = false; checkingAccount = false; message = "Updating provider access…"
+        reading = false; checkingAccount = false; message = SettingsLine.UpdatingProviderAccess.render()
     }
     override fun onPause() {
         resumed = false
@@ -470,7 +470,7 @@ class ManageStreamsActivity : ComponentActivity() {
             }.getOrDefault(false)
             if (!discardThisAttempt && preferences?.state?.value?.error != null) savingWhileLeaving = false
             else if (accountSafe && !TwitchCatalogConnectionWrites.isFailed(id)) finishAfterWrites()
-            else { savingWhileLeaving = false; message = "Account changes could not be confirmed. Retry account setup before leaving." }
+            else { savingWhileLeaving = false; message = SettingsLine.AccountChangesUnconfirmed.render() }
         }
         awaitingFinish = wait; wait.start()
     }

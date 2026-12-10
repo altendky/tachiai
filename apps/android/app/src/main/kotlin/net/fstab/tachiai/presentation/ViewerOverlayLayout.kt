@@ -5,6 +5,8 @@ import net.fstab.tachiai.core.ViewerNoticesEvent
 import net.fstab.tachiai.core.ViewerNoticesState
 import net.fstab.tachiai.core.ViewerOverlayInput
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.scrubPreviewPlace as coreScrubPreviewPlace
+import net.fstab.tachiai.core.scrubPreviewSize as coreScrubPreviewSize
 import net.fstab.tachiai.core.viewerNoticeText
 import net.fstab.tachiai.core.viewerNoticeTiming
 import net.fstab.tachiai.core.viewerNoticesNext
@@ -41,6 +43,16 @@ internal fun viewerSideSheet(width: Int, landscape: Boolean, panelOpen: Boolean,
 // 640 dp threshold; it is not a strict 45% cap.
 internal fun viewerSheetWidth(width: Int, landscape: Boolean, panelOpen: Boolean, density: Float,
     horizontalPadding: Int): Int = coreViewerSheetWidth(width, landscape, panelOpen, density.toDouble(), horizontalPadding)
+
+// The scrub preview (#673): 16:9, 192 dp wide, or a third of the width on a
+// narrow view, plus its padding.
+internal fun scrubPreviewSize(width: Int, density: Float, horizontalPadding: Int, verticalPadding: Int): ViewerRect =
+    coreScrubPreviewSize(width, density.toDouble(), horizontalPadding, verticalPadding).toViewer()
+
+// Above the position row (rowTop), centred on the pending position (thumbX),
+// 8 dp inside the bottom bar.
+internal fun scrubPreviewPlace(size: ViewerRect, bar: ViewerRect, rowTop: Int, thumbX: Int, density: Float): ViewerRect =
+    coreScrubPreviewPlace(size.toCore(), bar.toCore(), rowTop, thumbX, density.toDouble()).toViewer()
 
 // Panel content scrolls within 60% of the height and the space between bars.
 internal fun viewerSheetCap(height: Int, topBarHeight: Int, bottomBarHeight: Int): Int =

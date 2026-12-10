@@ -1,0 +1,42 @@
+{
+  "function": "catalog_add_refusal",
+  "description": "Why Add refuses a linked stream (Android's StreamManagementController.addLink).",
+  "cases": [
+    {
+      "name": "added",
+      "input": {
+        "alreadyConfigured": false,
+        "atLimit": false,
+        "otherProvider": false
+      },
+      "expected": null
+    },
+    {
+      "name": "already configured first",
+      "input": {
+        "alreadyConfigured": true,
+        "atLimit": true,
+        "otherProvider": true
+      },
+      "expected": "alreadyConfigured"
+    },
+    {
+      "name": "then the limit",
+      "input": {
+        "alreadyConfigured": false,
+        "atLimit": true,
+        "otherProvider": true
+      },
+      "expected": "streamLimitReached"
+    },
+    {
+      "name": "then another provider",
+      "input": {
+        "alreadyConfigured": false,
+        "atLimit": false,
+        "otherProvider": true
+      },
+      "expected": "otherProvider"
+    }
+  ]
+}

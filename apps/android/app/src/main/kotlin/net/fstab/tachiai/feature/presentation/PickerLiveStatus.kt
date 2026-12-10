@@ -5,18 +5,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.concurrent.Executor
 import net.fstab.tachiai.core.PickerLiveEvent
+import net.fstab.tachiai.core.PickerLiveLookup
 import net.fstab.tachiai.core.PickerLiveRequest
 import net.fstab.tachiai.core.PickerLiveState
 import net.fstab.tachiai.core.PickerLiveStatus
 import net.fstab.tachiai.core.pickerLiveApply
+import net.fstab.tachiai.core.pickerLiveLookup
 import net.fstab.tachiai.core.pickerLiveVisible
 import net.fstab.tachiai.core.pickerLiveStatusText
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.twitchLiveBatches
+import net.fstab.tachiai.feature.connections.page
 import net.fstab.tachiai.presentation.ConfiguredSource
 import net.fstab.tachiai.presentation.coreKey
 import net.fstab.tachiai.presentation.pickerStreams
-import net.fstab.tachiai.provider.catalog.CatalogFailure
 import net.fstab.tachiai.provider.catalog.CatalogResource
 import net.fstab.tachiai.provider.catalog.CatalogResult
 import net.fstab.tachiai.provider.catalog.ProviderCatalog
@@ -69,12 +71,12 @@ internal class PickerLiveStatuses(
     fun reporting(instanceId: String, resolver: TwitchLiveIdentityResolver): TwitchLiveIdentityResolver =
         object : TwitchLiveIdentityResolver by resolver {
             override fun begin(resource: CatalogResource): CatalogResult<TwitchLiveIdentity> = resolver.begin(resource).also { result ->
-                // NOT_FOUND is a channel that is not live, or no such broadcaster.
-                val live = when {
-                    result is CatalogResult.Value -> true
-                    result is CatalogResult.Failure && result.reason == CatalogFailure.NOT_FOUND -> false
-                    else -> null
-                }
+                // The shared core's rule (#1382): NOT_FOUND is a channel that
+                // is not live, or no such broadcaster.
+                val live = pickerLiveLookup(when (result) {
+                    is CatalogResult.Value -> PickerLiveLookup.Found
+                    is CatalogResult.Failure -> PickerLiveLookup.Failed(result.reason.page())
+                })
                 live?.let { post { viewer(instanceId, resource, it) } }
             }
             override fun toString() = "PickerLiveReportingResolver(redacted)"

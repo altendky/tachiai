@@ -8,6 +8,8 @@ import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import java.io.IOException
 import net.fstab.tachiai.core.MediaAttemptOutcome
+import net.fstab.tachiai.core.MediaLoadFailure
+import net.fstab.tachiai.core.mediaAttemptOutcome as coreMediaAttemptOutcome
 import net.fstab.tachiai.core.MediaRetryRequest
 import net.fstab.tachiai.core.mediaRetryDelayMs
 import net.fstab.tachiai.core.mediaRetryLimits
@@ -22,26 +24,23 @@ internal fun mediaRetryRequest(dataType: Int): MediaRetryRequest = when (dataTyp
     else -> MediaRetryRequest.MEDIA
 }
 
-// How one attempt failed, from the closed category our data source throws.
-// A failure after part of the body arrived is a partial body; anything this
-// app does not recognize is a refusal, so it is never retried.
+// How one attempt failed, by the shared core's table (#1381) from the closed
+// category our data source throws. Anything this app does not recognize is
+// a refusal, so it is never retried.
 @UnstableApi
 internal fun mediaAttemptOutcome(error: IOException, bytesLoaded: Long): MediaAttemptOutcome {
-    val failure = (error as? NativeMediaLoadException)?.failure
-    return when {
-        error is NativeDashManifestOutOfSyncException -> MediaAttemptOutcome.Stale
-        error is ParserException -> MediaAttemptOutcome.Refused
-        failure == null -> MediaAttemptOutcome.Refused
-        failure == NativeMediaRequestFailure.HTTP_REJECTED -> MediaAttemptOutcome.Answered(error.httpStatus ?: 0)
-        failure in setOf(NativeMediaRequestFailure.CANCELLED, NativeMediaRequestFailure.TRANSPORT_CANCELLED,
-            NativeMediaRequestFailure.PLAYBACK_INACTIVE) -> MediaAttemptOutcome.Cancelled
-        failure in setOf(NativeMediaRequestFailure.DNS, NativeMediaRequestFailure.CONNECT, NativeMediaRequestFailure.TIMEOUT,
-            NativeMediaRequestFailure.TLS, NativeMediaRequestFailure.TRANSPORT_UNKNOWN, NativeMediaRequestFailure.REQUEST_DEADLINE,
-            NativeMediaRequestFailure.IO, NativeMediaRequestFailure.OTHER) ->
-            if (bytesLoaded > 0) MediaAttemptOutcome.PartialBody else MediaAttemptOutcome.NoAnswer
-        else -> MediaAttemptOutcome.Refused
+    val load = error as? NativeMediaLoadException
+    val failure = when {
+        error is NativeDashManifestOutOfSyncException -> MediaLoadFailure.MANIFEST_OUT_OF_SYNC
+        error is ParserException -> MediaLoadFailure.UNPARSABLE
+        load == null -> MediaLoadFailure.UNRECOGNIZED
+        else -> mediaLoadFailure(load.failure)
     }
+    return coreMediaAttemptOutcome(failure, load?.httpStatus, bytesLoaded)
 }
+
+// The same category, by name, in the core's closed set.
+internal fun mediaLoadFailure(failure: NativeMediaRequestFailure): MediaLoadFailure = MediaLoadFailure.valueOf(failure.name)
 
 // The players' load error policy: Media3 tries a failed load again after the
 // core's wait, and the feed fails as soon as the core gives no further

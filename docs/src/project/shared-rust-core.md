@@ -323,7 +323,14 @@ pair offset controls, Find streams' and Episodes' other lines
 (`catalog_notices.rs`), the picker's lines about starting, stopping and
 recovering playback and reading the saved setup (`playback_notices.rs`,
 including why the route engine stopped the viewer), and the desktop app's
-startup failure dialogs (`desktop_startup_failure_text`, #1380). The settings screens
+startup failure dialogs (`desktop_startup_failure_text`, #1380), the
+cleanup notice provider details and Manage streams show
+(`provider_cleanup_notice`, #1382), the open-source licenses page
+(`licenses_text`, #1382) and Android's provider browser pane status lines
+(`browser_pane_status_text`, #1382). The web and desktop app's own lines
+(`app_shell_text`: states only that host has, such as a page without account,
+discovery or playback support) and the desktop app's Check for updates dialogs
+(`desktop_update_text`) come from the core too. The settings screens
 (Providers, a provider's Connection, name, account and stream sections, Find
 streams, Routes) and the picker's own labels and dialogs come from the core too
 (#1317): `settings_text`, `route_settings_text` and `picker_text` each take a
@@ -541,6 +548,18 @@ What changed:
 The lines still built by hand are listed in
 [implementation differences](implementation-differences.md#diagnostic-lines).
 
+The viewer's own lines are chosen by the core (#1380):
+`viewer_diagnostic_line` takes a `ViewerDiagnostic`, what happened and its
+facts, and returns the `TachiaiPrototype` line. The core picks the event,
+keys, constant values and conditional fields: the player state's name, a
+pending seek's clock error, each feed's alignment movement, a held skip's
+refusal and its feed, joined feed lists (`A_B`), the restored offset's
+source, and the route switch's fields (`to` only after a switch, `startup`
+only when it stopped). Its vectors are `conformance/viewer/diagnostic-line.json`.
+Android's viewer passes the facts through `logViewerDiagnostic`. Its playback
+health lines remain field lists until the health journal's record moves to
+the core.
+
 ## Operation counters
 
 `packages/core/src/operation_stats.rs` (#1380) holds the rules of Android's
@@ -572,6 +591,7 @@ and follow `NativePlaybackDiagnosticsTest`'s sequences step by step.
 | Liveness | `NativePlaybackLivenessState`, `NativePlaybackLivenessSample`, `NativePlaybackLivenessTracker`, `NativePlaybackLivenessObservation`, `native_playback_liveness_tracker`, `native_playback_liveness_observe` | `NativePlaybackLivenessTracker` keeps the core's tracker and passes each `NativePlaybackDiagnosticSnapshot`'s scalars; the state and observation are aliases |
 | Ages | `native_diagnostic_age` | `nativeDiagnosticAge` |
 | Decoder counters | `NativeVideoCounterState`, `NativeVideoDiagnosticCounters`, `native_video_counter_state`, `native_video_counters_observe` | `NativeVideoCounterTracker` compares decoder identities and passes whether it is the same decoder |
+| Clear Key exchange (#1373) | `clear_key_request` (a challenge's closed shape and whether it names the manifest's key IDs), `reveal_clear_key_license` (the standard licence of a helper's answer, in memory, for the same fresh CDM) | `ClearKeyRequestProbe.kt` (`clearKeyRequestMetadata`, `standardClearKeyLicense`), used by `OpaqueClearKeyExchange.kt`, `OneShotOpaquePlaybackLicense.kt` and `CachedPrototypeAbemaSession.kt`; `native-bootstrap.js` and `isolate-exchange.js` keep their minimum normalization, which Kotlin checks with the core. The browser's provider frame checks the challenge and normalizes the licence with tested copies (`abema-clear-key.ts`, used by `abema-cdm-owner.ts`) |
 
 ## Failure journal
 
@@ -608,6 +628,24 @@ relative to its own window. The core writes and reads version 1
 | Records | `TimingFailureKind`, `TimingFailureOutcome`, `TimingFailureSide`, `TimingFailureTarget`, `TimingFailureEvidence`, `timing_failure_evidence_is_valid`, `timing_failure_journal_limits` | The same names, as aliases (`TimingFailureJournal.kt`). The `TimingFailureEvidence(kind, delta, targets)` factory copies the targets and refuses an invalid record |
 | Retention | `timing_failure_journal_append` | `TimingFailureJournal.append` (file lock, atomic replace) |
 | Text format | `timing_failure_journal_encode`, `timing_failure_journal_decode` | `TimingFailureJournalCodec` |
+
+The playback health journal (`journal/health.rs`, #1380) keeps the newest 24
+samples of each viewer slot's health, in `no_backup/playback-health.tsv`. Each
+record holds closed names, flags, ages and window-relative positions, and the
+sanitized transport record of the feed's last failure. The core writes and
+reads version 1 (`tachiai-playback-health-v1`) byte for byte, so it needs no
+migration (`conformance/diagnostics/playback-health-*.json`; the decode vector
+includes a journal in the format the app writes):
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Records | `PlaybackHealthSlot`, `PlaybackHealthReason`, `PlaybackHealthIntent`, `NativeFailureStage`, `PlaybackHealthPlayer`, `PlaybackHealthTransport`, `PlaybackHealthRecord`, `playback_health_record_is_valid`, `playback_health_journal_limits` | The same names, as aliases (`PlaybackHealthJournal.kt`, `NativeFailureDiagnostics.kt`). The transport evidence is the core's `TransportRecord` (`ProviderTransportEvidence.toCore`); `ProviderTransportFailure`, `ProviderTransportPhase`, `ProviderTransportExceptionKind` and `ProviderTransportOperation` are aliases of the core's transport enums |
+| Retention | `playback_health_journal_append` | `PlaybackHealthJournal.append` (file lock, atomic replace) |
+| Text format | `playback_health_journal_encode`, `playback_health_journal_decode` | `PlaybackHealthJournalCodec` (bytes as Latin-1 characters) |
+
+An invalid record is refused when it is written, not when it is built: the
+core's records are plain values, so `PlaybackHealthJournalCodec.encode`
+throws instead of the old constructors.
 
 ## Feed failures
 
@@ -726,7 +764,7 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | Pool, proofs, identities (R1) | `route_pool`, `route_pool_resolve` | `providerRoutePoolSnapshot`, `ProviderRoutePoolSnapshot.resolve` |
 | An owner's route kept by a settings change (R12) | `route_pool_repin` | `abemaCatalogRouteKept` (a playing ABEMA feed's account lease) |
 | Retryable classification (R3) | `route_transport_retryable`, `startup_rejection_retryable` | `retryableAvailability`, `ProviderStartupRejection.retryable` |
-| A failed startup read's rejection | `provider_startup_rejection` | `AbemaChannelStartupObservation.rejection`, `twitchStartupRejection`; the web's Connection line (`app-accounts.ts`) |
+| A failed startup read's rejection | `abema_startup_read_failure`, `twitch_startup_read_failure`, `provider_startup_rejection` | `AbemaChannelStartupObservation.rejection`, `twitchStartupRejection`; the web's Connection line (`app-accounts.ts`) |
 | Recovery trigger, group, walk, pass (R7–R9) | `route_transport_feed_failure`, `route_switch_wanted`, `route_switch_group`, `route_walk_order`, `route_recovery_pass_apply` | The engine, through `ViewerRouteRun` |
 | Status and notices (R11, R12) | `route_startup_status`, `route_status_line`, `route_pane_notice` | `providerStartupStatus`, `routeStatusLineText`, `routeNoticeText` |
 | Hosting a route (#1379) | `route_startup_status_final`, `route_setup_url`, `route_sidecar_record`, `route_dispatch_limits` | `ConnectionProfilesActivity`'s setup pages; the web and desktop's final statuses, setup pages, sidecar records and dispatcher limits |
@@ -971,7 +1009,10 @@ turned into vectors under `conformance/catalog`:
 | Failure text | `catalog_failure_notice`, `catalog_failure_text`, `collection_episodes_failure`, `collection_episodes_failure_text` | `catalogFailureExplanation`, `collectionEpisodesFailureMessage` |
 | A collection's Episodes | `collection_episodes_apply`, `collection_episodes_footer`, `collection_episodes_footer_text` | `PickerCollectionEpisodes` (`CollectionEpisodes.kt`), `CollectionEpisodesPage` |
 | Other lines | `CatalogAccess`, `CatalogNotice`, `catalog_access_text`, `catalog_metadata_refresh_text`, `catalog_notice_text` | `StreamManagementScreen`, `StreamManagementController`, `CollectionEpisodes` |
-| Replay lengths (#672) | `replay_length_next`, `replay_length_accepted`, `replay_length_finish` | `ReplayLengths.kt` (`ReplayLengthCache`, `ReplayLengthRequests`) |
+| Replay lengths (#672) | `replay_length_next`, `replay_length_accepted`, `replay_length_finish`, `replay_length_limits` | `ReplayLengths.kt` (`ReplayLengthCache`, `ReplayLengthRequests`), `AbemaMetadataRuntimeCoordinator` (`replayLengths`) |
+| Tabs, child lists and Twitch's list access (#1382) | `abema_catalog_labels`, `twitch_catalog_labels`, `twitch_catalog_access` | `AbemaChannelCatalog`, `AbemaScheduleCatalog`, `AbemaSeriesChildrenCatalog`, `AbemaCollectionKind`, `TwitchProviderCatalog.capabilities` |
+| Find streams' choices (#1382) | `catalog_listing_kind`, `catalog_back_line`, `catalog_child_heading_text`, `catalog_retry_line`, `catalog_link_notice`, `catalog_add_refusal` | `catalogListingKind` (`CatalogPaging.kt`), `StreamManagementController` children and Add by link, `StreamManagementScreen` notice and heading |
+| Tachiai's own Twitch titles (#643, #1382) | `twitch_unavailable_title`, `twitch_unchecked_video_title` | `twitchUnavailableTitle`, `twitchUncheckedVideoTitle` (`TwitchProviderCatalog.kt`) |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
   identity and intent, exactly. A listing shows each key once; a page adds its
@@ -1031,6 +1072,19 @@ turned into vectors under `conformance/catalog`:
   still unknown; a request that never reached the provider, or failed as
   temporary or for lost access, tries all of them again; any other failure
   leaves them tried. Hosts keep the lengths and the tried broadcasts.
+- **Find streams' choices** (#1382). A child list's Back names the listing it
+  was opened from: its heading for a child list, the tab's title, or else
+  the lookup results, search results, items or results; its heading is the
+  provider's prefix for the item's kind ("Items under" otherwise) and the
+  item's title. The notice offers Retry when the configured streams could
+  not be read, and Retry catalog after the shown listing's temporary,
+  rate-limited or access failure, or a refused input before the catalog's
+  lists were read. Add by link names an already configured stream first,
+  then the stream limit, then another provider's stream; the stream limit
+  shows before a link is resolved too, while no other message or failure
+  does. A refused link reads as the catalog's invalid input, with or
+  without a connected account, and a Twitch video imported without one
+  takes `twitch_unchecked_video_title`.
 
 Hosts keep the entries, frames and requests. Each call passes the keys of the
 shown listing (Android builds the state from its snapshot each time); a
@@ -1192,13 +1246,16 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | --- | --- | --- | --- |
 | A feed's pane and recovery button | `feed_pane`, `feed_pane_text`, `feed_pane_action_text` | `viewerFeedPane` (`ViewerFeedPane.kt`), from `PrototypeActivity`'s feed state | `feedPane` (`feed-pane.ts`) |
 | The Timing panel's pair offset controls | `pair_offset_readback_view`, `pair_offset_readback_text`, `pair_offset_toggle_text`, `pair_offset_toggle_state_text` | `ViewerPairOffsetReadback.view()` | `pairOffsetView` (`pair-offset.ts`) |
-| A feed's quality: requests, the chooser, the Quality panel's fields and message, Status's lines | `quality_request_valid`, `quality_resolve`, `quality_readback`, `quality_choices`, `quality_field`, `quality_details`, `quality_track_text`, `quality_request_text`, `quality_scope_text`, `quality_choices_text`, `quality_field_choose_text`, `quality_field_readback_text`, `quality_field_capability_text`, `quality_message_text`, `quality_details_text` | `NativeQualityCore.kt` conversions; `resolveNativeQuality`, `NativeQualityRequest`, `NativeQualitySnapshot.details`, `ViewerQualityReadback.core`, `NativePairViewer`'s Quality panel | `PlayerQuality` and the conversions (`quality.ts`), `qualityDetails` (`viewer-status.ts`), the Quality fields (`shared-viewer.ts`) |
+| A feed's quality: requests, the chooser, the Quality panel's fields and message, Status's lines | `quality_request_valid`, `quality_resolve`, `quality_readback`, `quality_choices`, `quality_field`, `quality_details`, `quality_track_text`, `quality_request_text`, `quality_scope_text`, `quality_choices_text`, `quality_field_choose_text`, `quality_field_readback_text`, `quality_field_capability_text`, `quality_message_text`, `quality_details_text`, `quality_sdk_default_text`, `quality_sdk_default_details_text` | `NativeQualityCore.kt` conversions; `resolveNativeQuality`, `NativeQualityRequest`, `NativeQualitySnapshot.details`, `ViewerQualityReadback.core`, `NativePairViewer`'s Quality panel | `PlayerQuality` and the conversions (`quality.ts`), `qualityDetails` (`viewer-status.ts`), the Quality fields (`shared-viewer.ts`) |
 | The stage: the mix's gains, where the feeds, bars and panel sit, and brief notices | `viewer_mix_valid`, `viewer_mix_gains`, `viewer_mix_nudge`, `two_feed_bounds`, `viewer_panel_space`, `viewer_side_sheet`, `viewer_sheet_width`, `viewer_sheet_cap`, `viewer_overlay_plan`, `viewer_pane_insets`, `viewer_notice_timing`, `viewer_notices_next`, `viewer_notice_text` | `TwoFeedMix`, `twoFeedBounds` (`TwoFeedViewerState.kt`); `viewerOverlayPlan`, `viewerPaneInsets`, the sheet functions and `ViewerStatusNotices` (`ViewerOverlayLayout.kt`); `NativePairViewer`'s panel space | `gains`, `pairBounds` (`pair.ts`); `viewer-layout.ts`; `ViewerStatusNotices` (`viewer-status.ts`) |
 | The Status panel's playback line and adjustment line | `skip_hold_refusal`, `marked_alignment_refusal`, `relative_nudge_refusal`, `pair_adjustment`, `viewer_status_text`, `skip_hold_refusal_text`, `pair_adjustment_text` | `NativeMixedPair`, `PrototypePlaybackController` and `NativeReplayPair` keep a `ViewerStatus` (`statusMessage`) and render it as `status`; `NativePairViewer`'s Status and adjustment lines | `playStatus`, `pauseStatus`, `timingStatus`, `markStatus`, `adjustmentText` (`viewer-status.ts`); the status a skip, Live or Start over leaves (`pair.ts`, `moveStatus`) |
 | Skips, Live and Start over while a move settles | `viewer_transport_next`, `viewer_transport_shown_ms`, `viewer_transport_notice_text` | `NativePairViewer` `requestSkip`, `goLive`, `startOver` and `refreshTransport` | `requestSkip`, `goLive`, `startOver` and `renderTransport` (`shared-viewer.ts`) |
+| What the transport bar, Live and Start over follow, and the scrub bar's pending choice | `viewer_navigation`, `viewer_scrub_next` | `NativePairViewer` `navigation`, `refreshTransport` and the scrub bar's listeners | `navigationState` (`pair.ts`); the scrub bar's listeners and `renderTransport` (`shared-viewer.ts`) |
+| What Back closes in the viewer, and what it does from Watch | `viewer_back_step`, `viewer_back_action` | `NativePairViewer.handleBack`; `viewerBackAction` (`ViewerBack.kt`) | the Escape key (`shared-viewer.ts`), whose other layers unwind through `viewer-history.ts` |
 | Which controller runs the transport, what it offers and the status a change leaves | `viewer_transport_mode`, `viewer_transport_offer`, `viewer_transport_mode_status`, `viewer_transport_playing` | `PrototypePlaybackController` `setMember` and `play`; `NativePairViewer`'s Timing steps, Mark and adjustment line | `transportMode` and `autoPlay` (`pair.ts`); the status, Timing steps, Mark and adjustment line (`shared-viewer.ts`); `playStatus`, `pauseStatus` (`viewer-status.ts`) |
 | What each control shows: Play/Pause, the Advance steps, Mark and ⋯ More's items | `viewer_controls` | `NativePairViewer` `refresh`, `refreshTimingStep` and `showMore` | `viewerControls`, `render` and `renderTransport` (`shared-viewer.ts`) |
 | The viewer's own labels, accessibility names and lines; the Status panel's layout; the scrub and skip readouts | `viewer_text`, `viewer_timing_steps_ms`, `viewer_status_line_text`, `viewer_status_details_text`, `scrub_target_text`, `skip_flash_text` | `NativePairViewer`; `ViewerTimingStep` (`TwoFeedViewerState.kt`) | `shared-viewer.ts`, which fills the page's blank labels and "Stop playback?" (`picker_text`) when it mounts |
+| When the controls hide, the viewer's gesture timings, and the scrub preview's size and place | `viewer_interaction`, `viewer_controls_auto_hide`, `scrub_preview_size`, `scrub_preview_place` | `NativePairViewer` `hideControls`, `showControls`, the nudge buttons, `onMeasure` and `placePreview` | `render`, the nudge buttons, the pane gestures and the tap state (`shared-viewer.ts`) |
 
 - **Which pane text wins.** The route engine's notice during a switch or
   configuration change, an account check, waiting for the show (while the
@@ -1214,7 +1271,8 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   other viewer action holds a retry: a retry that replaces a feed held by a
   Timing adjustment ends that adjustment unsettled.
 - **Quality.** A request is Auto or one track with a closed codec and
-  bounded numbers. Among the current content group's supported tracks
+  bounded numbers (the web's stores check a request's shape themselves and
+  a test keeps them equal to `quality_request_valid`). Among the current content group's supported tracks
   within the player's limits, only a track no other track repeats is
   offered or matched, and the first 24 are offered with the rest counted. A
   request is Auto, waiting for tracks, requested (its track is unique and
@@ -1261,6 +1319,33 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   busy says “Wait for the current adjustment to finish.” Hosts read their
   players for the inputs and carry out the action; Live without a position
   row runs the single live feed's Back to live on both (#1299).
+- **Transport bar** (#1376). `viewer_navigation` picks the bar's feed: a
+  pair's primary feed, otherwise the other one, or a single view's feed, among
+  those that can show their position. A replay's bar is its position within
+  its duration, and a live feed's spans its window to its live point. A feed
+  its player cannot seek has no bar, and while a selected live feed has none
+  there is no transport. Start over follows the bar of a view with no live
+  feed, and in a replay-and-live view moves the first replay alone. Live
+  shows in a view with a live bar, and in a single-feed view whose live feed
+  has none; it is at live when a move to live would keep the pair's offset
+  and move at most 3 s, or without a bar when the live feed is within 3 s of
+  its live point.
+- **Scrub bar** (#1376). `viewer_scrub_next` keeps the pending choice: a
+  press shows it at once and commits on release (also when the platform
+  cancels the press); Left and Right step by `viewer_scrub_step_ms` from the
+  pending choice or the bar's position; a key or assistive technology's
+  choice commits on Select, after `scrub_commit_idle_ms` without a change or
+  when focus leaves, and Back abandons it. A live choice keeps its distance
+  behind live as the window moves, unless a finger holds it. A commit is a
+  skip by the distance from the bar's feed's current position. Hosts keep the
+  commit timer the core asks for.
+- **Back** (#617, #1376). "Stop playback?" handles its own Back; then Back
+  closes the menu, abandons a pending scrub, closes the panel and hides the
+  controls, in that order (`viewer_back_step`). With nothing open it asks
+  "Stop playback?", also while Watch still checks provider connections; the
+  preparation page stops without asking, and only the idle picker leaves the
+  app (`viewer_back_action`). The web's other layers are browser history
+  entries, a mechanism of its own.
 - **Transport mode.** `viewer_transport_mode` decides which controller runs
   the transport (UX-027): a pair's while both of a pair's feeds are ready,
   otherwise the single-feed controller over the one ready feed, as Android's
@@ -1288,6 +1373,15 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   and Stop both or Stop playback. Hosts pass neutral observations: which
   feeds are attached, the requested play state, playback and pair busy, a
   skip hold, the side a delay builds behind, the marks and their labels.
+  The shown controls hide 4 s after the last press while play is requested
+  and nothing covers them: no panel, menu or "Stop playback?", no focused
+  control and no pending scrub (`viewer_controls_auto_hide`, #1376). A held
+  mix nudge repeats every 150 ms. Android keeps its system long-press,
+  double-tap and touch-slop values; the web uses `viewer_interaction`'s
+  500 ms hold, 300 ms double tap and 8 px slop in their place. The scrub preview is 16:9,
+  192 dp wide or a third of the viewer's width, above the position row,
+  centred on the pending position and 8 dp inside the bar (Android only; the
+  web has no previews).
   Focus, the views and the items only one platform has (Android's setup
   item and Translate text in video) stay native.
 - **Labels** (#1376). `viewer_text` words the rest of what the viewer shows
@@ -1331,7 +1425,7 @@ ported from Android's selection with its tests turned into vectors under
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
 | Playback notices | `PlaybackNotice`, `playback_notice_text`, `playback_stopped_text`, `viewer_stop_notice` | `PrototypeActivity` (`noticeLine`, `stopToPicker`, `viewerStopNotice`) | `app-main.ts` (`playbackLine`), `BrowserAppPlayback.watch` (an engine stop's line) |
 | Removed streams (#1381) | `ConfiguredStreams`, `configured_stream_removed` (only a stream deleted from its instance's readable list stops its feed; an edited link and an unreadable setup or list keep it) | `PrototypeActivity.processRouteSettings` | `BrowserAppPlayback.watch` (`configurationChanged`) |
-| Live status | `PickerLiveStatus`, `PickerLiveState`, `PickerLiveEvent`, `PickerLiveRequest`, `picker_live_apply`, `picker_live_visible`, `picker_live_status_text` | `PickerLiveStatuses` (`PrototypeActivity`, `PrototypeSourcePicker`) | `PickerLiveStatuses` (`app-live-status.ts`, `app-main.ts`) |
+| Live status | `PickerLiveStatus`, `PickerLiveState`, `PickerLiveEvent`, `PickerLiveRequest`, `picker_live_apply`, `picker_live_visible`, `picker_live_status_text`, `picker_live_lookup` | `PickerLiveStatuses` (`PrototypeActivity`, `PrototypeSourcePicker`) | `PickerLiveStatuses` (`app-live-status.ts`, `app-main.ts`) |
 | Watch in the background | `WatchPhase`, `WatchBackground`, `WatchLine`, `watch_background`, `PickerDestination`, `watch_navigation` | `PrototypeActivity.onPause` (`watchPhase`), `onResume` (`resumeLine`); its other activities pause it | `app-main.ts` (`onAppForeground`, `navigate`), `BrowserAppPlayback.background` |
 
 - **Cleanup recovery.** An unconfirmed cleanup blocks Watch until the app
@@ -1451,6 +1545,7 @@ turned into vectors under `conformance/accounts`:
 | Twitch schedule and limits | `twitch_account_policy`, `twitch_maintenance_due_ms`, `twitch_maintenance_retry_at_ms`, `twitch_validation_proof`, `twitch_validation_deadline_ms`, `twitch_admission_deadline_ms` | `TwitchCatalogMaintenanceCoordinator`, `TwitchCatalogSession`, the HTTP transports |
 | Twitch validation and refresh | `twitch_validation_plan`, `twitch_validation_status`, `twitch_auth_failure_reconnects` | `TwitchCatalogSession` |
 | Twitch answers | `twitch_token_response`, `twitch_validation_response`, `twitch_lifetime_shape` | `parseTwitchCatalogToken`, `parseTwitchCatalogValidation`, `deviceLifetimeShape` |
+| Twitch account checks and request limits (#1372) | `twitch_grant_user_valid`, `twitch_request_limits` | `validCatalogUserId`, `TwitchHelixTransport`, `TwitchContinueWatchingTransport`; the web's account (`twitch-app-account.ts`) |
 | Twitch device authorization | `twitch_device_challenge`, `twitch_device_deadline_ms`, `twitch_device_wait`, `twitch_device_poll`, `twitch_device_next_interval_ms`, `twitch_device_acceptance` | `parseDeviceChallenge` and the catalog device flow (the legacy diagnostic flow was removed in #1372) |
 | Twitch sign-in steps (#1372) | `twitch_sign_in_apply` (`TwitchSignInState`, `TwitchSignInEvent`, `TwitchSignInAction`): when to request, poll, pause and validate, and how each answer continues or ends the sign-in | `requestTwitchCatalogAuthorization`; the web's Connect and poll (`twitch-app-account.ts`), paused by `app-accounts.ts` |
 | Twitch sign-in failure (#1240) | `TwitchSignInFailure`, `twitch_device_code_failure`, `twitch_device_poll_failure`, `twitch_sign_in_outcome_text`, `twitch_sign_in_failure_text`, `twitch_auth_failure_text` | `requestTwitchCatalogAuthorization`, `TwitchCatalogConnectionController`, `TwitchCatalogConnectionScreen`; the web's Connect and poll (`twitch-app-account.ts`) and their two lines (`app-accounts.ts`) |
@@ -1500,13 +1595,17 @@ Web and desktop use the same exports:
   the page, loads the browser module and takes the device challenge's
   timing, poll pacing and answers, the acceptance budget, token and
   validation answers, the validation plan and status, which failures need
-  reconnecting and the authorization endpoints' request limits from it. It
-  passes the same metadata as Android: lifetimes, status and error codes,
-  scope names and whether identifiers, logins and tokens are well formed and
-  match. A fetch cannot tell connecting from waiting, so Twitch's answer may
-  take the connect and read timeouts together (25 seconds), each later read
-  the read timeout, and the whole request the 30-second budget; Helix and
-  GraphQL requests keep their own 10-second limit. The web validates on each
+  reconnecting (also for the saved account's state), the token, user ID and
+  login checks (`twitch_access_token_valid`, `twitch_refresh_token_valid`,
+  `twitch_grant_user_valid`, `twitch_public_login_valid`, #1372) and the
+  authorization, Helix and GraphQL requests' limits (`twitch_request_limits`,
+  #1372) from it. It passes the same metadata as Android: lifetimes, status
+  and error codes, scope names and whether identifiers, logins and tokens are
+  well formed and match. A fetch cannot tell connecting from waiting, so
+  Twitch's answer may take the connect and read timeouts together, and each
+  later read the read timeout: 25 and 15 seconds for authorization and Helix
+  requests, within their 30-second budget, and 20 and 10 seconds for GraphQL
+  requests, which have no budget of their own, as on Android. The web validates on each
   restoration, check and request rather than on the hourly maintenance
   schedule, so `twitch_maintenance_*`, `twitch_validation_proof` and
   `twitch_validation_deadline_ms` stay Android's.
@@ -1569,6 +1668,7 @@ with their tests turned into vectors under `conformance/provider`:
 | DASH manifest limits | `dash_manifest_limits` (one manifest's bytes, elements, depth, attributes, periods, representations, base URLs, key IDs and loads, #1276) | `DeclaredDashMediaPolicy.kt` (`DASH_MANIFEST`, `DashManifestLoads`), `AbemaRequestInitialization.kt`, `BoundedDashManifestParser.kt`, `BoundedMediaDataSource.kt`, the ABEMA manifest readers and `metadata-runtime.js` (via `AbemaHelperScripts.kt`) | `abema-dash-policy.ts`, `abema-protected-dash-policy.ts` (sent with the admission limits) |
 | DASH manifest loads and declared files (#1373) | `dash_manifest_load` (whether one more manifest load may open: a replay's in all, a live one's in any minute), `dash_declared_files_allowed` (the caps on the files one manifest declares) | `DeclaredDashMediaPolicy.kt` (`DashManifestLoads`, `publishDeclared`) | the provider frame, which cannot compile the core: `abema-dash-policy.ts` counts loads with a copy tested against the core's vectors (`abema-dash-loads.ts`) and checks the same file caps as it collects them |
 | Media retry | `media_retry_delay_ms`, `media_retry_limits`, `media_retry_table` (which failed manifest, playlist and segment requests are tried again, how often and after what wait, #1279; the table writes the rule out for a page without the core, #1357) | `CoreMediaRetryPolicy.kt` (the DASH and HLS players' load error policy) | `media-retry.ts`: `twitch-shaka-transport.ts` asks `media_retry_delay_ms` (#1381); `abema-dash-policy.ts` (and its provider frame, which has no core) applies the core's table |
+| Media attempt outcome (#1381) | `MediaLoadFailure`, `media_attempt_outcome` (how a failed load attempt counts for the retry rule, from the closed category its data source failed with) | `CoreMediaRetryPolicy.kt` (`mediaAttemptOutcome`) | not used (the browser's request plugins report each outcome where their request fails) |
 | Media response admission | `media_response_admission` (whether a manifest or segment response is read: an HTTP refusal, a manifest's small 404 body read only for diagnostics, a range from a later position not answered with 206, or a requested range or declared length over its kind's limit, #1381) | `BoundedMediaDataSource.kt` | `twitch-shaka-transport.ts`; ABEMA's provider frame has no core and keeps its stricter exact-range check (`abema-dash-policy.ts`) |
 | Routed request limits | `routed_request_limits` (a configured route's whole-call and media-setup limits, #1263) | `RoutedHttpsConnection.kt` (OkHttp call timeout), `ProgressingMediaResponse.kt` (media setup) | `media-request-timer.ts` while the provider's route is not the System network (`app-playback.ts`) |
 | Route startup limits | `route_startup_limits` (a startup walk's deadline, which also bounds a wait for a route to be ready, and the wait for a previous walk's cleanup, #1357) | `AndroidProviderRouteStartup.kt`, `PrototypeActivity.kt`, `ManageStreamsActivity.kt`, `AbemaApprovalBrowserRuntime.kt` | desktop `route-manager.ts` (`ready`) and `abema-runtime.ts` (`routeWaitMs`, from `main.ts`) |
@@ -2129,6 +2229,23 @@ other platform observations for its current callers. Its adapter sends only
 the portable subset to Rust and translates the returned plan. Media3 state
 numbers, `Prototype` identities, routes and provider session data do not enter
 the shared API.
+
+The open-source licenses page's rules are the core's too (#879, #1382):
+where the source is and Tachiai's own license files (`license_source`), a
+numbered build's corresponding source (`corresponding_source_url`: a release
+number above zero and a full lowercase commit hash) and the order of the
+shipped notices (`license_groups`: groups by name and files by label, in
+Unicode code-point order). Each host finds its own notice files: Android's
+assets, the web build's index and the desktop package's.
+
+Android's provider browser pane (`platform/web`) keeps the WebView, the
+provider adapter's scripts and address parsing native. The core decides the
+rest (#1382): how long a command's acknowledgment is awaited
+(`browser_command_poll`, 15 reads 200 ms apart), the user agent each
+`BrowserAgentIdentity` presents (`browser_user_agent`) and the popup policy
+(`browser_popup_can_open`, `browser_popup_start`: once refused, every
+navigation is; the initial blank page loads only before any allowed page, and
+is never displayed; otherwise only an allowed HTTPS page loads).
 
 ## Compatibility choices
 

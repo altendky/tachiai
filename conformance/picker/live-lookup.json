@@ -1,0 +1,85 @@
+{
+  "function": "picker_live_lookup",
+  "description": "What the viewer's live lookup of a broadcaster says to the picker (Android's PickerLiveStatusTracker.reporting): found is live, not found is not live, any other failure nothing.",
+  "cases": [
+    {
+      "name": "found",
+      "input": {
+        "lookup": {
+          "kind": "found"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "accessRequired",
+      "input": {
+        "lookup": {
+          "kind": "failed",
+          "failure": "accessRequired"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "unsupported",
+      "input": {
+        "lookup": {
+          "kind": "failed",
+          "failure": "unsupported"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "notVerified",
+      "input": {
+        "lookup": {
+          "kind": "failed",
+          "failure": "notVerified"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "notFound",
+      "input": {
+        "lookup": {
+          "kind": "failed",
+          "failure": "notFound"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "invalidInput",
+      "input": {
+        "lookup": {
+          "kind": "failed",
+          "failure": "invalidInput"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "rateLimited",
+      "input": {
+        "lookup": {
+          "kind": "failed",
+          "failure": "rateLimited"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "temporary",
+      "input": {
+        "lookup": {
+          "kind": "failed",
+          "failure": "temporary"
+        }
+      },
+      "expected": null
+    }
+  ]
+}

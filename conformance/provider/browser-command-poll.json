@@ -1,0 +1,14 @@
+{
+  "function": "browser_command_poll",
+  "description": "How long a pane command's acknowledgment is awaited (Android's BrowserPaneController.pollResult).",
+  "cases": [
+    {
+      "name": "15 reads, 200 ms apart",
+      "input": {},
+      "expected": {
+        "attempts": 15,
+        "intervalMs": 200
+      }
+    }
+  ]
+}

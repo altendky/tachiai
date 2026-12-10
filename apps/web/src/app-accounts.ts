@@ -12,8 +12,9 @@ import { localPublicLink } from './app-public-links';
 import type { AppRouteAdmission, AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
 import { appForeground, onAppForeground } from './app-lifecycle';
-import type { ProviderStartupFailure, RouteStartupPhase, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, StartupRead as FailedRead,
-  Text } from '../../../build/core/web/tachiai_core_web.js';
+import { catalogCapabilities, pageFailure } from './app-catalog-paging';
+import type { CatalogLabels, CatalogPageFailure, ProviderStartupFailure, RouteStartupPhase, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence,
+  StartupRead as FailedRead, Text } from '../../../build/core/web/tachiai_core_web.js';
 
 // The Twitch account section as Android's controller shows it, from the
 // shared core (#1244): the status line from the route and the saved
@@ -37,7 +38,7 @@ function section(core: StartupCore, value: TwitchAppAccountObservation, route: b
 // (provider_startup_rejection) and whether that rejection may try the next
 // route (startup_rejection_retryable).
 type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'routeStartupStatusText' |
-  'providerStartupRejection' | 'startupRejectionRetryable' | 'twitchForgetNoticeText' | 'twitchSignInFailureText' | 'twitchAccountStatus' | 'twitchAccountStatusText' |
+  'providerStartupRejection' | 'startupRejectionRetryable' | 'abemaStartupReadFailure' | 'twitchStartupReadFailure' | 'abemaCatalogLabels' | 'twitchCatalogLabels' | 'twitchCatalogAccess' | 'twitchForgetNoticeText' | 'twitchSignInFailureText' | 'twitchAccountStatus' | 'twitchAccountStatusText' |
   'twitchAccountShowsFailure' | 'twitchAuthFailureText' | 'twitchSignInProgressText' | 'twitchAccountNoticeText' | 'settingsText'>;
 let loadingCore: Promise<StartupCore> | undefined;
 function loadStartupCore(): Promise<StartupCore> {
@@ -63,15 +64,12 @@ function rejected(core: StartupCore, read: FailedRead): StartupRead {
 // A request that failed with transport evidence, and nothing else known.
 const transportRead = (evidence: RouteTransportEvidence): FailedRead =>
   ({ transport: evidence, failure: 'other', httpStatusSeen: false, cleanupConfirmed: true });
-// A failed ABEMA read, as Android's channel catalog reports it: a refused
-// input as its INVALID_INPUT, a rate limit, and every other failure as
-// temporary, with whether the provider answered with a status.
 // An ABEMA instance's catalogs. Find streams' Schedule, search and episode
 // listings (#946) have their own, as Android's decorators do.
 interface AbemaEntry {
   catalog: AbemaAppCatalog; series: AbemaAppSeriesCatalog; routes: string;
   schedule: AbemaAppScheduleCatalog; search: AbemaAppSearchCatalog; children: AbemaAppSeriesCatalog;
-  state: 'idle' | 'trying' | 'verified' | 'failed'; failure?: FailedRead; admission?: AppRouteAdmission;
+  state: 'idle' | 'trying' | 'verified' | 'failed'; failure?: AbemaFailedRead; admission?: AppRouteAdmission;
 }
 const closeAbema = (entry: AbemaEntry) => {
   entry.catalog.close(); entry.series.close(); entry.schedule.close(); entry.search.close(); entry.children.close(); entry.admission?.close();
@@ -82,19 +80,26 @@ const closeAbema = (entry: AbemaEntry) => {
 const abemaChannelFailure = (error: unknown) => error instanceof AbemaAppChannelError && error.category !== 'CANCELLED' ?
   error.category === 'RATE_LIMITED' ? new AppCatalogError('RATE_LIMITED', error.retryAtEpochMs) :
   new AppCatalogError(error.category === 'INVALID_INPUT' || error.category === 'NOT_FOUND' ? error.category : 'TEMPORARY') : error;
-function abemaStartupRead(error: unknown, evidence: RouteTransportEvidence | undefined): FailedRead {
-  const category = error instanceof AbemaAppChannelError ? error.category : undefined;
-  return { transport: evidence ?? null,
-    failure: category === 'RATE_LIMITED' ? 'rateLimited' : category === 'INVALID_INPUT' ? 'malformed' : 'other',
+// A failed ABEMA read: its failure as the channel catalog reports it, with
+// whether the provider answered with a status. The shared core classifies
+// it as Android's startup does (abema_startup_read_failure) once shown.
+type AbemaFailedRead = Omit<FailedRead, 'failure'> & { catalog: CatalogPageFailure };
+function abemaStartupRead(error: unknown, evidence: RouteTransportEvidence | undefined): AbemaFailedRead {
+  const category = error instanceof AbemaAppChannelError ? error.category : undefined, shown = abemaChannelFailure(error);
+  return { transport: evidence ?? null, catalog: shown instanceof AppCatalogError ? pageFailure(shown.failure) : 'temporary',
     httpStatusSeen: error instanceof AbemaAppChannelError && error.httpStatus !== undefined, cleanupConfirmed: category !== 'CLEANUP_FAILED' };
 }
+const abemaRejected = (core: StartupCore, { catalog, ...read }: AbemaFailedRead) =>
+  rejected(core, { ...read, failure: core.abemaStartupReadFailure(catalog) });
 // Android's read-only validation of a Twitch instance's saved grant: a
 // validated grant is admitted; none saved, one past its stated expiry or
 // refused, or an authorization in progress holds the route for sign-in (the
 // walk runs again once an account action finishes); every other answer
-// stops, classified as Android's session states are. `started`: the
-// instance's first check has begun; `evidence`: the transport evidence of
-// its latest request, if that failed.
+// stops, classified by the shared core from the account's state and failure
+// as Android's session states are (twitch_startup_read_failure). A
+// cancelled, superseded or busy check is Android's superseded validation.
+// `started`: the instance's first check has begun; `evidence`: the
+// transport evidence of its latest request, if that failed.
 function twitchStartupRead(core: StartupCore, value: TwitchAppAccountObservation, started: boolean,
   evidence: RouteTransportEvidence | undefined): StartupRead {
   const read = (failure: FailedRead['failure'], transport?: RouteTransportEvidence, cleanupConfirmed = true) =>
@@ -102,14 +107,13 @@ function twitchStartupRead(core: StartupCore, value: TwitchAppAccountObservation
   if (value.state === 'restoring' || value.state === 'checking') return { phase: 'trying' };
   if (value.connected) return { phase: 'selected' };
   if (value.reason === 'cleanup-unconfirmed') return read('other', undefined, false);
-  if (value.reason === 'storage-failed') return read('other');
+  if (value.reason === 'storage-failed') return read(core.twitchStartupReadFailure('storageFailure', null));
   if (!started) return { phase: 'idle' };
   if (!value.hasSavedGrant) return { phase: 'heldForMutation' };
   switch (value.reason) {
-    case 'network': return read('other', evidence);
-    case 'invalid-response': case 'invalid-code': return read('malformed');
-    case 'validation-failed': return read('accessRequired');
-    case 'cancelled': case 'stale': case 'busy': return read('cancelled');
+    case 'network': case 'invalid-response': case 'invalid-code': case 'validation-failed':
+      return read(core.twitchStartupReadFailure(value.accountState, value.accountFailure ?? null), value.reason === 'network' ? evidence : undefined);
+    case 'cancelled': case 'stale': case 'busy': return read(core.twitchStartupReadFailure('superseded', null));
     default: return { phase: 'heldForMutation' };
   }
 }
@@ -411,7 +415,7 @@ export class BrowserAppAccounts implements AppAccounts {
     if (provider.service === 'abema') {
       const entry = this.abema.get(provider.id);
       if (!entry) return waiting;
-      read = entry.state === 'failed' && entry.failure ? rejected(core, entry.failure)
+      read = entry.state === 'failed' && entry.failure ? abemaRejected(core, entry.failure)
         : { phase: ({ idle: 'idle', trying: 'trying', verified: 'selected', failed: 'failed' } as const)[entry.state] };
     } else {
       const entry = this.entries.get(provider.id);
@@ -507,25 +511,24 @@ export class BrowserAppAccounts implements AppAccounts {
     const view = this.dependencies.abema?.observe(provider.id);
     return view === undefined ? 'CHECKING' : view === 'failed' ? 'NOT_VERIFIED' : view[kind];
   }
-  // Android's catalog capabilities. Twitch's History is never verified, as on
-  // Android; its Continue watching needs requests this app does not make.
+  // Android's catalog capabilities, with the shared core's tabs and labels
+  // (#1382); undefined until it loads. Twitch's History is never verified, as
+  // on Android; its Continue watching needs requests this app does not make.
   catalog(provider: AppProvider) {
-    return provider.service === 'abema' ? { browse: { id: 'channels', title: 'Channels' },
-      collections: [{ id: 'schedule', title: 'Schedule' },
-        ...this.dependencies.abema ? [{ id: 'my_list', title: 'My List', access: this.collectionAccess(provider, 'myList') },
-          { id: 'history', title: 'History', access: this.collectionAccess(provider, 'history') }] : []],
-      initial: 'channels', search: true, lookup: true, children: [{ kind: 'channel', intent: 'CHANNEL' as const, label: 'Browse programs', heading: 'Programs from' },
-        ...['series', 'season'].map(kind => ({ kind, intent: 'COLLECTION' as const, label: 'Browse episodes', heading: 'Episodes from' }))] } :
-      { browse: { id: 'live', title: 'Live channels' }, collections: [{ id: 'following', title: 'Following' }, { id: 'history', title: 'History', access: 'NOT_VERIFIED' as const }],
-        initial: 'following', search: true, lookup: true, children: [{ kind: 'broadcaster', intent: 'CHANNEL' as const, label: 'Browse videos', heading: 'Videos from' }] };
+    const core = this.core; if (!core) return undefined;
+    return provider.service === 'abema' ? catalogCapabilities(core.abemaCatalogLabels(), 'channels', id =>
+      id === 'my_list' || id === 'history' ? !!this.dependencies.abema && this.collectionAccess(provider, id === 'my_list' ? 'myList' : 'history') : undefined) :
+      catalogCapabilities(core.twitchCatalogLabels(), 'live', id => id === 'history' ? 'NOT_VERIFIED' : undefined);
   }
-  // Android's account access for a Twitch instance without a usable grant.
+  // Android's account access for a Twitch instance without a usable grant:
+  // the shared core's rule from the account's state and failure
+  // (twitch_catalog_access, #1382).
   access(provider: AppProvider): AppCatalogAccess {
     if (this.canDiscover(provider)) return 'AVAILABLE';
-    if (provider.service !== 'twitch' || !this.configured(provider)) return 'NOT_VERIFIED';
+    if (provider.service !== 'twitch' || !this.configured(provider) || !this.core) return 'NOT_VERIFIED';
     const value = this.entries.get(provider.id)?.account.observe();
     if (!value || ['restoring', 'checking'].includes(value.state)) return 'NOT_VERIFIED';
-    return !value.hasSavedGrant ? 'AUTHORIZATION_REQUIRED' : value.reason === 'expired' || value.reason === 'denied' ? 'RECONNECT_REQUIRED' : 'NOT_VERIFIED';
+    return this.core.twitchCatalogAccess(value.accountState, value.accountFailure ?? null).replace(/[A-Z]/g, letter => '_' + letter).toUpperCase() as AppCatalogAccess;
   }
   browse(provider: AppProvider, query: AppCatalogQuery, cursor: string | undefined, signal: AbortSignal) {
     if (provider.service === 'abema') {

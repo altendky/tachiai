@@ -43,9 +43,6 @@ import net.fstab.tachiai.core.eventMarkNoticeText
 import net.fstab.tachiai.platform.media.NativePairMember
 import net.fstab.tachiai.platform.media.NativePairSkipPlan
 import net.fstab.tachiai.platform.media.delayBuildLabel
-import net.fstab.tachiai.platform.media.nativeLiveSkipRange
-import net.fstab.tachiai.platform.media.nativeBehindLivePointMs
-import net.fstab.tachiai.platform.media.nativeLivePlan
 import net.fstab.tachiai.platform.media.NativeSeekOutcome
 import net.fstab.tachiai.platform.media.NativeSeekPlan
 import net.fstab.tachiai.R
@@ -76,6 +73,8 @@ import net.fstab.tachiai.presentation.frameTextMainFeed
 import net.fstab.tachiai.presentation.frameTextRun
 import net.fstab.tachiai.presentation.TwoFeedMix
 import net.fstab.tachiai.presentation.ViewerRect
+import net.fstab.tachiai.presentation.scrubPreviewPlace
+import net.fstab.tachiai.presentation.scrubPreviewSize
 import net.fstab.tachiai.presentation.ViewerTimingStep
 import net.fstab.tachiai.presentation.ViewerOverlayPlan
 import net.fstab.tachiai.presentation.ViewerPanelSpace
@@ -86,17 +85,33 @@ import net.fstab.tachiai.core.ViewerTransportAction
 import net.fstab.tachiai.core.ViewerTransportEvent
 import net.fstab.tachiai.core.ViewerTransportState
 import net.fstab.tachiai.core.ViewerTransportTarget
+import net.fstab.tachiai.platform.media.native
+import net.fstab.tachiai.core.ViewerNavigation
+import net.fstab.tachiai.core.ViewerNavigationInput
+import net.fstab.tachiai.core.ViewerScrubEvent
+import net.fstab.tachiai.core.ViewerScrubIdle
+import net.fstab.tachiai.core.ViewerScrubState
+import net.fstab.tachiai.core.ViewerTransportBar
+import net.fstab.tachiai.core.ViewerTransportFeed
+import net.fstab.tachiai.core.viewerNavigation
+import net.fstab.tachiai.core.viewerScrubNext
 import net.fstab.tachiai.core.viewerTransportNext
 import net.fstab.tachiai.core.viewerTransportNoticeText
 import net.fstab.tachiai.core.viewerTransportShownMs
 import net.fstab.tachiai.core.viewerTransportMode
 import net.fstab.tachiai.core.viewerTransportOffer
 import net.fstab.tachiai.core.ViewerControl
+import net.fstab.tachiai.core.ViewerBackInput
+import net.fstab.tachiai.core.ViewerBackStep
+import net.fstab.tachiai.core.ViewerAutoHideInput
 import net.fstab.tachiai.core.ViewerControls
 import net.fstab.tachiai.core.ViewerControlsFeed
 import net.fstab.tachiai.core.ViewerControlsInput
 import net.fstab.tachiai.core.ViewerTimingSteps
+import net.fstab.tachiai.core.viewerBackStep
 import net.fstab.tachiai.core.viewerControls
+import net.fstab.tachiai.core.viewerControlsAutoHide
+import net.fstab.tachiai.core.viewerInteraction
 import net.fstab.tachiai.core.pairAdjustment
 import net.fstab.tachiai.core.pairAdjustmentText
 import net.fstab.tachiai.core.ViewerFeedText
@@ -120,7 +135,6 @@ import net.fstab.tachiai.presentation.startOverNotice
 import net.fstab.tachiai.presentation.twoFeedBounds
 import net.fstab.tachiai.presentation.viewerHiddenKey
 import net.fstab.tachiai.presentation.viewerMediaSkipMs
-import net.fstab.tachiai.presentation.viewerScrubStepMs
 import net.fstab.tachiai.presentation.viewerSkipRefusal
 import net.fstab.tachiai.presentation.viewerLiveNotice
 import net.fstab.tachiai.presentation.viewerOverlayPlan
@@ -268,8 +282,10 @@ internal class NativePairViewer(
     private var transportState = ViewerTransportState(
         skipInFlight = false, expectedPositionMs = null, queuedSkipMs = 0L, liveQueued = false)
     private var skipStartedMs = 0L
-    private var scrubbingMs: Long? = null
-    private var scrubTouch = false
+    // The pending scrub (core viewer_scrub_next).
+    private var scrubState = ViewerScrubState(pendingMs = null, touch = false)
+    private val scrubbingMs: Long? get() = scrubState.pendingMs
+    private val scrubTouch: Boolean get() = scrubState.touch
     private var previewTicket = 0L
     private val commitScrubTask = Runnable { commitScrub() }
     private val tapGesture = ViewerTapGesture(ViewConfiguration.getDoubleTapTimeout().toLong())
@@ -277,7 +293,9 @@ internal class NativePairViewer(
     private var lastTouchX: Float? = null
     private var startFocusPending = false
     private val hideControls = Runnable {
-        if (panel == null && requestedPlaying && !overlay.hasFocus() && pendingFocus == null && scrubbingMs == null) {
+        if (viewerControlsAutoHide(ViewerAutoHideInput(shown = !overlay.isGone, covered = panel != null,
+                playing = requestedPlaying, focusHeld = overlay.hasFocus() || pendingFocus != null,
+                scrubbing = scrubbingMs != null))) {
             overlay.visibility = GONE; requestLayout()
         }
     }
@@ -510,23 +528,23 @@ internal class NativePairViewer(
         scrub.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) {
                 if (!user || transport == null) return
-                if (scrubTouch) showScrub(value * 1_000L) else updateScrub(value * 1_000L)
+                if (scrubTouch) { scrubNext(ViewerScrubEvent.TouchMove(value * 1_000L)); showScrub() }
+                else { scrubNext(ViewerScrubEvent.Set(value * 1_000L)); updateScrub() }
             }
             override fun onStartTrackingTouch(bar: SeekBar) {
-                scrubTouch = true; removeCallbacks(hideControls); removeCallbacks(commitScrubTask)
-                showScrub(bar.progress * 1_000L)
+                removeCallbacks(hideControls); scrubNext(ViewerScrubEvent.TouchStart(bar.progress * 1_000L))
+                showScrub()
             }
-            override fun onStopTrackingTouch(bar: SeekBar) { scrubTouch = false; commitScrub() }
+            override fun onStopTrackingTouch(bar: SeekBar) { commitScrub(touchEnd = true) }
         })
         scrub.setOnKeyListener { _, code, event ->
-            val target = transport ?: return@setOnKeyListener false
+            if (transport == null) return@setOnKeyListener false
             when (code) {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     if (event.action == KeyEvent.ACTION_DOWN) {
-                        val step = viewerScrubStepMs((event.eventTime - event.downTime).coerceAtLeast(0), target.durationMs)
-                        val base = scrubbingMs ?: target.positionMs
-                        updateScrub((base + if (code == KeyEvent.KEYCODE_DPAD_RIGHT) step else -step)
-                            .coerceIn(0, target.durationMs))
+                        scrubNext(ViewerScrubEvent.Step(code == KeyEvent.KEYCODE_DPAD_RIGHT,
+                            (event.eventTime - event.downTime).coerceAtLeast(0)))
+                        updateScrub()
                     }
                     true
                 }
@@ -540,11 +558,24 @@ internal class NativePairViewer(
             }
         }
     }
-    private fun showScrub(ms: Long) {
+    // The core's next scrub state; the host keeps the commit timer it asks for.
+    private fun scrubNext(event: ViewerScrubEvent, bar: TransportTarget? = transport): Long? {
+        val update = viewerScrubNext(scrubState, bar?.bar(), event)
+        scrubState = update.state
+        when (update.idle) {
+            ViewerScrubIdle.RESTART -> {
+                removeCallbacks(commitScrubTask); postDelayed(commitScrubTask, ViewerTransportSteps.SCRUB_COMMIT_IDLE_MS)
+            }
+            ViewerScrubIdle.STOP -> removeCallbacks(commitScrubTask)
+            ViewerScrubIdle.KEEP -> {}
+        }
+        return update.skipMs
+    }
+    private fun showScrub() {
         val target = transport ?: return
-        scrubbingMs = ms.coerceIn(0, target.durationMs)
-        positionTime.text = scrubTarget(checkNotNull(scrubbingMs), target)
-        requestPreview(target.side, checkNotNull(scrubbingMs), target.durationMs)
+        val ms = scrubbingMs ?: return
+        positionTime.text = scrubTarget(ms, target)
+        requestPreview(target.side, ms, target.durationMs)
     }
     private fun requestPreview(side: NativeMixedSide, positionMs: Long, durationMs: Long) {
         val previews = scrubPreviews ?: return
@@ -560,76 +591,43 @@ internal class NativePairViewer(
     private fun hidePreview() {
         if (scrubPreview.visibility != GONE) { scrubPreview.visibility = GONE; scrubPreview.setImageDrawable(null) }
     }
-    private fun updateScrub(ms: Long) {
+    private fun updateScrub() {
         val target = transport ?: return
-        showScrub(ms)
-        scrub.progress = (checkNotNull(scrubbingMs) / 1_000).toInt()
-        ViewCompat.setStateDescription(scrub, describeTransportPosition(checkNotNull(scrubbingMs), target.durationMs, target.live))
-        removeCallbacks(hideControls); removeCallbacks(commitScrubTask)
-        postDelayed(commitScrubTask, ViewerTransportSteps.SCRUB_COMMIT_IDLE_MS)
+        val ms = scrubbingMs ?: return
+        showScrub()
+        scrub.progress = (ms / 1_000).toInt()
+        ViewCompat.setStateDescription(scrub, describeTransportPosition(ms, target.durationMs, target.live))
+        removeCallbacks(hideControls)
     }
     private fun cancelScrub() {
-        removeCallbacks(commitScrubTask)
-        scrubbingMs = null; scrubTouch = false
+        scrubNext(ViewerScrubEvent.Cancel)
         previewTicket++; hidePreview(); scrubPreviews?.stop()
     }
     // A scrub is a skip by the distance from the target feed's current position.
-    private fun commitScrub() {
-        val chosen = scrubbingMs ?: return
-        val shown = transport
-        cancelScrub()
-        val target = transportTarget()
-        if (target != null && isAttachedToWindow && isShown)
-            requestSkip(rebaseScrub(chosen, shown, target) - target.positionMs, flash = false)
+    private fun commitScrub(touchEnd: Boolean = false) {
+        val chosen = scrubbingMs
+        val current = transportTarget()?.takeIf { isAttachedToWindow && isShown }?.bar()
+        val skip = scrubNext(if (touchEnd) ViewerScrubEvent.TouchEnd(current) else ViewerScrubEvent.Commit(current))
+        if (chosen == null) return
+        previewTicket++; hidePreview(); scrubPreviews?.stop()
+        skip?.let { requestSkip(it, flash = false) }
         if (!overlay.isGone) showControls()
     }
-    // A live bar's coordinates move with its window, so a pending choice keeps
-    // its distance behind the live point rather than its bar position (#660).
-    private fun rebaseScrub(ms: Long, from: TransportTarget?, to: TransportTarget): Long =
-        if (from != null && from.live && to.live && from.side == to.side)
-            (ms + to.durationMs - from.durationMs).coerceIn(0, to.durationMs)
-        else ms
-    // The target feed: the primary feed of a pair, otherwise the other feed if
-    // the primary is unavailable. A live feed's bar spans what its window holds,
-    // up to its live point (#660). While a selected live feed can't skip (not
-    // seekable, or no live point or content clock), there is no transport and
-    // the view keeps only LIVE / Back to live.
-    private fun transportTarget(): TransportTarget? {
+    // The transport bar, Start over and Live (core viewer_navigation, #660):
+    // the bar follows a pair's primary feed, otherwise the other one; a live
+    // feed's bar spans what its window holds. Start over moves the replay
+    // alone in a replay-and-live view (user, 2026-12-02).
+    private fun navigation(): ViewerNavigation {
         val available = selectedMembers()
-        val targets = mutableMapOf<NativeMixedSide, TransportTarget>()
-        var anyLive = false
-        for (side in selectedSides) {
-            if (feedMessage(side) != null) continue
-            val snapshot = available.getOrNull(side.ordinal)?.let { runCatching { it.timingSnapshot() }.getOrNull() } ?: continue
-            if (snapshot.live || snapshot.dynamic) {
-                anyLive = true
-                val range = nativeLiveSkipRange(snapshot)?.takeIf { snapshot.seekable } ?: return null
-                targets[side] = TransportTarget(side, range.positionMs.coerceIn(0, range.liveMs), range.liveMs, live = true)
-                continue
-            }
-            val position = snapshot.positionMs
-            val duration = snapshot.durationMs
-            if (position != null && duration != null && duration > 0)
-                targets[side] = TransportTarget(side, position.coerceIn(0, duration), duration)
-        }
-        val primary = if (hasPairSlots) stage.primarySide else selectedSides.firstOrNull() ?: return null
-        val side = (listOf(primary) + NativeMixedSide.entries).firstOrNull { it in targets } ?: return null
-        return targets.getValue(side).copy(anyLive = anyLive)
-    }
-    // Start over's feed: in a replay view the transport target while no feed
-    // is live; in a replay-and-live view the replay itself, which alone moves
-    // to 0:00 (user, 2026-12-02), even while the live feed can't skip.
-    private fun startOverTarget(): TransportTarget? {
-        if (!startOverWithLive) return transportTarget()?.takeIf { !it.anyLive }
-        val available = selectedMembers()
-        return NativeMixedSide.entries.filter { it in selectedSides && feedMessage(it) == null }.firstNotNullOfOrNull { side ->
+        val feeds = NativeMixedSide.entries.filter { it in selectedSides }.map { side ->
             val snapshot = available.getOrNull(side.ordinal)?.let { runCatching { it.timingSnapshot() }.getOrNull() }
-            val position = snapshot?.positionMs
-            val duration = snapshot?.durationMs
-            if (snapshot == null || snapshot.live || snapshot.dynamic || position == null || duration == null || duration <= 0) null
-            else TransportTarget(side, position.coerceIn(0, duration), duration)
+            ViewerTransportFeed(side.core(), feedMessage(side) == null && snapshot != null, snapshot?.core())
         }
+        return viewerNavigation(ViewerNavigationInput(feeds, if (hasPairSlots) stage.primarySide.core() else null,
+            startOverWithLive))
     }
+    private fun transportTarget(): TransportTarget? = navigation().transport?.native()
+    private fun startOverTarget(): TransportTarget? = navigation().startOver?.native()
     // While a delay builds (#618) the pair is busy, but Pause, Back to live,
     // Live or a skip cancels the build instead of waiting, and a Timing step
     // adjusts it.
@@ -657,6 +655,9 @@ internal class NativePairViewer(
     }
     private fun moveSettling(): Boolean = transportState.skipInFlight && skipSettling()
     private fun TransportTarget.core() = ViewerTransportTarget(positionMs, durationMs, live, anyLive)
+    private fun TransportTarget.bar() = ViewerTransportBar(side.core(), core())
+    private fun ViewerTransportBar.native() =
+        TransportTarget(side.native(), target.positionMs, target.durationMs, target.live, target.anyLive)
     // Keys, gestures and buttons all skip here. While this viewer's own skip
     // is settling, further presses add up and run next.
     private fun requestSkip(deltaMs: Long, flash: Boolean) {
@@ -705,21 +706,6 @@ internal class NativePairViewer(
             viewerLiveNotice(plan, hasPairSlots)?.let(::showNotice)
         } else viewerSkipRefusal(plan, forward = true, pair = hasPairSlots, live = true)?.let(::showNotice)
         refresh()
-    }
-    // Whether Live would move nothing: the view is already within the LIVE
-    // margin of the nearer feed's live point.
-    private fun atLiveEdge(target: TransportTarget?): Boolean {
-        if (target == null) {
-            val member = NativeMixedSide.entries.firstNotNullOfOrNull { liveTargets[it.ordinal] } ?: return false
-            val behind = runCatching { member.timingSnapshot() }.getOrNull()?.let(::nativeBehindLivePointMs) ?: return false
-            return behind <= ViewerTransportSteps.LIVE_EDGE_MS
-        }
-        val available = selectedMembers()
-        val feeds = selectedSides.associateWith { side ->
-            available.getOrNull(side.ordinal)?.let { runCatching { it.timingSnapshot() }.getOrNull() }
-        }
-        val plan = nativeLivePlan(feeds)
-        return plan.limitedAtLive && plan.keepsOffset && plan.movementMs <= ViewerTransportSteps.LIVE_EDGE_MS
     }
     private fun startOver() {
         if (!isAttachedToWindow || visibility != VISIBLE) return
@@ -1145,7 +1131,7 @@ internal class NativePairViewer(
     }
     private fun showControls() {
         overlay.visibility = VISIBLE; removeCallbacks(hideControls)
-        if (panel == null && requestedPlaying) postDelayed(hideControls, 4_000)
+        if (panel == null && requestedPlaying) postDelayed(hideControls, INTERACTION.controlsHideMs)
         requestLayout()
     }
     private fun cancelRepeats() { repeats.forEach { removeCallbacks(it) }; repeats.clear() }
@@ -1269,7 +1255,7 @@ internal class NativePairViewer(
         val repeat = object : Runnable {
             override fun run() {
                 if (panel != "Audio" || visibility != VISIBLE || selectedMembers().all { it == null }) return
-                changeMix(mix.nudge(delta)); postDelayed(this, 150)
+                changeMix(mix.nudge(delta)); postDelayed(this, INTERACTION.nudgeRepeatMs)
             }
         }
         button.setOnLongClickListener {
@@ -1597,16 +1583,17 @@ internal class NativePairViewer(
         if (available.all { it == null }) suspendControls()
     }
     private fun refreshTransport(holdingSkip: Boolean) {
-        val target = transportTarget()
+        val navigation = navigation()
+        val target = navigation.transport?.native()
         val previous = transport
         transport = target
         positionRow.visibility = if (target == null) GONE else VISIBLE
         skipButtons.forEach { it.visibility = if (target == null) GONE else VISIBLE }
         // Live shows on live views; it stays focusable once at live, only
         // dimmed, so focus never jumps to another control (#617).
-        val liveView = target?.anyLive == true || target == null && !hasPairSlots && liveTargets.any { it != null }
+        val liveView = navigation.liveView
         liveButton.visibility = if (liveView) VISIBLE else GONE
-        liveAtEdge = liveView && atLiveEdge(target)
+        liveAtEdge = navigation.atLive
         liveButton.alpha = if (liveAtEdge) 0.5f else 1f
         ViewCompat.setStateDescription(liveButton, if (liveAtEdge) say(ViewerLine.AtLive) else null)
         if (target == null) {
@@ -1614,7 +1601,7 @@ internal class NativePairViewer(
         } else {
             val label = if (target.side == NativeMixedSide.A) labelA else labelB
             positionTitle.text = label
-            if (!scrubTouch) scrubbingMs = scrubbingMs?.let { rebaseScrub(it, previous, target) }
+            scrubNext(ViewerScrubEvent.Retarget(target.bar()), previous)
             val shown = viewerTransportShownMs(transportState, holdingSkip, scrubbingMs, target.positionMs)
             positionTime.text = scrubbingMs?.let { scrubTarget(it, target) }
                 ?: formatTransportPosition(shown, target.durationMs, target.live)
@@ -1646,18 +1633,17 @@ internal class NativePairViewer(
     // delivery here without invoking any menu action or playback command.
     fun handleBack(): Boolean {
         if (!isAttachedToWindow || visibility != VISIBLE) return false
-        if (activeMenu != null) {
-            dismissMenu(); showControls()
-            return true
+        // The menu, a pending scrub (abandoned without moving the feeds), the
+        // panel, then the controls (core viewer_back_step, #1376).
+        when (viewerBackStep(ViewerBackInput(menu = activeMenu != null, scrubbing = scrubbingMs != null,
+            panel = panel != null, controls = !overlay.isGone))) {
+            ViewerBackStep.CLOSE_MENU -> { dismissMenu(); showControls() }
+            ViewerBackStep.CANCEL_SCRUB -> { cancelScrub(); showControls(); refresh() }
+            ViewerBackStep.CLOSE_PANEL -> panel?.let(::togglePanel)
+            ViewerBackStep.HIDE_CONTROLS -> dismissControls()
+            ViewerBackStep.LEAVE -> return false
         }
-        // Back abandons an uncommitted scrub without moving the feeds.
-        if (scrubbingMs != null) { cancelScrub(); showControls(); refresh(); return true }
-        panel?.let { togglePanel(it); return true }
-        if (!overlay.isGone) {
-            dismissControls()
-            return true
-        }
-        return false
+        return true
     }
     fun open() { visibility = VISIBLE; startFocusPending = panel == null && overlayFocus == null; showControls(); refresh(); restoreRemoteFocus(key = panel?.let(panelFocus::get) ?: overlayFocus) }
     fun endSession() { suspendControls(); closeFrameText(); scrubPreviews?.clear(); clearNotice(); notices.reset(); panelFocus.clear(); overlayFocus = null; suppressedFocusPress = null; stage.unbindPlayers(); observedPair = null; eventMarks.clear(); markGeneration++; pendingMarkAlignment = null; markAlignmentMessage = null; visibility = GONE }
@@ -1716,12 +1702,10 @@ internal class NativePairViewer(
         statusNotice.measure(MeasureSpec.makeMeasureSpec(minOf(dp(480), (next.stage.width - dp(32)).coerceAtLeast(0)),
             MeasureSpec.AT_MOST), atMost)
         if (scrubPreview.visibility != GONE) {
-            // 16:9, 192 dp wide, or a third of the width on a narrow view.
-            val previewW = minOf(dp(192), contentW / 3) + scrubPreview.paddingLeft + scrubPreview.paddingRight
-            val previewH = (previewW - scrubPreview.paddingLeft - scrubPreview.paddingRight) * 9 / 16 +
-                scrubPreview.paddingTop + scrubPreview.paddingBottom
-            scrubPreview.measure(MeasureSpec.makeMeasureSpec(previewW, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(previewH, MeasureSpec.EXACTLY))
+            val preview = scrubPreviewSize(contentW, density, scrubPreview.paddingLeft + scrubPreview.paddingRight,
+                scrubPreview.paddingTop + scrubPreview.paddingBottom)
+            scrubPreview.measure(MeasureSpec.makeMeasureSpec(preview.width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(preview.height, MeasureSpec.EXACTLY))
         }
         setMeasuredDimension(w, h)
     }
@@ -1758,11 +1742,9 @@ internal class NativePairViewer(
             val track = (scrub.width - scrub.paddingLeft - scrub.paddingRight).coerceAtLeast(0)
             val fraction = if (scrub.max > 0) scrub.progress.toFloat() / scrub.max else 0f
             val thumb = bar.left + positionRow.left + scrub.left + scrub.paddingLeft + (track * fraction).toInt()
-            val w = scrubPreview.measuredWidth; val h = scrubPreview.measuredHeight
-            val minX = bar.left + dp(8)
-            val x = (thumb - w / 2).coerceIn(minX, (bar.left + bar.width - dp(8) - w).coerceAtLeast(minX))
-            val y = (bar.top + positionRow.top - h - dp(4)).coerceAtLeast(0)
-            scrubPreview.layout(x, y, x + w, y + h)
+            val at = scrubPreviewPlace(ViewerRect(0, 0, scrubPreview.measuredWidth, scrubPreview.measuredHeight), bar,
+                bar.top + positionRow.top, thumb, resources.displayMetrics.density)
+            scrubPreview.layout(at.left, at.top, at.left + at.width, at.top + at.height)
         }
     }
 
@@ -2031,6 +2013,9 @@ internal class NativePairViewer(
 }
 
 private const val STOP_KEY = "Stop"
+// Timings the viewer shares with the web (#1376). Long press, double tap and
+// touch slop stay Android's system values.
+private val INTERACTION = viewerInteraction()
 private const val OVERLAY_SCRIM = 0x99000000.toInt() // Black at 60%.
 private const val OVERLAY_TEXT = 0xFFE8ECEE.toInt()
 

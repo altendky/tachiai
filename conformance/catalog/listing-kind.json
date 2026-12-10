@@ -1,0 +1,42 @@
+{
+  "function": "catalog_listing_kind",
+  "description": "What the shown listing lists (Android's catalogListingKind): a parent's children first, then an exact lookup, then search results.",
+  "cases": [
+    {
+      "name": "a tab",
+      "input": {
+        "children": false,
+        "lookup": false,
+        "search": false
+      },
+      "expected": "tab"
+    },
+    {
+      "name": "search results",
+      "input": {
+        "children": false,
+        "lookup": false,
+        "search": true
+      },
+      "expected": "search"
+    },
+    {
+      "name": "a lookup over a search",
+      "input": {
+        "children": false,
+        "lookup": true,
+        "search": true
+      },
+      "expected": "lookup"
+    },
+    {
+      "name": "children over everything",
+      "input": {
+        "children": true,
+        "lookup": true,
+        "search": true
+      },
+      "expected": "children"
+    }
+  ]
+}

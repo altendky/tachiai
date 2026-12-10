@@ -37,7 +37,7 @@ export type TwitchHelixCore = Pick<Core, 'catalogSearchQuery' | 'twitchFollowing
   'twitchHelixStatusPlan' | 'twitchHelixStreams' | 'twitchHelixUrl' | 'twitchHelixUsers' | 'twitchHelixVideos' | 'twitchHelixVideosOwned' | 'twitchLiveIdsStep' |
   'twitchPlaybackAccessAnswer' | 'twitchPlaybackAccessRequest' | 'revealTwitchPlaybackUri' |
   'providerMediaFailureReason' | 'twitchCatalogFeedFailureReason' | 'twitchPreparationFailureReason' | 'twitchPublicIdValid' | 'twitchPublicLoginValid' |
-  'twitchSourcePhase' | 'twitchLiveIdentityConfirmation' | 'twitchLivePermissionCodes'>;
+  'twitchSourcePhase' | 'twitchLiveIdentityConfirmation' | 'twitchLivePermissionCodes' | 'twitchUnavailableTitle'>;
 let loadingCore: Promise<TwitchHelixCore> | undefined;
 export function loadTwitchHelixCore(): Promise<TwitchHelixCore> {
   const loading = loadingCore ??= (async () => {
@@ -52,8 +52,9 @@ type HelixPage<T> = { items: T[]; nextCursor: string | null };
 // A refused answer carries nothing from the body.
 const parsed = <T>(parse: () => T): T => { try { return parse(); } catch { throw refused(); } };
 
-// Tachiai's own title when Twitch no longer returns the item (Android's twitchUnavailableTitle).
-export const twitchUnavailableTitle = (resource: AppResource) => `Unavailable Twitch ${resource.kind === 'video' ? 'video' : 'channel'} ${resource.identity}`;
+// Tachiai's own title when Twitch no longer returns the item (the shared core's, as on Android).
+export const twitchUnavailableTitle = (core: Pick<TwitchHelixCore, 'twitchUnavailableTitle'>, resource: AppResource) =>
+  core.twitchUnavailableTitle(resource.kind === 'video', resource.identity);
 
 // A bounded, strictly decoded body; any other status is refused unread.
 async function twitchAppText(response: Response, status: (code: number) => boolean, maximumBytes: number): Promise<string> {
@@ -241,8 +242,8 @@ export class TwitchAppCatalog {
   // The same resource's title, availability and length. One Twitch no longer
   // returns stays saved as Unavailable, under Tachiai's own title, as on Android.
   async refresh(resource: AppResource, signal?: AbortSignal): Promise<Entry> {
-    const unavailable = (): Entry => ({ resource: { ...resource }, title: twitchUnavailableTitle(resource), availability: 'UNAVAILABLE' });
     const core = await loadTwitchHelixCore();
+    const unavailable = (): Entry => ({ resource: { ...resource }, title: twitchUnavailableTitle(core, resource), availability: 'UNAVAILABLE' });
     if (resource.kind === 'video' && resource.intent === 'VIDEO' && id(core, resource.identity)) return await this.video(resource.identity, signal) ?? unavailable();
     if (resource.kind === 'broadcaster' && resource.intent === 'CHANNEL' && id(core, resource.identity)) {
       let user: { id: string; title: string };

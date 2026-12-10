@@ -12,6 +12,7 @@ mod oauth;
 mod playback;
 mod preparation;
 mod seek_previews;
+mod titles;
 
 pub use catalog::*;
 pub use continue_watching::*;
@@ -22,6 +23,7 @@ pub use oauth::*;
 pub use playback::*;
 pub use preparation::*;
 pub use seek_previews::*;
+pub use titles::*;
 
 /// Whether `value` is a Twitch login: 1 to 64 ASCII lowercase letters, digits
 /// or underscores. The one rule for every Twitch login the core and the model

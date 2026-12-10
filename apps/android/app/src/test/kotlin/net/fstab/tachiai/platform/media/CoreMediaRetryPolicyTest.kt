@@ -97,4 +97,9 @@ class CoreMediaRetryPolicyTest {
         assertEquals(listOf("Native media request failed"), listOf(noAnswer.message))
         assertNull(noAnswer.cause)
     }
+
+    // Every data-source category has the same name in the core's closed set.
+    @Test fun everyRequestFailureHasACoreCategory() {
+        for (failure in NativeMediaRequestFailure.entries) assertEquals(failure.name, mediaLoadFailure(failure).name)
+    }
 }

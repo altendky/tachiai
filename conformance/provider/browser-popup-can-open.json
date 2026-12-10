@@ -1,0 +1,42 @@
+{
+  "function": "browser_popup_can_open",
+  "description": "Whether a provider page may open a popup (Android's BrowserPopupPolicy.canOpen).",
+  "cases": [
+    {
+      "name": "allowed",
+      "input": {
+        "hasHosts": true,
+        "userGesture": true,
+        "alreadyOpen": false
+      },
+      "expected": true
+    },
+    {
+      "name": "no popup hosts",
+      "input": {
+        "hasHosts": false,
+        "userGesture": true,
+        "alreadyOpen": false
+      },
+      "expected": false
+    },
+    {
+      "name": "no gesture",
+      "input": {
+        "hasHosts": true,
+        "userGesture": false,
+        "alreadyOpen": false
+      },
+      "expected": false
+    },
+    {
+      "name": "already open",
+      "input": {
+        "hasHosts": true,
+        "userGesture": true,
+        "alreadyOpen": true
+      },
+      "expected": false
+    }
+  ]
+}

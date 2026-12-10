@@ -13,21 +13,21 @@ const envelope = changes => ({ uri: base + '?context=fixture&t=' + secret + '&en
   nonce, mediaToken: secret, advertisedUris: [base + '?context=fixture'], remainingMs: 20000, ...changes });
 const input = value => Readable.from([Buffer.from(JSON.stringify(value))]);
 
-test('auxiliary output admits only fixed reasons and consistent bounded UTC scheme classes', () => {
+// The page reports only these reasons since #1375; the earlier ones and the
+// UTC scheme class can no longer appear (#1487).
+test('auxiliary output admits only the fixed current reasons', () => {
   assert.deepEqual(auxiliaryEvidence({ boundary: 'AUXILIARY' }), {}); // Earlier report compatibility.
-  for (const auxiliaryReason of ['SEGMENT_BASE', 'CONTENT_STEERING', 'PATCH_LOCATION', 'XLINK', 'XINCLUDE',
-    'CHANGED_LOCATION', 'TEMPLATE_INDEX', 'REQUEST_TYPE', 'DISPATCH_TYPE']) {
+  for (const auxiliaryReason of ['CHANGED_LOCATION', 'REQUEST_TYPE', 'DISPATCH_TYPE']) {
     const safe = auxiliaryEvidence({ boundary: 'AUXILIARY', auxiliaryReason, value: secret, url: secret });
     assert.deepEqual(safe, { auxiliaryReason }); assert.ok(!JSON.stringify(safe).includes(secret));
   }
-  for (const utcScheme of ['DIRECT', 'HTTP_HEAD', 'HTTP_XSDATE', 'OTHER'])
-    assert.deepEqual(auxiliaryEvidence({ boundary: 'AUXILIARY', auxiliaryReason: 'UTC_TIMING', utcScheme }),
-      { auxiliaryReason: 'UTC_TIMING', utcScheme });
   for (const extra of [{ auxiliaryReason: secret }, { auxiliaryReason: null }, { auxiliaryReason: [] },
-    { auxiliaryReason: 'UTC_TIMING' }, { utcScheme: 'DIRECT' }, { auxiliaryReason: 'SEGMENT_BASE', utcScheme: 'DIRECT' },
-    { auxiliaryReason: 'UTC_TIMING', utcScheme: secret }, { auxiliaryReason: 'UTC_TIMING', utcScheme: null },
-    { boundary: 'NONE', auxiliaryReason: 'SEGMENT_BASE' }])
+    ...['UTC_TIMING', 'SEGMENT_BASE', 'CONTENT_STEERING', 'PATCH_LOCATION', 'XLINK', 'XINCLUDE', 'TEMPLATE_INDEX'].map(
+      auxiliaryReason => ({ auxiliaryReason })),
+    { boundary: 'NONE', auxiliaryReason: 'CHANGED_LOCATION' }])
     assert.throws(() => auxiliaryEvidence({ boundary: 'AUXILIARY', ...extra }), { name: 'Error' });
+  assert.deepEqual(auxiliaryEvidence({ boundary: 'AUXILIARY', auxiliaryReason: 'CHANGED_LOCATION', utcScheme: 'DIRECT' }),
+    { auxiliaryReason: 'CHANGED_LOCATION' });
 });
 
 test('private playback envelope independently repeats fresh advertisement/token/nonce validation', async () => {

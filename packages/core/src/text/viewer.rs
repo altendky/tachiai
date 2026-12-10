@@ -3,7 +3,7 @@
 use super::{Text, TextPart, feed_failure_text, feed_recovery_action_text, feed_waiting_text};
 use super::{pair_adjustment_text, quality_request_text, quality_scope_text};
 use super::{pair_offset_message_text, playback_clock_text, route_notice_text};
-use super::{skip_amount_text, transport_position_text, viewer_status_text};
+use super::{skip_amount_text, transport_position_text, viewer_feed_label, viewer_status_text};
 use crate::{
     FeedPaneAction, FeedPaneActionLabel, FeedPaneAutomatic, FeedPaneLine, FeedPaneMessage,
     PairOffsetReadbackLine, PairOffsetReadbackMessage, PairOffsetToggle, PairOffsetToggleState,
@@ -361,6 +361,17 @@ pub enum ViewerLine {
     TimingCoreReady,
     /// The web's line when its Back navigation could not be prepared.
     NavigationUnavailable,
+    /// The feed preparation page's heading while the viewer is behind it.
+    Viewer,
+    /// That heading's button back to the viewer.
+    ReturnToViewer,
+    /// A feed's state on the preparation page, after its label (as a
+    /// [`ViewerLine::FeedLine`]): ready to play.
+    FeedReady,
+    /// The same while it still prepares.
+    FeedPreparing,
+    /// ⋯ More's item for the feed preparation and provider pages.
+    SetupPages,
 }
 
 fn slot(side: FeedSide) -> &'static str {
@@ -506,7 +517,7 @@ pub fn viewer_text(line: ViewerLine) -> Text {
         }
         L::FeedLine { label, text } => format!("{label}: {text}"),
         L::FeedAction { label, action } => format!("{label} · {action}"),
-        L::NoSourceSelected { side } => format!("{} · No source selected", slot(side)),
+        L::NoSourceSelected { side } => viewer_feed_label(slot(side).to_owned(), None),
         L::FloatingPosition => "Floating feed position".to_owned(),
         L::FloatingCorner { right, bottom } => format!(
             "{} {}",
@@ -533,6 +544,11 @@ pub fn viewer_text(line: ViewerLine) -> Text {
         L::NavigationUnavailable => {
             "Navigation could not be prepared. Reload this page to retry.".to_owned()
         }
+        L::Viewer => "Viewer".to_owned(),
+        L::ReturnToViewer => "Return to viewer".to_owned(),
+        L::FeedReady => "Ready".to_owned(),
+        L::FeedPreparing => "Preparing".to_owned(),
+        L::SetupPages => "Preparation / provider pages".to_owned(),
     })
 }
 

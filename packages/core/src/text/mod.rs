@@ -15,6 +15,7 @@
 use crate::export;
 
 mod accounts;
+mod android;
 mod app_shell;
 mod catalog;
 mod catalog_notices;
@@ -35,6 +36,7 @@ mod timing;
 mod viewer;
 
 pub use accounts::*;
+pub use android::*;
 pub use app_shell::*;
 pub use catalog::*;
 pub use catalog_notices::*;

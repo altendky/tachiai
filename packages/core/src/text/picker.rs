@@ -3,7 +3,10 @@
 //! `A/feature/presentation/PrototypeSourcePicker.kt` and `PrototypeActivity.kt`).
 
 use super::Text;
-use crate::{CleanupRecovery, PickerLiveStatus, PickerSelectionFailure, PickerStatus, export};
+use crate::{
+    CleanupRecovery, PickerLiveStatus, PickerSelectionFailure, PickerStatus, StreamAvailability,
+    export,
+};
 
 /// Why a selection cannot play.
 #[export]
@@ -105,6 +108,39 @@ pub enum PickerLine {
     Stop,
     RecoveryRequired,
     Ignore,
+    Watch,
+    /// The ⋮ menu's accessibility name.
+    MoreOptions,
+    ResetStreamSettings,
+    /// A television's feed column heading: "Feed A".
+    FeedSlot {
+        feed: String,
+    },
+    /// A television's feed button: "✓ A" when the feed has it, else "A".
+    FeedButton {
+        feed: String,
+        chosen: bool,
+    },
+    /// A provider's feed indicator when it has the feed's stream.
+    FeedSelectedMark,
+    /// A stream's saved availability under its title, in lower case.
+    Availability {
+        availability: StreamAvailability,
+    },
+    /// A collection's episode chosen for a feed: "A: Title".
+    ChosenEpisode {
+        feed: String,
+        title: String,
+    },
+    /// The Episodes page's subtitle: its provider's inline name, if known,
+    /// then "Episodes, newest first".
+    EpisodeSubtitle {
+        provider: Option<String>,
+    },
+    /// The Episodes page's accessibility name.
+    EpisodesPage,
+    /// The Episodes page's tabs' accessibility name.
+    EpisodeGroups,
 }
 
 /// The line's English.
@@ -140,5 +176,44 @@ pub fn picker_text(line: PickerLine) -> Text {
         L::Stop => "Stop".to_owned(),
         L::RecoveryRequired => "Playback recovery required".to_owned(),
         L::Ignore => "Ignore".to_owned(),
+        L::Watch => "Watch".to_owned(),
+        L::MoreOptions => "More options".to_owned(),
+        L::ResetStreamSettings => "Reset stream settings".to_owned(),
+        L::FeedSlot { feed } => format!("Feed {feed}"),
+        L::FeedButton { feed, chosen } => {
+            if chosen {
+                format!("✓ {feed}")
+            } else {
+                feed
+            }
+        }
+        L::FeedSelectedMark => "−".to_owned(),
+        L::Availability { availability } => match availability {
+            StreamAvailability::Unknown => "unknown",
+            StreamAvailability::Upcoming => "upcoming",
+            StreamAvailability::Live => "live",
+            StreamAvailability::Offline => "offline",
+            StreamAvailability::Available => "available",
+            StreamAvailability::Expired => "expired",
+            StreamAvailability::Unavailable => "unavailable",
+        }
+        .to_owned(),
+        L::ChosenEpisode { feed, title } => format!("{feed}: {title}"),
+        L::EpisodeSubtitle { provider } => match provider {
+            Some(provider) => format!("{provider} · Episodes, newest first"),
+            None => "Episodes, newest first".to_owned(),
+        },
+        L::EpisodesPage => "Episodes".to_owned(),
+        L::EpisodeGroups => "Episode groups".to_owned(),
     })
+}
+
+/// A provider instance's name on one line: its display names (the model's
+/// `provider_display_names`) joined, "Tokyo · Twitch", or the primary alone.
+#[export]
+pub fn provider_inline_name(primary: String, provider: Option<String>) -> String {
+    match provider {
+        Some(provider) => format!("{primary} · {provider}"),
+        None => primary,
+    }
 }

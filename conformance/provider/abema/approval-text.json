@@ -197,6 +197,20 @@
           }
         ]
       }
+    },
+    {
+      "name": "freshSignInUnavailable",
+      "input": {
+        "line": "freshSignInUnavailable"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Fresh sign-in is unavailable with this WebView. Return to Tachiai."
+          }
+        ]
+      }
     }
   ]
 }

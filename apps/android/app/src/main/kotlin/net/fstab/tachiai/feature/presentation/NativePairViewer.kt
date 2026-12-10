@@ -125,6 +125,8 @@ import net.fstab.tachiai.core.ViewerLine
 import net.fstab.tachiai.core.FeedTapAction
 import net.fstab.tachiai.core.feedDragStarted
 import net.fstab.tachiai.core.feedTapAction
+import net.fstab.tachiai.core.PairOffsetToggle
+import net.fstab.tachiai.core.pairOffsetToggleText
 import net.fstab.tachiai.core.ViewerStatusDetails
 import net.fstab.tachiai.core.scrubTargetText
 import net.fstab.tachiai.core.skipAmount
@@ -180,7 +182,7 @@ internal class NativePairViewer(
     private val onDiagnostics: () -> Unit,
     private val onStop: () -> Unit,
     private val onLandscape: (Boolean) -> Unit,
-    private val setupLabel: String = "Setup / diagnostics",
+    private val setupLabel: String = viewerText(ViewerLine.SetupPages).render(),
     private val statusOverride: () -> ViewerStatus? = { null },
     private val members: () -> List<NativePairMember?> = { listOf(pair()?.a, pair()?.b) },
     private val volumeRequest: (NativeMixedSide, Float) -> Boolean = { side, value -> pair()?.setVolume(side, value) == true },
@@ -363,7 +365,7 @@ internal class NativePairViewer(
     private val markResult = text("").apply { textSize = 12f }
     private var shownPairOffset: ViewerPairOffsetReadback? = null
     private var shownPairOffsetOwner: NativeMixedPair? = null
-    private val pairOffsetToggle = button("Offset: Off", "pair-offset") { requestPairOffset() }.apply {
+    private val pairOffsetToggle = button(pairOffsetToggleText(PairOffsetToggle.OFF).render(), "pair-offset") { requestPairOffset() }.apply {
         id = View.generateViewId()
         contentDescription = say(ViewerLine.PairOffsetDescription(labelA, labelB, text.toString()))
     }

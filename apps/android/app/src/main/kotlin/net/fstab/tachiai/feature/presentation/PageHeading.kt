@@ -18,9 +18,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import net.fstab.tachiai.R
+import net.fstab.tachiai.core.SettingsLine
+import net.fstab.tachiai.feature.connections.render
 
 @Composable
-internal fun PageHeading(title: String, onBack: (() -> Unit)? = null, backDescription: String = "Back",
+internal fun PageHeading(title: String, onBack: (() -> Unit)? = null, backDescription: String = SettingsLine.Back.render(),
     backEnabled: Boolean = true, actions: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         onBack?.let { back -> IconButton(onClick = back, enabled = backEnabled,

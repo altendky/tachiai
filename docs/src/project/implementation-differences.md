@@ -926,11 +926,6 @@ Android reads those answers with the core too: its bootstrap page fetches
 them and `AbemaBootstrapDriver.kt` reads them with the core's bootstrap
 functions, which keep Android's closed refusals. The guest passes its capabilities to the
 slot plan (continuous broadcast playback, no Premium and no Chase authority).
-The app page checks the selector's chosen channel or slot playlist with the
-core's `abema_live_playlist_usable`, the rule Android's bootstrap reads apply
-([#1374](https://github.com/altendky/tachiai/issues/1374)); its own copy had
-admitted an uppercase CDN host and refused a channel playlist ending in an
-empty fragment, the reverse of Android.
 
 A replay chooses its stream and binds its selected manifest by Android's
 rules on every platform (user decision, 2026-12-09, recorded on

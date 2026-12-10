@@ -4,7 +4,7 @@
 // copy (abema-protected-binding.ts).
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type AbemaMediaCore = Pick<Core, 'abemaMediaSourceVerdict' | 'abemaReplaySourceBound' | 'abemaReplayStreamAllowed' |
-  'abemaLicenseAllowed'>;
+  'abemaLicenseAllowed' | 'abemaLivePlaylistUsable'>;
 // One pair the provider's manifest-query builder adds to a replay's manifest.
 export type AbemaQueryPair = Parameters<Core['abemaReplaySourceBound']>[4][number];
 // ABEMA's request URLs and the answers the guest and series pages read are

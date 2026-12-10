@@ -1,0 +1,177 @@
+{
+  "function": "abema_live_playlist_usable",
+  "description": "Whether a provider selector's chosen playlist is usable for the channel or slot (Android's usableChannelPlaylist and usableSlotPlaylist).",
+  "cases": [
+    {
+      "name": "a channel playlist",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd",
+        "slot": false,
+        "contentId": "abema-news"
+      },
+      "expected": true
+    },
+    {
+      "name": "a channel playlist with a query",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=x&enc=clear",
+        "slot": false,
+        "contentId": "abema-news"
+      },
+      "expected": true
+    },
+    {
+      "name": "a channel playlist with an empty fragment",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd#",
+        "slot": false,
+        "contentId": "abema-news"
+      },
+      "expected": true
+    },
+    {
+      "name": "a channel playlist with a fragment",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd#x",
+        "slot": false,
+        "contentId": "abema-news"
+      },
+      "expected": false
+    },
+    {
+      "name": "another channel's playlist",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd",
+        "slot": false,
+        "contentId": "abema-anime"
+      },
+      "expected": false
+    },
+    {
+      "name": "a channel ID prefix",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd",
+        "slot": false,
+        "contentId": "abema"
+      },
+      "expected": false
+    },
+    {
+      "name": "an uppercase host",
+      "input": {
+        "url": "https://DS-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd",
+        "slot": false,
+        "contentId": "abema-news"
+      },
+      "expected": false
+    },
+    {
+      "name": "another host",
+      "input": {
+        "url": "https://example.com/channel/abema-news/1080/playlist.mpd",
+        "slot": false,
+        "contentId": "abema-news"
+      },
+      "expected": false
+    },
+    {
+      "name": "plain HTTP",
+      "input": {
+        "url": "http://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd",
+        "slot": false,
+        "contentId": "abema-news"
+      },
+      "expected": false
+    },
+    {
+      "name": "a port",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net:443/channel/abema-news/1080/playlist.mpd",
+        "slot": false,
+        "contentId": "abema-news"
+      },
+      "expected": false
+    },
+    {
+      "name": "not a manifest",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.m3u8",
+        "slot": false,
+        "contentId": "abema-news"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped path",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/10%380/playlist.mpd",
+        "slot": false,
+        "contentId": "abema-news"
+      },
+      "expected": false
+    },
+    {
+      "name": "a dot segment",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/../playlist.mpd",
+        "slot": false,
+        "contentId": "abema-news"
+      },
+      "expected": false
+    },
+    {
+      "name": "a space",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t= x",
+        "slot": false,
+        "contentId": "abema-news"
+      },
+      "expected": false
+    },
+    {
+      "name": "a slot playlist",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/CHWBE21prvZLf9/playlist.mpd",
+        "slot": true,
+        "contentId": "CHWBE21prvZLf9"
+      },
+      "expected": true
+    },
+    {
+      "name": "a slot playlist with a fragment",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/CHWBE21prvZLf9/playlist.mpd#",
+        "slot": true,
+        "contentId": "CHWBE21prvZLf9"
+      },
+      "expected": false
+    },
+    {
+      "name": "another slot's playlist",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/CHWBE21prvZLf9/playlist.mpd",
+        "slot": true,
+        "contentId": "CQ2AnExAX8s7LT"
+      },
+      "expected": false
+    },
+    {
+      "name": "a slot playlist read as a channel's",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/CHWBE21prvZLf9/playlist.mpd",
+        "slot": false,
+        "contentId": "CHWBE21prvZLf9"
+      },
+      "expected": false
+    },
+    {
+      "name": "a playlist of 2,049 characters",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/CHWBE21prvZLf9/playlist.mpd?t=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "slot": true,
+        "contentId": "CHWBE21prvZLf9"
+      },
+      "expected": false
+    }
+  ]
+}

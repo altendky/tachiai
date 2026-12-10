@@ -13,6 +13,10 @@ use crate::catalog::CatalogResourceKey;
 use crate::export;
 
 use super::AbemaChannelPage;
+use super::discovery::{
+    MAX_EPOCH_SECONDS, MAX_TOTAL, SCHEDULE_PROJECTION_BYTES, SEARCH_PROJECTION_BYTES,
+};
+use super::request::SEARCH_MODULES;
 
 /// Slots on one page of the schedule.
 const SCHEDULE_PAGE: i32 = 100;
@@ -199,5 +203,97 @@ pub fn abema_search_step(
             seen,
             calls,
         }),
+    }
+}
+
+/// The Schedule and Search listings' limits (Android's
+/// `AbemaScheduleTransport.kt` and `AbemaSearchTransport.kt`, #1374).
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AbemaDiscoveryLimits {
+    /// Slots one schedule snapshot holds.
+    pub schedule_slots: i32,
+    /// Slots on one schedule page.
+    pub schedule_page: i32,
+    /// A schedule projection's largest JSON text, in bytes.
+    pub schedule_projection_bytes: i32,
+    /// The latest scheduled time, in epoch seconds.
+    pub max_epoch_seconds: i64,
+    /// A search projection's largest JSON text, in bytes.
+    pub search_projection_bytes: i32,
+    /// The furthest offset a result group is read from.
+    pub search_max_offset: i32,
+    /// The largest stated result count.
+    pub search_max_total: i64,
+    /// Result-group requests after the summary.
+    pub search_detail_calls: i32,
+    /// The result groups a search continues through.
+    pub search_modules: Vec<String>,
+}
+
+/// The Schedule and Search listings' limits.
+#[export]
+pub fn abema_discovery_limits() -> AbemaDiscoveryLimits {
+    AbemaDiscoveryLimits {
+        schedule_slots: MAX_SCHEDULE_SLOTS,
+        schedule_page: SCHEDULE_PAGE,
+        schedule_projection_bytes: SCHEDULE_PROJECTION_BYTES as i32,
+        max_epoch_seconds: MAX_EPOCH_SECONDS,
+        search_projection_bytes: SEARCH_PROJECTION_BYTES as i32,
+        search_max_offset: MAX_SEARCH_OFFSET,
+        search_max_total: MAX_TOTAL,
+        search_detail_calls: MAX_SEARCH_DETAIL_CALLS,
+        search_modules: SEARCH_MODULES
+            .iter()
+            .map(|module| (*module).to_owned())
+            .collect(),
+    }
+}
+
+/// A listed slot's scheduled span, in epoch seconds.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaSlotSpan {
+    pub start_epoch_seconds: i64,
+    pub end_epoch_seconds: i64,
+}
+
+/// A channel's current and next programs, as indices into its listed slots.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaChannelAiring {
+    pub current: Option<i32>,
+    pub next: Option<i32>,
+}
+
+/// Android's `abemaChannelAiring`: of a channel's listed slots (`None` for
+/// one without times), the one covering `now_epoch_ms` (the latest-starting
+/// if several overlap, the first listed of equals) and the earliest one
+/// starting after it (the first listed of equals). A channel absent from the
+/// timetable has neither.
+#[export]
+pub fn abema_channel_airing(
+    slots: Vec<Option<AbemaSlotSpan>>,
+    now_epoch_ms: i64,
+) -> AbemaChannelAiring {
+    let mut current: Option<(usize, i64)> = None;
+    let mut next: Option<(usize, i64)> = None;
+    for (at, span) in slots.iter().enumerate() {
+        let Some(span) = span else { continue };
+        let start = span.start_epoch_seconds.saturating_mul(1000);
+        let end = span.end_epoch_seconds.saturating_mul(1000);
+        if now_epoch_ms >= start
+            && now_epoch_ms < end
+            && current.is_none_or(|(_, best)| start > best)
+        {
+            current = Some((at, start));
+        }
+        if start > now_epoch_ms && next.is_none_or(|(_, best)| start < best) {
+            next = Some((at, start));
+        }
+    }
+    AbemaChannelAiring {
+        current: current.map(|(at, _)| at as i32),
+        next: next.map(|(at, _)| at as i32),
     }
 }

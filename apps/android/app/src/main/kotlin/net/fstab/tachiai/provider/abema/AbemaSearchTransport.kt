@@ -6,11 +6,11 @@ import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.provider.catalog.*
 
 // Local admission bounds, not provider maxima or a completeness promise.
-internal const val ABEMA_SEARCH_PROJECTION_BYTES = 64 * 1024
-internal const val ABEMA_SEARCH_MAX_OFFSET = 9980
-internal const val ABEMA_SEARCH_MAX_TOTAL = 1_000_000
-internal const val ABEMA_SEARCH_MAX_DETAIL_CALLS = 64
-internal val ABEMA_SEARCH_MODULE_IDS = setOf("ppv", "nowonair", "package", "episode", "timeshift", "scheduled")
+internal val ABEMA_SEARCH_PROJECTION_BYTES = ABEMA_DISCOVERY_LIMITS.searchProjectionBytes
+internal val ABEMA_SEARCH_MAX_OFFSET = ABEMA_DISCOVERY_LIMITS.searchMaxOffset
+internal val ABEMA_SEARCH_MAX_TOTAL = ABEMA_DISCOVERY_LIMITS.searchMaxTotal.toInt()
+internal val ABEMA_SEARCH_MAX_DETAIL_CALLS = ABEMA_DISCOVERY_LIMITS.searchDetailCalls
+internal val ABEMA_SEARCH_MODULE_IDS = ABEMA_DISCOVERY_LIMITS.searchModules.toSet()
 
 internal class AbemaSearchRequest(val query: String, val moduleId: String? = null, val offset: Int = 0) {
     init {

@@ -31,20 +31,6 @@ const playlistsOf = (value: CorePlaylists): AbemaAppLivePlaylists => ({ dash: va
   ...(value.yospace ? { yospace: value.yospace.dash === null ? {} : { dash: value.yospace.dash } } : {}) });
 export const ABEMA_APP_CLEARKEY = 'https://license.p-c3-e.abema-tv.com/abematv-dash';
 
-// The selector's chosen playlist, as Android's usableChannelPlaylist and
-// usableSlotPlaylist check it before the core's source rules.
-function usablePlaylist(value: unknown, content: AbemaLiveContent, contentId: string): value is string {
-  if (typeof value !== 'string' || value.length < 1 || value.length > 2048 || /[\u0000- \\#]/.test(value)) return false;
-  const raw = value.split('?')[0];
-  if (raw.includes('%') || raw.split('/').some(part => part === '.' || part === '..')) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password && !url.port && !url.hash &&
-      /^[a-z0-9][a-z0-9-]{0,54}-abematv\.akamaized\.net$/.test(url.hostname) && url.pathname.endsWith('.mpd') &&
-      /^[A-Za-z0-9_./~$-]+$/.test(url.pathname) &&
-      (content === 'channel' ? url.pathname.startsWith('/channel/' + contentId + '/') : url.pathname.split('/').includes(contentId));
-  } catch { return false; }
-}
 // prepareChannelSource for a configured guest channel: the channel list's
 // body, read by the core.
 export function abemaAppLiveChannel(core: AbemaProviderCore, body: string, channelId: string): AbemaAppLivePlaylists {
@@ -86,7 +72,10 @@ export function validateAbemaAppLiveSelection(core: AbemaMediaCore, raw: unknown
   { uri: string; licenseUri: string } {
   if (!abemaAppExact(raw, ['nonce', 'contentType', 'contentId', 'uri', 'clearKey']) || raw.nonce !== expected.nonce ||
     raw.contentType !== expected.contentType || raw.contentId !== expected.contentId || raw.clearKey !== ABEMA_APP_CLEARKEY ||
-    !usablePlaylist(raw.uri, expected.contentType, expected.contentId)) refuse();
+    // The selector's chosen playlist, checked by the shared core as Android's
+    // usableChannelPlaylist and usableSlotPlaylist check it (#1374), before
+    // its source rules.
+    typeof raw.uri !== 'string' || !core.abemaLivePlaylistUsable(raw.uri, expected.contentType === 'slot', expected.contentId)) refuse();
   const value = raw as Record<string, string>, slot = expected.contentType === 'slot';
   if (core.abemaMediaSourceVerdict(value.uri, slot ? { kind: 'slot', channelId: expected.channelId, slotId: expected.contentId } :
     { kind: 'channel', channelId: expected.contentId, modern: false }, expected.mediaToken) !== 'allowed') refuse();

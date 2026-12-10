@@ -352,7 +352,7 @@ pub fn abema_request_url(request: AbemaRequest) -> Option<String> {
 
 /// The request `url` would be, read part by part; the caller compares its
 /// canonical URL.
-fn parsed(url: &str) -> Option<AbemaRequest> {
+pub(super) fn parsed(url: &str) -> Option<AbemaRequest> {
     if url.len() > MAX_URL_BYTES {
         return None;
     }

@@ -7,7 +7,9 @@ import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from './abema-account-
 import { AbemaAccountStore } from './abema-account-store.js';
 import { AbemaApprovalBrowsers } from './abema-approval.js';
 import { AbemaRenewalLedgerStore } from './abema-renewal-ledger.js';
-import { AbemaRuntimeStore, electronRuntimeFetch, RUNTIME_CACHE, RUNTIME_DIRECTORY, serveAbemaRuntime } from './abema-runtime.js';
+import {
+  abemaRuntimeLimits, abemaRuntimePins, AbemaRuntimeStore, electronRuntimeFetch, RUNTIME_CACHE, RUNTIME_DIRECTORY, serveAbemaRuntime,
+} from './abema-runtime.js';
 import { applicationMenuTemplate, devToolsShortcut } from './app-menu.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
 import type { DesktopStartupFailure } from '../../../build/core/node/tachiai_core_web.js';
@@ -279,9 +281,12 @@ if (!app.requestSingleInstanceLock()) {
     installPairOffsetIpc(ipcMain, appWindows, new PairOffsetStore(app.getPath('userData'), encryption));
     installReplayPositionIpc(ipcMain, appWindows, new ReplayPositionStore(app.getPath('userData'), encryption));
     // Through the app session, so ABEMA's route and request guard apply.
+    const runtimePins = abemaRuntimePins(core);
     abemaRuntime = new AbemaRuntimeStore({ cache: join(app.getPath('userData'), RUNTIME_CACHE), bundled: join(webRoot, RUNTIME_DIRECTORY),
-      fetch: abemaRuntimeFetch ? electronRuntimeFetch(options => net.request(options), auth => routes.credentials(auth), appSession) : undefined,
-      admitted: url => !routes.blocks(url), routeWaitMs: core.routeStartupLimits().startupDeadlineMs });
+      fetch: abemaRuntimeFetch ? electronRuntimeFetch(options => net.request(options), auth => routes.credentials(auth), runtimePins,
+        appSession) : undefined,
+      admitted: url => !routes.blocks(url), pins: runtimePins, limits: abemaRuntimeLimits(core),
+      routeWaitMs: core.routeStartupLimits().startupDeadlineMs });
     installUpdateIpc(ipcMain, appWindows, new Updates());
     // Quitting stops the routes first (will-quit); the new instance starts
     // once this one has exited.

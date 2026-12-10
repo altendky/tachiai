@@ -16,7 +16,3 @@ import net.fstab.tachiai.platform.network.toRouteCore
 // route itself was not available can move a feed to another configured route.
 internal fun routeFeedTransport(transport: NativePlaybackTransportFailure): RouteFeedTransport =
     RouteFeedTransport(transport.evidence.toRouteCore(), transport.ageMs)
-
-// One line per selected feed, in feed order, beside the other Status lines.
-internal fun viewerRouteStatus(routes: List<Pair<String, String?>>): String =
-    routes.mapNotNull { (feed, route) -> route?.let { "$feed route: $it" } }.joinToString("\n")

@@ -828,10 +828,21 @@ jobs:
         with:
           cache: true
 
+      # Some runners have had only Microsoft's package source configured when
+      # this step ran, so Ubuntu's ffmpeg and build-essential were not found
+      # (#1456). Update and install a bounded number of times, listing the
+      # configured sources after a failed attempt.
       - name: Install fixture packaging prerequisites
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes ffmpeg xvfb build-essential curl xz-utils unzip
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install --yes ffmpeg xvfb build-essential curl xz-utils unzip; then
+              exit 0
+            fi
+            echo "Package install failed (attempt $attempt of 3). Configured package sources:" >&2
+            grep -rhs '^URIs:\|^deb ' /etc/apt/sources.list /etc/apt/sources.list.d/ >&2 || true
+            if [ "$attempt" -lt 3 ]; then sleep 30; fi
+          done
+          exit 1
 
       - name: Install browser test dependencies
         working-directory: apps/web

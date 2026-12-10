@@ -1,0 +1,6005 @@
+{
+  "function": "frame_text_names_pair",
+  "description": "One sample's name pairing (Android's FrameTextNames.pair), step by step: it asks for higher-resolution reads of regions above steady names and pairs once given them. Synthetic names and readings.",
+  "cases": [
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 20,
+              "left": 100,
+              "top": 80,
+              "width": 60
+            },
+            "lineHeight": 20,
+            "lines": [],
+            "reading": null,
+            "text": "第3位"
+          },
+          {
+            "bounds": {
+              "height": 18,
+              "left": 110,
+              "top": 155,
+              "width": 100
+            },
+            "lineHeight": 18,
+            "lines": [],
+            "reading": null,
+            "text": "○3 ●11"
+          },
+          {
+            "bounds": {
+              "height": 36,
+              "left": 110,
+              "top": 114,
+              "width": 100
+            },
+            "lineHeight": 36,
+            "lines": [],
+            "reading": "Yamakawa",
+            "text": "山川"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 0,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "name": "山川"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": 56,
+          "bestOverlapPermille": 1000,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 1,
+          "lines": 4,
+          "nameHeightPx": 36,
+          "paired": 1,
+          "readingHeightPx": 12,
+          "remembered": 0,
+          "sameBlock": 1,
+          "shortKanji": 1,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 93,
+              "left": 100,
+              "top": 80,
+              "width": 110
+            },
+            "lineHeight": 21,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 20,
+                  "left": 100,
+                  "top": 80,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "第3位"
+              },
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 120,
+                  "top": 100,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "やまかわ"
+              },
+              {
+                "bounds": {
+                  "height": 36,
+                  "left": 110,
+                  "top": 114,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "山川"
+              },
+              {
+                "bounds": {
+                  "height": 18,
+                  "left": 110,
+                  "top": 155,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "○3 ●11"
+              }
+            ],
+            "reading": null,
+            "text": "第3位\nやまかわ\n山川\n○3 ●11"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a small reading over a name in one block pairs and the rest is split, sample 1"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 20,
+              "left": 100,
+              "top": 80,
+              "width": 60
+            },
+            "lineHeight": 20,
+            "lines": [],
+            "reading": null,
+            "text": "第3位"
+          },
+          {
+            "bounds": {
+              "height": 18,
+              "left": 110,
+              "top": 155,
+              "width": 100
+            },
+            "lineHeight": 18,
+            "lines": [],
+            "reading": null,
+            "text": "○3 ●11"
+          },
+          {
+            "bounds": {
+              "height": 36,
+              "left": 110,
+              "top": 114,
+              "width": 100
+            },
+            "lineHeight": 36,
+            "lines": [],
+            "reading": "Yamakawa",
+            "text": "山川"
+          },
+          {
+            "bounds": {
+              "height": 36,
+              "left": 300,
+              "top": 114,
+              "width": 130
+            },
+            "lineHeight": 36,
+            "lines": [],
+            "reading": "Takahashiken",
+            "text": "高橋健"
+          },
+          {
+            "bounds": {
+              "height": 36,
+              "left": 515,
+              "top": 114,
+              "width": 130
+            },
+            "lineHeight": 36,
+            "lines": [],
+            "reading": "Takahashiken",
+            "text": "高橋健"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 0,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            },
+            {
+              "bounds": {
+                "height": 36,
+                "left": 300,
+                "top": 114,
+                "width": 130
+              },
+              "misses": 0,
+              "name": "高橋健",
+              "romaji": "Takahashiken"
+            },
+            {
+              "bounds": {
+                "height": 36,
+                "left": 515,
+                "top": 114,
+                "width": 130
+              },
+              "misses": 0,
+              "name": "高橋健",
+              "romaji": "Takahashiken"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "name": "山川"
+            },
+            {
+              "bounds": {
+                "height": 36,
+                "left": 300,
+                "top": 114,
+                "width": 130
+              },
+              "name": "高橋健"
+            },
+            {
+              "bounds": {
+                "height": 36,
+                "left": 515,
+                "top": 114,
+                "width": 130
+              },
+              "name": "高橋健"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": 56,
+          "bestOverlapPermille": 1000,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 8,
+          "lines": 13,
+          "nameHeightPx": 36,
+          "paired": 3,
+          "readingHeightPx": 12,
+          "remembered": 0,
+          "sameBlock": 2,
+          "shortKanji": 3,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 93,
+              "left": 100,
+              "top": 80,
+              "width": 110
+            },
+            "lineHeight": 21,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 20,
+                  "left": 100,
+                  "top": 80,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "第3位"
+              },
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 120,
+                  "top": 100,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "やまかわ"
+              },
+              {
+                "bounds": {
+                  "height": 36,
+                  "left": 110,
+                  "top": 114,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "山川"
+              },
+              {
+                "bounds": {
+                  "height": 18,
+                  "left": 110,
+                  "top": 155,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "○3 ●11"
+              }
+            ],
+            "reading": null,
+            "text": "第3位\nやまかわ\n山川\n○3 ●11"
+          },
+          {
+            "bounds": {
+              "height": 12,
+              "left": 300,
+              "top": 100,
+              "width": 14
+            },
+            "lineHeight": 12,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 300,
+                  "top": 100,
+                  "width": 14
+                },
+                "elements": [],
+                "text": "た"
+              }
+            ],
+            "reading": null,
+            "text": "た"
+          },
+          {
+            "bounds": {
+              "height": 12,
+              "left": 322,
+              "top": 100,
+              "width": 14
+            },
+            "lineHeight": 12,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 322,
+                  "top": 100,
+                  "width": 14
+                },
+                "elements": [],
+                "text": "か"
+              }
+            ],
+            "reading": null,
+            "text": "か"
+          },
+          {
+            "bounds": {
+              "height": 12,
+              "left": 344,
+              "top": 100,
+              "width": 14
+            },
+            "lineHeight": 12,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 344,
+                  "top": 100,
+                  "width": 14
+                },
+                "elements": [],
+                "text": "は"
+              }
+            ],
+            "reading": null,
+            "text": "は"
+          },
+          {
+            "bounds": {
+              "height": 12,
+              "left": 366,
+              "top": 100,
+              "width": 14
+            },
+            "lineHeight": 12,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 366,
+                  "top": 100,
+                  "width": 14
+                },
+                "elements": [],
+                "text": "し"
+              }
+            ],
+            "reading": null,
+            "text": "し"
+          },
+          {
+            "bounds": {
+              "height": 12,
+              "left": 388,
+              "top": 100,
+              "width": 14
+            },
+            "lineHeight": 12,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 388,
+                  "top": 100,
+                  "width": 14
+                },
+                "elements": [],
+                "text": "け"
+              }
+            ],
+            "reading": null,
+            "text": "け"
+          },
+          {
+            "bounds": {
+              "height": 12,
+              "left": 410,
+              "top": 100,
+              "width": 14
+            },
+            "lineHeight": 12,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 410,
+                  "top": 100,
+                  "width": 14
+                },
+                "elements": [],
+                "text": "ん"
+              }
+            ],
+            "reading": null,
+            "text": "ん"
+          },
+          {
+            "bounds": {
+              "height": 36,
+              "left": 300,
+              "top": 114,
+              "width": 130
+            },
+            "lineHeight": 36,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 36,
+                  "left": 300,
+                  "top": 114,
+                  "width": 130
+                },
+                "elements": [],
+                "text": "高橋健"
+              }
+            ],
+            "reading": null,
+            "text": "高橋健"
+          },
+          {
+            "bounds": {
+              "height": 50,
+              "left": 515,
+              "top": 100,
+              "width": 130
+            },
+            "lineHeight": 24,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 520,
+                  "top": 100,
+                  "width": 120
+                },
+                "elements": [],
+                "text": "た か は し け ん"
+              },
+              {
+                "bounds": {
+                  "height": 36,
+                  "left": 515,
+                  "top": 114,
+                  "width": 130
+                },
+                "elements": [],
+                "text": "高橋健"
+              }
+            ],
+            "reading": null,
+            "text": "た か は し け ん\n高橋健"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "letter-spaced readings pair with their own names, sample 1"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 36,
+              "left": 100,
+              "top": 114,
+              "width": 60
+            },
+            "lineHeight": 36,
+            "lines": [],
+            "reading": null,
+            "text": "第2位"
+          },
+          {
+            "bounds": {
+              "height": 36,
+              "left": 170,
+              "top": 114,
+              "width": 112
+            },
+            "lineHeight": 36,
+            "lines": [],
+            "reading": "Takahashiken",
+            "text": "高橋健"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 170,
+                "top": 114,
+                "width": 112
+              },
+              "misses": 0,
+              "name": "高橋健",
+              "romaji": "Takahashiken"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 170,
+                "top": 114,
+                "width": 112
+              },
+              "name": "高橋健"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": 56,
+          "bestOverlapPermille": 1000,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 1,
+          "lines": 2,
+          "nameHeightPx": 36,
+          "paired": 1,
+          "readingHeightPx": 12,
+          "remembered": 0,
+          "sameBlock": 1,
+          "shortKanji": 1,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 50,
+              "left": 100,
+              "top": 100,
+              "width": 182
+            },
+            "lineHeight": 24,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 175,
+                  "top": 100,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "たかはしけん"
+              },
+              {
+                "bounds": {
+                  "height": 36,
+                  "left": 100,
+                  "top": 114,
+                  "width": 182
+                },
+                "elements": [
+                  {
+                    "bounds": {
+                      "height": 36,
+                      "left": 100,
+                      "top": 114,
+                      "width": 60
+                    },
+                    "text": "第2位"
+                  },
+                  {
+                    "bounds": {
+                      "height": 36,
+                      "left": 170,
+                      "top": 114,
+                      "width": 36
+                    },
+                    "text": "高"
+                  },
+                  {
+                    "bounds": {
+                      "height": 36,
+                      "left": 208,
+                      "top": 114,
+                      "width": 36
+                    },
+                    "text": "橋"
+                  },
+                  {
+                    "bounds": {
+                      "height": 36,
+                      "left": 246,
+                      "top": 114,
+                      "width": 36
+                    },
+                    "text": "健"
+                  }
+                ],
+                "text": "第2位 高橋健"
+              }
+            ],
+            "reading": null,
+            "text": "たかはしけん\n第2位 高橋健"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a name beside other text pairs by its elements, sample 1"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 36,
+              "left": 400,
+              "top": 318,
+              "width": 90
+            },
+            "lineHeight": 36,
+            "lines": [],
+            "reading": "Yamakawa",
+            "text": "山川"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 400,
+                "top": 318,
+                "width": 90
+              },
+              "misses": 0,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 400,
+                "top": 318,
+                "width": 90
+              },
+              "name": "山川"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": 0,
+          "bestOverlapPermille": 1000,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 1,
+          "lines": 2,
+          "nameHeightPx": 36,
+          "paired": 1,
+          "readingHeightPx": 18,
+          "remembered": 0,
+          "sameBlock": 1,
+          "shortKanji": 1,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 54,
+              "left": 400,
+              "top": 300,
+              "width": 90
+            },
+            "lineHeight": 27,
+            "lines": [],
+            "reading": null,
+            "text": "やまかわ\n山川"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a block without line boxes splits a third and two thirds, sample 1"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 93,
+              "left": 100,
+              "top": 80,
+              "width": 110
+            },
+            "lineHeight": 21,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 20,
+                  "left": 100,
+                  "top": 80,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "第3位"
+              },
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 120,
+                  "top": 100,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "やまかわ"
+              },
+              {
+                "bounds": {
+                  "height": 36,
+                  "left": 110,
+                  "top": 114,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "山川"
+              },
+              {
+                "bounds": {
+                  "height": 18,
+                  "left": 110,
+                  "top": 155,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "○3 ●11"
+              }
+            ],
+            "reading": null,
+            "text": "第3位\nやまかわ\n山川\n○3 ●11"
+          },
+          {
+            "bounds": {
+              "height": 50,
+              "left": 100,
+              "top": 100,
+              "width": 182
+            },
+            "lineHeight": 24,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 175,
+                  "top": 100,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "たかはしけん"
+              },
+              {
+                "bounds": {
+                  "height": 36,
+                  "left": 100,
+                  "top": 114,
+                  "width": 182
+                },
+                "elements": [
+                  {
+                    "bounds": {
+                      "height": 36,
+                      "left": 100,
+                      "top": 114,
+                      "width": 60
+                    },
+                    "text": "第2位"
+                  },
+                  {
+                    "bounds": {
+                      "height": 36,
+                      "left": 170,
+                      "top": 114,
+                      "width": 36
+                    },
+                    "text": "高"
+                  },
+                  {
+                    "bounds": {
+                      "height": 36,
+                      "left": 208,
+                      "top": 114,
+                      "width": 36
+                    },
+                    "text": "橋"
+                  },
+                  {
+                    "bounds": {
+                      "height": 36,
+                      "left": 246,
+                      "top": 114,
+                      "width": 36
+                    },
+                    "text": "健"
+                  }
+                ],
+                "text": "第2位 高橋健"
+              }
+            ],
+            "reading": null,
+            "text": "たかはしけん\n第2位 高橋健"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 2,
+          "lines": 6,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 0,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 93,
+              "left": 100,
+              "top": 80,
+              "width": 110
+            },
+            "lineHeight": 21,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 20,
+                  "left": 100,
+                  "top": 80,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "第3位"
+              },
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 120,
+                  "top": 100,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "やまかわ"
+              },
+              {
+                "bounds": {
+                  "height": 36,
+                  "left": 110,
+                  "top": 114,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "山川"
+              },
+              {
+                "bounds": {
+                  "height": 18,
+                  "left": 110,
+                  "top": 155,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "○3 ●11"
+              }
+            ],
+            "reading": null,
+            "text": "第3位\nやまかわ\n山川\n○3 ●11"
+          },
+          {
+            "bounds": {
+              "height": 50,
+              "left": 100,
+              "top": 100,
+              "width": 182
+            },
+            "lineHeight": 24,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 175,
+                  "top": 100,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "たかはしけん"
+              },
+              {
+                "bounds": {
+                  "height": 36,
+                  "left": 100,
+                  "top": 114,
+                  "width": 182
+                },
+                "elements": [
+                  {
+                    "bounds": {
+                      "height": 36,
+                      "left": 100,
+                      "top": 114,
+                      "width": 60
+                    },
+                    "text": "第2位"
+                  },
+                  {
+                    "bounds": {
+                      "height": 36,
+                      "left": 170,
+                      "top": 114,
+                      "width": 36
+                    },
+                    "text": "高"
+                  },
+                  {
+                    "bounds": {
+                      "height": 36,
+                      "left": 208,
+                      "top": 114,
+                      "width": 36
+                    },
+                    "text": "橋"
+                  },
+                  {
+                    "bounds": {
+                      "height": 36,
+                      "left": 246,
+                      "top": 114,
+                      "width": 36
+                    },
+                    "text": "健"
+                  }
+                ],
+                "text": "第2位 高橋健"
+              }
+            ],
+            "reading": null,
+            "text": "たかはしけん\n第2位 高橋健"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": false,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a Japanese device language leaves blocks as they are, sample 1"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 20,
+              "left": 100,
+              "top": 80,
+              "width": 60
+            },
+            "lineHeight": 20,
+            "lines": [],
+            "reading": null,
+            "text": "第3位"
+          },
+          {
+            "bounds": {
+              "height": 18,
+              "left": 110,
+              "top": 155,
+              "width": 100
+            },
+            "lineHeight": 18,
+            "lines": [],
+            "reading": null,
+            "text": "○3 ●11"
+          },
+          {
+            "bounds": {
+              "height": 36,
+              "left": 110,
+              "top": 114,
+              "width": 100
+            },
+            "lineHeight": 36,
+            "lines": [],
+            "reading": "Yamakawa",
+            "text": "山川"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 0,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "name": "山川"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": 56,
+          "bestOverlapPermille": 1000,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 1,
+          "lines": 4,
+          "nameHeightPx": 36,
+          "paired": 1,
+          "readingHeightPx": 12,
+          "remembered": 0,
+          "sameBlock": 1,
+          "shortKanji": 1,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 93,
+              "left": 100,
+              "top": 80,
+              "width": 110
+            },
+            "lineHeight": 21,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 20,
+                  "left": 100,
+                  "top": 80,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "第3位"
+              },
+              {
+                "bounds": {
+                  "height": 12,
+                  "left": 120,
+                  "top": 100,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "やまかわ"
+              },
+              {
+                "bounds": {
+                  "height": 36,
+                  "left": 110,
+                  "top": 114,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "山川"
+              },
+              {
+                "bounds": {
+                  "height": 18,
+                  "left": 110,
+                  "top": 155,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "○3 ●11"
+              }
+            ],
+            "reading": null,
+            "text": "第3位\nやまかわ\n山川\n○3 ●11"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a remembered pairing survives samples without its reading, sample 1"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 20,
+              "left": 100,
+              "top": 80,
+              "width": 60
+            },
+            "lineHeight": 20,
+            "lines": [],
+            "reading": null,
+            "text": "第3位"
+          },
+          {
+            "bounds": {
+              "height": 18,
+              "left": 110,
+              "top": 155,
+              "width": 100
+            },
+            "lineHeight": 18,
+            "lines": [],
+            "reading": null,
+            "text": "○3 ●11"
+          },
+          {
+            "bounds": {
+              "height": 36,
+              "left": 110,
+              "top": 114,
+              "width": 100
+            },
+            "lineHeight": 36,
+            "lines": [],
+            "reading": "Yamakawa",
+            "text": "山川"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 0,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "name": "山川"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 3,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 1,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 93,
+              "left": 100,
+              "top": 80,
+              "width": 110
+            },
+            "lineHeight": 24,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 20,
+                  "left": 100,
+                  "top": 80,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "第3位"
+              },
+              {
+                "bounds": {
+                  "height": 36,
+                  "left": 110,
+                  "top": 114,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "山川"
+              },
+              {
+                "bounds": {
+                  "height": 18,
+                  "left": 110,
+                  "top": 155,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "○3 ●11"
+              }
+            ],
+            "reading": null,
+            "text": "第3位\n山川\n○3 ●11"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 0,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "name": "山川"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a remembered pairing survives samples without its reading, sample 2"
+    },
+    {
+      "expected": {
+        "blocks": [],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 1,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 0,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 0,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 0,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "name": "山川"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a remembered pairing survives samples without its reading, sample 3"
+    },
+    {
+      "expected": {
+        "blocks": [],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 2,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 0,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 0,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 1,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a remembered pairing survives samples without its reading, sample 4"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 20,
+              "left": 100,
+              "top": 80,
+              "width": 60
+            },
+            "lineHeight": 20,
+            "lines": [],
+            "reading": null,
+            "text": "第3位"
+          },
+          {
+            "bounds": {
+              "height": 18,
+              "left": 110,
+              "top": 155,
+              "width": 100
+            },
+            "lineHeight": 18,
+            "lines": [],
+            "reading": null,
+            "text": "○3 ●11"
+          },
+          {
+            "bounds": {
+              "height": 36,
+              "left": 110,
+              "top": 114,
+              "width": 100
+            },
+            "lineHeight": 36,
+            "lines": [],
+            "reading": "Yamakawa",
+            "text": "山川"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 0,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "name": "山川"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 3,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 1,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 93,
+              "left": 100,
+              "top": 80,
+              "width": 110
+            },
+            "lineHeight": 24,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 20,
+                  "left": 100,
+                  "top": 80,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "第3位"
+              },
+              {
+                "bounds": {
+                  "height": 36,
+                  "left": 110,
+                  "top": 114,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "山川"
+              },
+              {
+                "bounds": {
+                  "height": 18,
+                  "left": 110,
+                  "top": 155,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "○3 ●11"
+              }
+            ],
+            "reading": null,
+            "text": "第3位\n山川\n○3 ●11"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 2,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a remembered pairing survives samples without its reading, sample 5"
+    },
+    {
+      "expected": {
+        "blocks": [],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 1,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 0,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 0,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 0,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "name": "山川"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a remembered pairing survives samples without its reading, sample 6"
+    },
+    {
+      "expected": {
+        "blocks": [],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 2,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 0,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 0,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 1,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a remembered pairing survives samples without its reading, sample 7"
+    },
+    {
+      "expected": {
+        "blocks": [],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 0,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 0,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "misses": 2,
+              "name": "山川",
+              "romaji": "Yamakawa"
+            }
+          ],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a remembered pairing survives samples without its reading, sample 8"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 93,
+              "left": 100,
+              "top": 80,
+              "width": 110
+            },
+            "lineHeight": 24,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 20,
+                  "left": 100,
+                  "top": 80,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "第3位"
+              },
+              {
+                "bounds": {
+                  "height": 36,
+                  "left": 110,
+                  "top": 114,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "山川"
+              },
+              {
+                "bounds": {
+                  "height": 18,
+                  "left": 110,
+                  "top": 155,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "○3 ●11"
+              }
+            ],
+            "reading": null,
+            "text": "第3位\n山川\n○3 ●11"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 36,
+                "left": 110,
+                "top": 114,
+                "width": 100
+              },
+              "name": "山川"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 3,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 93,
+              "left": 100,
+              "top": 80,
+              "width": 110
+            },
+            "lineHeight": 24,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 20,
+                  "left": 100,
+                  "top": 80,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "第3位"
+              },
+              {
+                "bounds": {
+                  "height": 36,
+                  "left": 110,
+                  "top": 114,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "山川"
+              },
+              {
+                "bounds": {
+                  "height": 18,
+                  "left": 110,
+                  "top": 155,
+                  "width": 100
+                },
+                "elements": [],
+                "text": "○3 ●11"
+              }
+            ],
+            "reading": null,
+            "text": "第3位\n山川\n○3 ●11"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a remembered pairing survives samples without its reading, sample 9"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a steady name without a reading asks for a higher resolution and reads it, sample 1"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": true
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a steady name without a reading asks for a higher resolution and reads it, sample 2"
+    },
+    {
+      "expected": {
+        "kind": "readDetail",
+        "region": {
+          "height": 74,
+          "left": 560,
+          "top": 236,
+          "width": 160
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": true
+        }
+      },
+      "name": "a steady name without a reading asks for a higher resolution and reads it, sample 3"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 1,
+          "detailFound": 0,
+          "detailMs": 5,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [
+          {
+            "lines": null,
+            "ms": 5
+          }
+        ],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": true
+        }
+      },
+      "name": "a steady name without a reading asks for a higher resolution and reads it, sample 3, after 1 detail reads"
+    },
+    {
+      "expected": {
+        "kind": "readDetail",
+        "region": {
+          "height": 74,
+          "left": 560,
+          "top": 236,
+          "width": 160
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a steady name without a reading asks for a higher resolution and reads it, sample 4"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": "Morita",
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 0,
+              "name": "森田",
+              "romaji": "Morita"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 1,
+          "detailFound": 1,
+          "detailMs": 5,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 1,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [
+          {
+            "lines": [
+              {
+                "bounds": {
+                  "height": 10,
+                  "left": 610,
+                  "top": 285,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "もりた"
+              }
+            ],
+            "ms": 5
+          }
+        ],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a steady name without a reading asks for a higher resolution and reads it, sample 4, after 1 detail reads"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": "Morita",
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 0,
+              "name": "森田",
+              "romaji": "Morita"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 1,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 0,
+              "name": "森田",
+              "romaji": "Morita"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a steady name without a reading asks for a higher resolution and reads it, sample 5"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a crop that finds no reading is not read again while the name stays, sample 1"
+    },
+    {
+      "expected": {
+        "kind": "readDetail",
+        "region": {
+          "height": 74,
+          "left": 560,
+          "top": 236,
+          "width": 160
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a crop that finds no reading is not read again while the name stays, sample 2"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 0,
+              "name": "森田",
+              "romaji": null
+            }
+          ],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 1,
+          "detailFound": 0,
+          "detailMs": 5,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [
+          {
+            "lines": [
+              {
+                "bounds": {
+                  "height": 10,
+                  "left": 900,
+                  "top": 100,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "もりた"
+              }
+            ],
+            "ms": 5
+          }
+        ],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a crop that finds no reading is not read again while the name stays, sample 2, after 1 detail reads"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 0,
+              "name": "森田",
+              "romaji": null
+            }
+          ],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 0,
+              "name": "森田",
+              "romaji": null
+            }
+          ],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a crop that finds no reading is not read again while the name stays, sample 3"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 0,
+              "name": "森田",
+              "romaji": null
+            }
+          ],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 0,
+              "name": "森田",
+              "romaji": null
+            }
+          ],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a crop that finds no reading is not read again while the name stays, sample 4"
+    },
+    {
+      "expected": {
+        "blocks": [],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 1,
+              "name": "森田",
+              "romaji": null
+            }
+          ],
+          "previous": [],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 0,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 0,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 0,
+              "name": "森田",
+              "romaji": null
+            }
+          ],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a crop that finds no reading is not read again while the name stays, sample 5"
+    },
+    {
+      "expected": {
+        "blocks": [],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 2,
+              "name": "森田",
+              "romaji": null
+            }
+          ],
+          "previous": [],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 0,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 0,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 1,
+              "name": "森田",
+              "romaji": null
+            }
+          ],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a crop that finds no reading is not read again while the name stays, sample 6"
+    },
+    {
+      "expected": {
+        "blocks": [],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 0,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 0,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 2,
+              "name": "森田",
+              "romaji": null
+            }
+          ],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a crop that finds no reading is not read again while the name stays, sample 7"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a crop that finds no reading is not read again while the name stays, sample 8"
+    },
+    {
+      "expected": {
+        "kind": "readDetail",
+        "region": {
+          "height": 74,
+          "left": 560,
+          "top": 236,
+          "width": 160
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a crop that finds no reading is not read again while the name stays, sample 9"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": "Morita",
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 0,
+              "name": "森田",
+              "romaji": "Morita"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 1,
+          "detailFound": 1,
+          "detailMs": 5,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 1,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [
+          {
+            "lines": [
+              {
+                "bounds": {
+                  "height": 10,
+                  "left": 610,
+                  "top": 285,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "もりた"
+              }
+            ],
+            "ms": 5
+          }
+        ],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a crop that finds no reading is not read again while the name stays, sample 9, after 1 detail reads"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "moving names never ask for a higher resolution, sample 1"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 640,
+              "top": 330,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 640,
+                  "top": 330,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 640,
+                "top": 330,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 640,
+              "top": 330,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 640,
+                  "top": 330,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "moving names never ask for a higher resolution, sample 2"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 600,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 600,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 600,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 640,
+                "top": 330,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "moving names never ask for a higher resolution, sample 3"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 250,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 250,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "川口"
+              }
+            ],
+            "reading": null,
+            "text": "川口"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 400,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 400,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "大山"
+              }
+            ],
+            "reading": null,
+            "text": "大山"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 550,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 550,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "小池"
+              }
+            ],
+            "reading": null,
+            "text": "小池"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 700,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 700,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "中村"
+              }
+            ],
+            "reading": null,
+            "text": "中村"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 80
+              },
+              "name": "森田"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 250,
+                "top": 400,
+                "width": 80
+              },
+              "name": "川口"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 400,
+                "top": 400,
+                "width": 80
+              },
+              "name": "大山"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 550,
+                "top": 400,
+                "width": 80
+              },
+              "name": "小池"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 700,
+                "top": 400,
+                "width": 80
+              },
+              "name": "中村"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 5,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 5,
+          "unpaired": 5
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 250,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 250,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "川口"
+              }
+            ],
+            "reading": null,
+            "text": "川口"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 400,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 400,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "大山"
+              }
+            ],
+            "reading": null,
+            "text": "大山"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 550,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 550,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "小池"
+              }
+            ],
+            "reading": null,
+            "text": "小池"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 700,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 700,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "中村"
+              }
+            ],
+            "reading": null,
+            "text": "中村"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "at most three crops are read per sample, sample 1"
+    },
+    {
+      "expected": {
+        "kind": "readDetail",
+        "region": {
+          "height": 74,
+          "left": 60,
+          "top": 336,
+          "width": 160
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 250,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 250,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "川口"
+              }
+            ],
+            "reading": null,
+            "text": "川口"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 400,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 400,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "大山"
+              }
+            ],
+            "reading": null,
+            "text": "大山"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 550,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 550,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "小池"
+              }
+            ],
+            "reading": null,
+            "text": "小池"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 700,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 700,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "中村"
+              }
+            ],
+            "reading": null,
+            "text": "中村"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 80
+              },
+              "name": "森田"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 250,
+                "top": 400,
+                "width": 80
+              },
+              "name": "川口"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 400,
+                "top": 400,
+                "width": 80
+              },
+              "name": "大山"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 550,
+                "top": 400,
+                "width": 80
+              },
+              "name": "小池"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 700,
+                "top": 400,
+                "width": 80
+              },
+              "name": "中村"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "at most three crops are read per sample, sample 2"
+    },
+    {
+      "expected": {
+        "kind": "readDetail",
+        "region": {
+          "height": 74,
+          "left": 210,
+          "top": 336,
+          "width": 160
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 250,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 250,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "川口"
+              }
+            ],
+            "reading": null,
+            "text": "川口"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 400,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 400,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "大山"
+              }
+            ],
+            "reading": null,
+            "text": "大山"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 550,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 550,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "小池"
+              }
+            ],
+            "reading": null,
+            "text": "小池"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 700,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 700,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "中村"
+              }
+            ],
+            "reading": null,
+            "text": "中村"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [
+          {
+            "lines": null,
+            "ms": 5
+          }
+        ],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 80
+              },
+              "name": "森田"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 250,
+                "top": 400,
+                "width": 80
+              },
+              "name": "川口"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 400,
+                "top": 400,
+                "width": 80
+              },
+              "name": "大山"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 550,
+                "top": 400,
+                "width": 80
+              },
+              "name": "小池"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 700,
+                "top": 400,
+                "width": 80
+              },
+              "name": "中村"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "at most three crops are read per sample, sample 2, after 1 detail reads"
+    },
+    {
+      "expected": {
+        "kind": "readDetail",
+        "region": {
+          "height": 74,
+          "left": 360,
+          "top": 336,
+          "width": 160
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 250,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 250,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "川口"
+              }
+            ],
+            "reading": null,
+            "text": "川口"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 400,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 400,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "大山"
+              }
+            ],
+            "reading": null,
+            "text": "大山"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 550,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 550,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "小池"
+              }
+            ],
+            "reading": null,
+            "text": "小池"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 700,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 700,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "中村"
+              }
+            ],
+            "reading": null,
+            "text": "中村"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [
+          {
+            "lines": null,
+            "ms": 5
+          },
+          {
+            "lines": [
+              {
+                "bounds": {
+                  "height": 10,
+                  "left": 900,
+                  "top": 100,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "もりた"
+              }
+            ],
+            "ms": 5
+          }
+        ],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 80
+              },
+              "name": "森田"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 250,
+                "top": 400,
+                "width": 80
+              },
+              "name": "川口"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 400,
+                "top": 400,
+                "width": 80
+              },
+              "name": "大山"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 550,
+                "top": 400,
+                "width": 80
+              },
+              "name": "小池"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 700,
+                "top": 400,
+                "width": 80
+              },
+              "name": "中村"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "at most three crops are read per sample, sample 2, after 2 detail reads"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 250,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 250,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "川口"
+              }
+            ],
+            "reading": null,
+            "text": "川口"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 400,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 400,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "大山"
+              }
+            ],
+            "reading": null,
+            "text": "大山"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 550,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 550,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "小池"
+              }
+            ],
+            "reading": null,
+            "text": "小池"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 700,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 700,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "中村"
+              }
+            ],
+            "reading": null,
+            "text": "中村"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 250,
+                "top": 400,
+                "width": 80
+              },
+              "misses": 0,
+              "name": "川口",
+              "romaji": null
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 400,
+                "top": 400,
+                "width": 80
+              },
+              "misses": 0,
+              "name": "大山",
+              "romaji": null
+            }
+          ],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 80
+              },
+              "name": "森田"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 250,
+                "top": 400,
+                "width": 80
+              },
+              "name": "川口"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 400,
+                "top": 400,
+                "width": 80
+              },
+              "name": "大山"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 550,
+                "top": 400,
+                "width": 80
+              },
+              "name": "小池"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 700,
+                "top": 400,
+                "width": 80
+              },
+              "name": "中村"
+            }
+          ],
+          "wantsDetail": true
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 3,
+          "detailFound": 0,
+          "detailMs": 15,
+          "kanaOnly": 0,
+          "lines": 5,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 5,
+          "unpaired": 5
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "森田"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 250,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 250,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "川口"
+              }
+            ],
+            "reading": null,
+            "text": "川口"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 400,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 400,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "大山"
+              }
+            ],
+            "reading": null,
+            "text": "大山"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 550,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 550,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "小池"
+              }
+            ],
+            "reading": null,
+            "text": "小池"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 700,
+              "top": 400,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 700,
+                  "top": 400,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "中村"
+              }
+            ],
+            "reading": null,
+            "text": "中村"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [
+          {
+            "lines": null,
+            "ms": 5
+          },
+          {
+            "lines": [
+              {
+                "bounds": {
+                  "height": 10,
+                  "left": 900,
+                  "top": 100,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "もりた"
+              }
+            ],
+            "ms": 5
+          },
+          {
+            "lines": [
+              {
+                "bounds": {
+                  "height": 10,
+                  "left": 260,
+                  "top": 385,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "かわぐち"
+              }
+            ],
+            "ms": 5
+          }
+        ],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 80
+              },
+              "name": "森田"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 250,
+                "top": 400,
+                "width": 80
+              },
+              "name": "川口"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 400,
+                "top": 400,
+                "width": 80
+              },
+              "name": "大山"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 550,
+                "top": 400,
+                "width": 80
+              },
+              "name": "小池"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 700,
+                "top": 400,
+                "width": 80
+              },
+              "name": "中村"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "at most three crops are read per sample, sample 2, after 3 detail reads"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 55,
+              "left": 700,
+              "top": 285,
+              "width": 80
+            },
+            "lineHeight": 25,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 10,
+                  "left": 715,
+                  "top": 285,
+                  "width": 40
+                },
+                "elements": [],
+                "text": "っ"
+              },
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 700,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "っ\n森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 700,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": 125,
+          "bestOverlapPermille": 1000,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 1,
+          "lines": 2,
+          "nameHeightPx": 40,
+          "paired": 0,
+          "readingHeightPx": 10,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 55,
+              "left": 700,
+              "top": 285,
+              "width": 80
+            },
+            "lineHeight": 25,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 10,
+                  "left": 715,
+                  "top": 285,
+                  "width": 40
+                },
+                "elements": [],
+                "text": "っ"
+              },
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 700,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "っ\n森田"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "a reading that romanizes to nothing does not pair, sample 1"
+    },
+    {
+      "expected": {
+        "kind": "readDetail",
+        "region": {
+          "height": 74,
+          "left": 660,
+          "top": 236,
+          "width": 160
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 55,
+              "left": 700,
+              "top": 285,
+              "width": 80
+            },
+            "lineHeight": 25,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 10,
+                  "left": 715,
+                  "top": 285,
+                  "width": 40
+                },
+                "elements": [],
+                "text": "っ"
+              },
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 700,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "っ\n森田"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 700,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a reading that romanizes to nothing does not pair, sample 2"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 700,
+              "top": 300,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": "Morita",
+            "text": "森田"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 700,
+                "top": 300,
+                "width": 80
+              },
+              "misses": 0,
+              "name": "森田",
+              "romaji": "Morita"
+            }
+          ],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 700,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": 125,
+          "bestOverlapPermille": 1000,
+          "detail": 1,
+          "detailFound": 1,
+          "detailMs": 5,
+          "kanaOnly": 1,
+          "lines": 2,
+          "nameHeightPx": 40,
+          "paired": 1,
+          "readingHeightPx": 10,
+          "remembered": 0,
+          "sameBlock": 1,
+          "shortKanji": 1,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 55,
+              "left": 700,
+              "top": 285,
+              "width": 80
+            },
+            "lineHeight": 25,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 10,
+                  "left": 715,
+                  "top": 285,
+                  "width": 40
+                },
+                "elements": [],
+                "text": "っ"
+              },
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 700,
+                  "top": 300,
+                  "width": 80
+                },
+                "elements": [],
+                "text": "森田"
+              }
+            ],
+            "reading": null,
+            "text": "っ\n森田"
+          }
+        ],
+        "detailPossible": true,
+        "detailReads": [
+          {
+            "lines": [
+              {
+                "bounds": {
+                  "height": 10,
+                  "left": 710,
+                  "top": 285,
+                  "width": 60
+                },
+                "elements": [],
+                "text": "もりた"
+              }
+            ],
+            "ms": 5
+          }
+        ],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 700,
+                "top": 300,
+                "width": 80
+              },
+              "name": "森田"
+            }
+          ],
+          "wantsDetail": false
+        }
+      },
+      "name": "a reading that romanizes to nothing does not pair, sample 2, after 1 detail reads"
+    },
+    {
+      "expected": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 10,
+              "left": 425,
+              "top": 285,
+              "width": 70
+            },
+            "lineHeight": 10,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 10,
+                  "left": 425,
+                  "top": 285,
+                  "width": 70
+                },
+                "elements": [],
+                "text": "やまかわ"
+              }
+            ],
+            "reading": null,
+            "text": "やまかわ"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 300,
+              "width": 400
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 300,
+                  "width": 400
+                },
+                "elements": [
+                  {
+                    "bounds": {
+                      "height": 40,
+                      "left": 100,
+                      "top": 300,
+                      "width": 300
+                    },
+                    "text": "一二三四五六七"
+                  },
+                  {
+                    "bounds": {
+                      "height": 40,
+                      "left": 420,
+                      "top": 300,
+                      "width": 80
+                    },
+                    "text": "山川"
+                  }
+                ],
+                "text": "一二三四五六七 山川"
+              }
+            ],
+            "reading": null,
+            "text": "一二三四五六七 山川"
+          }
+        ],
+        "kind": "paired",
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        },
+        "stats": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 1,
+          "lines": 2,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 0,
+          "unpaired": 0
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 10,
+              "left": 425,
+              "top": 285,
+              "width": 70
+            },
+            "lineHeight": 10,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 10,
+                  "left": 425,
+                  "top": 285,
+                  "width": 70
+                },
+                "elements": [],
+                "text": "やまかわ"
+              }
+            ],
+            "reading": null,
+            "text": "やまかわ"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 300,
+              "width": 400
+            },
+            "lineHeight": 40,
+            "lines": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 300,
+                  "width": 400
+                },
+                "elements": [
+                  {
+                    "bounds": {
+                      "height": 40,
+                      "left": 100,
+                      "top": 300,
+                      "width": 300
+                    },
+                    "text": "一二三四五六七"
+                  },
+                  {
+                    "bounds": {
+                      "height": 40,
+                      "left": 420,
+                      "top": 300,
+                      "width": 80
+                    },
+                    "text": "山川"
+                  }
+                ],
+                "text": "一二三四五六七 山川"
+              }
+            ],
+            "reading": null,
+            "text": "一二三四五六七 山川"
+          }
+        ],
+        "detailPossible": false,
+        "detailReads": [],
+        "frameHeight": 540,
+        "frameWidth": 960,
+        "romanize": true,
+        "state": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        }
+      },
+      "name": "runs of kanji elements need two to six characters, sample 1"
+    }
+  ]
+}

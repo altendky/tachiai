@@ -31,7 +31,8 @@ profile = "\n".join([
     "verify-x509-name owned-vpn.example.test name", "tls-version-min 1.2", "nobind",
     "<ca>", ca, "</ca>", "<cert>", cert, "</cert>", "<key>", key, "</key>", "",
 ])
-line = json.dumps({"kind": "openvpn", "profile": profile, "username": "smoke_username_1234",
+# The model's transport values for an OpenVPN route: its canonical profile (#1499).
+line = json.dumps({"kind": "openvpn", "transport": {"profile": profile}, "username": "smoke_username_1234",
                    "password": "smoke_password_1234", "realm": "smoke_realm_123456", "allowedHosts": "owned.test"})
 # Only what the app passes: Windows networking needs SYSTEMROOT and WINDIR.
 environment = {name: value for name, value in os.environ.items() if name.upper() in ("SYSTEMROOT", "WINDIR")}

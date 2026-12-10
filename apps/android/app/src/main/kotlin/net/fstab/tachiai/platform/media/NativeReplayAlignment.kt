@@ -1,5 +1,7 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.timingConstants
+
 internal enum class NativePairOutcome { REQUESTED, UNAVAILABLE, UNSUPPORTED, AD_BLOCKED, OUT_OF_RANGE }
 internal data class NativePairPlan(val outcome: NativePairOutcome, val aMs: Long? = null, val bMs: Long? = null)
 
@@ -35,6 +37,6 @@ internal fun nativePairSettled(plan: NativePairPlan, a: NativeTimingSnapshot?, b
         a.playing || b.playing || a.playWhenReady || b.playWhenReady || a.state != 3 || b.state != 3 ||
         a.live || b.live || a.dynamic || b.dynamic || a.playingAd || b.playingAd) return false
     fun near(value: Long?, target: Long?) = value != null && target != null && value >= 0 && target >= 0 &&
-        kotlin.math.abs(value - target) <= 100
+        kotlin.math.abs(value - target) <= timingConstants().settleToleranceMs
     return near(a.positionMs, plan.aMs) && near(b.positionMs, plan.bMs)
 }

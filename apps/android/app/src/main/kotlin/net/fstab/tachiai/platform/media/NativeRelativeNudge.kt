@@ -1,5 +1,6 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.RelativeNudgePlan
 import net.fstab.tachiai.core.liveForwardExceeded
 import net.fstab.tachiai.core.liveForwardRoomMs
 import net.fstab.tachiai.core.nudgeDelayLimited
@@ -17,10 +18,11 @@ internal data class NativeRelativeNudgePlan(
 // its own window; unrelated clocks are never subtracted. The choice keeps the
 // pair's tightest live margin away from a sliding window edge; a live feed
 // never moves past its live point (#660, #707) or beyond the delay limit (#618).
-internal fun nativeRelativeNudgePlan(a: NativeTimingSnapshot?, b: NativeTimingSnapshot?, deltaMs: Long): NativeRelativeNudgePlan {
-    val plan = relativeNudgePlan(a?.core(), b?.core(), deltaMs)
-    return NativeRelativeNudgePlan(NativeRelativeNudgeOutcome.valueOf(plan.outcome.name), plan.side?.native(), plan.movementMs)
-}
+internal fun nativeRelativeNudgePlan(a: NativeTimingSnapshot?, b: NativeTimingSnapshot?, deltaMs: Long): NativeRelativeNudgePlan =
+    relativeNudgePlan(a?.core(), b?.core(), deltaMs).native()
+
+internal fun RelativeNudgePlan.native() =
+    NativeRelativeNudgePlan(NativeRelativeNudgeOutcome.valueOf(outcome.name), side?.native(), movementMs)
 
 // True when the step's backward option (A back for a negative delta, B back
 // for a positive one) is refused by the live delay limit (#618).

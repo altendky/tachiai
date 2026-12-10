@@ -361,12 +361,17 @@ functions! {
     live_rewind_span_ms(provider_window_ms, behind_live_ms);
     live_skip_range(sample);
     mark_alignment(offset_ms, outcome);
+    mark_dispatch(adjustment_ms, outcome, attempted);
+    mark_receipt(last, adjustment_ms);
+    mark_receipt_check(receipt, current, busy, settlement);
     marked_alignment_plan(a, b, delta_ms);
+    full_step_available(selected, other, movement_ms);
     nudge_delay_limited(a, b, delta_ms);
     oldest_resume_notice(plan, pair);
     oldest_resume_plan(feeds);
     outside_live_window(sample);
     pair_move_next(state, event);
+    timing_step_next(state, event);
     pair_offset_clock_point(sample, now_ms);
     pair_offset_deviation_apply(state, events);
     pair_offset_deviation_defaults();
@@ -386,7 +391,9 @@ functions! {
     pair_offset_session_is_current(state, instance);
     pair_offset_session_start(preference);
     pair_offset_session_view(state);
+    pair_offset_timeline_check(saved, a, b, a_timeline, b_timeline);
     pair_skip_plan(feeds, delta_ms);
+    play_plan(feeds, check_live_window);
     playback_clock(ms, total_ms);
     relative_nudge_plan(a, b, delta_ms);
     remembered_replay_position_ms(sample);

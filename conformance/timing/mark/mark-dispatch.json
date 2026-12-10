@@ -1,0 +1,105 @@
+{
+  "function": "mark_dispatch",
+  "description": "#1377. Android's NativePairViewer.markEvent and reconcileMarkAlignment. The rules there were not unit tested; these cases cover each branch. What a dispatched Mark alignment does next.",
+  "cases": [
+    {
+      "name": "a zero gap with nothing requested clears",
+      "input": {
+        "adjustmentMs": 0,
+        "outcome": null,
+        "attempted": false
+      },
+      "expected": "cleared"
+    },
+    {
+      "name": "a zero gap the request found unchanged clears",
+      "input": {
+        "adjustmentMs": 0,
+        "outcome": "noChange",
+        "attempted": false
+      },
+      "expected": "cleared"
+    },
+    {
+      "name": "a zero gap clears even when a transaction began",
+      "input": {
+        "adjustmentMs": 0,
+        "outcome": null,
+        "attempted": true
+      },
+      "expected": "cleared"
+    },
+    {
+      "name": "a requested alignment waits for its settlement",
+      "input": {
+        "adjustmentMs": -1500,
+        "outcome": "requested",
+        "attempted": false
+      },
+      "expected": "await"
+    },
+    {
+      "name": "a zero gap a saved correspondence requested waits",
+      "input": {
+        "adjustmentMs": 0,
+        "outcome": "requested",
+        "attempted": false
+      },
+      "expected": "await"
+    },
+    {
+      "name": "a transaction that began without a reported outcome waits",
+      "input": {
+        "adjustmentMs": 900,
+        "outcome": null,
+        "attempted": true
+      },
+      "expected": "await"
+    },
+    {
+      "name": "nothing requested and nothing began",
+      "input": {
+        "adjustmentMs": 900,
+        "outcome": null,
+        "attempted": false
+      },
+      "expected": "drop"
+    },
+    {
+      "name": "a refused alignment",
+      "input": {
+        "adjustmentMs": 900,
+        "outcome": "outsideWindow",
+        "attempted": true
+      },
+      "expected": "drop"
+    },
+    {
+      "name": "an alignment during an advertisement",
+      "input": {
+        "adjustmentMs": 900,
+        "outcome": "adBlocked",
+        "attempted": false
+      },
+      "expected": "drop"
+    },
+    {
+      "name": "an unavailable alignment",
+      "input": {
+        "adjustmentMs": -900,
+        "outcome": "unavailable",
+        "attempted": false
+      },
+      "expected": "drop"
+    },
+    {
+      "name": "a clamped request is not the full alignment",
+      "input": {
+        "adjustmentMs": 900,
+        "outcome": "clamped",
+        "attempted": false
+      },
+      "expected": "drop"
+    }
+  ]
+}

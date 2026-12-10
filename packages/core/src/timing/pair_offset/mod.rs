@@ -9,10 +9,12 @@ use crate::export;
 mod observers;
 mod restore;
 mod session;
+mod timeline;
 
 pub use observers::*;
 pub use restore::*;
 pub use session::*;
+pub use timeline::*;
 
 /// A bounded user preference, not a measured synchronization result: one day
 /// covers live latency and replay alignment.

@@ -1,0 +1,159 @@
+{
+  "function": "abema_approval_profiles_decode",
+  "description": "Reads Android's moved-instances record (no_backup/abema-approval-profiles-v1.bin, #1467). Inputs are as the JDK's DataOutputStream writes them; an empty document is the state before the record existed.",
+  "cases": [
+    {
+      "name": "an absent record, the format before #1467: nothing moved",
+      "input": {
+        "document": {
+          "hex": ""
+        }
+      },
+      "expected": {
+        "ok": []
+      }
+    },
+    {
+      "name": "an empty record",
+      "input": {
+        "document": {
+          "hex": "0000000100000000"
+        }
+      },
+      "expected": {
+        "ok": []
+      }
+    },
+    {
+      "name": "two moved instances, in order",
+      "input": {
+        "document": {
+          "hex": "0000000100000002002430623566396430652d376133632d346435652d386636612d316232633364346535663630002430303030303030302d303030302d343030302d383030302d303030303030303030303032"
+        }
+      },
+      "expected": {
+        "ok": [
+          "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+          "00000000-0000-4000-8000-000000000002"
+        ]
+      }
+    },
+    {
+      "name": "another version",
+      "input": {
+        "document": {
+          "hex": "0000000200000001002430623566396430652d376133632d346435652d386636612d316232633364346535663630"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "a truncated entry",
+      "input": {
+        "document": {
+          "hex": "0000000100000001002430623566396430652d376133632d346435652d386636612d3162326333643465356636"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "trailing bytes",
+      "input": {
+        "document": {
+          "hex": "0000000100000001002430623566396430652d376133632d346435652d386636612d31623263336434653566363000"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "a count larger than its entries",
+      "input": {
+        "document": {
+          "hex": "0000000100000002002430623566396430652d376133632d346435652d386636612d316232633364346535663630"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "a negative count",
+      "input": {
+        "document": {
+          "hex": "00000001ffffffff"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "more than sixteen entries",
+      "input": {
+        "document": {
+          "hex": "0000000100000011"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "an uppercase identity",
+      "input": {
+        "document": {
+          "hex": "0000000100000001002430423546394430452d374133432d344435452d384636412d314232433344344535463630"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "a profile name instead of an identity",
+      "input": {
+        "document": {
+          "hex": "0000000100000001002a6162656d612d30623566396430652d376133632d346435652d386636612d316232633364346535663630"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "a repeated entry",
+      "input": {
+        "document": {
+          "hex": "0000000100000002002430623566396430652d376133632d346435652d386636612d316232633364346535663630002430623566396430652d376133632d346435652d386636612d316232633364346535663630"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    }
+  ]
+}

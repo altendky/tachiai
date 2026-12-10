@@ -1,0 +1,177 @@
+{
+  "function": "abema_approval_profile_removal",
+  "description": "Deleting an ABEMA instance (#893, #1467): its own profile is always deleted, the shared profile is cleared once no remaining instance uses it, and the moved record keeps only remaining moved instances.",
+  "cases": [
+    {
+      "name": "the last instance, one shared profile",
+      "input": {
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "supported": false,
+        "moved": [],
+        "remaining": []
+      },
+      "expected": {
+        "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "resetShared": true,
+        "moved": []
+      }
+    },
+    {
+      "name": "another instance remains, one shared profile",
+      "input": {
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "supported": false,
+        "moved": [],
+        "remaining": [
+          "00000000-0000-4000-8000-000000000002"
+        ]
+      },
+      "expected": {
+        "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "resetShared": false,
+        "moved": []
+      }
+    },
+    {
+      "name": "another instance remains, one shared profile, even if recorded as moved",
+      "input": {
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "supported": false,
+        "moved": [
+          "00000000-0000-4000-8000-000000000002"
+        ],
+        "remaining": [
+          "00000000-0000-4000-8000-000000000002"
+        ]
+      },
+      "expected": {
+        "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "resetShared": false,
+        "moved": [
+          "00000000-0000-4000-8000-000000000002"
+        ]
+      }
+    },
+    {
+      "name": "the last instance, per-instance profiles",
+      "input": {
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "supported": true,
+        "moved": [
+          "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60"
+        ],
+        "remaining": []
+      },
+      "expected": {
+        "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "resetShared": true,
+        "moved": []
+      }
+    },
+    {
+      "name": "a remaining instance has not moved",
+      "input": {
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "supported": true,
+        "moved": [
+          "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60"
+        ],
+        "remaining": [
+          "00000000-0000-4000-8000-000000000002"
+        ]
+      },
+      "expected": {
+        "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "resetShared": false,
+        "moved": []
+      }
+    },
+    {
+      "name": "every remaining instance has moved",
+      "input": {
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "supported": true,
+        "moved": [
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "remaining": [
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003"
+        ]
+      },
+      "expected": {
+        "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "resetShared": true,
+        "moved": [
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003"
+        ]
+      }
+    },
+    {
+      "name": "a deleted instance that had not moved, the rest moved",
+      "input": {
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "supported": true,
+        "moved": [
+          "00000000-0000-4000-8000-000000000002"
+        ],
+        "remaining": [
+          "00000000-0000-4000-8000-000000000002"
+        ]
+      },
+      "expected": {
+        "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "resetShared": true,
+        "moved": [
+          "00000000-0000-4000-8000-000000000002"
+        ]
+      }
+    },
+    {
+      "name": "one of two remaining instances has not moved",
+      "input": {
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "supported": true,
+        "moved": [
+          "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "remaining": [
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003"
+        ]
+      },
+      "expected": {
+        "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "resetShared": false,
+        "moved": [
+          "00000000-0000-4000-8000-000000000003"
+        ]
+      }
+    },
+    {
+      "name": "entries of instances no longer present are dropped",
+      "input": {
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "supported": true,
+        "moved": [
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000002",
+          "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60"
+        ],
+        "remaining": [
+          "00000000-0000-4000-8000-000000000002"
+        ]
+      },
+      "expected": {
+        "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "resetShared": true,
+        "moved": [
+          "00000000-0000-4000-8000-000000000002"
+        ]
+      }
+    }
+  ]
+}

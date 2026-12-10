@@ -364,12 +364,12 @@ jobs:
             ram: 4096M
             # Instrumented classes known to pass on a clean device; add more
             # once they do too.
-            classes: net.fstab.tachiai.feature.presentation.PrototypeSourcePickerTest,net.fstab.tachiai.feature.presentation.TvNavigationTest,net.fstab.tachiai.feature.connections.TwitchActivationRevealTest
+            classes: net.fstab.tachiai.feature.presentation.PrototypeSourcePickerTest,net.fstab.tachiai.feature.presentation.TvNavigationTest,net.fstab.tachiai.feature.connections.TwitchActivationRevealTest,net.fstab.tachiai.feature.connections.AbemaApprovalProfilesDeviceTest
           - device: tv
             target: android-tv
             profile: tv_1080p
             ram: 2048M
-            classes: net.fstab.tachiai.feature.presentation.TvNavigationTest,net.fstab.tachiai.feature.presentation.AndroidTvFlowTest,net.fstab.tachiai.feature.connections.TwitchActivationRevealTest
+            classes: net.fstab.tachiai.feature.presentation.TvNavigationTest,net.fstab.tachiai.feature.presentation.AndroidTvFlowTest,net.fstab.tachiai.feature.connections.TwitchActivationRevealTest,net.fstab.tachiai.feature.connections.AbemaApprovalProfilesDeviceTest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

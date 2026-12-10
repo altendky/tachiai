@@ -11,6 +11,7 @@ import net.fstab.tachiai.core.AbemaAccountAction
 import net.fstab.tachiai.core.AbemaAccountActivity
 import net.fstab.tachiai.core.AbemaAccountCheck
 import net.fstab.tachiai.core.AbemaAccountStart
+import net.fstab.tachiai.core.AbemaApprovalProfileChoice
 import net.fstab.tachiai.core.AbemaAccountForegroundAction
 import net.fstab.tachiai.core.AbemaSignInReturn
 import net.fstab.tachiai.core.abemaAccountActionEnd
@@ -41,6 +42,12 @@ internal interface AbemaAccountConnectionBinding {
     fun transport(owner: AbemaCatalogRouteOwner, gate: () -> Boolean): AbemaAccountTransport
     fun accepted() {}
     fun forgotten() {}
+    // The approval-browser profile this instance's sign-in or renewal uses
+    // (#1467): the shared one unless the host has per-instance profiles.
+    fun approvalProfile(interactive: Boolean): AbemaApprovalProfileChoice = ABEMA_SHARED_APPROVAL_PROFILE
+    // An interactive sign-in in the instance's own profile was saved, so its
+    // renewals use that profile from now on.
+    fun approvalProfileMoved() {}
 }
 internal enum class AbemaAccountProgress { IDLE, READING, PREPARING, CHECKING, APPROVAL_READY, WAITING_APPROVAL, POLLING, FORGETTING, ENFORCEMENT_PROVEN, ENFORCEMENT_NOT_PROVEN }
 internal data class AbemaAccountConnectionState(val status: AbemaAccountStatus = AbemaAccountStatus.MISSING,
@@ -79,7 +86,8 @@ internal class AbemaAccountConnectionController(
     }
     @Volatile private var link: Link? = null
     private class EmailLink(val owner: AbemaCatalogRouteOwner, val nonce: String,
-        val deadline: Long, val storeRevision: Long, val renewal: Renewal? = null) {
+        val deadline: Long, val storeRevision: Long, val renewal: Renewal? = null,
+        val profile: AbemaApprovalProfileChoice = ABEMA_SHARED_APPROVAL_PROFILE) {
         var handedOff = false
         var validating = false
         var candidate: AbemaAccountGrant? = null
@@ -230,7 +238,8 @@ internal class AbemaAccountConnectionController(
         if (now >= expires)
             throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
         val prepared = EmailLink(owner, UUID.randomUUID().toString().replace("-", ""), expires,
-            renewal?.expected?.revision ?: binding.store.revision(), renewal)
+            renewal?.expected?.revision ?: binding.store.revision(), renewal,
+            runCatching { binding.approvalProfile(interactive = renewal == null) }.getOrDefault(ABEMA_SHARED_APPROVAL_PROFILE))
         val prior = synchronized(lock) {
             if (!current(run)) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
             emailLink.also { emailLink = prepared }
@@ -268,7 +277,8 @@ internal class AbemaAccountConnectionController(
             capturedOwner = owner; prepared.handedOff = true; busy = false
             publish(AbemaAccountProgress.WAITING_APPROVAL)
             val request = AbemaApprovalBrowserRequest(owner.instance.id, owner.proof(), "https://abema.tv/account",
-                prepared.deadline, prepared.nonce, resetBrowserSession, automaticReturn = renewal != null)
+                prepared.deadline, prepared.nonce, resetBrowserSession, automaticReturn = renewal != null,
+                ownProfile = prepared.profile.own)
             val launched = if (renewal == null) launch(request) else runCatching { launch(request) }.getOrDefault(false)
             if (!launched) failEmail(prepared, AbemaAccountFailure.TEMPORARY)
         } else inbox.unregister(prepared.nonce) }
@@ -338,6 +348,8 @@ internal class AbemaAccountConnectionController(
                     !renewal.clock(elapsedMs(), wallMs())))
                     AbemaAccountFailure.CANCELLED else AbemaAccountFailure.STORAGE_FAILED)
             runCatching(binding::accepted)
+            // The sign-in ran in the instance's own profile; renewals follow it there (#1467).
+            if (renewal == null && prepared.profile.moves) runCatching(binding::approvalProfileMoved)
             val replacement = if (renewal == null) null else binding.store.readSnapshot().also { saved ->
                 val value = saved.record
                 if (!same(run, prepared.owner) || emailLink !== prepared || !renewal.clock(elapsedMs(), wallMs()) ||

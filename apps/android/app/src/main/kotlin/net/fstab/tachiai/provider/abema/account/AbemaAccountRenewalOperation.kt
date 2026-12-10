@@ -113,6 +113,8 @@ internal class AbemaAccountRenewalOperation(
                 if (ended || revoked) false else { registered = true; true }
             }
             if (!keep) { inbox.unregister(nonce); return@execute }
+            // A renewal uses the instance's own profile only once a sign-in moved it there (#1467).
+            val profile = runCatching { binding.approvalProfile(interactive = false) }.getOrDefault(ABEMA_SHARED_APPROVAL_PROFILE)
             post {
                 val launch = synchronized(lock) {
                     if (!scalarCurrent() || !registered) false else { browserStarted = true; true }
@@ -123,7 +125,8 @@ internal class AbemaAccountRenewalOperation(
                 try {
                     phase = Phase.BROWSER_START
                     browser.start(AbemaApprovalBrowserRequest(owner.instance.id, owner.proof(), "https://abema.tv/account",
-                        deadline, nonce, resetBrowserSession = false, automaticReturn = true), ::browserCompleted)
+                        deadline, nonce, resetBrowserSession = false, automaticReturn = true,
+                        ownProfile = profile.own), ::browserCompleted)
                 } catch (_: Throwable) {
                     synchronized(lock) { cleanupUncertain = true; browserSettled = true }
                     requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, Reason.EXCEPTION)

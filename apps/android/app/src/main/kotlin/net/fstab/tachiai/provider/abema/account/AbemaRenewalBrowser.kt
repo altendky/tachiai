@@ -44,11 +44,11 @@ internal object AbemaRenewalBrowserProtocol {
     const val CANCEL = 2
     const val RESULT = 3
     val LIMIT_MS = ABEMA_ACCOUNT_LIMITS.renewalMs
-    private val requestKeys = setOf("instance", "proof", "nonce", "deadline")
+    private val requestKeys = setOf("instance", "proof", "nonce", "deadline", "profile")
 
     fun requestFields(request: AbemaApprovalBrowserRequest): Map<String, Any?> = mapOf(
         "instance" to request.instanceId, "proof" to request.ownerProof,
-        "nonce" to request.emailNonce, "deadline" to request.deadlineElapsedMs)
+        "nonce" to request.emailNonce, "deadline" to request.deadlineElapsedMs, "profile" to request.ownProfile)
 
     fun startFields(start: AbemaRenewalBrowserStart): Map<String, Any?> = requestFields(start.request) +
         (start.network?.let { mapOf("bound" to true, "network" to it) } ?: emptyMap())
@@ -79,7 +79,8 @@ internal object AbemaRenewalBrowserProtocol {
             if (deadline <= now || deadline - now > LIMIT_MS) return null
             AbemaApprovalBrowserRequest(fields["instance"] as? String ?: return null,
                 fields["proof"] as? String ?: return null, "https://abema.tv/account", deadline,
-                fields["nonce"] as? String ?: return null, resetBrowserSession = false, automaticReturn = true)
+                fields["nonce"] as? String ?: return null, resetBrowserSession = false, automaticReturn = true,
+                ownProfile = fields["profile"] as? Boolean ?: return null)
         }.getOrNull()
 
     fun matches(fields: Map<String, Any?>, sendingUid: Int, ownUid: Int, request: AbemaApprovalBrowserRequest): Boolean =
@@ -295,6 +296,7 @@ internal fun Bundle.fields(): Map<String, Any?> = keySet().associateWith { get(i
 internal fun AbemaApprovalBrowserRequest.envelope() = Bundle().apply {
     putString("instance", instanceId); putString("proof", ownerProof)
     putString("nonce", emailNonce); putLong("deadline", deadlineElapsedMs)
+    putBoolean("profile", ownProfile)
 }
 
 internal fun AbemaRenewalBrowserStart.startEnvelope() = request.envelope().apply {

@@ -2145,10 +2145,17 @@ with their tests turned into vectors under `conformance/provider`:
   remembered, each result remembered for a minute (a temporary failure with
   confirmed cleanup for 10 seconds), and a monotonic clock that goes
   backwards refuses everything after. The host passes the profile's key:
-  Android passes one shared key, its approval profile being shared by every
-  ABEMA instance, and desktop the instance. Each renewal is known to the
-  core only by a number the host assigns; its one-shot ticket, scope and
-  account projection stay in the host.
+  Android passes one shared key, its one approval process holding one
+  browser at a time because WebView's proxy override is process-wide, and
+  desktop the instance. Each renewal is known to the core only by a number
+  the host assigns; its one-shot ticket, scope and account projection stay
+  in the host. Which Android WebView profile an approval browser uses is the
+  core's too (#1467): an instance's own profile, `abema-<instanceId>`, for
+  every interactive sign-in where the WebView supports profiles, and for its
+  renewals once a saved sign-in moved it there; otherwise the shared one. So
+  are the steps when an instance is deleted (its own profile deleted, the
+  shared one cleared once no remaining instance uses it) and the document
+  recording moved instances.
 - **ABEMA account texts.** The account section's one-line status, help and
   sign-in line, the readiness notices every Android screen shows and the
   approval browser's lines are Android's English, written once.

@@ -16,6 +16,8 @@ internal class AbemaApprovalBrowserRequest(
     val emailNonce: String? = null,
     val resetBrowserSession: Boolean = false,
     val automaticReturn: Boolean = false,
+    // The instance's own WebView profile (#1467); otherwise the shared one.
+    val ownProfile: Boolean = false,
 ) {
     init {
         require(validProviderInstanceId(instanceId))

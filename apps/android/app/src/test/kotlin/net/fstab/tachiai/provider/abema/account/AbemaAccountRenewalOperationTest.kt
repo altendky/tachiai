@@ -10,6 +10,7 @@ import net.fstab.tachiai.platform.network.ProviderStartupCleanupAdmission
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportFailure
 import net.fstab.tachiai.platform.network.ProviderTransportPhase
+import net.fstab.tachiai.core.AbemaApprovalProfileChoice
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -64,6 +65,10 @@ class AbemaAccountRenewalOperationTest {
         var timersFail = false
         val inbox = AbemaEmailGrantInbox({ elapsed }, { wall })
         var request: AbemaApprovalBrowserRequest? = null
+        var profileChoice = ABEMA_SHARED_APPROVAL_PROFILE
+        val profileAsks = mutableListOf<Boolean>()
+        var profileMoves = 0
+        var profileFails = false
         var returned: ((AbemaRenewalBrowserResult) -> Unit)? = null
         val browser = object : AbemaRenewalBrowser {
             override val diagnostic get() = if (useClientEvidence) clientDiagnostics.snapshot() else browserDiagnostic
@@ -90,6 +95,10 @@ class AbemaAccountRenewalOperationTest {
             }
             override fun bootstrap(owner: AbemaCatalogRouteOwner, gate: () -> Boolean, foreground: () -> Boolean): AbemaAccountBootstrap =
                 error("Renewal must not create device authorization")
+            override fun approvalProfile(interactive: Boolean): AbemaApprovalProfileChoice {
+                profileAsks += interactive; check(!profileFails) { "unreadable" }; return profileChoice
+            }
+            override fun approvalProfileMoved() { profileMoves++ }
             override fun transport(owner: AbemaCatalogRouteOwner, gate: () -> Boolean) = object : AbemaAccountTransport {
                 override fun profile(id: String, bearer: String): AbemaAccountProfileResult {
                     check(gate()); profiles++; profileHook()
@@ -229,10 +238,25 @@ class AbemaAccountRenewalOperationTest {
         }
     }
 
+    // A renewal asks for its instance's profile as a renewal, never moves it (#1467).
+    @Test fun renewalUsesTheProfileTheBindingChoseAndNeverMovesIt() {
+        val f = Fixture(); f.profileChoice = AbemaApprovalProfileChoice(own = true, moves = false); f.start()
+        assertTrue(f.request!!.ownProfile); assertEquals(listOf(false), f.profileAsks)
+        assertTrue(f.deliver()); f.browserDone()
+        assertEquals(AbemaAutomaticRenewalResult.SUCCESS, f.onlyResult())
+        assertEquals(0, f.profileMoves)
+    }
+
+    @Test fun aFailedProfileChoiceRenewsFromTheSharedProfile() {
+        val f = Fixture(); f.profileFails = true; f.start()
+        assertEquals(1, f.requests); assertFalse(f.request!!.ownProfile)
+    }
+
     @Test fun sameAccountExtensionAdoptsAfterBrowserAndNativeCleanupWithoutForegroundSession() {
         val f = Fixture(); f.start()
         assertEquals(1, f.requests); assertTrue(f.request!!.automaticReturn); assertFalse(f.request!!.resetBrowserSession)
         assertEquals(f.deadline, f.request!!.deadlineElapsedMs)
+        assertFalse(f.request!!.ownProfile); assertEquals(listOf(false), f.profileAsks)
         assertTrue(f.deliver()); assertEquals(0, f.profiles); assertArrayEquals(f.prior, f.storage.bytes)
         f.browserDone()
         assertEquals(AbemaAutomaticRenewalResult.SUCCESS, f.onlyResult()); assertTrue(f.outcomes.single().cleanupConfirmed)

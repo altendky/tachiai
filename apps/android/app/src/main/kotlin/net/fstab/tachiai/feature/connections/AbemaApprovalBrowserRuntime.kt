@@ -8,7 +8,10 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.webkit.*
+import androidx.webkit.Profile
+import androidx.webkit.ProfileStore
 import androidx.webkit.WebStorageCompat
+import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import net.fstab.tachiai.BuildConfig
 import net.fstab.tachiai.core.DiagnosticField
@@ -35,6 +38,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import net.fstab.tachiai.core.AbemaApprovalLine
+import net.fstab.tachiai.core.abemaApprovalProfileName
 import net.fstab.tachiai.core.abemaApprovalText
 import net.fstab.tachiai.core.render
 
@@ -142,6 +146,9 @@ internal class AbemaApprovalBrowserRuntime(
     private val applicationContext get() = context.applicationContext
     private val packageName get() = context.packageName
     companion object {
+        // One browser at a time in this process, whatever its profile (#1467):
+        // the WebView proxy override that carries an instance's route is
+        // process-wide, so two browsers could not each keep their own route.
         private val occupied = AtomicBoolean()
         private val poisoned = AtomicBoolean()
         private var profileConfigured = false
@@ -188,6 +195,18 @@ internal class AbemaApprovalBrowserRuntime(
     private var view: WebView? = null
     private var owned: Owned? = null
     private var sessionReset: AbemaApprovalSessionReset? = null
+    // This process's WebView keeps per-instance profiles (#1467).
+    private var profiles = false
+    private val serviceWorkers = AbemaApprovalServiceWorkers<ServiceWorkerController>(
+        controllers = ::profileServiceWorkers,
+        configure = { controller, admit ->
+            controller.serviceWorkerWebSettings.apply { allowFileAccess = false; allowContentAccess = false; blockNetworkLoads = true }
+            controller.setServiceWorkerClient(object : ServiceWorkerClient() {
+                override fun shouldInterceptRequest(resource: WebResourceRequest) = if (admit) intercept(resource) else blocked()
+            })
+        },
+        blockNetwork = { controller, blocked -> controller.serviceWorkerWebSettings.blockNetworkLoads = blocked },
+    )
     @Volatile private var active = false
     private var successful = false
     @Volatile private var ready = false
@@ -220,14 +239,25 @@ internal class AbemaApprovalBrowserRuntime(
                 profileConfigured = true
             }
             net.fstab.tachiai.platform.web.DeveloperAccess.configureWebInspection()
+            profiles = AndroidAbemaApprovalProfiles.supported()
+            // The main process chose the instance's own profile; a WebView
+            // without profiles cannot honor it, and the shared one is not a substitute.
+            if (request.ownProfile && !profiles) { refuse(Phase.BROWSER_START, Reason.REFUSED); return }
+            if (profiles && !deletePendingProfiles()) { refuse(Phase.ADMISSION, Reason.REFUSED); return }
             val browser = WebView(context)
             view = browser
+            // Before anything else touches the browser (#1467).
+            if (request.ownProfile) WebViewCompat.setProfile(browser, abemaApprovalProfileName(request.instanceId))
+            val profile = if (profiles) WebViewCompat.getProfile(browser) else null
+            approvalEvent("APPROVAL_PROFILE", DiagnosticKey.KIND to if (request.ownProfile) "OWN" else "SHARED")
             browser.configureSecureSettings()
             browser.settings.blockNetworkLoads = true
             browser.settings.saveFormData = false
             browser.settings.setGeolocationEnabled(false)
-            CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(browser, false)
+            // This profile's own cookie jar; nothing reads or copies cookies between profiles.
+            val cookies = profile?.cookieManager ?: CookieManager.getInstance()
+            cookies.setAcceptCookie(true)
+            cookies.setAcceptThirdPartyCookies(browser, false)
             browser.webViewClient = client()
             browser.webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(message: ConsoleMessage?) = true
@@ -254,20 +284,22 @@ internal class AbemaApprovalBrowserRuntime(
                 }
             }
             browser.setDownloadListener { _, _, _, _, _ -> status(approvalText(AbemaApprovalLine.DOWNLOADS)) }
-            val serviceWorkers = ServiceWorkerController.getInstance()
-            serviceWorkers.serviceWorkerWebSettings.apply {
-                allowFileAccess = false; allowContentAccess = false; blockNetworkLoads = true
-            }
-            serviceWorkers.setServiceWorkerClient(object : ServiceWorkerClient() {
-                override fun shouldInterceptRequest(resource: WebResourceRequest) = intercept(resource)
-            })
+            // Every profile's service workers, not only the default profile's (#1467).
+            serviceWorkers.install(profile?.serviceWorkerController ?: ServiceWorkerController.getInstance())
             onBrowser(browser)
-            // A pending reset from deleting the last ABEMA instance (#893) uses
-            // the same reset, without Sign in again's status line, before a
-            // user's approval. Automatic renewal still never resets the profile.
-            val profileReset = !request.resetBrowserSession && !request.automaticReturn &&
+            // Sign in again clears the browser's own profile. A pending reset of
+            // the shared profile, once no remaining instance uses it (#893,
+            // #1467), uses the same reset without Sign in again's status line,
+            // before a user's approval. Automatic renewal never resets a profile.
+            val sharedPending = !request.automaticReturn &&
                 runCatching { profileResetMarker.pending() }.getOrDefault(true)
-            if (request.resetBrowserSession || profileReset) prepareFreshSession(announce = !profileReset) else prepareRoute()
+            val storage = profile?.webStorage ?: WebStorage.getInstance()
+            val resets = if (request.ownProfile) listOfNotNull(storage.takeIf { request.resetBrowserSession },
+                sharedStorage().takeIf { sharedPending })
+                else listOfNotNull(storage.takeIf { request.resetBrowserSession || sharedPending })
+            if (resets.isEmpty()) prepareRoute()
+            else prepareFreshSession(resets, announce = request.resetBrowserSession,
+                clearsShared = !request.ownProfile || sharedPending)
             watchOwner()
         } catch (_: Throwable) { refuse(Phase.BROWSER_START, Reason.EXCEPTION) }
     }
@@ -296,7 +328,45 @@ internal class AbemaApprovalBrowserRuntime(
     private val profileResetMarker by lazy {
         AbemaApprovalProfileResetMarker(java.io.File(applicationContext.noBackupFilesDir, ABEMA_APPROVAL_PROFILE_RESET_FILE))
     }
-    private fun prepareFreshSession(announce: Boolean = true) {
+    // The shared profile: the default one, which instances that have not moved use.
+    private fun sharedStorage(): WebStorage =
+        (if (profiles) ProfileStore.getInstance().getProfile(Profile.DEFAULT_PROFILE_NAME)?.webStorage else null)
+            ?: WebStorage.getInstance()
+    private fun profileServiceWorkers(): List<ServiceWorkerController> {
+        val all = mutableListOf(ServiceWorkerController.getInstance())
+        if (profiles) {
+            val store = ProfileStore.getInstance()
+            for (name in store.allProfileNames) store.getProfile(name)?.serviceWorkerController?.let(all::add)
+        }
+        return all
+    }
+    // Deleted instances' own profiles (#1467), before this process's one
+    // browser exists, so no browser uses them. A profile still in use stays
+    // marked for a later browser. A request for a deleted instance is refused
+    // rather than recreate its profile.
+    private fun deletePendingProfiles(): Boolean {
+        val deletions = AndroidAbemaApprovalProfiles.deletions(applicationContext)
+        val pending = runCatching { deletions.pending() }.getOrNull() ?: return !request.ownProfile
+        if (request.instanceId in pending) return false
+        if (pending.isEmpty()) return true
+        val store = ProfileStore.getInstance()
+        var deleted = 0
+        for (instance in pending) {
+            // False: there was no such profile, which is as good as deleted.
+            val gone = runCatching { store.deleteProfile(abemaApprovalProfileName(instance)); true }.getOrDefault(false)
+            if (gone && runCatching { deletions.clear(instance) }.getOrDefault(false)) deleted++
+        }
+        approvalEvent("APPROVAL_PROFILES_DELETED", DiagnosticKey.COUNT to deleted)
+        return true
+    }
+    private fun deleteEach(storages: List<WebStorage>, done: () -> Unit) {
+        if (storages.isEmpty()) { done(); return }
+        // A later deletion that throws never reports completion; the reset's deadline ends the browser.
+        WebStorageCompat.deleteBrowsingData(storages.first(), Runnable {
+            runCatching { deleteEach(storages.drop(1), done) }
+        })
+    }
+    private fun prepareFreshSession(storages: List<WebStorage>, announce: Boolean, clearsShared: Boolean) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
             // A pending reset cannot complete here; it stays for a later WebView.
             if (!announce) { prepareRoute(); return }
@@ -310,15 +380,15 @@ internal class AbemaApprovalBrowserRuntime(
         val timeout = Runnable { if (!ending) close(false) }
         val reset = AbemaApprovalSessionReset(
             supported = { true },
-            deleteBrowsingData = { done -> WebStorageCompat.deleteBrowsingData(WebStorage.getInstance(), Runnable(done)) },
+            deleteBrowsingData = { done -> deleteEach(storages, done) },
             canContinue = ::eligible,
             completed = { cleared -> main.post completion@{
                 main.removeCallbacks(timeout)
                 if (ending) return@completion
                 if (!cleared || !eligible()) { close(false); return@completion }
                 workers.execute {
-                    // The profile is cleared, so no deleted instance's login remains (#893).
-                    runCatching { profileResetMarker.clear() }
+                    // The shared profile is cleared, so no deleted instance's login remains (#893).
+                    if (clearsShared) runCatching { profileResetMarker.clear() }
                     val matches = runCatching(::sameOwner).getOrDefault(false)
                     main.post ownership@{
                         if (ending) return@ownership
@@ -605,7 +675,7 @@ internal class AbemaApprovalBrowserRuntime(
     private fun resumeBrowser() {
         if (!current()) return
         view?.settings?.blockNetworkLoads = false
-        ServiceWorkerController.getInstance().serviceWorkerWebSettings.blockNetworkLoads = false
+        serviceWorkers.resume()
         view?.onResume(); view?.resumeTimers()
         if (!loaded) { loaded = true; view?.loadUrl(request.verificationUri) }
         if (request.automaticReturn) status(approvalText(AbemaApprovalLine.INSTRUCTIONS_AUTOMATIC))
@@ -627,7 +697,7 @@ internal class AbemaApprovalBrowserRuntime(
         if (!claimed || ending || finishedAfterCleanup) return
         view?.settings?.blockNetworkLoads = true
         view?.stopLoading(); view?.onPause(); view?.pauseTimers()
-        if (profileConfigured) ServiceWorkerController.getInstance().serviceWorkerWebSettings.blockNetworkLoads = true
+        if (profileConfigured) serviceWorkers.pause()
     }
     fun close(returnRequested: Boolean) {
         if (!returnRequested) automaticReturn.cancel()
@@ -647,12 +717,7 @@ internal class AbemaApprovalBrowserRuntime(
             handle?.regionCheck?.cancel()
             browser?.settings?.blockNetworkLoads = true
             browser?.stopLoading(); browser?.onPause(); browser?.pauseTimers(); browser?.destroy()
-            if (profileConfigured) {
-                ServiceWorkerController.getInstance().serviceWorkerWebSettings.blockNetworkLoads = true
-                ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
-                    override fun shouldInterceptRequest(resource: WebResourceRequest) = blocked()
-                })
-            }
+            if (profileConfigured) serviceWorkers.close()
             view = null
         } catch (_: Throwable) { destroyed = false }
         fun unconfirmed(check: String) {

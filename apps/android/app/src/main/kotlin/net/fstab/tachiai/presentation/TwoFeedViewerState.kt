@@ -9,13 +9,17 @@ import net.fstab.tachiai.core.twoFeedBounds as coreTwoFeedBounds
 import net.fstab.tachiai.core.viewerMixGains
 import net.fstab.tachiai.core.viewerMixNudge
 import net.fstab.tachiai.core.viewerMixValid
+import net.fstab.tachiai.core.ViewerLine
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.viewerText
+import net.fstab.tachiai.core.viewerTimingStepsMs
 
-internal enum class ViewerTimingStep(val milliseconds: Long, val label: String) {
-    TENTH_SECOND(100, "0.1 s"),
-    QUARTER_SECOND(250, "0.25 s"),
-    HALF_SECOND(500, "0.5 s"),
-    ONE_SECOND(1_000, "1 s"),
-    FIVE_SECONDS(5_000, "5 s"),
+// Timing's Advance steps and their labels are the shared core's (#1376).
+internal data class ViewerTimingStep(val milliseconds: Long) {
+    val label: String get() = viewerText(ViewerLine.TimingStep(milliseconds)).render()
+    companion object {
+        val entries: List<ViewerTimingStep> = viewerTimingStepsMs().map(::ViewerTimingStep)
+    }
 }
 
 // Presentation gains only; no provider/player knowledge or Android media volume.
@@ -38,11 +42,11 @@ internal data class TwoFeedMix(
 
 internal data class ViewerRect(val left: Int, val top: Int, val width: Int, val height: Int)
 internal data class TwoFeedBounds(val a: ViewerRect, val b: ViewerRect)
-// The floating feed's size presets; the shared core holds their widths.
-internal enum class FloatingFeedSize(val title: String, val core: CoreFloatingFeedSize) {
-    SMALL("Small", CoreFloatingFeedSize.SMALL),
-    MEDIUM("Medium", CoreFloatingFeedSize.MEDIUM),
-    LARGE("Large", CoreFloatingFeedSize.LARGE),
+// The floating feed's size presets; the shared core holds their widths and names.
+internal enum class FloatingFeedSize(val core: CoreFloatingFeedSize) {
+    SMALL(CoreFloatingFeedSize.SMALL),
+    MEDIUM(CoreFloatingFeedSize.MEDIUM),
+    LARGE(CoreFloatingFeedSize.LARGE),
 }
 internal data class FloatingPosition(val x: Float = 1f, val y: Float = 0f) {
     init { require(x.isFinite() && y.isFinite()) }

@@ -1,0 +1,72 @@
+{
+  "function": "skip_flash_text",
+  "description": "A skip's brief position flash: its amount and where it lands (Android's flashPosition; #1376).",
+  "cases": [
+    {
+      "name": "forward on a replay",
+      "input": {
+        "amount": {
+          "backward": false,
+          "minutes": 0,
+          "seconds": 10
+        },
+        "position": {
+          "kind": "replay",
+          "positionMs": 6130000,
+          "spanMs": 12240000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "+10 s · 1:42:10 / 3:24:00"
+          }
+        ]
+      }
+    },
+    {
+      "name": "back behind live",
+      "input": {
+        "amount": {
+          "backward": true,
+          "minutes": 1,
+          "seconds": 0
+        },
+        "position": {
+          "kind": "behindLive",
+          "behindMs": 95000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "−1 min · −1:35"
+          }
+        ]
+      }
+    },
+    {
+      "name": "forward to live",
+      "input": {
+        "amount": {
+          "backward": false,
+          "minutes": 1,
+          "seconds": 30
+        },
+        "position": {
+          "kind": "live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "+1 min 30 s · LIVE"
+          }
+        ]
+      }
+    }
+  ]
+}

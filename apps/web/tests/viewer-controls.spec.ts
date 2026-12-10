@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import type { Observation, TimingCore } from '../src/player';
 import type { ViewerStatus } from '../../../build/core/web/tachiai_core_web.js';
-import { ViewerStatusNotices, adjustmentText, markStatus, playStatus, pauseStatus, qualityDetails, statusDetails, statusText, timingStatus } from '../src/viewer-status';
+import { ViewerStatusNotices, adjustmentText, markStatus, playStatus, pauseStatus, qualityDetails, statusText, timingStatus } from '../src/viewer-status';
+import { renderText } from '../src/core-text';
 
 const core: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
 
@@ -384,7 +385,8 @@ test('status text and notices follow Android\'s words and rules', () => {
   expect(timingStatus(core, 'cancelled', 100, { ...held, kind: 'nudge', status: { kind: 'paused' } })).toBeUndefined();
   expect(text(markStatus(core, 'unavailable', { kind: 'align', deltaMs: -90_000, planned: 'outsideWindow', delayLimited: false,
     availableMs: 42_500, held: false }))).toBe('Marked alignment unavailable: requested 90.0 s; combined current windows allow 42.5 s.');
-  expect(statusDetails('Paused.', 'Requested A relative to B: 0.0 s (not measured).', [['A', 'Tokyo 2'], ['B', undefined]], []))
+  expect(renderText(core.viewerStatusDetailsText({ volumeFailed: false, status: { kind: 'paused' },
+    adjustment: { kind: 'requested', requestedMs: 0 }, routes: [{ side: 'a', text: 'Tokyo 2' }], quality: [] })))
     .toBe('Paused.\nRequested A relative to B: 0.0 s (not measured).\nA route: Tokyo 2');
   const notices = new ViewerStatusNotices(core);
   // The opening state is not a change.

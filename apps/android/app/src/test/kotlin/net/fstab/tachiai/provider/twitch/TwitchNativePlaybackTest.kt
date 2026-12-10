@@ -92,16 +92,6 @@ class TwitchNativePlaybackTest {
         }
     }
 
-    @Test fun `CDN diagnostic reveals only a recognized public distribution hostname`() {
-        val host = "d123456789abc.cloudfront.net"
-        assertEquals(host, twitchPublicCdnDiagnosticHost(URI("https://$host/private-path?token=fixture")))
-        for (uri in listOf("https://private.example/a?token=fixture", "https://example.cloudfront.net/a",
-            "https://$host.other.example/a", "https://user@$host/a", "http://$host/a",
-            "https://$host:8443/a", "https://$host/a#fixture")) {
-            assertEquals(null, twitchPublicCdnDiagnosticHost(URI(uri)))
-        }
-    }
-
     @Test fun `transcode missing classification is exact status and fixed code only`() {
         assertEquals(TwitchManifestRejection.TRANSCODE_MISSING_REPORTED,
             parseTwitchManifestRejection(404, "[{\"error_code\":\"transcode_does_not_exist\"}]"))

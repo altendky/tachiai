@@ -9,7 +9,7 @@ import { FEED_FAILURE_REASONS, coreFeedReason, feedFailure, mediaGaveUpReason, r
 import { localTextFormats, renderText } from '../src/core-text';
 import { feedPane } from '../src/feed-pane';
 import { failureObservation, feedFailureOf, playbackFailureView, type PlaybackFailure } from '../src/playback-failure';
-import { shakaPlayerCategory, twitchAccessFeedReason, twitchAccountFeedReason, twitchCatalogFeedReason, twitchPlayerReason,
+import { twitchAccessFeedReason, twitchAccountFeedReason, twitchCatalogFeedReason, twitchPlayerFailure,
   twitchRequestReason } from '../src/twitch-feed-failure';
 import { AppCatalogError } from '../src/app-services';
 import { abemaAppRequestReason, abemaMediaRequestReason } from '../src/abema-feed-failure';
@@ -183,8 +183,8 @@ test('a media request given up without an answer is reported over the player fai
   expect(report([{ kind: 'remember', failure: refused }, { kind: 'gaveUp', failure: gaveUp },
     failureObservation(core, { stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'ioUnspecified' })])).toBe(refused);
   // A decoder or format failure (Shaka's media category) stays the player's.
-  const decoder: PlaybackFailure = { stage: 'media', phase: 'media', reason: twitchPlayerReason({ checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 3, sdkCode: 3016 }),
-    playerCategory: shakaPlayerCategory(3, 3016, false) };
+  const shaka = twitchPlayerFailure(core, { checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 3, sdkCode: 3016 }, false);
+  const decoder: PlaybackFailure = { stage: 'media', phase: 'media', reason: shaka.reason, playerCategory: shaka.category };
   expect(report([{ kind: 'remember', failure: gaveUp }, failureObservation(core, decoder)])).toBe(decoder);
   expect(viewer(decoder)).toBe('The video player could not continue.');
 });
@@ -244,14 +244,16 @@ test('Twitch refusals map to Android\'s reasons', () => {
   expect(twitchRequestReason(core, undefined, 'fetch-aborted')).toBeUndefined();
   expect(twitchRequestReason(core, 200, undefined)).toBeUndefined();
   // The player's own failure: a license failure, or the player's with a neutral category.
-  expect(twitchPlayerReason({ checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 6, sdkCode: 6007 })).toBe('license-failed');
-  expect(twitchPlayerReason({ checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 3, sdkCode: 3016 })).toBe('player-failed');
-  expect(shakaPlayerCategory(1, 1002, false)).toBe('ioConnectionFailed');
-  expect(shakaPlayerCategory(1, 1003, false)).toBe('ioConnectionTimeout');
-  expect(shakaPlayerCategory(1, 1001, false)).toBe('ioUnspecified');
-  expect(shakaPlayerCategory(3, 3016, false)).toBe('unspecified');
-  expect(shakaPlayerCategory(undefined, undefined, false)).toBeUndefined();
-  expect(shakaPlayerCategory(1, 1001, true)).toBe('behindLiveWindow');
+  const shaka = (sdkCategory: number | undefined, sdkCode: number | undefined, behind: boolean) =>
+    twitchPlayerFailure(core, { checkpoint: 'sdk', refusal: 'sdk', sdkCategory, sdkCode }, behind);
+  expect(shaka(6, 6007, false)).toEqual({ reason: 'license-failed' });
+  expect(shaka(6, 6007, true)).toEqual({ reason: 'license-failed' });
+  expect(shaka(3, 3016, false)).toEqual({ reason: 'player-failed', category: 'unspecified' });
+  expect(shaka(1, 1002, false)).toEqual({ reason: 'player-failed', category: 'ioConnectionFailed' });
+  expect(shaka(1, 1003, false)).toEqual({ reason: 'player-failed', category: 'ioConnectionTimeout' });
+  expect(shaka(1, 1001, false)).toEqual({ reason: 'player-failed', category: 'ioUnspecified' });
+  expect(shaka(undefined, undefined, false)).toEqual({ reason: 'player-failed' });
+  expect(shaka(1, 1001, true)).toEqual({ reason: 'player-failed', category: 'behindLiveWindow' });
 });
 
 // A guest request's failure, as Android's CachedPrototypeAbemaSession takes

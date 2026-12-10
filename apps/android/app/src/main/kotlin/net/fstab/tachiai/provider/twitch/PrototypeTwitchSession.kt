@@ -56,13 +56,12 @@ internal fun configuredTwitchBroadcasterSession(context: Context, resource: Cata
     active: () -> Boolean, onEvent: (PrototypeFeedEvent) -> Unit,
     liveIdentityResolverFactory: () -> TwitchLiveIdentityResolver,
     openConnection: (URL) -> HttpsURLConnection = { it.openConnection() as HttpsURLConnection },
-    authorization: TwitchSavedAuthorization = AndroidTwitchAuthorization.get(context, TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL),
     diagnostics: FailureReporter = FailureReporter.NONE,
-    preparationFactory: (() -> TwitchPlaybackPreparation)? = null,
+    preparationFactory: () -> TwitchPlaybackPreparation,
     onCleanupChanged: () -> Unit = {},
     waitingStartLookup: Boolean = false): PrototypeTwitchSession =
     PrototypeTwitchSession(context, false, resource.identity, active, onEvent, openConnection,
-        authorization, diagnostics, broadcasterResource = resource, liveIdentityResolverFactory = liveIdentityResolverFactory,
+        diagnostics, broadcasterResource = resource, liveIdentityResolverFactory = liveIdentityResolverFactory,
         preparationFactory = preparationFactory, onCleanupChanged = onCleanupChanged, waitingStartLookup = waitingStartLookup)
 
 @UnstableApi
@@ -73,12 +72,11 @@ internal class PrototypeTwitchSession(
     private val active: () -> Boolean,
     private val onEvent: (PrototypeFeedEvent) -> Unit,
     private val openConnection: (URL) -> HttpsURLConnection = { it.openConnection() as HttpsURLConnection },
-    authorization: TwitchSavedAuthorization = AndroidTwitchAuthorization.get(context, TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL),
     private val diagnostics: FailureReporter = FailureReporter.NONE,
     private val initialPositionMs: Long = 0,
     private val broadcasterResource: CatalogResource? = null,
     private val liveIdentityResolverFactory: (() -> TwitchLiveIdentityResolver)? = null,
-    preparationFactory: (() -> TwitchPlaybackPreparation)? = null,
+    preparationFactory: () -> TwitchPlaybackPreparation,
     private val onCleanupChanged: () -> Unit = {},
     private val readCosts: NativeMediaReadCosts? = null,
     // The first check of a waiting period (#587) asks once whether an offline
@@ -100,7 +98,6 @@ internal class PrototypeTwitchSession(
                 broadcasterResource.identity == resource && validTwitchCatalogId(resource))
         }
         require(initialPositionMs >= 0 && (replay || initialPositionMs == 0L))
-        require(authorization.profile == TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL)
     }
     private val handler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -114,8 +111,7 @@ internal class PrototypeTwitchSession(
     override val failure: PrototypeFeedFailure? get() = firstFailure.failure
     @Volatile override var cleanupFailed: Boolean = false
         private set
-    private val preparation = preparationFactory?.invoke()
-        ?: NativePairTwitchPreparation(context, { !closed.get() && active() }, openConnection, authorization)
+    private val preparation = preparationFactory()
     private var host: BoundedNativePlayer? = null
     @Volatile private var nativeCleanup: net.fstab.tachiai.platform.media.NativeCleanupReceipt? = null
     val cleanupPending get() = preparationWorker.pending || cancellationWorker.pending || nativeCleanup?.pending == true

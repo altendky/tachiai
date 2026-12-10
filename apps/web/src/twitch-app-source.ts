@@ -4,21 +4,20 @@ import { twitchAppAccountFailureReason } from './twitch-app-account';
 import type { FeedFailureReason } from './feed-failure';
 import { twitchAccessFeedReason, twitchAccountFeedReason, twitchCatalogFeedReason } from './twitch-feed-failure';
 import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailureStage } from './playback-failure';
-import type { TwitchLivePermission, TwitchLiveReason } from './twitch-proof';
+import type { TwitchLivePermission } from './twitch-proof';
 import { diagnostic } from './diagnostics';
-import type { TwitchLivePermission as CorePermission, PickerLiveLookup } from '../../../build/core/web/tachiai_core_web.js';
+import { AppCatalogError, type AppCatalogFailure } from './app-services';
+import type { TwitchLivePermission as CorePermission, PickerLiveLookup, TwitchSourcePhase } from '../../../build/core/web/tachiai_core_web.js';
 
 // Source requests in order: identity, live stream, playback access (GQL),
-// then the identity confirmation. Reported before each request is queued.
-export type TwitchSourcePhase = 'identity' | 'stream' | 'gql' | 'confirm';
+// then the identity confirmation, as the shared core names them
+// (twitch_source_phase, #1372). Reported before each request is queued.
+export type { TwitchSourcePhase };
 const STAGES: Record<TwitchSourcePhase, PlaybackFailureStage> = { identity: 'identity', stream: 'stream', gql: 'gql', confirm: 'identity' };
 const unavailable = (failure: PlaybackFailure) => new PlaybackFailureError('Twitch resource unavailable.', failure);
-const LIVE_STATUS = { notForbidden: 'not-forbidden', forbidden: 'forbidden', unavailable: 'unavailable' } as const;
-const LIVE_REASON: Record<CorePermission['reason'], TwitchLiveReason> = { noRestriction: 'NONE', unauthorized: 'UNAUTHORIZED',
-  unauthorizedEntitlements: 'UNAUTHORIZED_ENTITLEMENTS', geoblocked: 'GEOBLOCKED',
-  channelRestrictedBannedUser: 'CHANNEL_RESTRICTED_BANNED_USER', absent: 'absent', other: 'other' };
-const livePermission = (permission: CorePermission): TwitchLivePermission =>
-  ({ status: LIVE_STATUS[permission.status], reason: LIVE_REASON[permission.reason] });
+// A live answer's permission as diagnostics name it (the core's, #1372).
+const livePermission = (core: TwitchHelixCore, permission: CorePermission): TwitchLivePermission =>
+  core.twitchLivePermissionCodes(permission) as TwitchLivePermission;
 
 // Trusted browser adapter: signed sources never enter public setup or UI state.
 // liveChecked hears how a live channel's lookup ended: found, or not found (a
@@ -32,8 +31,7 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
   let core: TwitchHelixCore;
   try { core = await loadTwitchHelixCore(); } catch { throw unavailable({ stage: 'unknown', phase: 'source' }); }
   const observed: TwitchAccountRequests = { async request(url, options) {
-    const path = new URL(url).pathname;
-    phase = path === '/gql' ? 'gql' : path === '/helix/streams' ? 'stream' : phase === 'gql' ? 'confirm' : 'identity';
+    phase = core.twitchSourcePhase(phase ?? null, new URL(url).pathname);
     status = undefined; progress?.(phase);
     let response: Response;
     try { response = await account.request(url, options); }
@@ -70,10 +68,13 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
     if (answer.outcome === 'malformed') throw unavailable(step());
     if (answer.outcome === 'unusable') throw unavailable({ ...step(), gqlErrors: answer.gqlErrors });
     if (answer.outcome === 'forbidden')
-      throw unavailable({ ...step(), stage: 'permission', gqlErrors: false, ...(answer.permission ? { livePermission: livePermission(answer.permission) } : {}) });
+      throw unavailable({ ...step(), stage: 'permission', gqlErrors: false, ...(answer.permission ? { livePermission: livePermission(core, answer.permission) } : {}) });
+    // The broadcaster must still be the one its identity request found
+    // (Android's confirm): another user is a missing broadcaster.
     if (user) {
       const confirmed = await catalog.user('login', user.login, signal);
-      if (confirmed.id !== user.id || confirmed.login !== user.login) throw Error('Twitch resource unavailable.');
+      const refused = core.twitchLiveIdentityConfirmation(user.id, confirmed.id);
+      if (refused) throw new AppCatalogError(refused.replace(/[A-Z]/g, letter => '_' + letter).toUpperCase() as AppCatalogFailure);
     }
     if (signal.aborted) throw Error('Twitch resource unavailable.');
     const uri = core.revealTwitchPlaybackUri(kind, identity, body);

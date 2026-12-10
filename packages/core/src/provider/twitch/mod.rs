@@ -10,6 +10,7 @@ mod helix;
 mod media;
 mod oauth;
 mod playback;
+mod preparation;
 mod seek_previews;
 mod titles;
 
@@ -20,6 +21,7 @@ pub use helix::*;
 pub use media::*;
 pub use oauth::*;
 pub use playback::*;
+pub use preparation::*;
 pub use seek_previews::*;
 pub use titles::*;
 

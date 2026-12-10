@@ -51,6 +51,25 @@ test('Twitch live accepts a next-page cursor beside its one stream and refuses a
   expect(result).toEqual({ cursor: 'usher.ttvnw.net', extra: 'usher.ttvnw.net', wrongType: 'refused', list: 'refused' });
 });
 
+// The confirmation must find the user the identity request found, as
+// Android's: another user is a missing broadcaster (#1372).
+test('a Twitch live source whose confirmation finds another user is a missing broadcaster', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { prepareTwitchAppSource } = await import('/harness/src/twitch-app-source.ts');
+    let users = 0;
+    const account = { request: async (raw: string) => {
+      const url = new URL(raw);
+      if (url.hostname === 'gql.twitch.tv')
+        return Response.json({ data: { streamPlaybackAccessToken: { signature: 'signed', value: 'opaque', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
+      if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '9123', user_id: '123', user_login: 'sample', user_name: 'Live channel', type: 'live' }], pagination: {} });
+      return Response.json({ data: [{ id: users++ === 0 ? '123' : '456', login: 'sample', display_name: 'Sample' }] });
+    } };
+    try { await prepareTwitchAppSource(account, { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, new AbortController().signal); return 'prepared'; }
+    catch (error) { const { stage, phase, reason } = (error as { failure: { stage: string; phase: string; reason: string } }).failure; return { stage, phase, reason }; }
+  });
+  expect(result).toEqual({ stage: 'identity', phase: 'confirm', reason: 'media-not-found' });
+});
+
 test('a Twitch live check reports live or not live for the picker (#1223)', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { prepareTwitchAppSource } = await import('/harness/src/twitch-app-source.ts');

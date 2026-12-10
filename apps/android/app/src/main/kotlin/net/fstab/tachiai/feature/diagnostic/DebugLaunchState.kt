@@ -11,7 +11,7 @@ import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
 import net.fstab.tachiai.platform.diagnostics.logTag
 
 internal enum class DebugLaunchSource { CREATE, NEW_INTENT }
-internal enum class DebugLaunchRoute { STREAM_PICKER, TWITCH_SESSION, TWITCH_DEVICE_AUTH, NATIVE_ACCESS, OTHER }
+internal enum class DebugLaunchRoute { STREAM_PICKER, TWITCH_SESSION, NATIVE_ACCESS, OTHER }
 
 // The current application requires API 28. Release entry always opens it;
 // only development builds accept the retained diagnostic launch routes.

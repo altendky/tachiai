@@ -33,7 +33,8 @@
         "replayPositionSaveIntervalMs": 10000,
         "replayResumeStallMs": 8000,
         "replayResumeLimitMs": 30000,
-        "replayResumeTargetToleranceMs": 1000
+        "replayResumeTargetToleranceMs": 1000,
+        "maxTimelineSamples": 8
       }
     }
   ]

@@ -51,6 +51,28 @@ class NativeTimingSettlementTest {
         }
     }
 
+    @Test fun `a live feed behind its window start steps forward into it`() {
+        // User decision 2026-12-09 (#1377): the step relative_nudge_plan
+        // chooses is performed, not refused as an unavailable full step.
+        val a = Member(); val b = Member()
+        a.value = a.value.copy(positionMs = -1_000, durationMs = 48_000, live = true, dynamic = true,
+            windowStartMs = 1_000_000)
+        b.value = b.value.copy(positionMs = 12_000, durationMs = 30_000, live = true, dynamic = true,
+            windowStartMs = 9_000_000)
+        val pair = NativeMixedPair(a, b, { true }, {})
+        assertEquals(NativeSeekPlan(NativeSeekOutcome.REQUESTED, 6_000), pair.shiftRelative(7_000))
+        assertEquals(6_000L, a.value.positionMs)
+        assertEquals(12_000L, b.value.positionMs)
+        pair.poll()
+        assertEquals(NativeTimingSettlement(1, 7_000), pair.lastTimingSettlement)
+        assertEquals(7_000L, pair.requestedAdjustmentMs)
+        // A forward step that would still land before the window is not a
+        // full step for A: B moves back instead.
+        a.value = a.value.copy(positionMs = -1_000)
+        assertEquals(NativeSeekPlan(NativeSeekOutcome.REQUESTED, 11_500), pair.shiftRelative(500))
+        assertEquals(-1_000L, a.value.positionMs)
+    }
+
     @Test fun `reentrant polling during resume cannot publish or resume twice`() {
         val a = Member(); val b = Member()
         a.value = a.value.copy(playing = true, playWhenReady = true)

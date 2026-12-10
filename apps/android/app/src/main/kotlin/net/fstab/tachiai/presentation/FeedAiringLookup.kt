@@ -26,11 +26,6 @@ internal class FeedAiringToken internal constructor(internal val id: Long = next
 // passed; failures back off. Lookups never run more often than once a minute,
 // the waiting checks' own cadence. Program titles stay here.
 internal class FeedAiringLookup {
-    companion object {
-        const val FRESH_MS = 30 * 60_000L
-        const val FAILURE_MS = 5 * 60_000L
-    }
-
     private var state: FeedAiringState? = null
     // The core's answer, whose program titles stay on this side.
     private var answer: CatalogAiring? = null

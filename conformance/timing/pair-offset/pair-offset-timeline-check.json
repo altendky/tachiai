@@ -1,0 +1,1612 @@
+{
+  "function": "pair_offset_timeline_check",
+  "description": "#1377. A saved marked correspondence against the feeds now playing, from Android's checkPairOffsetTimeline (PairOffsetTimelineTest).",
+  "cases": [
+    {
+      "name": "matching witnesses compare progress from each feed's own origin",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "consistent",
+        "correctionMs": -1000
+      }
+    },
+    {
+      "name": "the residual adjustment since the marks is kept",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 1250
+        },
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "consistent",
+        "correctionMs": 250
+      }
+    },
+    {
+      "name": "a dynamic-only window is the same sliding clock kind",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "consistent",
+        "correctionMs": -1000
+      }
+    },
+    {
+      "name": "new positions use the correspondence, not the saved scalar",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 35000,
+          "durationMs": 60000,
+          "bufferedMs": 35000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 40000,
+          "durationMs": 60000,
+          "bufferedMs": 40000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "consistent",
+        "correctionMs": -3000
+      }
+    },
+    {
+      "name": "marks outside the current window still give a correction",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9001000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 10000,
+          "durationMs": 60000,
+          "bufferedMs": 10000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1060000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 9000,
+          "durationMs": 60000,
+          "bufferedMs": 9000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9060000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "consistent",
+        "correctionMs": -1000
+      }
+    },
+    {
+      "name": "an unknown witness gives no correction",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "hls",
+            "samples": [
+              {
+                "sequence": 10,
+                "startTimeMs": 1000000,
+                "durationMs": 5000,
+                "discontinuity": 0
+              }
+            ]
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 11,
+              "startTimeMs": 1005000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": {
+        "consistency": "unknown",
+        "correctionMs": null
+      }
+    },
+    {
+      "name": "a missing witness is unknown",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": null,
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "unknown",
+        "correctionMs": null
+      }
+    },
+    {
+      "name": "a changed witness wins over an unknown one",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "hls",
+            "samples": [
+              {
+                "sequence": 10,
+                "startTimeMs": 1000000,
+                "durationMs": 5000,
+                "discontinuity": 0
+              }
+            ]
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": null,
+        "bTimeline": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 1000001,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": {
+        "consistency": "changed",
+        "correctionMs": null
+      }
+    },
+    {
+      "name": "a changed DASH origin",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000001,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "changed",
+        "correctionMs": null
+      }
+    },
+    {
+      "name": "feed A became a replay",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "changed",
+        "correctionMs": null
+      }
+    },
+    {
+      "name": "feed B became a replay",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "changed",
+        "correctionMs": null
+      }
+    },
+    {
+      "name": "a live clock without its window start",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "unknown",
+        "correctionMs": null
+      }
+    },
+    {
+      "name": "a feed that is buffering",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": false,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "unknown",
+        "correctionMs": null
+      }
+    },
+    {
+      "name": "a feed in an advertisement",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": true,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "unknown",
+        "correctionMs": null
+      }
+    },
+    {
+      "name": "a feed without a position",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": null,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "unknown",
+        "correctionMs": null
+      }
+    },
+    {
+      "name": "nothing saved",
+      "input": {
+        "saved": null,
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "unknown",
+        "correctionMs": null
+      }
+    },
+    {
+      "name": "feed A can't be read",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "a": null,
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "unknown",
+        "correctionMs": null
+      }
+    },
+    {
+      "name": "feed B can't be read",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": null,
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "unknown",
+        "correctionMs": null
+      }
+    },
+    {
+      "name": "a zero correction for paused replays",
+      "input": {
+        "saved": {
+          "aMs": 1000,
+          "bMs": 10000,
+          "aLive": false,
+          "bLive": false,
+          "aTimeline": {
+            "kind": "replay",
+            "durationMs": 60000
+          },
+          "bTimeline": {
+            "kind": "replay",
+            "durationMs": 60000
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 6000,
+          "durationMs": 60000,
+          "bufferedMs": 6000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 15000,
+          "durationMs": 60000,
+          "bufferedMs": 15000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "replay",
+          "durationMs": 60000
+        },
+        "bTimeline": {
+          "kind": "replay",
+          "durationMs": 60000
+        }
+      },
+      "expected": {
+        "consistency": "consistent",
+        "correctionMs": 0
+      }
+    },
+    {
+      "name": "a residual that cancels the gap",
+      "input": {
+        "saved": {
+          "aMs": 1001000,
+          "bMs": 9009000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 9000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 1000
+        },
+        "a": {
+          "positionMs": 5000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 12000,
+          "durationMs": 60000,
+          "bufferedMs": 12000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": {
+        "consistency": "consistent",
+        "correctionMs": 0
+      }
+    },
+    {
+      "name": "the most negative correction is allowed",
+      "input": {
+        "saved": {
+          "aMs": 0,
+          "bMs": 0,
+          "aLive": false,
+          "bLive": false,
+          "aTimeline": {
+            "kind": "replay",
+            "durationMs": 86400010
+          },
+          "bTimeline": {
+            "kind": "replay",
+            "durationMs": 86400010
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 86400000,
+          "durationMs": 86400010,
+          "bufferedMs": 86400000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 0,
+          "durationMs": 86400010,
+          "bufferedMs": 0,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "replay",
+          "durationMs": 86400010
+        },
+        "bTimeline": {
+          "kind": "replay",
+          "durationMs": 86400010
+        }
+      },
+      "expected": {
+        "consistency": "consistent",
+        "correctionMs": -86400000
+      }
+    },
+    {
+      "name": "the most positive correction is allowed",
+      "input": {
+        "saved": {
+          "aMs": 0,
+          "bMs": 0,
+          "aLive": false,
+          "bLive": false,
+          "aTimeline": {
+            "kind": "replay",
+            "durationMs": 86400010
+          },
+          "bTimeline": {
+            "kind": "replay",
+            "durationMs": 86400010
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 0,
+          "durationMs": 86400010,
+          "bufferedMs": 0,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 86400000,
+          "durationMs": 86400010,
+          "bufferedMs": 86400000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "replay",
+          "durationMs": 86400010
+        },
+        "bTimeline": {
+          "kind": "replay",
+          "durationMs": 86400010
+        }
+      },
+      "expected": {
+        "consistency": "consistent",
+        "correctionMs": 86400000
+      }
+    },
+    {
+      "name": "a correction beyond a day is unknown",
+      "input": {
+        "saved": {
+          "aMs": 0,
+          "bMs": 0,
+          "aLive": false,
+          "bLive": false,
+          "aTimeline": {
+            "kind": "replay",
+            "durationMs": 86400010
+          },
+          "bTimeline": {
+            "kind": "replay",
+            "durationMs": 86400010
+          },
+          "residualMs": 0
+        },
+        "a": {
+          "positionMs": 86400001,
+          "durationMs": 86400010,
+          "bufferedMs": 86400001,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 0,
+          "durationMs": 86400010,
+          "bufferedMs": 0,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "aTimeline": {
+          "kind": "replay",
+          "durationMs": 86400010
+        },
+        "bTimeline": {
+          "kind": "replay",
+          "durationMs": 86400010
+        }
+      },
+      "expected": {
+        "consistency": "unknown",
+        "correctionMs": null
+      }
+    }
+  ]
+}

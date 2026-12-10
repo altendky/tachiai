@@ -98,6 +98,24 @@ fn full_step_headroom(sample: &TimingSample, movement: i64) -> Option<i64> {
 }
 
 /// The current margin of the feed that stays put: negative before a live window.
+/// Whether a Timing step can move `selected` by exactly `movement_ms` now,
+/// with both feeds ready: the check Android's shift repeats before it holds
+/// (#1377). A live feed behind its window start may step forward into the
+/// window, as `relative_nudge_plan` plans (user decision, 2026-12-09).
+#[export]
+pub fn full_step_available(
+    selected: Option<TimingSample>,
+    other: Option<TimingSample>,
+    movement_ms: i64,
+) -> bool {
+    match (selected, other) {
+        (Some(selected), Some(other)) => {
+            selected.ready && other.ready && full_step_headroom(&selected, movement_ms).is_some()
+        }
+        _ => false,
+    }
+}
+
 fn current_margin(sample: &TimingSample) -> Option<i64> {
     if !sample.sliding() {
         return Some(i64::MAX);

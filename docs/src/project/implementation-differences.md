@@ -1693,14 +1693,14 @@ with it. The web does not log the recovery, where Android logs
 
 Timing's Advance and Mark (#973) take their plans, the marks and the Mark
 line from the shared core on both platforms (`relative_nudge_plan`,
-`marked_alignment_plan`, `event_marks_apply`, `event_mark_notice`). The
-mechanisms differ. The web moves each planned feed with a relative seek and
-waits for the browser's `seeked` within the step's tolerance, where Android
-seeks each Media3 player to its window target. Both then poll the held feeds
-with the core's settle steps (`target_settled` at `settle_tolerance_ms`,
-within `settle_expired`) and play again, if both feeds were playing, through
-the core's `transaction_resume_next` with each target's proof and the
-untouched feed's buffered continuation (#1328). A browser feed reports no
+`marked_alignment_plan`, `event_marks_apply`, `event_mark_notice`), and each
+step is the core's `timing_step_next` (#1377). The mechanisms differ. The web
+seeks each target through its player's relative seek from where the feed is,
+as it does for a move, where Android seeks each Media3 player to its window
+target. Both then poll the held feeds with the core's settle steps and play
+again, if both feeds were playing, through the core's
+`transaction_resume_next` with each target's proof and the untouched feed's
+buffered continuation (#1328). A browser feed reports no
 timeline evidence, so its marks carry no continuity witness. Without the
 live rewind buffer (#974) a step that needs more recorded history is refused
 instead of building delay, and without an advertisement signal a mark or step

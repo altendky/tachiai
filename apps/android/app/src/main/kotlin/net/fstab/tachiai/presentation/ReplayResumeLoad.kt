@@ -16,17 +16,12 @@ internal enum class ReplayResumeStatus { LOADING, AT_TARGET, STALLED, TIMED_OUT 
 // take longer than a fixed wait, for example while the sibling feed shares the
 // route, so the wait is measured from loading progress: each increase of the
 // player's buffered position since the seek counts. A resume that makes no
-// progress for STALL_MS stops, and LIMIT_MS bounds one that never arrives.
+// progress for the core's stall time stops, and its limit bounds one that
+// never arrives.
 // It applies the same way to an initial start, a Retry, an automatic recovery
 // and a route switch; each starts a new load with its seek. The rules are the
 // shared core's (#991).
 internal class ReplayResumeLoad(val targetMs: Long, startedAtMs: Long) {
-    companion object {
-        const val STALL_MS = 8_000L
-        const val LIMIT_MS = 30_000L
-        const val TARGET_TOLERANCE_MS = 1_000L
-    }
-
     private var state = replayResumeLoadStart(targetMs, startedAtMs)
 
     // A missing player or snapshot is no progress; the bounds still apply.

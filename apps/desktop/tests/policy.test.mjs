@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-  ABEMA_MEDIA_RULE, APP_ENTRY, APP_ORIGIN, admitCors as admitWith, admitTwitchMedia, contentType, corsUrlPatterns,
+  abemaMediaRule, APP_ENTRY, APP_ORIGIN, admitCors as admitWith, admitTwitchMedia, contentType, corsUrlPatterns,
   externalOpenAllowed, frameNavigationAllowed, isAppUrl, isTwitchMediaUrl, permissionAllowed, providerFrameOf, providerFrameOrigin,
   resolveAppAsset, withAllowedOrigin, providerCorsRules, withoutOrigin,
 } from '../dist/policy.js';
@@ -12,6 +13,10 @@ import { loadCore } from '../dist/core.js';
 const CORE = loadCore();
 const PROVIDER_CORS_RULES = providerCorsRules(CORE);
 const admitCors = value => admitWith(value, PROVIDER_CORS_RULES);
+// Playback's media token, naming the pinned provider app version (#1373).
+const { appVersion } = JSON.parse(await readFile(new URL('../../../providers/abema/bundles.json', import.meta.url), 'utf8'));
+const mediaToken = 'https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo' +
+  `&appVersion=${appVersion}`;
 
 const root = join('/', 'srv', 'web');
 
@@ -112,7 +117,7 @@ test('ABEMA setup and metadata requests are admitted only in their exact shapes'
   const api = 'https://api.p-c3-e.abema-tv.com';
   assert.equal(ruleOf(request('https://abema.tv/api/auth/login/guest', 'POST')), 'abema-guest');
   assert.equal(ruleOf(request(`${api}/v1/users/USER_1-a`)), 'abema-profile');
-  assert.equal(ruleOf(request(`${api}/v1/media/token?osName=pc&appVersion=v1`)), 'abema-media-token');
+  assert.equal(ruleOf(request(mediaToken)), 'abema-media-token');
   assert.equal(ruleOf(request(`${api}/v1/video/programs/394-72_s10_p8529`)), 'abema-program');
   assert.equal(ruleOf(request('https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/a:b.c~d-1')), 'abema-playback-resources');
   assert.equal(ruleOf(request('https://api.abema.io/v1/channels')), 'abema-channels');
@@ -128,6 +133,12 @@ test('ABEMA setup and metadata requests are admitted only in their exact shapes'
     request('https://abema.tv/now-on-air/abema-news', 'POST'), request('https://ds-glb-linear-abematv.akamaized.net/region?x=1'),
     request('https://ds-glb-linear-abematv.akamaized.net/other'), request('https://vod-abematv.akamaized.net/region'),
     request('https://ds-linear-abematv.akamaized.net/region', 'POST'),
+    // Android's profile and media-token shapes (#1373): no query, email or
+    // other ID characters, and only the fixed client fields in their order.
+    request(`${api}/v1/users/USER_1-a/email`), request(`${api}/v1/users/USER.1`), request(`${api}/v1/users/USER_1-a?x=1`),
+    request(`${api}/v1/media/token?osName=pc&appVersion=v1`), request(`${api}/v1/media/token`),
+    request(`${mediaToken}&x=1`),
+    request(mediaToken.replace('ja-JP', 'ja_JP')),
   ]) assert.equal(admitCors(value), undefined, `${value.method} ${value.url}`);
   // A saved series' episodes (#550): exactly the content-list queries the app builds.
   const list = `${api}/v1/contentlist`, contents = 'seasonId=S_s1&orderType=desc&limit=20&offset=20&includes=liveEvent%2Cslot&viewingTypes=1%2C3';
@@ -176,7 +187,7 @@ test('preflights are admitted only for a rule method and its listed headers', ()
   const api = 'https://api.p-c3-e.abema-tv.com';
   assert.deepEqual(admitCors(preflight('https://abema.tv/api/auth/login/guest', 'POST', 'content-type')),
     { rule: 'abema-guest', preflight: true, method: 'POST', headers: ['content-type'] });
-  assert.deepEqual(admitCors(preflight(`${api}/v1/media/token?osName=pc`, 'GET', 'Authorization')),
+  assert.deepEqual(admitCors(preflight(mediaToken, 'GET', 'Authorization')),
     { rule: 'abema-media-token', preflight: true, method: 'GET', headers: ['authorization'] });
   assert.deepEqual(admitCors(preflight(`${api}/v1/media/slots/s1?include=payperview`, 'GET', 'authorization')),
     { rule: 'abema-slot', preflight: true, method: 'GET', headers: ['authorization'] });
@@ -196,10 +207,11 @@ test('the ABEMA license POST is admitted only from the ABEMA frame origin, and g
   const from = (origin, value) => ({ ...value, requestHeaders: { ...value.requestHeaders, Origin: origin } });
   const license = 'https://license.p-c3-e.abema-tv.com/abematv-dash';
   // Live channel and slot (abema-app-live.ts), replay program, and a replay
-  // template's optional keys (abema-app-replay.ts).
+  // template's optional keys (abema-app-replay.ts), by the shared core's
+  // license rule (#1373).
   const live = `${license}?t=TOKEN&cid=abema-news&ct=channel`;
   for (const url of [live, `${license}?t=TOKEN&cid=slot-1_A&ct=slot`, `${license}?t=TOKEN&ct=program&cid=394-72_s10_p8529`,
-    `${license}?t=TOKEN&ct=program&cid=394-72_s10_p8529&tt=a&tk=b&dt=c`]) {
+    `${license}?t=TOKEN&ct=program&cid=394-72_s10_p8529&tt=a&tk=b&dt=web_android`]) {
     assert.deepEqual(admitCors(from(frame, request(url, 'POST', { 'Content-Type': 'application/json' }))),
       { rule: 'abema-license', preflight: false, method: 'POST', headers: [], origin: frame }, url);
     assert.deepEqual(admitCors(from(frame, preflight(url, 'POST', 'content-type'))),
@@ -234,7 +246,11 @@ test('the ABEMA license POST is admitted only from the ABEMA frame origin, and g
     'https://api.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&cid=abema-news&ct=channel',
     `${live}#x`, `${license}?cid=abema-news&ct=channel`, `${license}?t=&cid=abema-news&ct=channel`,
     `${license}?t=TOKEN&cid=abema-news`, `${license}?t=TOKEN&cid=abema-news&ct=other`, `${license}?t=TOKEN&ct=channel`,
-    `${license}?t=TOKEN&cid=-x&ct=channel`, `${license}?t=TOKEN&cid=a%2Fb&ct=channel`, `${live}&t=OTHER`, `${live}&x=1`]) {
+    `${license}?t=TOKEN&cid=-x&ct=channel`, `${license}?t=TOKEN&cid=a%2Fb&ct=channel`, `${live}&t=OTHER`, `${live}&x=1`,
+    // Android's rule (#1373): dt names only its runtime, a channel or slot
+    // names nothing else, and no value carries a control character.
+    `${license}?t=TOKEN&ct=program&cid=394-72_s10_p8529&dt=c`, `${live}&tt=a`, `${license}?t=TOKEN&cid=slot-1_A&ct=slot&dt=web_android`,
+    `${license}?t=TO%0AKEN&ct=program&cid=394-72_s10_p8529`, `${license}?t=${'a'.repeat(4096)}&ct=program&cid=394-72_s10_p8529`]) {
     assert.equal(admitCors(from(frame, request(url, 'POST'))), undefined, url);
     assert.equal(admitCors(from(frame, preflight(url, 'POST', 'content-type'))), undefined, url);
   }
@@ -316,7 +332,7 @@ test('ABEMA media is admitted only from ABEMA\'s frame origin and granted to it'
   assert.equal(ruleOf(request('https://ds-glb-linear-abematv.akamaized.net/region')), 'abema-region-cdn');
   assert.deepEqual(admitCors({ ...preflight('https://vod-abematv.akamaized.net/a.m4s', 'GET'), requestHeaders: { Origin: frame,
     'Access-Control-Request-Method': 'GET' } }), { rule: 'abema-media', preflight: true, method: 'GET', headers: [], origin: frame });
-  assert.deepEqual(corsUrlPatterns([ABEMA_MEDIA_RULE]), ['https://*.akamaized.net/*']);
+  assert.deepEqual(corsUrlPatterns([abemaMediaRule(CORE)]), ['https://*.akamaized.net/*']);
 });
 
 test('a listed broadcast\'s catch-up manifest is admitted for its replay length only in the core\'s slot shape (#672)', () => {

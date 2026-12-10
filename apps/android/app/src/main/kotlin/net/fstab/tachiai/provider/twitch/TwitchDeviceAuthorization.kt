@@ -70,4 +70,3 @@ internal fun parseDeviceChallenge(response: DeviceAuthResponse): DeviceChallenge
         ?: throw InvalidDeviceResponse()
     return DeviceChallenge(deviceCode, activation, timing.expiresMs, timing.intervalMs)
 }
-

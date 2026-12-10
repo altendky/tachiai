@@ -1,5 +1,6 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { abemaDeclaredMediaVerdict } from './abema-protected-binding';
+import { dashManifestLoad, type DashManifestLoadHistory } from './abema-dash-loads';
 import { createClosedBrowserFetch } from './twitch-transport';
 import { MediaRequestTimer, mediaRequestTiming, type MediaRequestTiming } from './media-request-timer';
 import { mediaRetryDelay, retryWait, type MediaAttemptOutcome, type MediaRetryTable } from './media-retry';
@@ -106,9 +107,8 @@ export class AbemaDashPolicy {
   private indexing = false;
   private bytes = 0;
   private requests = 0;
-  private manifests = 0;
-  // Recent manifest admissions of a dynamic (live) source, which refreshes.
-  private readonly refreshes: number[] = [];
+  // The source's manifest loads so far, by the core's rule (#1373).
+  private manifestLoads: DashManifestLoadHistory | null = null;
   private activeRequests = 0;
   private readonly receipts = new WeakMap<shaka.extern.Request, Receipt>();
   private readonly admitted = new WeakSet<shaka.extern.Request>();
@@ -408,16 +408,15 @@ export class AbemaDashPolicy {
     return kind;
   }
 
-  // The core's load limits (#1276), for each attempt at the manifest, its
-  // retries (#1279) included. A live manifest refreshes for the whole
-  // session, so only its rate is bounded.
+  // The core's load limits (#1276) and rule (#1373), for each attempt at the
+  // manifest, its retries (#1279) included. A live manifest refreshes for
+  // the whole session, so only its rate is bounded.
   private manifestLoad(): void {
     const limits = this.admission;
     if (!limits) this.fail('LIMIT');
-    if (this.dynamicSource) {
-      const now = this.now(); while (this.refreshes.length && this.refreshes[0] <= now - 60000) this.refreshes.shift();
-      if (this.refreshes.push(now) > limits.liveLoadsPerMinute) this.fail('LIMIT');
-    } else if (++this.manifests > limits.staticLoads) this.fail('LIMIT');
+    const step = dashManifestLoad(this.manifestLoads, this.dynamicSource, this.now(), limits);
+    this.manifestLoads = step.loads;
+    if (!step.admitted) this.fail('LIMIT');
   }
 
   protected createMediaPlugin(fetcher = createClosedBrowserFetch((url, method) =>

@@ -10,6 +10,7 @@
 mod airing;
 mod auto_recovery;
 mod dash_admission;
+mod dash_loads;
 mod failure;
 mod latch;
 mod media_response;
@@ -23,6 +24,7 @@ mod waiting;
 pub use airing::*;
 pub use auto_recovery::*;
 pub use dash_admission::*;
+pub use dash_loads::*;
 pub use failure::*;
 pub use latch::*;
 pub use media_response::*;

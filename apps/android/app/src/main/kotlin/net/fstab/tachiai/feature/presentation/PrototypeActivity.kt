@@ -286,6 +286,7 @@ import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.platform.diagnostics.FailureSlot
 import net.fstab.tachiai.platform.diagnostics.ViewerMainSteps
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.rejoinWaits
 import net.fstab.tachiai.core.cleanupRecovery
 import net.fstab.tachiai.core.ViewerStatus
 
@@ -2226,8 +2227,9 @@ open class PrototypeActivity : ComponentActivity() {
                 setPlaybackIntent(false, PlaybackHealthIntent.PLAY_REFUSED)
                 return
             }
+            // The sibling buffers: wait for it (the shared core's rule, #1495).
             val peer = runCatching { retry.sibling.timingSnapshot() }.getOrNull()
-            if (peer != null && peer.playWhenReady && !peer.playing && peer.state in setOf(2, 3) && !peer.playingAd) {
+            if (rejoinWaits(peer?.core(), peer?.state == Player.STATE_BUFFERING)) {
                 playMessage = ViewerStatus.WaitingToRejoin
                 return
             }

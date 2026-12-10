@@ -498,8 +498,14 @@ callbacks; the browser adapter enables Shaka 5.3.2's quality observer and projec
 `mediaqualitychanged` metadata associated with buffered content at its polled
 playhead. The browser explicitly identifies this `last-sdk-buffered-playhead` basis,
 keeps it separate from requested/selected tracks and omits unsupported or unknown
-numeric properties. Neither the event nor selected tracks establish decoder or
-acoustic output. This mechanism adds no Quality controls, saved preferences,
+numeric properties. A stream's RFC 6381 codecs string names its codec, and
+each number is kept within the limits, by the shared core's rules
+(`quality_codec_of_codecs`, `quality_format_limits`,
+[#1495](https://github.com/altendky/tachiai/issues/1495)); Android reads a
+MIME type with the same limits (`quality_track_of_format`). `formats.ts`
+serves the page and the ABEMA provider frame, which cannot compile the core,
+so it keeps a copy tested against the core's vectors and limits. Neither the
+event nor selected tracks establish decoder or acoustic output. This mechanism adds no Quality controls, saved preferences,
 provider requests or approved UX exception. Its
 [fixture scope and limits](web-pair-fixture.md#buffered-format-observations)
 remain distinct from product/provider acceptance.
@@ -633,6 +639,13 @@ differ:
   desktop app may not hold one; this is unverified.
 - The web refuses a provider whose route is not ready before the viewer opens,
   so no feed carries a provider startup failure.
+- A retried feed waits to rejoin while its partner is requested playing but
+  buffers, outside an advertisement, by the shared core's `rejoin_waits`
+  ([#1495](https://github.com/altendky/tachiai/issues/1495)), as Android's
+  `playReadyFeeds` does. A browser feed has no separate buffering state: a
+  prepared partner that is requested playing but not playing counts as
+  buffering, and the web looks again every move poll rather than on the
+  partner's change. Web samples report no advertisement.
 - Media manifest and segment requests use the shared core's limits
   ([#1263](https://github.com/altendky/tachiai/issues/1263)). Android's
   player limits connecting (5 s) and each wait for bytes (10 s). A browser

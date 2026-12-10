@@ -618,7 +618,7 @@ buffer; the web and desktop players use neither.
 | HLS recorder | `hls_recorder_references`, `hls_recorder_rewrite`, `hls_recorder_report_due` and their records | `NativeHlsLiveRecorder.kt` keeps the state, resolves references with `java.net.URI`, publishes to the cache and logs |
 | Rewind buffer | `live_cache_limits`, `live_cache_rendition`, `live_recorded_format`, `live_recorded_rendition_pinned`, `live_cache_record_due_ms`, `live_cache_horizon_ms`, `live_cache_byte_evictions` | `NativeLiveSegmentCache.kt`, `NativeRecordedRenditionSelection.kt` |
 | Live DASH retention | `dash_retention_limits`, `dash_live_window_extension_ms`, `dash_timeline_retention`, `dash_retained_periods`, `dash_periods_out_of_sync`, `dash_segment_window`, `dash_segment_range` | `BoundedDashManifestParser.kt` (Media3's parser, segment index and URL templates stay) |
-| Player tuning | `native_player_tuning` (buffer durations, the live target range and catch-up speeds, the rewritten playlist cap, the DRM keepalive, playback budgets and the media setup limit), `quality_track_of_format` | `BoundedNativePlayer.kt`, `BoundedNativeDashPlayer.kt`, `NativePlaybackBudget.kt`, `BoundedMediaDataSource.kt`, `NativePlayerQuality.kt` |
+| Player tuning | `native_player_tuning` (buffer durations, the live target range and catch-up speeds, the rewritten playlist cap, the DRM keepalive, playback budgets and the media setup limit), `quality_track_of_format`, `quality_format_limits`, `quality_codec_of_codecs` (a codecs string, for the web's players, #1495) | `BoundedNativePlayer.kt`, `BoundedNativeDashPlayer.kt`, `NativePlaybackBudget.kt`, `BoundedMediaDataSource.kt`, `NativePlayerQuality.kt` |
 
 ## Failure journal
 
@@ -1148,7 +1148,7 @@ those tests assert:
 | Live windows and the 6:00 limit (#618, #895) | `live_rewind_span_ms`, `behind_live_ms`, `live_delay_ms`, `live_delay_room_ms`, `live_delay_exceeded`, `configured_live_start_ms`, `stale_live_resume`, `oldest_resume_plan`, `oldest_resume_notice`, `outside_live_window`, `play_plan` (#1377) | `NativeLiveRewind.kt`, `NativeMixedPair.play`, `PrototypePlaybackController.play` |
 | Advance (#660, #707) | `relative_nudge_plan`, `nudge_delay_limited`, `live_forward_room_ms`, `live_forward_exceeded`, `full_step_available` (#1377) | `NativeRelativeNudge.kt`, `NativeMixedPair.shift` |
 | Mark (#973) | `marked_alignment_plan`, `event_marks_apply`, `mark_alignment`, `event_mark_notice`, `mark_receipt`, `mark_dispatch`, `mark_receipt_check` (#1377) | `NativeMarkedAlignment.kt`, `NativeEventMarks.kt`, `NativePairViewer.kt` |
-| Building delay (#618) | `delay_build_plan`, `delay_build_recorded_ms`, `delay_build_need_ms`, `delay_build_remaining_ms`, `delay_build_countdown`, `delay_build_pane_text` (#1495) | `NativeDelayBuild.kt` |
+| Building delay (#618) | `delay_build_plan`, `delay_build_recorded_ms`, `delay_build_need_ms`, `delay_build_remaining_ms`, `delay_build_countdown`, `delay_build_pane_text` (#1495), `delay_build_anchor`, `delay_build_poll`, `delay_build_adjust` (#1495) | `NativeDelayBuild.kt`, `NativeMixedPair.kt` |
 | Skip, Live and Start over (#655, #660, #961) | `pair_skip_plan`, `live_plan`, `replay_start_plan`, `skip_plan_drift`, `behind_live_point_ms`, `live_skip_range` | `NativePairSkip.kt` |
 | Timing steps and marked alignments (#1377) | `timing_step_next` | `NativeMixedPair.shift`, `NativeMixedPair.shiftRelative`, `NativeMixedPair.alignRelative`, `NativeMixedPair.pollTiming` |
 | Moving the feeds together (#1299) | `pair_move_next` | `NativeMixedPair.moveTogether`, `NativeMixedPair.pollSkip`, `PrototypePlaybackController.seekSingle` |
@@ -1169,8 +1169,10 @@ message the host wrote itself (for example "Returned to live; …") is
 SHA-256 of the same length-prefixed public identity Android hashed, so stored
 records keep their keys; the core carries its own SHA-256 rather than a
 cryptography dependency. `NativeMixedPair` keeps its building-delay
-transaction: dispatch, admission, holds and resumes, while the rules it
-judges each poll by are the core's. Its Timing, Mark, move, catch-up and
+transaction: dispatch, admission, holds, seeks and resumes, while each
+build's clocks, what each poll does and how a Timing step changes it are the
+core's (#1495: `delay_build_anchor`, `delay_build_poll`,
+`delay_build_adjust`). Its Timing, Mark, move, catch-up and
 resume transactions are the core's step machines; it holds, seeks, plays and
 reports what its players did.
 
@@ -1342,8 +1344,11 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   feed's session override wins over its stream's saved default. The field
   reads "Actual Video: …" for the format played, and the panel's message
   (saving, saved, reset, failed, refused) follows each field's capability
-  line. Status lists the first 24 tracks the player reports. Codec
-  detection, track limits, the store and its parsing stay native.
+  line. Status lists the first 24 tracks the player reports. A track's
+  codec from its codecs string and the limits a reported format keeps are
+  the core's (`quality_codec_of_codecs`, `quality_format_limits`, #1495;
+  the web's `formats.ts` keeps a tested copy, which the ABEMA provider frame
+  uses too). Track limits, the store and its parsing stay native.
 - **The stage.** A pair's mix keeps one feed at the overall volume and
   attenuates the other by the balance; a single feed plays at the overall
   volume, and a muted feed is silent. Portrait stacks A over B at their

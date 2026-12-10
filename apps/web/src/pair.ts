@@ -1,5 +1,5 @@
 import { Harness, type CommandResult, type Observation, type PlayerFactory, type PlayerSession, type RelativePlan, type Source, type TimingCore } from './player';
-import { copyRequest, validRequest, type QualityKind, type QualityRequest } from './quality';
+import { copyRequest, requestValid, type QualityKind, type QualityRequest } from './quality';
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
 import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import { feedFailure, reportedObservation, type FeedFailure } from './feed-failure';
@@ -382,7 +382,7 @@ export class PairFixture {
 
   setQualityOverride(side: Side, kind: QualityKind, request: QualityRequest | undefined): CommandResult {
     if (this.mode !== 'viewer' || this.timing || this.qualitySave || this.qualityStore !== 'ready') return 'unavailable';
-    if (request !== undefined && !validRequest(request, kind)) return 'invalid';
+    if (request !== undefined && !requestValid(this.core, request, kind)) return 'invalid';
     if (request === undefined) delete this.overrides[side][kind];
     else this.overrides[side][kind] = copyRequest(request);
     // As Android's, a new choice replaces the panel's message.
@@ -711,6 +711,18 @@ export class PairFixture {
         const playRun = this.playGeneration;
         // A retried feed rejoins a partner that plays on (Android's rejoin).
         const other = side === 'A' ? 'B' : 'A';
+        // As Android's playReadyFeeds, it waits while that partner buffers
+        // (the core's rejoin_waits; a prepared web feed that is not playing
+        // is loading or seeking, #737, #1495).
+        const waits = () => this.retrying[side] && this.attached(other) && this.core.rejoinWaits(this.sample(other), true);
+        if (waits()) {
+          this.moveStatus({ kind: 'waitingToRejoin' });
+          do {
+            await new Promise(resolve => setTimeout(resolve, MOVE_POLL_MS));
+            if (!current() || this.slots[side].current !== player) return 'cancelled';
+            if (playRun !== this.playGeneration) return 'completed';
+          } while (waits());
+        }
         const rejoin = this.retrying[side] && this.attached(other) && this.slots[other].current?.observe().paused === false;
         outcome = await player.play();
         if (!current() || this.slots[side].current !== player) return 'cancelled';

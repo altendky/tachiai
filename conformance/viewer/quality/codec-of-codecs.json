@@ -1,0 +1,350 @@
+{
+  "function": "quality_codec_of_codecs",
+  "description": "A stream's RFC 6381 codecs string as a closed codec name, as the web's players report it (web formats.ts, #1495). Case is ignored; over 128 characters or of the other kind is other.",
+  "cases": [
+    {
+      "name": "video 'avc1.64001f'",
+      "input": {
+        "kind": "video",
+        "codecs": "avc1.64001f"
+      },
+      "expected": "avc"
+    },
+    {
+      "name": "video 'AVC1.64001F'",
+      "input": {
+        "kind": "video",
+        "codecs": "AVC1.64001F"
+      },
+      "expected": "avc"
+    },
+    {
+      "name": "video 'avc3.4d401e'",
+      "input": {
+        "kind": "video",
+        "codecs": "avc3.4d401e"
+      },
+      "expected": "avc"
+    },
+    {
+      "name": "video 'avc1.64001'",
+      "input": {
+        "kind": "video",
+        "codecs": "avc1.64001"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "video 'avc1.64001fa'",
+      "input": {
+        "kind": "video",
+        "codecs": "avc1.64001fa"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "video 'avc1.64001g'",
+      "input": {
+        "kind": "video",
+        "codecs": "avc1.64001g"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "video 'avc2.64001f'",
+      "input": {
+        "kind": "video",
+        "codecs": "avc2.64001f"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "video 'hev1.1.6.L93.B0'",
+      "input": {
+        "kind": "video",
+        "codecs": "hev1.1.6.L93.B0"
+      },
+      "expected": "hevc"
+    },
+    {
+      "name": "video 'hvc1.2.4.L120.90'",
+      "input": {
+        "kind": "video",
+        "codecs": "hvc1.2.4.L120.90"
+      },
+      "expected": "hevc"
+    },
+    {
+      "name": "video 'hvc1.'",
+      "input": {
+        "kind": "video",
+        "codecs": "hvc1."
+      },
+      "expected": "other"
+    },
+    {
+      "name": "video 'hvc1.1_6'",
+      "input": {
+        "kind": "video",
+        "codecs": "hvc1.1_6"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "video 'av01.0.04M.08'",
+      "input": {
+        "kind": "video",
+        "codecs": "av01.0.04M.08"
+      },
+      "expected": "av1"
+    },
+    {
+      "name": "video 'av01'",
+      "input": {
+        "kind": "video",
+        "codecs": "av01"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "video 'vp8'",
+      "input": {
+        "kind": "video",
+        "codecs": "vp8"
+      },
+      "expected": "vp8"
+    },
+    {
+      "name": "video 'vp8.0'",
+      "input": {
+        "kind": "video",
+        "codecs": "vp8.0"
+      },
+      "expected": "vp8"
+    },
+    {
+      "name": "video 'vp08.00.10.08'",
+      "input": {
+        "kind": "video",
+        "codecs": "vp08.00.10.08"
+      },
+      "expected": "vp8"
+    },
+    {
+      "name": "video 'vp08.0a'",
+      "input": {
+        "kind": "video",
+        "codecs": "vp08.0a"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "video 'vp9'",
+      "input": {
+        "kind": "video",
+        "codecs": "vp9"
+      },
+      "expected": "vp9"
+    },
+    {
+      "name": "video 'VP9.0'",
+      "input": {
+        "kind": "video",
+        "codecs": "VP9.0"
+      },
+      "expected": "vp9"
+    },
+    {
+      "name": "video 'vp09.00.10.08'",
+      "input": {
+        "kind": "video",
+        "codecs": "vp09.00.10.08"
+      },
+      "expected": "vp9"
+    },
+    {
+      "name": "video 'vp9.1'",
+      "input": {
+        "kind": "video",
+        "codecs": "vp9.1"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "video 'mp4a.40.2'",
+      "input": {
+        "kind": "video",
+        "codecs": "mp4a.40.2"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "video ' avc1.64001f'",
+      "input": {
+        "kind": "video",
+        "codecs": " avc1.64001f"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "video 'avc1.64001f\\n'",
+      "input": {
+        "kind": "video",
+        "codecs": "avc1.64001f\n"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "video ''",
+      "input": {
+        "kind": "video",
+        "codecs": ""
+      },
+      "expected": "other"
+    },
+    {
+      "name": "audio 'mp4a.40.2'",
+      "input": {
+        "kind": "audio",
+        "codecs": "mp4a.40.2"
+      },
+      "expected": "aac"
+    },
+    {
+      "name": "audio 'MP4A.40.5'",
+      "input": {
+        "kind": "audio",
+        "codecs": "MP4A.40.5"
+      },
+      "expected": "aac"
+    },
+    {
+      "name": "audio 'mp4a.40.29'",
+      "input": {
+        "kind": "audio",
+        "codecs": "mp4a.40.29"
+      },
+      "expected": "aac"
+    },
+    {
+      "name": "audio 'mp4a.40.3'",
+      "input": {
+        "kind": "audio",
+        "codecs": "mp4a.40.3"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "audio 'opus'",
+      "input": {
+        "kind": "audio",
+        "codecs": "opus"
+      },
+      "expected": "opus"
+    },
+    {
+      "name": "audio 'Opus'",
+      "input": {
+        "kind": "audio",
+        "codecs": "Opus"
+      },
+      "expected": "opus"
+    },
+    {
+      "name": "audio 'vorbis'",
+      "input": {
+        "kind": "audio",
+        "codecs": "vorbis"
+      },
+      "expected": "vorbis"
+    },
+    {
+      "name": "audio 'ac-3'",
+      "input": {
+        "kind": "audio",
+        "codecs": "ac-3"
+      },
+      "expected": "ac3"
+    },
+    {
+      "name": "audio 'ec-3'",
+      "input": {
+        "kind": "audio",
+        "codecs": "ec-3"
+      },
+      "expected": "eac3"
+    },
+    {
+      "name": "audio 'mp3'",
+      "input": {
+        "kind": "audio",
+        "codecs": "mp3"
+      },
+      "expected": "mp3"
+    },
+    {
+      "name": "audio 'mp4a.40.34'",
+      "input": {
+        "kind": "audio",
+        "codecs": "mp4a.40.34"
+      },
+      "expected": "mp3"
+    },
+    {
+      "name": "audio 'mp4a.69'",
+      "input": {
+        "kind": "audio",
+        "codecs": "mp4a.69"
+      },
+      "expected": "mp3"
+    },
+    {
+      "name": "audio 'mp4a.6B'",
+      "input": {
+        "kind": "audio",
+        "codecs": "mp4a.6B"
+      },
+      "expected": "mp3"
+    },
+    {
+      "name": "audio 'mp4a.6c'",
+      "input": {
+        "kind": "audio",
+        "codecs": "mp4a.6c"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "audio 'avc1.64001f'",
+      "input": {
+        "kind": "audio",
+        "codecs": "avc1.64001f"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "audio 'flac'",
+      "input": {
+        "kind": "audio",
+        "codecs": "flac"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "video 'hvc1.1111111111111111111' (128 characters)",
+      "input": {
+        "kind": "video",
+        "codecs": "hvc1.111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "expected": "hevc"
+    },
+    {
+      "name": "video 'hvc1.1111111111111111111' (129 characters)",
+      "input": {
+        "kind": "video",
+        "codecs": "hvc1.1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "expected": "other"
+    }
+  ]
+}

@@ -22,7 +22,11 @@ function bounded(value: unknown, maximum: number, integer = true): number | unde
     (!integer || Number.isSafeInteger(value)) ? value : undefined;
 }
 
-function codec(value: unknown, kind: 'video' | 'audio'): FormatCodec {
+// The shared core's quality_codec_of_codecs and quality_format_limits
+// (#1495). The ABEMA provider frame cannot compile the core, and this module
+// serves it and the page alike, so it keeps a copy tested against the core's
+// vectors and limits (quality-rules.spec.ts).
+export function formatCodec(value: unknown, kind: 'video' | 'audio'): FormatCodec {
   if (typeof value !== 'string' || value.length > 128) return 'OTHER';
   const name = value.toLowerCase();
   if (kind === 'video') {
@@ -47,7 +51,7 @@ export function playheadFormat(value: unknown, position?: unknown): PlayheadForm
   const raw = value as Record<string, unknown>;
   if (raw.contentType !== 'audio' && raw.contentType !== 'video') return undefined;
   const common = {
-    codec: codec(raw.codecs, raw.contentType), declaredBitrateBps: bounded(raw.bandwidth, 2_147_483_647),
+    codec: formatCodec(raw.codecs, raw.contentType), declaredBitrateBps: bounded(raw.bandwidth, 2_147_483_647),
     observedAtPositionMs: typeof position === 'number' && position >= 0 ? milliseconds(position) : undefined,
   };
   return raw.contentType === 'video' ? {

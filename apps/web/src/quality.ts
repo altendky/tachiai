@@ -24,6 +24,32 @@ export interface QualitySnapshot {
 }
 export const autoPreferences = (): QualityPreferences => ({ video: null, audio: null });
 
+// The stored form of a request: Auto (null) or a plain record with only its
+// kind's fields, an upper-case codec name and whole numbers.
+function requestShape(value: unknown, kind: QualityKind): value is QualityRequest {
+  if (value === null) return true;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  const keys = kind === 'video' ? ['kind', 'codec', 'bitrateBps', 'width', 'height'] :
+    ['kind', 'codec', 'bitrateBps', 'channelCount', 'sampleRateHz'];
+  if (Object.keys(v).some(key => !keys.includes(key)) || v.kind !== kind) return false;
+  if (typeof v.codec !== 'string' || v.codec !== v.codec.toUpperCase()) return false;
+  return keys.slice(2).every(key => v[key] === undefined || Number.isSafeInteger(v[key]));
+}
+
+// Whether a request can be made for `kind`: the shared core's
+// quality_request_valid (Android's NativeQualityRequest, #1495) on the stored
+// form.
+export type QualityValidCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'qualityRequestValid'>;
+export function requestValid(core: QualityValidCore, value: unknown, kind: QualityKind): value is QualityRequest {
+  if (!requestShape(value, kind)) return false;
+  // A codec name the core does not know is refused.
+  try { return core.qualityRequestValid(kind, coreRequest(value)); } catch { return false; }
+}
+
+// The stores and IPC check a request without the core (#1376), so they keep
+// this copy of quality_request_valid, tested against the core's vectors
+// (quality.spec.ts).
 export function validRequest(value: unknown, kind: QualityKind): value is QualityRequest {
   if (value === null) return true;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -47,7 +73,7 @@ export function sameRequest(a: QualityRequest, b: QualityRequest): boolean {
 export const copyRequest = (value: QualityRequest): QualityRequest => value ? { ...value } : null;
 // The shared core's records (#991), which resolve, decide and word a feed's
 // quality; these types stay the player's and the store's.
-export type QualityCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'qualityResolve'>;
+export type QualityCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'qualityResolve' | 'qualityRequestValid'>;
 export const coreTrack = (value: QualityTrack | PlayheadFormat): CoreTrack => {
   const bitrateBps = 'bitrateBps' in value ? value.bitrateBps : 'declaredBitrateBps' in value ? value.declaredBitrateBps : undefined;
   return { kind: value.kind, codec: value.codec.toLowerCase() as QualityCodec, bitrateBps: bitrateBps ?? null,
@@ -68,7 +94,7 @@ const webOutcome = (control: CoreControl): QualityControl['outcome'] =>
 
 type Variant = shaka.extern.Variant;
 type Stream = shaka.extern.Stream;
-function descriptor(stream: Stream, kind: QualityKind): QualityTrack | undefined {
+function descriptor(core: QualityValidCore, stream: Stream, kind: QualityKind): QualityTrack | undefined {
   const format = playheadFormat({ contentType: kind, codecs: stream.codecs, bandwidth: stream.bandwidth,
     width: stream.width, height: stream.height, channelsCount: stream.channelsCount,
     audioSamplingRate: stream.audioSamplingRate });
@@ -77,7 +103,7 @@ function descriptor(stream: Stream, kind: QualityKind): QualityTrack | undefined
     bitrateBps: format.declaredBitrateBps, width: stream.width ?? undefined, height: stream.height ?? undefined } :
     { kind, codec: format.codec, bitrateBps: format.declaredBitrateBps,
       channelCount: stream.channelsCount ?? undefined, sampleRateHz: stream.audioSamplingRate ?? undefined };
-  return validRequest(value, kind) ? value : undefined;
+  return requestValid(core, value, kind) ? value : undefined;
 }
 
 // This policy sees only variants already admitted by the pinned SDK's content
@@ -142,7 +168,7 @@ export class PlayerQuality {
     const fits = (s: Stream) => !s.width || !s.height || width <= 0 || height <= 0 ||
       s.width <= width && s.height <= height || s.width <= height && s.height <= width;
     const candidates = (kind: QualityKind) => [...new Set(variants.map(v => v[kind]).filter((s): s is Stream => s !== null))]
-      .flatMap(stream => { const value = descriptor(stream, kind); return value && (kind !== 'video' || fits(stream)) ? [{ stream, value }] : []; });
+      .flatMap(stream => { const value = descriptor(this.core, stream, kind); return value && (kind !== 'video' || fits(stream)) ? [{ stream, value }] : []; });
     let eligible = variants;
     // Audio-first is meaningful only among SDK-comparable supported streams.
     // Audio-only sources keep ordinary adaptation in Auto. The shared core
@@ -168,7 +194,7 @@ export class PlayerQuality {
   }
 
   request(preferences: QualityPreferences): boolean {
-    if (this.retired || !validRequest(preferences.video, 'video') || !validRequest(preferences.audio, 'audio')) return false;
+    if (this.retired || !requestValid(this.core, preferences.video, 'video') || !requestValid(this.core, preferences.audio, 'audio')) return false;
     this.applicationValid = false;
     this.requests = { video: copyRequest(preferences.video), audio: copyRequest(preferences.audio) };
     for (const kind of ['video', 'audio'] as const) this.controls[kind] = { ...this.controls[kind],
@@ -181,7 +207,7 @@ export class PlayerQuality {
     return true;
   }
   matches(preferences: QualityPreferences): boolean {
-    return this.applicationValid && validRequest(preferences.video, 'video') && validRequest(preferences.audio, 'audio') &&
+    return this.applicationValid && requestValid(this.core, preferences.video, 'video') && requestValid(this.core, preferences.audio, 'audio') &&
       sameRequest(this.applied.video, preferences.video) && sameRequest(this.applied.audio, preferences.audio) &&
       sameRequest(this.requests.video, preferences.video) && sameRequest(this.requests.audio, preferences.audio);
   }

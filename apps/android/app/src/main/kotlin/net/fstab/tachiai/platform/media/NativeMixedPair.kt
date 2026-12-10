@@ -1,7 +1,12 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.DelayBuildAdjustInput
+import net.fstab.tachiai.core.DelayBuildAdjustStep
 import net.fstab.tachiai.core.DelayBuildAnchor
 import net.fstab.tachiai.core.DelayBuildCancel
+import net.fstab.tachiai.core.DelayBuildPollInput
+import net.fstab.tachiai.core.DelayBuildPollStep
+import net.fstab.tachiai.core.DelayBuildResuming
 import net.fstab.tachiai.core.DelayBuildStop
 import net.fstab.tachiai.core.FeedSample
 import net.fstab.tachiai.core.FeedSide
@@ -28,10 +33,10 @@ import net.fstab.tachiai.core.timingStepNext
 import net.fstab.tachiai.core.transactionResumeNext
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.viewerStatusText
-import net.fstab.tachiai.core.delayBuildProgress
-import net.fstab.tachiai.core.delayBuildReanchorTargetMs
+import net.fstab.tachiai.core.delayBuildAdjust
+import net.fstab.tachiai.core.delayBuildAnchor
+import net.fstab.tachiai.core.delayBuildPoll
 import net.fstab.tachiai.core.delayBuildRestoreShiftMs
-import net.fstab.tachiai.core.delayBuildResumed
 
 internal enum class NativeMixedSide { A, B }
 
@@ -347,14 +352,13 @@ internal class NativeMixedPair(
             }
             return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         }
-        // Each clock as the hold began: the held feed's has stopped.
+        // Each clock as the hold began: the held feed's has stopped. The
+        // shared core reads them (#1495).
         val heldValue = snapshot(held)
         val peerValue = snapshot(peer)
         if (!timingAdmitted(expected)) return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
-        val heldClock = heldValue?.takeIf { it.live || it.dynamic }?.contentTimeMs
-        val peerLive = peerValue != null && (peerValue.live || peerValue.dynamic)
-        val peerClock = if (peerLive) peerValue?.contentTimeMs else peerValue?.positionMs
-        if (heldClock == null || peerClock == null || peerValue?.playWhenReady != true) {
+        val anchor = delayBuildAnchor(heldValue?.core(), peerValue?.core())
+        if (anchor == null) {
             // Held for a moment only: let it play on where it was.
             playing(held, true)
             statusMessage = ViewerStatus.DelayBuildClockUnavailable
@@ -382,69 +386,49 @@ internal class NativeMixedPair(
                 return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
             }
         }
-        delayPending = DelayBuild(side, held, peer, plan.movementMs, plan.deltaMs, requestedMs, heldClock, peerClock,
-            peerLive, clockMs(), expected).also { it.remainingMs = -plan.movementMs - recorded }
+        delayPending = DelayBuild(side, held, peer, plan.movementMs, plan.deltaMs, requestedMs, anchor.heldClockMs,
+            anchor.peerClockMs, anchor.peerLive, clockMs(), expected).also { it.remainingMs = -plan.movementMs - recorded }
         busy = true
         statusMessage = ViewerStatus.DelayBuilding(side.core())
         return NativeSeekPlan(NativeSeekOutcome.REQUESTED)
     }
-
-    // Where a build stands, from both feeds' snapshots: how much further back
-    // the held feed still has to go (negative once past its target) and the
-    // window position it belongs at now. Null while that can't be read.
-    private class BuildProgress(val needMs: Long, val resumeTargetMs: Long, val resumeClockMs: Long)
-
-    private fun buildProgress(build: DelayBuild, heldValue: NativeTimingSnapshot, peerValue: NativeTimingSnapshot,
-        movementMs: Long = build.movementMs): BuildProgress? =
-        delayBuildProgress(build.anchor(), movementMs, heldValue.core(), peerValue.core())?.let {
-            BuildProgress(it.needMs, it.resumeTargetMs, it.resumeClockMs)
-        }
 
     private fun DelayBuild.anchor() = DelayBuildAnchor(heldClockMs, peerClockMs, peerLive)
 
     // A Timing step while a delay builds adjusts it (user, 2026-11-25). A step
     // that holds the feed further behind adds to the build, up to the delay
     // limit; an opposite step reduces it, and once nothing is left to build
-    // the held feed resumes at the net requested offset.
+    // the held feed resumes at the net requested offset. The shared core
+    // decides (#1495).
     fun adjustDelayBuild(deltaMs: Long): NativeDelayBuildAdjustment {
         val build = delayPending ?: return NativeDelayBuildAdjustment.NOT_BUILDING
-        if (closed || build.resumeClockMs != null || deltaMs == 0L) return NativeDelayBuildAdjustment.UNAVAILABLE
-        val total: Long
-        val requested: Long
-        val movement: Long
-        try {
-            total = Math.addExact(build.deltaMs, deltaMs)
-            requested = Math.addExact(build.requestedMs, deltaMs)
-            movement = if (build.side == NativeMixedSide.A) total else Math.negateExact(total)
-        } catch (_: ArithmeticException) { return NativeDelayBuildAdjustment.UNAVAILABLE }
+        if (closed) return NativeDelayBuildAdjustment.UNAVAILABLE
         val heldValue = snapshot(build.held)
         val peerValue = snapshot(build.peer)
-        val progress = if (heldValue != null && peerValue != null) buildProgress(build, heldValue, peerValue, movement) else null
-        val need = progress?.needMs ?: try { Math.subtractExact(build.remainingMs,
-            if (build.side == NativeMixedSide.A) deltaMs else Math.negateExact(deltaMs)) }
-            catch (_: ArithmeticException) { return NativeDelayBuildAdjustment.UNAVAILABLE }
-        val further = movement < build.movementMs
-        if (further && heldValue != null && need > 0 && nativeLiveDelayExceeded(heldValue, -need)) {
-            statusMessage = ViewerStatus.DelayLimited
-            return NativeDelayBuildAdjustment.DELAY_LIMITED
-        }
-        if (need <= 0) {
-            // Resuming now: its target must be in the held feed's window.
-            val target = progress?.resumeTargetMs
-            val plan = if (heldValue != null && target != null) nativeSeekPlan(heldValue, target) else null
-            if (plan == null || plan.outcome != NativeSeekOutcome.REQUESTED || plan.targetMs != target) {
+        val step = delayBuildAdjust(DelayBuildAdjustInput(build.side.core(), build.anchor(), build.movementMs,
+            build.deltaMs, build.requestedMs, build.remainingMs, build.resumeClockMs != null, deltaMs,
+            heldValue?.core(), peerValue?.core()))
+        return when (step) {
+            is DelayBuildAdjustStep.Unavailable -> NativeDelayBuildAdjustment.UNAVAILABLE
+            is DelayBuildAdjustStep.DelayLimited -> {
+                statusMessage = ViewerStatus.DelayLimited
+                NativeDelayBuildAdjustment.DELAY_LIMITED
+            }
+            is DelayBuildAdjustStep.CannotResume -> {
                 statusMessage = ViewerStatus.DelayBuildCannotResume(build.side.core())
-                return NativeDelayBuildAdjustment.UNAVAILABLE
+                NativeDelayBuildAdjustment.UNAVAILABLE
+            }
+            is DelayBuildAdjustStep.Adjusted -> {
+                build.movementMs = step.movementMs
+                build.deltaMs = step.deltaMs
+                build.requestedMs = step.requestedMs
+                build.remainingMs = step.remainingMs
+                statusMessage = if (step.resume) ViewerStatus.DelayBuildResuming(build.side.core())
+                    else ViewerStatus.DelayBuildRemaining(build.side.core(), step.remainingMs)
+                if (step.resume) poll()
+                if (step.added) NativeDelayBuildAdjustment.ADDED else NativeDelayBuildAdjustment.REDUCED
             }
         }
-        build.movementMs = movement
-        build.deltaMs = total
-        build.requestedMs = requested
-        build.remainingMs = need.coerceAtLeast(0)
-        statusMessage = if (need > 0) ViewerStatus.DelayBuildRemaining(build.side.core(), need)
-            else ViewerStatus.DelayBuildResuming(build.side.core())
-        if (need <= 0) poll()
-        return if (further) NativeDelayBuildAdjustment.ADDED else NativeDelayBuildAdjustment.REDUCED
     }
 
     private fun peerSide(build: DelayBuild) = if (build.side == NativeMixedSide.A) NativeMixedSide.B else NativeMixedSide.A
@@ -540,76 +524,53 @@ internal class NativeMixedPair(
     private fun pollDelayBuild(build: DelayBuild) {
         fun current() = !closed && generation == build.generation && delayPending === build
         fun admitted() = current() && timingAdmitted(build.generation) && current()
-        val heldSide = build.side.core()
-        val peer = peerSide(build).core()
         if (!admitted()) { if (current()) failDelayBuild(build, DelayBuildStop.AuthorizationLost); return }
         val now = clockMs()
-        val elapsed = try { Math.subtractExact(now, build.startedMs) } catch (_: ArithmeticException) { Long.MAX_VALUE }
-        if (elapsed < 0) { failDelayBuild(build, DelayBuildStop.ClockMovedBackward); return }
         val heldValue = snapshot(build.held)
         val peerValue = snapshot(build.peer)
         if (!admitted()) { if (current()) failDelayBuild(build, DelayBuildStop.AuthorizationLost); return }
-        build.resumeClockMs?.let { target ->
-            val since = now - build.resumeStartedMs
-            if (since < 0 || since >= DELAY_BUILD_RESUME_LIMIT_MS) { failDelayBuild(build, DelayBuildStop.NotResumed(heldSide)); return }
-            if (delayBuildResumed(heldValue?.core(), target)) completeDelayBuild(build)
-            return
+        // The shared core judges the build (#1495); this host seeks and plays.
+        val resuming = build.resumeClockMs?.let { DelayBuildResuming(it, build.resumeStartedMs) }
+        val step = delayBuildPoll(DelayBuildPollInput(build.side.core(), build.anchor(), build.movementMs, build.startedMs,
+            now, resuming, build.reanchors.toLong(), heldValue?.core(), peerValue?.core()))
+        when (step) {
+            is DelayBuildPollStep.Stop -> failDelayBuild(build, step.reason)
+            is DelayBuildPollStep.Wait -> Unit
+            is DelayBuildPollStep.Complete -> completeDelayBuild(build)
+            is DelayBuildPollStep.Building -> build.remainingMs = step.remainingMs
+            is DelayBuildPollStep.Reanchor -> reanchorDelayBuild(build, step.targetMs)
+            is DelayBuildPollStep.Resume -> resumeDelayBuild(build, step.targetMs, step.resumeClockMs, ::current)
         }
-        val limit = try { Math.addExact((-build.movementMs).coerceAtLeast(0), DELAY_BUILD_SLACK_MS) }
-            catch (_: ArithmeticException) { Long.MAX_VALUE }
-        if (elapsed >= limit) { failDelayBuild(build, DelayBuildStop.PeerShort(peer)); return }
-        if (heldValue == null || heldValue.playWhenReady || heldValue.playing || !(heldValue.live || heldValue.dynamic)) {
-            failDelayBuild(build, DelayBuildStop.HeldChanged(heldSide)); return
-        }
-        if (peerValue == null || !peerValue.playWhenReady || (peerValue.live || peerValue.dynamic) != build.peerLive) {
-            failDelayBuild(build, DelayBuildStop.PeerStopped(peer)); return
-        }
-        val position = heldValue.positionMs
-        // Nothing is judged while the held feed buffers, as right after its
-        // jump back into recorded history: its position may not be settled.
-        if (heldValue.state != 3 || heldValue.playingAd || peerValue.state != 3 || peerValue.playingAd) return
-        if (position != null && position < 0) { reanchorDelayBuild(build, heldValue); return }
-        if (heldValue.contentTimeMs == null || position == null ||
-            (if (build.peerLive) peerValue.contentTimeMs else peerValue.positionMs) == null) return
-        val progress = buildProgress(build, heldValue, peerValue)
-            ?: run { failDelayBuild(build, DelayBuildStop.ClockUnavailable); return }
-        build.remainingMs = progress.needMs.coerceAtLeast(0)
-        if (progress.needMs > 0) return
-        // Enough has been built. Resume with a seek to where the held feed
-        // belongs now, at most a poll past it, and play at once: the seek also
-        // gives Media3's live speed control the built delay as its target, so
-        // it does not play the feed faster to catch up (#618).
-        val target = progress.resumeTargetMs
-        val plan = nativeSeekPlan(heldValue, target)
-        if (plan.outcome != NativeSeekOutcome.REQUESTED || plan.targetMs != target) {
-            failDelayBuild(build, DelayBuildStop.TargetLeftWindow(heldSide)); return
-        }
+    }
+
+    // Enough has been built. Resume with a seek to where the held feed
+    // belongs now, at most a poll past it, and play at once: the seek also
+    // gives Media3's live speed control the built delay as its target, so it
+    // does not play the feed faster to catch up (#618).
+    private fun resumeDelayBuild(build: DelayBuild, target: Long, resumeClockMs: Long, current: () -> Boolean) {
+        build.remainingMs = 0
         val accepted = try { build.held.seekToMs(target) }
             catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
         if (!current()) return
         if (accepted.outcome != NativeSeekOutcome.REQUESTED || accepted.targetMs != target ||
             !playing(build.held, true)) {
-            if (current()) failDelayBuild(build, DelayBuildStop.ResumeRefused(heldSide))
+            if (current()) failDelayBuild(build, DelayBuildStop.ResumeRefused(build.side.core()))
             return
         }
         if (!current()) return
-        build.resumeClockMs = progress.resumeClockMs
+        build.resumeClockMs = resumeClockMs
         build.resumeStartedMs = clockMs()
         build.remainingMs = 0
     }
 
     // The window slid past the held frame: a segment the recorder didn't cache
-    // before it left, or the byte limit. Move the frame back inside; the
-    // countdown grows by what was lost, so the offset is still exact.
-    private fun reanchorDelayBuild(build: DelayBuild, heldValue: NativeTimingSnapshot) {
+    // before it left, or the byte limit. Move the frame back inside to the
+    // core's `target`; the countdown grows by what was lost, so the offset is
+    // still exact.
+    private fun reanchorDelayBuild(build: DelayBuild, target: Long) {
         val heldSide = build.side.core()
-        val target = delayBuildReanchorTargetMs(heldValue.durationMs, build.reanchors.toLong()) ?: run {
-            failDelayBuild(build, DelayBuildStop.HistoryRanOut(heldSide)); return
-        }
-        val plan = nativeSeekPlan(heldValue, target)
-        val accepted = if (plan.outcome == NativeSeekOutcome.REQUESTED && plan.targetMs == target)
-            try { build.held.seekToMs(target) } catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
-            else NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
+        val accepted = try { build.held.seekToMs(target) }
+            catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
         if (closed || delayPending !== build) return
         if (accepted.outcome != NativeSeekOutcome.REQUESTED || accepted.targetMs != target) {
             failDelayBuild(build, DelayBuildStop.HistoryRanOut(heldSide)); return

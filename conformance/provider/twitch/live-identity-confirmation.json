@@ -1,0 +1,22 @@
+{
+  "function": "twitch_live_identity_confirmation",
+  "description": "Whether a live broadcaster's confirmation found the user the identity request found (Android TwitchProviderCatalog.confirm).",
+  "cases": [
+    {
+      "name": "the same user",
+      "input": {
+        "preparedId": "12345",
+        "confirmedId": "12345"
+      },
+      "expected": null
+    },
+    {
+      "name": "another user is a missing broadcaster",
+      "input": {
+        "preparedId": "12345",
+        "confirmedId": "67890"
+      },
+      "expected": "notFound"
+    }
+  ]
+}

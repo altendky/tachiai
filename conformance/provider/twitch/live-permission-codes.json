@@ -1,0 +1,123 @@
+{
+  "function": "twitch_live_permission_codes",
+  "description": "A live answer's permission as diagnostics name it (the web's livePermission).",
+  "cases": [
+    {
+      "name": "notForbidden noRestriction",
+      "input": {
+        "permission": {
+          "status": "notForbidden",
+          "reason": "noRestriction"
+        }
+      },
+      "expected": {
+        "status": "not-forbidden",
+        "reason": "NONE"
+      }
+    },
+    {
+      "name": "forbidden noRestriction",
+      "input": {
+        "permission": {
+          "status": "forbidden",
+          "reason": "noRestriction"
+        }
+      },
+      "expected": {
+        "status": "forbidden",
+        "reason": "NONE"
+      }
+    },
+    {
+      "name": "forbidden unauthorized",
+      "input": {
+        "permission": {
+          "status": "forbidden",
+          "reason": "unauthorized"
+        }
+      },
+      "expected": {
+        "status": "forbidden",
+        "reason": "UNAUTHORIZED"
+      }
+    },
+    {
+      "name": "forbidden unauthorizedEntitlements",
+      "input": {
+        "permission": {
+          "status": "forbidden",
+          "reason": "unauthorizedEntitlements"
+        }
+      },
+      "expected": {
+        "status": "forbidden",
+        "reason": "UNAUTHORIZED_ENTITLEMENTS"
+      }
+    },
+    {
+      "name": "forbidden geoblocked",
+      "input": {
+        "permission": {
+          "status": "forbidden",
+          "reason": "geoblocked"
+        }
+      },
+      "expected": {
+        "status": "forbidden",
+        "reason": "GEOBLOCKED"
+      }
+    },
+    {
+      "name": "forbidden channelRestrictedBannedUser",
+      "input": {
+        "permission": {
+          "status": "forbidden",
+          "reason": "channelRestrictedBannedUser"
+        }
+      },
+      "expected": {
+        "status": "forbidden",
+        "reason": "CHANNEL_RESTRICTED_BANNED_USER"
+      }
+    },
+    {
+      "name": "forbidden absent",
+      "input": {
+        "permission": {
+          "status": "forbidden",
+          "reason": "absent"
+        }
+      },
+      "expected": {
+        "status": "forbidden",
+        "reason": "absent"
+      }
+    },
+    {
+      "name": "forbidden other",
+      "input": {
+        "permission": {
+          "status": "forbidden",
+          "reason": "other"
+        }
+      },
+      "expected": {
+        "status": "forbidden",
+        "reason": "other"
+      }
+    },
+    {
+      "name": "unavailable noRestriction",
+      "input": {
+        "permission": {
+          "status": "unavailable",
+          "reason": "noRestriction"
+        }
+      },
+      "expected": {
+        "status": "unavailable",
+        "reason": "NONE"
+      }
+    }
+  ]
+}

@@ -156,6 +156,7 @@ functions! {
     feed_waiting_signal(failure, channel);
     provider_media_response_event(http_status);
     provider_media_failure_reason(event, http_status);
+    shaka_player_failure(sdk_category, sdk_code, behind_live_window);
     media_request_limits();
     dash_admission_limits();
     dash_manifest_limits();
@@ -189,6 +190,9 @@ functions! {
     playback_failure_observation(stage, reason);
     provider_startup_failure_reason(provider, startup);
     twitch_preparation_failure_reason(step, http_status, access_reached);
+    twitch_source_phase(previous, path);
+    twitch_live_identity_confirmation(prepared_id, confirmed_id);
+    twitch_live_permission_codes(permission);
     provider_startup_feed_failure(provider, startup, route);
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);
@@ -205,6 +209,7 @@ functions! {
     route_engine_apply(capabilities, state, steps);
     route_engine_run(capabilities, steps);
     route_for(state, query);
+    route_feed_moving(run, feed);
     route_host_class(host);
     route_host_list_valid(hosts);
     route_host_match(hosts, host);
@@ -592,6 +597,7 @@ functions! {
     twitch_device_form();
     reveal_twitch_device_token_form(device_code);
     twitch_oauth_url(endpoint);
+    twitch_api_request_admitted(method, url);
     twitch_refresh_token_valid(token);
     reveal_twitch_refresh_form(refresh_token);
     reveal_twitch_revoke_form(access_token);

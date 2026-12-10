@@ -9,7 +9,7 @@
 
 use crate::export;
 
-use super::FeedFailureReason;
+use super::{FeedFailureReason, PlayerFailureCategory};
 
 /// A media event a host observed while a provider's media prepared or
 /// played.
@@ -212,4 +212,49 @@ pub fn twitch_preparation_failure_reason(
         S::Cancelled => R::Stopped,
         S::CleanupUnconfirmed => R::CleanupFailed,
     })
+}
+
+/// A Shaka player failure as the core's neutral event and player category,
+/// as Android maps Media3's (#1372). A DRM error (Shaka category 6) is a
+/// license failure; anything else is the player's. Only network errors (Shaka
+/// category 1: 1002 an HTTP error, 1003 a timeout) name an I/O category;
+/// Shaka's numbers mean something different from Media3's and are not passed
+/// on. A live feed whose playhead fell behind the seek range fell behind the
+/// live window. A license failure has no player category.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ShakaPlayerFailure {
+    pub event: ProviderMediaEvent,
+    pub category: Option<PlayerFailureCategory>,
+}
+
+/// A Shaka player failure (`sdk_category`, `sdk_code`) as the core's event
+/// and player category.
+#[export]
+pub fn shaka_player_failure(
+    sdk_category: Option<i32>,
+    sdk_code: Option<i32>,
+    behind_live_window: bool,
+) -> ShakaPlayerFailure {
+    use PlayerFailureCategory as P;
+    if sdk_category == Some(6) {
+        return ShakaPlayerFailure {
+            event: ProviderMediaEvent::LicenseFailed,
+            category: None,
+        };
+    }
+    let category = if behind_live_window {
+        Some(P::BehindLiveWindow)
+    } else {
+        sdk_category.map(|category| match (category, sdk_code) {
+            (1, Some(1002)) => P::IoConnectionFailed,
+            (1, Some(1003)) => P::IoConnectionTimeout,
+            (1, _) => P::IoUnspecified,
+            _ => P::Unspecified,
+        })
+    };
+    ShakaPlayerFailure {
+        event: ProviderMediaEvent::PlayerFailed,
+        category,
+    }
 }

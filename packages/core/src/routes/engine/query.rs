@@ -184,6 +184,16 @@ fn feed_answer(run: &RouteRunState, feed: i64) -> RouteAnswer {
     RouteAnswer::Feed { status, pane }
 }
 
+/// Whether a run's feed is moving to another route: in the run's active
+/// switch or queued for one (#1381, Android's `ViewerRouteRun.moving`).
+#[export]
+pub fn route_feed_moving(run: RouteRunState, feed: i64) -> bool {
+    run.switch
+        .as_ref()
+        .is_some_and(|switch| switch.feeds.contains(&feed))
+        || run.pending.iter().any(|pending| pending.feed == feed)
+}
+
 /// Answer a read-only query from an engine state: a scope's selected
 /// candidate, a `PerService` service's one route, a binding's pinned
 /// candidate, or a feed's status line and pane.

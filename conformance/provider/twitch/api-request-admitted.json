@@ -1,0 +1,22 @@
+{
+  "function": "twitch_api_request_admitted",
+  "description": "The authorization and GraphQL requests a page may send to Twitch (the web's createClosedBrowserFetch admission, twitch-transport.ts).",
+  "cases": [
+    {"name": "device", "input": {"method":"POST","url":"https://id.twitch.tv/oauth2/device"}, "expected": true},
+    {"name": "token", "input": {"method":"POST","url":"https://id.twitch.tv/oauth2/token"}, "expected": true},
+    {"name": "revoke", "input": {"method":"POST","url":"https://id.twitch.tv/oauth2/revoke"}, "expected": true},
+    {"name": "validate", "input": {"method":"GET","url":"https://id.twitch.tv/oauth2/validate"}, "expected": true},
+    {"name": "GraphQL", "input": {"method":"POST","url":"https://gql.twitch.tv/gql"}, "expected": true},
+    {"name": "device by GET", "input": {"method":"GET","url":"https://id.twitch.tv/oauth2/device"}, "expected": false},
+    {"name": "validate by POST", "input": {"method":"POST","url":"https://id.twitch.tv/oauth2/validate"}, "expected": false},
+    {"name": "GraphQL by GET", "input": {"method":"GET","url":"https://gql.twitch.tv/gql"}, "expected": false},
+    {"name": "a query", "input": {"method":"POST","url":"https://id.twitch.tv/oauth2/token?x=1"}, "expected": false},
+    {"name": "a port", "input": {"method":"POST","url":"https://id.twitch.tv:8443/oauth2/token"}, "expected": false},
+    {"name": "a fragment", "input": {"method":"POST","url":"https://gql.twitch.tv/gql#x"}, "expected": false},
+    {"name": "user information", "input": {"method":"POST","url":"https://user@gql.twitch.tv/gql"}, "expected": false},
+    {"name": "another path", "input": {"method":"POST","url":"https://id.twitch.tv/oauth2/authorize"}, "expected": false},
+    {"name": "another host", "input": {"method":"POST","url":"https://api.twitch.tv/gql"}, "expected": false},
+    {"name": "plain HTTP", "input": {"method":"POST","url":"http://gql.twitch.tv/gql"}, "expected": false},
+    {"name": "another method", "input": {"method":"PUT","url":"https://gql.twitch.tv/gql"}, "expected": false}
+  ]
+}

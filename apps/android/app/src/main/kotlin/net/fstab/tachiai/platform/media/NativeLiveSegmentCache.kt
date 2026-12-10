@@ -2,6 +2,15 @@ package net.fstab.tachiai.platform.media
 
 import android.os.Build
 import android.os.SharedMemory
+import net.fstab.tachiai.core.LiveCachedBody
+import net.fstab.tachiai.core.LiveRendition
+import net.fstab.tachiai.core.dashLiveWindowExtensionMs
+import net.fstab.tachiai.core.liveCacheByteEvictions
+import net.fstab.tachiai.core.liveCacheHorizonMs
+import net.fstab.tachiai.core.liveCacheLimits
+import net.fstab.tachiai.core.liveCacheRecordDueMs
+import net.fstab.tachiai.core.liveCacheRendition
+import net.fstab.tachiai.core.liveRecordedRenditionPinned
 import java.net.URI
 import java.nio.ByteBuffer
 import java.util.concurrent.ExecutorService
@@ -16,18 +25,20 @@ import java.util.concurrent.RejectedExecutionException
 // are bounded by time and bytes, are never written, exported or logged, and are
 // discarded with the player. #618: it is provider-general. A format-specific
 // recorder (the DASH manifest parser, or NativeHlsLiveRecorder) declares the
-// segments; the span follows liveRewindSpanMs.
+// segments; the span follows liveRewindSpanMs. The rules (#1375) are the
+// shared core's live_cache_*; this holds the bodies, the declared index and
+// the recording queue.
 internal class NativeLiveSegmentCache(
-    private val maxBytes: Long = LIVE_REWIND_MAX_BYTES,
+    private val maxBytes: Long = LIVE_CACHE.maxBytes,
     // A segment this close to leaving the provider's window is fetched by the
     // cache if the player has not fetched it yet. A short window (Twitch's
     // ~30 s) is recorded once a segment is a quarter of the window old, so a
     // player near live has fetched it already and the queue has the rest of
     // the window to catch up.
-    private val recordMarginMs: Long = 30_000,
+    private val recordMarginMs: Long = LIVE_CACHE.recordMarginMs,
     // Two recordings at a time, so one slow response does not hold the queue
     // past a short window.
-    private val executor: ExecutorService = Executors.newFixedThreadPool(RECORDING_THREADS) { task ->
+    private val executor: ExecutorService = Executors.newFixedThreadPool(LIVE_CACHE.recordingThreads) { task ->
         Thread(task, "native-live-segment-cache").apply { isDaemon = true }
     },
 ) : AutoCloseable {
@@ -112,6 +123,10 @@ internal class NativeLiveSegmentCache(
     fun retentionBeyondWindowMs(windowMs: Long): Long =
         liveRewindSpanMs(windowMs, behindLiveMs) - maxOf(0L, windowMs)
 
+    // How far a live DASH manifest's window of this size is widened (the
+    // core's dash_live_window_extension_ms): the retention beyond it and slack.
+    fun windowExtensionMs(windowMs: Long): Long = dashLiveWindowExtensionMs(windowMs, behindLiveMs)
+
     // Called by the recorder with every URI it declared this refresh. A
     // recorder that declares one rendition per refresh (HLS) names it, so other
     // renditions' declarations stay until they age out.
@@ -149,12 +164,16 @@ internal class NativeLiveSegmentCache(
 
     fun cached(uri: URI): Boolean = synchronized(lock) { !closed && uri in bodies }
 
+    // The declared URIs whose bodies are cached, as declared.
+    fun cachedDeclared(): List<String> = synchronized(lock) {
+        if (closed) emptyList() else declared.keys.filter { it in bodies }.map(URI::toString)
+    }
+
     // #711: while the feed plays older than (or within 10 s of) the start of
     // the provider's window, the rendition recorded for this track type; the
     // player stays on it. Null near live, where adaptive selection is free.
     fun recordedRendition(trackType: Int): NativeRecordedRendition? = synchronized(lock) {
-        if (closed || providerWindowMs <= 0 || behindLiveMs <= providerWindowMs - RECORDED_RENDITION_MARGIN_MS)
-            return null
+        if (closed || !liveRecordedRenditionPinned(providerWindowMs, behindLiveMs)) return null
         activeRendition[trackType]?.let { (id, bandwidth) -> NativeRecordedRendition(id, bandwidth) }
     }
 
@@ -232,15 +251,13 @@ internal class NativeLiveSegmentCache(
     private fun renditionLocked(periodKey: String, adaptationIndex: Int): String? {
         val candidates = declared.values.filter { it.periodKey == periodKey && it.adaptationIndex == adaptationIndex }
         val track = candidates.firstOrNull()?.track ?: return null
-        refreshedRendition[track]?.let { refreshed -> if (candidates.any { it.representationId == refreshed }) return refreshed }
-        val (id, bandwidth) = activeRendition[track] ?: return null
-        val renditions = candidates.associate { it.representationId to it.bandwidth }
-        return if (id in renditions) id else renditions.minByOrNull { kotlin.math.abs(it.value.toLong() - bandwidth) }?.key
+        return liveCacheRendition(candidates.map { LiveRendition(it.representationId, it.bandwidth) },
+            refreshedRendition[track], activeRendition[track]?.let { (id, bandwidth) -> LiveRendition(id, bandwidth) })
     }
 
     private fun evictLocked() {
-        val horizon = if (newestEndMs == Long.MIN_VALUE) Long.MIN_VALUE
-            else newestEndMs - liveRewindSpanMs(providerWindowMs, behindLiveMs)
+        val horizon = liveCacheHorizonMs(newestEndMs.takeIf { it != Long.MIN_VALUE }, providerWindowMs, behindLiveMs)
+            ?: Long.MIN_VALUE
         val iterator = bodies.entries.iterator()
         while (iterator.hasNext()) {
             val (uri, stored) = iterator.next()
@@ -254,11 +271,12 @@ internal class NativeLiveSegmentCache(
         // Initialization segments are small and needed by every retained
         // media segment of their rendition.
         if (storedBytes > maxBytes) {
-            val oldest = bodies.keys.filter { declared[it]?.initialization == false }
-                .sortedBy { checkNotNull(declared[it]).absoluteStartMs }
-            for (uri in oldest) {
-                if (storedBytes <= maxBytes) break
-                bodies.remove(uri)?.let(::dropLocked); evictedByBytes++
+            val stored = bodies.entries.toList()
+            val evict = liveCacheByteEvictions(stored.map { (uri, body) ->
+                LiveCachedBody(body.size.toLong(), declared[uri]?.takeIf { !it.initialization }?.absoluteStartMs)
+            }, storedBytes, maxBytes)
+            for (index in evict) {
+                bodies.remove(stored[index].key)?.let(::dropLocked); evictedByBytes++
             }
         }
         declared.keys.retainAll { uri -> uri in bodies || declared[uri]?.let { it.initialization || it.absoluteEndMs >= horizon } == true }
@@ -268,7 +286,7 @@ internal class NativeLiveSegmentCache(
         if (fetcher == null || newestEndMs == Long.MIN_VALUE) return emptyList()
         // #618 startup backfill: the provider's window behind the starting
         // point is recorded too, each segment just before it would leave.
-        val due = newestEndMs - providerWindowMs + minOf(recordMarginMs, providerWindowMs * 3 / 4)
+        val due = liveCacheRecordDueMs(newestEndMs, providerWindowMs, recordMarginMs)
         // HLS renditions share media sequence numbers, and the playlist lists
         // a segment recorded in any rendition. One recording per sequence:
         // while adaptive selection alternates between variants, recording
@@ -306,5 +324,4 @@ internal class NativeLiveSegmentCache(
     }
 }
 
-private const val RECORDED_RENDITION_MARGIN_MS = 10_000L
-private const val RECORDING_THREADS = 2
+private val LIVE_CACHE = liveCacheLimits()

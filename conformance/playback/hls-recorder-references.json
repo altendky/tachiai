@@ -1,0 +1,184 @@
+{
+  "function": "hls_recorder_references",
+  "description": "The segment references of a live media playlist the HLS recorder supports (#618, Android's NativeHlsLiveRecorder.parse, from NativeHlsLiveRecorderTest).",
+  "cases": [
+    {
+      "name": "a live media playlist's references",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
+      },
+      "expected": [
+        "https://edge.example/v1/seg-100.ts",
+        "https://edge.example/v1/seg-101.ts"
+      ]
+    },
+    {
+      "name": "relative references are trimmed",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\n  seg-1.ts 　\r\n"
+      },
+      "expected": [
+        "seg-1.ts"
+      ]
+    },
+    {
+      "name": "not a playlist",
+      "input": {
+        "text": "<html>"
+      },
+      "expected": null
+    },
+    {
+      "name": "a multivariant playlist",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttps://edge.example/v1/index-live.m3u8\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "an ended playlist",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n#EXT-X-ENDLIST\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "an event playlist",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "byte ranges",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\n#EXT-X-BYTERANGE:100@0\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.000,live\n#EXT-X-BYTERANGE:100@0\nhttps://edge.example/v1/seg-101.ts\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "keys",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "partial segments",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n#EXT-X-PART:DURATION=0.5,URI=\"p.ts\"\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "no target duration",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "no segments",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-TARGETDURATION:6\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a reference without a duration",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-TARGETDURATION:6\nseg-1.ts\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a duration without a reference",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n#EXTINF:2.000,\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "two durations for one reference",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:2,\n#EXTINF:2,\nseg.ts\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a zero duration",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:0.0009,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:0.0009,live\nhttps://edge.example/v1/seg-101.ts\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a duration over ten minutes",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:600.001,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:600.001,live\nhttps://edge.example/v1/seg-101.ts\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a ten-minute duration",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-TARGETDURATION:600\n#EXTINF:600.000,\nseg.ts\n"
+      },
+      "expected": [
+        "seg.ts"
+      ]
+    },
+    {
+      "name": "a malformed duration",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.0s,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.0s,live\nhttps://edge.example/v1/seg-101.ts\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a media sequence after a segment",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n#EXT-X-MEDIA-SEQUENCE:3\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "two media sequences",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a nineteen-digit media sequence",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:1000000000000000000\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a media sequence over half the range",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:999999999999999999\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
+      },
+      "expected": [
+        "https://edge.example/v1/seg-100.ts",
+        "https://edge.example/v1/seg-101.ts"
+      ]
+    },
+    {
+      "name": "a malformed discontinuity sequence",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-DISCONTINUITY-SEQUENCE:-1\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a long date",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-TWITCH-ELAPSED-SECS:200.000\n#EXT-X-PROGRAM-DATE-TIME:9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:41.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
+      },
+      "expected": null
+    }
+  ]
+}

@@ -19,7 +19,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.hls.HlsDataSourceFactory
@@ -121,7 +120,7 @@ internal class BoundedNativePlayer(
             // Equal minimum and maximum keep loading continuously. With a 5 s
             // minimum, a live feed held behind its window start stopped loading
             // until 5 s remained, then asked for a segment already removed (1002).
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 30_000, 1_000, 2_000).build())
+            .setLoadControl(nativeLoadControl())
             .build().also { owned ->
                 cleanup.own(-10, ownerThread = true) {
                     observeNativeFailure(NativeFailureStage.BEFORE_PLAYER_RELEASE, observedFailure) {
@@ -229,10 +228,11 @@ internal class BoundedNativePlayer(
             .createMediaSource(MediaItem.Builder().setUri(uri.toString())
                 .setMimeType(MimeTypes.APPLICATION_M3U8)
                 .apply { liveTargetOffsetMs?.let { target ->
-                    require(target in 1_000..60_000)
+                    require(target in TUNING.liveTargetOffsetMinMs..TUNING.liveTargetOffsetMaxMs)
                     this@BoundedNativePlayer.liveTargetOffsetMs = target
                     setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(target)
-                        .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build())
+                        .setMinPlaybackSpeed(TUNING.liveMinPlaybackSpeed.toFloat())
+                        .setMaxPlaybackSpeed(TUNING.liveMaxPlaybackSpeed.toFloat()).build())
                 } }
                 .build())
         player.setMediaSource(source)
@@ -367,7 +367,7 @@ internal class BoundedNativePlayer(
                     val rewritten = playlistRewrite(text).let { normalized ->
                         liveRecorder?.rewrite(uri.toString(), normalized) ?: normalized
                     }
-                    if (rewritten !== text && (rewritten.length > 512 * 1024 || !unencryptedHls(rewritten))) {
+                    if (rewritten !== text && (rewritten.length > TUNING.playlistMaxChars || !unencryptedHls(rewritten))) {
                         requests.report(NativeMediaEvent.PLAYLIST_UNSUPPORTED)
                         throw IOException()
                     }

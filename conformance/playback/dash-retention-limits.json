@@ -1,0 +1,14 @@
+{
+  "function": "dash_retention_limits",
+  "description": "A live DASH manifest's fixed retention numbers (#568, Android's BoundedDashManifestParser).",
+  "cases": [
+    {
+      "name": "the limits",
+      "input": {},
+      "expected": {
+        "retainedWindowSlackMs": 30000,
+        "futureMs": 120000
+      }
+    }
+  ]
+}

@@ -57,8 +57,6 @@ internal object FrameTextTuning {
     val SAMPLE_INTERVAL_MS = TUNING.sampleIntervalMs
     /** The sampled frame's long edge, in pixels: 960 × 540 for 16:9 video. */
     val SAMPLE_LONG_EDGE = TUNING.sampleLongEdge
-    /** The higher-resolution capture's long edge, used only while a name's small reading is sought. */
-    val DETAIL_LONG_EDGE = TUNING.detailLongEdge
     /** Lines shorter than this fraction of the frame height are skipped (16 px at 540). */
     val MIN_LINE_HEIGHT_FRACTION = TUNING.minLineHeightFraction
     /** The separate in-memory cache for recognized text, so title translations are not evicted. */

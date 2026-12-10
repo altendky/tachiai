@@ -1,0 +1,174 @@
+{
+  "function": "translation_target_language",
+  "description": "The device language as the translation target (Android's translationTargetLanguage), from its locale's BCP-47 tag: the language subtag in lower case when it is two or three letters and not und.",
+  "cases": [
+    {
+      "expected": "en",
+      "input": {
+        "localeTag": "en"
+      },
+      "name": "\"en\""
+    },
+    {
+      "expected": "en",
+      "input": {
+        "localeTag": "en-US"
+      },
+      "name": "\"en-US\""
+    },
+    {
+      "expected": "ja",
+      "input": {
+        "localeTag": "ja-JP"
+      },
+      "name": "\"ja-JP\""
+    },
+    {
+      "expected": "zh",
+      "input": {
+        "localeTag": "zh-Hans-CN"
+      },
+      "name": "\"zh-Hans-CN\""
+    },
+    {
+      "expected": "pt",
+      "input": {
+        "localeTag": "pt-BR"
+      },
+      "name": "\"pt-BR\""
+    },
+    {
+      "expected": "fil",
+      "input": {
+        "localeTag": "fil-PH"
+      },
+      "name": "\"fil-PH\""
+    },
+    {
+      "expected": null,
+      "input": {
+        "localeTag": "und"
+      },
+      "name": "\"und\""
+    },
+    {
+      "expected": null,
+      "input": {
+        "localeTag": "und"
+      },
+      "name": "\"und\" (2)"
+    },
+    {
+      "expected": "en",
+      "input": {
+        "localeTag": "en-GB"
+      },
+      "name": "\"en-GB\""
+    },
+    {
+      "expected": null,
+      "input": {
+        "localeTag": "x-private"
+      },
+      "name": "\"x-private\""
+    },
+    {
+      "expected": "es",
+      "input": {
+        "localeTag": "es-419"
+      },
+      "name": "\"es-419\""
+    },
+    {
+      "expected": "sr",
+      "input": {
+        "localeTag": "sr-Latn-RS"
+      },
+      "name": "\"sr-Latn-RS\""
+    },
+    {
+      "expected": "haw",
+      "input": {
+        "localeTag": "haw"
+      },
+      "name": "\"haw\""
+    },
+    {
+      "expected": "ast",
+      "input": {
+        "localeTag": "ast"
+      },
+      "name": "\"ast\""
+    },
+    {
+      "expected": "he",
+      "input": {
+        "localeTag": "he"
+      },
+      "name": "\"he\""
+    },
+    {
+      "expected": "id",
+      "input": {
+        "localeTag": "id"
+      },
+      "name": "\"id\""
+    },
+    {
+      "expected": "yi",
+      "input": {
+        "localeTag": "yi"
+      },
+      "name": "\"yi\""
+    },
+    {
+      "expected": "no",
+      "input": {
+        "localeTag": "no-NO"
+      },
+      "name": "\"no-NO\""
+    },
+    {
+      "expected": "nb",
+      "input": {
+        "localeTag": "nb"
+      },
+      "name": "\"nb\""
+    },
+    {
+      "expected": "yue",
+      "input": {
+        "localeTag": "yue-Hant-HK"
+      },
+      "name": "\"yue-Hant-HK\""
+    },
+    {
+      "expected": "tlh",
+      "input": {
+        "localeTag": "tlh"
+      },
+      "name": "\"tlh\""
+    },
+    {
+      "expected": "de",
+      "input": {
+        "localeTag": "de-DE-u-co-phonebk"
+      },
+      "name": "\"de-DE-u-co-phonebk\""
+    },
+    {
+      "expected": "zh",
+      "input": {
+        "localeTag": "zh-TW"
+      },
+      "name": "\"zh-TW\""
+    },
+    {
+      "expected": "ko",
+      "input": {
+        "localeTag": "ko"
+      },
+      "name": "\"ko\""
+    }
+  ]
+}

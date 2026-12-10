@@ -1132,6 +1132,7 @@ those tests assert:
 | Moving the feeds together (#1299) | `pair_move_next` | `NativeMixedPair.moveTogether`, `NativeMixedPair.pollSkip`, `PrototypePlaybackController.seekSingle` |
 | Resuming after a held transaction (#1299) | `transaction_resume_next` | `NativeMixedPair.resumeTransaction` |
 | Back to live (#1299) | `live_catch_up_plan`, `live_catch_up_next` | `NativeLiveRecovery.kt`, `NativeMixedPair.catchUp`, `PrototypePlaybackController.catchUp` |
+| Seek-preview tiles (#673, #1383) | `scrub_sheet_geometry_valid`, `scrub_tile_at`, `scrub_tile_bounds`, `scrub_sheets_to_fetch`, `scrub_preview_limits` | `ScrubPreviews.kt`, `ScrubPreviewLoader.kt` |
 | Transport (#655, #660) | `playback_clock`, `transport_position`, `behind_live_position`, `skip_amount`, `viewer_hidden_key`, `viewer_media_skip_ms`, `viewer_scrub_step_ms`, `viewer_tap_apply`, `skip_refusal`, `live_notice` | `ViewerTransport.kt` (key codes) |
 | Replay positions (#655, #747) | `replay_position_key`, `replay_position_keys`, `valid_replay_position_key`, `replay_resume_target_ms`, `remembered_replay_position_ms`, `pair_offset_resume_baseline_ms`, `pair_offset_restores_after_resume`, `start_over_moves_only_replays`, `replay_resume_notice`, `start_over_notice`, `replay_position_saver_apply`, `replay_resume_load_apply` | `ReplayPositions.kt`, `ReplayResumeLoad.kt` |
 | Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view`, `pair_offset_requested_delta_ms`, `pair_offset_restore_step` (#1308), `pair_offset_timeline_check` (#1377) | `PairOffsetPreference.kt`, `PairOffsetTimeline.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt`, `PrototypeActivity.processPairOffset` |
@@ -2183,8 +2184,9 @@ sends them. Text recognition, translation and their models stay native.
 | A name's printed reading (#664) | `japanese_kana_only`, `japanese_short_kanji_only`, `japanese_kanji_only`, `romanize_kana` | `JapaneseReading.kt` |
 | Pairing readings with names (#664) | `frame_text_names_start`, `frame_text_names_pair`, `frame_text_name_tuning` | `JapaneseReading.kt` |
 | Translate text in video (#664) | `frame_text_notice_text`, `frame_text_tuning`, `frame_text_enabled`, `frame_text_run`, `frame_text_main_feed` | `FrameTextTranslation.kt`, `NativePairViewer.kt` |
-| Sample and chip geometry (#664) | `frame_text_sample_size`, `frame_text_view_box`, `frame_text_clear_area`, `frame_text_chip_place`, `frame_text_chip_text_px`, `frame_text_detail_crop`, `frame_text_detail_box` | `FrameTextTranslation.kt`, `FrameTextOverlay.kt` |
+| Sample and chip geometry (#664) | `frame_text_sample_size`, `frame_text_detail_size`, `frame_text_view_box`, `frame_text_clear_area`, `frame_text_chip_place`, `frame_text_chip_text_px`, `frame_text_detail_crop`, `frame_text_detail_box` | `FrameTextTranslation.kt`, `FrameTextOverlay.kt` |
 | Stable text (#664) | `frame_text_unchanged`, `frame_text_normalized`, `frame_text_same_box`, `frame_text_boxes_overlap`, `frame_text_stability_start`, `frame_text_stability_update`, `frame_text_stability_clear` | `FrameTextTranslation.kt` |
+| Translating provider text (#643, #765) | `translation_source_languages`, `translation_source_language_valid`, `translation_source_language_label`, `translation_limits`, `translation_wanted`, `translation_target_language`, `translation_source`, `translation_keeps_original`, `translation_model_retry_due`, `translation_availability`, `translation_settings_text` | `ProviderTextTranslation.kt`, `ProviderTextTranslationSettings.kt`, `MlKitTextTranslationEngine.kt` |
 | Picture jumps (#723) | `frame_text_position_check`, `frame_text_stream_position_ms`, `frame_text_discontinuity_action`, `frame_text_discontinuity_resets` | `FrameTextTranslation.kt` |
 
 Android reads text one UTF-16 unit at a time, so a character outside the
@@ -2199,6 +2201,10 @@ the host keeps. Pairing may need higher-resolution reads of the regions above
 names: `frame_text_names_pair` returns the next region to read, and the host
 calls it again with the reads so far until it returns the pairing. The host
 computes frame signatures from its own pixels; the core only compares them.
+
+The translator's language names are English names as Java 21's locale data
+gives them (for example Bangla for `bn`), the names Android showed; a
+device's own locale data could word a few of them differently.
 
 ## Behavior and platform boundary
 

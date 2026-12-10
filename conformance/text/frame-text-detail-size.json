@@ -1,0 +1,429 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "height": 1080,
+        "width": 1920
+      },
+      "input": {
+        "height": 1080,
+        "sampleWidth": 960,
+        "width": 1920
+      },
+      "name": "a 1080p surface 1920x1080, against the normal sample's width (960)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 1080,
+        "sampleWidth": 1920,
+        "width": 1920
+      },
+      "name": "a 1080p surface 1920x1080, against a sample as wide as the detail edge (1920)"
+    },
+    {
+      "expected": {
+        "height": 1080,
+        "width": 1920
+      },
+      "input": {
+        "height": 1080,
+        "sampleWidth": 0,
+        "width": 1920
+      },
+      "name": "a 1080p surface 1920x1080, against no sample width (0)"
+    },
+    {
+      "expected": {
+        "height": 1080,
+        "width": 1920
+      },
+      "input": {
+        "height": 2160,
+        "sampleWidth": 960,
+        "width": 3840
+      },
+      "name": "a 4K surface 3840x2160, against the normal sample's width (960)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 2160,
+        "sampleWidth": 1920,
+        "width": 3840
+      },
+      "name": "a 4K surface 3840x2160, against a sample as wide as the detail edge (1920)"
+    },
+    {
+      "expected": {
+        "height": 1080,
+        "width": 1920
+      },
+      "input": {
+        "height": 2160,
+        "sampleWidth": 0,
+        "width": 3840
+      },
+      "name": "a 4K surface 3840x2160, against no sample width (0)"
+    },
+    {
+      "expected": {
+        "height": 1080,
+        "width": 1920
+      },
+      "input": {
+        "height": 1440,
+        "sampleWidth": 960,
+        "width": 2560
+      },
+      "name": "a 1440p surface 2560x1440, against the normal sample's width (960)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 1440,
+        "sampleWidth": 1920,
+        "width": 2560
+      },
+      "name": "a 1440p surface 2560x1440, against a sample as wide as the detail edge (1920)"
+    },
+    {
+      "expected": {
+        "height": 1080,
+        "width": 1920
+      },
+      "input": {
+        "height": 1440,
+        "sampleWidth": 0,
+        "width": 2560
+      },
+      "name": "a 1440p surface 2560x1440, against no sample width (0)"
+    },
+    {
+      "expected": {
+        "height": 720,
+        "width": 1280
+      },
+      "input": {
+        "height": 720,
+        "sampleWidth": 960,
+        "width": 1280
+      },
+      "name": "a 720p surface 1280x720, against the normal sample's width (960)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 720,
+        "sampleWidth": 1920,
+        "width": 1280
+      },
+      "name": "a 720p surface 1280x720, against a sample as wide as the detail edge (1920)"
+    },
+    {
+      "expected": {
+        "height": 720,
+        "width": 1280
+      },
+      "input": {
+        "height": 720,
+        "sampleWidth": 0,
+        "width": 1280
+      },
+      "name": "a 720p surface 1280x720, against no sample width (0)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 540,
+        "sampleWidth": 960,
+        "width": 960
+      },
+      "name": "a surface the size of the sample 960x540, against the normal sample's width (960)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 540,
+        "sampleWidth": 1920,
+        "width": 960
+      },
+      "name": "a surface the size of the sample 960x540, against a sample as wide as the detail edge (1920)"
+    },
+    {
+      "expected": {
+        "height": 540,
+        "width": 960
+      },
+      "input": {
+        "height": 540,
+        "sampleWidth": 0,
+        "width": 960
+      },
+      "name": "a surface the size of the sample 960x540, against no sample width (0)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 360,
+        "sampleWidth": 640,
+        "width": 640
+      },
+      "name": "a surface smaller than the sample 640x360, against the normal sample's width (640)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 360,
+        "sampleWidth": 1920,
+        "width": 640
+      },
+      "name": "a surface smaller than the sample 640x360, against a sample as wide as the detail edge (1920)"
+    },
+    {
+      "expected": {
+        "height": 360,
+        "width": 640
+      },
+      "input": {
+        "height": 360,
+        "sampleWidth": 0,
+        "width": 640
+      },
+      "name": "a surface smaller than the sample 640x360, against no sample width (0)"
+    },
+    {
+      "expected": {
+        "height": 1920,
+        "width": 1080
+      },
+      "input": {
+        "height": 1920,
+        "sampleWidth": 540,
+        "width": 1080
+      },
+      "name": "a portrait 1080p surface 1080x1920, against the normal sample's width (540)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 1920,
+        "sampleWidth": 1920,
+        "width": 1080
+      },
+      "name": "a portrait 1080p surface 1080x1920, against a sample as wide as the detail edge (1920)"
+    },
+    {
+      "expected": {
+        "height": 1920,
+        "width": 1080
+      },
+      "input": {
+        "height": 1920,
+        "sampleWidth": 0,
+        "width": 1080
+      },
+      "name": "a portrait 1080p surface 1080x1920, against no sample width (0)"
+    },
+    {
+      "expected": {
+        "height": 1000,
+        "width": 1000
+      },
+      "input": {
+        "height": 1000,
+        "sampleWidth": 960,
+        "width": 1000
+      },
+      "name": "a square surface just over the sample edge 1000x1000, against the normal sample's width (960)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 1000,
+        "sampleWidth": 1920,
+        "width": 1000
+      },
+      "name": "a square surface just over the sample edge 1000x1000, against a sample as wide as the detail edge (1920)"
+    },
+    {
+      "expected": {
+        "height": 1000,
+        "width": 1000
+      },
+      "input": {
+        "height": 1000,
+        "sampleWidth": 0,
+        "width": 1000
+      },
+      "name": "a square surface just over the sample edge 1000x1000, against no sample width (0)"
+    },
+    {
+      "expected": {
+        "height": 541,
+        "width": 961
+      },
+      "input": {
+        "height": 541,
+        "sampleWidth": 960,
+        "width": 961
+      },
+      "name": "a surface one pixel wider than the sample edge 961x541, against the normal sample's width (960)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 541,
+        "sampleWidth": 1920,
+        "width": 961
+      },
+      "name": "a surface one pixel wider than the sample edge 961x541, against a sample as wide as the detail edge (1920)"
+    },
+    {
+      "expected": {
+        "height": 541,
+        "width": 961
+      },
+      "input": {
+        "height": 541,
+        "sampleWidth": 0,
+        "width": 961
+      },
+      "name": "a surface one pixel wider than the sample edge 961x541, against no sample width (0)"
+    },
+    {
+      "expected": {
+        "height": 864,
+        "width": 1920
+      },
+      "input": {
+        "height": 1080,
+        "sampleWidth": 960,
+        "width": 2400
+      },
+      "name": "a 20:9 phone surface 2400x1080, against the normal sample's width (960)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 1080,
+        "sampleWidth": 1920,
+        "width": 2400
+      },
+      "name": "a 20:9 phone surface 2400x1080, against a sample as wide as the detail edge (1920)"
+    },
+    {
+      "expected": {
+        "height": 864,
+        "width": 1920
+      },
+      "input": {
+        "height": 1080,
+        "sampleWidth": 0,
+        "width": 2400
+      },
+      "name": "a 20:9 phone surface 2400x1080, against no sample width (0)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 1,
+        "sampleWidth": 1,
+        "width": 1
+      },
+      "name": "a one-pixel surface 1x1, against the normal sample's width (1)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 1,
+        "sampleWidth": 1920,
+        "width": 1
+      },
+      "name": "a one-pixel surface 1x1, against a sample as wide as the detail edge (1920)"
+    },
+    {
+      "expected": {
+        "height": 1,
+        "width": 1
+      },
+      "input": {
+        "height": 1,
+        "sampleWidth": 0,
+        "width": 1
+      },
+      "name": "a one-pixel surface 1x1, against no sample width (0)"
+    },
+    {
+      "expected": {
+        "height": 1,
+        "width": 1920
+      },
+      "input": {
+        "height": 3,
+        "sampleWidth": 960,
+        "width": 5000
+      },
+      "name": "a very wide, thin surface 5000x3, against the normal sample's width (960)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 3,
+        "sampleWidth": 1920,
+        "width": 5000
+      },
+      "name": "a very wide, thin surface 5000x3, against a sample as wide as the detail edge (1920)"
+    },
+    {
+      "expected": {
+        "height": 1,
+        "width": 1920
+      },
+      "input": {
+        "height": 3,
+        "sampleWidth": 0,
+        "width": 5000
+      },
+      "name": "a very wide, thin surface 5000x3, against no sample width (0)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 1080,
+        "sampleWidth": 1920,
+        "width": 0
+      },
+      "name": "an empty surface 0x1080, against a sample as wide as the detail edge (1920)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 1080,
+        "sampleWidth": 0,
+        "width": 0
+      },
+      "name": "an empty surface 0x1080, against no sample width (0)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 100,
+        "sampleWidth": 1920,
+        "width": -5
+      },
+      "name": "a negative width -5x100, against a sample as wide as the detail edge (1920)"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 100,
+        "sampleWidth": 0,
+        "width": -5
+      },
+      "name": "a negative width -5x100, against no sample width (0)"
+    }
+  ],
+  "description": "The higher-resolution capture's size while a name's reading is sought (Android's FrameTextOverlay): the surface at the 1920-pixel detail long edge, or none when that is no wider than the normal sample.",
+  "function": "frame_text_detail_size"
+}

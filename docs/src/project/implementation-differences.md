@@ -76,7 +76,12 @@ be in a fixed source language written in its own script comes from the
 shared core (`text_may_be_in_language`,
 [#1357](https://github.com/altendky/tachiai/issues/1357)), by each
 character's Unicode 17.0 Script property, the property Android read from its
-own Unicode data before.
+own Unicode data before. Which text is sent to the translator, what a detected
+language or an answer means, when a failed model download is retried, the
+limits, the Source language labels and the settings' wording, including each
+translator language's English name, come from the shared core too
+([#1383](https://github.com/altendky/tachiai/issues/1383)); Android keeps ML
+Kit's calls, its model state and the cache.
 
 Android translates text in the video
 ([#664](prototype-ux.md#text-in-the-video--664)) by copying the main feed's
@@ -236,7 +241,10 @@ sprite or Twitch storyboard source, and no provider replay it can scrub. The
 request, address checks, sheet layouts and sprite allowlists are the shared
 core's ([#991](https://github.com/altendky/tachiai/issues/991),
 [shared core](shared-rust-core.md#provider-responses)) for when another
-platform shows them.
+platform shows them, as are the tile at a scrub position, its pixels in a
+decoded sheet, the sheets fetched around it and the loading limits
+([#1383](https://github.com/altendky/tachiai/issues/1383)). Android keeps the
+fetching, decoding and memory cache.
 
 Android keeps its provider registry, each instance's stream list, the viewer
 selection, the provider text settings and the saved route profiles as the

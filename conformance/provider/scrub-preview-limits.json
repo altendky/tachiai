@@ -1,0 +1,15 @@
+{
+  "function": "scrub_preview_limits",
+  "description": "How Android's ScrubPreviewLoader loads previews: an 8 MiB memory cache of decoded sheets, sheets of at most 4096 pixels each way and two workers.",
+  "cases": [
+    {
+      "name": "Android's limits",
+      "input": {},
+      "expected": {
+        "cacheBytes": 8388608,
+        "maxSheetPixels": 4096,
+        "workers": 2
+      }
+    }
+  ]
+}

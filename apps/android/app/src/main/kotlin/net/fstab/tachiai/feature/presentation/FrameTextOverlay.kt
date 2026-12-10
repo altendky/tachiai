@@ -40,6 +40,7 @@ import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.frameTextChipTextPx
 import net.fstab.tachiai.core.frameTextDetailBox
 import net.fstab.tachiai.core.frameTextDetailCrop
+import net.fstab.tachiai.core.frameTextDetailSize
 import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.platform.translation.MlKitFrameTextRecognizer
 import net.fstab.tachiai.presentation.FrameTextChip
@@ -352,9 +353,9 @@ internal class FrameTextRunner(context: Context) {
                 // While a steady name has no readable reading, capture at a higher
                 // resolution; the worker scales it down for the main read and crops
                 // above the name. Otherwise the higher-resolution frame is released.
+                // The core sizes it, and skips it when it would be no wider (#1383).
                 val detailSize = if (state.pipeline.wantsDetail)
-                    frameTextSampleSize(surface.width, surface.height, FrameTextTuning.DETAIL_LONG_EDGE)
-                        ?.takeIf { it.first > width } else null
+                    frameTextDetailSize(surface.width, surface.height, width)?.let { it.width to it.height } else null
                 val detail = detailSize?.let { (w, h) ->
                     state.detail?.takeIf { it.width == w && it.height == h } ?: run {
                         state.detail?.recycle()

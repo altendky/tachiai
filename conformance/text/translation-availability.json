@@ -1,0 +1,154 @@
+{
+  "function": "translation_availability",
+  "description": "The translator's availability as a provider's settings show it (Android's ProviderTextTranslator.publish): an unsupported device language, then models downloading, then failed, then ready once any was asked for.",
+  "cases": [
+    {
+      "name": "nothing asked",
+      "input": {
+        "unsupportedTarget": null,
+        "models": []
+      },
+      "expected": {
+        "kind": "idle"
+      }
+    },
+    {
+      "name": "unsupported target first",
+      "input": {
+        "unsupportedTarget": "xx",
+        "models": [
+          {
+            "source": "ja",
+            "state": "downloading"
+          }
+        ]
+      },
+      "expected": {
+        "kind": "targetUnsupported",
+        "target": "xx"
+      }
+    },
+    {
+      "name": "one downloading",
+      "input": {
+        "unsupportedTarget": null,
+        "models": [
+          {
+            "source": "ja",
+            "state": "downloading"
+          }
+        ]
+      },
+      "expected": {
+        "kind": "downloading",
+        "languages": [
+          "ja"
+        ]
+      }
+    },
+    {
+      "name": "downloading before failed",
+      "input": {
+        "unsupportedTarget": null,
+        "models": [
+          {
+            "source": "ko",
+            "state": "failed"
+          },
+          {
+            "source": "ja",
+            "state": "downloading"
+          },
+          {
+            "source": "en",
+            "state": "ready"
+          }
+        ]
+      },
+      "expected": {
+        "kind": "downloading",
+        "languages": [
+          "ja"
+        ]
+      }
+    },
+    {
+      "name": "downloading sorted without repeats",
+      "input": {
+        "unsupportedTarget": null,
+        "models": [
+          {
+            "source": "nl",
+            "state": "downloading"
+          },
+          {
+            "source": "ja",
+            "state": "downloading"
+          },
+          {
+            "source": "ja",
+            "state": "downloading"
+          },
+          {
+            "source": "ko",
+            "state": "downloading"
+          }
+        ]
+      },
+      "expected": {
+        "kind": "downloading",
+        "languages": [
+          "ja",
+          "ko",
+          "nl"
+        ]
+      }
+    },
+    {
+      "name": "failed before ready",
+      "input": {
+        "unsupportedTarget": null,
+        "models": [
+          {
+            "source": "zh",
+            "state": "failed"
+          },
+          {
+            "source": "en",
+            "state": "failed"
+          },
+          {
+            "source": "ja",
+            "state": "ready"
+          }
+        ]
+      },
+      "expected": {
+        "kind": "downloadFailed",
+        "languages": [
+          "en",
+          "zh"
+        ]
+      }
+    },
+    {
+      "name": "all ready",
+      "input": {
+        "unsupportedTarget": null,
+        "models": [
+          {
+            "source": "ja",
+            "state": "ready"
+          },
+          {
+            "source": "ko",
+            "state": "ready"
+          }
+        ]
+      },
+      "expected": {
+        "kind": "ready"
+      }
+    }
+  ]
+}

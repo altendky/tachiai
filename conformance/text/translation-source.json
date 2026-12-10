@@ -1,0 +1,258 @@
+{
+  "function": "translation_source",
+  "description": "The language to translate from (Android's ProviderTextTranslator.resolve): a fixed Source language, or for Auto the detected tag in lower case when it is a plain two- or three-letter language other than und. None keeps the original, also when it is already the target.",
+  "cases": [
+    {
+      "name": "auto with nothing detected into en",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": null,
+        "targetLanguage": "en"
+      },
+      "expected": null
+    },
+    {
+      "name": "auto with nothing detected into ja",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": null,
+        "targetLanguage": "ja"
+      },
+      "expected": null
+    },
+    {
+      "name": "auto with ja detected into en",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "ja",
+        "targetLanguage": "en"
+      },
+      "expected": "ja"
+    },
+    {
+      "name": "auto with ja detected into ja",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "ja",
+        "targetLanguage": "ja"
+      },
+      "expected": null
+    },
+    {
+      "name": "auto with JA detected into en",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "JA",
+        "targetLanguage": "en"
+      },
+      "expected": "ja"
+    },
+    {
+      "name": "auto with JA detected into ja",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "JA",
+        "targetLanguage": "ja"
+      },
+      "expected": null
+    },
+    {
+      "name": "auto with en detected into en",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "en",
+        "targetLanguage": "en"
+      },
+      "expected": null
+    },
+    {
+      "name": "auto with en detected into ja",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "en",
+        "targetLanguage": "ja"
+      },
+      "expected": "en"
+    },
+    {
+      "name": "auto with zh detected into en",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "zh",
+        "targetLanguage": "en"
+      },
+      "expected": "zh"
+    },
+    {
+      "name": "auto with zh detected into ja",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "zh",
+        "targetLanguage": "ja"
+      },
+      "expected": "zh"
+    },
+    {
+      "name": "auto with und detected into en",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "und",
+        "targetLanguage": "en"
+      },
+      "expected": null
+    },
+    {
+      "name": "auto with und detected into ja",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "und",
+        "targetLanguage": "ja"
+      },
+      "expected": null
+    },
+    {
+      "name": "auto with ja-Latn detected into en",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "ja-Latn",
+        "targetLanguage": "en"
+      },
+      "expected": null
+    },
+    {
+      "name": "auto with ja-Latn detected into ja",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "ja-Latn",
+        "targetLanguage": "ja"
+      },
+      "expected": null
+    },
+    {
+      "name": "auto with zh-Hant detected into en",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "zh-Hant",
+        "targetLanguage": "en"
+      },
+      "expected": null
+    },
+    {
+      "name": "auto with zh-Hant detected into ja",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "zh-Hant",
+        "targetLanguage": "ja"
+      },
+      "expected": null
+    },
+    {
+      "name": "auto with fil detected into en",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "fil",
+        "targetLanguage": "en"
+      },
+      "expected": "fil"
+    },
+    {
+      "name": "auto with fil detected into ja",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "fil",
+        "targetLanguage": "ja"
+      },
+      "expected": "fil"
+    },
+    {
+      "name": "auto with e detected into en",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "e",
+        "targetLanguage": "en"
+      },
+      "expected": null
+    },
+    {
+      "name": "auto with e detected into ja",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "e",
+        "targetLanguage": "ja"
+      },
+      "expected": null
+    },
+    {
+      "name": "auto with abcd detected into en",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "abcd",
+        "targetLanguage": "en"
+      },
+      "expected": null
+    },
+    {
+      "name": "auto with abcd detected into ja",
+      "input": {
+        "sourceLanguage": "auto",
+        "detected": "abcd",
+        "targetLanguage": "ja"
+      },
+      "expected": null
+    },
+    {
+      "name": "ja with nothing detected into en",
+      "input": {
+        "sourceLanguage": "ja",
+        "detected": null,
+        "targetLanguage": "en"
+      },
+      "expected": "ja"
+    },
+    {
+      "name": "ja with nothing detected into ja",
+      "input": {
+        "sourceLanguage": "ja",
+        "detected": null,
+        "targetLanguage": "ja"
+      },
+      "expected": null
+    },
+    {
+      "name": "en with nothing detected into en",
+      "input": {
+        "sourceLanguage": "en",
+        "detected": null,
+        "targetLanguage": "en"
+      },
+      "expected": null
+    },
+    {
+      "name": "en with nothing detected into ja",
+      "input": {
+        "sourceLanguage": "en",
+        "detected": null,
+        "targetLanguage": "ja"
+      },
+      "expected": "en"
+    },
+    {
+      "name": "zh with nothing detected into en",
+      "input": {
+        "sourceLanguage": "zh",
+        "detected": null,
+        "targetLanguage": "en"
+      },
+      "expected": "zh"
+    },
+    {
+      "name": "zh with nothing detected into ja",
+      "input": {
+        "sourceLanguage": "zh",
+        "detected": null,
+        "targetLanguage": "ja"
+      },
+      "expected": "zh"
+    }
+  ]
+}

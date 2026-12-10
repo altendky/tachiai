@@ -1,0 +1,78 @@
+{
+  "function": "translation_keeps_original",
+  "description": "Whether the translator's answer keeps the original (Android's ProviderTextTranslator.resolve): blank as Kotlin's isBlank, or unchanged. Synthetic strings.",
+  "cases": [
+    {
+      "name": "'Hello' translated as 'こんにちは'",
+      "input": {
+        "text": "Hello",
+        "translated": "こんにちは"
+      },
+      "expected": false
+    },
+    {
+      "name": "'Hello' translated as 'Hello'",
+      "input": {
+        "text": "Hello",
+        "translated": "Hello"
+      },
+      "expected": true
+    },
+    {
+      "name": "'Hello' translated as ''",
+      "input": {
+        "text": "Hello",
+        "translated": ""
+      },
+      "expected": true
+    },
+    {
+      "name": "'Hello' translated as '   '",
+      "input": {
+        "text": "Hello",
+        "translated": "   "
+      },
+      "expected": true
+    },
+    {
+      "name": "'Hello' translated as '\\u3000\\n'",
+      "input": {
+        "text": "Hello",
+        "translated": "　\n"
+      },
+      "expected": true
+    },
+    {
+      "name": "'Hello' translated as '\\xa0'",
+      "input": {
+        "text": "Hello",
+        "translated": " "
+      },
+      "expected": true
+    },
+    {
+      "name": "'Hello' translated as ' x '",
+      "input": {
+        "text": "Hello",
+        "translated": " x "
+      },
+      "expected": false
+    },
+    {
+      "name": "'x' translated as 'X'",
+      "input": {
+        "text": "x",
+        "translated": "X"
+      },
+      "expected": false
+    },
+    {
+      "name": "'' translated as ''",
+      "input": {
+        "text": "",
+        "translated": ""
+      },
+      "expected": true
+    }
+  ]
+}

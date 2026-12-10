@@ -15,6 +15,7 @@ import java.util.concurrent.Executor
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import net.fstab.tachiai.core.translationLimits
 import net.fstab.tachiai.presentation.TextTranslationEngine
 
 // On-device ML Kit translation (#643). Text never leaves the device; models
@@ -59,7 +60,8 @@ internal class MlKitTextTranslationEngine(context: Context) : TextTranslationEng
         translator(source, target).translate(text).await()
 
     private companion object {
-        const val CONFIDENCE_THRESHOLD = 0.5f
+        // The shared core's threshold (#1383); below it the language is unclear.
+        val CONFIDENCE_THRESHOLD = translationLimits().identificationConfidence.toFloat()
         val direct = Executor { it.run() }
     }
 

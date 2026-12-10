@@ -462,3 +462,30 @@ pub fn source_language_tag(language: SourceLanguage) -> String {
 pub fn source_language_default(service: Service) -> SourceLanguage {
     SourceLanguage::default_for(&service)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The shared core keeps its own Source language list for the
+    /// translator's rules (#1383), because it cannot depend on the model.
+    /// Both must offer the same choices in the same order.
+    #[test]
+    fn source_languages_match_the_cores() {
+        let model: Vec<&str> = LANGUAGES.iter().map(|(_, tag)| *tag).collect();
+        let core: Vec<String> = std::iter::once("auto".to_owned())
+            .chain(
+                tachiai_core::translation_source_languages()
+                    .into_iter()
+                    .map(|language| language.tag),
+            )
+            .collect();
+        assert_eq!(model, core);
+        for tag in &model {
+            assert!(
+                tachiai_core::translation_source_language_valid((*tag).to_owned()),
+                "{tag}"
+            );
+        }
+    }
+}

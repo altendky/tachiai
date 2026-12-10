@@ -2017,12 +2017,24 @@ sends them. Text recognition, translation and their models stay native.
 | Area | Exports | Android adapter |
 | --- | --- | --- |
 | A name's printed reading (#664) | `japanese_kana_only`, `japanese_short_kanji_only`, `japanese_kanji_only`, `romanize_kana` | `JapaneseReading.kt` |
+| Pairing readings with names (#664) | `frame_text_names_start`, `frame_text_names_pair`, `frame_text_name_tuning` | `JapaneseReading.kt` |
+| Translate text in video (#664) | `frame_text_notice_text`, `frame_text_tuning`, `frame_text_enabled`, `frame_text_run`, `frame_text_main_feed` | `FrameTextTranslation.kt`, `NativePairViewer.kt` |
+| Sample and chip geometry (#664) | `frame_text_sample_size`, `frame_text_view_box`, `frame_text_clear_area`, `frame_text_chip_place`, `frame_text_chip_text_px`, `frame_text_detail_crop`, `frame_text_detail_box` | `FrameTextTranslation.kt`, `FrameTextOverlay.kt` |
+| Stable text (#664) | `frame_text_unchanged`, `frame_text_normalized`, `frame_text_same_box`, `frame_text_boxes_overlap`, `frame_text_stability_start`, `frame_text_stability_update`, `frame_text_stability_clear` | `FrameTextTranslation.kt` |
+| Picture jumps (#723) | `frame_text_position_check`, `frame_text_stream_position_ms`, `frame_text_discontinuity_action`, `frame_text_discontinuity_resets` | `FrameTextTranslation.kt` |
 
 Android reads text one UTF-16 unit at a time, so a character outside the
 Basic Multilingual Plane is never kana, kanji or white space in these rules.
-Words split at white space as Android's regular expressions (ICU) match `\s`:
-tab, line feed, form feed, carriage return and the Zs, Zl and Zp separators,
-but not a vertical tab.
+Words split, and recognized text's spaces collapse, at white space as
+Android's regular expressions (ICU) match `\s`: tab, line feed, form feed,
+carriage return and the Zs, Zl and Zp separators, but not a vertical tab.
+A letter is what Kotlin's `Char.isLetter` reports.
+
+The stability filter and name pairing are pure functions of a state record
+the host keeps. Pairing may need higher-resolution reads of the regions above
+names: `frame_text_names_pair` returns the next region to read, and the host
+calls it again with the reads so far until it returns the pairing. The host
+computes frame signatures from its own pixels; the core only compares them.
 
 ## Behavior and platform boundary
 

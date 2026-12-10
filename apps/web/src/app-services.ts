@@ -38,7 +38,8 @@ export interface AppReplayLength { resource: AppResource; seconds: number }
 // Android's CatalogFailure, as the picker's Episodes page explains it.
 export type AppEpisodesFailure = 'NOT_FOUND' | 'RATE_LIMITED' | 'UNSUPPORTED' | 'NOT_VERIFIED' | 'ACCESS_REQUIRED' | 'TEMPORARY' | 'INVALID_INPUT';
 export class AppEpisodesError extends Error {
-  constructor(readonly failure: AppEpisodesFailure) { super('Episodes unavailable.'); this.name = 'AppEpisodesError'; }
+  // retryAtMs: when a rate-limited read may be tried again, as Android's catalog failure states it.
+  constructor(readonly failure: AppEpisodesFailure, readonly retryAtMs?: number) { super('Episodes unavailable.'); this.name = 'AppEpisodesError'; }
 }
 
 export interface AppAccountView {

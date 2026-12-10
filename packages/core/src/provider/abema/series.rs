@@ -39,7 +39,7 @@ const MAX_SECONDS: i64 = 604_800;
 
 /// A season or episode group ID: a series-like ID starting with its series'
 /// ID and `_` (observed as `{seriesId}_s{n}` and `{seriesId}_eg{n}`).
-fn child(series_id: &str, value: &str) -> bool {
+pub(super) fn child(series_id: &str, value: &str) -> bool {
     valid_id(value, 128)
         && value.len() > series_id.len() + 1
         && value.starts_with(series_id)

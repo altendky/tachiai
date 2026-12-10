@@ -737,6 +737,16 @@ functions! {
     abema_series_structure(body_text, series_id, season_id, group_id) -> Result;
     abema_series_sections(body_text) -> Result;
     abema_series_contents(body_text) -> Result;
+    abema_series_limits();
+    abema_series_parent(resource);
+    abema_series_request(parent, group, saved);
+    abema_series_answers(request, answer);
+    abema_series_step(request, answer, seen);
+    abema_replay_length_runs_start(resources);
+    abema_replay_length_runs_apply(runs, event);
+    abema_search_intent(kind, identity);
+    abema_lookup_route(input, imported_channel, metadata_available);
+    abema_response_bytes(operation);
     abema_live_channel(body_text, channel_id) -> Result;
     abema_region(page_text) -> Result;
     abema_slot_plan(body_text, channel_id, slot_id, access, chase_authority_ids, now_ms) -> Result;
@@ -744,6 +754,7 @@ functions! {
     abema_replay_length_slot(body_text, channel_id, slot_id, now_ms);
     abema_manifest_seconds(text);
     abema_replay_length_manifest(value, slot_id, media_token);
+    abema_replay_length_manifest_any(value);
     reveal_abema_media_token(body_text);
     reveal_abema_bootstrap_media_token(body_text) -> Result;
     abema_bootstrap_region(page_text) -> Result;

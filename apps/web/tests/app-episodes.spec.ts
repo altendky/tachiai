@@ -353,10 +353,11 @@ test('ABEMA series pages use the exact content-list chain, newest first, with co
     return { requested, first: { ...first, cursor: typeof first.cursor }, second,
       reused, missing: await failure('missing'), limited: await failure('limited'), broken: await failure('broken'),
       gone: await failure('gone'), forbidden: await failure('forbidden'),
-      parents: [abemaAppSeriesParent(series), abemaAppSeriesParent({ kind: 'season', identity: '189-85/189-85_s1', intent: 'COLLECTION' }),
-        abemaAppSeriesParent({ kind: 'slot_group', identity: 'x', intent: 'COLLECTION' }) ?? null, abemaAppSeriesParent({ kind: 'series', identity: '../x', intent: 'COLLECTION' }) ?? null],
-      offered: [accounts.collectionEpisodes(abema, series), accounts.collectionEpisodes(abema, { kind: 'slot_group', identity: 'x', intent: 'COLLECTION' }),
-        accounts.collectionEpisodes({ ...abema, service: 'twitch' }, series)] };
+      parents: [await abemaAppSeriesParent(series), await abemaAppSeriesParent({ kind: 'season', identity: '189-85/189-85_s1', intent: 'COLLECTION' }),
+        await abemaAppSeriesParent({ kind: 'slot_group', identity: 'x', intent: 'COLLECTION' }) ?? null,
+        await abemaAppSeriesParent({ kind: 'series', identity: '../x', intent: 'COLLECTION' }) ?? null],
+      offered: [await accounts.collectionEpisodes(abema, series), await accounts.collectionEpisodes(abema, { kind: 'slot_group', identity: 'x', intent: 'COLLECTION' }),
+        await accounts.collectionEpisodes({ ...abema, service: 'twitch' }, series)] };
   });
   const episode = (n: number) => ({ resource: { kind: 'episode', identity: '189-85_s1_p' + n, intent: 'VIDEO' }, title: 'Day ' + n, durationSeconds: 60 * n });
   expect(result.requested.slice(0, 5)).toEqual([
@@ -397,8 +398,11 @@ test('ABEMA series replay lengths take up to three runs, keep what was read and 
       .then(found => found.map(length => [length.resource.identity, length.seconds]), error => error.failure);
     const outcomes: Record<string, unknown> = {};
     // The unread suffix continues in the next run; an unread slot's answer is ignored.
-    outcomes.continued = await read(lengths([{ seconds: [100, undefined, 999], unread: 1 }, { seconds: [300], unread: 0 }]), ['S1', 'S2', 'S3'].map(slot));
+    outcomes.continued = await read(lengths([{ seconds: [100, undefined, undefined], unread: 1 }, { seconds: [300], unread: 0 }]), ['S1', 'S2', 'S3'].map(slot));
     outcomes.continuedRuns = runs.splice(0);
+    // As Android, a length for a broadcast the run left unread is malformed.
+    outcomes.unreadAnswered = await read(lengths([{ seconds: [100, undefined, 999], unread: 1 }]), ['S1', 'S2', 'S3'].map(slot));
+    runs.splice(0);
     outcomes.capped = await read(lengths([{ seconds: [undefined], unread: 1 }, { seconds: [undefined], unread: 1 }, { seconds: [undefined], unread: 1 },
       { seconds: [1], unread: 0 }]), [slot('S1')]);
     outcomes.cappedRuns = runs.splice(0).length;
@@ -419,7 +423,7 @@ test('ABEMA series replay lengths take up to three runs, keep what was read and 
     return outcomes;
   });
   expect(result).toEqual({
-    continued: [['sumo/S1', 100], ['sumo/S3', 300]], continuedRuns: [['sumo/S1', 'sumo/S2', 'sumo/S3'], ['sumo/S3']],
+    continued: [['sumo/S1', 100], ['sumo/S3', 300]], unreadAnswered: 'TEMPORARY', continuedRuns: [['sumo/S1', 'sumo/S2', 'sumo/S3'], ['sumo/S3']],
     capped: [], cappedRuns: 3, kept: [['sumo/S1', 60]], failed: 'RATE_LIMITED', malformed: 'TEMPORARY',
     refused: Array(6).fill('INVALID_INPUT'), refusedRuns: 0, aborted: 'TEMPORARY', closed: 'ACCESS_REQUIRED',
   });

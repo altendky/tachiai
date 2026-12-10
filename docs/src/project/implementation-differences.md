@@ -1411,7 +1411,11 @@ its metadata runtime, account-bound when an account is saved, and first runs
 the account readiness check (#581); the web lists as a guest, as its ABEMA
 playback prepares, so it has no account check. Both page the listing by the
 shared core's rules (`collection_episodes_apply`) and show its footer
-(`collection_episodes_footer`). A chosen episode is saved in
+(`collection_episodes_footer`). Both check the parent and read each page by
+the core's series rules (`abema_series_request`, `abema_series_step`,
+[#1493](https://github.com/altendky/tachiai/issues/1493)), and a rate limit
+ABEMA states no time for retries after the core's fallback
+(`catalog_retry_at_ms`) on both. A chosen episode is saved in
 the public setup's A/B choice as an optional `episode` (collection and child
 identities and the title); a choice without one keeps its two-field form.
 
@@ -1420,9 +1424,10 @@ Broadcast replay lengths
 `ReplayLengths` (#672) by the shared core's rules (`replay_length_next`,
 `replay_length_accepted`, `replay_length_finish`) in the picker's Episodes
 and Find streams' Browse episodes, and Android's #713 for configured
-broadcasts: the same session cache, tries, page of 20, three runs, five
-reads at a time and 16-second window, and the same saved
-`replayLengthSeconds`. Android reads each run in its metadata runtime; the
+broadcasts: the same session cache, tries, page of 20, three runs (planned by
+`abema_replay_length_runs_start` and `abema_replay_length_runs_apply`, #1493),
+five reads at a time and 16-second window, and the same saved
+`replayLengthSeconds` (`stream_list_record_replay_lengths`). Android reads each run in its metadata runtime; the
 web reads it from a fresh guest in the app page with the guest bearer and
 media token, and the provider frame's single-use worker runs the pinned
 selector with the slot's playback object, as Android's runtime does. The core

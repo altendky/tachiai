@@ -9,6 +9,7 @@ import { AbemaAppCatalog, AbemaAppChannelError, type AbemaAppChannelQuery } from
 import { AbemaAppSeriesCatalog, abemaAppSeriesParent } from './abema-app-series';
 import { AbemaAppScheduleCatalog, AbemaAppSearchCatalog } from './abema-app-discovery';
 import { localPublicLink } from './app-public-links';
+import { loadAbemaProviderCore } from './abema-media-core';
 import type { AppRouteAdmission, AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
 import { appForeground, onAppForeground } from './app-lifecycle';
@@ -480,7 +481,11 @@ export class BrowserAppAccounts implements AppAccounts {
   async lookup(provider: AppProvider, input: string, signal: AbortSignal) {
     if (provider.service === 'abema') {
       const local = await localPublicLink('abema', input);
-      if (local && local.resource.intent !== 'CHANNEL') return local;
+      // Where the lookup goes is the shared core's rule (Android's
+      // AbemaLocalImportCatalog); the app's channel lookup is always offered.
+      const route = (await loadAbemaProviderCore()).abemaLookupRoute(input, local ? local.resource.intent === 'CHANNEL' : null, true);
+      if (route === 'local' && local) return local;
+      if (route === 'invalid') throw new AppCatalogError('INVALID_INPUT');
       return this.publicAbema(provider, catalog => catalog.lookup(input, signal)).catch(error => { throw abemaChannelFailure(error); });
     }
     return new TwitchAppCatalog(this.owned(provider)).lookup(input, signal);
@@ -547,13 +552,15 @@ export class BrowserAppAccounts implements AppAccounts {
         // A channel's programs, or a series or season's episodes in a group.
         if (parent.kind === 'channel' && parent.intent === 'CHANNEL' && group === undefined)
           return this.routedAbema(provider, signal, entry => entry.schedule.browse(parent.identity, cursor, signal));
-        if (!abemaAppSeriesParent(parent)) return Promise.reject(new AppCatalogError('INVALID_INPUT'));
-        return this.routedAbema(provider, signal, async entry => {
-          try {
-            const page = await entry.children.browse(parent, group, cursor, signal);
-            return { entries: page.entries.map(item => ({ ...item, availability: 'UNKNOWN' as const })), ...(page.cursor ? { cursor: page.cursor } : {}),
-              groups: page.groups, ...(page.group !== undefined ? { group: page.group } : {}) };
-          } catch (error) { throw error instanceof AppEpisodesError ? new AppCatalogError(error.failure) : error; }
+        return abemaAppSeriesParent(parent).then(scope => {
+          if (!scope) throw new AppCatalogError('INVALID_INPUT');
+          return this.routedAbema(provider, signal, async entry => {
+            try {
+              const page = await entry.children.browse(parent, group, cursor, signal);
+              return { entries: page.entries.map(item => ({ ...item, availability: 'UNKNOWN' as const })), ...(page.cursor ? { cursor: page.cursor } : {}),
+                groups: page.groups, ...(page.group !== undefined ? { group: page.group } : {}) };
+            } catch (error) { throw error instanceof AppEpisodesError ? new AppCatalogError(error.failure, error.retryAtMs) : error; }
+          });
         });
       }
       if (query.collection !== 'channels') return Promise.reject(new AppCatalogError('INVALID_INPUT'));
@@ -577,11 +584,13 @@ export class BrowserAppAccounts implements AppAccounts {
   }
   // Whether this adapter lists a collection's episodes: an ABEMA series or
   // exact season. The picker offers them by the shared core's rule (#550, #991).
-  collectionEpisodes(provider: AppProvider, resource: AppResource) { return provider.service === 'abema' && abemaAppSeriesParent(resource) !== undefined; }
+  async collectionEpisodes(provider: AppProvider, resource: AppResource) {
+    return provider.service === 'abema' && await abemaAppSeriesParent(resource) !== undefined;
+  }
   // Over the instance's route, as its other ABEMA discovery.
   async episodes(provider: AppProvider, parent: AppResource, group: string | undefined, cursor: string | undefined, signal: AbortSignal) {
     const entry = this.abema.get(provider.id);
-    if (!this.collectionEpisodes(provider, parent)) throw new AppEpisodesError('UNSUPPORTED');
+    if (!await this.collectionEpisodes(provider, parent)) throw new AppEpisodesError('UNSUPPORTED');
     if (!entry || !this.current(provider) || !this.abemaRoute(provider)) throw new AppEpisodesError('NOT_VERIFIED');
     if (entry.admission && !await entry.admission.admit(signal)) throw new AppEpisodesError('NOT_VERIFIED');
     if (this.abema.get(provider.id) !== entry) throw new AppEpisodesError('ACCESS_REQUIRED');

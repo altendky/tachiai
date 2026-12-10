@@ -1,8 +1,12 @@
 package net.fstab.tachiai.provider.abema
 
 import java.util.Collections
+import net.fstab.tachiai.core.AbemaIntent
 import net.fstab.tachiai.core.AbemaRequest
+import net.fstab.tachiai.core.abemaSearchIntent
+import net.fstab.tachiai.core.abemaSeriesParent
 import net.fstab.tachiai.presentation.ProviderId
+import net.fstab.tachiai.presentation.coreKey
 import net.fstab.tachiai.provider.catalog.*
 
 // Local admission bounds, not provider maxima or a completeness promise.
@@ -23,26 +27,22 @@ internal class AbemaSearchRequest(val query: String, val moduleId: String? = nul
     override fun toString() = "AbemaSearchRequest(redacted)"
 }
 
+// What a search hit is listed as, its identity checked per kind: the shared
+// core's rule (#991).
 internal fun abemaSearchResource(kind: String, identity: String): CatalogResource? = runCatching {
-    val intent = when (kind) {
-        "episode" -> CatalogIntent.VIDEO
-        "series", "season" -> CatalogIntent.COLLECTION
-        "slot", "live_event" -> CatalogIntent.BROADCAST
-        else -> return null
+    val intent = when (abemaSearchIntent(kind, identity) ?: return null) {
+        AbemaIntent.VIDEO -> CatalogIntent.VIDEO
+        AbemaIntent.COLLECTION -> CatalogIntent.COLLECTION
+        AbemaIntent.BROADCAST -> CatalogIntent.BROADCAST
     }
-    val resource = CatalogResource(ProviderId("abema"), kind, identity, intent)
-    when (kind) {
-        "slot" -> require(AbemaSlotRequest.from(resource) != null)
-        "season" -> require(abemaSeasonParent(resource) != null)
-        else -> require(validAbemaSeriesId(identity))
-    }
-    resource
+    CatalogResource(ProviderId("abema"), kind, identity, intent)
 }.getOrNull()
 
+// A saved season's series and season IDs (the shared core's rule).
 internal fun abemaSeasonParent(resource: CatalogResource): Pair<String, String>? {
-    if (resource.providerId.value != "abema" || resource.kind != "season" || resource.intent != CatalogIntent.COLLECTION) return null
-    val parts = resource.identity.split('/')
-    return if (parts.size == 2 && parts.all(::validAbemaSeriesId)) parts[0] to parts[1] else null
+    if (resource.kind != "season") return null
+    val parent = abemaSeriesParent(resource.coreKey()) ?: return null
+    return parent.seasonId?.let { parent.seriesId to it }
 }
 
 internal class AbemaSearchModule(val id: String, val title: String, val total: Int, entries: List<CatalogEntry>) {

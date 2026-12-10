@@ -1,5 +1,7 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.core.AbemaLookupRoute
+import net.fstab.tachiai.core.abemaLookupRoute
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.catalog.*
 
@@ -22,10 +24,11 @@ internal class AbemaLocalImportCatalog(instance: ProviderInstance, setups: Map<P
         if (closed) return CatalogResult.Failure(CatalogFailure.TEMPORARY)
         if (!localAvailable()) return CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED)
         val imported = parseAbemaPublicResource(input)
-        if (imported == null && !input.trim(' ').matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")))
-            return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
-        if (imported != null && (imported.resource.intent != CatalogIntent.CHANNEL ||
-            metadata.capabilities().lookup != CatalogAccess.AVAILABLE)) {
+        // Where the lookup goes is the shared core's rule (#991).
+        val route = abemaLookupRoute(input, imported?.let { it.resource.intent == CatalogIntent.CHANNEL },
+            imported?.resource?.intent != CatalogIntent.CHANNEL || metadata.capabilities().lookup == CatalogAccess.AVAILABLE)
+        if (route == AbemaLookupRoute.INVALID) return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
+        if (route == AbemaLookupRoute.LOCAL && imported != null) {
             return if (localAvailable()) CatalogResult.Value(imported) else CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED)
         }
         val result = metadata.lookup(input)

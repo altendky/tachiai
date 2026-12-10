@@ -1,0 +1,60 @@
+{
+  "function": "feed_drag_started",
+  "description": "A press drags the floating feed once either axis moves beyond the slop (Android's per-axis touch slop test).",
+  "cases": [
+    {
+      "name": "still",
+      "input": {
+        "dx": 0.0,
+        "dy": 0.0,
+        "slop": 8.0
+      },
+      "expected": false
+    },
+    {
+      "name": "at the slop",
+      "input": {
+        "dx": 8.0,
+        "dy": -8.0,
+        "slop": 8.0
+      },
+      "expected": false
+    },
+    {
+      "name": "past it across",
+      "input": {
+        "dx": 8.5,
+        "dy": 0.0,
+        "slop": 8.0
+      },
+      "expected": true
+    },
+    {
+      "name": "past it upward",
+      "input": {
+        "dx": 0.0,
+        "dy": -9.0,
+        "slop": 8.0
+      },
+      "expected": true
+    },
+    {
+      "name": "diagonal within each axis",
+      "input": {
+        "dx": 7.0,
+        "dy": 7.0,
+        "slop": 8.0
+      },
+      "expected": false
+    },
+    {
+      "name": "system slop in pixels",
+      "input": {
+        "dx": 20.0,
+        "dy": 3.0,
+        "slop": 21.0
+      },
+      "expected": false
+    }
+  ]
+}

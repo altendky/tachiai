@@ -1,0 +1,76 @@
+{
+  "function": "delay_build_pane_text",
+  "description": "The held feed's pane while its delay builds. From the Android tests: NativeDelayBuildTest.",
+  "cases": [
+    {
+      "name": "a minute and a half",
+      "input": {
+        "remainingMs": 90000
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay… 1:30"
+          }
+        ]
+      }
+    },
+    {
+      "name": "rounds up to whole seconds",
+      "input": {
+        "remainingMs": 39001
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay… 0:40"
+          }
+        ]
+      }
+    },
+    {
+      "name": "one millisecond left",
+      "input": {
+        "remainingMs": 1
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay… 0:01"
+          }
+        ]
+      }
+    },
+    {
+      "name": "resuming",
+      "input": {
+        "remainingMs": 0
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay… 0:00"
+          }
+        ]
+      }
+    },
+    {
+      "name": "six minutes",
+      "input": {
+        "remainingMs": 360000
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay… 6:00"
+          }
+        ]
+      }
+    }
+  ]
+}

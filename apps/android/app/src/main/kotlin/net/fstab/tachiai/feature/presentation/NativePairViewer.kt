@@ -122,6 +122,9 @@ import net.fstab.tachiai.core.pairAdjustment
 import net.fstab.tachiai.core.pairAdjustmentText
 import net.fstab.tachiai.core.ViewerFeedText
 import net.fstab.tachiai.core.ViewerLine
+import net.fstab.tachiai.core.FeedTapAction
+import net.fstab.tachiai.core.feedDragStarted
+import net.fstab.tachiai.core.feedTapAction
 import net.fstab.tachiai.core.ViewerStatusDetails
 import net.fstab.tachiai.core.scrubTargetText
 import net.fstab.tachiai.core.skipAmount
@@ -144,6 +147,7 @@ import net.fstab.tachiai.presentation.viewerMediaSkipMs
 import net.fstab.tachiai.presentation.viewerSkipRefusal
 import net.fstab.tachiai.presentation.viewerLiveNotice
 import net.fstab.tachiai.presentation.viewerOverlayPlan
+import net.fstab.tachiai.presentation.viewerNoticePlace
 import net.fstab.tachiai.presentation.viewerPaneInsets
 import net.fstab.tachiai.presentation.viewerSheetCap
 import net.fstab.tachiai.presentation.viewerSheetWidth
@@ -1187,7 +1191,7 @@ internal class NativePairViewer(
                     addView(balance, LinearLayout.LayoutParams(0, dp(48), 1f))
                     addView(right, LinearLayout.LayoutParams(dp(48), dp(48)))
                 })
-                content.addView(row(muteA, button(say(ViewerLine.CentreMix), "Centre mix") { changeMix(mix.copy(balance = 50)) }, muteB))
+                content.addView(row(muteA, button(say(ViewerLine.CentreMix), "Centre mix") { changeMix(mix.centred()) }, muteB))
             } else selectedSides.singleOrNull()?.let { side ->
                 content.addView(if (side == NativeMixedSide.A) muteA else muteB)
             }
@@ -1702,7 +1706,7 @@ internal class NativePairViewer(
         stage.floatingBottom = next.floatingBottom
         stage.measure(MeasureSpec.makeMeasureSpec(next.stage.width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(next.stage.height, MeasureSpec.EXACTLY))
-        statusNotice.measure(MeasureSpec.makeMeasureSpec(minOf(dp(480), (next.stage.width - dp(32)).coerceAtLeast(0)),
+        statusNotice.measure(MeasureSpec.makeMeasureSpec(viewerNoticePlace(next.stage.width, topBar.measuredHeight, density).maxWidth,
             MeasureSpec.AT_MOST), atMost)
         if (scrubPreview.visibility != GONE) {
             val preview = scrubPreviewSize(contentW, density, scrubPreview.paddingLeft + scrubPreview.paddingRight,
@@ -1719,7 +1723,7 @@ internal class NativePairViewer(
         if (statusNotice.visibility != GONE) {
             // Centered over the video, below where the top bar appears.
             val x = paddingLeft + (stage.measuredWidth - statusNotice.measuredWidth) / 2
-            val y = paddingTop + topBar.measuredHeight + dp(8)
+            val y = paddingTop + viewerNoticePlace(stage.measuredWidth, topBar.measuredHeight, resources.displayMetrics.density).top
             statusNotice.layout(x, y, x + statusNotice.measuredWidth, y + statusNotice.measuredHeight)
         }
     }
@@ -1798,13 +1802,14 @@ internal class NativePairViewer(
             private set
         fun placeFloating(position: FloatingPosition) { floating = position; showControls(); requestLayout() }
         fun sizeFloating(size: FloatingFeedSize) { floatingSize = size; showControls(); requestLayout() }
-        private var ratioA = 16f / 9f
-        private var ratioB = 16f / 9f
+        // Unknown (0) until a video size arrives; the core uses 16:9.
+        private var ratioA = 0f
+        private var ratioB = 0f
         private var playerA: Player? = null
         private var playerB: Player? = null
         private val listenerA = object : Player.Listener { override fun onVideoSizeChanged(size: VideoSize) { ratioA = aspect(size); requestLayout() } }
         private val listenerB = object : Player.Listener { override fun onVideoSizeChanged(size: VideoSize) { ratioB = aspect(size); requestLayout() } }
-        private fun aspect(size: VideoSize) = if (size.width > 0 && size.height > 0) size.width * size.pixelWidthHeightRatio / size.height else 16f / 9f
+        private fun aspect(size: VideoSize) = if (size.width > 0 && size.height > 0) size.width * size.pixelWidthHeightRatio / size.height else 0f
         private val paneA = pane(a, labelA, true)
         private val paneB = pane(b, labelB, false)
         private val noticeA = notice(paneA, NativeMixedSide.A)
@@ -1940,7 +1945,9 @@ internal class NativePairViewer(
             player.isClickable = false; player.isFocusable = false
             contentDescription = say(ViewerLine.FeedDescription(label, hasPairSlots))
             // The floating feed's tap swaps at once; it has no double tap.
-            setOnClickListener { if (hasPairSlots && landscape() && sideA != primaryA) swap() else videoTap() }
+            setOnClickListener {
+                if (feedTapAction(landscape(), hasPairSlots, sideA == primaryA) == FeedTapAction.SWAP) swap() else videoTap()
+            }
             var downX = 0f; var downY = 0f; var originLeft = 0; var originTop = 0; var dragged = false
             var gestureActive = false; var gestureDownTime = 0L
             val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -1954,7 +1961,7 @@ internal class NativePairViewer(
                     MotionEvent.ACTION_MOVE -> {
                         if (hasPairSlots && gestureActive && event.downTime == gestureDownTime && landscape() && sideA != primaryA) {
                             val dx = event.rawX - downX; val dy = event.rawY - downY
-                            if (abs(dx) > slop || abs(dy) > slop) dragged = true
+                            if (feedDragStarted(dx.toDouble(), dy.toDouble(), slop.toDouble())) dragged = true
                             if (dragged) {
                                 floating = FloatingPosition.fromPixels(originLeft + dx, originTop + dy - floatingTop,
                                     floatingRight - view.width, floatingBottom - floatingTop - view.height)

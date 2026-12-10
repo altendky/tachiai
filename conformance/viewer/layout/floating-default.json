@@ -1,0 +1,14 @@
+{
+  "function": "floating_default",
+  "description": "The floating feed starts at the top right (Android's FloatingPosition default).",
+  "cases": [
+    {
+      "name": "the default",
+      "input": {},
+      "expected": {
+        "x": 1.0,
+        "y": 0.0
+      }
+    }
+  ]
+}

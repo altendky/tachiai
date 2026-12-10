@@ -7,7 +7,7 @@
 // evidence, so only the seconds offset or the retry estimate is applied here;
 // a saved correspondence is kept unchanged until a new manual adjustment
 // replaces it, as on Android.
-import type { PairOffsetCorrespondence, PairOffsetLegacyKey, PairOffsetPreference } from './pair-offset-record';
+import type { PairOffsetLegacyKey, PairOffsetPreference } from './pair-offset-record';
 import type { TimingCore } from './player';
 import type { PairOffsetDeviationEvent, PairOffsetDeviationState, PairOffsetMessage, PairOffsetPreference as CorePreference,
   PairOffsetReadback as CorePairOffsetReadback, PairOffsetRetryEvent, PairOffsetRetryReference, PairOffsetSessionEvent, PairOffsetSessionOutcome, PairOffsetSessionState as SessionState,
@@ -55,20 +55,22 @@ export class PairOffsetIdentity {
 
   toCanonical(value: number): number | undefined { return this.orient(value); }
   toDisplay(value: number): number | undefined { return this.orient(value); }
-  toCanonicalPreference(value: PairOffsetPreference): PairOffsetPreference | undefined { return this.orientPreference(value); }
-  toDisplayPreference(value: PairOffsetPreference): PairOffsetPreference | undefined { return this.orientPreference(value); }
+  toCanonicalPreference(core: OrientCore, value: PairOffsetPreference): PairOffsetPreference | undefined {
+    return this.orientPreference(core, value);
+  }
+  toDisplayPreference(core: OrientCore, value: PairOffsetPreference): PairOffsetPreference | undefined {
+    return this.orientPreference(core, value);
+  }
   private orient(value: number): number | undefined {
     if (!Number.isSafeInteger(value)) return undefined;
     return this.reversed ? negate(value) : value;
   }
-  private orientPreference(value: PairOffsetPreference): PairOffsetPreference | undefined {
-    const offsetMs = this.orient(value.offsetMs);
-    if (offsetMs === undefined) return undefined;
-    const saved = value.correspondence;
-    if (!saved) return { offsetMs, enabled: value.enabled };
-    const correspondence: PairOffsetCorrespondence = this.reversed ? { aMs: saved.bMs, bMs: saved.aMs, aLive: saved.bLive, bLive: saved.aLive,
-      aTimeline: saved.bTimeline, bTimeline: saved.aTimeline, residualMs: negate(saved.residualMs) } : saved;
-    return { offsetMs, enabled: value.enabled, correspondence };
+  // The shared core's orientation, as Android's (#1495): a reversed pair
+  // negates the offset and residual and swaps the marked feeds.
+  private orientPreference(core: OrientCore, value: PairOffsetPreference): PairOffsetPreference | undefined {
+    if (!Number.isSafeInteger(value.offsetMs)) return undefined;
+    const oriented = core.pairOffsetOrient(corePreference(value), this.reversed);
+    return oriented ? webPreference(oriented) : undefined;
   }
 }
 
@@ -88,6 +90,7 @@ export type PairOffsetSettlement = 'completed' | 'refused' | 'uncertain';
 
 type SessionCore = Pick<TimingCore, 'pairOffsetSessionApply' | 'pairOffsetSessionStart' | 'pairOffsetSessionView' |
   'pairOffsetSessionIsCurrent' | 'pairOffsetMessageText'>;
+type OrientCore = Pick<TimingCore, 'pairOffsetOrient'>;
 const corePreference = (value: PairOffsetPreference): CorePreference =>
   ({ offsetMs: value.offsetMs, enabled: value.enabled, correspondence: value.correspondence ?? null });
 const webPreference = (value: CorePreference): PairOffsetPreference => value.correspondence === null ?
@@ -323,7 +326,7 @@ export class PairOffsetRun {
   private incident: boolean | null = null;
   baselineLost = false;
   readonly estimate: PairOffsetRetryEstimate;
-  constructor(private readonly core: SessionCore & RetryCore & IntentCore, private readonly offsets: PairOffsets, selected: Readonly<Record<'A' | 'B', string>>,
+  constructor(private readonly core: SessionCore & RetryCore & IntentCore & OrientCore, private readonly offsets: PairOffsets, selected: Readonly<Record<'A' | 'B', string>>,
     private readonly changed: () => void) {
     this.estimate = new PairOffsetRetryEstimate(core);
     void this.load(selected);
@@ -332,7 +335,7 @@ export class PairOffsetRun {
     try {
       const identity = await this.offsets.identity(selected);
       const saved = await (identity.legacy ? this.offsets.store.read(identity.key, identity.legacy) : this.offsets.store.read(identity.key));
-      const preference = saved === null ? undefined : identity.toDisplayPreference(saved);
+      const preference = saved === null ? undefined : identity.toDisplayPreference(this.core, saved);
       if (saved !== null && !preference) throw Error('Invalid pair offset.');
       if (this.closed) return;
       this.identity = identity; this.session = new PairOffsetSession(this.core, preference);
@@ -412,7 +415,7 @@ export class PairOffsetRun {
     if (!session || !identity || !request || this.saveId === request.id || this.closed) return;
     // A newly settled preference supersedes an earlier restore opt-out.
     this.applyIntent([{ kind: 'settledOffsetPreference', enabled: request.preference.enabled }]);
-    const preference = identity.toCanonicalPreference(request.preference);
+    const preference = identity.toCanonicalPreference(this.core, request.preference);
     if (!preference) { session.saveCompleted(request.id, false); return; }
     this.saveId = request.id;
     void this.offsets.store.save(identity.key, preference).then(() => true, () => false).then(success => {

@@ -1,6 +1,6 @@
 import type { Rect } from './pair';
 import type { TimingCore } from './player';
-import type { ViewerPanelSpace as CoreViewerPanelSpace } from '../../../build/core/web/tachiai_core_web.js';
+import type { ViewerNoticePlace, ViewerPanelSpace as CoreViewerPanelSpace } from '../../../build/core/web/tachiai_core_web.js';
 
 // Android's ViewerOverlayLayout (#656) on the shared core (#991), in CSS
 // pixels for its dp.
@@ -56,5 +56,9 @@ export interface ViewerInsets { top: number; right: number; bottom: number }
 // A feed pane's notice and recovery content stays inside the unobscured range
 // (below the visible top bar, above the transport or a bottom panel, left of a
 // side panel). The pane, and its video, keeps its own bounds.
+// A status notice's top and widest, in CSS pixels (Android's measure and layout).
+export const viewerNoticePlace = (core: TimingCore, stageWidth: number, topBarHeight: number): ViewerNoticePlace =>
+  core.viewerNoticePlace(px(stageWidth), px(topBarHeight), 1);
+
 export const viewerPaneInsets = (core: TimingCore, pane: Rect, clearTop: number, clearRight: number, clearBottom: number): ViewerInsets =>
   core.viewerPaneInsets(pane, clearTop, clearRight, clearBottom);

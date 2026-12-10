@@ -35,7 +35,7 @@ internal class AbemaAccountInstanceRemoval(
 // every ABEMA instance that has not moved to its own profile (#1467), and their
 // automatic renewal reuses it, so deleting an instance clears it only when no
 // remaining instance uses it (#893; the shared core's
-// abema_approval_profile_removal). The approval process owns that profile: it
+// abema_approval_profile_removal). Approval slot 0 owns that profile (#1483): it
 // clears it with Sign in again's reset before its next sign-in page loads, and
 // only then drops this marker.
 internal class AbemaApprovalProfileResetMarker(private val file: File) {

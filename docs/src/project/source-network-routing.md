@@ -584,8 +584,8 @@ the next operation result, or after the timer run's and operation's limits
   `BuildConfig.DEBUG`.
 - **Refusals** (closed constants, also logged as `TRIGGER_RESULT result=…`):
   `NO_ACCOUNT` without a saved ABEMA grant; `AMBIGUOUS` when several instances
-  have one and none was named; `RUNNING` while the timer, the job or the
-  device's single renewal slot (including an unconfirmed cleanup) is busy;
+  have one and none was named; `RUNNING` while the timer, the job or any
+  approval slot (#1483; including an unconfirmed cleanup) is busy;
   `WINDOW_SPENT` when this process's timer already attempted this grant
   generation; `MANUAL_APPROVAL` while a manual approval holds the browser;
   `UNAVAILABLE` otherwise.
@@ -668,7 +668,9 @@ An automatic renewal on a Pixel 6 stalled after `PAGE_COMMITTED` and was
 recorded only when the user returned to Tachiai, about a minute after its
 deadline (#682). The cause is Android's cached-app freezer. Renewal runs in the
 main process (route engine, deadlines, grant handoff) and in the
-`:abema_approval_browser` process that the main process binds. A launcher
+`:abema_approval_browser` process that the main process binds (since #1483,
+the process of the renewal's approval slot, `:abema_approval_browser` or
+`_1`). A launcher
 start hands off from `MainActivity` to the stream picker and viewer
 (`CachedPrototypeActivity`), which run in the `:prototype_cached_player`
 process. So the main process is visible only while a screen such as Providers

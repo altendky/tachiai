@@ -512,7 +512,8 @@ functions! {
     abema_declared_media_verdict(url, manifest);
     abema_license_allowed(url, method, binding, media_token);
     abema_media_source_verdict(url, source, media_token);
-    abema_replay_source_bound(url, advertised, episode_id, media_token);
+    abema_replay_source_bound(url, advertised, episode_id, media_token, manifest_query);
+    abema_replay_stream_allowed(stream);
     abema_approval_policy();
     abema_approval_region_reply(status, allow_origins);
     abema_approval_region_request_allowed(url, header_names, origins);

@@ -1,0 +1,162 @@
+{
+  "function": "abema_replay_stream_allowed",
+  "description": "Whether a replay may play a stream the provider's playback gateway offers (#1373, Android's native-bootstrap.js nativeFilter and direct ad modes; web abema-app-worker.ts and validateAbemaAppSelection, and the provider frame's protectedReplayBinding): DASH with ABEMA's custom Clear Key system ID, not raw-key, and an advertised manifest the player opens directly: NONE, CSAI or ABEMA_DEFAULT.",
+  "cases": [
+    {
+      "name": "client-side ads",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": false,
+          "adMode": "CSAI"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "no ads",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": false,
+          "adMode": "NONE"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "ABEMA's default ads",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": false,
+          "adMode": "ABEMA_DEFAULT"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "MediaTailor ads",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": false,
+          "adMode": "MEDIATAILOR"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an unknown ad mode",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": false,
+          "adMode": "UNSPECIFIED"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an ad mode in lower case",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": false,
+          "adMode": "csai"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the provider's enum name",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": false,
+          "adMode": "AD_INSERTION_MODE_CSAI"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "Widevine",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "edef8ba9-79d6-4ace-a3c8-27dcd51d21ed",
+          "rawKey": false,
+          "adMode": "CSAI"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the custom system ID in upper case",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "81376844-F976-481E-A84E-CC25D39B0B33",
+          "rawKey": false,
+          "adMode": "CSAI"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "no system ID",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "",
+          "rawKey": false,
+          "adMode": "CSAI"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a raw-key stream",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": true,
+          "adMode": "CSAI"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "HLS",
+      "input": {
+        "stream": {
+          "technology": "hls",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": false,
+          "adMode": "CSAI"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "DASH in upper case",
+      "input": {
+        "stream": {
+          "technology": "DASH",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": false,
+          "adMode": "CSAI"
+        }
+      },
+      "expected": false
+    }
+  ]
+}

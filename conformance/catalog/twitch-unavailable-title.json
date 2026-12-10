@@ -1,0 +1,22 @@
+{
+  "function": "twitch_unavailable_title",
+  "description": "Tachiai's own title for a Twitch video or channel Twitch no longer returns (Android's twitchUnavailableTitle).",
+  "cases": [
+    {
+      "name": "a video",
+      "input": {
+        "video": true,
+        "identity": "123"
+      },
+      "expected": "Unavailable Twitch video 123"
+    },
+    {
+      "name": "a channel",
+      "input": {
+        "video": false,
+        "identity": "456"
+      },
+      "expected": "Unavailable Twitch channel 456"
+    }
+  ]
+}

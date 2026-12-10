@@ -12,7 +12,7 @@ export type AbemaQueryPair = Parameters<Core['abemaReplaySourceBound']>[4][numbe
 export type AbemaProviderCore = Pick<Core, 'abemaRequestUrl' | 'abemaRequestOperation' | 'abemaSeriesStructure' |
   'abemaSeriesSections' | 'abemaSeriesContents' | 'abemaLiveChannel' | 'abemaRegion' | 'abemaSlotPlan' | 'abemaReplayEligibility' |
   'abemaTimetable' | 'abemaSchedulePage' | 'abemaSearchModules' | 'abemaSearchRequest' | 'abemaSearchStep' | 'abemaReplayLengthSlot' |
-  'abemaManifestSeconds' | 'abemaReplayLengthManifest' | 'dashManifestLimits'>;
+  'abemaManifestSeconds' | 'abemaReplayLengthManifest' | 'dashManifestLimits' | 'replayLengthLimits'>;
 let loadingCore: Promise<Core> | undefined;
 function loadCore(): Promise<Core> {
   const loading = loadingCore ??= (async () => {

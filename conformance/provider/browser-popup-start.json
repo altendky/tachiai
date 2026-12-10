@@ -1,0 +1,142 @@
+{
+  "function": "browser_popup_start",
+  "description": "A popup navigation's start (Android's BrowserPopupNavigation.start).",
+  "cases": [
+    {
+      "name": "the initial blank page",
+      "input": {
+        "state": {
+          "visitedHttps": false,
+          "blocked": false
+        },
+        "address": "initialBlank"
+      },
+      "expected": {
+        "state": {
+          "visitedHttps": false,
+          "blocked": false
+        },
+        "decision": "blank"
+      }
+    },
+    {
+      "name": "an allowed page",
+      "input": {
+        "state": {
+          "visitedHttps": false,
+          "blocked": false
+        },
+        "address": "allowed"
+      },
+      "expected": {
+        "state": {
+          "visitedHttps": true,
+          "blocked": false
+        },
+        "decision": "load"
+      }
+    },
+    {
+      "name": "blank after an allowed page",
+      "input": {
+        "state": {
+          "visitedHttps": true,
+          "blocked": false
+        },
+        "address": "initialBlank"
+      },
+      "expected": {
+        "state": {
+          "visitedHttps": true,
+          "blocked": true
+        },
+        "decision": "refuse"
+      }
+    },
+    {
+      "name": "another allowed page",
+      "input": {
+        "state": {
+          "visitedHttps": true,
+          "blocked": false
+        },
+        "address": "allowed"
+      },
+      "expected": {
+        "state": {
+          "visitedHttps": true,
+          "blocked": false
+        },
+        "decision": "load"
+      }
+    },
+    {
+      "name": "another provider",
+      "input": {
+        "state": {
+          "visitedHttps": false,
+          "blocked": false
+        },
+        "address": "alternate"
+      },
+      "expected": {
+        "state": {
+          "visitedHttps": false,
+          "blocked": true
+        },
+        "decision": "refuse"
+      }
+    },
+    {
+      "name": "anything else",
+      "input": {
+        "state": {
+          "visitedHttps": false,
+          "blocked": false
+        },
+        "address": "other"
+      },
+      "expected": {
+        "state": {
+          "visitedHttps": false,
+          "blocked": true
+        },
+        "decision": "refuse"
+      }
+    },
+    {
+      "name": "no address",
+      "input": {
+        "state": {
+          "visitedHttps": false,
+          "blocked": false
+        },
+        "address": "missing"
+      },
+      "expected": {
+        "state": {
+          "visitedHttps": false,
+          "blocked": true
+        },
+        "decision": "refuse"
+      }
+    },
+    {
+      "name": "blocked stays blocked",
+      "input": {
+        "state": {
+          "visitedHttps": true,
+          "blocked": true
+        },
+        "address": "allowed"
+      },
+      "expected": {
+        "state": {
+          "visitedHttps": true,
+          "blocked": true
+        },
+        "decision": "refuse"
+      }
+    }
+  ]
+}

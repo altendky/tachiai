@@ -1,0 +1,36 @@
+{
+  "function": "catalog_child_heading_text",
+  "description": "A child list's heading (Android's childHeading): the provider's prefix, or Items under, then the title.",
+  "cases": [
+    {
+      "name": "the provider's prefix",
+      "input": {
+        "headingPrefix": "Videos from",
+        "title": "Example"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Videos from Example"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no prefix",
+      "input": {
+        "headingPrefix": null,
+        "title": "Example"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Items under Example"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,518 @@
+{
+  "function": "twitch_startup_read_failure",
+  "description": "A failed Twitch startup validation's read failure (Android's twitchStartupRejection), for every account state and validation failure.",
+  "cases": [
+    {
+      "name": "missing with no failure",
+      "input": {
+        "state": "missing",
+        "failure": null
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "missing with invalidResponse",
+      "input": {
+        "state": "missing",
+        "failure": "invalidResponse"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "missing with rejected",
+      "input": {
+        "state": "missing",
+        "failure": "rejected"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "missing with clientMismatch",
+      "input": {
+        "state": "missing",
+        "failure": "clientMismatch"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "missing with userMismatch",
+      "input": {
+        "state": "missing",
+        "failure": "userMismatch"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "missing with scopeMismatch",
+      "input": {
+        "state": "missing",
+        "failure": "scopeMismatch"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "missing with expired",
+      "input": {
+        "state": "missing",
+        "failure": "expired"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "missing with network",
+      "input": {
+        "state": "missing",
+        "failure": "network"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "unverified with no failure",
+      "input": {
+        "state": "unverified",
+        "failure": null
+      },
+      "expected": "other"
+    },
+    {
+      "name": "unverified with invalidResponse",
+      "input": {
+        "state": "unverified",
+        "failure": "invalidResponse"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "unverified with rejected",
+      "input": {
+        "state": "unverified",
+        "failure": "rejected"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "unverified with clientMismatch",
+      "input": {
+        "state": "unverified",
+        "failure": "clientMismatch"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "unverified with userMismatch",
+      "input": {
+        "state": "unverified",
+        "failure": "userMismatch"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "unverified with scopeMismatch",
+      "input": {
+        "state": "unverified",
+        "failure": "scopeMismatch"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "unverified with expired",
+      "input": {
+        "state": "unverified",
+        "failure": "expired"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "unverified with network",
+      "input": {
+        "state": "unverified",
+        "failure": "network"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "connected with no failure",
+      "input": {
+        "state": "connected",
+        "failure": null
+      },
+      "expected": "other"
+    },
+    {
+      "name": "connected with invalidResponse",
+      "input": {
+        "state": "connected",
+        "failure": "invalidResponse"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "connected with rejected",
+      "input": {
+        "state": "connected",
+        "failure": "rejected"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "connected with clientMismatch",
+      "input": {
+        "state": "connected",
+        "failure": "clientMismatch"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "connected with userMismatch",
+      "input": {
+        "state": "connected",
+        "failure": "userMismatch"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "connected with scopeMismatch",
+      "input": {
+        "state": "connected",
+        "failure": "scopeMismatch"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "connected with expired",
+      "input": {
+        "state": "connected",
+        "failure": "expired"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "connected with network",
+      "input": {
+        "state": "connected",
+        "failure": "network"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "paused with no failure",
+      "input": {
+        "state": "paused",
+        "failure": null
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "paused with invalidResponse",
+      "input": {
+        "state": "paused",
+        "failure": "invalidResponse"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "paused with rejected",
+      "input": {
+        "state": "paused",
+        "failure": "rejected"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "paused with clientMismatch",
+      "input": {
+        "state": "paused",
+        "failure": "clientMismatch"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "paused with userMismatch",
+      "input": {
+        "state": "paused",
+        "failure": "userMismatch"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "paused with scopeMismatch",
+      "input": {
+        "state": "paused",
+        "failure": "scopeMismatch"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "paused with expired",
+      "input": {
+        "state": "paused",
+        "failure": "expired"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "paused with network",
+      "input": {
+        "state": "paused",
+        "failure": "network"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "temporaryFailure with no failure",
+      "input": {
+        "state": "temporaryFailure",
+        "failure": null
+      },
+      "expected": "other"
+    },
+    {
+      "name": "temporaryFailure with invalidResponse",
+      "input": {
+        "state": "temporaryFailure",
+        "failure": "invalidResponse"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "temporaryFailure with rejected",
+      "input": {
+        "state": "temporaryFailure",
+        "failure": "rejected"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "temporaryFailure with clientMismatch",
+      "input": {
+        "state": "temporaryFailure",
+        "failure": "clientMismatch"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "temporaryFailure with userMismatch",
+      "input": {
+        "state": "temporaryFailure",
+        "failure": "userMismatch"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "temporaryFailure with scopeMismatch",
+      "input": {
+        "state": "temporaryFailure",
+        "failure": "scopeMismatch"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "temporaryFailure with expired",
+      "input": {
+        "state": "temporaryFailure",
+        "failure": "expired"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "temporaryFailure with network",
+      "input": {
+        "state": "temporaryFailure",
+        "failure": "network"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "reconnectRequired with no failure",
+      "input": {
+        "state": "reconnectRequired",
+        "failure": null
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "reconnectRequired with invalidResponse",
+      "input": {
+        "state": "reconnectRequired",
+        "failure": "invalidResponse"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "reconnectRequired with rejected",
+      "input": {
+        "state": "reconnectRequired",
+        "failure": "rejected"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "reconnectRequired with clientMismatch",
+      "input": {
+        "state": "reconnectRequired",
+        "failure": "clientMismatch"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "reconnectRequired with userMismatch",
+      "input": {
+        "state": "reconnectRequired",
+        "failure": "userMismatch"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "reconnectRequired with scopeMismatch",
+      "input": {
+        "state": "reconnectRequired",
+        "failure": "scopeMismatch"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "reconnectRequired with expired",
+      "input": {
+        "state": "reconnectRequired",
+        "failure": "expired"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "reconnectRequired with network",
+      "input": {
+        "state": "reconnectRequired",
+        "failure": "network"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "storageFailure with no failure",
+      "input": {
+        "state": "storageFailure",
+        "failure": null
+      },
+      "expected": "other"
+    },
+    {
+      "name": "storageFailure with invalidResponse",
+      "input": {
+        "state": "storageFailure",
+        "failure": "invalidResponse"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "storageFailure with rejected",
+      "input": {
+        "state": "storageFailure",
+        "failure": "rejected"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "storageFailure with clientMismatch",
+      "input": {
+        "state": "storageFailure",
+        "failure": "clientMismatch"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "storageFailure with userMismatch",
+      "input": {
+        "state": "storageFailure",
+        "failure": "userMismatch"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "storageFailure with scopeMismatch",
+      "input": {
+        "state": "storageFailure",
+        "failure": "scopeMismatch"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "storageFailure with expired",
+      "input": {
+        "state": "storageFailure",
+        "failure": "expired"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "storageFailure with network",
+      "input": {
+        "state": "storageFailure",
+        "failure": "network"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "superseded with no failure",
+      "input": {
+        "state": "superseded",
+        "failure": null
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "superseded with invalidResponse",
+      "input": {
+        "state": "superseded",
+        "failure": "invalidResponse"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "superseded with rejected",
+      "input": {
+        "state": "superseded",
+        "failure": "rejected"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "superseded with clientMismatch",
+      "input": {
+        "state": "superseded",
+        "failure": "clientMismatch"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "superseded with userMismatch",
+      "input": {
+        "state": "superseded",
+        "failure": "userMismatch"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "superseded with scopeMismatch",
+      "input": {
+        "state": "superseded",
+        "failure": "scopeMismatch"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "superseded with expired",
+      "input": {
+        "state": "superseded",
+        "failure": "expired"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "superseded with network",
+      "input": {
+        "state": "superseded",
+        "failure": "network"
+      },
+      "expected": "cancelled"
+    }
+  ]
+}

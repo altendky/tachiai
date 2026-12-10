@@ -1,0 +1,55 @@
+{
+  "function": "abema_startup_read_failure",
+  "description": "A failed ABEMA channel startup read's failure (Android's AbemaChannelStartupObservation.rejection), for every catalog failure.",
+  "cases": [
+    {
+      "name": "accessRequired",
+      "input": {
+        "failure": "accessRequired"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "unsupported",
+      "input": {
+        "failure": "unsupported"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "notVerified",
+      "input": {
+        "failure": "notVerified"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "notFound",
+      "input": {
+        "failure": "notFound"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "invalidInput",
+      "input": {
+        "failure": "invalidInput"
+      },
+      "expected": "malformed"
+    },
+    {
+      "name": "rateLimited",
+      "input": {
+        "failure": "rateLimited"
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "temporary",
+      "input": {
+        "failure": "temporary"
+      },
+      "expected": "other"
+    }
+  ]
+}

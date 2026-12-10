@@ -1,0 +1,132 @@
+{
+  "function": "app_shell_text",
+  "description": "The web and desktop app's own lines for states Android has no equivalent for (pages without account, discovery or playback support).",
+  "cases": [
+    {
+      "name": "changesUnreadable",
+      "input": {
+        "line": "changesUnreadable"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Changes could not be read. Try again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "accountActionFailed",
+      "input": {
+        "line": "accountActionFailed"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Provider account action could not finish. Review its status and retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "notConnected",
+      "input": {
+        "line": "notConnected"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Not connected"
+          }
+        ]
+      }
+    },
+    {
+      "name": "accountsUnavailable",
+      "input": {
+        "line": "accountsUnavailable"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Account connection is not available yet."
+          }
+        ]
+      }
+    },
+    {
+      "name": "abemaAccountHelp",
+      "input": {
+        "line": "abemaAccountHelp"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Connect this provider for stream discovery and playback. Each provider instance keeps its own account. Approval happens on the provider’s own page; Tachiai never collects your password. Forget disconnects this provider while keeping configured streams, routes and other instances."
+          }
+        ]
+      }
+    },
+    {
+      "name": "discoveryUnavailable",
+      "input": {
+        "line": "discoveryUnavailable"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Stream discovery is not available yet."
+          }
+        ]
+      }
+    },
+    {
+      "name": "playbackUnavailable",
+      "input": {
+        "line": "playbackUnavailable"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback is not connected yet."
+          }
+        ]
+      }
+    },
+    {
+      "name": "playbackStartFailed",
+      "input": {
+        "line": "playbackStartFailed"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback could not start. Review the selected provider connection."
+          }
+        ]
+      }
+    },
+    {
+      "name": "providerUnavailable",
+      "input": {
+        "line": "providerUnavailable"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Provider unavailable"
+          }
+        ]
+      }
+    }
+  ]
+}

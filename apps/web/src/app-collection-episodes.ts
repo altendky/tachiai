@@ -34,8 +34,8 @@ export function formatCatalogDuration(core: DurationCore, seconds: number): stri
 // and its replay-length rules (#672): which broadcasts to ask for, which
 // answered lengths to keep and which to ask for again.
 export type EpisodesCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'collectionEpisodesApply' |
-  'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish'>;
-type LengthsCore = Pick<EpisodesCore, 'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish'>;
+  'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish' | 'replayLengthLimits'>;
+type LengthsCore = Pick<EpisodesCore, 'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish' | 'replayLengthLimits'>;
 
 const coreKey = (service: AppService, resource: AppResource): CatalogResourceKey =>
   ({ provider: service, kind: resource.kind, identity: resource.identity, intent: resource.intent });
@@ -43,11 +43,12 @@ const cacheKey = (service: AppService, resource: AppResource) => JSON.stringify(
 
 // Real replay lengths of listed broadcasts (#672), which a provider may list
 // with their scheduled span, as Android's ReplayLengthCache: display metadata
-// only, kept in memory for the page's session, its 2,000 most recently used.
+// only, kept in memory for the page's session, as many of the most recently
+// used as the shared core's replayLengthLimits keep (#1382).
 export class ReplayLengthCache {
   static readonly session = new ReplayLengthCache();
   private readonly known = new Map<string, number>();
-  constructor(private readonly capacity = 2000) {}
+  constructor(private readonly capacity?: number) {}
   get(service: AppService, resource: AppResource): number | undefined {
     const key = cacheKey(service, resource), seconds = this.known.get(key);
     if (seconds !== undefined) { this.known.delete(key); this.known.set(key, seconds); }
@@ -61,13 +62,13 @@ export class ReplayLengthCache {
   // Keeps only lengths that were asked for and are valid display durations
   // (the shared core's rule, #991).
   record(core: LengthsCore, service: AppService, asked: readonly AppResource[], found: readonly AppReplayLength[]) {
-    const lengths = found.filter(length => Number.isSafeInteger(length.seconds));
+    const lengths = found.filter(length => Number.isSafeInteger(length.seconds)), capacity = this.capacity ?? core.replayLengthLimits().cachedLengths;
     const kept = core.replayLengthAccepted(asked.map(resource => coreKey(service, resource)),
       lengths.map(length => ({ key: coreKey(service, length.resource), seconds: length.seconds })));
     for (const index of kept) {
       const key = cacheKey(service, lengths[index].resource);
       this.known.delete(key); this.known.set(key, lengths[index].seconds);
-      while (this.known.size > this.capacity) this.known.delete(this.known.keys().next().value!);
+      while (this.known.size > capacity) this.known.delete(this.known.keys().next().value!);
     }
   }
 }

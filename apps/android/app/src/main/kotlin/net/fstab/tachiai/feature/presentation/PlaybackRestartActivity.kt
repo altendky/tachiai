@@ -84,9 +84,9 @@ class PlaybackRestartActivity : ComponentActivity() {
             } }
         }.getOrNull()
         when (current.poll(SystemClock.elapsedRealtime(), processes)) {
-            PlaybackRestartStatus.WAITING -> handler.postDelayed(poll, 50)
+            PlaybackRestartStatus.WAITING -> handler.postDelayed(poll, RESTART_POLL_MS)
             PlaybackRestartStatus.READY -> {
-                if (!message.ready()) { handler.postDelayed(poll, 50); return }
+                if (!message.ready()) { handler.postDelayed(poll, RESTART_POLL_MS); return }
                 opened = true
                 try {
                     startActivity(Intent(this, CachedPrototypeActivity::class.java)

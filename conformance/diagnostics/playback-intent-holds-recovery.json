@@ -1,0 +1,90 @@
+{
+  "function": "playback_intent_holds_recovery",
+  "description": "Whether what last set the feeds' play intent holds automatic recovery (#1498, Android's PrototypeActivity.explicitPlaybackHeld): a user pause, lost audio focus, the app in the background or a stop.",
+  "cases": [
+    {
+      "name": "startup",
+      "input": {
+        "intent": "startup"
+      },
+      "expected": false
+    },
+    {
+      "name": "userPlay",
+      "input": {
+        "intent": "userPlay"
+      },
+      "expected": false
+    },
+    {
+      "name": "userPause",
+      "input": {
+        "intent": "userPause"
+      },
+      "expected": true
+    },
+    {
+      "name": "focusLoss",
+      "input": {
+        "intent": "focusLoss"
+      },
+      "expected": true
+    },
+    {
+      "name": "timing",
+      "input": {
+        "intent": "timing"
+      },
+      "expected": false
+    },
+    {
+      "name": "backToLive",
+      "input": {
+        "intent": "backToLive"
+      },
+      "expected": false
+    },
+    {
+      "name": "offset",
+      "input": {
+        "intent": "offset"
+      },
+      "expected": false
+    },
+    {
+      "name": "retryRejoin",
+      "input": {
+        "intent": "retryRejoin"
+      },
+      "expected": false
+    },
+    {
+      "name": "playRefused",
+      "input": {
+        "intent": "playRefused"
+      },
+      "expected": false
+    },
+    {
+      "name": "offsetUnconfirmed",
+      "input": {
+        "intent": "offsetUnconfirmed"
+      },
+      "expected": false
+    },
+    {
+      "name": "background",
+      "input": {
+        "intent": "background"
+      },
+      "expected": true
+    },
+    {
+      "name": "stop",
+      "input": {
+        "intent": "stop"
+      },
+      "expected": true
+    }
+  ]
+}

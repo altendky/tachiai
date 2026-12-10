@@ -9,7 +9,7 @@
 
 use crate::export;
 
-use super::{FeedFailureReason, PlayerFailureCategory};
+use super::{FeedFailure, FeedFailureReason, PlayerFailureCategory, feed_failure_http_status};
 
 /// A media event a host observed while a provider's media prepared or
 /// played.
@@ -148,6 +148,131 @@ pub fn abema_setup_request_event(request: AbemaSetupRequest) -> Option<ProviderM
             Some(ProviderMediaEvent::HttpRejected)
         }
         AbemaSetupRequest::Answered { .. } => None,
+    }
+}
+
+/// How an ABEMA feed's provider refused its preparation.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AbemaPreparationRefusal {
+    /// The bootstrap phase Android's cached helper reports
+    /// (`SLOT_NOT_STARTED`, `CHANNEL_UNAVAILABLE`, `REPLAY_FREE`, ...).
+    Phase {
+        phase: String,
+    },
+    /// The core's refusals of a provider answer (the browser's guest):
+    /// ABEMA is not opening the channel for viewing
+    /// ([`crate::AbemaSourceRefusal::ChannelClosed`]), the channel is
+    /// DRM-protected (`ChannelDrm`), or the content is not free to this
+    /// viewer (`Ineligible`).
+    ChannelClosed,
+    ChannelDrm,
+    Ineligible,
+    /// The broadcast slot has not started (the core's slot plan).
+    NotStarted,
+}
+
+/// What ended an ABEMA feed's provider preparation: Android's cached helper
+/// and the browser's guest report the same evidence (#1498).
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AbemaBootstrapFailureInput {
+    /// The preparation's own time ran out (the helper's `TIMER_EXPIRED`,
+    /// the guest's deadline).
+    pub timed_out: bool,
+    /// Its owner cancelled it (`OWNED_CANCELLED`, a stopped guest).
+    pub cancelled: bool,
+    /// How its last setup request ended, when one did.
+    pub request: Option<AbemaSetupRequest>,
+    /// The provider's refusal, when it refused.
+    pub refusal: Option<AbemaPreparationRefusal>,
+    /// A slot's scheduled start, kept only with a slot that has not started.
+    pub scheduled_start_epoch_ms: Option<i64>,
+}
+
+/// An ABEMA feed's failure from its preparation's evidence, in order: its
+/// time ran out, it was cancelled, its last setup request failed or was
+/// refused (with that status), then the provider's refusal (a slot not
+/// started waits for its start; a channel ABEMA isn't opening waits too;
+/// content not free to this viewer, or a source the viewer can't use, is
+/// unsupported media; a licence phase failed its licence). `None` when the
+/// evidence names no reason: the host keeps its own fallback (Android's
+/// `CachedPrototypeAbemaSession`, the browser's guest). A refused DRM
+/// channel is the preparation failure Android's fallback gives it.
+#[export]
+pub fn abema_bootstrap_feed_failure(input: AbemaBootstrapFailureInput) -> Option<FeedFailure> {
+    use FeedFailureReason as R;
+    if input.timed_out {
+        return Some(FeedFailure::new(R::PreparationTimeout));
+    }
+    if input.cancelled {
+        return Some(FeedFailure::new(R::Stopped));
+    }
+    if let Some(request) = input.request
+        && let Some(event) = abema_setup_request_event(request)
+    {
+        let http = match request {
+            AbemaSetupRequest::Answered { http_status } => Some(http_status),
+            AbemaSetupRequest::NoAnswer => None,
+        };
+        let reason = provider_media_failure_reason(event, http);
+        return Some(FeedFailure {
+            http_status: feed_failure_http_status(reason, http),
+            ..FeedFailure::new(reason)
+        });
+    }
+    let not_started = || FeedFailure {
+        scheduled_start_epoch_ms: input.scheduled_start_epoch_ms,
+        ..FeedFailure::new(R::NotLiveYet)
+    };
+    let reason = match input.refusal.as_ref()? {
+        AbemaPreparationRefusal::NotStarted => return Some(not_started()),
+        AbemaPreparationRefusal::Phase { phase } => match phase.as_str() {
+            "SLOT_NOT_STARTED" => return Some(not_started()),
+            "CHANNEL_UNAVAILABLE" => R::ChannelNotOpen,
+            "SOURCE_SESSION_REQUIRED" | "SOURCE_MODE_UNSUPPORTED" => R::UnsupportedMedia,
+            phase if phase.starts_with("REPLAY_") || phase.starts_with("SLOT_") => {
+                R::UnsupportedMedia
+            }
+            "LICENSE" => R::LicenseFailed,
+            _ => return None,
+        },
+        AbemaPreparationRefusal::ChannelClosed => R::ChannelNotOpen,
+        AbemaPreparationRefusal::Ineligible => R::UnsupportedMedia,
+        AbemaPreparationRefusal::ChannelDrm => R::PreparationFailed,
+    };
+    Some(FeedFailure::new(reason))
+}
+
+/// The state Android's cached ABEMA helper reports for its preparation.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaHelperState {
+    WaitingSession,
+    WaitingAccount,
+    WaitingSource,
+    Ready,
+    Working,
+    Response,
+    Failed,
+    Stopped,
+    Unavailable,
+}
+
+/// The helper's reported state; anything else, or nothing, is `Failed`.
+#[export]
+pub fn abema_helper_state(status: Option<String>) -> AbemaHelperState {
+    use AbemaHelperState as S;
+    match status.as_deref() {
+        Some("WAITING_SESSION") => S::WaitingSession,
+        Some("WAITING_ACCOUNT") => S::WaitingAccount,
+        Some("WAITING_SOURCE") => S::WaitingSource,
+        Some("READY") => S::Ready,
+        Some("WORKING") => S::Working,
+        Some("RESPONSE") => S::Response,
+        Some("STOPPED") => S::Stopped,
+        Some("UNAVAILABLE") => S::Unavailable,
+        _ => S::Failed,
     }
 }
 

@@ -1,0 +1,55 @@
+{
+  "function": "abema_readiness_failure_category",
+  "description": "The journal category of a feed retry's ABEMA account check that did not find the account ready (#1498, Android's PrototypeActivity).",
+  "cases": [
+    {
+      "name": "ready",
+      "input": {
+        "readiness": "ready"
+      },
+      "expected": null
+    },
+    {
+      "name": "handoff",
+      "input": {
+        "readiness": "handoff"
+      },
+      "expected": "abemaReadinessFailure"
+    },
+    {
+      "name": "temporaryFailure",
+      "input": {
+        "readiness": "temporaryFailure"
+      },
+      "expected": "abemaReadinessTemporaryFailure"
+    },
+    {
+      "name": "interactionRequired",
+      "input": {
+        "readiness": "interactionRequired"
+      },
+      "expected": "abemaReadinessInteractionRequired"
+    },
+    {
+      "name": "storageFailure",
+      "input": {
+        "readiness": "storageFailure"
+      },
+      "expected": "abemaReadinessStorageFailure"
+    },
+    {
+      "name": "failure",
+      "input": {
+        "readiness": "failure"
+      },
+      "expected": "abemaReadinessFailure"
+    },
+    {
+      "name": "cleanupUnconfirmed",
+      "input": {
+        "readiness": "cleanupUnconfirmed"
+      },
+      "expected": "abemaReadinessCleanupUnconfirmed"
+    }
+  ]
+}

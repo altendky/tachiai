@@ -6,8 +6,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.platform.network.ProviderTransportFailureCarrier
-import net.fstab.tachiai.platform.network.ProviderTransportFailure
-import net.fstab.tachiai.platform.network.ProviderTransportExceptionKind
+import net.fstab.tachiai.core.mediaFailureReplacesFatalEvidence
+import net.fstab.tachiai.platform.network.toCore
 
 // A recorded player failure owns its transport projection, including an
 // explicitly cleared local/policy cause. Preparation evidence is a fallback
@@ -46,11 +46,9 @@ internal class NativePlayerDiagnostics(private val clockMs: () -> Long = SystemC
             ?: (error as? ProviderTransportFailureCarrier)?.transportFailure
         val mediaObserved = stage in setOf(NativeFailureStage.MEDIA_REQUEST_OPEN, NativeFailureStage.MEDIA_REQUEST_READ) || safeTransport != null
         val http = (error as? NativeMediaRequestException)?.httpStatus
-        val protected = http in setOf(401, 403) || safeTransport?.let {
-            !it.localCancellationRequested && (it.failure == ProviderTransportFailure.TLS ||
-                it.exceptionKind in setOf(ProviderTransportExceptionKind.TLS_HANDSHAKE,
-                    ProviderTransportExceptionKind.TLS_PEER, ProviderTransportExceptionKind.TLS_OTHER))
-        } == true
+        // Only an HTTP 401/403 or an uncancelled TLS failure replaces a fatal
+        // error's evidence: the core's rule (#1498).
+        val protected = mediaFailureReplacesFatalEvidence(http, safeTransport?.toCore())
         failures.updateAndGet { previous ->
             // One immutable record replaces both projections. A local/policy
             // failure clears old HTTP and transport authority; a delayed older

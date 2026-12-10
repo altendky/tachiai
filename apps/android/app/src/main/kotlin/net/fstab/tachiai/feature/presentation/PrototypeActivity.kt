@@ -1,6 +1,7 @@
 package net.fstab.tachiai.feature.presentation
 
 import net.fstab.tachiai.core.FeedSide
+import net.fstab.tachiai.core.FeedProvider
 import net.fstab.tachiai.core.ConfiguredStreams
 import net.fstab.tachiai.core.configuredStreamRemoved
 import net.fstab.tachiai.core.SkipHoldRefusal
@@ -287,6 +288,9 @@ import net.fstab.tachiai.platform.diagnostics.ViewerMainSteps
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.cleanupRecovery
 import net.fstab.tachiai.core.ViewerStatus
+
+// The viewer's waits, from the core (#1498).
+private val VIEWER_LIMITS = net.fstab.tachiai.core.playbackLimits()
 
 // Primary picker/viewer. Existing names and process/storage identities are kept
 // so updates retain configured sources, routes and provider authorization.
@@ -1052,7 +1056,7 @@ open class PrototypeActivity : ComponentActivity() {
                         if (!completed && sharedBudget.active && epoch.get() == run)
                             diagnostics.report(FailureStage.ROUTE_INSTALL_TIMEOUT)
                         complete(false)
-                    }, 3_000)
+                    }, VIEWER_LIMITS.routeInstallMs.toLong())
                 } else {
                     // The page comparison installs no proxy.
                     if (apply != null) routeRun.send(RouteEvent.SharedRouteApplied(routeRun.run, null, true))
@@ -1311,7 +1315,7 @@ open class PrototypeActivity : ComponentActivity() {
                 lastHealthSampleMs = now
                 repeat(2) { recordPlaybackHealth(it, PlaybackHealthReason.SAMPLE_STATE_CHANGED) }
             }
-            if (now - lastAuthorizationPoll >= 5_000 && sessions.any { it?.member != null } &&
+            if (now - lastAuthorizationPoll >= VIEWER_LIMITS.authorizationPollMs && sessions.any { it?.member != null } &&
                 authorizationPolling.compareAndSet(false, true)) {
                 lastAuthorizationPoll = now
                 val run = epoch.get()
@@ -2097,7 +2101,7 @@ open class PrototypeActivity : ComponentActivity() {
         }
         if (!initialCatchUp[index] && (snapshot.live || snapshot.dynamic)) {
             initialCatchUp[index] = true
-            catchUpDeadline[index] = SystemClock.elapsedRealtime() + 8_000
+            catchUpDeadline[index] = SystemClock.elapsedRealtime() + VIEWER_LIMITS.liveCatchUpMs
             // Initial live position is chosen once, before establishing a timing
             // anchor. No reload, retry, future seek or license exchange is added.
             if (member.seekLiveDefault().outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE))
@@ -2296,12 +2300,14 @@ open class PrototypeActivity : ComponentActivity() {
             if (playBarrier === barrier) waiting.map { hosts[it].first }.forEach {
                 failFeed(it, PrototypeFeedFailure(PrototypeFailureReason.ORIGINAL_PLAYER_NOT_PAUSED))
             }
-        }, 3_000)
+        }, VIEWER_LIMITS.originalPauseMs.toLong())
     }
 
+    // The host's own failure, else the core's reason for its provider (#1498).
     private fun authorizationFailure(index: Int, host: PrototypeFeedSession) = host.failure ?: PrototypeFeedFailure(
-        if (selection?.slots?.getOrNull(index)?.service == PrototypeService.TWITCH) PrototypeFailureReason.LOGIN_EXPIRED
-        else PrototypeFailureReason.PREPARATION_FAILED)
+        net.fstab.tachiai.core.authorizationLostReason(
+            if (selection?.slots?.getOrNull(index)?.service == PrototypeService.TWITCH) FeedProvider.TWITCH
+            else FeedProvider.ABEMA))
 
     // `fromEngine`: the route engine decided this failure (FailFeeds), so it
     // is not reported back to it.
@@ -2791,7 +2797,7 @@ open class PrototypeActivity : ComponentActivity() {
         handler.postDelayed({
             if (!completed && this.routeRun === routeRun) diagnostics.report(FailureStage.ROUTE_INSTALL_TIMEOUT)
             complete(false)
-        }, 3_000)
+        }, VIEWER_LIMITS.routeInstallMs.toLong())
     }
 
     // R10 step 8: the run's owners are the walks' choices. Each feed's first
@@ -3010,8 +3016,7 @@ open class PrototypeActivity : ComponentActivity() {
         retryPlaybackStart = null
     }
 
-    private fun explicitPlaybackHeld() = playbackIntentReason in setOf(PlaybackHealthIntent.USER_PAUSE,
-        PlaybackHealthIntent.FOCUS_LOSS, PlaybackHealthIntent.BACKGROUND, PlaybackHealthIntent.STOP)
+    private fun explicitPlaybackHeld() = net.fstab.tachiai.core.playbackIntentHoldsRecovery(playbackIntentReason)
 
     private fun latestFeedTransport(index: Int, snapshot: NativePlaybackDiagnosticSnapshot?, now: Long): NativePlaybackTransportFailure? {
         val early = earlyTransportFailures.get(index)?.takeIf {
@@ -3066,13 +3071,8 @@ open class PrototypeActivity : ComponentActivity() {
                             feedRetries[index] !== retry || !retry.requested || !canRetryFeed(index)) return@ensure
                         if (result == AbemaAccountReadinessResult.READY) retryAccountReady[index] = true
                         else {
-                            val category = when (result) {
-                                AbemaAccountReadinessResult.TEMPORARY_FAILURE -> FailureCategory.ABEMA_READINESS_TEMPORARY_FAILURE
-                                AbemaAccountReadinessResult.STORAGE_FAILURE -> FailureCategory.ABEMA_READINESS_STORAGE_FAILURE
-                                AbemaAccountReadinessResult.INTERACTION_REQUIRED -> FailureCategory.ABEMA_READINESS_INTERACTION_REQUIRED
-                                AbemaAccountReadinessResult.CLEANUP_UNCONFIRMED -> FailureCategory.ABEMA_READINESS_CLEANUP_UNCONFIRMED
-                                else -> FailureCategory.ABEMA_READINESS_FAILURE
-                            }
+                            val category = net.fstab.tachiai.core.abemaReadinessFailureCategory(
+                                net.fstab.tachiai.core.AbemaAccountReadiness.valueOf(result.name)) ?: FailureCategory.ABEMA_READINESS_FAILURE
                             feedDiagnostics(index).reportCategory(FailureStage.CACHED_ABEMA_ACCOUNT_PREPARE, category)
                             failures[index] = null
                             val failure = PrototypeFeedFailure(PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE)

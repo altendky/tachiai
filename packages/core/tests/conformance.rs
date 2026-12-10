@@ -362,6 +362,16 @@ functions! {
     twitch_live_identity_confirmation(prepared_id, confirmed_id);
     twitch_live_permission_codes(permission);
     provider_startup_feed_failure(provider, startup, route);
+    // Feed failure mapping and recovery evidence (#1498).
+    authorization_lost_reason(provider);
+    abema_bootstrap_feed_failure(input);
+    abema_helper_state(status);
+    media_failure_replaces_fatal_evidence(http_status, transport);
+    playback_intent_holds_recovery(intent);
+    abema_readiness_failure_category(readiness);
+    failure_journal_transport_category(transport);
+    failure_journal_startup_category(startup);
+    feed_waiting_jitter_scale();
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);
     chromium_transport_evidence(error);

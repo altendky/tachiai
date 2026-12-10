@@ -1,6 +1,6 @@
 {
   "function": "restart_relay_limits",
-  "description": "A restart relay's timing (#1381, Android's RestartRelay): the old process ends once covered or after 2 s; the message stays at least 0.5 s once shown, and one never drawn delays the restart at most 1 s.",
+  "description": "A restart relay's timing (#1381, Android's RestartRelay): the old process ends once covered or after 2 s; the message stays at least 0.5 s once shown, and one never drawn delays the restart at most 1 s; the player's relay waits at most 10 s for the old process to exit, checking every 50 ms, and a restarting process waits at most 1 s for its failure records (#1498).",
   "cases": [
     {
       "name": "limits",
@@ -8,7 +8,10 @@
       "expected": {
         "coverLimitMs": 2000,
         "messageMinMs": 500,
-        "messageWaitMs": 1000
+        "messageWaitMs": 1000,
+        "exitWaitMs": 10000,
+        "pollMs": 50,
+        "journalFlushMs": 1000
       }
     }
   ]

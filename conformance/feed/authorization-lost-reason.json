@@ -1,0 +1,20 @@
+{
+  "function": "authorization_lost_reason",
+  "description": "A playing feed whose provider authorization was found lost, without a failure of its own (#1498, Android's PrototypeActivity.authorizationFailure): a Twitch login expired; ABEMA's preparation failed.",
+  "cases": [
+    {
+      "name": "Twitch",
+      "input": {
+        "provider": "twitch"
+      },
+      "expected": "loginExpired"
+    },
+    {
+      "name": "ABEMA",
+      "input": {
+        "provider": "abema"
+      },
+      "expected": "preparationFailed"
+    }
+  ]
+}

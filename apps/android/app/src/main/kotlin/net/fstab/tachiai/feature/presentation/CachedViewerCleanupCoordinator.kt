@@ -215,7 +215,7 @@ internal class CachedViewerCleanupCoordinator(
         if (!consumersConfirmed(feeds(run))) { poison(run, FailureStage.FEED_CLEANUP_UNCONFIRMED, consumersCause(feeds(run))); return }
         if (!run.proxyTouched) { closeRoutes(run); return }
         run.phase = Run.Phase.CLEARING
-        delay(3_000) { if (owned === run && run.phase == Run.Phase.CLEARING)
+        delay(cleanupRecoveryPolicy().proxyClearMs) { if (owned === run && run.phase == Run.Phase.CLEARING)
             poison(run, FailureStage.ROUTE_CLEAR_TIMEOUT, ViewerCleanupCause.TIMEOUT) }
         try {
             clearProxy(run.diagnostics) {

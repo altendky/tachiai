@@ -5,8 +5,8 @@ import { abemaAppLiveScope, abemaAppReplayScope, type AbemaAppLiveScope, type Ab
 import { ABEMA_APP_GUEST_ACCESS, AbemaAppLiveRefusal, abemaAppLiveChannel, abemaAppRegion, abemaAppSlotPlan,
   validateAbemaAppLiveSelection, type AbemaAppLivePlaylists } from './abema-app-live';
 import { loadAbemaMediaCore, loadAbemaProviderCore, type AbemaProviderCore, type AbemaQueryPair } from './abema-media-core';
-import type { FeedFailureReason } from './feed-failure';
-import { abemaAppRequestReason, type AbemaAppOutcomeCore } from './abema-feed-failure';
+import { webFeedReason } from './feed-failure';
+import type { AbemaAppOutcomeCore } from './abema-feed-failure';
 import { ABEMA_WORKER_STAGES, httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailurePhase,
   type PlaybackFailureStage } from './playback-failure';
 import { diagnostic } from './diagnostics';
@@ -149,9 +149,12 @@ export class AbemaAppGuest {
     this.signal = AbortSignal.any([options.signal, this.life.signal]); this.fetch = options.fetch ?? fetch.bind(window);
     this.timer = setTimeout(() => this.expire(), budget); options.signal.addEventListener('abort', this.externalAbort, { once: true });
   }
+  // The core's ABEMA failure table, once it has loaded.
+  private failures?: Pick<AbemaProviderCore, 'abemaBootstrapFeedFailure'>;
   static async prepare(options: AbemaAppGuestOptions): Promise<AbemaAppGuest> {
     const owner = new AbemaAppGuest(options);
-    try { await owner.prepare(); owner.active(); return owner; } catch (error) { const failure = owner.failure(error); owner.close(); throw failure; }
+    try { owner.failures = await loadAbemaProviderCore(); await owner.prepare(); owner.active(); return owner; }
+    catch (error) { const failure = owner.failure(error); owner.close(); throw failure; }
   }
   private expire(): void { this.timedOut = true; this.close(); }
   private failure(error: unknown): PlaybackFailureError {
@@ -161,15 +164,18 @@ export class AbemaAppGuest {
     // The step the provider worker refused in, when it refused (#1221).
     const workerStage = ABEMA_WORKER_STAGES.find(value => value === (error as { abemaStage?: unknown } | null | undefined)?.abemaStage);
     const stage = this.timedOut ? 'timeout' : closed || this.options.signal.aborted ? 'cancelled' : GUEST_STAGES[this.state.phase];
-    // Android's reasons for the same helper outcomes (CachedPrototypeAbemaSession):
-    // its deadline, a stop, a request rejected before any HTTP response, an
-    // HTTP refusal, then the provider's own refusal; else its fallback.
-    const status = this.status, request = this.options.outcomes && abemaAppRequestReason(this.options.outcomes, this.networkFailed, status);
-    const reason: FeedFailureReason | undefined = stage === 'timeout' ? 'preparation-timeout' : stage === 'cancelled' ? 'stopped' :
-      request ?? refusal?.notice;
+    // The core's table for Android's same helper outcomes (CachedPrototypeAbemaSession,
+    // #1498): its deadline, a stop, a request rejected before any HTTP
+    // response, an HTTP refusal, then the provider's own refusal; else the
+    // stage's fallback. Only a playback guest's requests name a feed's reason.
+    const status = this.status, outcomes = this.options.outcomes;
+    const decided = this.failures?.abemaBootstrapFeedFailure({ timedOut: stage === 'timeout', cancelled: stage === 'cancelled',
+      request: !outcomes ? null : this.networkFailed ? { kind: 'noAnswer' } : status === undefined ? null : { kind: 'answered', httpStatus: status },
+      refusal: refusal?.refusal ?? null, scheduledStartEpochMs: refusal?.startMs ?? null });
+    const reason = decided ? webFeedReason(decided.reason) : undefined, start = decided?.scheduledStartEpochMs ?? undefined;
     const value: PlaybackFailure = { stage, ...(phase ? { phase } : {}), ...(workerStage ? { workerStage } : {}),
       ...(status === undefined ? {} : { httpStatus: status }),
-      ...(reason ? { reason } : {}), ...(reason === 'not-live-yet' && refusal?.startMs !== undefined ? { scheduledStartMs: refusal.startMs } : {}) };
+      ...(reason ? { reason } : {}), ...(start !== undefined ? { scheduledStartMs: start } : {}) };
     return new PlaybackFailureError('ABEMA preparation unavailable.', value);
   }
   private active(): void {

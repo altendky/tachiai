@@ -495,6 +495,17 @@ pub fn provider_startup_feed_failure(
     failure
 }
 
+/// A playing feed's reason when its provider's authorization is found lost
+/// and its session names no failure of its own: a Twitch login expired;
+/// any other provider's preparation failed (Android's viewer, #1498).
+#[export]
+pub fn authorization_lost_reason(provider: FeedProvider) -> FeedFailureReason {
+    match provider {
+        FeedProvider::Twitch => FeedFailureReason::LoginExpired,
+        FeedProvider::Abema => FeedFailureReason::PreparationFailed,
+    }
+}
+
 /// What a prepared feed is playing.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

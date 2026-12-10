@@ -48,6 +48,14 @@ pub struct RestartRelayLimits {
     /// A message that has not shown delays the restart by at most this long
     /// after the old process ended.
     pub message_wait_ms: i64,
+    /// The player's restart relay waits at most this long for the old
+    /// player process to exit before it fails.
+    pub exit_wait_ms: i64,
+    /// How often a relay checks the old process and its message again.
+    pub poll_ms: i64,
+    /// How long a restarting process waits for failure records already
+    /// reported to be written before it ends.
+    pub journal_flush_ms: i64,
 }
 
 /// A restart relay's timing.
@@ -57,6 +65,9 @@ pub fn restart_relay_limits() -> RestartRelayLimits {
         cover_limit_ms: 2_000,
         message_min_ms: 500,
         message_wait_ms: 1_000,
+        exit_wait_ms: 10_000,
+        poll_ms: 50,
+        journal_flush_ms: 1_000,
     }
 }
 

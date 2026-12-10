@@ -1,0 +1,396 @@
+{
+  "function": "frame_text_sample_size",
+  "description": "The sampled frame's size for a video surface (Android's frameTextSampleSize): the surface's aspect with a long edge of at most the given pixels, never smaller than one pixel; none for an empty surface or edge.",
+  "cases": [
+    {
+      "expected": {
+        "height": 540,
+        "width": 960
+      },
+      "input": {
+        "height": 1080,
+        "longEdge": 960,
+        "width": 1920
+      },
+      "name": "1920x1080 to a long edge of 960"
+    },
+    {
+      "expected": {
+        "height": 1080,
+        "width": 1920
+      },
+      "input": {
+        "height": 1080,
+        "longEdge": 1920,
+        "width": 1920
+      },
+      "name": "1920x1080 to a long edge of 1920"
+    },
+    {
+      "expected": {
+        "height": 960,
+        "width": 540
+      },
+      "input": {
+        "height": 1920,
+        "longEdge": 960,
+        "width": 1080
+      },
+      "name": "1080x1920 to a long edge of 960"
+    },
+    {
+      "expected": {
+        "height": 1920,
+        "width": 1080
+      },
+      "input": {
+        "height": 1920,
+        "longEdge": 1920,
+        "width": 1080
+      },
+      "name": "1080x1920 to a long edge of 1920"
+    },
+    {
+      "expected": {
+        "height": 540,
+        "width": 960
+      },
+      "input": {
+        "height": 540,
+        "longEdge": 960,
+        "width": 960
+      },
+      "name": "960x540 to a long edge of 960"
+    },
+    {
+      "expected": {
+        "height": 540,
+        "width": 960
+      },
+      "input": {
+        "height": 540,
+        "longEdge": 1920,
+        "width": 960
+      },
+      "name": "960x540 to a long edge of 1920"
+    },
+    {
+      "expected": {
+        "height": 360,
+        "width": 640
+      },
+      "input": {
+        "height": 360,
+        "longEdge": 960,
+        "width": 640
+      },
+      "name": "640x360 to a long edge of 960"
+    },
+    {
+      "expected": {
+        "height": 360,
+        "width": 640
+      },
+      "input": {
+        "height": 360,
+        "longEdge": 1920,
+        "width": 640
+      },
+      "name": "640x360 to a long edge of 1920"
+    },
+    {
+      "expected": {
+        "height": 1,
+        "width": 1
+      },
+      "input": {
+        "height": 1,
+        "longEdge": 960,
+        "width": 1
+      },
+      "name": "1x1 to a long edge of 960"
+    },
+    {
+      "expected": {
+        "height": 1,
+        "width": 1
+      },
+      "input": {
+        "height": 1,
+        "longEdge": 1920,
+        "width": 1
+      },
+      "name": "1x1 to a long edge of 1920"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 100,
+        "longEdge": 960,
+        "width": 0
+      },
+      "name": "0x100 to a long edge of 960"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 100,
+        "longEdge": 1920,
+        "width": 0
+      },
+      "name": "0x100 to a long edge of 1920"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 0,
+        "longEdge": 960,
+        "width": 100
+      },
+      "name": "100x0 to a long edge of 960"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 0,
+        "longEdge": 1920,
+        "width": 100
+      },
+      "name": "100x0 to a long edge of 1920"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 10,
+        "longEdge": 960,
+        "width": -5
+      },
+      "name": "-5x10 to a long edge of 960"
+    },
+    {
+      "expected": null,
+      "input": {
+        "height": 10,
+        "longEdge": 1920,
+        "width": -5
+      },
+      "name": "-5x10 to a long edge of 1920"
+    },
+    {
+      "expected": {
+        "height": 3,
+        "width": 960
+      },
+      "input": {
+        "height": 10,
+        "longEdge": 960,
+        "width": 3000
+      },
+      "name": "3000x10 to a long edge of 960"
+    },
+    {
+      "expected": {
+        "height": 6,
+        "width": 1920
+      },
+      "input": {
+        "height": 10,
+        "longEdge": 1920,
+        "width": 3000
+      },
+      "name": "3000x10 to a long edge of 1920"
+    },
+    {
+      "expected": {
+        "height": 506,
+        "width": 960
+      },
+      "input": {
+        "height": 2160,
+        "longEdge": 960,
+        "width": 4096
+      },
+      "name": "4096x2160 to a long edge of 960"
+    },
+    {
+      "expected": {
+        "height": 1013,
+        "width": 1920
+      },
+      "input": {
+        "height": 2160,
+        "longEdge": 1920,
+        "width": 4096
+      },
+      "name": "4096x2160 to a long edge of 1920"
+    },
+    {
+      "expected": {
+        "height": 540,
+        "width": 960
+      },
+      "input": {
+        "height": 719,
+        "longEdge": 960,
+        "width": 1279
+      },
+      "name": "1279x719 to a long edge of 960"
+    },
+    {
+      "expected": {
+        "height": 719,
+        "width": 1279
+      },
+      "input": {
+        "height": 719,
+        "longEdge": 1920,
+        "width": 1279
+      },
+      "name": "1279x719 to a long edge of 1920"
+    },
+    {
+      "expected": {
+        "height": 540,
+        "width": 960
+      },
+      "input": {
+        "height": 768,
+        "longEdge": 960,
+        "width": 1366
+      },
+      "name": "1366x768 to a long edge of 960"
+    },
+    {
+      "expected": {
+        "height": 768,
+        "width": 1366
+      },
+      "input": {
+        "height": 768,
+        "longEdge": 1920,
+        "width": 1366
+      },
+      "name": "1366x768 to a long edge of 1920"
+    },
+    {
+      "expected": {
+        "height": 960,
+        "width": 540
+      },
+      "input": {
+        "height": 1280,
+        "longEdge": 960,
+        "width": 720
+      },
+      "name": "720x1280 to a long edge of 960"
+    },
+    {
+      "expected": {
+        "height": 1280,
+        "width": 720
+      },
+      "input": {
+        "height": 1280,
+        "longEdge": 1920,
+        "width": 720
+      },
+      "name": "720x1280 to a long edge of 1920"
+    },
+    {
+      "expected": {
+        "height": 405,
+        "width": 960
+      },
+      "input": {
+        "height": 1081,
+        "longEdge": 960,
+        "width": 2560
+      },
+      "name": "2560x1081 to a long edge of 960"
+    },
+    {
+      "expected": {
+        "height": 811,
+        "width": 1920
+      },
+      "input": {
+        "height": 1081,
+        "longEdge": 1920,
+        "width": 2560
+      },
+      "name": "2560x1081 to a long edge of 1920"
+    },
+    {
+      "expected": {
+        "height": 540,
+        "width": 960
+      },
+      "input": {
+        "height": 541,
+        "longEdge": 960,
+        "width": 961
+      },
+      "name": "961x541 to a long edge of 960"
+    },
+    {
+      "expected": {
+        "height": 541,
+        "width": 961
+      },
+      "input": {
+        "height": 541,
+        "longEdge": 1920,
+        "width": 961
+      },
+      "name": "961x541 to a long edge of 1920"
+    },
+    {
+      "expected": {
+        "height": 960,
+        "width": 3
+      },
+      "input": {
+        "height": 3000,
+        "longEdge": 960,
+        "width": 10
+      },
+      "name": "10x3000 to a long edge of 960"
+    },
+    {
+      "expected": {
+        "height": 1920,
+        "width": 6
+      },
+      "input": {
+        "height": 3000,
+        "longEdge": 1920,
+        "width": 10
+      },
+      "name": "10x3000 to a long edge of 1920"
+    },
+    {
+      "expected": {
+        "height": 540,
+        "width": 960
+      },
+      "input": {
+        "height": 1078,
+        "longEdge": 960,
+        "width": 1918
+      },
+      "name": "1918x1078 to a long edge of 960"
+    },
+    {
+      "expected": {
+        "height": 1078,
+        "width": 1918
+      },
+      "input": {
+        "height": 1078,
+        "longEdge": 1920,
+        "width": 1918
+      },
+      "name": "1918x1078 to a long edge of 1920"
+    }
+  ]
+}

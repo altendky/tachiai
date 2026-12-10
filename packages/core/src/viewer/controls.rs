@@ -141,6 +141,13 @@ fn control(visible: bool, enabled: bool, label: ControlWords) -> ViewerControl {
     }
 }
 
+/// Timing's Advance steps, smallest first; each feed's row offers each one
+/// (`ViewerLine::TimingStep` words them).
+#[export]
+pub fn viewer_timing_steps_ms() -> Vec<i64> {
+    vec![100, 250, 500, 1_000, 5_000]
+}
+
 /// What the viewer's controls show.
 #[export]
 pub fn viewer_controls(input: ViewerControlsInput) -> ViewerControls {

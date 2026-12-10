@@ -89,9 +89,12 @@ with a software CDM; a secure-decoder feed would be reported unavailable.
 Phone and TV share the code, setting and More item. The controlled browser
 fixture and the web client do not implement it, and no Apple implementation
 exists; a web version would need readable frames (for example a canvas copy of
-a non-protected video element) and its own recognizer. Which text is a
-name's printed reading, and its romanization, come from the shared core
-([#1383](https://github.com/altendky/tachiai/issues/1383)).
+a non-protected video element) and its own recognizer. The shared core
+([#1383](https://github.com/altendky/tachiai/issues/1383)) decides when it
+runs and what the viewer says about it, sizes the sample and maps its boxes,
+compares frame signatures, holds stable text, pairs and romanizes names'
+printed readings and judges player discontinuities; Android captures frames,
+computes their signatures, recognizes text and translates it.
 
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).

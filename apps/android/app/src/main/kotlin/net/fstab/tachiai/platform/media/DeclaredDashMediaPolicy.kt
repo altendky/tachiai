@@ -3,7 +3,10 @@ package net.fstab.tachiai.platform.media
 import java.io.IOException
 import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.DashManifestLoadHistory
 import net.fstab.tachiai.core.dashAdmissionLimits
+import net.fstab.tachiai.core.dashDeclaredFilesAllowed
+import net.fstab.tachiai.core.dashManifestLoad
 import net.fstab.tachiai.core.dashManifestLimits
 
 // The shared core's limits on what one manifest may declare (#1276): media
@@ -16,25 +19,21 @@ internal val DASH_ADMISSION = dashAdmissionLimits()
 // key IDs and loads. The browser's player reads the same limits.
 internal val DASH_MANIFEST = dashManifestLimits()
 
-// The core's bounds on a player's manifest loads (#1276), counted when each
-// request opens, as the browser's player counts them: a replay's (static)
-// manifest at most staticLoads times in all, and a live (dynamic) one at
-// most liveLoadsPerMinute times in any minute, since it refreshes for the
-// whole session.
+// The core's bounds on a player's manifest loads (#1276, #1373), counted when
+// each request opens, as the browser's player counts them: a replay's
+// (static) manifest at most staticLoads times in all, and a live (dynamic)
+// one at most liveLoadsPerMinute times in any minute, since it refreshes for
+// the whole session.
 internal class DashManifestLoads(
     private val dynamic: Boolean,
     private val clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
-    private var loads = 0
-    private val recent = ArrayDeque<Long>()
+    private var loads: DashManifestLoadHistory? = null
 
     @Synchronized fun admit(): Boolean {
-        if (!dynamic) return ++loads <= DASH_MANIFEST.staticLoads
-        val now = clockMs()
-        while (recent.isNotEmpty() && recent.first() <= now - 60_000) recent.removeFirst()
-        if (recent.size >= DASH_MANIFEST.liveLoadsPerMinute) return false
-        recent.addLast(now)
-        return true
+        val step = dashManifestLoad(loads, dynamic, clockMs())
+        loads = step.loads
+        return step.admitted
     }
 }
 
@@ -61,8 +60,8 @@ internal class DeclaredDashMediaPolicy(
 
     // The declared files' URL text, each checked as a URI before any is published.
     fun publishDeclared(uris: Collection<String>) {
-        if (uris.size !in 1..DASH_ADMISSION.files || uris.sumOf { it.length.toLong() } > DASH_ADMISSION.urlChars ||
-            uris.any { it.length > 2048 || !allowedMedia(URI(it)) })
+        // The core's caps on the files (#1373), then the provider's rule for each.
+        if (!dashDeclaredFilesAllowed(uris.toList()) || uris.any { !allowedMedia(URI(it)) })
             throw IOException("Declared media refused")
         val next = uris.toHashSet()
         while (true) {

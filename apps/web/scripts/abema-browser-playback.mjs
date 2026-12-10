@@ -12,13 +12,10 @@ export function suppressDiagnosticConsole() {
 
 // Independent output guard: never forward XML attributes or provider strings.
 export function auxiliaryEvidence(value) {
-  const reasons = ['UTC_TIMING', 'SEGMENT_BASE', 'CONTENT_STEERING', 'PATCH_LOCATION', 'XLINK', 'XINCLUDE',
-    'CHANGED_LOCATION', 'TEMPLATE_INDEX', 'REQUEST_TYPE', 'DISPATCH_TYPE'];
-  const { auxiliaryReason, utcScheme } = value;
-  if (auxiliaryReason !== undefined && (!reasons.includes(auxiliaryReason) || value.boundary !== 'AUXILIARY') ||
-      utcScheme !== undefined && (!['DIRECT', 'HTTP_HEAD', 'HTTP_XSDATE', 'OTHER'].includes(utcScheme) || auxiliaryReason !== 'UTC_TIMING') ||
-      auxiliaryReason === 'UTC_TIMING' && utcScheme === undefined) throw new Error();
-  return { ...(auxiliaryReason === undefined ? {} : { auxiliaryReason }), ...(utcScheme === undefined ? {} : { utcScheme }) };
+  const { auxiliaryReason } = value;
+  if (auxiliaryReason !== undefined && (!['CHANGED_LOCATION', 'REQUEST_TYPE', 'DISPATCH_TYPE'].includes(auxiliaryReason) ||
+      value.boundary !== 'AUXILIARY')) throw new Error();
+  return auxiliaryReason === undefined ? {} : { auxiliaryReason };
 }
 
 export async function privateInput(stream) {
@@ -82,12 +79,12 @@ async function main() {
     const mediaCleanup = await page.evaluate(() => window.abemaProof.close());
     if (mediaCleanup !== 'confirmed') cleanupConfirmed = false;
     const auxiliary = auxiliaryEvidence(evidence);
-    const { auxiliaryReason: _reason, utcScheme: _scheme, ...existingEvidence } = evidence;
+    const { auxiliaryReason: _reason, ...existingEvidence } = evidence;
     output = { nonce, outcome: evidence.frames >= 2 && evidence.advancedMs >= 1000 && evidence.width > 0 && evidence.height > 0 &&
       evidence.boundary === 'NONE' ? 'DECODED' : 'BOUNDARY', ...existingEvidence, ...auxiliary, mediaKeySessions: false };
   } catch {
     output = { nonce, outcome: 'REFUSED', stage, publicationStage: 'IDLE', boundary: 'RESOURCE', frames: 0, advancedMs: 0,
-      width: 0, height: 0, counts: { manifest: 0, initialization: 0, segment: 0, deniedDrm: 0 },
+      width: 0, height: 0, counts: { manifest: 0, index: 0, initialization: 0, segment: 0, deniedDrm: 0 },
       formats: { basis: 'last-sdk-buffered-playhead' }, mediaKeySessions: false };
     process.exitCode = 1;
   }

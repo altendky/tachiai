@@ -22,7 +22,7 @@ COUNTS = {"manifest", "initialization", "segment", "deniedDrm"}
 CDM_ORDER = ("accesses", "mediaKeys", "sessions", "messages", "initialRequests", "responses", "updates")
 CDM_COUNTS = set(CDM_ORDER)
 CDM_FLAGS = {"updateAccepted", "sessionClosed", "violation"}
-EVIDENCE = {"stage", "boundary", "http", "publicationStage", "auxiliaryReason", "utcScheme", "sdkCode", "frames",
+EVIDENCE = {"stage", "boundary", "http", "publicationStage", "auxiliaryReason", "sdkCode", "frames",
             "advancedMs", "width", "height", "counts", "licenseRequests", "licenseResponses", "licenseStatus", "licenseTransformed", "cdm"}
 
 
@@ -33,12 +33,11 @@ def bounded(value, maximum):
 def validate_evidence(value):
     if (not isinstance(value, dict) or set(value) != EVIDENCE
             or any(type(value[key]) is not str for key in ("stage", "boundary", "publicationStage"))
-            or any(value[key] is not None and type(value[key]) is not str for key in ("auxiliaryReason", "utcScheme"))
+            or value["auxiliaryReason"] is not None and type(value["auxiliaryReason"]) is not str
             or value["stage"] not in {"idle", "prepare", "ready", "play", "cleanup"}
             or value["boundary"] not in {"NONE", "EXPIRED", "CANCELLED", "MANIFEST", "PROTECTION", "AUXILIARY", "EARLY_INDEX", "UNDECLARED", "RESOURCE", "LIMIT", "HTTP", "NETWORK"}
             or value["publicationStage"] not in {"IDLE", "STREAMS", "INDEX", "REFERENCES", "FILTER", "PUBLISH"}
-            or value["auxiliaryReason"] not in {None, "UTC_TIMING", "SEGMENT_BASE", "CONTENT_STEERING", "PATCH_LOCATION", "XLINK", "XINCLUDE", "CHANGED_LOCATION", "TEMPLATE_INDEX", "REQUEST_TYPE", "DISPATCH_TYPE"}
-            or value["utcScheme"] not in {None, "DIRECT", "HTTP_HEAD", "HTTP_XSDATE", "OTHER"}
+            or value["auxiliaryReason"] not in {None, "CHANGED_LOCATION", "REQUEST_TYPE", "DISPATCH_TYPE"}
             or any(value[key] is not None and (type(value[key]) is not int or not 100 <= value[key] <= 599) for key in ("http", "licenseStatus"))
             or value["sdkCode"] is not None and (not bounded(value["sdkCode"], 99999) or value["sdkCode"] == 0)
             or not bounded(value["frames"], 1000000) or not bounded(value["advancedMs"], 120000)

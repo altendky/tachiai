@@ -726,14 +726,18 @@ export class PairFixture {
   }
 
   // An explicit Play or Pause supersedes an unstarted saved-offset restore, as on Android.
-  async play(restoring = false): Promise<CommandResult> {
+  play(restoring = false): Promise<CommandResult> {
+    return this.playFeeds(SIDES, restoring);
+  }
+
+  private async playFeeds(sides: readonly Side[], restoring: boolean): Promise<CommandResult> {
     if (this.mode !== 'viewer' || this.timing || !restoring && (this.offsetRun?.busy || this.move)) return 'unavailable';
     if (!restoring) { this.cancelBursts({ kind: 'play' }); this.offsetRun?.skipStartup(); }
     this.desiredPlaying = true; this.offsetDeferredPlay = false;
     const run = ++this.playGeneration, generation = this.generation;
     this.pendingPlay = run;
     this.publish();
-    const players = SIDES.map((side) => ({ side, player: this.slots[side].current }))
+    const players = sides.map((side) => ({ side, player: this.slots[side].current }))
       .filter((entry) => entry.player?.observe().state === 'ready');
     this.playStatusLeft = undefined;
     const scope = this.core.viewerTransportOffer(this.observe().transportMode).scope;
@@ -1195,10 +1199,10 @@ export class PairFixture {
         } else if (!restore && !resumed) { this.desiredPlaying = false; this.offsetDeferredPlay = false; }
       } else if (this.generation === generation && this.timing === undefined && this.desiredPlaying && !this.offsetDeferredPlay) {
         // A retry replaced a held feed, which ends the adjustment unsettled:
-        // its hold is released and the pair plays on as requested. The
-        // replacement joins as any retried feed does, after the saved
-        // offset's restore when it waits for one.
-        void this.play(true);
+        // release the hold on feeds that have finished preparing. A
+        // replacement can look ready while still seeking to its position.
+        // Its preparation owns its playback and any saved-offset restore.
+        void this.playFeeds(SIDES.filter(side => this.preparing[side] === undefined), true);
       }
       this.publish();
     }

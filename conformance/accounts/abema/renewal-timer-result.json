@@ -1,0 +1,86 @@
+{
+  "function": "abema_renewal_timer_result",
+  "description": "How a timer attempt ended with the readiness status it observed (AbemaRenewalTimerRun; desktop timerResult).",
+  "cases": [
+    {
+      "name": "ready",
+      "input": {
+        "status": "ready",
+        "current": true
+      },
+      "expected": "ready"
+    },
+    {
+      "name": "launch",
+      "input": {
+        "status": "launch",
+        "current": true
+      },
+      "expected": "launch"
+    },
+    {
+      "name": "wait",
+      "input": {
+        "status": "wait",
+        "current": true
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "failure",
+      "input": {
+        "status": "failure",
+        "current": true
+      },
+      "expected": "failure"
+    },
+    {
+      "name": "temporary failure",
+      "input": {
+        "status": "temporaryFailure",
+        "current": true
+      },
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "interaction required",
+      "input": {
+        "status": "interactionRequired",
+        "current": true
+      },
+      "expected": "interactionRequired"
+    },
+    {
+      "name": "storage failure",
+      "input": {
+        "status": "storageFailure",
+        "current": true
+      },
+      "expected": "storageFailure"
+    },
+    {
+      "name": "cleanup unconfirmed",
+      "input": {
+        "status": "cleanupUnconfirmed",
+        "current": true
+      },
+      "expected": "cleanupUnconfirmed"
+    },
+    {
+      "name": "a changed grant is stale",
+      "input": {
+        "status": "ready",
+        "current": false
+      },
+      "expected": "stale"
+    },
+    {
+      "name": "stale outranks a failure",
+      "input": {
+        "status": "temporaryFailure",
+        "current": false
+      },
+      "expected": "stale"
+    }
+  ]
+}

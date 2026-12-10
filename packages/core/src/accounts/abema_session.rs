@@ -317,3 +317,250 @@ pub fn abema_account_compact(
         _ => C::Status { status },
     }
 }
+
+/// A saved grant's public times (epoch milliseconds).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaAccountGrantTimes {
+    pub accepted_wall_ms: i64,
+    pub expires_wall_ms: i64,
+}
+
+/// A saved ABEMA account's session (Android's `AbemaAccountSession`, #1374):
+/// its status, whether the loaded grant was validated or accepted in this run
+/// (never saved), and the latest wall time a grant was found usable or
+/// accepted at, so a clock rolled back before it is refused. Start from
+/// [`abema_account_session_start`].
+///
+/// Hosts keep the grant itself, its store revision and the session's
+/// generation (which work is stale), and send each grant's public times and
+/// what their own checks found.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaAccountSessionState {
+    pub status: AbemaAccountStatus,
+    pub validated: bool,
+    pub last_wall_ms: i64,
+}
+
+/// One input to a session.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaAccountSessionEvent {
+    /// Reading the saved account begins: any validation is dropped.
+    Loading,
+    /// Validation is dropped and the status becomes the base status
+    /// ([`abema_account_base_status`]): the saved account was read (`saved`:
+    /// one was found), the section left or returned to the foreground, or a
+    /// check of the saved account begins.
+    Unvalidated { saved: bool, foreground: bool },
+    /// The saved account could not be read, saved or forgotten.
+    StorageFailed,
+    /// The loaded grant's stored revision is gone (replaced, rolled back or
+    /// forgotten by another owner): it needs reconnection.
+    RevisionLost,
+    /// The status is read (Android's `status()`): a connected account whose
+    /// grant is no longer usable at `now_wall_ms`
+    /// ([`abema_account_wall_usable`]), or whose stored revision is gone,
+    /// needs reconnection. `grant`: the loaded grant, if any.
+    Observed {
+        grant: Option<AbemaAccountGrantTimes>,
+        now_wall_ms: i64,
+        revision_usable: bool,
+    },
+    /// The loaded grant is to be used at `now_wall_ms` (a check, a lease or
+    /// an acceptance). `admitted`: the host's own checks passed (Android: its
+    /// route owner is current and the bearer still decodes to the saved
+    /// expiry). Usable, it raises the latest usable time; otherwise the
+    /// account needs reconnection.
+    Used {
+        grant: AbemaAccountGrantTimes,
+        now_wall_ms: i64,
+        admitted: bool,
+    },
+    /// The loaded grant passed the account checks: connected.
+    Validated,
+    /// A new grant replaces the loaded one (a sign-in). It is accepted, and
+    /// connected, when `admitted` (Android: in the foreground and its stored
+    /// revision current) and usable at `now_wall_ms`; otherwise nothing
+    /// changes.
+    Replaced {
+        grant: AbemaAccountGrantTimes,
+        now_wall_ms: i64,
+        admitted: bool,
+    },
+    /// A saved grant is adopted as `validated` or not: Android's prior grant
+    /// restored after a refused replacement, desktop's sign-in saved while
+    /// its verification was interrupted. Accepted when `admitted` and usable
+    /// at `now_wall_ms`: connected if validated, else unverified; otherwise
+    /// nothing changes.
+    Adopted {
+        grant: AbemaAccountGrantTimes,
+        now_wall_ms: i64,
+        validated: bool,
+        admitted: bool,
+    },
+    /// Forget removed the saved account.
+    Forgotten,
+    /// An action failed. A validated `grant` still `admitted` and usable at
+    /// `now_wall_ms` keeps its status (a refused new connection leaves the
+    /// prior usable grant intact); otherwise its validation is dropped and
+    /// the failure sets the status ([`abema_account_failure_status`]). With
+    /// `grant` `None` (the host found none to keep), only the status changes.
+    Failed {
+        failure: AbemaAccountFailure,
+        grant: Option<AbemaAccountGrantTimes>,
+        now_wall_ms: i64,
+        admitted: bool,
+    },
+}
+
+/// The result of one [`AbemaAccountSessionEvent`].
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaAccountSessionStep {
+    pub state: AbemaAccountSessionState,
+    /// `Used`: the grant may be used. `Replaced` and `Adopted`: the grant was
+    /// accepted. `Failed`: the status was kept. Otherwise false.
+    pub usable: bool,
+}
+
+/// A session before the saved account is read: missing, not validated.
+#[export]
+pub fn abema_account_session_start() -> AbemaAccountSessionState {
+    AbemaAccountSessionState {
+        status: AbemaAccountStatus::Missing,
+        validated: false,
+        last_wall_ms: 0,
+    }
+}
+
+/// Applies one event to a session.
+#[export]
+pub fn abema_account_session_step(
+    state: AbemaAccountSessionState,
+    event: AbemaAccountSessionEvent,
+) -> AbemaAccountSessionStep {
+    use AbemaAccountSessionEvent as E;
+    let mut next = state;
+    let usable_at = |grant: AbemaAccountGrantTimes, now_wall_ms: i64| {
+        abema_account_wall_usable(
+            grant.accepted_wall_ms,
+            grant.expires_wall_ms,
+            state.last_wall_ms,
+            now_wall_ms,
+        )
+    };
+    fn reconnect(next: &mut AbemaAccountSessionState) {
+        next.validated = false;
+        next.status = AbemaAccountStatus::ReconnectRequired;
+    }
+    let usable = match event {
+        E::Loading => {
+            next.validated = false;
+            false
+        }
+        E::Unvalidated { saved, foreground } => {
+            next.validated = false;
+            next.status = abema_account_base_status(foreground, saved);
+            false
+        }
+        E::StorageFailed => {
+            next.status = AbemaAccountStatus::StorageFailed;
+            false
+        }
+        E::RevisionLost => {
+            reconnect(&mut next);
+            false
+        }
+        E::Observed {
+            grant,
+            now_wall_ms,
+            revision_usable,
+        } => {
+            if let Some(grant) = grant.filter(|_| state.status == AbemaAccountStatus::Connected) {
+                let usable = revision_usable && usable_at(grant, now_wall_ms);
+                if abema_account_observed_status(state.status, usable) != state.status {
+                    reconnect(&mut next);
+                }
+            }
+            false
+        }
+        E::Used {
+            grant,
+            now_wall_ms,
+            admitted,
+        } => {
+            let usable = admitted && usable_at(grant, now_wall_ms);
+            if usable {
+                next.last_wall_ms = now_wall_ms;
+            } else {
+                reconnect(&mut next);
+            }
+            usable
+        }
+        E::Validated => {
+            next.validated = true;
+            next.status = AbemaAccountStatus::Connected;
+            false
+        }
+        E::Replaced {
+            grant,
+            now_wall_ms,
+            admitted,
+        } => {
+            let accepted = admitted && usable_at(grant, now_wall_ms);
+            if accepted {
+                next.validated = true;
+                next.last_wall_ms = now_wall_ms;
+                next.status = AbemaAccountStatus::Connected;
+            }
+            accepted
+        }
+        E::Adopted {
+            grant,
+            now_wall_ms,
+            validated,
+            admitted,
+        } => {
+            let accepted = admitted && usable_at(grant, now_wall_ms);
+            if accepted {
+                next.validated = validated;
+                next.last_wall_ms = now_wall_ms;
+                next.status = if validated {
+                    AbemaAccountStatus::Connected
+                } else {
+                    AbemaAccountStatus::Unverified
+                };
+            }
+            accepted
+        }
+        E::Forgotten => {
+            next.validated = false;
+            next.status = AbemaAccountStatus::Missing;
+            false
+        }
+        E::Failed {
+            failure,
+            grant,
+            now_wall_ms,
+            admitted,
+        } => {
+            let kept = grant
+                .is_some_and(|grant| state.validated && admitted && usable_at(grant, now_wall_ms));
+            if kept {
+                next.last_wall_ms = now_wall_ms;
+            } else {
+                if grant.is_some() {
+                    next.validated = false;
+                }
+                next.status = abema_account_failure_status(failure);
+            }
+            kept
+        }
+    };
+    AbemaAccountSessionStep {
+        state: next,
+        usable,
+    }
+}

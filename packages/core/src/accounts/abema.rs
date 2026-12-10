@@ -8,6 +8,7 @@
 //! where a rule says otherwise.
 
 use crate::AbemaAccountFailure;
+use crate::AbemaReadinessStatus;
 use crate::export;
 
 /// The renewal lead: the first attempt is due this long before natural
@@ -826,6 +827,79 @@ pub fn abema_renewal_timer_retries(result: AbemaRenewalTimerResult) -> bool {
             | AbemaRenewalTimerResult::Stopped
             | AbemaRenewalTimerResult::TimedOut
     )
+}
+
+/// The readiness status a renewal's result is published as (Android's
+/// `AbemaRenewalOwnedAdmission.status`): success is ready, and a
+/// cancellation is a temporary failure unless its owner retires it
+/// ([`abema_renewal_retired`]).
+#[export]
+pub fn abema_renewal_readiness_status(result: AbemaRenewalResult) -> AbemaReadinessStatus {
+    use AbemaReadinessStatus as S;
+    match result {
+        AbemaRenewalResult::Success => S::Ready,
+        AbemaRenewalResult::InteractionRequired => S::InteractionRequired,
+        AbemaRenewalResult::StorageFailure => S::StorageFailure,
+        AbemaRenewalResult::TemporaryFailure | AbemaRenewalResult::Cancelled => S::TemporaryFailure,
+    }
+}
+
+/// Whether a finished renewal is retired without a result: its owner
+/// cancelled it (for example a sign-in took the browser, or the job system
+/// stopped it) and its cleanup was confirmed, so it did not fail and the same
+/// grant may renew again at once.
+#[export]
+pub fn abema_renewal_retired(
+    result: AbemaRenewalResult,
+    cleanup_confirmed: bool,
+    owner_cancelled: bool,
+) -> bool {
+    result == AbemaRenewalResult::Cancelled && cleanup_confirmed && owner_cancelled
+}
+
+/// How a renewal published as `status` stands for a job that joined it: a
+/// retired one has no result; a running one is pending; otherwise its result
+/// (a success is ready, and a status that is not a result is a final failure).
+#[export]
+pub fn abema_renewal_completion(
+    status: AbemaReadinessStatus,
+    retired: bool,
+) -> AbemaRenewalCompletion {
+    use AbemaReadinessStatus as S;
+    use AbemaRenewalCompletion as C;
+    match status {
+        _ if retired => C::Absent,
+        S::Launch | S::Wait => C::Pending,
+        S::CleanupUnconfirmed => C::CleanupUnconfirmed,
+        S::Ready => C::Ready,
+        S::TemporaryFailure => C::TemporaryFailure,
+        S::InteractionRequired => C::InteractionRequired,
+        S::StorageFailure => C::StorageFailure,
+        S::Failure => C::Failure,
+    }
+}
+
+/// How a timer attempt ended with the readiness status it observed: stale
+/// when its grant changed or was removed meanwhile (`current` false),
+/// otherwise that status.
+#[export]
+pub fn abema_renewal_timer_result(
+    status: AbemaReadinessStatus,
+    current: bool,
+) -> AbemaRenewalTimerResult {
+    use AbemaReadinessStatus as S;
+    use AbemaRenewalTimerResult as T;
+    match status {
+        _ if !current => T::Stale,
+        S::Ready => T::Ready,
+        S::Launch => T::Launch,
+        S::Wait => T::Wait,
+        S::Failure => T::Failure,
+        S::TemporaryFailure => T::TemporaryFailure,
+        S::InteractionRequired => T::InteractionRequired,
+        S::StorageFailure => T::StorageFailure,
+        S::CleanupUnconfirmed => T::CleanupUnconfirmed,
+    }
 }
 
 /// How long the timer waits for `remaining_ms`: at least zero and at most

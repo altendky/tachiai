@@ -1,0 +1,86 @@
+{
+  "function": "abema_renewal_completion",
+  "description": "How a joined renewal stands for a job (desktop completionOf; Android's coordinator evidence).",
+  "cases": [
+    {
+      "name": "ready",
+      "input": {
+        "status": "ready",
+        "retired": false
+      },
+      "expected": "ready"
+    },
+    {
+      "name": "a retired renewal has no result",
+      "input": {
+        "status": "temporaryFailure",
+        "retired": true
+      },
+      "expected": "absent"
+    },
+    {
+      "name": "retired outranks a result",
+      "input": {
+        "status": "ready",
+        "retired": true
+      },
+      "expected": "absent"
+    },
+    {
+      "name": "launch is pending",
+      "input": {
+        "status": "launch",
+        "retired": false
+      },
+      "expected": "pending"
+    },
+    {
+      "name": "wait is pending",
+      "input": {
+        "status": "wait",
+        "retired": false
+      },
+      "expected": "pending"
+    },
+    {
+      "name": "failure",
+      "input": {
+        "status": "failure",
+        "retired": false
+      },
+      "expected": "failure"
+    },
+    {
+      "name": "temporary failure",
+      "input": {
+        "status": "temporaryFailure",
+        "retired": false
+      },
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "interaction required",
+      "input": {
+        "status": "interactionRequired",
+        "retired": false
+      },
+      "expected": "interactionRequired"
+    },
+    {
+      "name": "storage failure",
+      "input": {
+        "status": "storageFailure",
+        "retired": false
+      },
+      "expected": "storageFailure"
+    },
+    {
+      "name": "cleanup unconfirmed",
+      "input": {
+        "status": "cleanupUnconfirmed",
+        "retired": false
+      },
+      "expected": "cleanupUnconfirmed"
+    }
+  ]
+}

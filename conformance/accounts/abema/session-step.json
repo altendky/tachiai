@@ -1,0 +1,1009 @@
+{
+  "function": "abema_account_session_step",
+  "description": "A saved account's session: status, validation and the latest usable wall time (AbemaAccountSession; desktop abema-account.ts).",
+  "cases": [
+    {
+      "name": "loading drops validation and keeps the status",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "loading"
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "connected",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a saved account read in the foreground is unverified",
+      "input": {
+        "state": {
+          "status": "missing",
+          "validated": false,
+          "lastWallMs": 0
+        },
+        "event": {
+          "kind": "unvalidated",
+          "saved": true,
+          "foreground": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "unverified",
+          "validated": false,
+          "lastWallMs": 0
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "no saved account is missing",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "unvalidated",
+          "saved": false,
+          "foreground": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "missing",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "the background pauses a connected account",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "unvalidated",
+          "saved": true,
+          "foreground": false
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "paused",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "returning to the foreground leaves it unverified",
+      "input": {
+        "state": {
+          "status": "paused",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "unvalidated",
+          "saved": true,
+          "foreground": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "unverified",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a storage failure keeps any validation",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "storageFailed"
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "storageFailed",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a lost revision needs reconnection",
+      "input": {
+        "state": {
+          "status": "unverified",
+          "validated": false,
+          "lastWallMs": 0
+        },
+        "event": {
+          "kind": "revisionLost"
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "reconnectRequired",
+          "validated": false,
+          "lastWallMs": 0
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a lost revision drops validation",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "revisionLost"
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "reconnectRequired",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a connected account still usable stays connected",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "observed",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 3000,
+          "revisionUsable": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "an observed status does not raise the latest usable time",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "observed",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 4999,
+          "revisionUsable": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a connected account at its expiry needs reconnection",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "observed",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 5000,
+          "revisionUsable": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "reconnectRequired",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a clock rolled back before the latest usable time needs reconnection",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "observed",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 1999,
+          "revisionUsable": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "reconnectRequired",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a connected account whose revision is gone needs reconnection",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "observed",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 3000,
+          "revisionUsable": false
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "reconnectRequired",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "an observed status other than connected is kept",
+      "input": {
+        "state": {
+          "status": "temporary",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "observed",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 9000,
+          "revisionUsable": false
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "temporary",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "connected without a loaded grant is kept",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "observed",
+          "grant": null,
+          "nowWallMs": 9000,
+          "revisionUsable": false
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a usable grant raises the latest usable time",
+      "input": {
+        "state": {
+          "status": "unverified",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "used",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 3000,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "unverified",
+          "validated": false,
+          "lastWallMs": 3000
+        },
+        "usable": true
+      }
+    },
+    {
+      "name": "a grant is usable from its acceptance",
+      "input": {
+        "state": {
+          "status": "unverified",
+          "validated": false,
+          "lastWallMs": 0
+        },
+        "event": {
+          "kind": "used",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 1000,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "unverified",
+          "validated": false,
+          "lastWallMs": 1000
+        },
+        "usable": true
+      }
+    },
+    {
+      "name": "a grant is not usable before its acceptance",
+      "input": {
+        "state": {
+          "status": "unverified",
+          "validated": false,
+          "lastWallMs": 0
+        },
+        "event": {
+          "kind": "used",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 999,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "reconnectRequired",
+          "validated": false,
+          "lastWallMs": 0
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a grant is not usable at its expiry",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "used",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 5000,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "reconnectRequired",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a grant is not usable before the latest usable time",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 3000
+        },
+        "event": {
+          "kind": "used",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 2999,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "reconnectRequired",
+          "validated": false,
+          "lastWallMs": 3000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a grant is usable again at the latest usable time",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 3000
+        },
+        "event": {
+          "kind": "used",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 3000,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 3000
+        },
+        "usable": true
+      }
+    },
+    {
+      "name": "a grant the host refused needs reconnection",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "used",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 3000,
+          "admitted": false
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "reconnectRequired",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "validated is connected",
+      "input": {
+        "state": {
+          "status": "unverified",
+          "validated": false,
+          "lastWallMs": 3000
+        },
+        "event": {
+          "kind": "validated"
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 3000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "an admitted usable replacement is connected",
+      "input": {
+        "state": {
+          "status": "temporary",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "replaced",
+          "grant": {
+            "acceptedWallMs": 2500,
+            "expiresWallMs": 9000
+          },
+          "nowWallMs": 3000,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 3000
+        },
+        "usable": true
+      }
+    },
+    {
+      "name": "a replacement not admitted changes nothing",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "replaced",
+          "grant": {
+            "acceptedWallMs": 2500,
+            "expiresWallMs": 9000
+          },
+          "nowWallMs": 3000,
+          "admitted": false
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a replacement before the latest usable time changes nothing",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 4000
+        },
+        "event": {
+          "kind": "replaced",
+          "grant": {
+            "acceptedWallMs": 2500,
+            "expiresWallMs": 9000
+          },
+          "nowWallMs": 3000,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 4000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "an expired replacement changes nothing",
+      "input": {
+        "state": {
+          "status": "unverified",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "replaced",
+          "grant": {
+            "acceptedWallMs": 2500,
+            "expiresWallMs": 9000
+          },
+          "nowWallMs": 9000,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "unverified",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a validated grant adopted again is connected",
+      "input": {
+        "state": {
+          "status": "storageFailed",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "adopted",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 3000,
+          "validated": true,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 3000
+        },
+        "usable": true
+      }
+    },
+    {
+      "name": "a grant adopted without validation is unverified",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "adopted",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 3000,
+          "validated": false,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "unverified",
+          "validated": false,
+          "lastWallMs": 3000
+        },
+        "usable": true
+      }
+    },
+    {
+      "name": "an adoption not admitted changes nothing",
+      "input": {
+        "state": {
+          "status": "storageFailed",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "adopted",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 3000,
+          "validated": true,
+          "admitted": false
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "storageFailed",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "an adoption after a rolled-back clock changes nothing",
+      "input": {
+        "state": {
+          "status": "storageFailed",
+          "validated": true,
+          "lastWallMs": 3000
+        },
+        "event": {
+          "kind": "adopted",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 2000,
+          "validated": true,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "storageFailed",
+          "validated": true,
+          "lastWallMs": 3000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "forgotten is missing",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 3000
+        },
+        "event": {
+          "kind": "forgotten"
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "missing",
+          "validated": false,
+          "lastWallMs": 3000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a failure keeps a validated usable grant",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "failed",
+          "failure": "temporary",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 3000,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 3000
+        },
+        "usable": true
+      }
+    },
+    {
+      "name": "a failure does not keep a grant that is not validated",
+      "input": {
+        "state": {
+          "status": "unverified",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "failed",
+          "failure": "notVerified",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 3000,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "notVerified",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a failure does not keep an expired grant",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "failed",
+          "failure": "temporary",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 5000,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "temporary",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a failure does not keep a grant the host refused",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "failed",
+          "failure": "cancelled",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 3000,
+          "admitted": false
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "temporary",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "an expired failure needs reconnection",
+      "input": {
+        "state": {
+          "status": "unverified",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "failed",
+          "failure": "expired",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "nowWallMs": 3000,
+          "admitted": true
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "reconnectRequired",
+          "validated": false,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a failure with no grant to keep sets only the status",
+      "input": {
+        "state": {
+          "status": "connected",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "event": {
+          "kind": "failed",
+          "failure": "storageFailed",
+          "grant": null,
+          "nowWallMs": 0,
+          "admitted": false
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "storageFailed",
+          "validated": true,
+          "lastWallMs": 2000
+        },
+        "usable": false
+      }
+    },
+    {
+      "name": "a failure without a saved account sets the status",
+      "input": {
+        "state": {
+          "status": "missing",
+          "validated": false,
+          "lastWallMs": 0
+        },
+        "event": {
+          "kind": "failed",
+          "failure": "refused",
+          "grant": null,
+          "nowWallMs": 0,
+          "admitted": false
+        }
+      },
+      "expected": {
+        "state": {
+          "status": "notVerified",
+          "validated": false,
+          "lastWallMs": 0
+        },
+        "usable": false
+      }
+    }
+  ]
+}

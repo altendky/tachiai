@@ -1,0 +1,15 @@
+{
+  "function": "abema_account_session_start",
+  "description": "A session before the saved account is read (AbemaAccountSession; desktop abema-account.ts).",
+  "cases": [
+    {
+      "name": "missing and not validated",
+      "input": {},
+      "expected": {
+        "status": "missing",
+        "validated": false,
+        "lastWallMs": 0
+      }
+    }
+  ]
+}

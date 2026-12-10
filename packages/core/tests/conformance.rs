@@ -438,6 +438,8 @@ functions! {
     abema_account_failure_status(failure);
     abema_account_help_text(status, progress);
     abema_account_observed_status(status, usable);
+    abema_account_session_start();
+    abema_account_session_step(state, event);
     abema_account_unopened_status(instance_valid);
     abema_account_foreground_action(returned_grant, sign_in, forgetting);
     abema_account_expiry_wait_ms(expires_wall_ms, now_wall_ms, maximum_wait_ms);
@@ -459,6 +461,7 @@ functions! {
     abema_joined_renewal_outcome(completion);
     abema_renewal_consume(plan, generation, wall_ms);
     abema_renewal_defer(plan, disposition);
+    abema_renewal_completion(status, retired);
     abema_renewal_due_times(generation);
     abema_renewal_due_wall_ms(generation);
     abema_renewal_failure_result(failure);
@@ -469,10 +472,13 @@ functions! {
     abema_renewal_plan_valid(plan);
     abema_renewal_policy();
     abema_renewal_recovered(plan);
+    abema_renewal_readiness_status(result);
     abema_renewal_reconcile(plan, generation);
     abema_renewal_retry_apply(config, state, events);
+    abema_renewal_retired(result, cleanup_confirmed, owner_cancelled);
     abema_renewal_retry_reason(outcome, owner_cancelled, clock_refused, admission_refused);
     abema_renewal_settle(plan, attempt, disposition, wall_ms, retry_safe);
+    abema_renewal_timer_result(status, current);
     abema_renewal_timer_retries(result);
     abema_renewal_timer_wait_ms(remaining_ms, maximum_wait_ms);
     abema_renewal_verdict(outcome, attempt_current, transport_retryable);

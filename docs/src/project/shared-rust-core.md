@@ -1434,9 +1434,9 @@ turned into vectors under `conformance/accounts`:
 | ABEMA schedule | `abema_renewal_policy`, `abema_renewal_due_times`, `abema_renewal_due_wall_ms`, `abema_renewal_lead_reached` | `AbemaRenewalCore.kt`, `ABEMA_RENEWAL_*` |
 | ABEMA renewal plans | `abema_renewal_reconcile`, `abema_renewal_consume`, `abema_renewal_settle`, `abema_renewal_defer`, `abema_renewal_recovered`, `abema_renewal_plan_valid` | `AbemaRenewalJobLedger` (keeps keys, schedules and storage) |
 | ABEMA renewal ledger document (#1374) | `abema_renewal_ledger_encode`, `abema_renewal_ledger_decode` (`AbemaRenewalJobRecord`: Android's `DataOutputStream` file, versions 1 and 2, byte for byte), `abema_renewal_ledger_limits` (16 KiB, the job ID range) | `AbemaRenewalJobLedger.encode`, `decodeAbemaRenewalJobMetadata`, `JOB_IDS`, `MAX_BYTES` |
-| What an ABEMA result means | `abema_renewal_verdict`, `abema_joined_renewal_outcome`, `abema_renewal_failure_result` (a renewal joined to a failed sign-in, #1374) | `AbemaRenewalJobRun`, `AbemaAccountConnectionController` |
+| What an ABEMA result means | `abema_renewal_verdict`, `abema_joined_renewal_outcome`, `abema_renewal_failure_result` (a renewal joined to a failed sign-in, #1374), `abema_renewal_readiness_status` (the readiness status a result is published as), `abema_renewal_retired` (an owner's cancellation with confirmed cleanup has no result), `abema_renewal_completion` (how a joined renewal stands, #1374) | `AbemaRenewalJobRun`, `AbemaAccountConnectionController`, `AbemaRenewalOwnedAdmission` |
 | ABEMA foreground retries | `abema_renewal_retry_reason`, `abema_renewal_retry_apply` | `AbemaRenewalRetryLoop` (keeps each instance's scope) |
-| ABEMA renewal timer | `abema_renewal_timer_retries`, `abema_renewal_timer_wait_ms` | `AbemaRenewalTimer` |
+| ABEMA renewal timer | `abema_renewal_timer_result` (an attempt's result from the readiness status it observed, #1374), `abema_renewal_timer_retries`, `abema_renewal_timer_wait_ms` | `AbemaRenewalTimer` |
 | Twitch schedule and limits | `twitch_account_policy`, `twitch_maintenance_due_ms`, `twitch_maintenance_retry_at_ms`, `twitch_validation_proof`, `twitch_validation_deadline_ms`, `twitch_admission_deadline_ms` | `TwitchCatalogMaintenanceCoordinator`, `TwitchCatalogSession`, the HTTP transports |
 | Twitch validation and refresh | `twitch_validation_plan`, `twitch_validation_status`, `twitch_auth_failure_reconnects` | `TwitchCatalogSession` |
 | Twitch answers | `twitch_token_response`, `twitch_validation_response`, `twitch_lifetime_shape` | `parseTwitchCatalogToken`, `parseTwitchCatalogValidation`, `deviceLifetimeShape` |
@@ -1505,7 +1505,11 @@ Web and desktop use the same exports:
   retry loop (`abema_renewal_retry_*`, `abema_renewal_lead_reached`) and the
   job with its ledger (`abema_renewal_reconcile`, `_consume`, `_settle`,
   `_defer`, `_recovered`, `abema_renewal_verdict`,
-  `abema_joined_renewal_outcome`). The ledger is kept in an encrypted
+  `abema_joined_renewal_outcome`). A timer attempt's result and a joined
+  renewal's completion come from the same mappings as Android's
+  (`abema_renewal_readiness_status`, `abema_renewal_retired`,
+  `abema_renewal_completion`, `abema_renewal_timer_result`, #1374). The
+  ledger is kept in an encrypted
   `safeStorage` file (`abema-renewal-ledger.ts`) as the core's ledger
   document (`abema_renewal_ledger_encode`, `_decode`, `_limits`), checked as
   Android checks its file; the former JSON is migrated once (#1374). See
@@ -1560,7 +1564,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA account answers | `abema_account_content_type`, `abema_profile_answer`, `abema_profile_user_id`, `abema_email_registration` | `AbemaAccountAuthorization.kt`, `AbemaAccountTransport.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account checks (#1374) | `abema_account_profile_check`, `abema_account_email_check`, `abema_account_check_failure` (the profile must name the account and not the guest, then an email must be registered; what a failed step fails the action with), `abema_account_value_valid` (user IDs, bearers and device codes), `abema_account_bytes` (the answer and request body limits) | `AbemaAccountAuthorization.kt` (`check`, `requireVerified`), `AbemaAccountConnectionController.kt`, `AbemaAccountAccessOwner.kt`, `AbemaAccountRenewalOperation.kt`, `AbemaViewerStartup.kt`, `AbemaCollectionAccountBinding.kt`, `AbemaAccountTransport.kt`, `AbemaMyListHttpTransport.kt` | `abema-account-policy.ts`, `abema-account.ts`, `abema-account-store.ts`, `abema-approval.ts` (desktop) |
 | ABEMA account approval browser | `abema_approval_policy`, `abema_approval_navigation_allowed`, `abema_approval_resource_allowed`, `abema_approval_request_allowed`, `abema_approval_trusted_email_page`, `abema_email_registration_id`, `reveal_abema_email_candidate_bearer`, `abema_email_request_origins_allowed`, `abema_approval_region_request_allowed`, `abema_approval_region_reply`, `abema_automatic_return_fatal_resource`, `abema_automatic_commit_delay_ms` | `AbemaApprovalBrowserPolicy.kt`, `AbemaApprovalRegionCheck.kt`, `AbemaApprovalAutomaticReturn.kt`, `AbemaAccountAuthorization.kt`, `AbemaApprovalBrowserRuntime.kt` | `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
-| ABEMA account status and readiness | `abema_account_base_status`, `abema_account_wall_usable`, `abema_account_observed_status`, `abema_account_unopened_status`, `abema_account_failure_status`, `abema_account_compact`, `abema_readiness_config`, `abema_readiness_cooldown_ms`, `abema_readiness_apply`, `abema_readiness_evidence` | `AbemaAccountSession.kt`, `AbemaRenewalReadinessCoordinator.kt`, `AbemaAccountConnectionScreen.kt` | `abema-account.ts` (desktop: status, rollback and replay cooldown), `app-abema-account-desktop.ts` |
+| ABEMA account status and readiness | `abema_account_session_start`, `abema_account_session_step` (`AbemaAccountSessionState`, `AbemaAccountSessionEvent`: the session's status, validation and latest usable wall time, #1374), `abema_account_base_status`, `abema_account_wall_usable`, `abema_account_observed_status`, `abema_account_unopened_status`, `abema_account_failure_status`, `abema_account_compact`, `abema_readiness_config`, `abema_readiness_cooldown_ms`, `abema_readiness_apply`, `abema_readiness_evidence` | `AbemaAccountSession.kt`, `AbemaRenewalReadinessCoordinator.kt`, `AbemaAccountConnectionScreen.kt` | `abema-account.ts` (desktop: the session, rollback and replay cooldown), `app-abema-account-desktop.ts` |
 | ABEMA account time limits | `abema_account_limits` (a sign-in, a renewal, a check, one account request and one My List read, and a waiting renewal's polling, #1357; a connected account's expiry recheck, #1374) | `AbemaAccountConnectionController.kt`, `AbemaAccountTransport.kt`, `AbemaMyListHttpTransport.kt`, the renewal browser, readiness, job and timer (`AbemaRenewalCore.kt`) | `abema-account.ts` (desktop) |
 | ABEMA account texts | `abema_account_compact_text`, `abema_account_status_text`, `abema_account_progress_text`, `abema_account_help_text`, `abema_account_detail_text`, `abema_account_readiness_text`, `abema_account_checking_text`, `abema_approval_text` | `AbemaAccountConnectionScreen.kt`, `AbemaAccountReadinessMessages.kt`, `AbemaApprovalBrowserActivity.kt`, `AbemaApprovalBrowserRuntime.kt` | `app-abema-account-desktop.ts`, `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
 | ABEMA device authorization | `abema_verification_uri_valid`, `abema_token_body_valid`, `abema_account_challenge_deadline`, `reveal_abema_account_challenge_value`, `reveal_abema_validation_context_value`, `abema_token_answer`, `reveal_abema_token_bearer`, `reveal_abema_token_user_id` | `AbemaAccountAuthorization.kt`, `AbemaAccountValidationContext.kt` | not used |
@@ -1947,7 +1951,17 @@ with their tests turned into vectors under `conformance/provider`:
   nothing validated the status is paused in the background, else unverified
   with a saved account, else missing; a failed action leaves reconnection
   for an expired grant, storage for storage, not verified for a refused or
-  unverified answer, and temporary otherwise. The readiness memo is
+  unverified answer, and temporary otherwise. Both apps keep the session as
+  the core's state (#1374) and send it each change: a read, a return to or
+  from the foreground, a grant about to be used (the host says whether its
+  own checks passed: Android's route owner and the bearer's expiry), a
+  validation, a replacement or restored grant, a lost store revision, Forget
+  and a failure, which keeps a validated grant still usable. The hosts keep
+  the grant, its store revision and which work is stale. Desktop's account
+  flow keeps the steps where it still differs from Android's (a check that
+  begins keeps a status other than connected until the saved account is
+  read; a sign-in saved after its verification was interrupted is adopted
+  unverified) and sends them as the same events. The readiness memo is
   Android's coordinator: one renewal at a time on the device, each with a
   deadline of at most 90 seconds, at most 32 remembered, each result
   remembered for a minute (a temporary failure with confirmed cleanup for 10

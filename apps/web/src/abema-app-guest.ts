@@ -432,6 +432,10 @@ export class AbemaAppGuest {
       return await abemaAppBody(response, maximum, signal);
     } catch { this.active(); return undefined; } finally { clearTimeout(timer); }
   }
+  // Throws unless the guest is still open and within its lifetime: a
+  // metadata run's answer that arrives after its deadline is dropped, as
+  // Android's metadata client drops it.
+  confirm(): void { this.active(); }
   diagnostic(): AbemaAppGuestDiagnostic { return { ...this.state }; }
   close(): void {
     if (this.state.phase === 'closed') return;

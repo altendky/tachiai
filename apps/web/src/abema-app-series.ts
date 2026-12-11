@@ -77,12 +77,15 @@ export async function fetchAbemaAppSeriesPage(request: AbemaAppSeriesRequest, ge
     ...(groupId !== undefined ? { groupId } : {}), viewingTypes, entries: contents.entries, more: contents.more };
 }
 
-// One page through a fresh anonymous metadata guest, closed afterwards.
+// One page through a fresh anonymous metadata guest, closed afterwards,
+// within the core's metadata run time as Android's series operation.
 export async function guestAbemaAppSeriesPage(request: AbemaAppSeriesRequest, signal: AbortSignal): Promise<AbemaAppSeriesPage> {
   let guest: AbemaAppGuest;
-  try { guest = await AbemaAppGuest.prepare({ signal, metadata: true, requestMs: (await loadAbemaChannelCore()).abemaRequestLimits().requestMs }); }
-  catch { throw new AppEpisodesError('TEMPORARY'); }
-  try { return await fetchAbemaAppSeriesPage(request, (uri, maximum) => guest.read(uri, maximum)); }
+  try {
+    const limits = (await loadAbemaChannelCore()).abemaRequestLimits();
+    guest = await AbemaAppGuest.prepare({ signal, metadata: true, requestMs: limits.requestMs, lifetimeMs: limits.metadataRunMs });
+  } catch { throw new AppEpisodesError('TEMPORARY'); }
+  try { const page = await fetchAbemaAppSeriesPage(request, (uri, maximum) => guest.read(uri, maximum)); guest.confirm(); return page; }
   catch (error) { throw error instanceof AppEpisodesError ? error : new AppEpisodesError('TEMPORARY'); }
   finally { guest.close(); }
 }
@@ -95,7 +98,8 @@ export type AbemaAppReplayLengthRun = (slots: readonly AbemaAppReplaySlot[], sig
 export const guestAbemaAppReplayLengths: AbemaAppReplayLengthRun = async (slots, signal) => {
   const core = await loadAbemaChannelCore();
   let guest: AbemaAppGuest;
-  try { guest = await AbemaAppGuest.prepare({ signal, lengths: true, requestMs: core.abemaRequestLimits().requestMs }); }
+  const limits = core.abemaRequestLimits();
+  try { guest = await AbemaAppGuest.prepare({ signal, lengths: true, requestMs: limits.requestMs, lifetimeMs: limits.metadataRunMs }); }
   catch (error) {
     // As Android's metadata runtime: the media token's refusal is the run's,
     // read by the shared core (#1229); any other failure is temporary.
@@ -103,7 +107,7 @@ export const guestAbemaAppReplayLengths: AbemaAppReplayLengthRun = async (slots,
       core.abemaMetadataReadFailure('replayLengths', error.failure.httpStatus) : 'temporary';
     throw new AppEpisodesError(failure === 'rateLimited' ? 'RATE_LIMITED' : failure === 'notFound' ? 'NOT_FOUND' : 'TEMPORARY');
   }
-  try { return await guest.replayLengths(slots); }
+  try { const lengths = await guest.replayLengths(slots); guest.confirm(); return lengths; }
   catch { throw new AppEpisodesError('TEMPORARY'); }
   finally { guest.close(); }
 };

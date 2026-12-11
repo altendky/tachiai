@@ -17,13 +17,17 @@ type Position = NonNullable<Parameters<AbemaProviderCore['abemaSearchRequest']>[
 
 // One metadata GET through the guest: the body, or a closed failure.
 export type AbemaAppRead = (uri: string, maximum: number) => Promise<{ status?: number; body?: string }>;
-// Runs `work` with a fresh metadata guest's reads.
+// Runs `work` with a fresh metadata guest's reads, within the core's
+// metadata run time from the guest's start, as Android's metadata runtime
+// runs it: a run past it fails as temporary.
 export type AbemaAppGuestReads = <T>(signal: AbortSignal, work: (read: AbemaAppRead) => Promise<T>) => Promise<T>;
 export const abemaAppGuestReads: AbemaAppGuestReads = async (signal, work) => {
   let guest: AbemaAppGuest;
-  try { guest = await AbemaAppGuest.prepare({ signal, metadata: true, requestMs: (await loadAbemaChannelCore()).abemaRequestLimits().requestMs }); }
-  catch { throw new AppCatalogError('TEMPORARY'); }
-  try { return await work((uri, maximum) => guest.read(uri, maximum)); }
+  try {
+    const limits = (await loadAbemaChannelCore()).abemaRequestLimits();
+    guest = await AbemaAppGuest.prepare({ signal, metadata: true, requestMs: limits.requestMs, lifetimeMs: limits.metadataRunMs });
+  } catch { throw new AppCatalogError('TEMPORARY'); }
+  try { const value = await work((uri, maximum) => guest.read(uri, maximum)); guest.confirm(); return value; }
   catch (error) { throw error instanceof AppCatalogError ? error : new AppCatalogError('TEMPORARY'); }
   finally { guest.close(); }
 };

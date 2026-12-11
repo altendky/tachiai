@@ -4,6 +4,8 @@ import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.MediaAttemptOutcome
+import net.fstab.tachiai.core.HlsPlaylistAdmission
+import net.fstab.tachiai.core.hlsPlaylistAdmission
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -354,13 +356,16 @@ internal class BoundedNativePlayer(
                     budget.check()
                     val bytes = input.readBytes() // Transport has a 512 KiB manifest bound.
                     val text = bytes.toString(Charsets.UTF_8)
-                    if (!text.startsWith("#EXTM3U")) {
-                        requests.report(NativeMediaEvent.PLAYLIST_UNSUPPORTED)
-                        throw IOException()
-                    }
-                    if (!unencryptedHls(text)) {
-                        requests.report(NativeMediaEvent.ENCRYPTION_UNSUPPORTED)
-                        throw IOException()
+                    when (hlsPlaylistAdmission(text)) {
+                        HlsPlaylistAdmission.ACCEPTED -> Unit
+                        HlsPlaylistAdmission.NOT_PLAYLIST -> {
+                            requests.report(NativeMediaEvent.PLAYLIST_UNSUPPORTED)
+                            throw IOException()
+                        }
+                        HlsPlaylistAdmission.ENCRYPTED -> {
+                            requests.report(NativeMediaEvent.ENCRYPTION_UNSUPPORTED)
+                            throw IOException()
+                        }
                     }
                     // A provider adapter may normalize its own playlist tags;
                     // a live feed's recorder then keeps its retained segments.

@@ -65,7 +65,7 @@ internal fun exchangeClearKeyOnce(
                         stage = ExchangeOutcome.HELPER_FAILED
                         response = exchange(challenge)
                         if (canRun()) {
-                            if (response == null || response.isEmpty() || response.size > 64 * 1024) {
+                            if (response == null || response.isEmpty() || response.size > CLEAR_KEY_LIMITS.responseBytes) {
                                 result = ExchangeOutcome.RESPONSE_REFUSED
                             } else {
                                 stage = ExchangeOutcome.RESPONSE_REJECTED

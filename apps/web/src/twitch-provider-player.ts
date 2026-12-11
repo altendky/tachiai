@@ -19,6 +19,7 @@ import { mediaGaveUpReason, type FeedObservation } from './feed-failure';
 import type { TwitchAppAccountReason } from './twitch-app-account';
 import type { TwitchSourcePhase } from './twitch-app-source';
 import { twitchAccountFeedReason, twitchPlayerFailure, twitchRequestReason } from './twitch-feed-failure';
+import { applyBufferPolicy } from './player-buffer';
 
 // Why an owner retired this feed without the feed itself failing first.
 export type TwitchFeedRetirement = { kind: 'account'; reason?: TwitchAppAccountReason } | { kind: 'cancelled' };
@@ -160,6 +161,8 @@ export class TwitchProviderPlayer implements PlayerSession {
         if (player.configure({ manifest: { retryParameters: SHAKA_MEDIA_RETRY },
           streaming: { retryParameters: SHAKA_MEDIA_RETRY, observeQualityChanges: true, preferNativeHls: false,
             preferNativeDash: false, useNativeHlsForFairPlay: false, fallbackToNativeHlsOnMseError: false } }) === false) throw refused();
+        // The core's buffer policy, as Android's player buffers (#1497).
+        if (!applyBufferPolicy(player, this.core.playerBufferPolicy())) throw refused();
         await this.wait(player.attach(this.surface));
         if (!current()) throw refused();
         player.getNetworkingEngine()!.registerRequestFilter((type, request, context) => {

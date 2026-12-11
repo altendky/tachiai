@@ -1,0 +1,11 @@
+{
+  "function": "picker_playback_kind",
+  "description": "Whether a playback path plays live or a replay, as PickerFeed.kind (Android's ConfiguredPlaybackFeed kind): an ABEMA slot is a replay (#1497).",
+  "cases": [
+    {"name": "an ABEMA episode is a replay", "input": {"playback": "abemaEpisode"}, "expected": "replay"},
+    {"name": "an ABEMA channel is live", "input": {"playback": "abemaChannel"}, "expected": "live"},
+    {"name": "an exact ABEMA broadcast (slot) is a replay", "input": {"playback": "abemaSlot"}, "expected": "replay"},
+    {"name": "a Twitch video is a replay", "input": {"playback": "twitchVideo"}, "expected": "replay"},
+    {"name": "a Twitch broadcaster is live", "input": {"playback": "twitchBroadcaster"}, "expected": "live"}
+  ]
+}

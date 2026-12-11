@@ -65,10 +65,13 @@ pub enum AbemaCollectionState {
 
 /// A list's access as the catalog shows it, `None` while it is still being
 /// found (Android's capabilities loading). `checking`: the saved account is
-/// being read or checked. An expired saved grant (`saved` and `expired`) or
-/// a status needing reconnection needs reconnection; with nothing saved, a
-/// missing or paused account needs authorization and any other status is
-/// not verified; otherwise the list's own proof decides.
+/// being read or checked. With nothing saved, the account needs
+/// authorization, as Android's shared account access answers it (a guest
+/// lease), whether the account is missing, paused, not verified, temporarily
+/// failed or needing reconnection; a status that implies a saved account
+/// (unverified, connected) or unusable storage is not verified. With an
+/// account saved, an expired grant or a status needing reconnection needs
+/// reconnection; otherwise the list's own proof decides.
 #[export]
 pub fn abema_catalog_access(
     checking: bool,
@@ -77,16 +80,20 @@ pub fn abema_catalog_access(
     status: AbemaAccountStatus,
     list: AbemaCollectionState,
 ) -> Option<CatalogAccess> {
-    if saved && expired || status == AbemaAccountStatus::ReconnectRequired {
-        return Some(CatalogAccess::ReconnectRequired);
-    }
     if !saved {
         return (!checking).then_some(match status {
-            AbemaAccountStatus::Missing | AbemaAccountStatus::Paused => {
-                CatalogAccess::AuthorizationRequired
-            }
-            _ => CatalogAccess::NotVerified,
+            AbemaAccountStatus::Missing
+            | AbemaAccountStatus::Paused
+            | AbemaAccountStatus::NotVerified
+            | AbemaAccountStatus::Temporary
+            | AbemaAccountStatus::ReconnectRequired => CatalogAccess::AuthorizationRequired,
+            AbemaAccountStatus::Unverified
+            | AbemaAccountStatus::Connected
+            | AbemaAccountStatus::StorageFailed => CatalogAccess::NotVerified,
         });
+    }
+    if expired || status == AbemaAccountStatus::ReconnectRequired {
+        return Some(CatalogAccess::ReconnectRequired);
     }
     match list {
         AbemaCollectionState::Absent => (!checking).then_some(CatalogAccess::NotVerified),

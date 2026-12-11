@@ -1,6 +1,6 @@
 {
   "function": "abema_catalog_access",
-  "description": "My List's or History's access as the catalog shows it, null while it is still being found (the desktop's collectionAccess; Android's AbemaCollectionAccountBinding.access). A missing or paused account with nothing saved needs authorization, as Android's shared account owner answers a guest.",
+  "description": "My List's or History's access as the catalog shows it, null while it is still being found (the desktop's collectionAccess; Android's AbemaCollectionAccountBinding.access). With nothing saved, a missing, paused, not verified, temporarily failed or reconnect-required account needs authorization, as Android's shared account owner answers a guest.",
   "cases": [
     {
       "name": "nothing saved, missing",
@@ -107,7 +107,7 @@
       "expected": null
     },
     {
-      "name": "nothing saved, reconnectRequired",
+      "name": "nothing saved, reconnectRequired: authorization, as Android's guest lease",
       "input": {
         "checking": false,
         "saved": false,
@@ -117,7 +117,7 @@
           "kind": "absent"
         }
       },
-      "expected": "reconnectRequired"
+      "expected": "authorizationRequired"
     },
     {
       "name": "nothing saved, reconnectRequired, checking",
@@ -130,10 +130,10 @@
           "kind": "absent"
         }
       },
-      "expected": "reconnectRequired"
+      "expected": null
     },
     {
-      "name": "nothing saved, notVerified",
+      "name": "nothing saved, notVerified: authorization, as Android's guest lease",
       "input": {
         "checking": false,
         "saved": false,
@@ -143,7 +143,7 @@
           "kind": "absent"
         }
       },
-      "expected": "notVerified"
+      "expected": "authorizationRequired"
     },
     {
       "name": "nothing saved, notVerified, checking",
@@ -159,7 +159,7 @@
       "expected": null
     },
     {
-      "name": "nothing saved, temporary",
+      "name": "nothing saved, temporary: authorization, as Android's guest lease",
       "input": {
         "checking": false,
         "saved": false,
@@ -169,7 +169,7 @@
           "kind": "absent"
         }
       },
-      "expected": "notVerified"
+      "expected": "authorizationRequired"
     },
     {
       "name": "nothing saved, temporary, checking",

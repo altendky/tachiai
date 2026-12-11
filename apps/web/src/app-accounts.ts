@@ -34,13 +34,20 @@ function section(core: StartupCore, value: TwitchAppAccountObservation, route: b
     ...(message ? { message: text(message) } : {}) };
 }
 
+// The activation QR code's encoding, the shared core's (#1491).
+function activationQr(core: StartupCore): { margin: number; errorCorrection: 'L' | 'M' | 'Q' | 'H' } {
+  const encoding = core.twitchActivationQr();
+  return { margin: encoding.margin, errorCorrection: encoding.errorCorrection.toUpperCase() as 'L' | 'M' | 'Q' | 'H' };
+}
+
 // The shared core's startup status (route_startup_status), as Android's
 // providerStartupStatus reads it, why a failed read rejected its route
 // (provider_startup_rejection) and whether that rejection may try the next
 // route (startup_rejection_retryable).
 type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'routeStartupStatusText' |
   'providerStartupRejection' | 'startupRejectionRetryable' | 'abemaStartupReadFailure' | 'twitchStartupReadFailure' | 'abemaCatalogLabels' | 'twitchCatalogLabels' | 'twitchCatalogAccess' | 'twitchForgetNoticeText' | 'twitchSignInFailureText' | 'twitchAccountStatus' | 'twitchAccountStatusText' |
-  'twitchAccountShowsFailure' | 'twitchAuthFailureText' | 'twitchSignInProgressText' | 'twitchAccountNoticeText' | 'settingsText'>;
+  'twitchAccountShowsFailure' | 'twitchAuthFailureText' | 'twitchSignInProgressText' | 'twitchAccountNoticeText' | 'settingsText' |
+  'twitchAccountControls' | 'twitchSignInShowsActivation' | 'twitchActivationQr'>;
 let loadingCore: Promise<StartupCore> | undefined;
 function loadStartupCore(): Promise<StartupCore> {
   const loading = loadingCore ??= (async () => {
@@ -354,11 +361,21 @@ export class BrowserAppAccounts implements AppAccounts {
     // A browser runs no imported route; the desktop app runs them, so there
     // only an instance without a route has none, as Android asks for one.
     const value = account.observe(), route = this.configured(provider);
+    // Android's section model (TwitchCatalogConnectionScreen): ready while
+    // the route is usable and the saved account can be read and changed; the
+    // operation in progress; an account saved, or a local record Forget must
+    // clear. The core decides the enabled actions, and whether a Connect's
+    // activation is still shown at its progress (#1491).
+    const operation = value.state === 'forgetting' ? 'forget' : value.challenge || ['requesting', 'challenge', 'polling'].includes(value.state) ? 'connect' :
+      ['restoring', 'checking'].includes(value.state) ? route ? 'validate' : 'read' : null;
+    const canForget = value.hasSavedGrant || value.localRecordUncertain === true;
+    const controls = this.core.twitchAccountControls(route && !value.localRecordUncertain && value.accountState !== 'storageFailure',
+      value.hasSavedGrant, canForget, operation);
+    const activation = route && operation === 'connect' && value.challenge && this.core.twitchSignInShowsActivation(value.progress ?? null) ? value.challenge : undefined;
     return { ...section(this.core, value, route),
       busy: !route || ['restoring', 'requesting', 'polling', 'checking', 'forgetting'].includes(value.state), connected: route && value.connected,
-      saved: value.hasSavedGrant, canForget: (value.hasSavedGrant || value.localRecordUncertain === true) && value.state !== 'forgetting',
-      canCancel: route && (!!value.challenge || ['restoring', 'requesting', 'polling', 'checking'].includes(value.state)),
-      ...(route && value.challenge ? { challenge: { code: value.challenge.userCode, url: value.challenge.verificationUri } } : {}) };
+      saved: value.hasSavedGrant, canForget: controls.forget, canCancel: controls.cancel, controls,
+      ...(activation ? { challenge: { code: activation.userCode, url: activation.verificationUri, qr: activationQr(this.core) } } : {}) };
   }
   // Android's route startup status under Connection (providerStartupStatus),
   // through the shared core (route_startup_status). Android's walk reads the

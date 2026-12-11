@@ -13,6 +13,10 @@ import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.twitch.catalog.*
 import net.fstab.tachiai.platform.network.routeConfiguration
+import net.fstab.tachiai.core.TwitchAccountState
+import net.fstab.tachiai.core.TwitchAuthFailure
+import net.fstab.tachiai.core.TwitchPreparationStep
+import net.fstab.tachiai.core.twitchAccountPreparationStep
 
 // The shared core's preparation budget (#1381): the source deadline and each
 // check of the stored source.
@@ -94,7 +98,7 @@ internal class CatalogTwitchPreparation(context: Context, private val instanceId
         }
     }
 
-    override fun resolve(replay: Boolean, resource: String, onStatus: (String, Int) -> Unit): TwitchPlaybackSource {
+    override fun resolve(replay: Boolean, resource: String, onStep: (TwitchPreparationStep?, Int) -> Unit): TwitchPlaybackSource {
         check(started.compareAndSet(false, true) && valid.get() && active())
         require(validTwitchPlaybackResource(if (replay) TwitchAccessCase.REPLAY else TwitchAccessCase.LIVE, resource))
         val sourceDeadline = Math.addExact(monotonicMs(), PREPARATION_MS)
@@ -115,11 +119,11 @@ internal class CatalogTwitchPreparation(context: Context, private val instanceId
             val connection = owned.session()
             check(session.compareAndSet(null, connection))
             check(valid.get() && active())
-            report(connection.readSummary(), onStatus)
+            report(connection.readSummary(), onStep)
             val result = startupValidation?.let { connection.adoptReadOnlyValidation(it, route.proof) }
                 ?: if (startupValidation == null) connection.validate(force = true)
                 else throw IOException("Startup validation is no longer current")
-            report(result.summary, onStatus)
+            report(result.summary, onStep)
             // #271: a validation that never reached Twitch keeps its typed evidence.
             lease = result.lease ?: throw result.transportFailure?.let(::ProviderTransportException)
                 ?: IOException("Playback connection unavailable")
@@ -133,7 +137,7 @@ internal class CatalogTwitchPreparation(context: Context, private val instanceId
             check(access.compareAndSet(null, request))
             try {
                 val selected = resolveTwitchPlayback(request, if (replay) TwitchAccessCase.REPLAY else TwitchAccessCase.LIVE,
-                    resource, requestLease.accessToken, onHttpStatus = { onStatus("ACCESS", it) })
+                    resource, requestLease.accessToken, onHttpStatus = { onStep(TwitchPreparationStep.PLAYBACK_ACCESS, it) })
                 if (!checkStored(force = true) || lease !== requestLease || monotonicMs() >= acceptanceDeadlineMs)
                     throw IOException("Playback connection ended")
                 return selected
@@ -144,17 +148,11 @@ internal class CatalogTwitchPreparation(context: Context, private val instanceId
         }
     }
 
-    private fun report(summary: TwitchCatalogSessionSummary, onStatus: (String, Int) -> Unit) {
-        when (summary.state) {
-            TwitchCatalogSessionState.MISSING -> onStatus("STORAGE_MISSING", 0)
-            TwitchCatalogSessionState.STORAGE_FAILURE -> onStatus("STORAGE_UNREADABLE", 0)
-            TwitchCatalogSessionState.RECONNECT_REQUIRED -> onStatus(
-                if (summary.failure == TwitchCatalogAuthFailure.EXPIRED) "STORAGE_EXPIRED" else "VALIDATION_REJECTED", 0)
-            TwitchCatalogSessionState.SUPERSEDED, TwitchCatalogSessionState.PAUSED -> onStatus("SUPERSEDED", 0)
-            TwitchCatalogSessionState.TEMPORARY_FAILURE -> onStatus("NETWORK_FAILED", 0)
-            TwitchCatalogSessionState.CONNECTED -> onStatus("VALIDATE", 200)
-            TwitchCatalogSessionState.UNVERIFIED -> onStatus("STORAGE_READY", 0)
-        }
+    // The saved account's step is the shared core's (#1491); a validated one answered 200.
+    private fun report(summary: TwitchCatalogSessionSummary, onStep: (TwitchPreparationStep?, Int) -> Unit) {
+        val step = twitchAccountPreparationStep(TwitchAccountState.valueOf(summary.state.name),
+            summary.failure?.let { TwitchAuthFailure.valueOf(it.name) })
+        onStep(step, if (step == TwitchPreparationStep.VALIDATE) 200 else 0)
     }
 
     // Worker-only. The session tracks this cancellation and the resolve worker's

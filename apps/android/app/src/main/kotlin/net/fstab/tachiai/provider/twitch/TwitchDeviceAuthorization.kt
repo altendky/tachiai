@@ -6,14 +6,6 @@ import net.fstab.tachiai.core.twitchActivationLink
 import net.fstab.tachiai.core.twitchDeviceChallenge
 import net.fstab.tachiai.core.twitchDeviceCodeValid
 
-internal enum class DeviceAuthPhase {
-    READY, INVALID_CLIENT_ID, REQUESTING, WAITING, PAUSED, VALIDATING, SUCCEEDED,
-    CANCELLED, EXPIRED, DENIED, INVALID_CODE, REJECTED, NETWORK_ERROR,
-    INVALID_RESPONSE, CLIENT_MISMATCH, SCOPE_MISMATCH, BROWSER_UNAVAILABLE;
-
-    val terminal: Boolean get() = this !in setOf(READY, REQUESTING, WAITING, PAUSED, VALIDATING)
-}
-
 // Sensitive responses never cross into UI state, saved state or logs.
 internal class DeviceAuthResponse(val status: Int, val fields: Map<String, Any?>) {
     override fun toString() = "DeviceAuthResponse(redacted)"

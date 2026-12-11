@@ -61,13 +61,13 @@ class ConfiguredTwitchBroadcasterSessionDeviceTest {
         override val acceptanceDeadlineMs = Long.MAX_VALUE
         override fun canContinue() = valid.get() && active()
         override fun checkStored(force: Boolean) = canContinue()
-        override fun resolve(replay: Boolean, resource: String, onStatus: (String, Int) -> Unit): TwitchPlaybackSource {
-            if (!valid.get()) { onStatus("STORAGE_MISSING", 0); throw IOException("Fixture playback grant missing") }
+        override fun resolve(replay: Boolean, resource: String, onStep: (net.fstab.tachiai.core.TwitchPreparationStep?, Int) -> Unit): TwitchPlaybackSource {
+            if (!valid.get()) { onStep(net.fstab.tachiai.core.TwitchPreparationStep.LOGIN_MISSING, 0); throw IOException("Fixture playback grant missing") }
             order.add("local-validate")
-            onStatus("VALIDATE", 200)
+            onStep(net.fstab.tachiai.core.TwitchPreparationStep.VALIDATE, 200)
             return AccessProbeHttp(open = open, canRequest = { checkStored() }).use { request ->
                 resolveTwitchPlayback(request, if (replay) TwitchAccessCase.REPLAY else TwitchAccessCase.LIVE,
-                    resource, "fixture-local-access", onHttpStatus = { onStatus("ACCESS", it) })
+                    resource, "fixture-local-access", onHttpStatus = { onStep(net.fstab.tachiai.core.TwitchPreparationStep.PLAYBACK_ACCESS, it) })
             }
         }
         override fun close() = Unit

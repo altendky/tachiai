@@ -1,0 +1,118 @@
+{
+  "function": "abema_search_intent",
+  "description": "What an ABEMA search hit is listed as, with its identity checked per kind (Android's abemaSearchResource).",
+  "cases": [
+    {
+      "name": "an episode is a video",
+      "input": {
+        "kind": "episode",
+        "identity": "394-72_s10_p1"
+      },
+      "expected": "video"
+    },
+    {
+      "name": "a series is a collection",
+      "input": {
+        "kind": "series",
+        "identity": "394-72"
+      },
+      "expected": "collection"
+    },
+    {
+      "name": "a season is a collection",
+      "input": {
+        "kind": "season",
+        "identity": "394-72/394-72_s10"
+      },
+      "expected": "collection"
+    },
+    {
+      "name": "a slot is a broadcast",
+      "input": {
+        "kind": "slot",
+        "identity": "abema-sumo/abc123"
+      },
+      "expected": "broadcast"
+    },
+    {
+      "name": "a live event is a broadcast",
+      "input": {
+        "kind": "live_event",
+        "identity": "0123abcd-live"
+      },
+      "expected": "broadcast"
+    },
+    {
+      "name": "a 128-character episode ID",
+      "input": {
+        "kind": "episode",
+        "identity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": "video"
+    },
+    {
+      "name": "a 129-character episode ID is refused",
+      "input": {
+        "kind": "episode",
+        "identity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": null
+    },
+    {
+      "name": "an episode with a slash is refused",
+      "input": {
+        "kind": "episode",
+        "identity": "394-72/p1"
+      },
+      "expected": null
+    },
+    {
+      "name": "a season without its series is refused",
+      "input": {
+        "kind": "season",
+        "identity": "394-72_s10"
+      },
+      "expected": null
+    },
+    {
+      "name": "a slot without its channel is refused",
+      "input": {
+        "kind": "slot",
+        "identity": "abc123"
+      },
+      "expected": null
+    },
+    {
+      "name": "a 65-character slot ID is refused",
+      "input": {
+        "kind": "slot",
+        "identity": "abema-sumo/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": null
+    },
+    {
+      "name": "a 128-character season ID in a season",
+      "input": {
+        "kind": "season",
+        "identity": "394-72/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": "collection"
+    },
+    {
+      "name": "an empty identity is refused",
+      "input": {
+        "kind": "series",
+        "identity": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "another kind is refused",
+      "input": {
+        "kind": "channel",
+        "identity": "abema-sumo"
+      },
+      "expected": null
+    }
+  ]
+}

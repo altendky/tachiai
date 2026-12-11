@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.core.AbemaCollectionResponse
 import net.fstab.tachiai.core.abemaCollectionResponse
+import net.fstab.tachiai.core.catalogRetryAtMs
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.catalog.*
@@ -181,12 +182,8 @@ internal class AbemaAccountCollectionsCatalog(
         }
     }
 
-    private fun boundedRetry(supplied: Long?): Long {
-        val now = wallMs().coerceAtLeast(0)
-        val maximum = if (now > Long.MAX_VALUE - 86_400_000) Long.MAX_VALUE else now + 86_400_000
-        val fallback = if (now > Long.MAX_VALUE - 60_000) Long.MAX_VALUE else now + 60_000
-        return (supplied ?: fallback).coerceIn(now, maximum)
-    }
+    // The shared core's bound on a provider retry time (#991).
+    private fun boundedRetry(supplied: Long?): Long = catalogRetryAtMs(supplied, wallMs())
 
     override fun lookup(input: String): CatalogResult<CatalogEntry> { clear(); return delegate.lookup(input) }
     override fun refresh(resource: CatalogResource): CatalogResult<CatalogEntry> { clear(); return delegate.refresh(resource) }

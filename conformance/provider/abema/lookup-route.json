@@ -1,0 +1,96 @@
+{
+  "function": "abema_lookup_route",
+  "description": "Where an ABEMA Add by link lookup goes (Android's AbemaLocalImportCatalog.lookup): a non-channel public link, or any link while the channel lookup is unavailable, is its own entry; a channel link or bare channel ID asks the channel catalog.",
+  "cases": [
+    {
+      "name": "a public episode link is its own entry",
+      "input": {
+        "input": "https://abema.tv/video/episode/394-72_s10_p1",
+        "importedChannel": false,
+        "metadataAvailable": true
+      },
+      "expected": "local"
+    },
+    {
+      "name": "a public channel link asks the channel catalog",
+      "input": {
+        "input": "https://abema.tv/now-on-air/abema-sumo",
+        "importedChannel": true,
+        "metadataAvailable": true
+      },
+      "expected": "metadata"
+    },
+    {
+      "name": "a public channel link without the channel lookup is its own entry",
+      "input": {
+        "input": "https://abema.tv/now-on-air/abema-sumo",
+        "importedChannel": true,
+        "metadataAvailable": false
+      },
+      "expected": "local"
+    },
+    {
+      "name": "a bare channel ID asks the channel catalog",
+      "input": {
+        "input": "abema-sumo",
+        "importedChannel": null,
+        "metadataAvailable": true
+      },
+      "expected": "metadata"
+    },
+    {
+      "name": "a bare channel ID asks even without the channel lookup",
+      "input": {
+        "input": "abema-sumo",
+        "importedChannel": null,
+        "metadataAvailable": false
+      },
+      "expected": "metadata"
+    },
+    {
+      "name": "surrounding spaces are not part of a channel ID",
+      "input": {
+        "input": "  abema-sumo ",
+        "importedChannel": null,
+        "metadataAvailable": true
+      },
+      "expected": "metadata"
+    },
+    {
+      "name": "a tab is not trimmed",
+      "input": {
+        "input": "\tabema-sumo",
+        "importedChannel": null,
+        "metadataAvailable": true
+      },
+      "expected": "invalid"
+    },
+    {
+      "name": "anything else is invalid",
+      "input": {
+        "input": "not a link",
+        "importedChannel": null,
+        "metadataAvailable": true
+      },
+      "expected": "invalid"
+    },
+    {
+      "name": "an empty input is invalid",
+      "input": {
+        "input": "",
+        "importedChannel": null,
+        "metadataAvailable": true
+      },
+      "expected": "invalid"
+    },
+    {
+      "name": "a 65-character ID is invalid",
+      "input": {
+        "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "importedChannel": null,
+        "metadataAvailable": true
+      },
+      "expected": "invalid"
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+{
+  "function": "twitch_account_preparation_step",
+  "description": "The playback preparation step a saved Twitch account's state ends in (#1491; Android's CatalogTwitchPreparation and PrototypeTwitchSession). An unverified account has none: its validation decides.",
+  "cases": [
+    {
+      "name": "missing",
+      "input": {
+        "state": "missing",
+        "failure": null
+      },
+      "expected": "loginMissing"
+    },
+    {
+      "name": "storage failure",
+      "input": {
+        "state": "storageFailure",
+        "failure": null
+      },
+      "expected": "loginUnavailable"
+    },
+    {
+      "name": "reconnect after expiry",
+      "input": {
+        "state": "reconnectRequired",
+        "failure": "expired"
+      },
+      "expected": "loginExpired"
+    },
+    {
+      "name": "reconnect after rejection",
+      "input": {
+        "state": "reconnectRequired",
+        "failure": "rejected"
+      },
+      "expected": "loginRejected"
+    },
+    {
+      "name": "reconnect for another user",
+      "input": {
+        "state": "reconnectRequired",
+        "failure": "userMismatch"
+      },
+      "expected": "loginRejected"
+    },
+    {
+      "name": "reconnect without a failure",
+      "input": {
+        "state": "reconnectRequired",
+        "failure": null
+      },
+      "expected": "loginRejected"
+    },
+    {
+      "name": "superseded",
+      "input": {
+        "state": "superseded",
+        "failure": null
+      },
+      "expected": "loginExpired"
+    },
+    {
+      "name": "paused",
+      "input": {
+        "state": "paused",
+        "failure": null
+      },
+      "expected": "loginExpired"
+    },
+    {
+      "name": "temporary network failure",
+      "input": {
+        "state": "temporaryFailure",
+        "failure": "network"
+      },
+      "expected": "networkFailed"
+    },
+    {
+      "name": "temporary invalid answer",
+      "input": {
+        "state": "temporaryFailure",
+        "failure": "invalidResponse"
+      },
+      "expected": "networkFailed"
+    },
+    {
+      "name": "connected",
+      "input": {
+        "state": "connected",
+        "failure": null
+      },
+      "expected": "validate"
+    },
+    {
+      "name": "unverified",
+      "input": {
+        "state": "unverified",
+        "failure": null
+      },
+      "expected": null
+    }
+  ]
+}

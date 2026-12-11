@@ -26,10 +26,10 @@ internal fun TwitchActivationQr(activation: DeviceActivation, maxSize: Dp = 320.
     }
     val availablePixels = with(LocalDensity.current) { maxSize.roundToPx() }
     if (qr == null || availablePixels < qr.size) {
-        Text("QR code unavailable. Use the activation code or open a browser.")
+        Text(SettingsLine.TwitchActivationQrUnavailable.render())
         return
     }
-    Text("Scan with another device to open Twitch activation. If Twitch asks for a code, enter the code below.")
+    Text(SettingsLine.TwitchActivationQrHelp.render())
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Canvas(Modifier.widthIn(max = maxSize).fillMaxWidth().aspectRatio(1f)
             .semantics { contentDescription = SettingsLine.TwitchActivationQr.render() }) {

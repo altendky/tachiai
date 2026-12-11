@@ -1,0 +1,15 @@
+{
+  "function": "twitch_seek_preview_limits",
+  "description": "Seek preview body limits.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "answerBytes": 65536,
+        "storyboardBytes": 65536,
+        "sheetBytes": 2097152
+      }
+    }
+  ]
+}

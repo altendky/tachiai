@@ -9,6 +9,7 @@
 // and an entry it cannot show (an unsupported service, intent or codec)
 // stays in the document.
 import type { TachiaiModel } from './app-model';
+import type { PickerCore } from './app-picker';
 import { wellFormed } from './app-model';
 import { loadAppModel } from './app-model-loader';
 import type { QualityKind, QualityPreferences, QualityRequest, QualityTrack } from './quality';
@@ -44,7 +45,9 @@ export interface AppChoice { itemId: string; instanceId: string; episode?: AppEp
 export interface AppConfig { schema: 1; providers: AppProvider[]; assignments: Record<AppSide, AppChoice | null> }
 export interface AppConfiguredSource extends AppStream { instanceId: string; service: AppService; providerName: string; routes: readonly AppRouteRef[] }
 
-export const serviceTitle = (service: AppService) => service === 'abema' ? 'ABEMA' : 'Twitch';
+// The model's service title (#1496); before it loads, the same title, which a
+// setup that could not be read names its default instances with.
+export const serviceTitle = (service: AppService) => loaded?.serviceTitle({ kind: service }) ?? (service === 'abema' ? 'ABEMA' : 'Twitch');
 export const providerName = (provider: AppProvider) => provider.customName ?? provider.defaultName;
 // The model's display names (Android's providerDisplayNames): a blank name
 // shows the service title, a name containing it shows alone, any other name
@@ -62,7 +65,11 @@ export function displayNames(name: string, service: AppService): { primary: stri
 const copy = <T>(value: T): T => structuredClone(value);
 const refused = () => Error('Public setup is unavailable.');
 const defaultIds = { abema: '00000000-0000-0000-0000-000000000001', twitch: '00000000-0000-0000-0000-000000000002' };
-export const isDefaultProvider = (provider: AppProvider) => provider.id === defaultIds[provider.service] && provider.customName === null;
+// The model's rule (#1496): a service's original instance under its default
+// name, which the picker's Assign does not name. Before the model loads, the
+// default instances a setup that could not be read shows.
+export const isDefaultProvider = (provider: AppProvider) => loaded ? loaded.providerIsServiceDefault(provider.id, { kind: provider.service }, provider.customName) :
+  provider.id === defaultIds[provider.service] && provider.customName === null;
 
 // The model, once a setup read has loaded it; the setup screens open only
 // after that read.
@@ -96,22 +103,6 @@ export const validEpisodeChoice = (choice: AppEpisodeChoice, service: AppService
   loaded.episodeChoiceProblem({ provider: service, collection: modelResource(choice.collection), episode: modelResource(choice.episode),
     title: choice.title }) === null;
 
-// The former built-in streams (Android's legacyConfiguredSources). New setups
-// and new instances start with none, as on Android; these only keep the short
-// display title of a saved stream that still has its built-in title
-// (Android's configuredSourceDisplayTitle).
-const legacy: Record<AppService, AppStream[]> = {
-  abema: [
-    { id: '75bd57ba-c5fc-3463-bd77-095104506aa6', title: 'ABEMA · News · Live', resource: { kind: 'channel', identity: 'abema-news', intent: 'CHANNEL' }, availability: 'UNKNOWN' },
-    { id: 'a7a67d48-ec3a-3010-86ae-83488418b3f5', title: 'ABEMA · Sumo · Replay', resource: { kind: 'episode', identity: '394-72_s10_p8529', intent: 'VIDEO' }, availability: 'UNKNOWN' },
-  ],
-  twitch: [
-    { id: '2c20ce41-4509-3e0e-9fb0-70b587271f95', title: 'Twitch · Izgonnabemei · Live', resource: { kind: 'channel', identity: 'izgonnabemei', intent: 'CHANNEL' }, availability: 'UNKNOWN' },
-    { id: '34dea2b1-eefd-3337-a9d1-b9171cd0cdae', title: 'Twitch · Chillhop Radio · Live', resource: { kind: 'channel', identity: 'chillhopradio', intent: 'CHANNEL' }, availability: 'UNKNOWN' },
-    { id: '4b8ebc48-a448-39fd-be0f-02aaee86a7da', title: 'Twitch · Virtual Japan · Live', resource: { kind: 'channel', identity: 'virtualjapan', intent: 'CHANNEL' }, availability: 'UNKNOWN' },
-    { id: 'a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09', title: 'Twitch · Rocket League · Replay', resource: { kind: 'video', identity: '2080217716', intent: 'VIDEO' }, availability: 'UNKNOWN' },
-  ],
-};
 // Android's default instances: no configured streams and no A/B choice. A
 // saved setup is never changed by this; it applies only while none is saved.
 export function defaultAppConfig(): AppConfig {
@@ -127,9 +118,12 @@ export function configuredSources(config: AppConfig): AppConfiguredSource[] {
   return config.providers.flatMap(provider => provider.streams.map(stream => ({ ...copy(stream), instanceId: provider.id,
     service: provider.service, providerName: providerName(provider), routes: [...provider.routes] })));
 }
-export function streamTitle(source: AppStream, service: AppService): string {
-  const seed = legacy[service].find(seed => resourceKey(seed.resource) === resourceKey(source.resource));
-  return seed?.title === source.title ? source.title.replace(serviceTitle(service) + ' · ', '') : source.title;
+// A configured stream's shown title, by the core's rule (Android's
+// configuredSourceDisplayTitle, #1496): a former built-in stream that still
+// has its built-in title shows its short title.
+export function streamTitle(core: Pick<PickerCore, 'configuredStreamDisplayTitle'>, source: AppStream, service: AppService): string {
+  return core.configuredStreamDisplayTitle({ provider: service, kind: source.resource.kind, identity: source.resource.identity,
+    intent: source.resource.intent }, source.title);
 }
 
 // --- The model's values and the page's view ---------------------------------

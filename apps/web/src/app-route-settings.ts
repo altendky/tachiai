@@ -173,7 +173,7 @@ export class AppRouteSettings {
       add.append(field, save, discard);
     }
     const saved = section(say({ kind: 'savedRoutes' }));
-    if (!this.routes) saved.append(node('p', 'Saved routes unavailable.'), button(saySettings({ kind: 'retry' }), () => { void this.read(); }));
+    if (!this.routes) saved.append(node('p', this.say({ kind: 'savedRoutesUnavailable' }, BEFORE_CORE.savedRoutesUnavailable)), button(saySettings({ kind: 'retry' }), () => { void this.read(); }));
     else if (!this.routes.length) saved.append(node('p', say({ kind: 'noSavedRoutes' })));
     for (const route of this.routes ?? []) {
       const row = node('div'); row.className = 'settings-row'; const copy = node('div'); copy.className = 'row-copy';

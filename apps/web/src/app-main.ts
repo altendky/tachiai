@@ -17,7 +17,7 @@ import type { AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
 import { canonicalUuid } from './app-model';
 import { loadedAppModel } from './app-model-loader';
-import type { AppShellLine, DesktopUpdateLine, LicenseFile, LicensesLine, PickerDestination, PickerLine, PickerLiveLookup, RouteStartupStatus, SettingsLine, WatchBackground, WatchLine,
+import type { AppShellLine, DesktopUpdateLine, LicenseFile, LicensesLine, PickerDestination, PickerLine, PickerLiveLookup, RouteStartupStatus, SettingsLine, StreamAvailability, WatchBackground, WatchLine,
   WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
@@ -147,6 +147,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // A provider's name or route change that could not be saved: Retry saving
   // runs it again (Android's ProviderPreferencesController error).
   let unsaved: ((edit: AppSetupEdit) => void) | undefined, saveFailureDialog: object | undefined;
+  // An invalid name typed on a provider's page (Android's nameDraft): kept
+  // while the page is open, so Edit opens with it and the page says to fix it.
+  let nameDraft: { id: string; value: string; valid: boolean } | undefined;
   let licenses: Promise<{ groups: LicenseGroup[]; source?: string }> | undefined, licenseView: { screen: Screen; value: HTMLElement } | undefined;
   const dialog = element<HTMLDialogElement>('app-dialog'), content = element('app-dialog-content');
   const routes = new AppRouteSettings(() => render(), (title, text) => info(title, text), () => picker);
@@ -234,6 +237,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // Android's picker lines about playback and the saved setup, in the core's
   // English (#991), or the line shown before it loads.
   const playbackLine = (value: PlaybackNotice, before = '') => picker ? renderText(picker.playbackNoticeText(value)) : before;
+  // The picker's line after a user's Stop, by the core's rule (#1496).
+  const stoppedLine = () => { const line = picker?.playbackStoppedText({ kind: 'stopped' }, false); return line ? renderText(line) : ''; };
   const recovery = () => {
     if (incident || !picker) return incident;
     let playbackUnconfirmed = false, routeUnconfirmed = false;
@@ -256,7 +261,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     }, () => { if (revision === assignmentRevision) { assignmentsUnsaved = true; render(); } });
   };
   const routeLabel = (route: string) => route === 'system' ? say({ kind: 'systemNetwork' }) : routes.label(route);
-  const inlineName = (provider: AppProvider) => { const names = providerNames(provider); return [names.primary, names.type].filter(Boolean).join(' · '); };
+  const inlineName = (provider: AppProvider) => { const names = providerNames(provider); return picker!.providerInlineName(names.primary, names.type ?? null); };
   const closeMenus = () => {
     for (const menu of document.querySelectorAll<HTMLElement>('.app-menu')) menu.hidden = true;
     for (const control of document.querySelectorAll('[aria-expanded]')) control.setAttribute('aria-expanded', 'false');
@@ -455,10 +460,16 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   const editName = (provider: AppProvider) => {
     openDialog(say({ kind: 'editProviderName' }));
     const field = node('label', undefined, 'name-field'), input = node('input'), hint = node('p', say({ kind: 'changesSaveAutomatically' }), 'name-hint');
-    field.append(node('span', say({ kind: 'name' })), input); input.type = 'text'; input.maxLength = appLimits().providerName; input.value = provider.customName ?? ''; input.placeholder = provider.defaultName;
+    field.append(node('span', say({ kind: 'name' })), input); input.type = 'text'; input.maxLength = appLimits().providerName; input.placeholder = provider.defaultName;
+    const kept = nameDraft?.id === provider.id ? nameDraft : undefined;
+    input.value = kept?.value ?? provider.customName ?? '';
+    if (kept && !kept.valid) { input.setAttribute('aria-invalid', 'true'); hint.textContent = say({ kind: 'nameInvalid' }); }
     let revision = 0;
     input.oninput = () => {
       const current = ++revision, draft = providerNameDraft(config?.providers ?? [], provider, input.value);
+      const wasInvalid = nameDraft?.id === provider.id && !nameDraft.valid;
+      nameDraft = draft.valid ? undefined : { id: provider.id, value: input.value, valid: false };
+      if (wasInvalid !== !draft.valid) render();
       if (!draft.valid) { input.setAttribute('aria-invalid', 'true'); hint.textContent = say({ kind: 'nameInvalid' }); return; }
       input.removeAttribute('aria-invalid'); hint.textContent = say({ kind: 'savingChanges' });
       void perform(edit => edit.renameProvider(provider.id, draft.customName), 'preference').then(ok => { if (revision === current) hint.textContent = say(ok ? { kind: 'changesSaveAutomatically' } :
@@ -542,17 +553,17 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const source = configuredSources(setup).find(item => item.instanceId === provider.id && item.id === stream.id)!;
     const state = episodes!.state(source), page = node('section', undefined, 'episodes-page');
     episodesRendered = source;
-    page.setAttribute('aria-label', 'Episodes');
+    page.setAttribute('aria-label', sayPicker({ kind: 'episodesPage' }));
     if (!state.loaded && !state.loading) queueMicrotask(() => {
       const current = episodes!.state(source);
       if (screen === `episodes/${provider.id}/${stream.id}` && !current.loaded && !current.loading) episodes!.load(source, false);
     });
     const heading = node('div', undefined, 'episodes-heading'), copy = node('div', undefined, 'source-copy');
     const title = node('h2', streamTitle(stream, provider.service));
-    copy.append(title, node('small', [inlineName(provider), sayPicker({ kind: 'episodesNewestFirst' })].join(' · ')));
+    copy.append(title, node('small', sayPicker({ kind: 'episodeSubtitle', provider: inlineName(provider) })));
     heading.append(focusKey(button(sayPicker({ kind: 'back' }), back), 'episodes-back'), copy); page.append(heading);
     if (state.groups.length) {
-      const tabs = node('div', undefined, 'episode-groups'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Episode groups');
+      const tabs = node('div', undefined, 'episode-groups'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', sayPicker({ kind: 'episodeGroups' }));
       for (const group of state.groups) {
         const tab = focusKey(button(group.title, () => episodes!.selectGroup(source, group.id)), 'episodes-group:' + group.id);
         tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(group.id === state.group)); tabs.append(tab);
@@ -622,7 +633,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         const selected = setup.assignments[side]?.instanceId === provider.id;
         const indicator = node('div', undefined, 'slot-heading');
         indicator.setAttribute('aria-label', sayPicker({ kind: selected ? 'feedSelected' : 'feedNotSelected', provider: inlineName(provider), feed: side }));
-        if (selected) indicator.append(node('span', '−', 'selected-slot'));
+        if (selected) indicator.append(node('span', sayPicker({ kind: 'feedSelectedMark' }), 'selected-slot'));
         header.append(indicator);
       }
       group.append(header);
@@ -634,7 +645,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
           // Each feed's chosen episode, or the request to choose one.
           const chosen = (['A', 'B'] as const).flatMap(side => {
             const assigned = setup.assignments[side], episode = assigned?.itemId === stream.id && assigned.instanceId === provider.id ? assigned.episode : undefined;
-            return episode ? [`${side}: ${episode.title}`] : [];
+            return episode ? [sayPicker({ kind: 'chosenEpisode', feed: side, title: episode.title })] : [];
           });
           for (const line of chosen.length ? chosen : [sayPicker({ kind: 'chooseEpisode' })]) title.append(node('small', line, 'single-line'));
         } else if (stream.resource.intent === 'COLLECTION') title.append(node('small', sayPicker({ kind: 'chooseStreamInProviders' })));
@@ -643,7 +654,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
           // known availability, as Android names it.
           const status = live.status(provider.id, stream.id);
           if (status) title.append(node('small', renderText(picker!.pickerLiveStatusText(status))));
-          else if (stream.availability !== 'UNKNOWN') title.append(node('small', stream.availability.toLowerCase().replace('_', ' ')));
+          else if (stream.availability !== 'UNKNOWN') title.append(node('small', sayPicker({ kind: 'availability', availability: stream.availability.toLowerCase() as StreamAvailability })));
         }
         row.append(title);
         if (choosable) {
@@ -782,6 +793,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       if (!current || next.length !== current.routes.length || next.some(id => !current.routes.includes(id))) throw Error('Routes changed');
       edit.setRoutes(provider.id, next);
     });
+    // Android's line under the heading while the name draft is invalid.
+    if (nameDraft?.id === provider.id && !nameDraft.valid) container.append(node('p', say({ kind: 'fixInvalidName' }), 'name-invalid'));
     if (!ids.length) list.append(node('p', say({ kind: 'chooseRouteLine' })));
     ids.forEach((route, index) => {
       const row = node('div', undefined, 'settings-row'); row.dataset.id = route;
@@ -951,9 +964,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     });
   };
   // Android's "Stop playback?" while Watch still starts (#772); Keep watching
-  // is focused and dismissing the dialog keeps it starting. Its Stop shows
-  // "Playback stopped.", as Android's stopToPicker; a start it ended keeps
-  // that line when it settles.
+  // is focused and dismissing the dialog keeps it starting. Its Stop leaves
+  // the core's line for a user's Stop, which is none (#1496), as Android's
+  // stopToPicker; a start it ended keeps that when it settles.
   const stopStarting = (line = '') => {
     starting?.abort(); starting = undefined; backgroundLine = undefined; playMessage = line;
     if (stopDialog && dialog.open) dialog.close(); render();
@@ -966,7 +979,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     dialog.addEventListener('close', closed);
     openDialog(sayPicker({ kind: 'stopPlayback' }), sayPicker({ kind: 'stopPlaybackDetail' }));
     const actions = node('div', undefined, 'dialog-actions'), keep = button(sayPicker({ kind: 'keepWatching' }), () => dialog.close());
-    actions.append(keep, button(sayPicker({ kind: 'stop' }), () => { dialog.close(); stopStarting(playbackLine({ kind: 'stopped' })); })); content.append(actions); keep.focus();
+    actions.append(keep, button(sayPicker({ kind: 'stop' }), () => { dialog.close(); stopStarting(stoppedLine()); })); content.append(actions); keep.focus();
   };
   // Android's "Playback recovery required" (showRecoveryDialog): Ignore keeps
   // playback blocked; Restart starts the app again with its saved setup.
@@ -1001,6 +1014,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     episodesRendered = undefined;
     if (viewing) { element('picker').hidden = true; element('app-settings').hidden = true; notice(); showEpisodes(undefined); return; }
     const detail = screen.startsWith('provider/') ? config?.providers.find(provider => provider.id === screen.slice(9)) : undefined;
+    if (nameDraft && nameDraft.id !== detail?.id) nameDraft = undefined;
     element('picker').hidden = !picking(screen); element('app-settings').hidden = picking(screen);
     const license = screen.startsWith('licenses/') ? licensePath(screen.slice(9)) : undefined;
     // The heading's words wait for the core; the page starts with the picker's.
@@ -1012,6 +1026,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         license !== undefined ? sayLicenses({ kind: 'backToLicenses' }) : say({ kind: 'backToStreams' }));
       // Android's page help is named for its page (SettingsPageHeader).
       element('app-help').setAttribute('aria-label', say({ kind: 'infoAbout', title: say({ kind: screen === 'routes' ? 'routes' : 'providers' }) }));
+      element('app-more').setAttribute('aria-label', sayPicker({ kind: 'moreOptions' }));
+      element('app-routes').textContent = say({ kind: 'routes' }); element('app-providers').textContent = say({ kind: 'providers' });
+      element('watch').textContent = sayPicker({ kind: 'watch' });
     }
     const subtitle = element('app-subtitle'); subtitle.textContent = detail ? providerNames(detail).type ?? '' : ''; subtitle.hidden = !subtitle.textContent;
     element('app-back').hidden = picking(screen);

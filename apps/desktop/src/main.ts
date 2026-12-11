@@ -12,7 +12,7 @@ import {
 } from './abema-runtime.js';
 import { applicationMenuTemplate, devToolsShortcut } from './app-menu.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
-import type { DesktopStartupFailure } from '../../../build/core/node/tachiai_core_web.js';
+import type { DesktopStartupFailure, Text } from '../../../build/core/node/tachiai_core_web.js';
 import { coreDirectory, loadCore, loadModel, useModelDirectory, type TachiaiCore, type TachiaiModel } from './core.js';
 import { DIAGNOSTIC_LOG_DIRECTORY, DiagnosticLog, installDiagnosticIpc } from './diagnostic-log.js';
 import { inspectionPort } from './inspection.js';
@@ -139,7 +139,7 @@ const macAppHidden: AppHidden = {
   },
 };
 
-function createWindow(target: Session): BrowserWindow {
+function createWindow(target: Session, title: string): BrowserWindow {
   const icon = windowIcon();
   const window = new BrowserWindow({
     width: 1280,
@@ -147,7 +147,7 @@ function createWindow(target: Session): BrowserWindow {
     minWidth: 360,
     minHeight: 480,
     backgroundColor: '#151719',
-    title: 'Tachiai',
+    title,
     ...(icon ? { icon } : {}),
     show: false,
     webPreferences: {
@@ -204,9 +204,12 @@ if (!app.requestSingleInstanceLock()) {
     const core = loadCore(coreDirectory(app.isPackaged));
     // Ids are checked with the packaged model (canonicalId).
     useModelDirectory(coreDirectory(app.isPackaged));
+    const literal = (text: Text) => text.parts.map(part => part.kind === 'literal' ? part.text : '').join('');
+    // The window's and dialogs' title, the picker's (#1496).
+    const appName = literal(core.pickerText({ kind: 'tachiai' }));
     const startupFailure = (failure: DesktopStartupFailure) => {
-      const text = core.desktopStartupFailureText(failure).parts.map(part => part.kind === 'literal' ? part.text : '').join('');
-      dialog.showErrorBox('Tachiai', text);
+      const text = literal(core.desktopStartupFailureText(failure));
+      dialog.showErrorBox(appName, text);
       app.quit();
     };
     if (sandboxRefused) {
@@ -321,6 +324,6 @@ if (!app.requestSingleInstanceLock()) {
     // The dispatcher is the session's proxy before a page loads, and every
     // provider is refused until the page reports its routes.
     await routes.open();
-    createWindow(appSession);
+    createWindow(appSession, appName);
   });
 }

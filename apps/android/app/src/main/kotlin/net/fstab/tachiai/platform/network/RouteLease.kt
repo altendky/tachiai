@@ -325,10 +325,11 @@ internal class RemoteRouteLeaseBackend private constructor(
 // The single process decision: the playback, ABEMA guest and approval-browser
 // processes lease WireGuard devices from the ordinary process (#275 stage 4), so
 // one key pair never runs two devices beside a playing feed. The renewal job's
-// leases, including the approval browser's, come from the same owner (stage 5).
+// leases, including the approval browsers', come from the same owner (stage 5),
+// from each approval slot's process (#1483).
 internal fun routeLeasesFromOwner(processName: String?, packageName: String) =
-    processName in setOf("$packageName:prototype_cached_player", "$packageName:abema_guest_bootstrap",
-        "$packageName:abema_approval_browser")
+    processName in setOf("$packageName:prototype_cached_player", "$packageName:abema_guest_bootstrap") ||
+        net.fstab.tachiai.provider.abema.account.AbemaApprovalSlots.of(processName, packageName) != null
 
 // A lease close whose cleanup was not confirmed, with its closed reason.
 private fun closeUnconfirmed(reason: String) = RouteEngineEvent("LEASE_CLOSE_UNCONFIRMED", DiagnosticKey.REASON to reason)

@@ -45,9 +45,13 @@ export interface AppChoice { itemId: string; instanceId: string; episode?: AppEp
 export interface AppConfig { schema: 1; providers: AppProvider[]; assignments: Record<AppSide, AppChoice | null> }
 export interface AppConfiguredSource extends AppStream { instanceId: string; service: AppService; providerName: string; routes: readonly AppRouteRef[] }
 
-// The model's service title (#1496); before it loads, the same title, which a
-// setup that could not be read names its default instances with.
-export const serviceTitle = (service: AppService) => loaded?.serviceTitle({ kind: service }) ?? (service === 'abema' ? 'ABEMA' : 'Twitch');
+// The model's service title (#1496). Only setup screens show it, after a
+// setup read has loaded the model.
+export const serviceTitle = (service: AppService): string => {
+  const title = loaded?.serviceTitle({ kind: service });
+  if (title === undefined || title === null) throw refused();
+  return title;
+};
 export const providerName = (provider: AppProvider) => provider.customName ?? provider.defaultName;
 // The model's display names (Android's providerDisplayNames): a blank name
 // shows the service title, a name containing it shows alone, any other name
@@ -64,12 +68,11 @@ export function displayNames(name: string, service: AppService): { primary: stri
 }
 const copy = <T>(value: T): T => structuredClone(value);
 const refused = () => Error('Public setup is unavailable.');
-const defaultIds = { abema: '00000000-0000-0000-0000-000000000001', twitch: '00000000-0000-0000-0000-000000000002' };
 // The model's rule (#1496): a service's original instance under its default
-// name, which the picker's Assign does not name. Before the model loads, the
-// default instances a setup that could not be read shows.
-export const isDefaultProvider = (provider: AppProvider) => loaded ? loaded.providerIsServiceDefault(provider.id, { kind: provider.service }, provider.customName) :
-  provider.id === defaultIds[provider.service] && provider.customName === null;
+// name, which the picker's Assign does not name. The picker shows a setup only
+// once the model has loaded: a read one, or the model's default.
+export const isDefaultProvider = (provider: AppProvider) => !!loaded &&
+  loaded.providerIsServiceDefault(provider.id, { kind: provider.service }, provider.customName);
 
 // The model, once a setup read has loaded it; the setup screens open only
 // after that read.
@@ -103,12 +106,12 @@ export const validEpisodeChoice = (choice: AppEpisodeChoice, service: AppService
   loaded.episodeChoiceProblem({ provider: service, collection: modelResource(choice.collection), episode: modelResource(choice.episode),
     title: choice.title }) === null;
 
-// Android's default instances: no configured streams and no A/B choice. A
-// saved setup is never changed by this; it applies only while none is saved.
-export function defaultAppConfig(): AppConfig {
-  return { schema: 1, providers: (['abema', 'twitch'] as const).map(service => ({ id: defaultIds[service], service,
-    defaultName: serviceTitle(service), customName: null, routes: ['system'], streams: [] })),
-  assignments: { A: null, B: null } };
+// The model's default instances (Android's): no configured streams and no
+// A/B choice, shown when the saved setup could not be read (#1496). Nothing
+// is written. It rejects when the model itself cannot load.
+export async function defaultAppConfig(): Promise<AppConfig> {
+  const model = loaded = await loadAppModel();
+  return view(model.setupBundleUncommittedDefault());
 }
 const resourceKey = (resource: AppResource) => [resource.kind, resource.identity, resource.intent].join('|');
 export const sameResource = (a: AppResource, b: AppResource) => resourceKey(a) === resourceKey(b);

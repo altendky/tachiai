@@ -354,9 +354,12 @@ Twitch's unavailable and unchecked titles, and the built-in titles). The
 model gives a service's title (`service_title`), its default instances
 (`provider_registry_uncommitted_default`) and whether an instance is its
 service's original one under its default name, which the picker's Assign
-does not name (`provider_is_service_default`). The web keeps its default
-instances and service titles as a copy for a setup that could not be read
-before the model loaded. `route_display_name` names a
+does not name (`provider_is_service_default`). After a setup read fails, the
+web waits for the model and shows its default setup
+(`setup_bundle_uncommitted_default`); it keeps no copy, so where the model
+itself cannot load it shows only the unreadable line. The pair viewer's
+Play/Pause and Mark buttons start with `viewer_control_word_text`, the
+plan's own words, until the first control plan arrives. `route_display_name` names a
 configured route for the route engine: the System network's name, or the
 saved route's own ("Saved route" where the web or desktop cannot read it). The pair offset reasons the hosts
 gave as text (returned to live, waiting to restore after recovery, resumed from

@@ -285,16 +285,13 @@ class SetupEdit implements AppSetupEdit {
     if (!wellFormed(entry.title)) throw refused();
     this.setList(this.model.streamListRefresh(this.list(instanceId), configuredStream(entry.id, entry, replayLengthSeconds)));
   }
+  // The shared model's save rule (Android's recordReplayLengths): only
+  // broadcasts lacking a length gain one, and nothing new skips the write.
   recordReplayLengths(instanceId: string, lengths: readonly { resource: AppResource; seconds: number }[]) {
     const list = this.bundle.streams.find(item => item.instance === instanceId);
-    let changed = false;
-    const streams = (list?.streams ?? []).map(stream => {
-      const resource = appResource(stream.resource), found = resource && lengths.find(length => resourceKey(length.resource) === resourceKey(resource));
-      if (!found || stream.replayLengthSeconds !== null || resource.intent !== 'BROADCAST' || !Number.isSafeInteger(found.seconds) ||
-        found.seconds < 1 || found.seconds > 7 * 24 * 60 * 60) return stream;
-      changed = true; return { ...stream, replayLengthSeconds: found.seconds };
-    });
-    if (list && changed) this.setList({ ...list, streams }); else this.unchanged = true;
+    const next = list && this.model.streamListRecordReplayLengths(list,
+      lengths.map(length => ({ resource: modelResource(length.resource), seconds: length.seconds })));
+    if (next) this.setList(next); else this.unchanged = true;
   }
   removeStream(instanceId: string, id: string) { this.setList(this.model.streamListRemove(this.list(instanceId), id)); }
   reorderStreams(instanceId: string, order: readonly string[]) {

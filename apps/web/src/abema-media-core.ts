@@ -13,7 +13,8 @@ export type AbemaProviderCore = Pick<Core, 'abemaRequestUrl' | 'abemaRequestOper
   'abemaSeriesSections' | 'abemaSeriesContents' | 'abemaLiveChannel' | 'abemaRegion' | 'abemaSlotPlan' | 'abemaReplayEligibility' |
   'abemaTimetable' | 'abemaSchedulePage' | 'abemaSearchModules' | 'abemaSearchRequest' | 'abemaSearchStep' | 'abemaReplayLengthSlot' |
   'abemaManifestSeconds' | 'abemaReplayLengthManifest' | 'dashManifestLimits' | 'abemaGuestProfileUserId' |
-  'replayLengthLimits'>;
+  'replayLengthLimits' | 'abemaSeriesLimits' | 'abemaSeriesParent' | 'abemaSeriesRequest' | 'abemaSeriesStep' |
+  'abemaReplayLengthRunsStart' | 'abemaReplayLengthRunsApply' | 'abemaSearchIntent' | 'abemaLookupRoute' | 'abemaResponseBytes'>;
 let loadingCore: Promise<Core> | undefined;
 function loadCore(): Promise<Core> {
   const loading = loadingCore ??= (async () => {

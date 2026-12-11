@@ -69,6 +69,8 @@ pub struct TwitchHelixLimits {
     pub max_continuations: i32,
     /// Live identities kept awaiting their confirmation per account.
     pub max_live_identities: i32,
+    /// Broadcaster IDs one live check names (#1492).
+    pub max_ids: i32,
 }
 
 /// Twitch Helix response limits.
@@ -79,6 +81,7 @@ pub fn twitch_helix_limits() -> TwitchHelixLimits {
         max_rows: MAX_ROWS as i32,
         max_continuations: MAX_HANDLES as i32,
         max_live_identities: MAX_HANDLES as i32,
+        max_ids: super::catalog::MAX_IDS as i32,
     }
 }
 

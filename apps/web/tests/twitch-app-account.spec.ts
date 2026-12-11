@@ -538,6 +538,35 @@ test('validation reasons follow the core: mismatches are rejections, malformed a
   }
 });
 
+// Android's catalog (#1492): a list request whose account could not be used
+// fails by the state its check left, the shared core's
+// twitch_catalog_account_failure.
+test('a list request without a usable account fails by its state, as Android\'s catalog does', async ({ page }) => {
+  await fixture(page);
+  const browse = (peer = false) => page.evaluate(async peer => {
+    const f = (window as any).accountTest, { TwitchAppCatalog } = await import('/harness/src/twitch-app-catalog.ts');
+    const account = peer ? f.peers[f.peers.length - 1] : f.account;
+    try { await new TwitchAppCatalog(account).browse({ collection: 'live' }, undefined, undefined, new AbortController().signal); return 'listed'; }
+    catch (error) { return (error as { failure?: string }).failure ?? 'other'; }
+  }, peer);
+  // Nothing saved: access is required.
+  expect(await page.evaluate(() => (window as any).accountTest.account.restore())).toBe('disconnected');
+  expect(await browse()).toBe('ACCESS_REQUIRED');
+  // Saved but not yet checked: not verified.
+  await connect(page);
+  expect(await page.evaluate(async () => {
+    const f = (window as any).accountTest, peer = new (await import('/harness/src/twitch-app-account.ts')).TwitchAppAccount(f.id, f.options);
+    f.peers.push(peer); return peer.readLocal();
+  })).toBe('disconnected');
+  expect(await browse(true)).toBe('NOT_VERIFIED');
+  // Twitch could not be reached: temporary.
+  expect(await page.evaluate(async () => { const f = (window as any).accountTest; f.flags.validationStatus = 503; return f.account.check(); })).toBe('failed');
+  expect(await browse()).toBe('TEMPORARY');
+  // Twitch rejected the saved pair: it needs reconnecting.
+  expect(await page.evaluate(async () => { const f = (window as any).accountTest; f.flags.validationStatus = 400; return f.account.check(); })).toBe('failed');
+  expect(await browse()).toBe('ACCESS_REQUIRED');
+});
+
 // Android's preparation reads the saved login first: none is its missing
 // login (Connect), an unreadable one is unavailable, and a pair Twitch
 // rejected is a rejection (Reconnect). No request reaches Twitch.

@@ -2,15 +2,14 @@ package net.fstab.tachiai.platform.media
 
 import android.os.Build
 import android.os.SharedMemory
-import net.fstab.tachiai.core.LiveCachedBody
-import net.fstab.tachiai.core.LiveRendition
+import net.fstab.tachiai.core.LiveCacheOperation
+import net.fstab.tachiai.core.LiveCacheOutcome
+import net.fstab.tachiai.core.LiveCacheWork
+import net.fstab.tachiai.core.LiveDeclaredSegment
 import net.fstab.tachiai.core.dashLiveWindowExtensionMs
-import net.fstab.tachiai.core.liveCacheByteEvictions
-import net.fstab.tachiai.core.liveCacheHorizonMs
+import net.fstab.tachiai.core.liveCacheIndexApply
+import net.fstab.tachiai.core.liveCacheIndexNew
 import net.fstab.tachiai.core.liveCacheLimits
-import net.fstab.tachiai.core.liveCacheRecordDueMs
-import net.fstab.tachiai.core.liveCacheRendition
-import net.fstab.tachiai.core.liveRecordedRenditionPinned
 import java.net.URI
 import java.nio.ByteBuffer
 import java.util.concurrent.ExecutorService
@@ -25,9 +24,10 @@ import java.util.concurrent.RejectedExecutionException
 // are bounded by time and bytes, are never written, exported or logged, and are
 // discarded with the player. #618: it is provider-general. A format-specific
 // recorder (the DASH manifest parser, or NativeHlsLiveRecorder) declares the
-// segments; the span follows liveRewindSpanMs. The rules (#1375) are the
-// shared core's live_cache_*; this holds the bodies, the declared index and
-// the recording queue.
+// segments; the span follows liveRewindSpanMs. The rules (#1375) and the
+// declared-segment index with its selections (#1497) are the shared core's
+// (LiveCacheIndex); this holds the bodies and the recording queue, and tells
+// the index, by an id per URI, only what changed.
 internal class NativeLiveSegmentCache(
     private val maxBytes: Long = LIVE_CACHE.maxBytes,
     // A segment this close to leaving the provider's window is fetched by the
@@ -69,16 +69,20 @@ internal class NativeLiveSegmentCache(
         }
     }
 
+    // A declared URI's id in the core's index, and what it was declared as
+    // (to send the index only new or changed declarations).
+    private class Declared(val id: Long, val segment: Segment)
+
     private val lock = Any()
-    private val declared = HashMap<URI, Segment>()
+    private val index = liveCacheIndexNew(maxBytes, recordMarginMs)
+    private val declared = HashMap<URI, Declared>()
+    private val uris = HashMap<Long, URI>()
+    private var nextId = 0L
     private val bodies = LinkedHashMap<URI, Stored>()
     private var storedBytes = 0L
-    private val inFlight = HashSet<URI>()
-    // Rendition the player is using, per track type.
-    private val activeRendition = HashMap<Int, Pair<String, Int>>()
-    // HLS: the rendition whose playlist the player refreshed last. That is the
-    // one it follows, even while it plays stand-ins recorded in another.
-    private val refreshedRendition = HashMap<Int, String>()
+    // Recordings in flight, with their ids: an id outlives a declaration that
+    // leaves while it is recorded, and returns if the URI is declared again.
+    private val inFlight = HashMap<URI, Long>()
     // Closed counters for diagnostics; no identifiers.
     private var recordedCount = 0L
     private var recordSkipped = 0L
@@ -86,7 +90,7 @@ internal class NativeLiveSegmentCache(
     private var recordNotStored = 0L
     private var evictedByHorizon = 0L
     private var evictedByBytes = 0L
-    private var newestEndMs = Long.MIN_VALUE
+    // The provider's window as last published.
     private var providerWindowMs = 0L
     // #618: the feed's current distance behind live, from its player.
     @Volatile private var behindLiveMs = 0L
@@ -134,17 +138,23 @@ internal class NativeLiveSegmentCache(
         val work = synchronized(lock) {
             if (closed) return
             providerWindowMs = maxOf(0L, windowMs)
-            declared.entries.removeAll { (uri, segment) -> uri !in segments && uri !in bodies &&
-                (rendition == null || segment.representationId == rendition) }
-            declared.putAll(segments)
-            if (rendition != null) segments.values.firstOrNull { it.representationId == rendition }?.let {
-                refreshedRendition[it.track] = rendition
+            val departed = declared.entries.filter { it.key !in segments }.map { it.value.id }
+            val added = ArrayList<LiveDeclaredSegment>()
+            for ((uri, segment) in segments) {
+                val known = declared[uri]
+                if (known?.segment == segment) continue
+                val id = known?.id ?: inFlight[uri] ?: nextId++
+                declared[uri] = Declared(id, segment)
+                uris[id] = uri
+                added += LiveDeclaredSegment(id, segment.periodKey, segment.adaptationIndex, segment.track,
+                    segment.representationId, segment.bandwidth, segment.startUs, segment.absoluteStartMs,
+                    segment.absoluteEndMs, segment.initialization, segment.sequence)
             }
-            segments.values.forEach { if (!it.initialization) newestEndMs = maxOf(newestEndMs, it.absoluteEndMs) }
-            evictLocked()
-            recordableLocked()
+            val outcome = applyLocked(LiveCacheOperation.Publish(added, departed, windowMs, rendition, behindLiveMs,
+                fetcher != null)) as LiveCacheOutcome.Work
+            workLocked(outcome.work)
         }
-        work.forEach(::schedule)
+        work.forEach { (uri, id) -> schedule(uri, id) }
     }
 
     // Leases a cached body; noting it as the player's own request.
@@ -173,8 +183,9 @@ internal class NativeLiveSegmentCache(
     // the provider's window, the rendition recorded for this track type; the
     // player stays on it. Null near live, where adaptive selection is free.
     fun recordedRendition(trackType: Int): NativeRecordedRendition? = synchronized(lock) {
-        if (closed || !liveRecordedRenditionPinned(providerWindowMs, behindLiveMs)) return null
-        activeRendition[trackType]?.let { (id, bandwidth) -> NativeRecordedRendition(id, bandwidth) }
+        if (closed) return null
+        val outcome = applyLocked(LiveCacheOperation.RecordedRendition(trackType, behindLiveMs))
+        (outcome as LiveCacheOutcome.Rendition).rendition?.let { NativeRecordedRendition(it.id, it.bandwidth) }
     }
 
     fun put(uri: URI, body: ByteArray) {
@@ -182,10 +193,14 @@ internal class NativeLiveSegmentCache(
         synchronized(lock) { if (closed || uri !in declared || uri in bodies) return }
         val stored = store(body)
         synchronized(lock) {
-            if (closed || uri !in declared || uri in bodies) { stored.free(); return }
+            val id = declared[uri]?.id
+            if (closed || id == null || uri in bodies) { stored.free(); return }
+            val outcome = applyLocked(LiveCacheOperation.Stored(id, body.size.toLong(), behindLiveMs))
+                as LiveCacheOutcome.Stored
+            if (!outcome.kept) { stored.free(); return }
             bodies[uri] = stored
             storedBytes += body.size
-            evictLocked()
+            workLocked(outcome.work)
         }
     }
 
@@ -211,24 +226,16 @@ internal class NativeLiveSegmentCache(
     // use for this adaptation set. The manifest keeps only these past the
     // provider's window.
     fun cachedStartsUs(periodKey: String, adaptationIndex: Int): Set<Long> = synchronized(lock) {
-        val rendition = renditionLocked(periodKey, adaptationIndex) ?: return emptySet()
-        bodies.keys.mapNotNullTo(HashSet()) { uri ->
-            declared[uri]?.takeIf { !it.initialization && it.periodKey == periodKey &&
-                it.adaptationIndex == adaptationIndex && it.representationId == rendition }?.startUs
-        }
+        if (closed) return emptySet()
+        (applyLocked(LiveCacheOperation.CachedStarts(periodKey, adaptationIndex)) as LiveCacheOutcome.Starts)
+            .startsUs.toSet()
     }
 
     // A period the provider dropped stays only while everything the player
     // would need from it is cached.
     fun periodRetainable(periodKey: String): Boolean = synchronized(lock) {
-        val segments = declared.entries.filter { it.value.periodKey == periodKey && !it.value.initialization }
-        val adaptations = segments.map { it.value.adaptationIndex }.toSet()
-        adaptations.isNotEmpty() && adaptations.all { adaptation ->
-            val rendition = renditionLocked(periodKey, adaptation) ?: return@all false
-            val needed = declared.entries.filter { it.value.periodKey == periodKey &&
-                it.value.adaptationIndex == adaptation && it.value.representationId == rendition }
-            needed.isNotEmpty() && needed.all { it.key in bodies }
-        }
+        !closed && (applyLocked(LiveCacheOperation.PeriodRetainable(periodKey)) as LiveCacheOutcome.Retainable)
+            .retainable
     }
 
     override fun close() {
@@ -236,72 +243,37 @@ internal class NativeLiveSegmentCache(
             if (closed) return
             closed = true
             bodies.values.forEach(::dropLocked)
-            bodies.clear(); declared.clear(); inFlight.clear(); storedBytes = 0
+            bodies.clear(); declared.clear(); uris.clear(); inFlight.clear(); storedBytes = 0
+            index.close()
         }
         fetcher = null
         executor.shutdownNow()
     }
 
     private fun notePlayerLocked(uri: URI) {
-        val segment = declared[uri] ?: return
-        activeRendition[segment.track] = segment.representationId to segment.bandwidth
+        val id = declared[uri]?.id ?: return
+        applyLocked(LiveCacheOperation.PlayerRequest(id))
     }
 
-    // The same rendition in another period, or the closest bandwidth.
-    private fun renditionLocked(periodKey: String, adaptationIndex: Int): String? {
-        val candidates = declared.values.filter { it.periodKey == periodKey && it.adaptationIndex == adaptationIndex }
-        val track = candidates.firstOrNull()?.track ?: return null
-        return liveCacheRendition(candidates.map { LiveRendition(it.representationId, it.bandwidth) },
-            refreshedRendition[track], activeRendition[track]?.let { (id, bandwidth) -> LiveRendition(id, bandwidth) })
-    }
+    private fun applyLocked(operation: LiveCacheOperation): LiveCacheOutcome =
+        liveCacheIndexApply(index, listOf(operation)).single()
 
-    private fun evictLocked() {
-        val horizon = liveCacheHorizonMs(newestEndMs.takeIf { it != Long.MIN_VALUE }, providerWindowMs, behindLiveMs)
-            ?: Long.MIN_VALUE
-        val iterator = bodies.entries.iterator()
-        while (iterator.hasNext()) {
-            val (uri, stored) = iterator.next()
-            val segment = declared[uri]
-            if (segment == null || (!segment.initialization && segment.absoluteEndMs < horizon)) {
-                dropLocked(stored); iterator.remove(); evictedByHorizon++
-            }
-        }
+    // Drops the bodies the index evicted, forgets what it no longer declares
+    // and returns the recordings it asked for, now in flight.
+    private fun workLocked(work: LiveCacheWork): List<Pair<URI, Long>> {
+        fun evict(id: Long) { uris[id]?.let(bodies::remove)?.let(::dropLocked) }
+        work.evictedByHorizon.forEach { evict(it); evictedByHorizon++ }
         // Over the byte cap, the oldest media by content time goes first, not
         // by arrival: backfill records older segments after newer ones (#618).
-        // Initialization segments are small and needed by every retained
-        // media segment of their rendition.
-        if (storedBytes > maxBytes) {
-            val stored = bodies.entries.toList()
-            val evict = liveCacheByteEvictions(stored.map { (uri, body) ->
-                LiveCachedBody(body.size.toLong(), declared[uri]?.takeIf { !it.initialization }?.absoluteStartMs)
-            }, storedBytes, maxBytes)
-            for (index in evict) {
-                bodies.remove(stored[index].key)?.let(::dropLocked); evictedByBytes++
-            }
+        work.evictedByBytes.forEach { evict(it); evictedByBytes++ }
+        for (id in work.forgotten) {
+            val uri = uris.remove(id) ?: continue
+            if (declared[uri]?.id == id) declared.remove(uri)
         }
-        declared.keys.retainAll { uri -> uri in bodies || declared[uri]?.let { it.initialization || it.absoluteEndMs >= horizon } == true }
+        return work.record.mapNotNull { id -> uris[id]?.let { uri -> inFlight[uri] = id; uri to id } }
     }
 
-    private fun recordableLocked(): List<URI> {
-        if (fetcher == null || newestEndMs == Long.MIN_VALUE) return emptyList()
-        // #618 startup backfill: the provider's window behind the starting
-        // point is recorded too, each segment just before it would leave.
-        val due = liveCacheRecordDueMs(newestEndMs, providerWindowMs, recordMarginMs)
-        // HLS renditions share media sequence numbers, and the playlist lists
-        // a segment recorded in any rendition. One recording per sequence:
-        // while adaptive selection alternates between variants, recording
-        // each one's copy would double the work and let both fall behind.
-        val covered = HashSet<Long>()
-        for ((uri, segment) in declared) if (segment.sequence >= 0 && (uri in bodies || uri in inFlight))
-            covered += segment.sequence
-        return declared.entries.filter { (uri, segment) ->
-            uri !in bodies && uri !in inFlight && (segment.sequence < 0 || segment.sequence !in covered) &&
-                renditionLocked(segment.periodKey, segment.adaptationIndex) == segment.representationId &&
-                (segment.initialization || segment.absoluteEndMs <= due)
-        }.sortedBy { it.value.absoluteStartMs }.map { it.key }.onEach { inFlight.add(it) }
-    }
-
-    private fun schedule(uri: URI) {
+    private fun schedule(uri: URI, id: Long) {
         try {
             executor.execute {
                 var skipped = false
@@ -311,7 +283,7 @@ internal class NativeLiveSegmentCache(
                 try { if (!closed && accepts(uri)) fetcher?.invoke(uri) else skipped = true }
                 catch (_: Exception) { failed = true /* A missed recording only narrows the window. */ }
                 finally { synchronized(lock) {
-                    inFlight.remove(uri)
+                    if (inFlight.remove(uri) != null && !closed) applyLocked(LiveCacheOperation.RecordingDone(id))
                     when {
                         uri in bodies -> recordedCount++
                         skipped -> recordSkipped++
@@ -320,7 +292,9 @@ internal class NativeLiveSegmentCache(
                     }
                 } }
             }
-        } catch (_: RejectedExecutionException) { synchronized(lock) { inFlight.remove(uri) } }
+        } catch (_: RejectedExecutionException) { synchronized(lock) {
+            if (inFlight.remove(uri) != null && !closed) applyLocked(LiveCacheOperation.RecordingDone(id))
+        } }
     }
 }
 

@@ -2178,17 +2178,23 @@ with their tests turned into vectors under `conformance/provider`:
   remembered, each result remembered for a minute (a temporary failure with
   confirmed cleanup for 10 seconds), and a monotonic clock that goes
   backwards refuses everything after. The host passes the profile's key:
-  Android passes one shared key, its one approval process holding one
+  Android passes the approval slot its browser runs in
+  (`abema_approval_slot_key`, #1483), each slot's process holding one
   browser at a time because WebView's proxy override is process-wide, and
-  desktop the instance. Each renewal is known to the core only by a number
+  desktop the instance. Android also passes the renewal's route identity
+  (#1483): renewals over one route take turns whatever their profile, since
+  the main process holds one route engine per conflict identity. Each renewal is known to the core only by a number
   the host assigns; its one-shot ticket, scope and account projection stay
-  in the host. Which Android WebView profile an approval browser uses is the
-  core's too (#1467): an instance's own profile, `abema-<instanceId>`, for
-  every interactive sign-in where the WebView supports profiles, and for its
-  renewals once a saved sign-in moved it there; otherwise the shared one. So
-  are the steps when an instance is deleted (its own profile deleted, the
+  in the host. Which Android WebView profile an approval browser uses, and
+  in which slot, is the core's too (#1467, #1483): an instance's own
+  profile, `abema-<instanceId>`, for every interactive sign-in where the
+  WebView supports profiles, and for its renewals once a saved sign-in moved
+  it there, in its home slot (a moving sign-in picks the slot home to the
+  fewest instances); otherwise the shared one, in slot 0. So are the steps
+  when an instance is deleted (its own profile deleted from every slot, the
   shared one cleared once no remaining instance uses it) and the document
-  recording moved instances.
+  recording each moved instance's home (version 1, from one approval
+  process, reads as slot 0).
 - **ABEMA account texts.** The account section's one-line status, help and
   sign-in line, the readiness notices every Android screen shows and the
   approval browser's lines are Android's English, written once.

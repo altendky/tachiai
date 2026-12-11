@@ -120,7 +120,7 @@ func TestCapacityRefusalIsReported(t *testing.T) {
 			t.Fatal("Local dial failed")
 		}
 		idle = append(idle, c)
-		if len(idle) > maxConnections {
+		if len(idle) > maxConnections() {
 			time.Sleep(10 * time.Millisecond)
 			for _, record := range log.take() {
 				if record.key != (refusalKey{reason: refusalCapacity}) {

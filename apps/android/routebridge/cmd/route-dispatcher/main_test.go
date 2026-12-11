@@ -14,7 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"net.fstab.tachiai/routebridge/internal/dispatch"
 	"net.fstab.tachiai/routebridge/internal/routeowner"
+	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
 const (
@@ -47,6 +49,52 @@ func TestConfigurationIsExact(t *testing.T) {
 			if _, err := makeRoute(config); err == nil {
 				t.Fatal("Invalid configuration accepted")
 			}
+		}
+	}
+}
+
+// The desktop passes the core's route_transport_limits; they are checked,
+// bound the dispatcher and set its connection limits.
+func TestConfigurationCarriesTheCoresLimits(t *testing.T) {
+	t.Cleanup(func() {
+		transportlimits.Set(transportlimits.Default)
+		dispatch.MaxConnections = int(transportlimits.Default.DispatcherConnections)
+		dispatch.MaxPending = int(transportlimits.Default.DispatcherPending)
+		dispatch.PendingTimeout = transportlimits.Duration(transportlimits.Default.DispatcherPendingMs)
+		dispatch.TunnelIdleTimeout = transportlimits.Duration(transportlimits.Default.TunnelIdleMs)
+	})
+	if config, _, ok := decode([]byte(configLine())); !ok || config.limits != transportlimits.Default {
+		t.Fatal("A configuration without limits must run with the defaults")
+	}
+	changed := transportlimits.Default
+	changed.DispatcherStartupMs, changed.CleanupMs, changed.DialMs = 1234, 2345, 3456
+	changed.DispatcherConnections, changed.DispatcherPending, changed.DispatcherPendingMs = 7, 3, 4567
+	limits, _ := json.Marshal(changed)
+	with := strings.TrimSuffix(configLine(), "}") + `,"limits":` + string(limits) + `}`
+	config, _, ok := decode([]byte(with))
+	if !ok || config.limits != changed {
+		t.Fatal("Valid limits refused")
+	}
+	if startup, cleanup := config.RouteBounds(); startup != 1234*time.Millisecond || cleanup != 2345*time.Millisecond {
+		t.Fatalf("Bounds %v %v", startup, cleanup)
+	}
+	route, err := makeRoute(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer route.Close()
+	if transportlimits.Current() != changed || dispatch.MaxConnections != 7 || dispatch.MaxPending != 3 ||
+		dispatch.PendingTimeout != 4567*time.Millisecond {
+		t.Fatal("The limits were not applied")
+	}
+	for _, raw := range []string{
+		strings.TrimSuffix(configLine(), "}") + `,"limits":{}}`,
+		strings.TrimSuffix(configLine(), "}") + `,"limits":"x"}`,
+		strings.Replace(with, `"dispatcherPending":3`, `"dispatcherPending":0`, 1),
+		strings.Replace(with, `"stopMs":7000`, `"stopMs":7000,"extra":1`, 1),
+	} {
+		if _, _, ok := decode([]byte(raw)); ok {
+			t.Fatal("Invalid limits accepted")
 		}
 	}
 }

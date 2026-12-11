@@ -178,7 +178,7 @@ pub(crate) fn parse(text: &str) -> Result<Parsed, RouteImportError> {
 
 /// Android `wireGuardFields` over the canonical text: `[Section].Name` to its
 /// value, lists without spaces after commas, the endpoint lowercased.
-fn fields(configuration: &str) -> BTreeMap<String, String> {
+pub(crate) fn fields(configuration: &str) -> BTreeMap<String, String> {
     let mut section = "";
     let mut fields = BTreeMap::new();
     for line in kotlin_lines(configuration) {
@@ -250,7 +250,7 @@ fn cidr_contains(prefix: &str, address: &str) -> bool {
     })
 }
 
-fn unspecified(address: &str) -> bool {
+pub(crate) fn unspecified(address: &str) -> bool {
     address_bytes(address).is_some_and(|bytes| bytes.iter().all(|byte| *byte == 0))
 }
 

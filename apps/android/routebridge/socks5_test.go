@@ -207,12 +207,15 @@ func (f *socksFixture) serve(c net.Conn, options socksFixtureOptions) error {
 	return nil
 }
 
+// config is the model's SOCKS5 transport values for the fixture, with the
+// decoded credentials of socks5://fixture%3Auser:p%40ss%2Bword@….
 func (f *socksFixture) config(auth bool) string {
-	credentials := ""
+	credentials := `"username":null,"password":null`
 	if auth {
-		credentials = "fixture%3Auser:p%40ss%2Bword@"
+		credentials = `"username":"fixture:user","password":"p@ss+word"`
 	}
-	return "socks5://" + credentials + f.listener.Addr().String()
+	host, port, _ := net.SplitHostPort(f.listener.Addr().String())
+	return `{"host":"` + host + `","port":` + port + `,` + credentials + `}`
 }
 
 func awaitSocksEvent(t *testing.T, events <-chan struct{}) {
@@ -224,15 +227,15 @@ func awaitSocksEvent(t *testing.T, events <-chan struct{}) {
 	}
 }
 
+// The SOCKS5 URL grammar is the model's (its route-socks5 vectors); a
+// constructor given anything but its values refuses with the redacted error.
 func TestSocks5ConfigFailsClosed(t *testing.T) {
-	for _, good := range []string{"socks5://proxy.example.test:1080", "socks5://127.0.0.1:1080/", "socks5://[2001:db8::1]:1080", "socks5://fixture%3Auser:p%40ss%2Bword@proxy.example.test:1080", "socks5://" + strings.Repeat("u", 255) + ":" + strings.Repeat("p", 255) + "@proxy.example.test:1080"} {
-		if _, _, err := parseSocks5(good); err != nil {
-			t.Fatal("Valid SOCKS fixture rejected")
-		}
-	}
-	for _, bad := range []string{"http://proxy.example.test:1080", "socks5h://proxy.example.test:1080", "socks5://proxy.example.test", "socks5://proxy.example.test:0", "socks5://proxy.example.test:65536", "socks5://proxy.example.test:1080/path", "socks5://proxy.example.test:1080?", "socks5://proxy.example.test:1080#", "socks5://u@proxy.example.test:1080", "socks5://u:@proxy.example.test:1080", "socks5://:p@proxy.example.test:1080", "socks5://u:p:x@proxy.example.test:1080", "socks5://u:p+word@proxy.example.test:1080", "socks5://u:%00@proxy.example.test:1080", "socks5://u:%0A@proxy.example.test:1080", "socks5://u:%C0%AF@proxy.example.test:1080", "socks5://u:%E2%80%AE@proxy.example.test:1080", "socks5://u:%zz@proxy.example.test:1080", "socks5://999.1.1.1:1080", "socks5://[fe80::1%25eth0]:1080", "socks5://" + strings.Repeat("u", 256) + ":p@proxy.example.test:1080", strings.Repeat("x", headerLimit+1)} {
+	for _, bad := range []string{"socks5://fixture%3Auser:p%40ss%2Bword@proxy.example.test:1080", `{"host":"proxy.example.test","port":1080}`,
+		`{"host":"proxy.example.test","port":1080,"username":"u","password":null}`, `{"host":"proxy.example.test","port":0,"username":null,"password":null}`,
+		`{"host":"","port":1080,"username":null,"password":null}`, `{"host":"PRIVATE","port":1080,"username":null,"password":null,"extra":1}`,
+		strings.Repeat("x", headerLimit+1)} {
 		if _, err := NewSocks5(bad, localUser, localPassword, localRealm, "origin.invalid"); err != errConfig {
-			t.Fatal("Invalid SOCKS fixture accepted or error not redacted")
+			t.Fatal("Invalid SOCKS values accepted or error not redacted")
 		}
 	}
 }

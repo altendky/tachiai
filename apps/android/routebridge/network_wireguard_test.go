@@ -177,7 +177,7 @@ func TestNetworkHostWireGuardRefusesUnavailablePinnedFDAccessBeforeWork(t *testi
 func TestNetworkWireGuardFailedRollbackRetainsActualOwnerAndQuarantinesOnlyItsPeer(t *testing.T) {
 	client, server := syntheticKeys(t)
 	config := fixtureConfig(client, server, "outer.owned.test:51820")
-	parsed, err := parseWireGuard(config)
+	parsed, err := wireGuardValues(config)
 	if err != nil {
 		t.Fatal("Owned config invalid")
 	}

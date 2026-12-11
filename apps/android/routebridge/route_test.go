@@ -196,7 +196,7 @@ func TestHttpProxyAuthAndBytePreservation(t *testing.T) {
 		io.WriteString(c, "HTTP/1.1 200 Connection Established\r\n\r\nopaque-prefix")
 		io.Copy(c, reader)
 	}()
-	r, err := NewHttpProxy("http://fixture:password@"+listener.Addr().String(), localUser, localPassword, localRealm, "example.test")
+	r, err := NewHttpProxy(httpTransport(listener.Addr().String(), "fixture:password"), localUser, localPassword, localRealm, "example.test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestProxyRejectsResponseWithoutFallback(t *testing.T) {
 			readHeaders(bufio.NewReader(c))
 			io.WriteString(c, reply)
 		}()
-		r, e := NewHttpProxy("http://"+listener.Addr().String(), localUser, localPassword, localRealm, "example.test")
+		r, e := NewHttpProxy(httpTransport(listener.Addr().String(), ""), localUser, localPassword, localRealm, "example.test")
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -274,7 +274,7 @@ func TestDeadOrFailingUpstreamProxyAnswers502(t *testing.T) {
 		io.WriteString(c, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
 	}()
 	for _, upstream := range []string{deadAddress, failing.Addr().String()} {
-		r, e := NewHttpProxy("http://"+upstream, localUser, localPassword, localRealm, "example.test")
+		r, e := NewHttpProxy(httpTransport(upstream, ""), localUser, localPassword, localRealm, "example.test")
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -334,19 +334,67 @@ func syntheticKeys(t *testing.T) (*ecdh.PrivateKey, *ecdh.PrivateKey) {
 	}
 	return a, b
 }
+
+// fixtureConfig is the model's WireGuard transport values for a synthetic
+// peer (conformance/model/route-wireguard/reveal-route-transport.json).
 func fixtureConfig(client, server *ecdh.PrivateKey, endpoint string) string {
-	return "[Interface]\nPrivateKey = " + base64.StdEncoding.EncodeToString(client.Bytes()) + "\nAddress = 10.2.0.2/32\nDNS = 10.2.0.1\n[Peer]\nPublicKey = " + base64.StdEncoding.EncodeToString(server.PublicKey().Bytes()) + "\nAllowedIPs = 10.2.0.1/32\nEndpoint = " + endpoint + "\nPersistentKeepalive = 1"
+	host, port, _ := net.SplitHostPort(endpoint)
+	return `{"privateKey":"` + hex.EncodeToString(client.Bytes()) + `","publicKey":"` + hex.EncodeToString(server.PublicKey().Bytes()) +
+		`","presharedKey":null,"endpointHost":"` + host + `","endpointPort":` + port + `,"addresses":["10.2.0.2"],"dns":["10.2.0.1"],` +
+		`"mtu":1280,"allowedIps":["10.2.0.1/32"],"persistentKeepalive":1}`
 }
 
-func TestWireGuardConfigFailsClosed(t *testing.T) {
+// httpTransport is the model's HTTP CONNECT transport values for endpoint,
+// with Basic credentials when userinfo is not empty.
+func httpTransport(endpoint, userinfo string) string {
+	host, port, _ := net.SplitHostPort(endpoint)
+	authorization := "null"
+	if userinfo != "" {
+		authorization = `"Basic ` + base64.StdEncoding.EncodeToString([]byte(userinfo)) + `"`
+	}
+	return `{"host":"` + host + `","port":` + port + `,"authorization":` + authorization + `}`
+}
+
+// The model parses and admits route text (its conformance vectors); Go only
+// converts the values, refusing any that do not convert or could leave their
+// UAPI line or header.
+func TestRouteTransportValuesFailClosed(t *testing.T) {
 	client, server := syntheticKeys(t)
 	good := fixtureConfig(client, server, "127.0.0.1:51820")
-	if _, err := parseWireGuard(good); err != nil {
+	if _, err := wireGuardValues(good); err != nil {
 		t.Fatal("Valid fixture rejected")
 	}
-	for _, bad := range []string{strings.Replace(good, "DNS = 10.2.0.1", "", 1), strings.Replace(good, "10.2.0.1/32", "10.4.0.1/32", 1), good + "\nPostUp = script", good + "\n[Peer]", good + "\nAllowedIPs = 0.0.0.0/0", strings.Replace(good, "Address = 10.2.0.2/32", "Address = ::ffff:10.2.0.2/128", 1), strings.Replace(good, "[Peer]", "MTU = 1\n[Peer]", 1)} {
-		if _, err := parseWireGuard(bad); err == nil {
-			t.Fatal("Invalid fixture accepted")
+	private := hex.EncodeToString(client.Bytes())
+	for _, bad := range []string{"", "[Interface]", "null", good + "{}", strings.Replace(good, `"mtu"`, `"MTU":1280,"mtu"`, 1),
+		strings.Replace(good, `"dns"`, `"postUp":"script","dns"`, 1), strings.Replace(good, private, private[:62], 1),
+		strings.Replace(good, private, strings.ToUpper(private), 1), strings.Replace(good, private, private[:60]+"\nkey", 1),
+		strings.Replace(good, `"10.2.0.2"`, `"10.2.0.2/32"`, 1), strings.Replace(good, `"10.2.0.1/32"`, `"10.2.0.1"`, 1),
+		strings.Replace(good, `"127.0.0.1"`, `"Owned.Test"`, 1), strings.Replace(good, `"127.0.0.1"`, `"owned.test\nendpoint=1.2.3.4:1"`, 1),
+		strings.Replace(good, "51820", "0", 1), strings.Replace(good, `"persistentKeepalive":1`, `"persistentKeepalive":65536`, 1),
+		strings.Replace(good, `"mtu":1280`, `"mtu":0`, 1), strings.Replace(good, `"presharedKey":null`, `"presharedKey":"00"`, 1)} {
+		if _, err := wireGuardValues(bad); err == nil {
+			t.Fatal("Invalid WireGuard values accepted")
+		}
+	}
+	proxy := httpTransport("127.0.0.1:3128", "fixture:password")
+	if _, _, err := httpProxyValues(proxy); err != nil {
+		t.Fatal("Valid proxy values rejected")
+	}
+	for _, bad := range []string{strings.Replace(proxy, "3128", "0", 1), strings.Replace(proxy, "127.0.0.1", "", 1),
+		strings.Replace(proxy, `"Basic `, `"Basic\r\nX-Injected: 1 `, 1), strings.Replace(proxy, `"Basic `, `"Bearer `, 1),
+		strings.Replace(proxy, `=="`, `==\r\n"`, 1), strings.Replace(proxy, `"host"`, `"scheme":"http","host"`, 1)} {
+		if _, _, err := httpProxyValues(bad); err == nil {
+			t.Fatal("Invalid proxy values accepted")
+		}
+	}
+	socks := `{"host":"proxy.example.test","port":1080,"username":"fixture:user","password":"p@ss+word"}`
+	if _, auth, err := socks5Values(socks); err != nil || auth == nil || auth.User != "fixture:user" || auth.Password != "p@ss+word" {
+		t.Fatal("Valid SOCKS values rejected")
+	}
+	for _, bad := range []string{strings.Replace(socks, `"password":"p@ss+word"`, `"password":null`, 1), strings.Replace(socks, "1080", "65536", 1),
+		strings.Replace(socks, `"proxy.example.test"`, `""`, 1), "socks5://proxy.example.test:1080"} {
+		if _, _, err := socks5Values(bad); err == nil {
+			t.Fatal("Invalid SOCKS values accepted")
 		}
 	}
 }

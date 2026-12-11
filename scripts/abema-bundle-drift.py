@@ -43,6 +43,7 @@ from pathlib import Path
 import queue
 import re
 import secrets
+import shutil
 import socket
 import ssl
 import subprocess
@@ -375,15 +376,16 @@ def routed_opener(via):
 
 
 @contextlib.contextmanager
-def sidecar(command, profile):
-    """Run the repository's route-sidecar with one WireGuard profile and yield a Route to its loopback proxy.
+def sidecar(command, transport):
+    """Run the repository's route-sidecar with one WireGuard route and yield a Route to its loopback proxy.
 
     The sidecar is the desktop app's route process: a userspace WireGuard peer (no TUN or root) behind an
-    authenticated loopback CONNECT proxy that admits only abema.tv. The profile and fresh proxy credentials
-    travel only over its stdin; its stderr is discarded and its stdout carries only phase records.
+    authenticated loopback CONNECT proxy that admits only abema.tv. `transport` is the shared model's values
+    for the route (see wireguard_transport). They and fresh proxy credentials travel only over its stdin; its
+    stderr is discarded and its stdout carries only phase records.
     """
     username, password, realm = (secrets.token_urlsafe(24) for _ in range(3))
-    line = json.dumps({"kind": "wireguard", "profile": profile, "username": username, "password": password,
+    line = json.dumps({"kind": "wireguard", "transport": transport, "username": username, "password": password,
                        "realm": realm, "allowedHosts": "abema.tv"}) + "\n"
     # Only what the desktop app passes: Windows networking needs SYSTEMROOT and WINDIR.
     environment = {name: value for name, value in os.environ.items() if name.upper() in ("SYSTEMROOT", "WINDIR")}
@@ -448,8 +450,12 @@ def sidecar(command, profile):
             print("warning: the route sidecar did not confirm its cleanup", file=sys.stderr)
 
 
-def wireguard_profile(path):
-    """Read a WireGuard configuration without ever echoing it."""
+def wireguard_transport(path, node=None):
+    """Read a WireGuard configuration without ever echoing it, as the shared model's transport values.
+
+    The model admits the configuration and parses it (#1499) through apps/web/scripts/route-transport.cjs,
+    which reads it on stdin and needs the Node model module that scripts/build-web-core.sh builds.
+    """
     try:
         data = Path(path).read_bytes()
     except OSError as error:
@@ -457,9 +463,25 @@ def wireguard_profile(path):
     if not data.strip() or len(data) > WIREGUARD_BYTES:
         raise ValueError(f"the WireGuard file must hold 1 to {WIREGUARD_BYTES} bytes")
     try:
-        return data.decode("utf-8")
+        data.decode("utf-8")
     except UnicodeDecodeError:
         raise ValueError("the WireGuard file is not UTF-8") from None
+    helper = Path(__file__).resolve().parent.parent / "apps" / "web" / "scripts" / "route-transport.cjs"
+    node = node or shutil.which("node")
+    if node is None:
+        raise ValueError("Node.js is needed to read the WireGuard file")
+    try:
+        result = subprocess.run([node, str(helper)], input=data, capture_output=True, timeout=30,
+                                env={"PATH": os.defpath})
+    except (OSError, subprocess.TimeoutExpired):
+        raise ValueError("could not read the WireGuard file") from None
+    # Never copy the helper's output into a message.
+    if result.returncode != 0 or not result.stdout:
+        raise ValueError("the WireGuard file is not a route the app admits") from None
+    try:
+        return json.loads(result.stdout)
+    except ValueError:
+        raise ValueError("could not read the WireGuard file") from None
 
 
 def state_key(result):
@@ -584,7 +606,7 @@ def run_gh(args, stdin=None):
     return subprocess.run(["gh", *args], input=stdin, text=True, capture_output=True, check=True).stdout
 
 
-def main(argv=None, fetcher=None, gh=run_gh, environ=os.environ, sidecar_command=None):
+def main(argv=None, fetcher=None, gh=run_gh, environ=os.environ, sidecar_command=None, node=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", metavar="OWNER/NAME",
                         help="also report through this repository's issues (the scheduled workflow); without it "
@@ -600,20 +622,20 @@ def main(argv=None, fetcher=None, gh=run_gh, environ=os.environ, sidecar_command
     parser.add_argument("--route-sidecar", metavar="PATH", default=str(SIDECAR),
                         help="the route-sidecar binary for --wireguard-file (default: %(default)s)")
     arguments = parser.parse_args(argv)
-    via, profile = None, None
+    via, transport = None, None
     try:
         if arguments.wireguard_file:
-            profile = wireguard_profile(arguments.wireguard_file)
+            transport = wireguard_transport(arguments.wireguard_file, node)
         elif arguments.proxy:
             via = route(arguments.proxy)
     except ValueError as error:
         parser.error(str(error))
-    shown = "the WireGuard route" if profile is not None else via.display if via else "the system network"
+    shown = "the WireGuard route" if transport is not None else via.display if via else "the system network"
     manifest = json.loads((ROOT / MANIFEST).read_text(encoding="utf-8"))
     with contextlib.ExitStack() as stack:
         try:
-            if profile is not None:
-                via = stack.enter_context(sidecar(sidecar_command or [arguments.route_sidecar], profile))
+            if transport is not None:
+                via = stack.enter_context(sidecar(sidecar_command or [arguments.route_sidecar], transport))
             if fetcher is None:
                 opener = routed_opener(via) if via else urllib.request.urlopen
                 fetcher = lambda url, limit: fetch(url, limit, opener)

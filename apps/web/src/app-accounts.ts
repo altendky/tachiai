@@ -515,15 +515,22 @@ export class BrowserAppAccounts implements AppAccounts {
   // Android's catalog capabilities, with the shared core's tabs and labels
   // (#1382); undefined until it loads. Twitch's History is never verified, as
   // on Android. Its Continue watching is the account's proven shelf (#1501),
-  // as on Android: while the account is not usable, it has the instance's
-  // access.
+  // as on Android: the capabilities wait for its proof (undefined), and while
+  // the account is not usable it has the instance's access.
   catalog(provider: AppProvider) {
     const core = this.core; if (!core) return undefined;
-    const shelf = core.twitchContinueWatchingPolicy().collectionId;
-    return provider.service === 'abema' ? catalogCapabilities(core.abemaCatalogLabels(), 'channels', id =>
-      id === 'my_list' || id === 'history' ? !!this.dependencies.abema && this.collectionAccess(provider, id === 'my_list' ? 'myList' : 'history') : undefined) :
-      catalogCapabilities(core.twitchCatalogLabels(), 'live', id => id === 'history' ? 'NOT_VERIFIED' :
-        id === shelf && this.canDiscover(provider) ? this.continueWatching(provider)?.access() : undefined);
+    if (provider.service === 'abema') return catalogCapabilities(core.abemaCatalogLabels(), 'channels', id =>
+      id === 'my_list' || id === 'history' ? !!this.dependencies.abema && this.collectionAccess(provider, id === 'my_list' ? 'myList' : 'history') : undefined);
+    const shelf = core.twitchContinueWatchingPolicy().collectionId, proven = this.canDiscover(provider) ? this.continueWatching(provider) : undefined;
+    const shelfAccess = proven?.access();
+    if (proven && shelfAccess === undefined) return undefined;
+    return catalogCapabilities(core.twitchCatalogLabels(), 'live', id => id === 'history' ? 'NOT_VERIFIED' : id === shelf ? shelfAccess : undefined);
+  }
+  // A capability read, when Find streams loads an instance (Android's
+  // StreamManagementController.load): Continue watching proves its access
+  // again unless its proof still holds.
+  readCatalog(provider: AppProvider) {
+    if (provider.service === 'twitch' && this.canDiscover(provider)) this.continueWatching(provider)?.read();
   }
   private readonly shelves = new WeakMap<TwitchAppAccount, TwitchAppContinueWatching>();
   // An instance's Continue watching, while its account is this app's.
@@ -579,7 +586,8 @@ export class BrowserAppAccounts implements AppAccounts {
       return shelf.browse(signal);
     }
     if ('collection' in query && !['live', 'following'].includes(query.collection)) throw Error('Catalogue unavailable.');
-    const account = this.owned(provider); return new TwitchAppCatalog(account).browse(query as TwitchAppQuery, account.userId(), cursor, signal);
+    const account = this.owned(provider); this.shelves.get(account)?.dropSeed();
+    return new TwitchAppCatalog(account).browse(query as TwitchAppQuery, account.userId(), cursor, signal);
   }
   // Find streams' other ABEMA listings, over the instance's route as its
   // other ABEMA discovery: an instance that is no longer current, or whose

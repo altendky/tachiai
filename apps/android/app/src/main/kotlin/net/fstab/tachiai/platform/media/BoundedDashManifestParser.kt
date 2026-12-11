@@ -33,6 +33,8 @@ import net.fstab.tachiai.core.dashAttributeAllowed
 import net.fstab.tachiai.core.dashBaseUrlElement
 import net.fstab.tachiai.core.dashLocationAllowed
 import net.fstab.tachiai.core.dashManifestShapeAllowed
+import net.fstab.tachiai.core.dashPeriodId
+import net.fstab.tachiai.core.dashPeriodKey
 import net.fstab.tachiai.core.dashPeriodsOutOfSync
 import net.fstab.tachiai.core.dashRepresentationBaseUrlsAllowed
 import net.fstab.tachiai.core.dashRetainedPeriods
@@ -142,7 +144,7 @@ internal class BoundedDashManifestParser(
                 override fun parsePeriod(xpp: XmlPullParser, parentBaseUrls: List<BaseUrl>, defaultStartMs: Long,
                     baseUrlAvailabilityTimeOffsetUs: Long, availabilityStartTimeMs: Long, timeShiftBufferDepthMs: Long,
                     dvbProfileDeclared: Boolean): android.util.Pair<Period, Long> {
-                    periodKey = xpp.getAttributeValue(null, "id")?.takeIf { it.length in 1..256 }
+                    periodKey = dashPeriodId(xpp.getAttributeValue(null, "id"))
                     adaptationIndex = -1
                     try { return super.parsePeriod(xpp, parentBaseUrls, defaultStartMs, baseUrlAvailabilityTimeOffsetUs,
                         availabilityStartTimeMs, timeShiftBufferDepthMs, dvbProfileDeclared) }
@@ -256,7 +258,7 @@ internal class BoundedDashManifestParser(
                     }
                     if (liveCache != null && parsed.dynamic && index != null && parsed.availabilityStartTimeMs >= 0) {
                         val periodStartMs = Math.addExact(parsed.availabilityStartTimeMs, period.startMs)
-                        val key = period.id ?: "start:${period.startMs}"
+                        val key = dashPeriodKey(period.id, period.startMs)
                         fun segment(startUs: Long, endUs: Long, initialization: Boolean) = NativeLiveSegmentCache.Segment(
                             key, adaptationIndex, adaptation.type, representation.format.id ?: "", representation.format.bitrate,
                             startUs, periodStartMs + startUs / 1000, periodStartMs + endUs / 1000, initialization)

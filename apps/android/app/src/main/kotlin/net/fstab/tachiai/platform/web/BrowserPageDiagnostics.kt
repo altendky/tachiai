@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import net.fstab.tachiai.BuildConfig
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
 import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.provider.BrowserProbeRole
@@ -67,7 +68,7 @@ internal class BrowserPageDiagnostics(
         val geometry = NativeBrowserGeometry(widthPx, heightPx)
         if (geometry == lastGeometry) return
         lastGeometry = geometry
-        if (geometryCount >= 32) {
+        if (geometryCount >= NATIVE_HOST_LIMITS.browserGeometryChanges) {
             if (!geometryLimitReported) {
                 geometryLimitReported = true
                 record(PageEventKind.GEOMETRY_LIMIT_REACHED)

@@ -39,6 +39,8 @@ import java.net.URI
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import java.util.UUID
+import net.fstab.tachiai.core.viewerMixDefault
+import net.fstab.tachiai.core.viewerMixGains
 
 internal enum class NativeDashEvent {
     BUFFERING, READY, PLAYING, PAUSED, VIDEO_FRAME, ENDED, PLAYER_FAILED,
@@ -212,7 +214,8 @@ internal class BoundedNativeDashPlayer(
             quality.bind(player)
             player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
-            player.volume = 0.5f
+            // The core's default mix for one feed, until the viewer applies its own.
+            player.volume = viewerMixGains(viewerMixDefault(), false).a.toFloat()
             player.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
                     if (released) return

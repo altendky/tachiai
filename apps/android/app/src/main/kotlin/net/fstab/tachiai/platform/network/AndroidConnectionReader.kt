@@ -10,8 +10,9 @@ import android.system.Os
 import android.system.OsConstants
 import android.system.StructPollfd
 import java.io.ByteArrayOutputStream
+import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 
-internal const val CONNECTION_IMPORT_TIMEOUT_MS = 10_000L
+internal val CONNECTION_IMPORT_TIMEOUT_MS = NATIVE_HOST_LIMITS.connectionImportMs
 
 internal fun readConnectionUri(resolver: ContentResolver, uri: Uri, signal: CancellationSignal, deadline: Long): ByteArray {
     fun checkActive() { signal.throwIfCanceled(); check(SystemClock.elapsedRealtime() < deadline) }

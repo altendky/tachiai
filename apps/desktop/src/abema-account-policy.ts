@@ -5,7 +5,7 @@
 // shared core (#991) reads ABEMA's bearer claims and account answers, as on
 // Android; the functions taking `core` pass bearers and bodies to it and keep
 // the rest of the flow here.
-import type { TachiaiCore } from './core.js';
+import { canonicalId, type TachiaiCore } from './core.js';
 import type {
   AbemaAccountCheck, AbemaAccountProfile, AbemaApprovalLine, Text,
 } from '../../../build/core/node/tachiai_core_web.js';
@@ -165,8 +165,7 @@ export const abemaTrustedEmailPage = (core: AbemaApprovalCore, text: string) =>
   typeof text === 'string' && core.abemaApprovalTrustedEmailPage(text);
 
 // Provider instance ids are lowercase UUIDs, as the app's setup stores them.
-export const validAbemaInstanceId = (value: unknown): value is string =>
-  typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+export const validAbemaInstanceId = (value: unknown): value is string => canonicalId(value);
 export const ABEMA_APPROVAL_PARTITION_PREFIX = 'persist:abema-approval-';
 export function abemaApprovalPartition(instanceId: string): string {
   if (!validAbemaInstanceId(instanceId)) throw new AbemaAccountError('REFUSED');

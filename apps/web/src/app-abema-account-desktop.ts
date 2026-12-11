@@ -1,5 +1,7 @@
 import type { AppResource, AppStream } from './app-config';
 import { renderText } from './core-text';
+import { canonicalUuid } from './app-model';
+import { loadedAppModel } from './app-model-loader';
 import { appForeground, onAppForeground } from './app-lifecycle';
 import { AppCatalogError, type AppCatalogAccess, type AppCatalogFailure, type AppCatalogPage } from './app-services';
 
@@ -53,7 +55,8 @@ const STATUSES: readonly AbemaAccountStatus[] = ['MISSING', 'UNVERIFIED', 'PAUSE
 const PROGRESS: readonly AbemaAccountProgress[] = ['IDLE', 'READING', 'PREPARING', 'CHECKING', 'RENEWING', 'WAITING_APPROVAL', 'FORGETTING'];
 const MY_LIST: readonly AbemaMyListAccess[] = ['AVAILABLE', 'AUTHORIZATION_REQUIRED', 'RECONNECT_REQUIRED', 'NOT_VERIFIED', 'CHECKING'];
 const KEYS = ['busy', 'canCancel', 'canContinue', 'canForget', 'connected', 'expired', 'history', 'myList', 'progress', 'returns', 'saved', 'status'];
-const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+// The model's canonical UUID; the app's entry loads the model first.
+const uuid = (value: string) => canonicalUuid(loadedAppModel(), value);
 
 function view(value: unknown): AbemaAccountView | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).sort().join(',') !== KEYS.join(',')) return undefined;

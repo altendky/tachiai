@@ -6,6 +6,7 @@ import java.io.RandomAccessFile
 import java.util.UUID
 import net.fstab.tachiai.model.Service
 import net.fstab.tachiai.model.StreamList
+import net.fstab.tachiai.model.isResourceKind
 import net.fstab.tachiai.model.migrateFromAndroidStreamList
 import net.fstab.tachiai.model.serviceFromToken
 import net.fstab.tachiai.model.streamListAdd
@@ -50,7 +51,7 @@ internal class ConfiguredSourceStore(
     private val service: Service = checkNotNull(serviceFromToken(providerId.value))
     init {
         require(validProviderInstanceId(instanceId))
-        require(providerId.value.matches(Regex("[a-z][a-z0-9_-]{0,31}")))
+        require(isResourceKind(providerId.value))
     }
     private val slot = ModelDocumentSlot(store, legacy, { streamListFromJson(it, instanceId, service) }, ::streamListToJson,
         { migrateFromAndroidStreamList(it, instanceId, service) })

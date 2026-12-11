@@ -7,9 +7,9 @@
 use serde::Serialize;
 
 use crate::{
-    DiagnosticField, DiagnosticKey, DiagnosticTag, DiagnosticValue, FeedSide, PlaybackHealthRecord,
-    RouteDiagnostic, RouteSwitchEnd, RouteSwitchReason, SkipHoldRefusal, ViewerStatus,
-    diagnostic_event_line, diagnostic_line, export,
+    DiagnosticField, DiagnosticKey, DiagnosticTag, DiagnosticValue, FeedPlaybackKind, FeedProvider,
+    FeedSide, PlaybackHealthRecord, RouteDiagnostic, RouteSwitchEnd, RouteSwitchReason,
+    SkipHoldRefusal, ViewerStatus, diagnostic_event_line, diagnostic_line, export,
 };
 
 /// Which pair transport action a `transport=` line reports.
@@ -187,6 +187,25 @@ pub enum ViewerDiagnostic {
     RouteFault { slot: FeedSide, route: Option<i64> },
     /// Releasing the viewer's feeds failed to clean up.
     CleanupFailed,
+}
+
+/// The `source` a configured feed's events name (Android's
+/// `ConfiguredPlaybackFeed.diagnosticName`, #1500): ABEMA's slot, channel or
+/// episode, or Twitch's broadcaster or video.
+#[export]
+pub fn configured_feed_source_name(
+    provider: FeedProvider,
+    kind: FeedPlaybackKind,
+    resource_kind: String,
+) -> String {
+    match (provider, kind) {
+        (FeedProvider::Abema, _) if resource_kind == "slot" => "ABEMA_CONFIGURED_SLOT",
+        (FeedProvider::Abema, FeedPlaybackKind::Live) => "ABEMA_CONFIGURED_CHANNEL",
+        (FeedProvider::Abema, FeedPlaybackKind::Replay) => "ABEMA_CONFIGURED_EPISODE",
+        (FeedProvider::Twitch, FeedPlaybackKind::Live) => "TWITCH_CONFIGURED_BROADCASTER",
+        (FeedProvider::Twitch, FeedPlaybackKind::Replay) => "TWITCH_CONFIGURED_VIDEO",
+    }
+    .to_owned()
 }
 
 /// The viewer's line for an event: `TachiaiPrototype key=value …`, or led by

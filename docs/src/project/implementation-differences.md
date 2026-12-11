@@ -1243,10 +1243,18 @@ Android caches four files under its cache directory and hands them to its
 WebView host; desktop adds the `dash.js` player bundle, caches under the
 profile directory and serves the verified files and capability manifest at
 `abema-app-runtime/`, where only `tachiai://abema` gets them as script. Activation and provider links open in
-the default browser. Pages get no Node access; the app's own top frame gets
-one narrow preload for saved routes and update checks. For the Status panel's
-**Copy** button ([#908](https://github.com/altendky/tachiai/issues/908)), the app
-origin alone may write to the clipboard; it cannot read it, and provider frames
+the default browser when the core's `external_open_allowed` allows them
+([#1500](https://github.com/altendky/tachiai/issues/1500)); it reads the link
+as a WHATWG `URL` does and allows only Twitch's and ABEMA's page hosts and the
+route setup pages' hosts. Android opens its links with intents. Pages get no Node access; the app's own top frame gets
+one narrow preload for saved routes and update checks. Provider frames get
+browser permissions by Android's rule, the core's `browser_permission_granted`
+(#1500): protected media (Electron's `mediaKeySystem`) only, for a provider
+frame's origin, and only when it is all that is asked. The app's own page keeps
+its own grants, which involve no provider: fullscreen, media keys and, for the
+Status panel's **Copy** button
+([#908](https://github.com/altendky/tachiai/issues/908)), clipboard writes. The
+app origin alone may write to the clipboard; it cannot read it, and provider frames
 get neither. Android copies through its `ClipboardManager`.
 The Open-source licenses screen reads the web build's notices from
 `licenses/index.json`, which the web build generates. Desktop adds the

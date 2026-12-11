@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.webkit.WebViewAssetLoader
 import java.io.ByteArrayInputStream
 import java.net.URI
+import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 import net.fstab.tachiai.provider.BrowserRequest
 import net.fstab.tachiai.provider.BrowserCommand
 import net.fstab.tachiai.provider.BrowserIdentity
@@ -177,7 +178,7 @@ private class TachiaiWebViewClient(
     private val onRendererGone: () -> Unit,
 ) : WebViewClient() {
     private var mainFrameFailed = false
-    private val reportedSubresourceFailures = NativeDiagnosticBudget<Pair<PageEventKind, Int>>(8)
+    private val reportedSubresourceFailures = NativeDiagnosticBudget<Pair<PageEventKind, Int>>(NATIVE_HOST_LIMITS.browserSubresourceFailures)
 
     private fun recordSubresourceFailure(kind: PageEventKind, code: Int) {
         if (reportedSubresourceFailures.admit(kind to code)) {
@@ -303,7 +304,7 @@ private class TachiaiWebChromeClient(
     private val diagnostics: BrowserPageDiagnostics,
     private val onPopupEvent: (PopupDiagnosticEvent) -> Unit,
 ) : WebChromeClient() {
-    private val reportedConsoleLevels = NativeDiagnosticBudget<android.webkit.ConsoleMessage.MessageLevel>(2)
+    private val reportedConsoleLevels = NativeDiagnosticBudget<android.webkit.ConsoleMessage.MessageLevel>(NATIVE_HOST_LIMITS.browserConsoleLevels)
 
     override fun onPermissionRequest(request: PermissionRequest) {
         val origin = request.origin.toJavaUri() ?: run {

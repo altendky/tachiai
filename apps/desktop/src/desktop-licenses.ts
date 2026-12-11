@@ -17,12 +17,11 @@ export interface DesktopLicenseRoots { native?: string; package?: string; electr
 
 // The commit a package was built from, which packaging/desktop-notices.mjs
 // records in resources/source-commit; absent for builds git could not name.
+// The page's core (corresponding_source_url) names a source only for a full
+// lowercase hash, so nothing else is checked here.
 export const SOURCE_COMMIT = 'source-commit';
 export const packagedCommit = (resourcesPath: string) => {
-  try {
-    const commit = readFileSync(join(resourcesPath, SOURCE_COMMIT), 'utf8').trim();
-    return /^[0-9a-f]{40}$/.test(commit) ? commit : undefined;
-  } catch { return undefined; }
+  try { return readFileSync(join(resourcesPath, SOURCE_COMMIT), 'utf8').trim() || undefined; } catch { return undefined; }
 };
 
 // Where a packaged app keeps them: native-licenses and desktop-licenses under

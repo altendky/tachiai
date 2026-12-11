@@ -126,6 +126,7 @@ test('Twitch resource parsing and explicit live refusal never dispatch an altern
 // Preferences are part of each configured stream in the setup bundle (#991).
 test('normal stream quality defaults bind instance and item and survive reload', async ({ page }) => {
   const saved = await page.evaluate(async () => {
+    await (await import('/harness/src/app-model-loader.ts')).loadAppModel();
     const { AppConfigStore } = await import('/harness/src/app-config.ts'), { AppQualityStore } = await import('/harness/src/app-quality-store.ts');
     const config = await new AppConfigStore().change(edit => edit.addStream('00000000-0000-0000-0000-000000000001',
       { title: 'Owned episode', resource: { kind: 'episode', identity: '394-72_s10_p9999', intent: 'VIDEO' }, availability: 'UNKNOWN' }));
@@ -136,6 +137,7 @@ test('normal stream quality defaults bind instance and item and survive reload',
   });
   await page.reload();
   const loaded = await page.evaluate(async ids => {
+    await (await import('/harness/src/app-model-loader.ts')).loadAppModel();
     const { AppQualityStore } = await import('/harness/src/app-quality-store.ts'); const store = new AppQualityStore(ids);
     const value = await store.read(); await store.close(); return value;
   }, [saved.first, saved.second]);

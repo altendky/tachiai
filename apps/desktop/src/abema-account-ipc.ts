@@ -1,9 +1,9 @@
 import type { IpcMain, WebContents } from 'electron';
 import { validAbemaInstanceId } from './abema-account-policy.js';
+import { canonicalId } from './core.js';
 import type { AbemaAccounts } from './abema-account.js';
 import { fromAppFrame } from './route-ipc.js';
 
-const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // The ABEMA account bridge's channels. The preload (preload.cts) uses the same names.
 export const ABEMA_ACCOUNT_CHANNELS = {
@@ -54,7 +54,7 @@ export function installAbemaAccountIpc(ipc: IpcMain, appWindows: ReadonlySet<Web
   // titles leave.
   for (const kind of ['myList', 'history'] as const) ipc.handle(ABEMA_ACCOUNT_CHANNELS[kind], (event, ...args: unknown[]) => {
     if (!fromAppFrame(event, appWindows) || args.length !== 2 || !validAbemaInstanceId(args[0]) ||
-      args[1] !== null && (typeof args[1] !== 'string' || !TOKEN.test(args[1]))) throw Error('Refused');
+      args[1] !== null && !canonicalId(args[1])) throw Error('Refused');
     return accounts[kind](args[0], args[1] as string | null);
   });
 }

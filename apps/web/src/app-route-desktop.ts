@@ -3,6 +3,8 @@ import type { AppRouteSummary } from './app-route-store';
 import type { AppProvider, AppService } from './app-config';
 import { AppRouteRun, type AppRouteAdmission, type AppRoutes, type AppRouteStartup } from './app-route-run';
 import type { RunEffect, RunFeedView } from './route-engine-host';
+import { canonicalUuid, type TachiaiModel } from './app-model';
+import { loadAppModel } from './app-model-loader';
 import type { FailureRoute, RouteStartupStatus, RouteTransportEvidence } from '../../../build/core/web/tachiai_core_web.js';
 
 // The desktop app's routes bridge (apps/desktop/src/preload.cts). Saved routes
@@ -36,16 +38,15 @@ const METHODS = ['list', 'add', 'remove', 'kinds', 'settings', 'ready', 'current
   'event', 'stop', 'listen', 'subscribe'] as const;
 const FAILURES: readonly AppRouteFailure[] = ['SIZE', 'TEXT', 'FORMAT', 'OPTION', 'PEERS', 'VALUE', 'DNS', 'STORAGE', 'LIMIT', 'NAME', 'MISSING', 'CONFLICT', 'KIND'];
 const KINDS: readonly AppRouteKind[] = ['http-connect', 'socks5', 'wireguard', 'openvpn', 'openconnect'];
-const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const record = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object' &&
   !Array.isArray(value) && Object.keys(value).sort().join(',') === [...keys].sort().join(',');
 
-function summaries(result: unknown): AppRouteSummary[] {
+function summaries(model: TachiaiModel, result: unknown): AppRouteSummary[] {
   if (record(result, ['ok', 'category']) && result.ok === false)
     throw new AppRouteError(FAILURES.includes(result.category as AppRouteFailure) ? result.category as AppRouteFailure : 'STORAGE');
   if (!record(result, ['ok', 'value']) || result.ok !== true || !Array.isArray(result.value) || result.value.length > 8) throw new AppRouteError('STORAGE');
   return result.value.map(item => {
-    if (!record(item, ['id', 'name', 'kind', 'endpoint', 'publicKey']) || !uuid(item.id) || typeof item.name !== 'string' ||
+    if (!record(item, ['id', 'name', 'kind', 'endpoint', 'publicKey']) || !canonicalUuid(model, item.id) || typeof item.name !== 'string' ||
       !KINDS.includes(item.kind as AppRouteKind) || typeof item.endpoint !== 'string' ||
       !(item.publicKey === null || typeof item.publicKey === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(item.publicKey))) throw new AppRouteError('STORAGE');
     return { id: item.id, name: item.name, kind: item.kind as AppRouteKind, endpoint: item.endpoint, publicKey: item.publicKey };
@@ -55,8 +56,8 @@ function summaries(result: unknown): AppRouteSummary[] {
 const ok = (result: unknown) => record(result, ['ok']) && result.ok === true;
 const failureRoute = (value: unknown): FailureRoute | null => value === null ? null : record(value, ['kind']) && value.kind === 'systemNetwork'
   ? { kind: 'systemNetwork' } : record(value, ['kind', 'title']) && value.kind === 'imported' && typeof value.title === 'string' ? { kind: 'imported', title: value.title } : null;
-const currentRoute = (value: unknown): { route: string; name: FailureRoute } | undefined => {
-  if (!record(value, ['route', 'name']) || !(value.route === 'system' || uuid(value.route))) return undefined;
+const currentRoute = (model: TachiaiModel, value: unknown): { route: string; name: FailureRoute } | undefined => {
+  if (!record(value, ['route', 'name']) || !(value.route === 'system' || canonicalUuid(model, value.route))) return undefined;
   const name = failureRoute(value.name);
   return name ? { route: value.route as string, name } : undefined;
 };
@@ -74,8 +75,8 @@ const startupStatus = (value: unknown): RouteStartupStatus | undefined => {
     default: return record(value, ['kind']) ? status : undefined;
   }
 };
-const walkStatus = (value: unknown): { instanceId: string; status: RouteStartupStatus; progress: number } | undefined => {
-  if (!record(value, ['instanceId', 'status', 'progress']) || !uuid(value.instanceId) || !Number.isSafeInteger(value.progress) || (value.progress as number) < 1) return undefined;
+const walkStatus = (model: TachiaiModel, value: unknown): { instanceId: string; status: RouteStartupStatus; progress: number } | undefined => {
+  if (!record(value, ['instanceId', 'status', 'progress']) || !canonicalUuid(model, value.instanceId) || !Number.isSafeInteger(value.progress) || (value.progress as number) < 1) return undefined;
   const status = startupStatus(value.status);
   return status && { instanceId: value.instanceId, status, progress: value.progress as number };
 };
@@ -128,16 +129,16 @@ export class DesktopAppRoutes implements AppRoutes {
   }
   private async readCurrent(): Promise<void> {
     try {
-      const value = await this.bridge.current();
+      const model = await loadAppModel(), value = await this.bridge.current();
       if (!record(value, ['abema', 'twitch']) && !record(value, ['abema', 'twitch', 'walks']) &&
         !record(value, ['abema', 'twitch', 'walks', 'stopping']) &&
         !record(value, ['abema', 'twitch', 'walks', 'stopping', 'cleanupUnconfirmed'])) return;
-      const abema = currentRoute(value.abema), twitch = currentRoute(value.twitch);
+      const abema = currentRoute(model, value.abema), twitch = currentRoute(model, value.twitch);
       this.routes = { ...(abema ? { abema } : {}), ...(twitch ? { twitch } : {}) };
       // Main's latest walk for each provider, the status line its Connection
       // shows while no route carries it.
       const walks = record(value.walks, ['abema', 'twitch']) ? value.walks : undefined;
-      const walked = { abema: walkStatus(walks?.abema), twitch: walkStatus(walks?.twitch) };
+      const walked = { abema: walkStatus(model, walks?.abema), twitch: walkStatus(model, walks?.twitch) };
       this.walks = { ...(walked.abema ? { abema: walked.abema } : {}), ...(walked.twitch ? { twitch: walked.twitch } : {}) };
       this.stoppingRoutes = value.stopping === true;
       // Sticky, as main's is: a later read cannot confirm a stop.
@@ -153,7 +154,9 @@ export class DesktopAppRoutes implements AppRoutes {
   private async call(request: Promise<unknown>): Promise<AppRouteSummary[]> {
     let result: unknown;
     try { result = await request; } catch { throw new AppRouteError('STORAGE'); }
-    try { return this.known = summaries(result); } catch (error) { this.known = []; throw error; }
+    let model: TachiaiModel;
+    try { model = await loadAppModel(); } catch { throw new AppRouteError('STORAGE'); }
+    try { return this.known = summaries(model, result); } catch (error) { this.known = []; throw error; }
   }
   summaries(): Promise<AppRouteSummary[]> { return this.call(this.bridge.list()); }
   add(name: string, imported: AppRouteImport): Promise<AppRouteSummary[]> {

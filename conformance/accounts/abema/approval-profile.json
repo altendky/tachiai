@@ -1,101 +1,417 @@
 {
   "function": "abema_approval_profile",
-  "description": "Which profile an Android approval browser uses (#1467): without WebView multi-profile support every instance uses the shared profile; an interactive sign-in uses the instance's own profile and, on success, moves an instance not yet moved; a renewal uses its own profile only once moved.",
+  "description": "Which profile an Android approval browser uses (#1467) and the approval slot it runs in (#1483): without WebView multi-profile support every instance uses the shared profile in slot 0; an interactive sign-in uses the instance's own profile in its home, or moves an instance without one to the slot home to the fewest instances; a renewal uses its own profile in its home only once moved.",
   "cases": [
     {
-      "name": "one shared profile, an automatic renewal, not moved",
+      "name": "one shared profile, an automatic renewal, not moved, one slot",
       "input": {
         "supported": false,
         "interactive": false,
-        "moved": false
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [],
+        "slots": 1
       },
       "expected": {
         "own": false,
-        "moves": false
+        "moves": false,
+        "slot": 0
       }
     },
     {
-      "name": "one shared profile, an automatic renewal, moved",
+      "name": "one shared profile, an automatic renewal, moved, one slot",
       "input": {
         "supported": false,
         "interactive": false,
-        "moved": true
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 0
+          }
+        ],
+        "slots": 1
       },
       "expected": {
         "own": false,
-        "moves": false
+        "moves": false,
+        "slot": 0
       }
     },
     {
-      "name": "one shared profile, an interactive sign-in, not moved",
+      "name": "one shared profile, an interactive sign-in, not moved, one slot",
       "input": {
         "supported": false,
         "interactive": true,
-        "moved": false
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [],
+        "slots": 1
       },
       "expected": {
         "own": false,
-        "moves": false
+        "moves": false,
+        "slot": 0
       }
     },
     {
-      "name": "one shared profile, an interactive sign-in, moved",
+      "name": "one shared profile, an interactive sign-in, moved, one slot",
       "input": {
         "supported": false,
         "interactive": true,
-        "moved": true
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 0
+          }
+        ],
+        "slots": 1
       },
       "expected": {
         "own": false,
-        "moves": false
+        "moves": false,
+        "slot": 0
       }
     },
     {
-      "name": "per-instance profiles, an automatic renewal, not moved",
+      "name": "per-instance profiles, an automatic renewal, not moved, one slot",
       "input": {
         "supported": true,
         "interactive": false,
-        "moved": false
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [],
+        "slots": 1
       },
       "expected": {
         "own": false,
-        "moves": false
+        "moves": false,
+        "slot": 0
       }
     },
     {
-      "name": "per-instance profiles, an automatic renewal, moved",
+      "name": "per-instance profiles, an automatic renewal, moved, one slot",
       "input": {
         "supported": true,
         "interactive": false,
-        "moved": true
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 0
+          }
+        ],
+        "slots": 1
       },
       "expected": {
         "own": true,
-        "moves": false
+        "moves": false,
+        "slot": 0
       }
     },
     {
-      "name": "per-instance profiles, an interactive sign-in, not moved",
+      "name": "per-instance profiles, an interactive sign-in, not moved, one slot",
       "input": {
         "supported": true,
         "interactive": true,
-        "moved": false
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [],
+        "slots": 1
       },
       "expected": {
         "own": true,
-        "moves": true
+        "moves": true,
+        "slot": 0
       }
     },
     {
-      "name": "per-instance profiles, an interactive sign-in, moved",
+      "name": "per-instance profiles, an interactive sign-in, moved, one slot",
       "input": {
         "supported": true,
         "interactive": true,
-        "moved": true
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 0
+          }
+        ],
+        "slots": 1
       },
       "expected": {
         "own": true,
-        "moves": false
+        "moves": false,
+        "slot": 0
+      }
+    },
+    {
+      "name": "a renewal runs in its home",
+      "input": {
+        "supported": true,
+        "interactive": false,
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          },
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 2
+          }
+        ],
+        "slots": 3
+      },
+      "expected": {
+        "own": true,
+        "moves": false,
+        "slot": 2
+      }
+    },
+    {
+      "name": "an interactive sign-in runs in its home and does not move again",
+      "input": {
+        "supported": true,
+        "interactive": true,
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 1
+          }
+        ],
+        "slots": 3
+      },
+      "expected": {
+        "own": true,
+        "moves": false,
+        "slot": 1
+      }
+    },
+    {
+      "name": "a renewal of an instance that has not moved uses the shared profile in slot 0",
+      "input": {
+        "supported": true,
+        "interactive": false,
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 1
+          }
+        ],
+        "slots": 3
+      },
+      "expected": {
+        "own": false,
+        "moves": false,
+        "slot": 0
+      }
+    },
+    {
+      "name": "without profiles a recorded home is not used",
+      "input": {
+        "supported": false,
+        "interactive": false,
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 2
+          }
+        ],
+        "slots": 3
+      },
+      "expected": {
+        "own": false,
+        "moves": false,
+        "slot": 0
+      }
+    },
+    {
+      "name": "without profiles an interactive sign-in uses the shared profile in slot 0",
+      "input": {
+        "supported": false,
+        "interactive": true,
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 2
+          }
+        ],
+        "slots": 3
+      },
+      "expected": {
+        "own": false,
+        "moves": false,
+        "slot": 0
+      }
+    },
+    {
+      "name": "a moving sign-in picks the lowest empty slot",
+      "input": {
+        "supported": true,
+        "interactive": true,
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000003",
+            "slot": 2
+          }
+        ],
+        "slots": 3
+      },
+      "expected": {
+        "own": true,
+        "moves": true,
+        "slot": 1
+      }
+    },
+    {
+      "name": "a moving sign-in picks the slot home to the fewest",
+      "input": {
+        "supported": true,
+        "interactive": true,
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000003",
+            "slot": 0
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000004",
+            "slot": 1
+          }
+        ],
+        "slots": 3
+      },
+      "expected": {
+        "own": true,
+        "moves": true,
+        "slot": 2
+      }
+    },
+    {
+      "name": "ties go to the lowest slot",
+      "input": {
+        "supported": true,
+        "interactive": true,
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000003",
+            "slot": 1
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000004",
+            "slot": 2
+          }
+        ],
+        "slots": 3
+      },
+      "expected": {
+        "own": true,
+        "moves": true,
+        "slot": 0
+      }
+    },
+    {
+      "name": "a version 1 record is all slot 0, so new homes go elsewhere",
+      "input": {
+        "supported": true,
+        "interactive": true,
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000003",
+            "slot": 0
+          }
+        ],
+        "slots": 3
+      },
+      "expected": {
+        "own": true,
+        "moves": true,
+        "slot": 1
+      }
+    },
+    {
+      "name": "a home past the declared slots is no home: a renewal uses the shared profile",
+      "input": {
+        "supported": true,
+        "interactive": false,
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 4
+          }
+        ],
+        "slots": 3
+      },
+      "expected": {
+        "own": false,
+        "moves": false,
+        "slot": 0
+      }
+    },
+    {
+      "name": "a home past the declared slots is no home: a sign-in moves again",
+      "input": {
+        "supported": true,
+        "interactive": true,
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 4
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          }
+        ],
+        "slots": 3
+      },
+      "expected": {
+        "own": true,
+        "moves": true,
+        "slot": 1
+      }
+    },
+    {
+      "name": "no declared slot counts as one",
+      "input": {
+        "supported": true,
+        "interactive": true,
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          }
+        ],
+        "slots": 0
+      },
+      "expected": {
+        "own": true,
+        "moves": true,
+        "slot": 0
       }
     }
   ]

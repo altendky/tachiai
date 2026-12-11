@@ -83,12 +83,9 @@ internal fun providerTextSource(providerId: ProviderId, instanceId: String?): Pr
  * metadata, unavailable-item fallbacks and legacy built-in labels. Each check
  * uses the function that builds that title for this exact resource.
  */
-internal fun tachiaiCatalogTitle(resource: CatalogResource, title: String): Boolean = when (resource.providerId.value) {
-    "abema" -> title == net.fstab.tachiai.provider.abema.abemaPublicResourceTitle(resource)
-    "twitch" -> title == net.fstab.tachiai.provider.twitch.catalog.twitchUnavailableTitle(resource) ||
-        title == net.fstab.tachiai.provider.twitch.catalog.twitchUncheckedVideoTitle(resource.identity)
-    else -> false
-} || PrototypeSource.entries.any { prototypeCatalogResource(it) == resource && (title == it.title || title == it.optionTitle) }
+internal fun tachiaiCatalogTitle(resource: CatalogResource, title: String): Boolean =
+    net.fstab.tachiai.core.catalogTitleIsTachiai(resource.coreKey(), title,
+        net.fstab.tachiai.provider.abema.abemaPublicResourceTitle(resource))
 
 /** The source for a catalog title, or null when Tachiai made the title (never translated). */
 internal fun catalogTitleSource(resource: CatalogResource, title: String, source: ProviderTextSource?): ProviderTextSource? =

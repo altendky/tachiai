@@ -54,8 +54,9 @@ internal val MAX_CATALOG_PAGE_ENTRIES = catalogLimits().maxResults + 1
 
 // A week bounds every listed item; longer values are not display metadata.
 internal val MAX_CATALOG_DURATION_SECONDS: Long = MODEL_LIMITS.maxCatalogDurationSeconds
-// Broadcasts per ProviderCatalog.replayLengths call: one listing page.
-internal const val REPLAY_LENGTH_LIMIT = 20
+// Broadcasts per ProviderCatalog.replayLengths call: one listing page (the
+// shared core's request size).
+internal val REPLAY_LENGTH_LIMIT = REPLAY_LENGTH_LIMITS.requestSize
 
 // `1h 58m`, `45m`, or `40s` under a minute; minutes round to the nearest.
 // The shared core's rule and English (conformance/catalog/duration.json).

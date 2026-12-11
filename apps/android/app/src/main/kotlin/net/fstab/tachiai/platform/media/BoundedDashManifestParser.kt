@@ -224,8 +224,6 @@ internal class BoundedDashManifestParser(
                 paths.add(reference.resolveUriString(base))
             }
             val nowMs = wallMs()
-            val nowUs = Math.multiplyExact(nowMs, 1000)
-            val endUs = Math.addExact(nowUs, 120_000_000)
             // Media3 may otherwise perform SNTP outside the HTTP datasource.
             // This debug test explicitly assumes the phone's UTC clock is valid.
             val timing = UtcTimingElement("urn:mpeg:dash:utc:direct:2014", Instant.ofEpochMilli(nowMs).toString())
@@ -249,7 +247,7 @@ internal class BoundedDashManifestParser(
                         LongRange.EMPTY
                     } else {
                         stage = DashManifestPolicyStage.SEGMENT_RANGE
-                        segmentNumbers(index, durationUs, normalized, period.startMs, nowUs, endUs)
+                        segmentNumbers(index, durationUs, normalized, period.startMs, nowMs)
                     }
                     for (base in representation.baseUrls) {
                         add(representation.initializationUri, base.url)
@@ -299,14 +297,14 @@ internal class BoundedDashManifestParser(
     }
 
     private fun segmentNumbers(index: DashSegmentIndex, durationUs: Long, manifest: DashManifest,
-        periodStartMs: Long, nowUs: Long, endUs: Long): LongRange {
+        periodStartMs: Long, nowMs: Long): LongRange {
         require(durationUs == C.TIME_UNSET || durationUs >= 0)
         val count = index.getSegmentCount(durationUs)
         // Finite indexes return their whole history. A closed long live period
         // must not turn a short live-window admission into thousands of URLs.
         val window = checkNotNull(dashSegmentWindow(DashSegmentWindowInput(manifest.dynamic, count,
             manifest.availabilityStartTimeMs.takeIf { it >= 0 }, periodStartMs, manifest.timeShiftBufferDepthMs,
-            durationUs.takeIf { it != C.TIME_UNSET }, nowUs / 1000)))
+            durationUs.takeIf { it != C.TIME_UNSET }, nowMs)))
         when (window) {
             is DashSegmentWindow.Empty -> return LongRange.EMPTY
             is DashSegmentWindow.Live -> {
@@ -323,13 +321,15 @@ internal class BoundedDashManifestParser(
                     if (within) index.getTimeUs(endExclusive - 1) else 0)))
                 return declaredDashSegmentNumbers(range.first, range.count)
             }
-            is DashSegmentWindow.Available -> Unit
+            is DashSegmentWindow.Available -> {
+                // The core's window: from now to its look-ahead.
+                val first = index.getFirstAvailableSegmentNum(durationUs, window.nowUs)
+                val futureFirst = index.getFirstAvailableSegmentNum(durationUs, window.endUs)
+                val futureCount = index.getAvailableSegmentCount(durationUs, window.endUs)
+                val endExclusive = Math.addExact(futureFirst, futureCount)
+                return declaredDashSegmentNumbers(first, Math.subtractExact(endExclusive, first))
+            }
         }
-        val first = index.getFirstAvailableSegmentNum(durationUs, nowUs)
-        val futureFirst = index.getFirstAvailableSegmentNum(durationUs, endUs)
-        val futureCount = index.getAvailableSegmentCount(durationUs, endUs)
-        val endExclusive = Math.addExact(futureFirst, futureCount)
-        return declaredDashSegmentNumbers(first, Math.subtractExact(endExclusive, first))
     }
 }
 

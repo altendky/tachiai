@@ -6,6 +6,7 @@ import java.io.RandomAccessFile
 import java.util.UUID
 import net.fstab.tachiai.model.Service
 import net.fstab.tachiai.model.StreamList
+import net.fstab.tachiai.model.StreamReplayLength
 import net.fstab.tachiai.model.isResourceKind
 import net.fstab.tachiai.model.migrateFromAndroidStreamList
 import net.fstab.tachiai.model.serviceFromToken
@@ -13,6 +14,7 @@ import net.fstab.tachiai.model.streamListAdd
 import net.fstab.tachiai.model.streamListFromJson
 import net.fstab.tachiai.model.streamListMove
 import net.fstab.tachiai.model.streamListProblem
+import net.fstab.tachiai.model.streamListRecordReplayLengths
 import net.fstab.tachiai.model.streamListRefresh
 import net.fstab.tachiai.model.streamListRemove
 import net.fstab.tachiai.model.streamListReorder
@@ -112,20 +114,15 @@ internal class ConfiguredSourceStore(
             replayLengthSeconds = replayLengthSeconds))
     }
 
-    // Saves real replay lengths read for configured broadcasts lacking one.
-    // Writes only when a length is new; removed items are not recreated.
+    // Saves real replay lengths read for configured broadcasts lacking one,
+    // by the shared model's rule (#991). Writes only when a length is new;
+    // removed items are not recreated.
     fun recordReplayLengths(lengths: Map<CatalogResource, Long>, legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = locked {
         val list = readUnlocked(legacy)
-        var changed = false
-        val streams = list.streams.map { stream ->
-            val resource = stream.resource.catalog(providerId)
-            val length = resource?.let(lengths::get)?.takeIf { stream.replayLengthSeconds == null &&
-                resource.intent == CatalogIntent.BROADCAST && it in 1..MAX_CATALOG_DURATION_SECONDS }
-            if (length == null) stream else { changed = true; stream.copy(replayLengthSeconds = length) }
-        }
-        val updated = list.copy(streams = streams)
-        if (changed) slot.write(updated)
-        updated.shown()
+        val updated = streamListRecordReplayLengths(list, lengths.filterKeys { it.providerId == providerId }
+            .map { (resource, seconds) -> StreamReplayLength(resource.model(), seconds) })
+        if (updated != null) slot.write(updated)
+        (updated ?: list).shown()
     }
 
     fun saveQuality(id: String, kind: NativeQualityKind, request: NativeQualityRequest,

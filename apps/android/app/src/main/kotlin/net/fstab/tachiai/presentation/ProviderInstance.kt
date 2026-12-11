@@ -4,6 +4,8 @@ import net.fstab.tachiai.model.isCanonicalUuid
 import net.fstab.tachiai.model.modelLimits
 import net.fstab.tachiai.model.providerNamesMatch
 import net.fstab.tachiai.model.providerReservedInstanceId
+import net.fstab.tachiai.model.providerRegistryUncommittedDefault
+import net.fstab.tachiai.feature.connections.android
 
 // The model's provider instances, the web app's limit too.
 internal val MAX_PROVIDER_INSTANCES: Int = modelLimits().maxProviderInstances.toInt()
@@ -37,10 +39,11 @@ internal data class ProviderInstance(
     val name get() = customName ?: defaultName
 }
 
+// The model's default instances (#1496): their IDs, names and order.
 internal fun defaultProviderInstances(setups: Map<PrototypeService, ProviderSetup> =
-    legacyProviderSetups(defaultSourceSetups())): List<ProviderInstance> = PrototypeService.entries.map {
-    ProviderInstance(defaultProviderInstanceId(it), it, it.title, setup = checkNotNull(setups[it]))
-}
+    legacyProviderSetups(defaultSourceSetups())): List<ProviderInstance> =
+    providerRegistryUncommittedDefault().instances.mapNotNull { it.android() }
+        .map { it.copy(setup = checkNotNull(setups[it.service])) }
 
 internal data class PrototypeFeedChoice(val source: PrototypeSource, val instanceId: String) {
     init { require(validProviderInstanceId(instanceId)) }

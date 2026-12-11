@@ -2,6 +2,8 @@ package net.fstab.tachiai.platform.media
 
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.HlsPlaylistAdmission
+import net.fstab.tachiai.core.hlsPlaylistAdmission
 import net.fstab.tachiai.core.nativePlayerTuning
 
 internal enum class NativeMediaEvent {
@@ -64,8 +66,6 @@ internal fun nativeLoadControl(): androidx.media3.exoplayer.DefaultLoadControl =
     androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(TUNING.bufferMinMs, TUNING.bufferMaxMs,
         TUNING.bufferForPlaybackMs, TUNING.bufferForPlaybackAfterRebufferMs).build()
 
-internal fun unencryptedHls(text: String): Boolean = text.startsWith("#EXTM3U") &&
-    text.lineSequence().map { it.trim() }.none { line ->
-        line.startsWith("#EXT-X-SESSION-KEY:") ||
-            (line.startsWith("#EXT-X-KEY:") && line.substringAfter(':').trim() != "METHOD=NONE")
-    }
+// The shared core's playlist admission (#1497): a playlist starting
+// #EXTM3U that asks for no key but METHOD=NONE.
+internal fun unencryptedHls(text: String): Boolean = hlsPlaylistAdmission(text) == HlsPlaylistAdmission.ACCEPTED

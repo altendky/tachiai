@@ -134,6 +134,17 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
           let offset = 0;
           for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length; }
         } catch { return deny(state.checkpoint, 'processing'); }
+        // The core's playlist admission (#1497), as Android's playlist
+        // parser: each playlist must start #EXTM3U and ask for no key but
+        // METHOD=NONE, or the feed fails with unsupported media. Its text
+        // keeps a byte-order mark and replaces malformed bytes, as Android
+        // decodes it.
+        if (kind === 'manifest' && request.method !== 'HEAD') {
+          let admitted;
+          try { admitted = rules.playlist(new TextDecoder('utf-8', { ignoreBOM: true }).decode(data)); } catch { return deny(state.checkpoint, 'processing'); }
+          if (admitted === 'notPlaylist') deny(state.checkpoint, 'playlist-unsupported');
+          if (admitted === 'encrypted') deny(state.checkpoint, 'encryption-unsupported');
+        }
         report('complete');
         return { data, headers: responseHeaders, originalRequest: request, originalUri: uri,
           uri, status: response.status, timeMs: performance.now() - started };

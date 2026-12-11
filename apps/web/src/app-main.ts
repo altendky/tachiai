@@ -559,7 +559,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       if (screen === `episodes/${provider.id}/${stream.id}` && !current.loaded && !current.loading) episodes!.load(source, false);
     });
     const heading = node('div', undefined, 'episodes-heading'), copy = node('div', undefined, 'source-copy');
-    const title = node('h2', streamTitle(stream, provider.service));
+    const title = node('h2', streamTitle(picker!, stream, provider.service));
     copy.append(title, node('small', sayPicker({ kind: 'episodeSubtitle', provider: inlineName(provider) })));
     heading.append(focusKey(button(sayPicker({ kind: 'back' }), back), 'episodes-back'), copy); page.append(heading);
     if (state.groups.length) {
@@ -639,7 +639,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       group.append(header);
       if (!provider.streams.length) group.append(node('p', sayPicker({ kind: 'noConfiguredStreams' }), 'muted'));
       for (const stream of provider.streams) {
-        const row = node('div', undefined, 'source-row'), title = node('div', undefined, 'source-copy'); title.append(node('span', streamTitle(stream, provider.service)));
+        const row = node('div', undefined, 'source-row'), title = node('div', undefined, 'source-copy'); title.append(node('span', streamTitle(picker!, stream, provider.service)));
         const choosable = browsable(provider, stream);
         if (choosable) {
           // Each feed's chosen episode, or the request to choose one.
@@ -666,7 +666,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         for (const side of ['A', 'B'] as const) {
           const label = node('label'), checkbox = node('input'); checkbox.type = 'checkbox';
           // Named by the title as shown (Android's shownTitle).
-          const shown = streamTitle(stream, provider.service);
+          const shown = streamTitle(picker!, stream, provider.service);
           checkbox.setAttribute('aria-label', sayPicker(isDefaultProvider(provider) ? { kind: 'assign', title: shown, feed: side } :
             { kind: 'assignUsing', title: shown, provider: inlineName(provider), feed: side }));
           checkbox.checked = setup.assignments[side]?.itemId === stream.id && setup.assignments[side]?.instanceId === provider.id;
@@ -844,18 +844,25 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       // Keyboard focus moves to Cancel with the activation, as remote focus does on Android.
       const connect = button(say({ kind: accountState.saved ? 'reconnectTwitch' : 'connectTwitch' }), () => {
         twitchReveal = { id: provider.id, focus: connect.matches(':focus-visible') }; run(() => accounts.connect(provider));
-      }); connect.disabled = busy() || accountState.busy;
-      const validate = button(say({ kind: 'validateAccount' }), () => run(() => accounts.validate(provider))); validate.disabled = busy() || accountState.busy || !accountState.canForget;
-      const forget = button(say({ kind: 'forgetAccount' }), () => run(() => accounts.forget(provider))); forget.disabled = busy() || !accountState.canForget;
-      const cancel = button(say({ kind: 'cancel' }), () => accounts.cancel(provider)); cancel.disabled = !accountState.canCancel;
+      });
+      // The shared core's enabled actions, as Android enables them (#1491).
+      const controls = accountState.controls ?? { connect: false, validate: false, forget: false, cancel: false };
+      connect.disabled = busy() || !controls.connect;
+      const validate = button(say({ kind: 'validateAccount' }), () => run(() => accounts.validate(provider))); validate.disabled = busy() || !controls.validate;
+      const forget = button(say({ kind: 'forgetAccount' }), () => run(() => accounts.forget(provider))); forget.disabled = busy() || !controls.forget;
+      const cancel = button(say({ kind: 'cancel' }), () => accounts.cancel(provider)); cancel.disabled = !controls.cancel;
       actions.append(connect, validate, forget, cancel); account.value.append(actions);
       if (accountState.challenge) {
         const challenge = accountState.challenge, canvas = node('canvas'); canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', say({ kind: 'twitchActivationQr' })); canvas.className = 'activation-qr';
         const link = node('a', say({ kind: 'openTwitchActivation' })); link.href = challenge.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
         const code = node('p', say({ kind: 'activationCode', code: challenge.code }));
+        // Android's line above the QR, or in its place when it cannot be made.
+        const help = node('p', say({ kind: 'twitchActivationQrHelp' }));
         // The reveal waits for a QR still shown: a later render replaces this one.
         const reveal = twitchReveal?.id === provider.id ? twitchReveal : undefined;
-        void toCanvas(canvas, challenge.url, { width: 256, margin: 4, errorCorrectionLevel: 'M' }).catch(() => { canvas.hidden = true; }).finally(() => {
+        void toCanvas(canvas, challenge.url, { width: 256, margin: challenge.qr.margin, errorCorrectionLevel: challenge.qr.errorCorrection }).catch(() => {
+          canvas.hidden = true; help.textContent = say({ kind: 'twitchActivationQrUnavailable' });
+        }).finally(() => {
           // Once the QR has its size: show the whole activation when it fits,
           // otherwise the code and then the QR itself.
           if (!reveal || !canvas.isConnected || twitchReveal !== reveal) return;
@@ -863,7 +870,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
           if (reveal.focus) cancel.focus({ preventScroll: true });
           for (const target of [link, code, canvas]) target.scrollIntoView({ block: 'nearest' });
         });
-        account.value.append(canvas, code, link);
+        account.value.append(help, canvas, code, link);
       }
       // Below the actions and activation, as on Android: the sign-in's
       // progress line, then the last action's message (#1244).
@@ -891,7 +898,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (!provider.streams.length) streamList.append(node('p', say({ kind: 'noConfiguredStreams' })));
     for (const stream of provider.streams) {
       const row = node('div', undefined, 'settings-row configured-row'); row.dataset.id = stream.id;
-      const shown = streamTitle(stream, provider.service), children = discovery?.childrenOf(provider, stream.resource);
+      const shown = streamTitle(picker!, stream, provider.service), children = discovery?.childrenOf(provider, stream.resource);
       // A browsable item's title and details are one target, its subtitle naming the action.
       const copy = children ? node('button', undefined, 'row-copy') : node('div', undefined, 'row-copy');
       // A saved real replay length shows in place of the listed one (#713).

@@ -23,7 +23,7 @@ function fail(category: AbemaAppChannelFailure): never { throw new AbemaAppChann
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type AbemaChannelCore = Pick<Core, 'abemaChannelLookupId' | 'abemaChannelPage' | 'abemaChannelSearch' | 'abemaChannelStatusPlan' |
   'abemaChannels' | 'abemaJsonContentType' | 'abemaMetadataReadFailure' | 'abemaRequestLimits' | 'abemaRequestUrl' | 'abemaResponseLimits' |
-  'abemaRetryAtMs' | 'catalogSearchQuery' | 'playbackLimits'>;
+  'abemaRetryAtMs' | 'catalogRetryAtMs' | 'catalogSearchQuery' | 'playbackLimits'>;
 let loadingCore: Promise<AbemaChannelCore> | undefined, loadedCore: AbemaChannelCore | undefined;
 export function loadAbemaChannelCore(): Promise<AbemaChannelCore> {
   const loading = loadingCore ??= (async () => {

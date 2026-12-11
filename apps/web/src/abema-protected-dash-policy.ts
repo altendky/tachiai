@@ -3,6 +3,7 @@ import type { MediaRequestTiming } from './media-request-timer';
 import { AbemaDashPolicy, type AbemaBoundary, type DashAdmission } from './abema-dash-policy';
 import type { MediaRetryTable } from './media-retry';
 import { ABEMA_UNBOUNDED_MS, abemaAppScope, type AbemaAppScope } from './abema-app-scope';
+import { CLEAR_KEY_REQUEST_BYTES, CLEAR_KEY_RESPONSE_BYTES } from './abema-clear-key';
 import { abemaLicenseAllowed, abemaLiveLicense, abemaLiveSource, abemaMediaSourceVerdict } from './abema-protected-binding';
 import { abemaCommonPsshHex, abemaManifestTransition, abemaManifestTransitions, abemaRequestInitialization,
   type AbemaManifestTransitions } from './abema-manifest-audit';
@@ -226,7 +227,7 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
         Object.entries(request.headers).some(([name, value]) => name.toLowerCase() !== 'content-type' || value !== 'application/json') ||
         Object.keys(request.headers).length > 1) this.fail('PROTECTION');
     const body = bytesOf(request.body);
-    if (!body.length || body.length > 16384) this.fail('PROTECTION');
+    if (!body.length || body.length > CLEAR_KEY_REQUEST_BYTES) this.fail('PROTECTION');
     try { this.options.cdm.admitInitialRequest(request); } catch { this.fail('PROTECTION'); }
     request.headers = { 'Content-Type': 'application/json' };
     this.license = { request, body: body.slice(), headers: JSON.stringify(Object.entries(request.headers)), dispatched: false, consumed: false };
@@ -268,7 +269,7 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
           if (response.status !== 200) this.licenseFailure('HTTP', response.status);
           if ((response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase() !== 'application/json') this.licenseFailure('PROTECTION', response.status);
           const length = response.headers.get('content-length');
-          if (length !== null && (!/^[0-9]+$/.test(length) || Number(length) > 65536)) this.licenseFailure('LIMIT', response.status);
+          if (length !== null && (!/^[0-9]+$/.test(length) || Number(length) > CLEAR_KEY_RESPONSE_BYTES)) this.licenseFailure('LIMIT', response.status);
           const reader = response.body?.getReader(); if (!reader) this.licenseFailure('NETWORK', response.status);
           const chunks: Uint8Array[] = []; let size = 0;
           try {
@@ -276,7 +277,7 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
               const next = await reader.read(); this.licenseActive(receipt, request);
               if (next.done) break;
               size += next.value.length;
-              if (size > 65536 || chunks.length >= 4096) this.licenseFailure('LIMIT', response.status);
+              if (size > CLEAR_KEY_RESPONSE_BYTES || chunks.length >= 4096) this.licenseFailure('LIMIT', response.status);
               chunks.push(next.value); progress(0, next.value.length, 0);
             }
           } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
@@ -314,7 +315,7 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
           if (++nodes > 4096 || ['__proto__', 'constructor', 'prototype'].includes(name)) throw new Error(); return value;
         });
         transformed = this.options.transform(fresh, this.binding.userId);
-        if (!(transformed instanceof ArrayBuffer) || !transformed.byteLength || transformed.byteLength > 65536) throw new Error();
+        if (!(transformed instanceof ArrayBuffer) || !transformed.byteLength || transformed.byteLength > CLEAR_KEY_RESPONSE_BYTES) throw new Error();
       } catch {
         // The answer itself was refused (Android: RESPONSE_VALIDATION_REFUSED).
         if (this.boundary === 'NONE') this.licenseEnd = 'REFUSED';

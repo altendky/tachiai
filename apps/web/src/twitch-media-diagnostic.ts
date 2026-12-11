@@ -4,7 +4,7 @@ import type { MediaAttemptOutcome } from './media-retry';
 export type MediaCheckpoint = 'sdk' | 'request-filter' | 'plugin-admission' | 'fetch-admission' |
   'fetch' | 'response' | 'body' | 'complete' | 'load-timeout';
 export type MediaRefusal = 'policy' | 'fetch-rejected' | 'fetch-timeout' | 'fetch-aborted' |
-  'http-status' | 'body-read' | 'body-limit' | 'processing' | 'sdk' | 'load-timeout';
+  'http-status' | 'body-read' | 'body-limit' | 'playlist-unsupported' | 'encryption-unsupported' | 'processing' | 'sdk' | 'load-timeout';
 export interface TwitchMediaDiagnostic {
   checkpoint: MediaCheckpoint; refusal?: MediaRefusal;
   requestKind?: 'manifest' | 'segment' | 'other'; method?: 'GET' | 'HEAD' | 'OTHER';

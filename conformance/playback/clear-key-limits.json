@@ -1,0 +1,11 @@
+{
+  "function": "clear_key_limits",
+  "description": "The Clear Key licence exchange's size bounds: a 16 KiB challenge and a 64 KiB answer or licence (Android's OneShotOpaquePlaybackLicense and OpaqueClearKeyExchange; the provider frame's CDM owner and license policy, #1497).",
+  "cases": [
+    {
+      "name": "16 KiB challenge, 64 KiB answer",
+      "input": {},
+      "expected": {"requestBytes": 16384, "responseBytes": 65536}
+    }
+  ]
+}

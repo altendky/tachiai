@@ -1,0 +1,11 @@
+{
+  "function": "player_buffer_policy",
+  "description": "How much media every player keeps buffered: Android's load control (NativePlaybackBudget.kt nativeLoadControl), which web and desktop Shaka players follow (#1497).",
+  "cases": [
+    {
+      "name": "30 s ahead, 1 s to start and 2 s after a rebuffer",
+      "input": {},
+      "expected": {"aheadMs": 30000, "startMs": 1000, "rebufferMs": 2000}
+    }
+  ]
+}

@@ -76,10 +76,6 @@ pub struct NativeHostLimits {
     pub access_probe_channels_bytes: i32,
     /// A developer probe's ABEMA manifest body.
     pub access_probe_manifest_bytes: i32,
-    /// A developer probe's Twitch body.
-    pub access_probe_twitch_bytes: i32,
-    /// A developer probe's Twitch body when its errors are inspected.
-    pub access_probe_twitch_error_bytes: i32,
 }
 
 /// A native host's mechanism bounds: 10 s route DNS, 1 s backend close, 5 s
@@ -90,7 +86,7 @@ pub struct NativeHostLimits {
 /// waiting; a failure journal writer of 256 queued, 32 a batch and 5 s idle;
 /// 8 MiB and 5 s HTTPS GETs; 10 s route file reads; browser diagnostic
 /// budgets of 16, 8, 2 and 32; and the developer probes' 30 s runs, 10 s
-/// timeouts and 1 MiB, 256 KiB, 64 KiB and 16 KiB bodies.
+/// timeouts and 1 MiB and 256 KiB ABEMA bodies (Twitch's are its own limits).
 #[export]
 pub fn native_host_limits() -> NativeHostLimits {
     NativeHostLimits {
@@ -126,7 +122,5 @@ pub fn native_host_limits() -> NativeHostLimits {
         access_probe_timeout_ms: 10_000,
         access_probe_channels_bytes: 1024 * 1024,
         access_probe_manifest_bytes: 256 * 1024,
-        access_probe_twitch_bytes: 64 * 1024,
-        access_probe_twitch_error_bytes: 16 * 1024,
     }
 }

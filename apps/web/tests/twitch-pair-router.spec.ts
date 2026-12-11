@@ -8,7 +8,7 @@ test('missing, retired and consumed request bindings refuse before Fetch', async
     const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits(), rules = { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined };
     const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
     const original = globalThis.fetch; let fetches = 0;
-    globalThis.fetch = (async () => { fetches++; return new Response('owned'); }) as typeof fetch;
+    globalThis.fetch = (async () => { fetches++; return new Response('#EXTM3U\n# owned'); }) as typeof fetch;
     try {
       const uri = 'https://a.ttvnw.net/owned', request = () => shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());
       const dispatch = (r: any) => twitchMediaDispatcher(uri, r, 0, () => {}, () => {}, {}).promise.then(() => 'completed', () => 'refused');
@@ -33,7 +33,7 @@ test('identical URIs retain the exact original per-feed observer and status', as
     const { TwitchMediaDiagnostics, ownedMediaObserver } = await import('/harness/src/twitch-media-diagnostic.ts');
     const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
     const original = globalThis.fetch; let fetches = 0, aHttp = 0, bHttp = 0;
-    globalThis.fetch = (async () => new Response('owned', { status: ++fetches === 1 ? 200 : 403 })) as typeof fetch;
+    globalThis.fetch = (async () => new Response('#EXTM3U\n# owned', { status: ++fetches === 1 ? 200 : 403 })) as typeof fetch;
     try {
       const uri = 'https://a.ttvnw.net/same', parameters = shaka.net.NetworkingEngine.defaultRetryParameters();
       const A = new TwitchMediaRoute(() => true, limits, core, rules), B = new TwitchMediaRoute(() => true, limits, core, rules), a = new TwitchMediaDiagnostics(), b = new TwitchMediaDiagnostics();
@@ -55,7 +55,7 @@ test('replay CDN permission stays with its exact request owner', async ({ page }
     const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits(), rules = { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined };
     const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
     const original = globalThis.fetch; let fetches = 0;
-    globalThis.fetch = (async () => { fetches++; return new Response('owned'); }) as typeof fetch;
+    globalThis.fetch = (async () => { fetches++; return new Response('#EXTM3U\n# owned'); }) as typeof fetch;
     const live = new TwitchMediaRoute(() => true, limits, core, rules), replay = new TwitchMediaRoute(() => true, limits, core, rules, true);
     try {
       const dispatch = (route: InstanceType<typeof TwitchMediaRoute>, uri: string) => {

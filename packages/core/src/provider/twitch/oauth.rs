@@ -48,6 +48,17 @@ pub fn twitch_oauth_url(endpoint: TwitchOauthEndpoint) -> String {
     format!("https://id.twitch.tv/oauth2/{path}")
 }
 
+/// Whether a host reads the body of `endpoint`'s answer with `status`
+/// (Android's `TwitchCatalogAuthTransport`): only a 200 or 400 answer of the
+/// device, token or validate endpoint. Any other answer, and every
+/// revocation's, is judged by its status alone, as an answer without fields,
+/// so the sign-in and validation still classify it; a redirect target or
+/// arbitrary error text is never read.
+#[export]
+pub fn twitch_oauth_reads_body(endpoint: TwitchOauthEndpoint, status: i32) -> bool {
+    endpoint != TwitchOauthEndpoint::Revoke && matches!(status, 200 | 400)
+}
+
 /// An access token Twitch may issue: 1 to 2,048 of `A-Za-z0-9._~+/=-`.
 #[export]
 pub fn twitch_access_token_valid(token: String) -> bool {

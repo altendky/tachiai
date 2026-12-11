@@ -5,6 +5,8 @@ import java.io.InterruptedIOException
 import java.net.URI
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.twitchPlaybackAccessLimits
+import net.fstab.tachiai.core.twitchSeekPreviewLimits
 import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 
 internal enum class AccessProbeEndpoint { ABEMA_CHANNELS, ABEMA_DASH, TWITCH_ACCESS, ABEMA_HLS }
@@ -110,8 +112,9 @@ internal class AccessProbeHttp(
             val limit = when (endpoint) {
                 AccessProbeEndpoint.ABEMA_CHANNELS -> NATIVE_HOST_LIMITS.accessProbeChannelsBytes
                 AccessProbeEndpoint.ABEMA_DASH, AccessProbeEndpoint.ABEMA_HLS -> NATIVE_HOST_LIMITS.accessProbeManifestBytes
-                AccessProbeEndpoint.TWITCH_ACCESS -> if (inspectTwitchErrors) NATIVE_HOST_LIMITS.accessProbeTwitchErrorBytes
-                    else NATIVE_HOST_LIMITS.accessProbeTwitchBytes
+                // Playback access, or seek previews' storyboard address.
+                AccessProbeEndpoint.TWITCH_ACCESS -> if (inspectTwitchErrors) twitchPlaybackAccessLimits().answerBytes
+                    else twitchSeekPreviewLimits().answerBytes
             }
             if (request.contentLengthLong > limit) throw InterruptedIOException()
             val input = if (status == 200) request.inputStream else request.errorStream

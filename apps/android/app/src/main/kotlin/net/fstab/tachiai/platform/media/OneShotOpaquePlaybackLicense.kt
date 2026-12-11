@@ -18,7 +18,7 @@ internal class OneShotOpaquePlaybackLicense(
     private val used = AtomicBoolean()
 
     fun request(data: ByteArray, initial: Boolean): ByteArray {
-        if (!canRun() || !initial || !used.compareAndSet(false, true) || data.size !in 1..16 * 1024) refuse()
+        if (!canRun() || !initial || !used.compareAndSet(false, true) || data.size !in 1..CLEAR_KEY_LIMITS.requestBytes) refuse()
         val challenge = data.copyOf()
         var response: ByteArray? = null
         var handedOff = false
@@ -28,7 +28,7 @@ internal class OneShotOpaquePlaybackLicense(
                 metadata.kidMatch != RequestKidMatch.SAME_SET) refuse()
             onEvent(OpaquePlaybackLicenseEvent.REQUESTED)
             response = exchange(challenge)
-            if (!canRun() || response == null || response.size !in 1..64 * 1024) refuse()
+            if (!canRun() || response == null || response.size !in 1..CLEAR_KEY_LIMITS.responseBytes) refuse()
             onEvent(OpaquePlaybackLicenseEvent.RESPONSE_HANDED_OFF)
             if (!canRun()) refuse()
             handedOff = true

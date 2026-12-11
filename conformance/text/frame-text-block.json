@@ -1,0 +1,163 @@
+{
+  "function": "frame_text_block",
+  "description": "A recognized block from the recognizer's lines (Android's MlKitFrameTextRecognizer, #1496): every line's text joined by newlines, and the integer mean height of the lines with boxes; none without such a line.",
+  "cases": [
+    {
+      "name": "two lines",
+      "input": {
+        "texts": [
+          "大相撲",
+          "初日"
+        ],
+        "bounds": {
+          "left": 8,
+          "top": 8,
+          "width": 70,
+          "height": 52
+        },
+        "lines": [
+          {
+            "text": "大相撲",
+            "bounds": {
+              "left": 10,
+              "top": 10,
+              "width": 60,
+              "height": 20
+            },
+            "elements": []
+          },
+          {
+            "text": "初日",
+            "bounds": {
+              "left": 10,
+              "top": 34,
+              "width": 40,
+              "height": 25
+            },
+            "elements": []
+          }
+        ]
+      },
+      "expected": {
+        "text": "大相撲\n初日",
+        "bounds": {
+          "left": 8,
+          "top": 8,
+          "width": 70,
+          "height": 52
+        },
+        "lineHeight": 22,
+        "lines": [
+          {
+            "text": "大相撲",
+            "bounds": {
+              "left": 10,
+              "top": 10,
+              "width": 60,
+              "height": 20
+            },
+            "elements": []
+          },
+          {
+            "text": "初日",
+            "bounds": {
+              "left": 10,
+              "top": 34,
+              "width": 40,
+              "height": 25
+            },
+            "elements": []
+          }
+        ],
+        "reading": null
+      }
+    },
+    {
+      "name": "a line without a box keeps its text",
+      "input": {
+        "texts": [
+          "大相撲",
+          "?",
+          "初日"
+        ],
+        "bounds": {
+          "left": 8,
+          "top": 8,
+          "width": 70,
+          "height": 52
+        },
+        "lines": [
+          {
+            "text": "大相撲",
+            "bounds": {
+              "left": 10,
+              "top": 10,
+              "width": 60,
+              "height": 20
+            },
+            "elements": []
+          },
+          {
+            "text": "初日",
+            "bounds": {
+              "left": 10,
+              "top": 34,
+              "width": 40,
+              "height": 25
+            },
+            "elements": []
+          }
+        ]
+      },
+      "expected": {
+        "text": "大相撲\n?\n初日",
+        "bounds": {
+          "left": 8,
+          "top": 8,
+          "width": 70,
+          "height": 52
+        },
+        "lineHeight": 22,
+        "lines": [
+          {
+            "text": "大相撲",
+            "bounds": {
+              "left": 10,
+              "top": 10,
+              "width": 60,
+              "height": 20
+            },
+            "elements": []
+          },
+          {
+            "text": "初日",
+            "bounds": {
+              "left": 10,
+              "top": 34,
+              "width": 40,
+              "height": 25
+            },
+            "elements": []
+          }
+        ],
+        "reading": null
+      }
+    },
+    {
+      "name": "no line with a box",
+      "input": {
+        "texts": [
+          "?"
+        ],
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "width": 10,
+          "height": 10
+        },
+        "lines": []
+      },
+      "expected": null
+    }
+  ]
+}

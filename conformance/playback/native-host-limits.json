@@ -37,9 +37,7 @@
         "accessProbeMs": 30000,
         "accessProbeTimeoutMs": 10000,
         "accessProbeChannelsBytes": 1048576,
-        "accessProbeManifestBytes": 262144,
-        "accessProbeTwitchBytes": 65536,
-        "accessProbeTwitchErrorBytes": 16384
+        "accessProbeManifestBytes": 262144
       }
     }
   ]

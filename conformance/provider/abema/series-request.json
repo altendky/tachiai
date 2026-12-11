@@ -1,0 +1,232 @@
+{
+  "function": "abema_series_request",
+  "description": "The page a series listing reads (Android's AbemaSeriesChildrenCatalog.browse): a first page of the parent's season and chosen group, or a kept continuation for its own group.",
+  "cases": [
+    {
+      "name": "a series' first page",
+      "input": {
+        "parent": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "394-72",
+          "intent": "COLLECTION"
+        },
+        "group": null,
+        "saved": null
+      },
+      "expected": {
+        "seriesId": "394-72",
+        "seasonId": null,
+        "groupId": null,
+        "offset": 0,
+        "viewingTypes": null
+      }
+    },
+    {
+      "name": "a season's first page",
+      "input": {
+        "parent": {
+          "provider": "abema",
+          "kind": "season",
+          "identity": "394-72/394-72_s10",
+          "intent": "COLLECTION"
+        },
+        "group": null,
+        "saved": null
+      },
+      "expected": {
+        "seriesId": "394-72",
+        "seasonId": "394-72_s10",
+        "groupId": null,
+        "offset": 0,
+        "viewingTypes": null
+      }
+    },
+    {
+      "name": "a chosen group's first page",
+      "input": {
+        "parent": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "394-72",
+          "intent": "COLLECTION"
+        },
+        "group": "394-72_eg10",
+        "saved": null
+      },
+      "expected": {
+        "seriesId": "394-72",
+        "seasonId": null,
+        "groupId": "394-72_eg10",
+        "offset": 0,
+        "viewingTypes": null
+      }
+    },
+    {
+      "name": "a season not bound to its series is refused",
+      "input": {
+        "parent": {
+          "provider": "abema",
+          "kind": "season",
+          "identity": "394-72/other_s1",
+          "intent": "COLLECTION"
+        },
+        "group": null,
+        "saved": null
+      },
+      "expected": null
+    },
+    {
+      "name": "a season of only its series' ID and _ is refused",
+      "input": {
+        "parent": {
+          "provider": "abema",
+          "kind": "season",
+          "identity": "394-72/394-72_",
+          "intent": "COLLECTION"
+        },
+        "group": null,
+        "saved": null
+      },
+      "expected": null
+    },
+    {
+      "name": "a group of another series is refused",
+      "input": {
+        "parent": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "394-72",
+          "intent": "COLLECTION"
+        },
+        "group": "999_eg1",
+        "saved": null
+      },
+      "expected": null
+    },
+    {
+      "name": "a parent that is not a collection is refused",
+      "input": {
+        "parent": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "394-72",
+          "intent": "VIDEO"
+        },
+        "group": null,
+        "saved": null
+      },
+      "expected": null
+    },
+    {
+      "name": "a continuation",
+      "input": {
+        "parent": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "394-72",
+          "intent": "COLLECTION"
+        },
+        "group": null,
+        "saved": {
+          "seriesId": "394-72",
+          "seasonId": "394-72_s10",
+          "groupId": "394-72_eg10",
+          "offset": 20,
+          "viewingTypes": [
+            1,
+            3
+          ]
+        }
+      },
+      "expected": {
+        "seriesId": "394-72",
+        "seasonId": "394-72_s10",
+        "groupId": "394-72_eg10",
+        "offset": 20,
+        "viewingTypes": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "name": "a continuation naming its group",
+      "input": {
+        "parent": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "394-72",
+          "intent": "COLLECTION"
+        },
+        "group": "394-72_eg10",
+        "saved": {
+          "seriesId": "394-72",
+          "seasonId": "394-72_s10",
+          "groupId": "394-72_eg10",
+          "offset": 20,
+          "viewingTypes": [
+            1,
+            3
+          ]
+        }
+      },
+      "expected": {
+        "seriesId": "394-72",
+        "seasonId": "394-72_s10",
+        "groupId": "394-72_eg10",
+        "offset": 20,
+        "viewingTypes": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "name": "a continuation naming another group is refused",
+      "input": {
+        "parent": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "394-72",
+          "intent": "COLLECTION"
+        },
+        "group": "394-72_eg11",
+        "saved": {
+          "seriesId": "394-72",
+          "seasonId": "394-72_s10",
+          "groupId": "394-72_eg10",
+          "offset": 20,
+          "viewingTypes": [
+            1,
+            3
+          ]
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a continuation of another series is refused",
+      "input": {
+        "parent": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "394-73",
+          "intent": "COLLECTION"
+        },
+        "group": null,
+        "saved": {
+          "seriesId": "394-72",
+          "seasonId": "394-72_s10",
+          "groupId": "394-72_eg10",
+          "offset": 20,
+          "viewingTypes": [
+            1,
+            3
+          ]
+        }
+      },
+      "expected": null
+    }
+  ]
+}

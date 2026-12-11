@@ -1,0 +1,73 @@
+{
+  "function": "provider_is_service_default",
+  "description": "Whether an instance is its service's original one under its default name, which the picker's Assign does not name (#1496, Android's PrototypeSourcePicker).",
+  "cases": [
+    {
+      "name": "ABEMA's original instance",
+      "input": {
+        "id": "00000000-0000-0000-0000-000000000001",
+        "service": {
+          "kind": "abema"
+        },
+        "customName": null
+      },
+      "expected": true
+    },
+    {
+      "name": "Twitch's original instance",
+      "input": {
+        "id": "00000000-0000-0000-0000-000000000002",
+        "service": {
+          "kind": "twitch"
+        },
+        "customName": null
+      },
+      "expected": true
+    },
+    {
+      "name": "a renamed original instance",
+      "input": {
+        "id": "00000000-0000-0000-0000-000000000001",
+        "service": {
+          "kind": "abema"
+        },
+        "customName": "Tokyo"
+      },
+      "expected": false
+    },
+    {
+      "name": "another instance",
+      "input": {
+        "id": "12345678-1234-1234-1234-000000000010",
+        "service": {
+          "kind": "abema"
+        },
+        "customName": null
+      },
+      "expected": false
+    },
+    {
+      "name": "another service's reserved ID",
+      "input": {
+        "id": "00000000-0000-0000-0000-000000000002",
+        "service": {
+          "kind": "abema"
+        },
+        "customName": null
+      },
+      "expected": false
+    },
+    {
+      "name": "unsupported service",
+      "input": {
+        "id": "00000000-0000-0000-0000-000000000001",
+        "service": {
+          "kind": "unsupported",
+          "token": "niconico"
+        },
+        "customName": null
+      },
+      "expected": false
+    }
+  ]
+}

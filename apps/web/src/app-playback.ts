@@ -243,7 +243,7 @@ export class BrowserAppPlayback implements AppPlayback {
       sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const, channel: source.resource.intent === 'CHANNEL',
         // Android's label: the model's display names, then the title, joined
         // by the core (#1381).
-        label: ((names) => core.viewerSourceLabel(names.primary, names.type ?? null, streamTitle(source, source.service)))(
+        label: ((names) => core.viewerSourceLabel(names.primary, names.type ?? null, streamTitle(core, source, source.service)))(
           displayNames(source.providerName, source.service)) })),
       qualityStore: store,
       // Status names each feed's route (#732): the route engine's line, which

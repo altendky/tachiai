@@ -8,6 +8,8 @@ import net.fstab.tachiai.model.RouteImportException
 import net.fstab.tachiai.model.RouteKind
 import net.fstab.tachiai.model.admitRouteImport
 import net.fstab.tachiai.model.restoreRoute
+import net.fstab.tachiai.model.routeKindFromToken
+import net.fstab.tachiai.model.routeKindToken
 import net.fstab.tachiai.model.routeImportFailureText
 import net.fstab.tachiai.model.routeImportHelpText
 import net.fstab.tachiai.model.routeImportLabelText
@@ -53,7 +55,7 @@ internal class RouteProtocols(protocols: List<RouteProtocol>) {
 
     init {
         check(this.protocols.isNotEmpty() && byId.size == this.protocols.size)
-        check(byId.keys.all { Regex("[a-z][a-z0-9-]{0,47}").matches(it) })
+        check(byId.keys.all { routeKindFromToken(it) != null })
     }
 
     private val offered get() = protocols.map { routeKind(it.kind.id) }
@@ -108,23 +110,10 @@ internal class RouteProtocols(protocols: List<RouteProtocol>) {
 
 internal val routeProtocols = RouteProtocols(listOf(WireGuardRouteProtocol, HttpProxyRouteProtocol, Socks5RouteProtocol, OpenVpnRouteProtocol, OpenConnectRouteProtocol))
 
-internal fun routeKind(id: String): RouteKind = when (id) {
-    "wireguard" -> RouteKind.Wireguard
-    "http-connect" -> RouteKind.HttpConnect
-    "socks5" -> RouteKind.Socks5
-    "openvpn" -> RouteKind.Openvpn
-    "openconnect" -> RouteKind.Openconnect
-    else -> RouteKind.Unsupported(id)
-}
+// The model's kind tokens and their grammar (#1499).
+internal fun routeKind(id: String): RouteKind = routeKindFromToken(id) ?: RouteKind.Unsupported(id)
 
-private fun routeKindId(kind: RouteKind): String = when (kind) {
-    RouteKind.Wireguard -> "wireguard"
-    RouteKind.HttpConnect -> "http-connect"
-    RouteKind.Socks5 -> "socks5"
-    RouteKind.Openvpn -> "openvpn"
-    RouteKind.Openconnect -> "openconnect"
-    is RouteKind.Unsupported -> kind.token
-}
+private fun routeKindId(kind: RouteKind): String = routeKindToken(kind)
 
 // Sharing/conflict keys are ephemeral digests, never persisted or logged.
 internal fun routeConfigurationKey(profile: ConnectionProfile): String = profile.configurationKey

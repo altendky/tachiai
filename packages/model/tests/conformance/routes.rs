@@ -10,9 +10,12 @@ crate::functions! {
     restore_route(plain kind, bytes configuration) -> opaque or error;
     parsed_route_info(opaque route) -> plain;
     reveal_route_configuration(opaque route) -> plain;
+    reveal_route_transport(opaque route) -> plain or error;
     openconnect_route_parts(opaque route) -> plain;
     reveal_openconnect_key(opaque route) -> plain;
     route_kinds() -> plain;
+    route_kind_token(plain kind) -> plain;
+    route_kind_from_token(plain token) -> plain;
     route_kind_title(plain kind) -> plain;
     route_import_label_text(plain offered) -> plain;
     route_import_help_text(plain offered) -> plain;

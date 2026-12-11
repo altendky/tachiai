@@ -1,0 +1,253 @@
+{
+  "function": "reveal_route_transport",
+  "description": "WireGuard transport values: hex keys, canonical addresses and masked prefixes, the endpoint split and lowercased, MTU 1280 when absent, and keepalive `off` as 0. A stored route the transport has always refused (the admit rules, an unspecified or single-label endpoint) is refused when used.",
+  "cases": [
+    {
+      "name": "fixture",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "ok": "{\"privateKey\":\"77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a\",\"publicKey\":\"de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f\",\"presharedKey\":null,\"endpointHost\":\"vpn.example.test\",\"endpointPort\":51820,\"addresses\":[\"10.2.0.2\",\"fd00::2\"],\"dns\":[\"10.2.0.1\",\"fd00::1\"],\"mtu\":1280,\"allowedIps\":[\"0.0.0.0/0\",\"::/0\"],\"persistentKeepalive\":25}"
+      }
+    },
+    {
+      "name": "prefix lengths written +24 and 024 run as their value",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/+32\nDNS = 10.2.0.1\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 10.2.0.0/024, 10.3.0.0/+16\nEndpoint = 192.0.2.1:51820"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "ok": "{\"privateKey\":\"77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a\",\"publicKey\":\"de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f\",\"presharedKey\":null,\"endpointHost\":\"192.0.2.1\",\"endpointPort\":51820,\"addresses\":[\"10.2.0.2\"],\"dns\":[\"10.2.0.1\"],\"mtu\":1280,\"allowedIps\":[\"10.2.0.0/24\",\"10.3.0.0/16\"],\"persistentKeepalive\":null}"
+      }
+    },
+    {
+      "name": "masked prefixes, canonical literals, a preshared key, keepalive off and the default MTU",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/24, FD00:0:0:0::2/64\nDNS = 10.2.0.1, FD00::1\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nPresharedKey = AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=\nAllowedIPs = 10.2.0.77/24, FD00:0:0:0::1:1/64\nEndpoint = VPN.Example.TEST:51820\nPersistentKeepalive = off"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "ok": "{\"privateKey\":\"77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a\",\"publicKey\":\"de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f\",\"presharedKey\":\"0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20\",\"endpointHost\":\"vpn.example.test\",\"endpointPort\":51820,\"addresses\":[\"10.2.0.2\",\"fd00::2\"],\"dns\":[\"10.2.0.1\",\"fd00::1\"],\"mtu\":1280,\"allowedIps\":[\"10.2.0.0/24\",\"fd00::/64\"],\"persistentKeepalive\":0}"
+      }
+    },
+    {
+      "name": "an IPv6 endpoint",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32\nDNS = 10.2.0.1\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0\nEndpoint = [2001:DB8::0:1]:51820"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "ok": "{\"privateKey\":\"77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a\",\"publicKey\":\"de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f\",\"presharedKey\":null,\"endpointHost\":\"2001:db8::1\",\"endpointPort\":51820,\"addresses\":[\"10.2.0.2\"],\"dns\":[\"10.2.0.1\"],\"mtu\":1280,\"allowedIps\":[\"0.0.0.0/0\"],\"persistentKeepalive\":null}"
+      }
+    },
+    {
+      "name": "a stored route whose DNS the peer does not route",
+      "input": {
+        "route": {
+          "$call": "restore_route",
+          "input": {
+            "kind": {
+              "kind": "wireguard"
+            },
+            "configuration": {
+              "utf8": "[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32\nDNS = 10.9.0.1\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 10.2.0.0/24\nEndpoint = vpn.example.test:51820"
+            }
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted",
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a stored route without DNS",
+      "input": {
+        "route": {
+          "$call": "restore_route",
+          "input": {
+            "kind": {
+              "kind": "wireguard"
+            },
+            "configuration": {
+              "utf8": "[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn.example.test:51820"
+            }
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted",
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a stored IPv6 interface under MTU 1280",
+      "input": {
+        "route": {
+          "$call": "restore_route",
+          "input": {
+            "kind": {
+              "kind": "wireguard"
+            },
+            "configuration": {
+              "utf8": "[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = fd00::2/128\nDNS = fd00::1\nMTU = 1200\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = ::/0\nEndpoint = vpn.example.test:51820"
+            }
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted",
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "an unspecified endpoint",
+      "input": {
+        "route": {
+          "$call": "restore_route",
+          "input": {
+            "kind": {
+              "kind": "wireguard"
+            },
+            "configuration": {
+              "utf8": "[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32\nDNS = 10.2.0.1\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0\nEndpoint = 0.0.0.0:51820"
+            }
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "category": "value",
+          "detail": "general",
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a single-label endpoint",
+      "input": {
+        "route": {
+          "$call": "restore_route",
+          "input": {
+            "kind": {
+              "kind": "wireguard"
+            },
+            "configuration": {
+              "utf8": "[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32\nDNS = 10.2.0.1\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0\nEndpoint = vpn:51820"
+            }
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "category": "value",
+          "detail": "general",
+          "kind": "refused"
+        }
+      }
+    }
+  ]
+}

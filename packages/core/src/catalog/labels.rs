@@ -118,6 +118,20 @@ pub fn twitch_catalog_labels() -> CatalogLabels {
     }
 }
 
+/// Twitch's catalog while the instance is not Tachiai's to read (removed, or
+/// no longer Twitch), as Android's `TwitchLocalVideoImportCatalog` shows it
+/// (#1492): one tab titled "All", with no collections or child lists. Every
+/// list is not verified while it holds.
+#[export]
+pub fn twitch_catalog_denied_labels() -> CatalogLabels {
+    CatalogLabels {
+        browse_title: "All".to_owned(),
+        collections: Vec::new(),
+        initial_collection: None,
+        children: Vec::new(),
+    }
+}
+
 /// The access of a Twitch instance's lists while its account is not usable
 /// (Android's `TwitchProviderCatalog.capabilities`), by the state its last
 /// validation left and that validation's failure: a scope mismatch needs

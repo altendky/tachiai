@@ -190,6 +190,7 @@ functions! {
     replay_length_limits();
     abema_catalog_labels();
     twitch_catalog_labels();
+    twitch_catalog_denied_labels();
     twitch_catalog_access(state, failure);
     twitch_catalog_account_failure(state);
     abema_startup_read_failure(failure);

@@ -38,7 +38,7 @@ function section(core: StartupCore, value: TwitchAppAccountObservation, route: b
 // (provider_startup_rejection) and whether that rejection may try the next
 // route (startup_rejection_retryable).
 type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'routeStartupStatusText' |
-  'providerStartupRejection' | 'startupRejectionRetryable' | 'abemaStartupReadFailure' | 'twitchStartupReadFailure' | 'abemaCatalogLabels' | 'twitchCatalogLabels' | 'twitchCatalogAccess' | 'twitchForgetNoticeText' | 'twitchSignInFailureText' | 'twitchAccountStatus' | 'twitchAccountStatusText' |
+  'providerStartupRejection' | 'startupRejectionRetryable' | 'abemaStartupReadFailure' | 'twitchStartupReadFailure' | 'abemaCatalogLabels' | 'twitchCatalogLabels' | 'twitchCatalogDeniedLabels' | 'twitchCatalogAccess' | 'twitchForgetNoticeText' | 'twitchSignInFailureText' | 'twitchAccountStatus' | 'twitchAccountStatusText' |
   'twitchAccountShowsFailure' | 'twitchAuthFailureText' | 'twitchSignInProgressText' | 'twitchAccountNoticeText' | 'settingsText'>;
 let loadingCore: Promise<StartupCore> | undefined;
 function loadStartupCore(): Promise<StartupCore> {
@@ -514,8 +514,13 @@ export class BrowserAppAccounts implements AppAccounts {
   // Android's catalog capabilities, with the shared core's tabs and labels
   // (#1382); undefined until it loads. Twitch's History is never verified, as
   // on Android; its Continue watching needs requests this app does not make.
+  // A Twitch instance that is not this app's to read (removed, or no longer
+  // Twitch) shows the core's denied tab, one titled "All", as Android's
+  // TwitchLocalVideoImportCatalog does (#1492).
   catalog(provider: AppProvider) {
     const core = this.core; if (!core) return undefined;
+    if (provider.service === 'twitch' && !(this.admitted && this.providers.get(provider.id)?.service === 'twitch'))
+      return catalogCapabilities(core.twitchCatalogDeniedLabels(), 'live', () => undefined);
     return provider.service === 'abema' ? catalogCapabilities(core.abemaCatalogLabels(), 'channels', id =>
       id === 'my_list' || id === 'history' ? !!this.dependencies.abema && this.collectionAccess(provider, id === 'my_list' ? 'myList' : 'history') : undefined) :
       catalogCapabilities(core.twitchCatalogLabels(), 'live', id => id === 'history' ? 'NOT_VERIFIED' : undefined);

@@ -2,10 +2,12 @@ package net.fstab.tachiai.provider.abema
 
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.core.AbemaSearchGroup
 import net.fstab.tachiai.core.AbemaSearchPosition
 import net.fstab.tachiai.core.AbemaSearchRequestPlan
 import net.fstab.tachiai.core.AbemaSearchStep
+import net.fstab.tachiai.core.abemaRequestUrl
 import net.fstab.tachiai.core.abemaSearchRequest
 import net.fstab.tachiai.core.abemaSearchStep
 import net.fstab.tachiai.presentation.coreKey
@@ -38,7 +40,8 @@ internal class AbemaSearchCatalog(
     }
     override fun browse(query: CatalogQuery): CatalogResult<CatalogPage> {
         if (query.search == null) { clear(); return delegate.browse(query) }
-        if (query.parent != null || query.collectionId != null || !safeAbemaSeriesText(query.search, 160))
+        // The query the shared core's search request admits (#991).
+        if (query.parent != null || query.collectionId != null || abemaRequestUrl(AbemaRequest.Search(query.search, null, 0)) == null)
             return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
         return synchronized(operation) {
             if (query.cursor == null) clear()

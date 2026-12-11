@@ -19,7 +19,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import net.fstab.tachiai.core.AndroidLine
 import net.fstab.tachiai.feature.connections.SettingsHelp
+import net.fstab.tachiai.feature.connections.render
 
 internal const val GOOGLE_HOME_PACKAGE = "com.google.android.apps.chromecast.app"
 
@@ -45,32 +47,26 @@ internal fun ScreenSharingSetupDialog(onOpen: (ScreenSharingTarget) -> Boolean, 
     AlertDialog(onDismissRequest = onDismiss,
         title = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Screen sharing", Modifier.weight(1f))
-                SettingsHelp("Screen sharing", "Use the same Wi-Fi network for your phone and Chromecast. " +
-                    "In Google Home, open your TV's device tile and choose Cast my screen. " +
-                    "If offered, choose Cast one app and select Tachiai. Android asks you to confirm sharing. " +
-                    "Return to Tachiai before tapping Watch. Google Home or Android's sharing control stops mirroring. " +
-                    "Keep your phone unlocked; locking can stop sharing. Protected video or account pages may be blank. " +
-                    "Both video feeds and their mixed audio need verification on your TV.")
+                Text(AndroidLine.SCREEN_SHARING.render(), Modifier.weight(1f))
+                SettingsHelp(AndroidLine.SCREEN_SHARING.render(), AndroidLine.SCREEN_SHARING_HELP.render())
             }
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Start sharing before playback. In Google Home, choose your Chromecast and Cast my screen. " +
-                    "Return to Tachiai, then tap Watch.")
+                Text(AndroidLine.SCREEN_SHARING_INSTRUCTIONS.render())
                 unavailable?.let { target ->
                     Text(when (target) {
-                        ScreenSharingTarget.GOOGLE_HOME -> "Google Home could not open. Try Cast settings, or install/open Google Home yourself."
-                        ScreenSharingTarget.CAST_SETTINGS -> "Cast settings could not open. Try Google Home or your phone's screen-sharing controls."
-                    }, color = MaterialTheme.colorScheme.error)
+                        ScreenSharingTarget.GOOGLE_HOME -> AndroidLine.GOOGLE_HOME_UNAVAILABLE
+                        ScreenSharingTarget.CAST_SETTINGS -> AndroidLine.CAST_SETTINGS_UNAVAILABLE
+                    }.render(), color = MaterialTheme.colorScheme.error)
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { open(ScreenSharingTarget.GOOGLE_HOME) }) { Text("Open Google Home") } },
+        confirmButton = { TextButton(onClick = { open(ScreenSharingTarget.GOOGLE_HOME) }) { Text(AndroidLine.OPEN_GOOGLE_HOME.render()) } },
         dismissButton = {
             Column {
-                TextButton(onClick = { open(ScreenSharingTarget.CAST_SETTINGS) }) { Text("Cast settings") }
-                TextButton(onClick = onDismiss) { Text("Close") }
+                TextButton(onClick = { open(ScreenSharingTarget.CAST_SETTINGS) }) { Text(AndroidLine.CAST_SETTINGS.render()) }
+                TextButton(onClick = onDismiss) { Text(AndroidLine.CLOSE.render()) }
             }
         })
 }

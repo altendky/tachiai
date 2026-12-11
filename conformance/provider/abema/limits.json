@@ -7,7 +7,8 @@
       "input": {},
       "expected": {
         "responseBytes": 524288,
-        "myListPage": 20
+        "myListPage": 20,
+        "channels": 500
       }
     }
   ]

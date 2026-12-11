@@ -191,6 +191,7 @@ functions! {
     abema_catalog_labels();
     twitch_catalog_labels();
     twitch_catalog_access(state, failure);
+    twitch_catalog_account_failure(state);
     abema_startup_read_failure(failure);
     twitch_startup_read_failure(state, failure);
     catalog_listing_kind(children, lookup, search);
@@ -268,6 +269,7 @@ functions! {
     dash_manifest_shape_allowed(periods, representations);
     dash_representation_base_urls_allowed(count);
     dash_location_allowed(manifest, location);
+    dash_attribute_allowed(name, value);
     media_retry_limits();
     text_may_be_in_language(text, language);
     // Readings of Japanese names in the video (#1383).
@@ -360,6 +362,7 @@ functions! {
     twitch_preparation_failure_reason(step, http_status, access_reached);
     twitch_source_phase(previous, path);
     twitch_live_identity_confirmation(prepared_id, confirmed_id);
+    twitch_not_live_reason(availability);
     twitch_live_permission_codes(permission);
     provider_startup_feed_failure(provider, startup, route);
     // Feed failure mapping and recovery evidence (#1498).
@@ -427,6 +430,8 @@ functions! {
     // Picker (#991 phase 3).
     picker_assignments_apply(state, events);
     picker_text(line);
+    provider_inline_name(primary, provider);
+    android_text(line);
     picker_legacy_twitch_live(instance, stream, resource);
     configured_legacy_id(instance_id, source);
     picker_choice_encode(choice);
@@ -595,11 +600,12 @@ functions! {
     abema_account_wall_usable(accepted_wall_ms, expires_wall_ms, last_wall_ms, now_wall_ms);
     abema_approval_text(line);
     desktop_startup_failure_text(failure);
-    abema_approval_profile(supported, interactive, moved);
+    abema_approval_profile(supported, interactive, instance, homes, slots);
     abema_approval_profile_name(instance);
-    abema_approval_profile_removal(instance, supported, moved, remaining);
+    abema_approval_profile_removal(instance, supported, homes, remaining, slots);
     abema_approval_profiles_decode(#[bytes] document) -> Result;
-    abema_approval_profiles_encode(moved) -> Result bytes;
+    abema_approval_profiles_encode(homes) -> Result bytes;
+    abema_approval_slot_key(slot);
     abema_readiness_apply(config, memo, events);
     abema_readiness_config();
     abema_account_limits();
@@ -630,6 +636,10 @@ functions! {
     abema_renewal_timer_wait_ms(remaining_ms, maximum_wait_ms);
     abema_renewal_verdict(outcome, attempt_current, transport_retryable);
     twitch_account_policy();
+    twitch_account_controls(ready, saved, can_forget, operation);
+    twitch_account_preparation_step(state, failure);
+    twitch_activation_qr();
+    twitch_sign_in_shows_activation(progress);
     twitch_account_shows_failure(state);
     twitch_account_status(route_usable, state);
     twitch_account_status_text(status);
@@ -747,6 +757,16 @@ functions! {
     abema_series_structure(body_text, series_id, season_id, group_id) -> Result;
     abema_series_sections(body_text) -> Result;
     abema_series_contents(body_text) -> Result;
+    abema_series_limits();
+    abema_series_parent(resource);
+    abema_series_request(parent, group, saved);
+    abema_series_answers(request, answer);
+    abema_series_step(request, answer, seen);
+    abema_replay_length_runs_start(resources);
+    abema_replay_length_runs_apply(runs, event);
+    abema_search_intent(kind, identity);
+    abema_lookup_route(input, imported_channel, metadata_available);
+    abema_response_bytes(operation);
     abema_live_channel(body_text, channel_id) -> Result;
     abema_region(page_text) -> Result;
     abema_slot_plan(body_text, channel_id, slot_id, access, chase_authority_ids, now_ms) -> Result;
@@ -754,6 +774,7 @@ functions! {
     abema_replay_length_slot(body_text, channel_id, slot_id, now_ms);
     abema_manifest_seconds(text);
     abema_replay_length_manifest(value, slot_id, media_token);
+    abema_replay_length_manifest_any(value);
     reveal_abema_media_token(body_text);
     reveal_abema_bootstrap_media_token(body_text) -> Result;
     abema_bootstrap_region(page_text) -> Result;
@@ -804,6 +825,7 @@ functions! {
     twitch_continue_watching_request();
     twitch_seek_previews_request(video_id);
     twitch_seek_previews_url(status, body, video_id);
+    twitch_seek_preview_limits();
     twitch_storyboard(info_url, body, video_id);
     twitch_storyboard_sprite_allowed(info_url, video_id, url);
     twitch_helix_following(status, body) -> Result;
@@ -815,6 +837,7 @@ functions! {
     twitch_helix_users(status, body) -> Result;
     twitch_helix_videos(status, body) -> Result;
     twitch_playback_access_answer(kind, body);
+    twitch_playback_access_limits();
     twitch_playback_access_request(kind, resource);
     twitch_playback_resource_valid(kind, resource);
     reveal_twitch_playback_uri(kind, resource, body);
@@ -825,6 +848,8 @@ functions! {
     twitch_public_id_valid(value);
     twitch_public_login_valid(value);
     catalog_retry_at_ms(retry_at_ms, now_wall_ms);
+    catalog_retry_gate_blocks(deadline, now_wall_ms);
+    catalog_retry_gate_deadline(previous, retry_at_ms, now_wall_ms);
     catalog_search_query(search);
     provider_http_redirect(http_status, has_location);
     twitch_helix_cursor_step(visited, next);
@@ -852,6 +877,7 @@ functions! {
     twitch_device_form();
     reveal_twitch_device_token_form(device_code);
     twitch_oauth_url(endpoint);
+    twitch_oauth_reads_body(endpoint, status);
     twitch_api_request_admitted(method, url);
     twitch_refresh_token_valid(token);
     reveal_twitch_refresh_form(refresh_token);

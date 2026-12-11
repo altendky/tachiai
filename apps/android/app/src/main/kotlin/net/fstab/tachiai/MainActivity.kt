@@ -10,6 +10,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import net.fstab.tachiai.core.AndroidLine
+import net.fstab.tachiai.feature.connections.render
 import net.fstab.tachiai.feature.diagnostic.AudioFocusProbeScreen
 import net.fstab.tachiai.feature.diagnostic.AbemaTwitchSingleWebContentsProbeScreen
 import net.fstab.tachiai.feature.diagnostic.TwitchReplayAlignmentProbeScreen
@@ -113,7 +115,7 @@ class MainActivity : ComponentActivity() {
         if (!BuildConfig.DEBUG || android.os.Build.VERSION.SDK_INT < 28 &&
             nativeMenuRequest() == null && !hasExplicitDiagnostic()) {
             setContent { MaterialTheme {
-                androidx.compose.material3.Text("Tachiai requires Android 9 or later.", Modifier.safeDrawingPadding())
+                androidx.compose.material3.Text(AndroidLine.REQUIRES_ANDROID9.render(), Modifier.safeDrawingPadding())
             } }
             return
         }

@@ -1200,6 +1200,54 @@
       }
     },
     {
+      "name": "twitchActivationQrHelp",
+      "input": {
+        "line": {
+          "kind": "twitchActivationQrHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Scan with another device to open Twitch activation. If Twitch asks for a code, enter the code below."
+          }
+        ]
+      }
+    },
+    {
+      "name": "twitchActivationQrUnavailable",
+      "input": {
+        "line": {
+          "kind": "twitchActivationQrUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "QR code unavailable. Use the activation code or open a browser."
+          }
+        ]
+      }
+    },
+    {
+      "name": "retryOpeningTwitchConnection",
+      "input": {
+        "line": {
+          "kind": "retryOpeningTwitchConnection"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Retry opening Twitch connection"
+          }
+        ]
+      }
+    },
+    {
       "name": "configuredStreams",
       "input": {
         "line": {
@@ -1976,6 +2024,216 @@
           {
             "kind": "literal",
             "text": "Dismiss stream notice"
+          }
+        ]
+      }
+    },
+    {
+      "name": "fixInvalidName",
+      "input": {
+        "line": {
+          "kind": "fixInvalidName"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Edit name to fix an invalid name."
+          }
+        ]
+      }
+    },
+    {
+      "name": "streamCollections",
+      "input": {
+        "line": {
+          "kind": "streamCollections"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Stream collections"
+          }
+        ]
+      }
+    },
+    {
+      "name": "addPublicAbemaItem",
+      "input": {
+        "line": {
+          "kind": "addPublicAbemaItem"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Add a public ABEMA item"
+          }
+        ]
+      }
+    },
+    {
+      "name": "cancelAddingAbemaItem",
+      "input": {
+        "line": {
+          "kind": "cancelAddingAbemaItem"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Cancel adding ABEMA item"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sharedItemAvailabilityUnknown",
+      "input": {
+        "line": {
+          "kind": "sharedItemAvailabilityUnknown"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Availability is unknown. Choose an ABEMA provider, then preview and Add. Nothing has been saved."
+          }
+        ]
+      }
+    },
+    {
+      "name": "readingAbemaProviders",
+      "input": {
+        "line": {
+          "kind": "readingAbemaProviders"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reading ABEMA providers…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "chooseProvider",
+      "input": {
+        "line": {
+          "kind": "chooseProvider",
+          "provider": "Tokyo · ABEMA"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Choose Tokyo · ABEMA"
+          }
+        ]
+      }
+    },
+    {
+      "name": "chooseProviderDescription",
+      "input": {
+        "line": {
+          "kind": "chooseProviderDescription",
+          "provider": "ABEMA"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Choose provider: ABEMA"
+          }
+        ]
+      }
+    },
+    {
+      "name": "noAbemaProviders",
+      "input": {
+        "line": {
+          "kind": "noAbemaProviders"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "No ABEMA providers are available. Return to Tachiai to configure a provider."
+          }
+        ]
+      }
+    },
+    {
+      "name": "sharedItemDiscarded",
+      "input": {
+        "line": {
+          "kind": "sharedItemDiscarded"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The shared item was discarded. Share the public link again to continue."
+          }
+        ]
+      }
+    },
+    {
+      "name": "sharedItemUnsupported",
+      "input": {
+        "line": {
+          "kind": "sharedItemUnsupported"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Share one bare public ABEMA link. Other text, rich text and attachments are not supported."
+          }
+        ]
+      }
+    },
+    {
+      "name": "abemaProvidersUnreadable",
+      "input": {
+        "line": {
+          "kind": "abemaProvidersUnreadable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA providers could not be read. Retry or cancel; nothing was saved."
+          }
+        ]
+      }
+    },
+    {
+      "name": "selectedProviderUnopenable",
+      "input": {
+        "line": {
+          "kind": "selectedProviderUnopenable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The selected provider could not be opened. Retry to choose again; nothing was saved."
           }
         ]
       }

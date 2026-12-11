@@ -7,7 +7,8 @@ import org.json.JSONObject
 
 internal object AbemaSeriesMetadataIpc {
     const val START = 1; const val CANCEL = 2; const val PULSE = 3; const val RESULT = 4
-    const val OPERATION_MS = 45_000L; const val CLEANUP_MS = 20_000L; const val PULSE_MS = 200L
+    // One run's budget, the shared core's (#991).
+    val OPERATION_MS = ABEMA_METADATA_RUN_MS; const val CLEANUP_MS = 20_000L; const val PULSE_MS = 200L
     class Start(val nonce: String, val instanceId: String, val page: AbemaSeriesPageRequest,
         val ownerProof: String, val deadline: Long) { override fun toString() = "AbemaSeriesStart(redacted)" }
     class Result(val nonce: String, val outcome: String, val page: AbemaSeriesPage? = null) {

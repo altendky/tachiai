@@ -1,6 +1,8 @@
 package net.fstab.tachiai.provider.twitch.catalog
 
 import kotlinx.coroutines.runBlocking
+import net.fstab.tachiai.core.TwitchAuthFailure
+import net.fstab.tachiai.core.TwitchSignInFailure
 import net.fstab.tachiai.provider.twitch.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -46,8 +48,7 @@ class TwitchCatalogAuthResponseShapeTest {
         val shapes = mutableListOf<TwitchCatalogAuthResponseShape>()
         val result = requestTwitchCatalogAuthorization(transport, clockMs = { now }, waitMs = { now += it },
             onResponseShape = { shapes += it }) as TwitchCatalogAuthorizationResult.Failed
-        assertEquals(TwitchCatalogAuthFailure.REJECTED, result.failure)
-        assertEquals(DeviceAuthPhase.REJECTED, result.phase)
+        assertEquals(TwitchSignInFailure.Auth(TwitchAuthFailure.REJECTED), result.failure)
         assertEquals(listOf(DeviceLifetimeShape.ZERO), shapes.map { it.lifetime })
         assertFalse(shapes.toString().contains("private"))
         assertTrue(closed)

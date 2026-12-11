@@ -1,7 +1,7 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { abemaDeclaredMediaVerdict } from './abema-protected-binding';
 import { dashManifestLoad, type DashManifestLoadHistory } from './abema-dash-loads';
-import { dashBaseUrlElement, dashLocationAllowed, dashManifestShapeAllowed, dashRepresentationBaseUrlsAllowed,
+import { dashAttributeAllowed, dashBaseUrlElement, dashLocationAllowed, dashManifestShapeAllowed, dashRepresentationBaseUrlsAllowed,
   dashSegmentTimelineExpansion } from './abema-dash-model';
 import { createClosedBrowserFetch } from './twitch-transport';
 import { MediaRequestTimer, mediaRequestTiming, type MediaRequestTiming } from './media-request-timer';
@@ -60,7 +60,75 @@ export async function loadDashAdmission(): Promise<DashAdmission> {
   await core.default(); return coreDashAdmission(core);
 }
 
+// The manifest Shaka parses, written out from the audited document (#1487).
+// Shaka's XML reader (shaka.util.TXml) is not an XML parser: it skips any
+// characters before an attribute's name (so `_r` is its `r`), finds
+// namespaced attributes through one global prefix table, hoists processing
+// instructions' contents, and leaves entities in attribute values, decoding
+// them only in text and a few URL attributes. So only what it reads exactly
+// as the audit read it is written:
+// - elements, attributes and text, with no comments, processing
+//   instructions, CDATA sections or namespace declarations of the source;
+// - attribute names starting with an ASCII letter (Media3 reads no others);
+// - prefixed names only where Media3 reads them by their written names, with
+//   the namespaces Shaka finds them by declared on the root: none of them is
+//   an XLink name, so no XLink can be found through the prefix table;
+// - each attribute value as it is, quoted with a quote it does not contain;
+//   text with `&` and `<` escaped, which Shaka decodes once.
+// Features Media3 never reads are left out (#1375): UTCTiming, content
+// steering, MPD patches, XInclude, a template's index, timeline patterns
+// (which Shaka expands without the audit's bound), an index read from
+// another file, and chunks (`k`, which Shaka splits each segment into).
+// Callback events are left out too: Shaka requests each one's URL, and
+// Media3 does nothing with them.
+// Returns null for a manifest the core's attribute rule refuses (#1487),
+// which the audit has already refused: a value with both quotes cannot be
+// quoted, and Shaka would decode a URL attribute's entities again.
+const MPD_NAMESPACE = 'urn:mpeg:dash:schema:mpd:2011';
+const SHAKA_PREFIXES = [['cenc', 'urn:mpeg:cenc:2013'], ['scte214', 'urn:scte:dash:scte214-extensions']] as const;
+const PREFIXED_NAMES = new Set(['cenc:default_KID', 'cenc:pssh', 'scte214:supplementalCodecs', 'scte214:supplementalProfiles']);
+const IGNORED_ELEMENTS = new Set(['UTCTiming', 'ContentSteering', 'PatchLocation', 'Pattern', 'RepresentationIndex']);
+const CALLBACK_EVENTS = 'urn:mpeg:dash:event:callback:2015';
+
+export function shakaManifest(root: Element): string | null {
+  const out: string[] = [];
+  const kept = (element: Element) => !IGNORED_ELEMENTS.has(element.tagName) && element.namespaceURI !== 'http://www.w3.org/2001/XInclude' &&
+    (!element.tagName.includes(':') || PREFIXED_NAMES.has(element.tagName)) &&
+    !(element.tagName === 'EventStream' && element.getAttribute('schemeIdUri') === CALLBACK_EVENTS);
+  const attributeKept = (element: Element, { name, namespaceURI }: Attr) => namespaceURI !== 'http://www.w3.org/2000/xmlns/' &&
+    (name.includes(':') ? PREFIXED_NAMES.has(name) : /^[A-Za-z]/.test(name) &&
+      !(name === 'index' && element.tagName === 'SegmentTemplate') && !(name === 'k' && ['S', 'SegmentTemplate'].includes(element.tagName)));
+  const write = (element: Element, isRoot: boolean): boolean => {
+    out.push('<', element.tagName);
+    if (isRoot) {
+      out.push(` xmlns="${MPD_NAMESPACE}"`);
+      for (const [prefix, namespace] of SHAKA_PREFIXES) out.push(` xmlns:${prefix}="${namespace}"`);
+    }
+    for (const attribute of element.attributes) {
+      if (!attributeKept(element, attribute)) continue;
+      const value = attribute.value, quote = value.includes('"') ? "'" : '"';
+      if (!dashAttributeAllowed(attribute.name, value)) return false;
+      out.push(' ', attribute.name, '=', quote, value, quote);
+    }
+    const start = out.push('>');
+    for (const node of element.childNodes) {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        if (kept(node as Element) && !write(node as Element, false)) return false;
+      } else if (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.CDATA_SECTION_NODE) {
+        out.push((node.nodeValue ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;'));
+      }
+    }
+    if (out.length === start) out[start - 1] = '/>'; else out.push('</', element.tagName, '>');
+    return true;
+  };
+  return root.tagName === 'MPD' && write(root, true) ? out.join('') : null;
+}
+
 const emptySnapshot = (): Snapshot => ({ files: new Map(), streams: new Map() });
+// A single-file index read while its stream is indexed: the index of one of
+// the stream's files, or for WebM its initialization's exact byte range.
+const indexRead = (initialization: boolean, uris: string[], start: number | null, end: number | null) =>
+  initialization ? `init ${start} ${end} ${JSON.stringify(uris)}` : `index ${JSON.stringify(uris)}`;
 const declares = (snapshot: Snapshot, uri: string, use: string) => {
   const uses = snapshot.files.get(uri);
   return uses === use || typeof uses === 'object' && uses.has(use);
@@ -86,11 +154,11 @@ export class AbemaDashPolicy {
   private current = emptySnapshot();
   private previous = emptySnapshot();
   private publication: Promise<void> = Promise.resolve();
-  private indexing = false;
-  // The requests admitted while the stream being indexed reads its index.
-  private indexRequests = 0;
+  // The window of the stream being indexed (#1487): the reads admitted in
+  // it, each of which must turn out to be that stream's own.
+  private indexing?: { admitted: number; reads: Set<string> };
   // The last manifest the audit admitted, as the SDK will read it.
-  private audited?: { bytes: Uint8Array; document: Document; rewritten: boolean };
+  private audited?: { bytes: Uint8Array; document: Document };
   private bytes = 0;
   private requests = 0;
   // The source's manifest loads so far, by the core's rule (#1373).
@@ -167,33 +235,36 @@ export class AbemaDashPolicy {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     if (/<!\s*(DOCTYPE|ENTITY)\b/i.test(text) || text.includes('\0')) this.fail('MANIFEST');
     const document = new DOMParser().parseFromString(text, 'application/xml');
-    if (document.documentElement.localName !== 'MPD' || document.documentElement.namespaceURI !== 'urn:mpeg:dash:schema:mpd:2011' ||
+    // Media3 and Shaka both find the root by its written name.
+    if (document.documentElement.tagName !== 'MPD' || document.documentElement.namespaceURI !== 'urn:mpeg:dash:schema:mpd:2011' ||
         document.getElementsByTagName('parsererror').length) this.fail('MANIFEST');
     // The core's document limits (#1276), counted as Android's preflight
     // counts them: elements, depth with the root at 1, and attributes
-    // without namespace declarations.
+    // without namespace declarations. Each attribute as written, namespace
+    // declarations too, by the core's attribute rule (#1487).
     const nodes: [Element, number][] = [[document.documentElement, 1]];
     let count = 0;
     while (nodes.length) {
       const [element, depth] = nodes.pop()!;
       if (++count > limits.elements || depth > limits.depth ||
           [...element.attributes].filter(a => a.namespaceURI !== 'http://www.w3.org/2000/xmlns/').length > limits.attributes) this.fail('LIMIT');
+      if (![...element.attributes].every(a => dashAttributeAllowed(a.name, a.value))) this.fail('MANIFEST');
       this.checkProtectionElement(element);
       for (const child of element.children) nodes.push([child, depth + 1]);
     }
-    const rewritten = this.auditModel(document.documentElement, limits);
-    this.audited = { bytes, document, rewritten };
+    this.auditModel(document.documentElement, limits);
+    this.audited = { bytes, document };
   }
 
   // The core's model rules (#1375), on the elements Android's Media3 parser
   // reads, by their written names: its periods and representations, each
   // base URL, each segment timeline's elements, and a Location naming the
   // manifest itself.
-  private auditModel(root: Element, limits: DashAdmission): boolean {
+  private auditModel(root: Element, limits: DashAdmission): void {
     const children = (element: Element, name: string) => [...element.children].filter(child => child.tagName === name);
     const segmentKinds = ['SegmentBase', 'SegmentList', 'SegmentTemplate'];
     type Base = { kind: string; timescale?: string };
-    let timeline = 0, baseUrls = 0, periods = 0, representations = 0, rewritten = false;
+    let timeline = 0, baseUrls = 0, periods = 0, representations = 0;
     // Each level's base URLs: one for each absolute BaseURL and one for each
     // inherited per relative one; the inherited ones without any.
     const level = (element: Element, inherited: number) => {
@@ -232,7 +303,6 @@ export class AbemaDashPolicy {
               if (next && !next.hasAttribute('t')) next.setAttribute('t', String(start));
               entry.remove();
             }
-            rewritten = true;
           }
         });
       }
@@ -261,33 +331,19 @@ export class AbemaDashPolicy {
       }
     }
     if (!dashManifestShapeAllowed(periods, representations, limits)) this.fail('LIMIT');
-    return rewritten;
   }
 
-  // Android's Media3 parser reads none of these: it uses the device's clock
-  // for every manifest, and does not follow XLink, content steering, MPD
-  // patches, XInclude or a template's index. Shaka would act on each, so
-  // they are removed before it parses the manifest (#1375).
-  // The audited document is used, with its timelines written out.
+  // The manifest Shaka parses is written out from the audited document, with
+  // its timelines written out, so Shaka reads only what the audit read
+  // (#1487). Features Android's Media3 parser never reads are left out
+  // (#1375): it uses the device's clock for every manifest, and does not
+  // follow XLink, content steering, MPD patches, XInclude, a template's index,
+  // timeline patterns, an index elsewhere than its file, or chunks.
   private withoutIgnoredFeatures(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
     const audited = this.audited;
     this.audited = undefined;
     if (audited?.bytes !== bytes) this.fail('MANIFEST');
-    const { document } = audited;
-    let changed = audited.rewritten;
-    for (const element of [...document.getElementsByTagName('*')]) {
-      if (!element.isConnected) continue;
-      if (['UTCTiming', 'ContentSteering', 'PatchLocation'].includes(element.localName) ||
-          element.namespaceURI === 'http://www.w3.org/2001/XInclude') { element.remove(); changed = true; continue; }
-      for (const attribute of [...element.attributes]) {
-        // Shaka finds XLink attributes by their conventional prefix.
-        if (attribute.namespaceURI === 'http://www.w3.org/1999/xlink' || attribute.prefix === 'xlink' ||
-            element.localName === 'SegmentTemplate' && !attribute.namespaceURI && attribute.localName === 'index') {
-          element.removeAttributeNode(attribute); changed = true;
-        }
-      }
-    }
-    return changed ? new TextEncoder().encode(new XMLSerializer().serializeToString(document)) : bytes;
+    return new TextEncoder().encode(shakaManifest(audited.document.documentElement) ?? this.fail('MANIFEST'));
   }
   // `known` holds files an earlier snapshot already admitted: admitMedia
   // depends on the URL alone, so each file is checked once.
@@ -327,9 +383,9 @@ export class AbemaDashPolicy {
     for (const [stream, index] of streams) {
       this.checkProtectionStream(stream);
       this.publicationStage = 'INDEX';
-      this.indexing = true; this.indexRequests = 0;
+      const indexed = this.indexing = { admitted: 0, reads: new Set<string>() };
       try { await stream.createSegmentIndex(); }
-      finally { this.indexing = false; }
+      finally { this.indexing = undefined; }
       this.active();
       if (!stream.segmentIndex) this.fail('RESOURCE');
       this.publicationStage = 'REFERENCES';
@@ -347,7 +403,14 @@ export class AbemaDashPolicy {
         // References usually share one initialization reference: declare it once.
         const initialization = (ref as MediaReference).initSegmentReference;
         if (initialization && initialization !== lastInitialization) { add(index, initialization, 'init'); lastInitialization = initialization; }
+        if (indexed.reads.size) {
+          indexed.reads.delete(indexRead(false, ref.getUris(), null, null));
+          if (initialization) indexed.reads.delete(indexRead(true, initialization.getUris(), initialization.getStartByte(), initialization.getEndByte()));
+        }
       }
+      // A read admitted while this stream was indexed that is not its own
+      // file's index or initialization (#1487).
+      if (indexed.reads.size) this.fail('EARLY_INDEX');
     }
     this.active();
     if (!files.size) this.fail('RESOURCE');
@@ -426,15 +489,19 @@ export class AbemaDashPolicy {
       // A single-file (SegmentBase) representation's index, which Shaka
       // reads while this policy builds the stream's declared files (#1375).
       // Android declares that index with the stream's files; here it is
-      // admitted as it is read: at most an index and, for WebM, its
-      // initialization, each an explicit byte range of files the provider's
-      // rule admits. Waiting on our own publication would deadlock it.
-      if (!this.indexing || ++this.indexRequests > 2 || context?.type !== advanced.MEDIA_SEGMENT && context?.type !== advanced.INIT_SEGMENT ||
+      // admitted as it is read, in the window of the stream being indexed:
+      // at most an index and, for WebM, its initialization, each an explicit
+      // byte range of files the provider's rule admits. Each must then be
+      // that stream's own (#1487). Waiting on our own publication would
+      // deadlock it.
+      const indexed = this.indexing;
+      if (!indexed || ++indexed.admitted > 2 || context?.type !== advanced.MEDIA_SEGMENT && context?.type !== advanced.INIT_SEGMENT ||
           Object.keys(request.headers).length !== 1) this.fail('EARLY_INDEX');
       const [[name, value]] = Object.entries(request.headers);
       const range = typeof value === 'string' ? /^bytes=([0-9]+)-([0-9]+)$/.exec(value) : null;
       if (name.toLowerCase() !== 'range' || !range || !Number.isSafeInteger(Number(range[1])) || !Number.isSafeInteger(Number(range[2])) ||
           Number(range[2]) < Number(range[1]) || request.uris.some(uri => !this.admitMedia(uri))) this.fail('EARLY_INDEX');
+      indexed.reads.add(indexRead(context.type === advanced.INIT_SEGMENT, request.uris, Number(range[1]), Number(range[2])));
       this.issue(request, { kind: 'index', uris: JSON.stringify(request.uris), headers: JSON.stringify(Object.entries(request.headers)),
         owners: [], range: { start: Number(range[1]), end: Number(range[2]) } });
       return 'index';

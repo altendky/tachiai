@@ -117,7 +117,7 @@ class MainProcessRestartActivity : ComponentActivity() {
                     if (resumed) handler.post(poll)
                 }
             })
-            addView(Button(this@MainProcessRestartActivity).apply { text = "Close"; setOnClickListener { finish() } })
+            addView(Button(this@MainProcessRestartActivity).apply { text = restartRelayText(RestartRelayLine.CLOSE).render(); setOnClickListener { finish() } })
         })
     }
 }

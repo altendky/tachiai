@@ -11,9 +11,7 @@ import net.fstab.tachiai.provider.catalog.*
 // length is its reserved slot span; the real length exists only in its replay
 // manifest. The metadata runtime reads each manifest through playback's own
 // source path and returns whole seconds only: no URL, token or manifest text.
-internal const val ABEMA_REPLAY_LENGTH_LIMIT = REPLAY_LENGTH_LIMIT
-// Runtime runs per listing page: each reads what its time limit allows.
-internal const val ABEMA_REPLAY_LENGTH_RUNS = 3
+internal val ABEMA_REPLAY_LENGTH_LIMIT = REPLAY_LENGTH_LIMIT
 
 internal class AbemaReplayLengthRequest(slots: List<AbemaSlotRequest>) {
     val slots: List<AbemaSlotRequest> = Collections.unmodifiableList(slots.toList())

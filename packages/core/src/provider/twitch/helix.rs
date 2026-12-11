@@ -20,6 +20,9 @@ use crate::provider::{json, text, time};
 const RESPONSE_BYTES: usize = 128 * 1024;
 /// Rows on one Helix page.
 const MAX_ROWS: usize = 100;
+/// Listing continuations an account keeps, and live identities awaiting
+/// confirmation (Android's `TwitchProviderCatalog` handles).
+const MAX_HANDLES: usize = 32;
 /// A row value longer than this, in UTF-16 units, refuses the page.
 const MAX_FIELD_UNITS: usize = 2048;
 /// Display names and titles.
@@ -61,6 +64,11 @@ pub struct TwitchHelixLimits {
     pub response_bytes: i32,
     /// Rows on one page.
     pub max_rows: i32,
+    /// Listing continuations kept per account; the oldest is forgotten
+    /// first.
+    pub max_continuations: i32,
+    /// Live identities kept awaiting their confirmation per account.
+    pub max_live_identities: i32,
 }
 
 /// Twitch Helix response limits.
@@ -69,6 +77,8 @@ pub fn twitch_helix_limits() -> TwitchHelixLimits {
     TwitchHelixLimits {
         response_bytes: RESPONSE_BYTES as i32,
         max_rows: MAX_ROWS as i32,
+        max_continuations: MAX_HANDLES as i32,
+        max_live_identities: MAX_HANDLES as i32,
     }
 }
 

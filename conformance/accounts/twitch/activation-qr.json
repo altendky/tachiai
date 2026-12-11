@@ -1,0 +1,14 @@
+{
+  "function": "twitch_activation_qr",
+  "description": "The activation QR code's encoding (#1491; Android's TwitchActivationQrCode): a four-module quiet zone and error correction M.",
+  "cases": [
+    {
+      "name": "encoding",
+      "input": {},
+      "expected": {
+        "margin": 4,
+        "errorCorrection": "m"
+      }
+    }
+  ]
+}

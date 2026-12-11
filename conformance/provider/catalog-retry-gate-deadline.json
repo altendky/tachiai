@@ -1,0 +1,69 @@
+{
+  "function": "catalog_retry_gate_deadline",
+  "description": "A rate-limited request's retry gate deadline (Android's TwitchBroadcasterRetryGate.observe): the later of the gate's previous deadline and catalog_retry_at_ms.",
+  "cases": [
+    {
+      "name": "first limit with a stated retry time",
+      "input": {
+        "previous": null,
+        "retryAtMs": 1700000005000,
+        "nowWallMs": 1700000000000
+      },
+      "expected": 1700000005000
+    },
+    {
+      "name": "first limit without a retry time waits a minute",
+      "input": {
+        "previous": null,
+        "retryAtMs": null,
+        "nowWallMs": 1700000000000
+      },
+      "expected": 1700000060000
+    },
+    {
+      "name": "a retry time past a day is held to a day",
+      "input": {
+        "previous": null,
+        "retryAtMs": 1700172800000,
+        "nowWallMs": 1700000000000
+      },
+      "expected": 1700086400000
+    },
+    {
+      "name": "a retry time in the past is now",
+      "input": {
+        "previous": null,
+        "retryAtMs": 1699999995000,
+        "nowWallMs": 1700000000000
+      },
+      "expected": 1700000000000
+    },
+    {
+      "name": "a later previous deadline is kept",
+      "input": {
+        "previous": 1700000030000,
+        "retryAtMs": 1700000005000,
+        "nowWallMs": 1700000000000
+      },
+      "expected": 1700000030000
+    },
+    {
+      "name": "an earlier previous deadline is extended",
+      "input": {
+        "previous": 1700000001000,
+        "retryAtMs": 1700000005000,
+        "nowWallMs": 1700000000000
+      },
+      "expected": 1700000005000
+    },
+    {
+      "name": "a negative clock counts as zero",
+      "input": {
+        "previous": null,
+        "retryAtMs": null,
+        "nowWallMs": -5
+      },
+      "expected": 60000
+    }
+  ]
+}

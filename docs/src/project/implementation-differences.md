@@ -1017,6 +1017,48 @@ tested against the core's vectors. The mechanisms differ where the players do
   accepts only ASCII digits and refuses hexadecimal floating-point durations,
   so a manifest using either is refused on the web where Android may play it.
 
+### Viewer time bounds on web and desktop
+
+Android's viewer times four steps with the shared core's `playback_limits`
+([#1498](https://github.com/altendky/tachiai/issues/1498)). Desktop uses the
+same bound for the route install, its one matching step. The other steps
+exist only in Android's mechanisms:
+
+- **Authorization check.** Android polls each playing feed's session for
+  its login every 5 s (`authorization_poll_ms`). On web and desktop, a
+  Twitch feed's player checks the login is still current every time the
+  viewer observes it (every 250 ms), and fails with Android's expired login
+  when it isn't. An invalidation (signing out, a replaced login, its stated
+  expiry) retires the feed at once. The check is local, as Android's is, so
+  it needs no separate poll. ABEMA plays as a guest on web and desktop, so
+  there is no ABEMA account to check.
+- **Route install.** Android installs ABEMA's route as the process-wide
+  WebView proxy override, and fails ABEMA's feeds if it isn't applied within
+  3 s (`route_install_ms`). Desktop main points the app session at its
+  dispatcher once, then moves a provider to its route by pushing the
+  dispatcher a new table. The session proxy and each table's
+  acknowledgement both have the same bound:
+  - A proxy install that outlasts it stops the dispatcher and puts the
+    session back to the system network, as a failed install does.
+  - A table that isn't acknowledged in time leaves the dispatcher untrusted,
+    as a refused one does.
+
+  A saved route's sidecar start keeps its own 40 s bound, above the route
+  bridge's 35 s startup bound. That start is Android's route session start,
+  not the install. The browser runs only the System network, so it installs
+  no route.
+- **First live position.** Android's Media3 player seeks a live feed to its
+  default position once the feed is ready. If no valid live position
+  follows within 8 s (`live_catch_up_ms`), the feed fails with
+  `LIVE_POSITION_FAILED`. Shaka loads a live stream at its default position
+  within the feed's preparation bound, so the web takes no separate seek and
+  has no such deadline.
+- **Original player pause.** Android pauses a provider's original player
+  before native playback. If it hasn't paused within 3 s
+  (`original_pause_ms`), the feed fails with `ORIGINAL_PLAYER_NOT_PAUSED`.
+  Web and desktop feeds play only in the app's own players, so there is no
+  provider player to pause.
+
 ### Route engine on web and desktop
 
 The web and desktop apps run the shared core's route ownership engine

@@ -278,6 +278,45 @@ test('without a dispatcher, only providers that are not on the system network ar
   }
 });
 
+// The session's proxy is installed within the core's route install bound, as
+// Android's WebView proxy override (#1498): one that outlasts it stops the
+// dispatcher and puts the session back to the system network behind it.
+test('a session proxy install that outlasts the core bound goes back to the system network', { skip: !built && 'npm run build:sidecar first' }, async () => {
+  const proxies = [];
+  const session = { setProxy: config => { proxies.push(config); return config.mode === 'fixed_servers' ? new Promise(() => {}) : Promise.resolve(); },
+    closeAllConnections: async () => {} };
+  const { manager, state } = managed(session, []);
+  try {
+    const began = Date.now();
+    await manager.open();
+    assert.ok(Date.now() - began >= core.playbackLimits().routeInstallMs);
+    assert.deepEqual(proxies.map(config => config.mode), ['fixed_servers', 'system']);
+    assert.ok(state.lines.some(line => / process=DISPATCHER event=PROXY_FAILED/.test(line)), state.lines.join('\n'));
+    await until(() => children('route-dispatcher').length === 0);
+    assert.equal(manager.blocks('https://example.com/'), false);
+  } finally {
+    await manager.stopAll();
+  }
+});
+
+// The dispatcher's acknowledgement of each table, which moves a provider to
+// its route, has the same bound (#1498).
+test('the dispatcher acknowledges each table within the core route install bound', { skip: !built && 'npm run build:sidecar first' }, async () => {
+  const session = { setProxy: async () => {}, closeAllConnections: async () => {} };
+  const bounds = [], apply = RouteProcess.prototype.apply;
+  RouteProcess.prototype.apply = function (revision, update, timeoutMs) { bounds.push(timeoutMs); return apply.call(this, revision, update, timeoutMs); };
+  const { manager } = managed(session, []);
+  try {
+    await manager.open();
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: ['system'] }]);
+    assert.ok(bounds.length > 0);
+    assert.deepEqual(new Set(bounds), new Set([core.playbackLimits().routeInstallMs]));
+  } finally {
+    RouteProcess.prototype.apply = apply;
+    await manager.stopAll();
+  }
+});
+
 // R2: Watch walks the provider's routes in order; a route whose tunnel is
 // refused is passed over for the next, with Android's status lines, and a
 // walk that finds none fails without ever going direct.

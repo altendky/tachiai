@@ -7,7 +7,8 @@ import type { RouteSidecarRecord } from '../../../build/core/node/tachiai_core_w
 
 // Above the native sidecar's 35 s startup bound (OpenVPN and OpenConnect).
 const READY_TIMEOUT_MS = 40000;
-const APPLY_TIMEOUT_MS = 5000;
+// A build's "--kinds" report.
+const KINDS_TIMEOUT_MS = 5000;
 // Longer than the route processes' own 5 s cleanup bound.
 const STOP_TIMEOUT_MS = 7000;
 const LINE_LIMIT = 4096;
@@ -32,7 +33,7 @@ export function routeKinds(path: string | undefined): Promise<AppRouteKind[]> {
   if (!path || !existsSync(path)) return Promise.resolve([]);
   return new Promise(resolve => {
     try {
-      execFile(path, ['--kinds'], { env: routeEnvironment(), timeout: APPLY_TIMEOUT_MS, maxBuffer: LINE_LIMIT, windowsHide: true },
+      execFile(path, ['--kinds'], { env: routeEnvironment(), timeout: KINDS_TIMEOUT_MS, maxBuffer: LINE_LIMIT, windowsHide: true },
         (error, stdout) => resolve(error ? [] : parseRouteKinds(stdout)));
     } catch { resolve([]); }
   });
@@ -114,11 +115,12 @@ export class RouteProcess {
     });
   }
 
-  // Sends one update line and waits for its acknowledgement.
-  apply(revision: number, update: object): Promise<boolean> {
+  // Sends one update line and waits at most `timeoutMs` for its
+  // acknowledgement.
+  apply(revision: number, update: object, timeoutMs: number): Promise<boolean> {
     if (this.exited || this.stopping) return Promise.resolve(false);
     return new Promise(resolve => {
-      const timer = setTimeout(() => { this.acks.delete(revision); resolve(false); }, APPLY_TIMEOUT_MS);
+      const timer = setTimeout(() => { this.acks.delete(revision); resolve(false); }, timeoutMs);
       this.acks.set(revision, applied => { clearTimeout(timer); resolve(applied); });
       try { this.child.stdin!.write(JSON.stringify(update) + '\n'); } catch { this.acks.get(revision)?.(false); this.acks.delete(revision); }
     });

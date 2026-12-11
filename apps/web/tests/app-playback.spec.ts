@@ -73,6 +73,12 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
   await expect(page.locator('#pane-B video')).toHaveCount(1);
   const position = await page.locator('#pane-B video').evaluate(video => (video as HTMLVideoElement).currentTime);
   await expect.poll(() => page.locator('#pane-B video').evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(position + .1);
+  // A login that stops being current without an invalidation retires its
+  // feed at the player's next observation, as Android's authorization check
+  // does (#1498).
+  await page.evaluate(id => { for (const [owner, account] of (window as any).ownedNormalPlayback.owners) if (owner !== id) account.owner.valid = false; }, accountA);
+  await expect(page.locator('#message-B span')).toContainText('The saved Twitch login expired.', { timeout: 10000 });
+  await expect(page.locator('#pane-B video')).toHaveCount(0);
   if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
   // Preparation steps, each feed's state and the retired account's failure,

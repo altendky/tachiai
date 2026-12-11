@@ -870,7 +870,7 @@ test('leaving the page pauses a pending sign-in instead of cancelling it', async
       { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
     await f.account.dispose();
     f.manager = new BrowserAppAccounts({ createAccount: (id, store) => { const account = new TwitchAppAccount(id, { ...f.options, store }); f.peers.push(account); return account; } });
-    f.provider = { ...defaultAppConfig().providers[1], id: f.id, routes: ['system'] }; f.manager.sync([f.provider]);
+    f.provider = { ...(await defaultAppConfig()).providers[1], id: f.id, routes: ['system'] }; f.manager.sync([f.provider]);
   });
   await expect.poll(() => page.evaluate(() => { const f = (window as any).accountTest; return f.manager.observe(f.provider).busy; })).toBe(false);
   const away = await page.evaluate(async () => {
@@ -953,7 +953,7 @@ test('a failed sign-in shows the core\'s two lines, as Android does', async ({ p
       ready: async () => true, admission: () => ({ admit: async () => true, close() {} }) };
     const manager = new BrowserAppAccounts({ routes, createAccount: (id: string, store: unknown, wrap?: (transport: typeof fetch) => typeof fetch) =>
       new TwitchAppAccount(id, { ...f.options, store, fetch: wrap ? wrap(f.options.fetch) : f.options.fetch }) });
-    const provider = { ...defaultAppConfig().providers[1], id: f.id, routes: [route] };
+    const provider = { ...(await defaultAppConfig()).providers[1], id: f.id, routes: [route] };
     manager.sync([provider]);
     for (let wait = 0; wait < 50 && manager.observe(provider)?.busy; wait++) await new Promise(resolve => setTimeout(resolve, 20));
     await manager.connect(provider).catch(() => {});
@@ -977,7 +977,7 @@ test('the account section shows Android\'s status, progress and message lines', 
       ready: async () => true, admission: () => ({ admit: async () => true, close() {} }) };
     const manager = new BrowserAppAccounts({ routes, createAccount: (id: string, store: unknown, wrap?: (transport: typeof fetch) => typeof fetch) =>
       new TwitchAppAccount(id, { ...f.options, store, fetch: wrap ? wrap(f.options.fetch) : f.options.fetch }) });
-    const provider = { ...defaultAppConfig().providers[1], id: f.id, routes: [route] };
+    const provider = { ...(await defaultAppConfig()).providers[1], id: f.id, routes: [route] };
     const view = () => { const { status, progress, message } = manager.observe(provider)!; return { status, progress, message }; };
     manager.sync([provider]);
     for (let wait = 0; wait < 50 && manager.observe(provider)?.busy; wait++) await new Promise(resolve => setTimeout(resolve, 20));
@@ -1181,7 +1181,7 @@ test('an unavailable-route manager exposes local Forget while saved authority st
       { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
     await f.account.dispose(); f.before = { ...f.counts };
     f.manager = new BrowserAppAccounts({ createAccount: (id, store) => { const account = new TwitchAppAccount(id, { ...f.options, store }); f.peers.push(account); return account; } });
-    f.provider = { ...defaultAppConfig().providers[1], id: f.id, routes: [crypto.randomUUID()] }; f.manager.sync([f.provider]);
+    f.provider = { ...(await defaultAppConfig()).providers[1], id: f.id, routes: [crypto.randomUUID()] }; f.manager.sync([f.provider]);
   });
   await expect.poll(() => page.evaluate(() => { const f = (window as any).accountTest; return f.manager.observe(f.provider).canForget; })).toBe(true);
   const result = await page.evaluate(async () => {
@@ -1218,7 +1218,7 @@ test('the desktop app runs a routed instance\'s account over its saved route onl
     };
     f.manager = new BrowserAppAccounts({ createAccount: create(true), routes: f.routes });
     f.browser = new BrowserAppAccounts({ createAccount: create(false) });
-    f.provider = { ...defaultAppConfig().providers[1], id: f.id, routes: [route, 'system'] };
+    f.provider = { ...(await defaultAppConfig()).providers[1], id: f.id, routes: [route, 'system'] };
     f.manager.sync([f.provider]);
   });
   await expect.poll(() => page.evaluate(() => { const f = (window as any).accountTest; return f.manager.observe(f.provider).connected; })).toBe(true);
@@ -1308,7 +1308,7 @@ test('the desktop app asks for a route for an instance without one', async ({ pa
     const manager = new BrowserAppAccounts({ routes: { runsSavedRoutes: true, configured: provider => provider.routes.length > 0, current: () => undefined,
       ready: async () => true, admission: () => ({ admit: async () => true, close() {} }), subscribe: () => () => {} } as any, createAccount: (id, store, wrap) => {
       if (wrap) throw Error('Unexpected route'); const account = new TwitchAppAccount(id, { ...f.options, store }); f.peers.push(account); return account;
-    } }), provider = { ...defaultAppConfig().providers[1], id: f.id, routes: [] };
+    } }), provider = { ...(await defaultAppConfig()).providers[1], id: f.id, routes: [] };
     manager.sync([provider]); await new Promise(resolve => setTimeout(resolve, 50));
     const value = { view: manager.observe(provider), admitted: manager.get(f.id) !== undefined, counts: { ...f.counts } }; manager.suspend(); return value;
   });
@@ -1334,7 +1334,7 @@ test('the desktop app sends a System network instance\'s requests only once main
       if (!wrap) throw Error('Unexpected transport');
       const account = new TwitchAppAccount(id, { ...f.options, store, fetch: wrap(f.options.fetch) }); f.peers.push(account); return account;
     } });
-    f.provider = { ...defaultAppConfig().providers[1], id: f.id, routes: ['system'] };
+    f.provider = { ...(await defaultAppConfig()).providers[1], id: f.id, routes: ['system'] };
     f.manager.sync([f.provider]);
   });
   await expect.poll(() => page.evaluate(() => { const f = (window as any).accountTest; return f.manager.observe(f.provider).connected; })).toBe(true);
@@ -1362,7 +1362,7 @@ test('deleting a provider forgets its saved account, revoking over its system ro
       { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
     await f.account.dispose();
     f.manager = new BrowserAppAccounts({ createAccount: (id, store) => { const account = new TwitchAppAccount(id, { ...f.options, store }); f.peers.push(account); return account; } });
-    f.provider = { ...defaultAppConfig().providers[1], id: f.id, routes: ['system'] }; f.manager.sync([f.provider]);
+    f.provider = { ...(await defaultAppConfig()).providers[1], id: f.id, routes: ['system'] }; f.manager.sync([f.provider]);
   });
   await expect.poll(() => page.evaluate(() => { const f = (window as any).accountTest; return f.manager.observe(f.provider).connected; })).toBe(true);
   await page.evaluate(() => { const f = (window as any).accountTest; f.before = f.counts.revoke; f.manager.sync([]); });
@@ -1379,7 +1379,7 @@ test('deleting a provider while its activation is polling saves no late grant', 
       { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
     await f.account.dispose();
     f.manager = new BrowserAppAccounts({ createAccount: (id, store) => { const account = new TwitchAppAccount(id, { ...f.options, store }); f.peers.push(account); return account; } });
-    f.provider = { ...defaultAppConfig().providers[1], id: f.id, routes: ['system'] }; f.manager.sync([f.provider]);
+    f.provider = { ...(await defaultAppConfig()).providers[1], id: f.id, routes: ['system'] }; f.manager.sync([f.provider]);
   });
   await expect.poll(() => page.evaluate(() => { const f = (window as any).accountTest; return f.manager.observe(f.provider).busy; })).toBe(false);
   await page.evaluate(async () => {

@@ -271,7 +271,7 @@ test('removing a provider preserves its captured viewer until release, then forg
     const fake = { subscribe: () => () => {}, setForeground: () => {}, current: () => valid, restore: async () => 'connected', readLocal: async () => 'disconnected', check: async () => 'connected',
       observe: () => ({ state: 'connected', connected: valid, hasSavedGrant: true }),
       dispose: async () => { disposed++; valid = false; }, forget: async () => { forgotten++; }, cancel: async () => {} };
-    const accounts = new BrowserAppAccounts({ createAccount: () => fake as any }), provider = defaultAppConfig().providers[1];
+    const accounts = new BrowserAppAccounts({ createAccount: () => fake as any }), provider = (await defaultAppConfig()).providers[1];
     accounts.sync([provider]); const release = accounts.retain(provider.id); accounts.sync([]);
     const before = { disposed, forgotten, current: fake.current(), newAdmission: accounts.get(provider.id) !== undefined };
     release(); await new Promise(resolve => setTimeout(resolve)); const after = { disposed, forgotten, current: fake.current() };
@@ -298,7 +298,7 @@ test('unknown public setup suspends background account validation and new admiss
     let checks = 0, forgot = 0, disposed = 0;
     const fake = { subscribe: () => () => {}, setForeground: () => {}, current: () => true, restore: async () => 'connected', check: async () => { checks++; return 'connected'; },
       observe: () => ({ state: 'connected', connected: true, hasSavedGrant: true }), dispose: async () => { disposed++; }, forget: async () => { forgot++; } };
-    const accounts = new BrowserAppAccounts({ createAccount: () => fake as any }), provider = defaultAppConfig().providers[1];
+    const accounts = new BrowserAppAccounts({ createAccount: () => fake as any }), provider = (await defaultAppConfig()).providers[1];
     accounts.sync([provider]); await Promise.resolve(); accounts.suspend(); window.dispatchEvent(new Event('focus')); await Promise.resolve();
     let refused = false; try { await accounts.validate(provider); } catch { refused = true; }
     return { checks, forgot, disposed, refused, admitted: accounts.get(provider.id) !== undefined };

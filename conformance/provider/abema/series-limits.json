@@ -1,0 +1,16 @@
+{
+  "function": "abema_series_limits",
+  "description": "A series listing's limits (Android's ABEMA_SERIES_PAGE_LIMIT, ABEMA_SERIES_MAX_OFFSET, ABEMA_SERIES_MAX_GROUPS and AbemaSeriesChildrenCatalog's 16 cursors).",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "page": 20,
+        "maxOffset": 9980,
+        "maxGroups": 16,
+        "cursors": 16
+      }
+    }
+  ]
+}

@@ -194,6 +194,23 @@ pub fn abema_replay_length_manifest(
     replay_manifest(&value, &slot_id, media_token.as_deref())
 }
 
+/// Whether `value` is a catch-up manifest the provider selector may choose
+/// for some listed broadcast, as a host that does not know which (desktop
+/// main, admitting the request) checks it: one of its path segments is a
+/// slot ID (`[A-Za-z0-9][A-Za-z0-9_-]*`, at most 64 characters) for which
+/// [`abema_replay_length_manifest`] accepts it without the media token. The
+/// app binds the request to its slot and token before making it.
+#[export]
+pub fn abema_replay_length_manifest_any(value: String) -> bool {
+    let raw = value.split_once('?').map_or(value.as_str(), |(raw, _)| raw);
+    let path = raw
+        .strip_prefix("https://")
+        .and_then(|rest| rest.find('/').map(|at| &rest[at..]))
+        .unwrap_or("");
+    path.split('/')
+        .any(|segment| valid_id(segment, 64) && replay_manifest(&value, segment, None))
+}
+
 pub(super) fn replay_manifest(value: &str, slot_id: &str, token: Option<&str>) -> bool {
     if !(1..=2048).contains(&value.encode_utf16().count())
         || value.chars().any(|c| c <= ' ' || c == '\\' || c == '#')

@@ -2,12 +2,19 @@ package net.fstab.tachiai.provider.abema
 
 import java.util.Collections
 import net.fstab.tachiai.core.AbemaRequest
+import net.fstab.tachiai.core.AbemaSeriesAnswer
+import net.fstab.tachiai.core.AbemaSeriesRequest
+import net.fstab.tachiai.core.abemaSeriesAnswers
+import net.fstab.tachiai.core.abemaSeriesLimits
 import net.fstab.tachiai.presentation.ProviderId
+import net.fstab.tachiai.presentation.coreKey
 import net.fstab.tachiai.provider.catalog.*
 
-internal const val ABEMA_SERIES_PAGE_LIMIT = 20
-internal const val ABEMA_SERIES_MAX_OFFSET = 9980
-internal const val ABEMA_SERIES_MAX_GROUPS = 16
+// The shared core's series listing limits (#991).
+internal val ABEMA_SERIES_LIMITS = abemaSeriesLimits()
+internal val ABEMA_SERIES_PAGE_LIMIT = ABEMA_SERIES_LIMITS.page
+internal val ABEMA_SERIES_MAX_OFFSET = ABEMA_SERIES_LIMITS.maxOffset
+internal val ABEMA_SERIES_MAX_GROUPS = ABEMA_SERIES_LIMITS.maxGroups
 // The series chain's CSP source prefix; its request URLs are the core's.
 internal const val ABEMA_SERIES_CONTENTLIST = "https://api.p-c3-e.abema-tv.com/v1/contentlist"
 internal fun validAbemaSeriesId(value: String) = value.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}"))
@@ -59,10 +66,12 @@ internal class AbemaSeriesPageRequest(val seriesId: String, val offset: Int = 0,
     // Private binding input only; never logged or exported.
     fun key() = listOf(seriesId, seasonId.orEmpty(), groupId.orEmpty(), viewingTypes?.joinToString(",").orEmpty(),
         offset, if (newest) "desc" else "asc").joinToString("|")
-    fun next(page: AbemaSeriesPage) = AbemaSeriesPageRequest(seriesId, offset + ABEMA_SERIES_PAGE_LIMIT, page.seasonId,
-        page.groupId, page.viewingTypes, newest)
+    // The shared core's form of this request (#991).
+    fun core() = AbemaSeriesRequest(seriesId, seasonId, groupId, offset, viewingTypes)
     override fun toString() = "AbemaSeriesPageRequest(redacted)"
 }
+// A series listing's page as the shared core plans it: always newest first.
+internal fun AbemaSeriesRequest.page() = AbemaSeriesPageRequest(seriesId, offset, seasonId, groupId, viewingTypes, newest = true)
 internal class AbemaSeriesGroup(val id: String, val name: String) {
     override fun toString() = "AbemaSeriesGroup(redacted)"
 }
@@ -91,11 +100,13 @@ internal class AbemaSeriesPage(val seriesId: String, val seasonId: String?, val 
                     AbemaSlotRequest.from(resource) != null) })
         require(entries.map { it.resource }.distinct().size == entries.size)
     }
+    // What the shared core decides the page shows from (#991).
+    fun answer() = AbemaSeriesAnswer(seriesId, seasonId, groupId, groups != null, viewingTypes,
+        entries.map { it.resource.coreKey() }, more)
     // Exactly the requested parent, any requested season/group, and either a
-    // first page's group list or a continuation's unchanged viewing types.
-    fun answers(request: AbemaSeriesPageRequest) = seriesId == request.seriesId &&
-        (request.seasonId == null || seasonId == request.seasonId) && (request.groupId == null || groupId == request.groupId) &&
-        if (request.viewingTypes == null) groups != null else groups == null && viewingTypes == request.viewingTypes
+    // first page's group list or a continuation's unchanged viewing types:
+    // the shared core's rule (#991).
+    fun answers(request: AbemaSeriesPageRequest) = abemaSeriesAnswers(request.core(), answer())
     override fun toString() = "AbemaSeriesPage(redacted)"
 }
 internal interface AbemaSeriesTransport : AutoCloseable {

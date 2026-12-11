@@ -10,7 +10,7 @@ import type { TachiaiCore } from './core.js';
 // do. Nothing here is logged.
 
 export type AbemaMyListCore = Pick<TachiaiCore, 'abemaCollectionUrl' | 'abemaJsonContentType' | 'abemaMyList' | 'abemaHistory' |
-  'abemaResponseLimits' | 'abemaRetryAtMs'>;
+  'abemaResponseLimits' | 'abemaRetryAtMs' | 'catalogRetryAtMs'>;
 // One of the account's read-only collections.
 export type AbemaCollectionKind = 'myList' | 'history';
 
@@ -54,7 +54,8 @@ export function abemaMyListResponse(core: AbemaMyListCore) {
 }
 
 // The core's Retry-After rule (seconds, at most a day, or an RFC 1123 date
-// kept within the next day); without one, a minute (Android's boundedRetry).
+// kept within the next day); without one, a minute: the core's catalog
+// retry bound (Android's boundedRetry).
 export function abemaMyListRetryAt(core: AbemaMyListCore, header: string | undefined, nowMs: number): number {
-  return core.abemaRetryAtMs(header, nowMs) ?? Math.max(0, nowMs) + 60_000;
+  return core.catalogRetryAtMs(core.abemaRetryAtMs(header, nowMs) ?? null, nowMs);
 }

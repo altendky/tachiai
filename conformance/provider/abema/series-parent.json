@@ -1,0 +1,162 @@
+{
+  "function": "abema_series_parent",
+  "description": "The series, and for a season its ID, a saved ABEMA collection names (Android's abemaSeasonParent and validAbemaSeriesId).",
+  "cases": [
+    {
+      "name": "a series",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "394-72",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": {
+        "seriesId": "394-72",
+        "seasonId": null
+      }
+    },
+    {
+      "name": "a season",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "season",
+          "identity": "394-72/394-72_s10",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": {
+        "seriesId": "394-72",
+        "seasonId": "394-72_s10"
+      }
+    },
+    {
+      "name": "a season's ID need not carry its series' prefix here",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "season",
+          "identity": "394-72/other",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": {
+        "seriesId": "394-72",
+        "seasonId": "other"
+      }
+    },
+    {
+      "name": "a 128-character series ID",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": {
+        "seriesId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "seasonId": null
+      }
+    },
+    {
+      "name": "a 129-character series ID",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a series ID starting with _",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "_394",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a season without its series",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "season",
+          "identity": "394-72_s10",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a season with three parts",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "season",
+          "identity": "394-72/394-72_s10/x",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a season with an empty part",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "season",
+          "identity": "394-72/",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "another intent",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "394-72",
+          "intent": "VIDEO"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "another kind",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "episode",
+          "identity": "394-72",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "another provider",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "series",
+          "identity": "394-72",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": null
+    }
+  ]
+}

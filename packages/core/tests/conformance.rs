@@ -415,6 +415,8 @@ functions! {
     route_open_url_valid(url);
     route_open_allowed(purpose, url);
     route_purpose_isolated(purpose);
+    route_purpose_progressing(purpose);
+    route_refusal_line(report);
     startup_rejection_retryable(rejection);
     twitch_catalog_feed_failure_reason(failure, transport);
     // Picker (#991 phase 3).

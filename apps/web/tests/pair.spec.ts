@@ -561,10 +561,19 @@ test('a resume refused by a feed names Android\'s reason and leaves both paused 
 test('a pair no longer admitted ends Timing, Mark, a resume and a skip with Android\'s authorization statuses (#1328)', async ({ page }) => {
   await watch(page);
   await playing(page);
-  // Admission lost while the step's seek settles.
+  // Each seek's own confirmation comes late, as a busy page can deliver it.
+  await page.evaluate(() => {
+    for (const side of ['A', 'B'] as const) {
+      const player = window.pair.slots[side].current!, seek = player.seekRelative.bind(player);
+      player.seekRelative = async (...args) => { const outcome = await seek(...args); await new Promise(resolve => setTimeout(resolve, 250)); return outcome; };
+    }
+  });
+  // Admission lost while the step's seek settles: as soon as it is
+  // dispatched. The step settles on sampled positions, never on the seek's own
+  // confirmation, so a loss after that could follow the settled step (#1456).
   const timing = await page.evaluate(async () => {
     const a = window.pair.slots.A.current!, seek = a.seekRelative.bind(a);
-    a.seekRelative = async (...args) => { const outcome = await seek(...args); (a as any).admitted = () => false; return outcome; };
+    a.seekRelative = (...args) => { const outcome = seek(...args); (a as any).admitted = () => false; return outcome; };
     try { return { outcome: await window.pair.advance('A', 1000), attempt: window.pair.lastTiming, state: window.pair.observe() }; }
     finally { a.seekRelative = seek; delete (a as any).admitted; }
   });
@@ -575,13 +584,14 @@ test('a pair no longer admitted ends Timing, Mark, a resume and a skip with Andr
   const mark = await page.evaluate(async () => {
     const players = [window.pair.slots.A.current!, window.pair.slots.B.current!], seeks = players.map(player => player.seekRelative.bind(player));
     players.forEach((player, index) => {
-      player.seekRelative = async (...args) => { const outcome = await seeks[index](...args); (player as any).admitted = () => false; return outcome; };
+      player.seekRelative = (...args) => { const outcome = seeks[index](...args); (player as any).admitted = () => false; return outcome; };
     });
     try { return { outcome: await (window.pair as any).adjust('align', 1000), attempt: window.pair.lastTiming }; }
     finally { players.forEach((player, index) => { player.seekRelative = seeks[index]; delete (player as any).admitted; }); }
   });
   expect(mark.outcome).toBe('failed');
   expect(mark.attempt?.status).toEqual({ kind: 'markAuthorizationLost' });
+  await page.evaluate(() => { for (const side of ['A', 'B'] as const) delete (window.pair.slots[side].current as any).seekRelative; });
   // Admission lost as the resume plays A: the core names it.
   await page.evaluate(() => window.pair.play());
   await playing(page);

@@ -1054,6 +1054,22 @@ test('a Retry is not held by a Timing adjustment or a quality save, and replacin
     return window.pair.observe().busy;
   });
   expect(started).toBe(true);
+  // The released hold's Play lands while the prepared replacement is still
+  // seeking, as its restore can leave it; Play refuses a seeking feed (#1456).
+  await page.evaluate(() => {
+    const pair = window.pair as any, play = pair.play.bind(pair);
+    pair.play = async (...args: unknown[]) => {
+      delete pair.play;
+      const until = performance.now() + 5000;
+      while ((pair.preparing.A !== undefined || pair.slots.A.current?.observe().state !== 'ready') && performance.now() < until) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      const video = pair.slots.A.current.video as HTMLVideoElement;
+      video.currentTime += 0.3;
+      (window as any).releasedWhileSeeking = pair.preparing.A === undefined && pair.slots.A.current.observe().seeking === true;
+      return play(...args);
+    };
+  });
   // Feed A fails while both feeds are held; its Retry runs at once.
   await page.evaluate(() => (window.pair.slots.A.current as any).player.dispatchEvent({ type: 'error' }));
   await expect.poll(() => page.evaluate(() => window.pair.observe().feeds.A?.state)).toBe('failed');
@@ -1066,6 +1082,7 @@ test('a Retry is not held by a Timing adjustment or a quality save, and replacin
   expect(after.desiredPlaying).toBe(true);
   expect(after.adjustmentValid).toBe(false);
   await playing(page);
+  expect(await page.evaluate(() => (window as any).releasedWhileSeeking)).toBe(true);
   // A quality save in progress does not hold a Retry either.
   await page.evaluate(() => {
     const store = (window.pair as any).store;

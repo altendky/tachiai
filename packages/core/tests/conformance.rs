@@ -626,6 +626,10 @@ functions! {
     abema_renewal_timer_wait_ms(remaining_ms, maximum_wait_ms);
     abema_renewal_verdict(outcome, attempt_current, transport_retryable);
     twitch_account_policy();
+    twitch_account_controls(ready, saved, can_forget, operation);
+    twitch_account_preparation_step(state, failure);
+    twitch_activation_qr();
+    twitch_sign_in_shows_activation(progress);
     twitch_account_shows_failure(state);
     twitch_account_status(route_usable, state);
     twitch_account_status_text(status);
@@ -863,6 +867,7 @@ functions! {
     twitch_device_form();
     reveal_twitch_device_token_form(device_code);
     twitch_oauth_url(endpoint);
+    twitch_oauth_reads_body(endpoint, status);
     twitch_api_request_admitted(method, url);
     twitch_refresh_token_valid(token);
     reveal_twitch_refresh_form(refresh_token);

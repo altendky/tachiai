@@ -12,6 +12,7 @@ import net.fstab.tachiai.core.revealTwitchRefreshForm
 import net.fstab.tachiai.core.revealTwitchRevokeForm
 import net.fstab.tachiai.core.revealTwitchValidateAuthorization
 import net.fstab.tachiai.core.twitchDeviceForm
+import net.fstab.tachiai.core.twitchOauthReadsBody
 import net.fstab.tachiai.core.twitchOauthUrl
 import net.fstab.tachiai.provider.twitch.*
 import net.fstab.tachiai.platform.network.*
@@ -94,12 +95,13 @@ internal class TwitchCatalogAuthTransport(
                 ownsReservation = true
                 pauseRevision
             }
-            val url = twitchOauthUrl(when (endpoint) {
+            val oauth = when (endpoint) {
                 TwitchCatalogAuthEndpoint.DEVICE -> TwitchOauthEndpoint.DEVICE
                 TwitchCatalogAuthEndpoint.VALIDATE -> TwitchOauthEndpoint.VALIDATE
                 TwitchCatalogAuthEndpoint.REVOKE -> TwitchOauthEndpoint.REVOKE
                 else -> TwitchOauthEndpoint.TOKEN
-            })
+            }
+            val url = twitchOauthUrl(oauth)
             // Route preparation may block. Cancellation must remain able to signal
             // the owner and reject a handle returned after pause/close.
             checkActive()
@@ -131,10 +133,9 @@ internal class TwitchCatalogAuthTransport(
             val status = request.responseCode
             refuseProviderRedirect(request, status)
             checkActive()
-            // A revocation's answer carries nothing Tachiai reads.
-            if (endpoint == TwitchCatalogAuthEndpoint.REVOKE) return DeviceAuthResponse(status, emptyMap())
-            // Never consume a redirect target or arbitrary error text.
-            if (status != 200 && status != 400) return DeviceAuthResponse(status, emptyMap())
+            // Only the shared core's answers have a body read (#1491): never a
+            // revocation's, a redirect target or arbitrary error text.
+            if (!twitchOauthReadsBody(oauth, status)) return DeviceAuthResponse(status, emptyMap())
             stage = DeviceRequestStage.READ
             if (request.contentLengthLong > DEVICE_RESPONSE_LIMIT) throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.INVALID_RESPONSE)
             val input = if (status == 200) request.inputStream else request.errorStream

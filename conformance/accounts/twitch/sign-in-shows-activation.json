@@ -1,0 +1,110 @@
+{
+  "function": "twitch_sign_in_shows_activation",
+  "description": "Whether a Connect's activation stays shown at the sign-in's progress (#1491; Android's TwitchCatalogConnectionController and TwitchCatalogConnectionScreen): before any progress, while waiting for approval and when the browser could not open it.",
+  "cases": [
+    {
+      "name": "no progress yet",
+      "input": {
+        "progress": null
+      },
+      "expected": true
+    },
+    {
+      "name": "ready",
+      "input": {
+        "progress": {
+          "kind": "ready"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "requesting",
+      "input": {
+        "progress": {
+          "kind": "requesting"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "waiting",
+      "input": {
+        "progress": {
+          "kind": "waiting"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "paused",
+      "input": {
+        "progress": {
+          "kind": "paused"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "browser unavailable",
+      "input": {
+        "progress": {
+          "kind": "browserUnavailable"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "validating",
+      "input": {
+        "progress": {
+          "kind": "validating"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "succeeded",
+      "input": {
+        "progress": {
+          "kind": "succeeded"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "progress": {
+          "kind": "cancelled"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "denied",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "denied"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "network",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "auth",
+            "failure": "network"
+          }
+        }
+      },
+      "expected": false
+    }
+  ]
+}

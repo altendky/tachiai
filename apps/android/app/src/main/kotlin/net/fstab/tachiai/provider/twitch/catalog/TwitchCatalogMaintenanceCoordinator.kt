@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.twitch.catalog
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.TwitchSessionEvent
 import net.fstab.tachiai.core.TwitchValidationProof
 import net.fstab.tachiai.core.twitchAdmissionDeadlineMs
 import net.fstab.tachiai.core.twitchMaintenanceDueMs
@@ -42,8 +43,7 @@ internal class TwitchCatalogMaintenanceOutcome(
         twitchAdmissionDeadlineMs(began)?.let { deadline ->
             TwitchCatalogMaintenanceOutcome(summary, origin, grant, validationStartedMs, validationDeadlineMs,
                 ownedMarker, began, deadline)
-        } ?: TwitchCatalogMaintenanceOutcome(
-            TwitchCatalogSessionSummary(TwitchCatalogSessionState.TEMPORARY_FAILURE, TwitchCatalogAuthFailure.NETWORK),
+        } ?: TwitchCatalogMaintenanceOutcome(twitchCatalogSessionSummary(TwitchSessionEvent.Unanswered),
             admissionStartedMs = began, admissionDeadlineMs = began)
     override fun toString() = "TwitchCatalogMaintenanceOutcome(redacted)"
 }
@@ -173,8 +173,7 @@ internal class TwitchCatalogMaintenanceCoordinator(
         val waiters = mutableSetOf<Attachment>()
     }
     private fun stopped() = TwitchCatalogMaintenanceOutcome(TwitchCatalogSessionSummary(TwitchCatalogSessionState.SUPERSEDED))
-    private fun temporary() = TwitchCatalogMaintenanceOutcome(TwitchCatalogSessionSummary(
-        TwitchCatalogSessionState.TEMPORARY_FAILURE, TwitchCatalogAuthFailure.NETWORK))
+    private fun temporary() = TwitchCatalogMaintenanceOutcome(twitchCatalogSessionSummary(TwitchSessionEvent.Unanswered))
     private fun timeCurrent(began: Long, deadline: Long): Boolean = monotonicMs().let { it >= began && it < deadline }
     private fun interested(value: Flight): Boolean {
         val snapshot = synchronized(lock) { attachments.toList() to value.waiters.toSet() }

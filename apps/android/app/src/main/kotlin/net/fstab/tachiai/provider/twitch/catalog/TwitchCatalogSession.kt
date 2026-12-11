@@ -5,11 +5,13 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.core.TwitchAuthFailure
+import net.fstab.tachiai.core.TwitchSessionEvent
 import net.fstab.tachiai.core.TwitchValidationPlan
 import net.fstab.tachiai.core.TwitchValidationProof
 import net.fstab.tachiai.core.TwitchValidationStatus
 import net.fstab.tachiai.core.twitchAdmissionDeadlineMs
 import net.fstab.tachiai.core.twitchAuthFailureReconnects
+import net.fstab.tachiai.core.twitchSessionOutcome
 import net.fstab.tachiai.core.twitchSignInRevokes
 import net.fstab.tachiai.core.twitchValidationDeadlineMs
 import net.fstab.tachiai.core.twitchValidationPlan
@@ -163,7 +165,7 @@ internal class TwitchCatalogSession(
     private fun expired(grant: TwitchCatalogStoredGrant): TwitchCatalogSessionResult {
         return try {
             requireReconnect(grant)
-            result(TwitchCatalogSessionState.RECONNECT_REQUIRED, TwitchCatalogAuthFailure.EXPIRED)
+            outcome(TwitchSessionEvent.Expired)
         } catch (error: TwitchCatalogStoreException) { storeFailure(error) }
     }
 
@@ -191,9 +193,10 @@ internal class TwitchCatalogSession(
     }
 
     private fun storeFailure(error: TwitchCatalogStoreException): TwitchCatalogSessionResult =
-        if (error.failure == TwitchCatalogStoreFailure.CLIENT_MISMATCH)
-            result(TwitchCatalogSessionState.RECONNECT_REQUIRED, TwitchCatalogAuthFailure.CLIENT_MISMATCH)
-        else result(TwitchCatalogSessionState.STORAGE_FAILURE)
+        outcome(TwitchSessionEvent.StorageFailed(error.failure == TwitchCatalogStoreFailure.CLIENT_MISMATCH))
+
+    private fun outcome(event: TwitchSessionEvent): TwitchCatalogSessionResult =
+        twitchCatalogSessionSummary(event).let { result(it.state, it.failure) }
 
     fun readSummary(): TwitchCatalogSessionSummary = synchronized(operationLock) {
         if (closed) return@synchronized TwitchCatalogSessionSummary(TwitchCatalogSessionState.SUPERSEDED)
@@ -279,9 +282,9 @@ internal class TwitchCatalogSession(
                 if (!allowed(local, attempt.revision)) return@synchronized stopped()
                 val now = monotonicMs()
                 val remaining = approved.deadlineMs - now
-                if (remaining <= 0) return@synchronized result(TwitchCatalogSessionState.RECONNECT_REQUIRED, TwitchCatalogAuthFailure.EXPIRED)
+                if (remaining <= 0) return@synchronized outcome(TwitchSessionEvent.Expired)
                 if (approved.validatedAtMs != null && approved.validatedAtMs > now)
-                    return@synchronized result(TwitchCatalogSessionState.RECONNECT_REQUIRED, TwitchCatalogAuthFailure.INVALID_RESPONSE)
+                    return@synchronized outcome(TwitchSessionEvent.ReplacementFailed(TwitchAuthFailure.INVALID_RESPONSE))
                 val saved = wallMs()
                 val providerUntil = approved.providerDeadlineMs?.let { Math.addExact(saved, it - now) }
                 // Without any provider-stated lifetime the grant has no bound
@@ -295,7 +298,7 @@ internal class TwitchCatalogSession(
                         wallMs() >= saved && wallMs() < (providerUntil ?: Long.MAX_VALUE)
                 } ?: return@synchronized if (monotonicMs() >= approved.deadlineMs || wallMs() < saved ||
                     wallMs() >= (providerUntil ?: Long.MAX_VALUE))
-                        result(TwitchCatalogSessionState.RECONNECT_REQUIRED, TwitchCatalogAuthFailure.EXPIRED) else stopped()
+                        outcome(TwitchSessionEvent.Expired) else stopped()
                 observedGeneration = grant.generation
                 if (!allowed(local, grant.revision)) return@synchronized stopped()
                 val validatedAt = approved.validatedAtMs ?: return@synchronized result(TwitchCatalogSessionState.UNVERIFIED)
@@ -304,7 +307,7 @@ internal class TwitchCatalogSession(
                 storeFailure(error)
             } catch (error: TwitchCatalogAuthException) {
                 observeAbandonment(error)
-                result(TwitchCatalogSessionState.RECONNECT_REQUIRED, error.failure)
+                outcome(TwitchSessionEvent.ReplacementFailed(error.failure.core()))
             }
         }
 
@@ -411,18 +414,18 @@ internal class TwitchCatalogSession(
         if (!allowed(local, grant.revision)) return stopped()
         if (!store.isStoredCurrent(grant)) {
             return if (store.isStoredPairCurrent(grant))
-                result(TwitchCatalogSessionState.RECONNECT_REQUIRED, TwitchCatalogAuthFailure.EXPIRED) else stopped()
+                outcome(TwitchSessionEvent.Expired) else stopped()
         }
         // Null: Twitch stated no expiry, so only hourly validation bounds the lease.
         val remaining = grant.expiresAtMs?.let { it - wallMs() }
         if (wallMs() < checkNotNull(grant.savedAtMs) || remaining != null && remaining <= 0)
-            return result(TwitchCatalogSessionState.RECONNECT_REQUIRED, TwitchCatalogAuthFailure.EXPIRED)
+            return outcome(TwitchSessionEvent.Expired)
         val now = monotonicMs()
         val deadline = minOf(remaining?.let { Math.addExact(now, it) } ?: Long.MAX_VALUE, validationDeadline)
-        if (deadline <= now) return result(TwitchCatalogSessionState.UNVERIFIED, TwitchCatalogAuthFailure.EXPIRED)
+        if (deadline <= now) return outcome(TwitchSessionEvent.Unverified(false))
         val value = TwitchCatalogLease(grant, local, deadline)
         observedGeneration = grant.generation
-        if (!admission()) return result(TwitchCatalogSessionState.RECONNECT_REQUIRED, TwitchCatalogAuthFailure.EXPIRED)
+        if (!admission()) return outcome(TwitchSessionEvent.Expired)
         val connected = result(TwitchCatalogSessionState.CONNECTED, expiresAtMs = grant.expiresAtMs, value = value,
             validationStartedMs = validationStartedMs)
         if (enroll) consumerAttachment(local)?.let { attached ->
@@ -496,7 +499,7 @@ internal class TwitchCatalogSession(
         fun late(): TwitchCatalogSessionResult? {
             if (adopted == null) return null
             lease = null; attachment.compareAndSet(attached, null); attached.close()
-            return result(TwitchCatalogSessionState.TEMPORARY_FAILURE, TwitchCatalogAuthFailure.NETWORK)
+            return outcome(TwitchSessionEvent.Unanswered)
         }
         fun current(): Boolean = !closed && foreground && value.localRevision == localRevision.get() &&
             canParticipate() && coordinator.canPublishLocally &&
@@ -540,7 +543,8 @@ internal class TwitchCatalogSession(
             attached.close()
             return result(state, failure)
         }
-        fun timedOut(): TwitchCatalogSessionResult = reject(TwitchCatalogSessionState.TEMPORARY_FAILURE, TwitchCatalogAuthFailure.NETWORK)
+        fun timedOut(): TwitchCatalogSessionResult =
+            twitchCatalogSessionSummary(TwitchSessionEvent.Unanswered).let { reject(it.state, it.failure) }
         if (closed || !foreground || local != localRevision.get() || !canParticipate()) return stopped()
         if (!inBudget()) return timedOut()
         if (outcome.summary.state in setOf(TwitchCatalogSessionState.SUPERSEDED, TwitchCatalogSessionState.PAUSED))
@@ -776,11 +780,10 @@ internal class TwitchCatalogSession(
             when (twitchValidationPlan(checkNotNull(grant.savedAtMs), grant.expiresAtMs, wallMs(), unauthorized, allowRefresh)) {
                 TwitchValidationPlan.RECONNECT_REQUIRED -> {
                     requireReconnect(grant)
-                    return@synchronized result(TwitchCatalogSessionState.RECONNECT_REQUIRED, TwitchCatalogAuthFailure.EXPIRED)
+                    return@synchronized outcome(TwitchSessionEvent.Expired)
                 }
                 TwitchValidationPlan.AUTHORIZATION_REQUIRED -> return@synchronized TwitchCatalogSessionResult(
-                    TwitchCatalogSessionSummary(TwitchCatalogSessionState.UNVERIFIED, TwitchCatalogAuthFailure.EXPIRED),
-                    requiresAuthorization = true)
+                    twitchCatalogSessionSummary(TwitchSessionEvent.Unverified(false)), requiresAuthorization = true)
                 TwitchValidationPlan.REFRESH -> return@synchronized refreshed(grant, local, began, onValidation, onRefresh)
                 TwitchValidationPlan.VALIDATE -> Unit
             }
@@ -792,11 +795,9 @@ internal class TwitchCatalogSession(
             // limits, edge refusals, redirects and 5xx never retire a saved pair.
             when (twitchValidationStatus(response.status, allowRefresh)) {
                 TwitchValidationStatus.AUTHORIZATION_REQUIRED -> return@synchronized TwitchCatalogSessionResult(
-                    TwitchCatalogSessionSummary(TwitchCatalogSessionState.UNVERIFIED, TwitchCatalogAuthFailure.REJECTED),
-                    requiresAuthorization = true)
+                    twitchCatalogSessionSummary(TwitchSessionEvent.Unverified(true)), requiresAuthorization = true)
                 TwitchValidationStatus.REFRESH -> return@synchronized refreshed(grant, local, began, onValidation, onRefresh)
-                TwitchValidationStatus.TEMPORARY_FAILURE ->
-                    return@synchronized result(TwitchCatalogSessionState.TEMPORARY_FAILURE, TwitchCatalogAuthFailure.NETWORK)
+                TwitchValidationStatus.TEMPORARY_FAILURE -> return@synchronized outcome(TwitchSessionEvent.Unanswered)
                 TwitchValidationStatus.ANSWERED -> Unit
             }
             val validation = parseTwitchCatalogValidation(response, grant.userId)
@@ -822,8 +823,8 @@ internal class TwitchCatalogSession(
             validationFailure(error.failure, local, observed)
         } catch (error: IOException) {
             if (local != localRevision.get() || !foreground || closed) stopped()
-            else TwitchCatalogSessionResult(result(TwitchCatalogSessionState.TEMPORARY_FAILURE,
-                TwitchCatalogAuthFailure.NETWORK).summary, transportFailure = providerTransportEvidence(error))
+            else TwitchCatalogSessionResult(outcome(TwitchSessionEvent.Unanswered).summary,
+                transportFailure = providerTransportEvidence(error))
         } catch (error: TwitchCatalogStoreException) {
             storeFailure(error)
         } catch (error: java.util.concurrent.CancellationException) {
@@ -831,7 +832,7 @@ internal class TwitchCatalogSession(
             throw error
         } catch (_: Exception) {
             if (local != localRevision.get() || !foreground || closed) stopped()
-            else result(TwitchCatalogSessionState.TEMPORARY_FAILURE, TwitchCatalogAuthFailure.NETWORK)
+            else outcome(TwitchSessionEvent.Unanswered)
         }
     }
 
@@ -840,12 +841,11 @@ internal class TwitchCatalogSession(
         if (grant == null || !allowed(local, grant.revision)) return stopped()
         try { if (!store.isStoredPairCurrent(grant)) return stopped() }
         catch (error: TwitchCatalogStoreException) { return storeFailure(error) }
-        if (twitchAuthFailureReconnects(TwitchAuthFailure.valueOf(failure.name))) {
+        if (twitchAuthFailureReconnects(failure.core())) {
             try { if (grant.state == TwitchCatalogGrantState.READY) requireReconnect(grant) }
             catch (error: TwitchCatalogStoreException) { return storeFailure(error) }
-            return result(TwitchCatalogSessionState.RECONNECT_REQUIRED, failure)
         }
-        return result(TwitchCatalogSessionState.TEMPORARY_FAILURE, failure)
+        return outcome(TwitchSessionEvent.ValidationFailed(failure.core()))
     }
 
     fun onUnauthorized(value: TwitchCatalogLease): TwitchCatalogSessionResult {
@@ -915,7 +915,7 @@ internal class TwitchCatalogSession(
                         listOfNotNull(remaining, credentials.expiresInMs, validation.expiresInMs).minOrNull(),
                         providerDeadline?.let { Math.addExact(wall, it - now) }, wall)
                 }
-            } ?: return if (!inBudget()) result(TwitchCatalogSessionState.RECONNECT_REQUIRED, TwitchCatalogAuthFailure.EXPIRED)
+            } ?: return if (!inBudget()) outcome(TwitchSessionEvent.Expired)
                 else stopped()
             val connected = connected(replacement, local, validationDeadline, validationStarted,
                 admission = { inBudget() })
@@ -930,14 +930,23 @@ internal class TwitchCatalogSession(
             observeAbandonment(error)
             return if (local != localRevision.get() || !foreground || closed) stopped()
             else if (error is TwitchCatalogAbandonedGrantException && !allowed(local, grant.revision)) stopped()
-            else result(TwitchCatalogSessionState.RECONNECT_REQUIRED, error.failure)
+            else outcome(TwitchSessionEvent.ReplacementFailed(error.failure.core()))
         } catch (_: Exception) {
             // A refresh request may have consumed its single-use credential.
             // Even a transient/lost response must never retry the old pair.
             return if (local != localRevision.get() || !foreground || closed) stopped()
-            else result(TwitchCatalogSessionState.RECONNECT_REQUIRED, TwitchCatalogAuthFailure.NETWORK)
+            else outcome(TwitchSessionEvent.ReplacementFailed(TwitchAuthFailure.NETWORK))
         }
     }
 
     override fun toString() = "TwitchCatalogSession(redacted)"
 }
+
+// How an event leaves the saved account: the shared core's table (#1491).
+internal fun twitchCatalogSessionSummary(event: TwitchSessionEvent): TwitchCatalogSessionSummary =
+    twitchSessionOutcome(event).let {
+        TwitchCatalogSessionSummary(TwitchCatalogSessionState.valueOf(it.state.name),
+            it.failure?.let { failure -> TwitchCatalogAuthFailure.valueOf(failure.name) })
+    }
+
+private fun TwitchCatalogAuthFailure.core() = TwitchAuthFailure.valueOf(name)

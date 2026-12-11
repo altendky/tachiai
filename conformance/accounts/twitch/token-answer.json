@@ -1,0 +1,101 @@
+{
+  "function": "reveal_twitch_token_answer",
+  "description": "Reading a token answer's body and its tokens (parseTwitchCatalogToken; the web account's poll and refresh).",
+  "cases": [
+    {
+      "name": "a bearer answer gives its tokens and lifetime",
+      "input": {"status":200,"body":"{\"access_token\":\"abcdefghijklmnopqrstuvwxyz0123\",\"expires_in\":14399,\"refresh_token\":\"refresh-abcdefghijklmnopqrstuvwxyz0123\",\"scope\":[\"user:read:follows\"],\"token_type\":\"bearer\"}"},
+      "expected": {"kind":"accepted","accessToken":"abcdefghijklmnopqrstuvwxyz0123","refreshToken":"refresh-abcdefghijklmnopqrstuvwxyz0123","lifetimeMs":14399000}
+    },
+    {
+      "name": "a token type in any case",
+      "input": {"status":200,"body":"{\"access_token\":\"abcdefghijklmnopqrstuvwxyz0123\",\"expires_in\":14399,\"refresh_token\":\"refresh-abcdefghijklmnopqrstuvwxyz0123\",\"scope\":[\"user:read:follows\"],\"token_type\":\"Bearer\"}"},
+      "expected": {"kind":"accepted","accessToken":"abcdefghijklmnopqrstuvwxyz0123","refreshToken":"refresh-abcdefghijklmnopqrstuvwxyz0123","lifetimeMs":14399000}
+    },
+    {
+      "name": "an omitted lifetime states none",
+      "input": {"status":200,"body":"{\"access_token\":\"abcdefghijklmnopqrstuvwxyz0123\",\"refresh_token\":\"refresh-abcdefghijklmnopqrstuvwxyz0123\",\"scope\":[\"user:read:follows\"],\"token_type\":\"bearer\"}"},
+      "expected": {"kind":"accepted","accessToken":"abcdefghijklmnopqrstuvwxyz0123","refreshToken":"refresh-abcdefghijklmnopqrstuvwxyz0123","lifetimeMs":null}
+    },
+    {
+      "name": "a literal zero lifetime states none",
+      "input": {"status":200,"body":"{\"access_token\":\"abcdefghijklmnopqrstuvwxyz0123\",\"expires_in\":0,\"refresh_token\":\"refresh-abcdefghijklmnopqrstuvwxyz0123\",\"scope\":[\"user:read:follows\"],\"token_type\":\"bearer\"}"},
+      "expected": {"kind":"accepted","accessToken":"abcdefghijklmnopqrstuvwxyz0123","refreshToken":"refresh-abcdefghijklmnopqrstuvwxyz0123","lifetimeMs":null}
+    },
+    {
+      "name": "a null lifetime is malformed",
+      "input": {"status":200,"body":"{\"access_token\":\"abcdefghijklmnopqrstuvwxyz0123\",\"expires_in\":null,\"refresh_token\":\"refresh-abcdefghijklmnopqrstuvwxyz0123\",\"scope\":[\"user:read:follows\"],\"token_type\":\"bearer\"}"},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "a negative lifetime is malformed",
+      "input": {"status":200,"body":"{\"access_token\":\"abcdefghijklmnopqrstuvwxyz0123\",\"expires_in\":-1,\"refresh_token\":\"refresh-abcdefghijklmnopqrstuvwxyz0123\",\"scope\":[\"user:read:follows\"],\"token_type\":\"bearer\"}"},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "another token type is malformed",
+      "input": {"status":200,"body":"{\"access_token\":\"abcdefghijklmnopqrstuvwxyz0123\",\"expires_in\":14399,\"refresh_token\":\"refresh-abcdefghijklmnopqrstuvwxyz0123\",\"scope\":[\"user:read:follows\"],\"token_type\":\"mac\"}"},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "no token type is malformed",
+      "input": {"status":200,"body":"{\"access_token\":\"abcdefghijklmnopqrstuvwxyz0123\",\"expires_in\":14399,\"refresh_token\":\"refresh-abcdefghijklmnopqrstuvwxyz0123\",\"scope\":[\"user:read:follows\"]}"},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "another scope",
+      "input": {"status":200,"body":"{\"access_token\":\"abcdefghijklmnopqrstuvwxyz0123\",\"expires_in\":14399,\"refresh_token\":\"refresh-abcdefghijklmnopqrstuvwxyz0123\",\"scope\":[\"chat:read\"],\"token_type\":\"bearer\"}"},
+      "expected": {"kind":"failed","failure":"scopeMismatch"}
+    },
+    {
+      "name": "a scope that is not a list is malformed",
+      "input": {"status":200,"body":"{\"access_token\":\"abcdefghijklmnopqrstuvwxyz0123\",\"expires_in\":14399,\"refresh_token\":\"refresh-abcdefghijklmnopqrstuvwxyz0123\",\"scope\":\"user:read:follows\",\"token_type\":\"bearer\"}"},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "a malformed access token",
+      "input": {"status":200,"body":"{\"access_token\":\"has space\",\"expires_in\":14399,\"refresh_token\":\"refresh-abcdefghijklmnopqrstuvwxyz0123\",\"scope\":[\"user:read:follows\"],\"token_type\":\"bearer\"}"},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "an access token of 2,049 characters",
+      "input": {"status":200,"body":"{\"access_token\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"expires_in\":14399,\"refresh_token\":\"refresh-abcdefghijklmnopqrstuvwxyz0123\",\"scope\":[\"user:read:follows\"],\"token_type\":\"bearer\"}"},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "no refresh token",
+      "input": {"status":200,"body":"{\"access_token\":\"abcdefghijklmnopqrstuvwxyz0123\",\"expires_in\":14399,\"scope\":[\"user:read:follows\"],\"token_type\":\"bearer\"}"},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "a refresh token that is not a string",
+      "input": {"status":200,"body":"{\"access_token\":\"abcdefghijklmnopqrstuvwxyz0123\",\"expires_in\":14399,\"refresh_token\":5,\"scope\":[\"user:read:follows\"],\"token_type\":\"bearer\"}"},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "an error field is malformed",
+      "input": {"status":200,"body":"{\"access_token\":\"abcdefghijklmnopqrstuvwxyz0123\",\"expires_in\":14399,\"refresh_token\":\"refresh-abcdefghijklmnopqrstuvwxyz0123\",\"scope\":[\"user:read:follows\"],\"token_type\":\"bearer\",\"error\":\"invalid_grant\"}"},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "a body that is not JSON is malformed",
+      "input": {"status":200,"body":"{"},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "a 200 answer without a body is malformed",
+      "input": {"status":200,"body":null},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "a 400 answer is a rejection",
+      "input": {"status":400,"body":"{\"status\":400,\"message\":\"Invalid refresh token\"}"},
+      "expected": {"kind":"failed","failure":"rejected"}
+    },
+    {
+      "name": "a 503 answer is a rejection",
+      "input": {"status":503,"body":null},
+      "expected": {"kind":"failed","failure":"rejected"}
+    }
+  ]
+}

@@ -1,0 +1,780 @@
+{
+  "function": "route_refusal_line",
+  "description": "The route bridge's refusal line after its tag, and whether it is a warning (Android's RouteRefusalLog): ROUTE_CHALLENGED at information level for AUTH_CHALLENGE, else ROUTE_REFUSED as a warning; the host's closed class, never the host, left out unless the host is 1 to 253 of [a-z0-9.:-]; a port outside 1..65535 left out; the count at least 1.",
+  "cases": [
+    {
+      "name": "not_allowed is a warning",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "image.example.test",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "bad_port is a warning",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "BAD_PORT",
+          "host": "example.test",
+          "port": 80,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=BAD_PORT hostClass=OTHER port=80 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "auth is a warning",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "AUTH",
+          "host": "example.test",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=AUTH hostClass=OTHER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "malformed is a warning",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "MALFORMED",
+          "host": "",
+          "port": 0,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=MALFORMED count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "capacity is a warning",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "CAPACITY",
+          "host": "",
+          "port": 0,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=CAPACITY count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "a credential-free challenge is information, not a refusal",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "abemaGuest",
+          "reason": "AUTH_CHALLENGE",
+          "host": "abema.tv",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_CHALLENGED process=MAIN purpose=ABEMA_GUEST reason=AUTH_CHALLENGE hostClass=ABEMA_PROVIDER port=443 count=1",
+        "warning": false
+      }
+    },
+    {
+      "name": "collapsed repeats are one summary with their count",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "abemaGuest",
+          "reason": "NOT_ALLOWED",
+          "host": "192.0.2.1",
+          "port": 443,
+          "count": 12,
+          "collapsed": true
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=ABEMA_GUEST reason=NOT_ALLOWED hostClass=OTHER port=443 count=12 collapsed=true",
+        "warning": true
+      }
+    },
+    {
+      "name": "no purpose, an unknown reason, a bad port and no count",
+      "input": {
+        "report": {
+          "process": "unknown",
+          "purpose": null,
+          "reason": "anything else",
+          "host": "",
+          "port": 70000,
+          "count": 0,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=UNKNOWN purpose=UNSPECIFIED reason=UNKNOWN count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "a long purpose",
+      "input": {
+        "report": {
+          "process": "dispatcher",
+          "purpose": "abemaGuestDeviceTokenObservation",
+          "reason": "NOT_ALLOWED",
+          "host": "abema.tv",
+          "port": 443,
+          "count": 2,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=DISPATCHER purpose=ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION reason=NOT_ALLOWED hostClass=ABEMA_PROVIDER port=443 count=2",
+        "warning": true
+      }
+    },
+    {
+      "name": "unsafe host text 'CANARY.example.test/path' leaves the class out",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "CANARY.example.test/path?token=secret",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "unsafe host text 'user:CANARY@example.test' leaves the class out",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "user:CANARY@example.test",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "unsafe host text 'CANARY.Example.Test' leaves the class out",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "CANARY.Example.Test",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "unsafe host text 'CANARY.example.test secr' leaves the class out",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "CANARY.example.test secret",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "unsafe host text 'caaaaaaaaaaaaaaaaaaaaaaa' leaves the class out",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "caaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "unsafe host text 'CANARY.example.test\\nsecr' leaves the class out",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "CANARY.example.test\nsecret",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'abema.tv' reads ABEMA_PROVIDER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "abema.tv",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=ABEMA_PROVIDER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'auth.abema.tv' reads ABEMA_PROVIDER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "auth.abema.tv",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=ABEMA_PROVIDER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'api.abema.io' reads ABEMA_PROVIDER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "api.abema.io",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=ABEMA_PROVIDER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'api.p-c3-e.abema-tv.com' reads ABEMA_PROVIDER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=ABEMA_PROVIDER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'license.p-c3-e.abema-tv.com' reads ABEMA_PROVIDER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "license.p-c3-e.abema-tv.com",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=ABEMA_PROVIDER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'vod-abematv.akamaized.net' reads ABEMA_CDN",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "vod-abematv.akamaized.net",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=ABEMA_CDN port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'ds-glb-linear-abematv.akamaized.net' reads ABEMA_CDN",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "ds-glb-linear-abematv.akamaized.net",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=ABEMA_CDN port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'id.twitch.tv' reads TWITCH_PROVIDER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "id.twitch.tv",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=TWITCH_PROVIDER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'api.twitch.tv' reads TWITCH_PROVIDER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "api.twitch.tv",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=TWITCH_PROVIDER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'gql.twitch.tv' reads TWITCH_PROVIDER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "gql.twitch.tv",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=TWITCH_PROVIDER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'video-edge-abc123.ttvnw.net' reads TWITCH_CDN",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "video-edge-abc123.ttvnw.net",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=TWITCH_CDN port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'ttvnw.net' reads TWITCH_CDN",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "ttvnw.net",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=TWITCH_CDN port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'static.twitchcdn.net' reads TWITCH_CDN",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "static.twitchcdn.net",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=TWITCH_CDN port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'dgeft87wbj63p.cloudfront.net' reads TWITCH_CDN",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "dgeft87wbj63p.cloudfront.net",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=TWITCH_CDN port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'evilabema.tv' reads OTHER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "evilabema.tv",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'abema.tv.example.test' reads OTHER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "abema.tv.example.test",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'evilabema-tv.com' reads OTHER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "evilabema-tv.com",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'x.vod-abematv.akamaized.net' reads OTHER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "x.vod-abematv.akamaized.net",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'evilttvnw.net' reads OTHER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "evilttvnw.net",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'www.twitch.tv' reads OTHER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "www.twitch.tv",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'd12345678.cloudfront.net' reads OTHER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "d12345678.cloudfront.net",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'example.test' reads OTHER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "example.test",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host '192.0.2.1' reads OTHER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "192.0.2.1",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host '2001:db8::1' reads OTHER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "2001:db8::1",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host '::1' reads OTHER",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "::1",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host '' reads no class",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'abema.tv/path' reads no class",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "abema.tv/path",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED port=443 count=1",
+        "warning": true
+      }
+    },
+    {
+      "name": "host 'ABEMA.TV' reads no class",
+      "input": {
+        "report": {
+          "process": "main",
+          "purpose": "playback",
+          "reason": "NOT_ALLOWED",
+          "host": "ABEMA.TV",
+          "port": 443,
+          "count": 1,
+          "collapsed": false
+        }
+      },
+      "expected": {
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED port=443 count=1",
+        "warning": true
+      }
+    }
+  ]
+}

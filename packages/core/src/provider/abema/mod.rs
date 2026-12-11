@@ -18,6 +18,7 @@ mod bundles;
 mod channel_catalog;
 mod discovery;
 mod guest;
+mod listing;
 mod manifest;
 mod manifest_audit;
 mod media;
@@ -44,6 +45,7 @@ pub use bundles::*;
 pub use channel_catalog::*;
 pub use discovery::*;
 pub use guest::*;
+pub use listing::*;
 pub use manifest::*;
 pub use manifest_audit::*;
 pub use media::*;
@@ -90,6 +92,8 @@ pub struct AbemaResponseLimits {
     pub response_bytes: i32,
     /// Entries on one My List page.
     pub my_list_page: i32,
+    /// Channels in one channel list.
+    pub channels: i32,
 }
 
 /// ABEMA response limits.
@@ -98,6 +102,7 @@ pub fn abema_response_limits() -> AbemaResponseLimits {
     AbemaResponseLimits {
         response_bytes: RESPONSE_BYTES as i32,
         my_list_page: MAX_MY_LIST_PAGE as i32,
+        channels: MAX_CHANNELS as i32,
     }
 }
 
@@ -107,6 +112,10 @@ pub fn abema_response_limits() -> AbemaResponseLimits {
 /// times each request this long (`native-bootstrap.js`); the app's guest and
 /// provider frame use the same value (#1258).
 const REQUEST_MS: i32 = 15_000;
+/// The longest one metadata or account setup run takes on Android, from its
+/// start to its answer: a series page, an episode, a slot, the schedule, a
+/// search, a page's replay lengths or the account's validation context.
+const METADATA_RUN_MS: i32 = 45_000;
 
 /// ABEMA request limits, for hosts making provider requests.
 #[export]
@@ -114,6 +123,8 @@ const REQUEST_MS: i32 = 15_000;
 pub struct AbemaRequestLimits {
     /// The longest one provider request runs, in milliseconds.
     pub request_ms: i32,
+    /// The longest one metadata or account setup run takes, in milliseconds.
+    pub metadata_run_ms: i32,
 }
 
 /// ABEMA request limits.
@@ -121,6 +132,7 @@ pub struct AbemaRequestLimits {
 pub fn abema_request_limits() -> AbemaRequestLimits {
     AbemaRequestLimits {
         request_ms: REQUEST_MS,
+        metadata_run_ms: METADATA_RUN_MS,
     }
 }
 

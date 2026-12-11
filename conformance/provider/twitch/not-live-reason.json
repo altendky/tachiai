@@ -1,0 +1,62 @@
+{
+  "function": "twitch_not_live_reason",
+  "description": "Why a live channel with no stream fails, by its broadcaster's listed availability (Android's twitchNotLiveFailure).",
+  "cases": [
+    {
+      "name": "unknown availability",
+      "input": {
+        "availability": null
+      },
+      "expected": "notLiveYet"
+    },
+    {
+      "name": "unknown",
+      "input": {
+        "availability": "unknown"
+      },
+      "expected": "notLiveYet"
+    },
+    {
+      "name": "upcoming",
+      "input": {
+        "availability": "upcoming"
+      },
+      "expected": "notLiveYet"
+    },
+    {
+      "name": "live",
+      "input": {
+        "availability": "live"
+      },
+      "expected": "notLiveYet"
+    },
+    {
+      "name": "offline",
+      "input": {
+        "availability": "offline"
+      },
+      "expected": "notLiveYet"
+    },
+    {
+      "name": "available",
+      "input": {
+        "availability": "available"
+      },
+      "expected": "notLiveYet"
+    },
+    {
+      "name": "expired",
+      "input": {
+        "availability": "expired"
+      },
+      "expected": "mediaNotFound"
+    },
+    {
+      "name": "unavailable",
+      "input": {
+        "availability": "unavailable"
+      },
+      "expected": "mediaNotFound"
+    }
+  ]
+}

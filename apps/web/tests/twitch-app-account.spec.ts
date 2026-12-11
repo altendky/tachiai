@@ -38,6 +38,7 @@ async function fixture(page: Page, flags: Record<string, unknown> = {}) {
         if (flags.tokenFailure) throw Error('PRIVATE_SYNTHETIC_TRANSPORT');
         if (flags.pollCode) return json({ error: flags.pollCode }, 400);
         if (flags.pollBody) return json(flags.pollBody, 400);
+        if (flags.pollStatus) return new Response('<html>PRIVATE_SYNTHETIC_ERROR</html>', { status: flags.pollStatus as number, headers: { 'Content-Type': 'text/html' } });
         return json({ access_token: flags.accessToken ?? 'SYNTHETIC_ACCESS', refresh_token: 'SYNTHETIC_REFRESH', token_type: flags.tokenType ?? 'bearer', scope: [TWITCH_PROOF_SCOPE],
           ...(flags.omitTokenExpiry ? {} : { expires_in: flags.tokenExpiry ?? 3600 }) });
       }
@@ -935,6 +936,18 @@ test('a failed sign-in has Android\'s classification', async ({ page }) => {
       return f.account.observe().signInFailure;
     });
     expect(result, JSON.stringify(body)).toEqual(ended);
+    await page.evaluate(() => (window as any).accountTest.account.dispose());
+  }
+  // Only a 200 or 400 answer's body is read, as on Android
+  // (twitch_oauth_reads_body, #1491): another status is Twitch's refusal,
+  // whatever its body.
+  for (const status of [429, 500, 503]) {
+    await fixture(page, { pollStatus: status });
+    const result = await page.evaluate(async () => {
+      const f = (window as any).accountTest; await f.account.connect(); f.clock.mono += 1000;
+      return { answer: await f.account.poll(), ended: f.account.observe().signInFailure };
+    });
+    expect(result, String(status)).toEqual({ answer: 'failed', ended: { kind: 'auth', failure: 'rejected' } });
     await page.evaluate(() => (window as any).accountTest.account.dispose());
   }
   await fixture(page, { pollBody: { error: 'access_denied' } });

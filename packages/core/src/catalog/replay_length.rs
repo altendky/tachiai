@@ -12,7 +12,10 @@ use super::{CatalogPageFailure, CatalogResourceKey, MAX_DURATION_SECONDS};
 use crate::export;
 
 /// Broadcasts in one request: a listing page.
-const REQUEST_SIZE: usize = 20;
+pub(crate) const REPLAY_LENGTH_REQUEST_SIZE: usize = 20;
+/// Runs one listing page's ABEMA lengths take: each reads what its time
+/// limit allows and leaves the rest unread for the next.
+pub(crate) const ABEMA_REPLAY_LENGTH_RUNS: i32 = 3;
 
 /// How many replay lengths are kept, and how ABEMA's are read (Android's
 /// `ReplayLengthCache` and `AbemaMetadataRuntimeCoordinator`).
@@ -21,6 +24,11 @@ const REQUEST_SIZE: usize = 20;
 pub struct ReplayLengthLimits {
     /// Lengths kept in memory for the app's session: the most recently used.
     pub cached_lengths: i32,
+    /// Broadcasts asked for in one request: a listing page.
+    pub request_size: i32,
+    /// Runs one listing page's ABEMA lengths take, each continuing with the
+    /// broadcasts the last never started.
+    pub abema_runs: i32,
     /// ABEMA broadcasts read at once in one request.
     pub abema_workers: i32,
     /// No ABEMA broadcast starts this long after its request began.
@@ -34,6 +42,8 @@ pub struct ReplayLengthLimits {
 pub fn replay_length_limits() -> ReplayLengthLimits {
     ReplayLengthLimits {
         cached_lengths: 2000,
+        request_size: REPLAY_LENGTH_REQUEST_SIZE as i32,
+        abema_runs: ABEMA_REPLAY_LENGTH_RUNS,
         abema_workers: 5,
         abema_start_ms: 16_000,
         abema_request_ms: 7000,
@@ -65,7 +75,7 @@ pub fn replay_length_next(candidates: Vec<ReplayLengthCandidate>) -> Vec<i32> {
             candidate.key.intent == "BROADCAST" && !candidate.known && !candidate.tried
         })
         .filter(|(_, candidate)| chosen.insert(&candidate.key))
-        .take(REQUEST_SIZE)
+        .take(REPLAY_LENGTH_REQUEST_SIZE)
         .map(|(index, _)| index as i32)
         .collect()
 }

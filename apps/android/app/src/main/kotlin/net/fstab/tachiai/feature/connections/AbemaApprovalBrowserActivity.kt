@@ -14,7 +14,8 @@ import net.fstab.tachiai.core.AbemaApprovalLine
 
 // Provider-controlled pages only. Foreground, explicit sign-in behavior stays
 // with this Activity; shared runtime ownership also admits bounded probe hosts.
-class AbemaApprovalBrowserActivity : ComponentActivity() {
+// One per approval slot (#1483), each declared in its slot's process.
+open class AbemaApprovalBrowserActivity : ComponentActivity() {
     companion object {
         internal const val INSTANCE_ID = "PROVIDER_INSTANCE_ID"
         internal const val OWNER_PROOF = "OWNER_PROOF"
@@ -24,6 +25,7 @@ class AbemaApprovalBrowserActivity : ComponentActivity() {
         internal const val RESET_BROWSER_SESSION = "RESET_BROWSER_SESSION"
         internal const val AUTOMATIC_RETURN = "AUTOMATIC_RETURN"
         internal const val OWN_PROFILE = "OWN_PROFILE"
+        internal const val SLOT = "APPROVAL_SLOT"
     }
     private var runtime: AbemaApprovalBrowserRuntime? = null
     private var finished = false
@@ -39,7 +41,7 @@ class AbemaApprovalBrowserActivity : ComponentActivity() {
             if (intent.hasExtra(AUTOMATIC_RETURN)) {
                 @Suppress("DEPRECATION") val value = intent.extras?.get(AUTOMATIC_RETURN)
                 require(value is Boolean); value
-            } else false, intent.getBooleanExtra(OWN_PROFILE, false)) }.getOrNull()
+            } else false, intent.getBooleanExtra(OWN_PROFILE, false), intent.getIntExtra(SLOT, 0)) }.getOrNull()
         intent.removeExtra(VERIFICATION_URI)
         if (request == null || !request.current(SystemClock.elapsedRealtime())) { finishDirect(); return }
         net.fstab.tachiai.platform.web.DeveloperAccess.allowScreenCapture(window)
@@ -73,3 +75,6 @@ class AbemaApprovalBrowserActivity : ComponentActivity() {
     override fun finish() { if (finished || runtime == null) finishDirect() else runtime?.close(false) }
     override fun onDestroy() { runtime?.close(false); super.onDestroy() }
 }
+
+// Approval slot 1 (#1483): the same browser in its own process.
+class AbemaApprovalBrowserActivity1 : AbemaApprovalBrowserActivity()

@@ -1,0 +1,528 @@
+{
+  "function": "abema_replay_length_runs_start",
+  "description": "A listing page's replay-length runs (Android's AbemaSeriesChildrenCatalog.replayLengths): 1 to 20 distinct ABEMA broadcasts, every one read by the first run.",
+  "cases": [
+    {
+      "name": "three broadcasts",
+      "input": {
+        "resources": [
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/abc123",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/def456",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-news/ghi789",
+            "intent": "BROADCAST"
+          }
+        ]
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [
+          0,
+          1,
+          2
+        ],
+        "found": [],
+        "runs": 0,
+        "result": null
+      }
+    },
+    {
+      "name": "twenty broadcasts",
+      "input": {
+        "resources": [
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s0",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s1",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s2",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s3",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s4",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s5",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s6",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s7",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s8",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s9",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s10",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s11",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s12",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s13",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s14",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s15",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s16",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s17",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s18",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s19",
+            "intent": "BROADCAST"
+          }
+        ]
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s0"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s1"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s2"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s3"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s4"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s5"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s6"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s7"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s8"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s9"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s10"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s11"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s12"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s13"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s14"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s15"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s16"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s17"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s18"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "s19"
+          }
+        ],
+        "pending": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19
+        ],
+        "found": [],
+        "runs": 0,
+        "result": null
+      }
+    },
+    {
+      "name": "twenty-one broadcasts are refused",
+      "input": {
+        "resources": [
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s0",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s1",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s2",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s3",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s4",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s5",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s6",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s7",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s8",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s9",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s10",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s11",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s12",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s13",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s14",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s15",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s16",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s17",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s18",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s19",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/s20",
+            "intent": "BROADCAST"
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "none is refused",
+      "input": {
+        "resources": []
+      },
+      "expected": null
+    },
+    {
+      "name": "a repeated broadcast is refused",
+      "input": {
+        "resources": [
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/abc123",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/abc123",
+            "intent": "BROADCAST"
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "an episode is refused",
+      "input": {
+        "resources": [
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/abc123",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "episode",
+            "identity": "394-72_s10_p1",
+            "intent": "VIDEO"
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "a slot that is not a broadcast is refused",
+      "input": {
+        "resources": [
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/abc123",
+            "intent": "VIDEO"
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "another provider's slot is refused",
+      "input": {
+        "resources": [
+          {
+            "provider": "twitch",
+            "kind": "slot",
+            "identity": "abema-sumo/abc123",
+            "intent": "BROADCAST"
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "a slot without its channel is refused",
+      "input": {
+        "resources": [
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abc123",
+            "intent": "BROADCAST"
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "a 65-character slot ID is refused",
+      "input": {
+        "resources": [
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "abema-sumo/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "intent": "BROADCAST"
+          }
+        ]
+      },
+      "expected": null
+    }
+  ]
+}

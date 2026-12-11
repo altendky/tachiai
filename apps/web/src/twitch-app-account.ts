@@ -25,7 +25,7 @@ export type TwitchAccountCore = Pick<typeof import('../../../build/core/web/tach
   'twitchValidationPlan' | 'twitchValidationAnswer' | 'twitchValidationStatus' | 'twitchActivationLink' | 'twitchDeviceCodeValid' |
   'twitchDeviceForm' | 'twitchOauthUrl' | 'twitchSignInRevokes' | 'twitchForgetNotice' | 'revealTwitchDeviceTokenForm' | 'revealTwitchRefreshForm' | 'revealTwitchRevokeForm' |
   'revealTwitchValidateAuthorization' | 'twitchHelixUrlValid' | 'twitchApiRequestAdmitted' |
-  'twitchAccessTokenValid' | 'twitchRequestLimits'>;
+  'twitchAccessTokenValid' | 'twitchRequestLimits' | 'twitchOauthReadsBody'>;
 let loadingCore: Promise<TwitchAccountCore> | undefined;
 export function loadTwitchAccountCore(): Promise<TwitchAccountCore> {
   const loading = loadingCore ??= (async () => {
@@ -434,7 +434,10 @@ export class TwitchAppAccount {
 
   // The limits cover both network and body reading. A returned Response
   // owns detached bounded bytes; callers cannot outlive its transport.
-  private async http(url: string, init: RequestInit, signal: AbortSignal | undefined, limit: number, timing: HttpTiming): Promise<Response> {
+  // `reads`: whether an answer's body is read; one that is not is returned
+  // without a body, as Android's transport answers it.
+  private async http(url: string, init: RequestInit, signal: AbortSignal | undefined, limit: number, timing: HttpTiming,
+    reads?: (status: number) => boolean): Promise<Response> {
     const limits = requestLimits(timing), timeout = limits.signal, combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
     let response: Response;
     try { response = await this.fetcher(url, { ...init, mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: combined }); }
@@ -444,6 +447,7 @@ export class TwitchAppAccount {
     timeout.addEventListener('abort', abort, { once: true });
     try {
       if (timeout.aborted) unanswered();
+      if (reads && !reads(response.status)) return new Response(null, { status: response.status });
       if (reader) for (;;) {
         limits.read();
         const next = await reader.read(); if (next.done) break;
@@ -470,13 +474,16 @@ export class TwitchAppAccount {
   // a fetch cannot tell connecting from waiting, so the response must begin
   // within the connect and read timeouts together.
   // Each request's diagnostic line (#1206) names its endpoint and status only.
+  // Only the answers the core names have a body read (twitch_oauth_reads_body,
+  // #1491); the others reach the sign-in and validation by status alone.
   private async oauth(endpoint: TwitchOauthEndpoint, form?: string, authorization?: string, signal?: AbortSignal) {
     const core = await this.loadCore(), policy = core.twitchAccountPolicy();
     try {
       const response = await this.http(core.twitchOauthUrl(endpoint), { method: endpoint === 'validate' ? 'GET' : 'POST',
         headers: form !== undefined ? { 'Content-Type': 'application/x-www-form-urlencoded' } : authorization ? { Authorization: authorization } : {},
         body: form }, signal, policy.responseLimitBytes,
-        { budgetMs: policy.responseBudgetMs, headersMs: policy.connectTimeoutMs + policy.readTimeoutMs, readMs: policy.readTimeoutMs });
+        { budgetMs: policy.responseBudgetMs, headersMs: policy.connectTimeoutMs + policy.readTimeoutMs, readMs: policy.readTimeoutMs },
+        status => core.twitchOauthReadsBody(endpoint, status));
       diagnostic('twitchAccount', [['phase', endpoint], ['http', response.status]]);
       return response;
     } catch (error) {
@@ -864,10 +871,12 @@ export class TwitchAppAccount {
         return held.aborted;
       };
       const started = this.wall(), polled = this.signInSignal(attempt);
-      let response: Response, text: string, body: Record<string, unknown>;
+      let response: Response, text: string | null, body: Record<string, unknown>;
       try {
         response = await this.oauth('token', core.revealTwitchDeviceTokenForm(challenge.deviceCode) ?? failure('invalid-response'), undefined, polled.signal);
-        text = await this.text(response); body = this.parsed(text);
+        // Another status is an answer without fields: the core's refusal (#1491).
+        text = core.twitchOauthReadsBody('token', response.status) ? await this.text(response) : null;
+        body = text === null ? {} : this.parsed(text);
       } catch (error) {
         const action = this.signInStep(core, { kind: 'pollUnanswered', at: this.moment(), held: missed(error, polled.held) });
         if (action.kind === 'ended') signInFailed(action.failure ?? { kind: 'auth', failure: 'network' });

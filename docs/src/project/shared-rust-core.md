@@ -1621,6 +1621,7 @@ turned into vectors under `conformance/accounts`:
 | Twitch sign-in steps (#1372) | `twitch_sign_in_apply` (`TwitchSignInState`, `TwitchSignInEvent`, `TwitchSignInAction`): when to request, poll, pause and validate, and how each answer continues or ends the sign-in | `requestTwitchCatalogAuthorization`; the web's Connect and poll (`twitch-app-account.ts`), paused by `app-accounts.ts` |
 | Twitch sign-in failure (#1240) | `TwitchSignInFailure`, `twitch_device_code_failure`, `twitch_device_poll_failure`, `twitch_sign_in_outcome_text`, `twitch_sign_in_failure_text`, `twitch_auth_failure_text` | `requestTwitchCatalogAuthorization`, `TwitchCatalogConnectionController`, `TwitchCatalogConnectionScreen`; the web's Connect and poll (`twitch-app-account.ts`) and their two lines (`app-accounts.ts`) |
 | Twitch account section (#1244) | `TwitchAccountState`, `TwitchAccountStatus`, `twitch_account_status`, `twitch_account_shows_failure`, `twitch_account_status_text`, `TwitchSignInProgress`, `twitch_sign_in_progress_text`, `TwitchAccountNotice`, `twitch_account_notice_text` | `TwitchCatalogConnectionController`, `TwitchCatalogConnectionScreen`, `TwitchCatalogSettings`; the web's account model (`twitch-app-account.ts`) and section (`app-accounts.ts`, `app-main.ts`) |
+| Twitch account actions, activation and preparation (#1491) | `twitch_account_controls` (`TwitchAccountOperation`: which actions are enabled), `twitch_sign_in_shows_activation` (whether a Connect's activation stays shown at its progress), `twitch_activation_qr` (the QR code's quiet zone and error correction), `twitch_oauth_reads_body` (only a 200 or 400 OAuth answer's body is read; another reaches the sign-in by status alone), `twitch_account_preparation_step` (the playback preparation step a saved account's state ends in) | `TwitchCatalogConnectionScreen`, `TwitchCatalogConnectionController`, `TwitchActivationQrCode`, `TwitchCatalogAuthTransport`, `CatalogTwitchPreparation`; the web's section (`app-accounts.ts`, `app-main.ts`), OAuth requests (`twitch-app-account.ts`) and account feed reasons (`twitch-feed-failure.ts`) |
 | Twitch Forget notice | `TwitchForgetNotice`, `twitch_forget_notice`, `twitch_forget_notice_text` | `TwitchCatalogConnectionController.forget`, `TwitchCatalogSettings.retryLocalForget`; the web's unconfirmed-revocation status (`app-accounts.ts`) |
 
 - **ABEMA renewal.** A plan's first attempt is due 15 minutes before natural
@@ -1713,16 +1714,18 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch Helix pages | `twitch_helix_following`, `twitch_helix_search`, `twitch_helix_users`, `twitch_helix_streams`, `twitch_helix_videos`, `twitch_helix_limits` | `TwitchCatalogMetadata.kt` | `twitch-app-catalog.ts` |
 | Twitch schedule | `twitch_helix_schedule_start` | `TwitchCatalogMetadata.kt` | not read yet |
 | Twitch rate limits | `twitch_helix_retry_at_ms` | `TwitchHelixHttpTransport` | `twitch-app-catalog.ts` |
+| Catalog retry gate (#1492) | `catalog_retry_gate_deadline`, `catalog_retry_gate_blocks` | `TwitchBroadcasterRetryGate` | `twitch-app-source.ts` (per account) |
+| Twitch list access failure (#1492) | `twitch_catalog_account_failure` | `TwitchProviderCatalog.kt` (`accessFailure`) | none: the web's account refuses a request by its own reasons |
 | Twitch catalog requests | `twitch_helix_url`, `twitch_helix_operation`, `twitch_helix_url_valid`, `twitch_helix_status_plan`, `twitch_helix_cursor_step`, `twitch_live_ids_step`, `twitch_live_batches`, `twitch_helix_exact_user`, `twitch_helix_exact_video`, `twitch_helix_videos_owned`, `twitch_helix_live_check` | `TwitchHelixTransport.kt`, `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts`, `twitch-app-account.ts` (the guard) |
 | Catalog search and rate limits | `catalog_search_query`, `catalog_retry_at_ms` | `TwitchProviderCatalog.kt`, `AbemaChannelCatalog.kt` | `twitch-app-catalog.ts`, `abema-app-catalog.ts` |
 | Provider redirects (#1237) | `provider_http_redirect` | `refuseProviderRedirect` in every native provider transport (`BoundedMediaDataSource`, `AccessProbeHttp`, the Twitch and ABEMA HTTP transports, `boundedHttpsGet`): a redirect fails as a request without an answer | Fetch's `redirect: 'error'`, which fails the same redirects; desktop `net.request` treats Electron's `redirect` event as an error |
 | Twitch Following listing | `twitch_following_start`, `twitch_following_step`, `twitch_following_order` | `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
 | Twitch Continue watching | `twitch_continue_watching`, `twitch_continue_watching_request`, `twitch_continue_watching_limits` | `TwitchContinueWatchingProjection.kt`, `TwitchContinueWatchingTransport.kt` | not read yet |
 | Twitch media playback (#1372) | `twitch_media_admitted`, `twitch_low_latency_playlist`, `twitch_live_target_offset_ms`, `twitch_manifest_rejection` | `TwitchNativePlayback.kt` (`allowedTwitchMediaUri`, `parseTwitchManifestRejection`), `TwitchLowLatencyPlaylist.kt` | `twitch-proof.ts` (`allowedTwitchMedia`, used by the app's Twitch player and the diagnostics); desktop `policy.ts` (`twitchMediaRule`, asking as a replay because the request layer cannot tell the kind). The low-latency rewrite and target offset are Android's only |
-| Twitch source preparation (#1372) | `twitch_api_request_admitted`, `twitch_source_phase`, `twitch_live_identity_confirmation`, `twitch_live_permission_codes` | `TwitchProviderCatalog.kt` (`confirm`: another user is a missing broadcaster). Android sends its authorization and GraphQL requests through its own fixed transports, numbers its preparation by its own phases and does not report the permission | `twitch-transport.ts` (`admittedTwitchApi`, used by the account and the diagnostics), `twitch-app-source.ts` |
+| Twitch source preparation (#1372) | `twitch_api_request_admitted`, `twitch_source_phase`, `twitch_live_identity_confirmation`, `twitch_live_permission_codes`, `twitch_not_live_reason` and `twitch_playback_access_limits` (#1492) | `TwitchProviderCatalog.kt` (`confirm`: another user is a missing broadcaster). Android sends its authorization and GraphQL requests through its own fixed transports, numbers its preparation by its own phases and does not report the permission | `twitch-transport.ts` (`admittedTwitchApi`, used by the account and the diagnostics), `twitch-app-source.ts` |
 | Shaka player failures (#1372) | `shaka_player_failure` | none: Android maps Media3's codes (`NativePlayerFailure.kt`) | `twitch-feed-failure.ts` (`twitchPlayerFailure`) |
 | Twitch public IDs and logins (#1372) | `twitch_public_id_valid`, `twitch_public_login_valid` | `TwitchCatalogPublicInput.kt` (`validTwitchCatalogId`, `validTwitchCatalogLogin`) | `twitch-app-catalog.ts`, `twitch-provider-player.ts` |
-| Twitch seek previews (#673) | `twitch_seek_previews_request`, `twitch_seek_previews_url`, `twitch_storyboard`, `twitch_storyboard_sprite_allowed`, `ScrubSheetGeometry` | `TwitchSeekPreviews.kt` | not read yet |
+| Twitch seek previews (#673) | `twitch_seek_previews_request`, `twitch_seek_previews_url`, `twitch_storyboard`, `twitch_storyboard_sprite_allowed`, `ScrubSheetGeometry`, `twitch_seek_preview_limits` (#1492) | `TwitchSeekPreviews.kt` | not read yet |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
 | ABEMA Schedule and Search paging | `abema_schedule_page`, `abema_search_request`, `abema_search_step` | `AbemaScheduleCatalog.kt`, `AbemaSearchCatalog.kt` | `abema-app-discovery.ts` |
@@ -1763,6 +1766,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA source bindings | `abema_source_binding_uri`, `abema_slot_binding_mode`, `abema_slot_binding_uri`, `abema_playback_window` | `AbemaEpisodeSourceBinding.kt`, `AbemaChannelSourceBinding.kt`, `AbemaSlotSourceBinding.kt`, `AbemaPlaybackAvailability.kt` | not used |
 | ABEMA requests (#1300) | `abema_request_url`, `abema_request_operation`, `abema_request_url_valid` (with the guest's profile and playback's media token, #1373, in Android's `AbemaMetadataRuntimePolicy.kt` form, and the account's email registration and the device authorization and token, #1374) | the runtimes' admission policies (`AbemaMetadataRuntimePolicy.kt`, `AbemaNativeBootstrapPolicy.kt`) and request builders (`AbemaSeriesTransport.kt`, `AbemaSlotTransport.kt`, `AbemaSearchTransport.kt`, `AbemaChannelHttpTransport.kt`); `AbemaMetadataRuntimeCoordinator.kt` asks `metadata-runtime.js` to fetch the URLs they build, including playback's media token from the page's language and time zone (#1374); `AbemaBootstrapDriver.kt` hands `native-bootstrap.js` each URL it fetches (#1374) | `abema-app-guest.ts`, `abema-app-series.ts`, `abema-app-catalog.ts`; desktop main's CORS rules (`policy.ts`); the desktop account's profile and email requests (`abema-account-policy.ts`, #1374) |
 | ABEMA series (#1300) | `abema_series_structure`, `abema_series_sections`, `abema_series_contents` | `AbemaMetadataRuntimeCoordinator.kt` (series chain), `AbemaMetadataReads.kt` (`abemaSeriesPage`) | `abema-app-series.ts` |
+| ABEMA listings (#1493) | `abema_series_limits`, `abema_series_parent`, `abema_series_request`, `abema_series_answers`, `abema_series_step` (which parents list episodes, the page a listing reads, rows already shown dropped and the continuation), `abema_replay_length_runs_start`, `abema_replay_length_runs_apply` (a listing page's replay-length runs), `abema_search_intent` (what a search hit is listed as), `abema_lookup_route` (where Add by link goes), `abema_response_bytes` (how much of each answer is read), `abema_replay_length_manifest_any`; `stream_list_record_replay_lengths` in the model | `AbemaSeriesChildrenCatalog.kt`, `AbemaSeriesTransport.kt`, `AbemaSearchTransport.kt`, `AbemaLocalImportCatalog.kt`, `AbemaMetadataRuntimeCoordinator.kt`, `ConfiguredSourceStore.kt` | `abema-app-series.ts`, `abema-app-discovery.ts`, `abema-app-guest.ts`, `app-accounts.ts`, `app-config.ts`; desktop main's replay-length manifest rule (`policy.ts`) |
 | ABEMA program and slot titles (#1300) | `abema_program_title`, `abema_slot_title` | `AbemaMetadataReads.kt` (`abemaEpisodeRead`, `abemaSlotRead`) | not used |
 | ABEMA guest sources (#1300) | `abema_live_channel`, `abema_region`, `abema_slot_plan`, `abema_replay_eligibility` | `AbemaBootstrapDriver.kt` through the bootstrap reads below (the same rules) | `abema-app-live.ts`, `abema-app-replay.ts` |
 | ABEMA live playlists (#1374) | `abema_live_playlist_usable` (the selector's chosen channel or slot playlist, as the bootstrap reads check it) | `AbemaBootstrapDriver.kt` through the bootstrap reads (the same rule) | `abema-app-live.ts` (`validateAbemaAppLiveSelection`) |
@@ -2179,17 +2183,23 @@ with their tests turned into vectors under `conformance/provider`:
   remembered, each result remembered for a minute (a temporary failure with
   confirmed cleanup for 10 seconds), and a monotonic clock that goes
   backwards refuses everything after. The host passes the profile's key:
-  Android passes one shared key, its one approval process holding one
+  Android passes the approval slot its browser runs in
+  (`abema_approval_slot_key`, #1483), each slot's process holding one
   browser at a time because WebView's proxy override is process-wide, and
-  desktop the instance. Each renewal is known to the core only by a number
+  desktop the instance. Android also passes the renewal's route identity
+  (#1483): renewals over one route take turns whatever their profile, since
+  the main process holds one route engine per conflict identity. Each renewal is known to the core only by a number
   the host assigns; its one-shot ticket, scope and account projection stay
-  in the host. Which Android WebView profile an approval browser uses is the
-  core's too (#1467): an instance's own profile, `abema-<instanceId>`, for
-  every interactive sign-in where the WebView supports profiles, and for its
-  renewals once a saved sign-in moved it there; otherwise the shared one. So
-  are the steps when an instance is deleted (its own profile deleted, the
+  in the host. Which Android WebView profile an approval browser uses, and
+  in which slot, is the core's too (#1467, #1483): an instance's own
+  profile, `abema-<instanceId>`, for every interactive sign-in where the
+  WebView supports profiles, and for its renewals once a saved sign-in moved
+  it there, in its home slot (a moving sign-in picks the slot home to the
+  fewest instances); otherwise the shared one, in slot 0. So are the steps
+  when an instance is deleted (its own profile deleted from every slot, the
   shared one cleared once no remaining instance uses it) and the document
-  recording moved instances.
+  recording each moved instance's home (version 1, from one approval
+  process, reads as slot 0).
 - **ABEMA account texts.** The account section's one-line status, help and
   sign-in line, the readiness notices every Android screen shows and the
   approval browser's lines are Android's English, written once.

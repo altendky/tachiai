@@ -1200,6 +1200,54 @@
       }
     },
     {
+      "name": "twitchActivationQrHelp",
+      "input": {
+        "line": {
+          "kind": "twitchActivationQrHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Scan with another device to open Twitch activation. If Twitch asks for a code, enter the code below."
+          }
+        ]
+      }
+    },
+    {
+      "name": "twitchActivationQrUnavailable",
+      "input": {
+        "line": {
+          "kind": "twitchActivationQrUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "QR code unavailable. Use the activation code or open a browser."
+          }
+        ]
+      }
+    },
+    {
+      "name": "retryOpeningTwitchConnection",
+      "input": {
+        "line": {
+          "kind": "retryOpeningTwitchConnection"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Retry opening Twitch connection"
+          }
+        ]
+      }
+    },
+    {
       "name": "configuredStreams",
       "input": {
         "line": {

@@ -14,7 +14,7 @@ internal class AbemaMetadataRuntimeLifecycle(private val clockMs: () -> Long) {
 
     fun begin(foreground: Boolean): Long? = synchronized(lock) {
         if (!foreground || run != null || blocked) return null
-        (++sequence).also { run = it; deadline = clockMs() + 45_000; installed = false; cleaning = false }
+        (++sequence).also { run = it; deadline = clockMs() + ABEMA_METADATA_RUN_MS; installed = false; cleaning = false }
     }
 
     fun current(candidate: Long, foreground: Boolean): Boolean = synchronized(lock) {

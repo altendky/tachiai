@@ -1054,19 +1054,19 @@ test('a Retry is not held by a Timing adjustment or a quality save, and replacin
     return window.pair.observe().busy;
   });
   expect(started).toBe(true);
-  // The released hold's Play lands while the replacement still moves to its
-  // restored position, which Play refuses for a seeking feed (#1456).
+  // The released hold's Play lands while the prepared replacement is still
+  // seeking, as its restore can leave it; Play refuses a seeking feed (#1456).
   await page.evaluate(() => {
     const pair = window.pair as any, play = pair.play.bind(pair);
     pair.play = async (...args: unknown[]) => {
       delete pair.play;
-      // Message tasks yield without timer clamping, so a brief seek is seen.
-      const channel = new MessageChannel(), until = performance.now() + 5000;
-      while (!pair.slots.A.current?.observe().seeking && performance.now() < until) {
-        await new Promise(resolve => { channel.port1.onmessage = resolve; channel.port2.postMessage(0); });
+      const until = performance.now() + 5000;
+      while ((pair.preparing.A !== undefined || pair.slots.A.current?.observe().state !== 'ready') && performance.now() < until) {
+        await new Promise(resolve => setTimeout(resolve, 10));
       }
-      channel.port1.close();
-      (window as any).releasedWhileSeeking = pair.slots.A.current?.observe().seeking === true;
+      const video = pair.slots.A.current.video as HTMLVideoElement;
+      video.currentTime += 0.3;
+      (window as any).releasedWhileSeeking = pair.preparing.A === undefined && pair.slots.A.current.observe().seeking === true;
       return play(...args);
     };
   });

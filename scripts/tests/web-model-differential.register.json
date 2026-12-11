@@ -10,20 +10,8 @@
    "reason": "M6: the web's codec set is closed; the model keeps a well-formed unknown codec as unsupported."
   },
   {
-   "case": "twitch-token-response/parse-twitch-token-response.json :: fractional 3600.0 refused (web accepted it)",
-   "reason": "Drift 34: JSON.parse turns 3600.0 into the safe integer 3600, which the web accepts; Android and the shared rule refuse fractional lifetimes."
-  },
-  {
-   "case": "twitch-token-response/parse-twitch-token-response.json :: exponent lifetime refused",
-   "reason": "Drift 34: JSON.parse turns an exponent into a safe integer, which the web accepts; Android and the shared rule refuse it."
-  },
-  {
    "case": "twitch-token-response/parse-twitch-token-response.json :: duplicate key",
    "reason": "Strict JSON: JSON.parse keeps the last duplicate key; the model refuses duplicates in provider responses. Not a numbered drift item (see the report: confirm against Android's parser)."
-  },
-  {
-   "case": "twitch-validate-response/parse-twitch-validate-response.json :: fractional lifetime refused",
-   "reason": "Drift 34: JSON.parse turns a fractional-looking integer lifetime into a safe integer, which the web accepts; the shared rule refuses it."
   }
  ],
  "skipped": [

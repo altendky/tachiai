@@ -1,0 +1,132 @@
+{
+  "function": "android_text",
+  "description": "Text only Android shows: its screen sharing setup and the developer menu's Android version notice (#1496).",
+  "cases": [
+    {
+      "name": "screenSharing",
+      "input": {
+        "line": "screenSharing"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Screen sharing"
+          }
+        ]
+      }
+    },
+    {
+      "name": "screenSharingHelp",
+      "input": {
+        "line": "screenSharingHelp"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Use the same Wi-Fi network for your phone and Chromecast. In Google Home, open your TV's device tile and choose Cast my screen. If offered, choose Cast one app and select Tachiai. Android asks you to confirm sharing. Return to Tachiai before tapping Watch. Google Home or Android's sharing control stops mirroring. Keep your phone unlocked; locking can stop sharing. Protected video or account pages may be blank. Both video feeds and their mixed audio need verification on your TV."
+          }
+        ]
+      }
+    },
+    {
+      "name": "screenSharingInstructions",
+      "input": {
+        "line": "screenSharingInstructions"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Start sharing before playback. In Google Home, choose your Chromecast and Cast my screen. Return to Tachiai, then tap Watch."
+          }
+        ]
+      }
+    },
+    {
+      "name": "openGoogleHome",
+      "input": {
+        "line": "openGoogleHome"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Open Google Home"
+          }
+        ]
+      }
+    },
+    {
+      "name": "googleHomeUnavailable",
+      "input": {
+        "line": "googleHomeUnavailable"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Google Home could not open. Try Cast settings, or install/open Google Home yourself."
+          }
+        ]
+      }
+    },
+    {
+      "name": "castSettings",
+      "input": {
+        "line": "castSettings"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Cast settings"
+          }
+        ]
+      }
+    },
+    {
+      "name": "castSettingsUnavailable",
+      "input": {
+        "line": "castSettingsUnavailable"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Cast settings could not open. Try Google Home or your phone's screen-sharing controls."
+          }
+        ]
+      }
+    },
+    {
+      "name": "close",
+      "input": {
+        "line": "close"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Close"
+          }
+        ]
+      }
+    },
+    {
+      "name": "requiresAndroid9",
+      "input": {
+        "line": "requiresAndroid9"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Tachiai requires Android 9 or later."
+          }
+        ]
+      }
+    }
+  ]
+}

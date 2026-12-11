@@ -5,7 +5,8 @@
 
 use crate::export;
 use crate::{
-    CatalogPageFailure, TwitchLivePermission, TwitchLivePermissionStatus, TwitchLiveReason,
+    CatalogPageFailure, FeedFailureReason, StreamAvailability, TwitchLivePermission,
+    TwitchLivePermissionStatus, TwitchLiveReason,
 };
 
 use super::{TwitchOauthEndpoint, twitch_oauth_url};
@@ -75,6 +76,20 @@ pub fn twitch_live_identity_confirmation(
     confirmed_id: String,
 ) -> Option<CatalogPageFailure> {
     (prepared_id != confirmed_id).then_some(CatalogPageFailure::NotFound)
+}
+
+/// Why a live channel with no stream to play fails, by its broadcaster's
+/// listed availability (Android's `twitchNotLiveFailure`): a broadcaster
+/// that is unavailable or expired no longer exists, a missing stream;
+/// otherwise, or when the availability is unknown, the show hasn't started.
+#[export]
+pub fn twitch_not_live_reason(availability: Option<StreamAvailability>) -> FeedFailureReason {
+    match availability {
+        Some(StreamAvailability::Unavailable | StreamAvailability::Expired) => {
+            FeedFailureReason::MediaNotFound
+        }
+        _ => FeedFailureReason::NotLiveYet,
+    }
 }
 
 /// A live answer's permission as diagnostics name it: the status

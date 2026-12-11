@@ -1,0 +1,125 @@
+{
+  "function": "abema_response_bytes",
+  "description": "The most of each ABEMA answer a host reads, as Android's metadata runtime and the app's guest read them; account requests are bounded by the account limits instead.",
+  "cases": [
+    {
+      "name": "timetable",
+      "input": {
+        "operation": "timetable"
+      },
+      "expected": 8388608
+    },
+    {
+      "name": "seriesStructure",
+      "input": {
+        "operation": "seriesStructure"
+      },
+      "expected": 262144
+    },
+    {
+      "name": "seriesSections",
+      "input": {
+        "operation": "seriesSections"
+      },
+      "expected": 65536
+    },
+    {
+      "name": "seriesContents",
+      "input": {
+        "operation": "seriesContents"
+      },
+      "expected": 524288
+    },
+    {
+      "name": "search",
+      "input": {
+        "operation": "search"
+      },
+      "expected": 524288
+    },
+    {
+      "name": "program",
+      "input": {
+        "operation": "program"
+      },
+      "expected": 524288
+    },
+    {
+      "name": "playbackResources",
+      "input": {
+        "operation": "playbackResources"
+      },
+      "expected": 524288
+    },
+    {
+      "name": "channels",
+      "input": {
+        "operation": "channels"
+      },
+      "expected": 524288
+    },
+    {
+      "name": "slot",
+      "input": {
+        "operation": "slot"
+      },
+      "expected": 524288
+    },
+    {
+      "name": "regionPage",
+      "input": {
+        "operation": "regionPage"
+      },
+      "expected": 524288
+    },
+    {
+      "name": "regionCheck",
+      "input": {
+        "operation": "regionCheck"
+      },
+      "expected": 4096
+    },
+    {
+      "name": "guest",
+      "input": {
+        "operation": "guest"
+      },
+      "expected": 65536
+    },
+    {
+      "name": "profile",
+      "input": {
+        "operation": "profile"
+      },
+      "expected": 65536
+    },
+    {
+      "name": "mediaToken",
+      "input": {
+        "operation": "mediaToken"
+      },
+      "expected": 65536
+    },
+    {
+      "name": "email",
+      "input": {
+        "operation": "email"
+      },
+      "expected": null
+    },
+    {
+      "name": "deviceAuthorization",
+      "input": {
+        "operation": "deviceAuthorization"
+      },
+      "expected": null
+    },
+    {
+      "name": "deviceToken",
+      "input": {
+        "operation": "deviceToken"
+      },
+      "expected": null
+    }
+  ]
+}

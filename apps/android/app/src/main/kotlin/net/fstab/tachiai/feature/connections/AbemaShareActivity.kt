@@ -2,6 +2,7 @@ package net.fstab.tachiai.feature.connections
 
 import android.content.Intent
 import android.os.Bundle
+import net.fstab.tachiai.core.SettingsLine
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -49,8 +50,8 @@ class AbemaShareActivity : ComponentActivity() {
                     .setAction(Intent.ACTION_SEND).setType("text/plain")
             }
         state = AbemaShareState(entry = entry, message = when {
-            restored -> "The shared item was discarded. Share the public link again to continue."
-            entry == null -> "Share one bare public ABEMA link. Other text, rich text and attachments are not supported."
+            restored -> SettingsLine.SharedItemDiscarded.render()
+            entry == null -> SettingsLine.SharedItemUnsupported.render()
             else -> null
         })
     }
@@ -79,7 +80,7 @@ class AbemaShareActivity : ComponentActivity() {
                 diagnostics.report(FailureStage.CATALOG_LOAD, error)
                 if (resumed && revision == current && state.entry == entry)
                     state = state.copy(loading = false, canRetry = true,
-                        message = "ABEMA providers could not be read. Retry or cancel; nothing was saved.")
+                        message = SettingsLine.AbemaProvidersUnreadable.render())
             }
         }
     }
@@ -104,14 +105,14 @@ class AbemaShareActivity : ComponentActivity() {
                 diagnostics.report(FailureStage.CATALOG_LOAD, error)
                 if (resumed && revision == current && state.entry == entry)
                     state = state.copy(instances = null, loading = false, canRetry = true,
-                        message = "The selected provider could not be opened. Retry to choose again; nothing was saved.")
+                        message = SettingsLine.SelectedProviderUnopenable.render())
             }
         }
     }
 
     private fun discardInput() {
         revision++; readJob?.cancel()
-        state = AbemaShareState(message = "The shared item was discarded. Share the public link again to continue.")
+        state = AbemaShareState(message = SettingsLine.SharedItemDiscarded.render())
     }
     private fun cancelShare() { discardInput(); finish() }
     override fun onPause() {

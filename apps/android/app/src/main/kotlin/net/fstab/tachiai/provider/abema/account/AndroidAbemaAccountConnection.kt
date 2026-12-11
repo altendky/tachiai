@@ -87,7 +87,7 @@ internal fun androidAbemaAccountConnectionBinding(context: Context, instanceId: 
         override val store = store
         override fun accepted() = AndroidAbemaRenewalJobs.accepted(application)
         override fun approvalProfile(interactive: Boolean) = AndroidAbemaApprovalProfiles.choice(application, instanceId, interactive)
-        override fun approvalProfileMoved() = AndroidAbemaApprovalProfiles.moved(application, instanceId)
+        override fun approvalProfileMoved(slot: Int) = AndroidAbemaApprovalProfiles.moved(application, instanceId, slot)
         override fun forgotten() = AndroidAbemaRenewalJobs.forgotten(application, instanceId)
         override val routeCurrent get() = routeAdmission.canContinue()
         override val routeRefusal get() = routeAdmission.refusal

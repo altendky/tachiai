@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import net.fstab.tachiai.core.AbemaApprovalHome
 import net.fstab.tachiai.core.AbemaApprovalProfileChoice
 import net.fstab.tachiai.core.abemaApprovalProfile
 import net.fstab.tachiai.core.abemaApprovalProfileRemoval
@@ -18,13 +19,13 @@ import net.fstab.tachiai.presentation.validProviderInstanceId
 // with the shared core, which WebView profile each approval browser uses and
 // records which instances have moved to their own; the approval process only
 // performs the WebView calls. Browser data never moves between profiles.
-// Every profile lives in the one approval process's WebView data directory
-// (suffix AbemaApprovalBrowserPolicy.PROFILE_SUFFIX); a profile cannot move to
-// another directory, so several approval processes (#1483) must keep each
-// instance with the process whose directory holds its profile. Deletion marks
-// name no process: today that one process consumes them all.
+// A profile lives in one approval slot's WebView data directory (#1483,
+// AbemaApprovalSlots) and cannot move to another, so the record keeps each
+// moved instance's home slot, where its renewals and sign-ins run. Deletion
+// marks are per slot: each slot's process deletes the profiles in its own
+// directory.
 
-internal val ABEMA_SHARED_APPROVAL_PROFILE = AbemaApprovalProfileChoice(own = false, moves = false)
+internal val ABEMA_SHARED_APPROVAL_PROFILE = AbemaApprovalProfileChoice(own = false, moves = false, slot = 0u)
 
 internal interface AbemaApprovalProfileStorage {
     // Null when nothing was ever written, the state before #1467.
@@ -32,20 +33,22 @@ internal interface AbemaApprovalProfileStorage {
     fun write(bytes: ByteArray)
 }
 
-// Main-process only. Instance identities, never account data.
+// Main-process only. Instance identities and slots, never account data.
 internal class AbemaApprovalProfileRecord(private val storage: AbemaApprovalProfileStorage) {
     // A read failure throws. An unreadable document records no move, as
     // before #1467, so those instances renew from the shared profile again.
-    @Synchronized fun moved(): List<String> {
+    // A version 1 document (#1467) places every instance in slot 0.
+    @Synchronized fun homes(): List<AbemaApprovalHome> {
         val bytes = storage.read() ?: return emptyList()
         return runCatching { abemaApprovalProfilesDecode(bytes) }.getOrDefault(emptyList())
     }
-    @Synchronized fun move(instance: String) {
-        require(validProviderInstanceId(instance))
-        val current = moved()
-        if (instance !in current) storage.write(abemaApprovalProfilesEncode(current + instance))
+    @Synchronized fun move(instance: String, slot: Int) {
+        require(validProviderInstanceId(instance) && AbemaApprovalSlots.valid(slot))
+        val current = homes()
+        val home = AbemaApprovalHome(instance, slot.toUInt())
+        if (home !in current) storage.write(abemaApprovalProfilesEncode(current.filter { it.instance != instance } + home))
     }
-    @Synchronized fun replace(moved: List<String>) { storage.write(abemaApprovalProfilesEncode(moved)) }
+    @Synchronized fun replace(homes: List<AbemaApprovalHome>) { storage.write(abemaApprovalProfilesEncode(homes)) }
     override fun toString() = "AbemaApprovalProfileRecord(redacted)"
 }
 
@@ -72,25 +75,27 @@ internal class AbemaApprovalProfileDeletions(private val directory: File) {
 }
 
 // What deleting an ABEMA instance does to the approval profiles, as the shared
-// core decides it. The instance's own profile is always marked for deletion; the
-// shared profile's reset marker only once no remaining instance uses it.
+// core decides it. The instance's own profile is always marked for deletion, in
+// every slot; the shared profile's reset marker only once no remaining instance
+// uses it.
 internal class AbemaApprovalProfileRemovalSteps(
     private val supported: () -> Boolean,
     private val record: AbemaApprovalProfileRecord,
-    private val deletions: AbemaApprovalProfileDeletions,
+    private val deletions: (Int) -> AbemaApprovalProfileDeletions,
     private val sharedReset: AbemaApprovalProfileResetMarker,
+    private val slots: Int = AbemaApprovalSlots.COUNT,
 ) {
     // Each step runs even if an earlier one failed; any failure is reported once.
     fun remove(instance: String, remaining: List<String>): Boolean {
         var ok = true
-        val moved = runCatching(record::moved).getOrNull()
+        val homes = runCatching(record::homes).getOrNull()
         // An unreadable record counts every remaining instance as on the shared profile.
         val removal = abemaApprovalProfileRemoval(instance, runCatching(supported).getOrDefault(false),
-            moved ?: emptyList(), remaining)
-        if (runCatching { deletions.mark(instance) }.isFailure) ok = false
+            homes ?: emptyList(), remaining, slots.toUInt())
+        for (slot in removal.deleteSlots) if (runCatching { deletions(slot.toInt()).mark(instance) }.isFailure) ok = false
         if (removal.resetShared && runCatching(sharedReset::mark).isFailure) ok = false
         // An unreadable record is left as it is rather than overwritten.
-        if (moved != null && removal.moved != moved && runCatching { record.replace(removal.moved) }.isFailure) ok = false
+        if (homes != null && removal.homes != homes && runCatching { record.replace(removal.homes) }.isFailure) ok = false
         return ok
     }
     override fun toString() = "AbemaApprovalProfileRemovalSteps(redacted)"
@@ -126,6 +131,13 @@ internal class AndroidAbemaApprovalProfileStorage(context: Context) : AbemaAppro
     private companion object { const val MAX_BYTES = 1024 }
 }
 
+// A failed read throws, and the caller falls back to the shared profile in
+// slot 0 without moving the instance, as before #1467: a sign-in then never
+// creates a second own profile outside the instance's unread home (#1483).
+internal fun abemaApprovalProfileChoice(supported: Boolean, record: AbemaApprovalProfileRecord, instance: String,
+    interactive: Boolean, slots: Int = AbemaApprovalSlots.COUNT): AbemaApprovalProfileChoice =
+    abemaApprovalProfile(supported, interactive, instance, if (supported) record.homes() else emptyList(), slots.toUInt())
+
 internal object AndroidAbemaApprovalProfiles {
     @Volatile private var record: AbemaApprovalProfileRecord? = null
     private fun record(context: Context) = record ?: synchronized(this) {
@@ -134,18 +146,20 @@ internal object AndroidAbemaApprovalProfiles {
     // The device's WebView keeps several profiles. Both processes read the
     // same installed WebView; the approval process refuses a mismatch.
     fun supported(): Boolean = runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }.getOrDefault(false)
-    // A failed read leaves a renewal on the shared profile, as before #1467.
-    fun choice(context: Context, instance: String, interactive: Boolean): AbemaApprovalProfileChoice {
-        val supported = supported()
-        val moved = supported && !interactive && runCatching { instance in record(context).moved() }.getOrDefault(false)
-        return abemaApprovalProfile(supported, interactive, moved)
-    }
-    fun moved(context: Context, instance: String) = record(context).move(instance)
-    fun deletions(context: Context) = AbemaApprovalProfileDeletions(File(context.applicationContext.noBackupFilesDir,
-        ABEMA_APPROVAL_PROFILE_DELETIONS_DIRECTORY))
-    fun removal(context: Context) = AbemaApprovalProfileRemovalSteps(::supported, record(context), deletions(context),
+    fun choice(context: Context, instance: String, interactive: Boolean): AbemaApprovalProfileChoice =
+        abemaApprovalProfileChoice(supported(), record(context), instance, interactive)
+    fun moved(context: Context, instance: String, slot: Int) = record(context).move(instance, slot)
+    fun deletions(context: Context, slot: Int) = AbemaApprovalProfileDeletions(File(context.applicationContext.noBackupFilesDir,
+        abemaApprovalProfileDeletionsDirectory(slot)))
+    fun removal(context: Context) = AbemaApprovalProfileRemovalSteps(::supported, record(context), { deletions(context, it) },
         AbemaApprovalProfileResetMarker(File(context.applicationContext.noBackupFilesDir, ABEMA_APPROVAL_PROFILE_RESET_FILE)))
 }
 
+// The record keeps its #1467 file name; its version says whether it names slots.
 internal const val ABEMA_APPROVAL_PROFILES_FILE = "abema-approval-profiles-v1.bin"
 internal const val ABEMA_APPROVAL_PROFILE_DELETIONS_DIRECTORY = "abema-approval-profile-deletions"
+// Slot 0 keeps the #1467 directory, and with it marks made before #1483.
+internal fun abemaApprovalProfileDeletionsDirectory(slot: Int): String {
+    require(AbemaApprovalSlots.valid(slot))
+    return if (slot == 0) ABEMA_APPROVAL_PROFILE_DELETIONS_DIRECTORY else "$ABEMA_APPROVAL_PROFILE_DELETIONS_DIRECTORY-$slot"
+}

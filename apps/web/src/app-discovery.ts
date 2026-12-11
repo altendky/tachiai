@@ -584,7 +584,7 @@ export class AppStreamDiscovery {
       this.frame = emptyFrame(query); queueMicrotask(() => { if (this.provider?.id === provider.id && this.frame?.entries.length === 0 && !this.loading) void this.load(query, this.frame); });
     }
     const controls = node('div', undefined, 'discovery-controls'), checking = this.checking(provider);
-    const tabList = node('div'); tabList.setAttribute('role', 'tablist'); tabList.setAttribute('aria-label', 'Stream collections');
+    const tabList = node('div'); tabList.setAttribute('role', 'tablist'); tabList.setAttribute('aria-label', say(core, { kind: 'streamCollections' }));
     for (const { id, title, access } of tabs) {
       const tab = button(title, () => this.select(id)); tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-selected', String(id === this.tab));

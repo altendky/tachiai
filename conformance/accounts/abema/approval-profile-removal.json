@@ -1,19 +1,23 @@
 {
   "function": "abema_approval_profile_removal",
-  "description": "Deleting an ABEMA instance (#893, #1467): its own profile is always deleted, the shared profile is cleared once no remaining instance uses it, and the moved record keeps only remaining moved instances.",
+  "description": "Deleting an ABEMA instance (#893, #1467, #1483): its own profile is deleted from every approval slot, the shared profile is cleared once no remaining instance uses it, and the record keeps only remaining instances' homes.",
   "cases": [
     {
       "name": "the last instance, one shared profile",
       "input": {
         "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
         "supported": false,
-        "moved": [],
-        "remaining": []
+        "homes": [],
+        "remaining": [],
+        "slots": 1
       },
       "expected": {
         "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "deleteSlots": [
+          0
+        ],
         "resetShared": true,
-        "moved": []
+        "homes": []
       }
     },
     {
@@ -21,15 +25,19 @@
       "input": {
         "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
         "supported": false,
-        "moved": [],
+        "homes": [],
         "remaining": [
           "00000000-0000-4000-8000-000000000002"
-        ]
+        ],
+        "slots": 1
       },
       "expected": {
         "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "deleteSlots": [
+          0
+        ],
         "resetShared": false,
-        "moved": []
+        "homes": []
       }
     },
     {
@@ -37,18 +45,28 @@
       "input": {
         "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
         "supported": false,
-        "moved": [
-          "00000000-0000-4000-8000-000000000002"
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          }
         ],
         "remaining": [
           "00000000-0000-4000-8000-000000000002"
-        ]
+        ],
+        "slots": 1
       },
       "expected": {
         "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "deleteSlots": [
+          0
+        ],
         "resetShared": false,
-        "moved": [
-          "00000000-0000-4000-8000-000000000002"
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          }
         ]
       }
     },
@@ -57,15 +75,22 @@
       "input": {
         "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
         "supported": true,
-        "moved": [
-          "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60"
+        "homes": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 0
+          }
         ],
-        "remaining": []
+        "remaining": [],
+        "slots": 1
       },
       "expected": {
         "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "deleteSlots": [
+          0
+        ],
         "resetShared": true,
-        "moved": []
+        "homes": []
       }
     },
     {
@@ -73,17 +98,24 @@
       "input": {
         "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
         "supported": true,
-        "moved": [
-          "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60"
+        "homes": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 0
+          }
         ],
         "remaining": [
           "00000000-0000-4000-8000-000000000002"
-        ]
+        ],
+        "slots": 1
       },
       "expected": {
         "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "deleteSlots": [
+          0
+        ],
         "resetShared": false,
-        "moved": []
+        "homes": []
       }
     },
     {
@@ -91,21 +123,37 @@
       "input": {
         "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
         "supported": true,
-        "moved": [
-          "00000000-0000-4000-8000-000000000002",
-          "00000000-0000-4000-8000-000000000003"
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000003",
+            "slot": 0
+          }
         ],
         "remaining": [
           "00000000-0000-4000-8000-000000000002",
           "00000000-0000-4000-8000-000000000003"
-        ]
+        ],
+        "slots": 1
       },
       "expected": {
         "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "deleteSlots": [
+          0
+        ],
         "resetShared": true,
-        "moved": [
-          "00000000-0000-4000-8000-000000000002",
-          "00000000-0000-4000-8000-000000000003"
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000003",
+            "slot": 0
+          }
         ]
       }
     },
@@ -114,18 +162,28 @@
       "input": {
         "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
         "supported": true,
-        "moved": [
-          "00000000-0000-4000-8000-000000000002"
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          }
         ],
         "remaining": [
           "00000000-0000-4000-8000-000000000002"
-        ]
+        ],
+        "slots": 1
       },
       "expected": {
         "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "deleteSlots": [
+          0
+        ],
         "resetShared": true,
-        "moved": [
-          "00000000-0000-4000-8000-000000000002"
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          }
         ]
       }
     },
@@ -134,20 +192,33 @@
       "input": {
         "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
         "supported": true,
-        "moved": [
-          "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
-          "00000000-0000-4000-8000-000000000003"
+        "homes": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 0
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000003",
+            "slot": 0
+          }
         ],
         "remaining": [
           "00000000-0000-4000-8000-000000000002",
           "00000000-0000-4000-8000-000000000003"
-        ]
+        ],
+        "slots": 1
       },
       "expected": {
         "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "deleteSlots": [
+          0
+        ],
         "resetShared": false,
-        "moved": [
-          "00000000-0000-4000-8000-000000000003"
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000003",
+            "slot": 0
+          }
         ]
       }
     },
@@ -156,20 +227,113 @@
       "input": {
         "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
         "supported": true,
-        "moved": [
-          "00000000-0000-4000-8000-000000000003",
-          "00000000-0000-4000-8000-000000000002",
-          "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60"
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000003",
+            "slot": 0
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          },
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 0
+          }
         ],
         "remaining": [
           "00000000-0000-4000-8000-000000000002"
-        ]
+        ],
+        "slots": 1
       },
       "expected": {
         "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "deleteSlots": [
+          0
+        ],
         "resetShared": true,
-        "moved": [
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "the profile is deleted from every slot, and homes keep their slots",
+      "input": {
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "supported": true,
+        "homes": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 2
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 1
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000003",
+            "slot": 0
+          }
+        ],
+        "remaining": [
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "slots": 3
+      },
+      "expected": {
+        "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "deleteSlots": [
+          0,
+          1,
+          2
+        ],
+        "resetShared": true,
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 1
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000003",
+            "slot": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "a remaining home past the declared slots uses the shared profile",
+      "input": {
+        "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "supported": true,
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 5
+          }
+        ],
+        "remaining": [
           "00000000-0000-4000-8000-000000000002"
+        ],
+        "slots": 3
+      },
+      "expected": {
+        "deleteProfile": "abema-0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+        "deleteSlots": [
+          0,
+          1,
+          2
+        ],
+        "resetShared": false,
+        "homes": [
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 5
+          }
         ]
       }
     }

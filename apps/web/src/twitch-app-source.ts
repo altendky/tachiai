@@ -1,7 +1,7 @@
 import type { AppResource } from './app-config';
 import { loadTwitchHelixCore, TwitchAppCatalog, TwitchLiveUnavailable, twitchAppAnswer, type TwitchAccountRequests, type TwitchHelixCore } from './twitch-app-catalog';
 import { twitchAppAccountFailureReason } from './twitch-app-account';
-import type { FeedFailureReason } from './feed-failure';
+import { webFeedReason, type FeedFailureReason } from './feed-failure';
 import { twitchAccessFeedReason, twitchAccountFeedReason, twitchCatalogFeedReason } from './twitch-feed-failure';
 import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailureStage } from './playback-failure';
 import type { TwitchLivePermission } from './twitch-proof';
@@ -18,6 +18,25 @@ const unavailable = (failure: PlaybackFailure) => new PlaybackFailureError('Twit
 // A live answer's permission as diagnostics name it (the core's, #1372).
 const livePermission = (core: TwitchHelixCore, permission: CorePermission): TwitchLivePermission =>
   core.twitchLivePermissionCodes(permission) as TwitchLivePermission;
+
+// Android's TwitchBroadcasterRetryGate: a rate-limited identity request holds
+// the account's later identity requests until the shared core's deadline.
+// A held request fails rate limited at once, without asking Twitch; an
+// explicit retry never waits. Only the deadline is kept, while the account is.
+// `held` hears a held request, which then fails at its own step.
+const retryGates = new WeakMap<TwitchAccountRequests, number>();
+async function gated<T>(core: TwitchHelixCore, account: TwitchAccountRequests, held: () => void, run: () => Promise<T>): Promise<T> {
+  const deadline = retryGates.get(account);
+  if (deadline !== undefined) {
+    if (core.catalogRetryGateBlocks(deadline, Date.now())) { held(); throw new AppCatalogError('RATE_LIMITED', deadline); }
+    retryGates.delete(account);
+  }
+  try { return await run(); } catch (error) {
+    if (error instanceof AppCatalogError && error.failure === 'RATE_LIMITED')
+      retryGates.set(account, core.catalogRetryGateDeadline(retryGates.get(account) ?? null, error.retryAtMs ?? null, Date.now()));
+    throw error;
+  }
+}
 
 // Trusted browser adapter: signed sources never enter public setup or UI state.
 // liveChecked hears how a live channel's lookup ended: found, or not found (a
@@ -53,7 +72,7 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
     const catalog = new TwitchAppCatalog(observed), live = resource.intent === 'CHANNEL';
     let user: Awaited<ReturnType<TwitchAppCatalog['liveIdentity']>> | undefined;
     if (live) {
-      try { user = await catalog.liveIdentity(resource, signal); }
+      try { user = await gated(core, account, () => { phase = 'identity'; }, () => catalog.liveIdentity(resource, signal)); }
       catch (error) { if (error instanceof TwitchLiveUnavailable && !signal.aborted) liveChecked?.({ kind: 'failed', failure: 'notFound' }); throw error; }
       if (!signal.aborted) liveChecked?.({ kind: 'found' });
     }
@@ -62,7 +81,7 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
     const kind = live ? 'live' : 'replay', identity = user?.login ?? resource.identity;
     const request = core.twitchPlaybackAccessRequest(kind, identity);
     if (!request) throw Error('Twitch resource unavailable.');
-    const body = await twitchAppAnswer(await observed.request(request.url, { method: 'POST', signal, body: request.body }));
+    const body = await twitchAppAnswer(core, await observed.request(request.url, { method: 'POST', signal, body: request.body }));
     if (signal.aborted) throw Error('Twitch resource unavailable.');
     const answer = core.twitchPlaybackAccessAnswer(kind, body);
     if (answer.outcome === 'malformed') throw unavailable(step());
@@ -72,7 +91,7 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
     // The broadcaster must still be the one its identity request found
     // (Android's confirm): another user is a missing broadcaster.
     if (user) {
-      const confirmed = await catalog.user('login', user.login, signal);
+      const login = user.login, confirmed = await gated(core, account, () => { phase = 'confirm'; }, () => catalog.user('login', login, signal));
       const refused = core.twitchLiveIdentityConfirmation(user.id, confirmed.id);
       if (refused) throw new AppCatalogError(refused.replace(/[A-Z]/g, letter => '_' + letter).toUpperCase() as AppCatalogFailure);
     }
@@ -84,9 +103,9 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
     if (error instanceof PlaybackFailureError) throw error;
     if (signal.aborted) throw unavailable({ stage: 'cancelled', phase: phase ?? 'source', reason: 'stopped' });
     // A broadcaster that isn't live waits for its show (#587); one that
-    // doesn't exist is Android's missing stream.
+    // doesn't exist is Android's missing stream (the shared core's rule).
     if (error instanceof TwitchLiveUnavailable)
-      throw unavailable({ ...step(), reason: error.kind === 'offline' ? 'not-live-yet' : 'media-not-found' });
+      throw unavailable({ ...step(), reason: webFeedReason(core.twitchNotLiveReason(error.kind === 'offline' ? 'offline' : 'unavailable')) });
     throw unavailable(step(error));
   }
 }

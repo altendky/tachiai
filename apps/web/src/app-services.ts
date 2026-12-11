@@ -38,7 +38,8 @@ export interface AppReplayLength { resource: AppResource; seconds: number }
 // Android's CatalogFailure, as the picker's Episodes page explains it.
 export type AppEpisodesFailure = 'NOT_FOUND' | 'RATE_LIMITED' | 'UNSUPPORTED' | 'NOT_VERIFIED' | 'ACCESS_REQUIRED' | 'TEMPORARY' | 'INVALID_INPUT';
 export class AppEpisodesError extends Error {
-  constructor(readonly failure: AppEpisodesFailure) { super('Episodes unavailable.'); this.name = 'AppEpisodesError'; }
+  // retryAtMs: when a rate-limited read may be tried again, as Android's catalog failure states it.
+  constructor(readonly failure: AppEpisodesFailure, readonly retryAtMs?: number) { super('Episodes unavailable.'); this.name = 'AppEpisodesError'; }
 }
 
 export interface AppAccountView {
@@ -52,7 +53,11 @@ export interface AppAccountView {
   saved?: boolean;
   canForget: boolean;
   canCancel?: boolean;
-  challenge?: { code: string; url: string };
+  // The account section's enabled actions, from the shared core as Android
+  // enables them (twitch_account_controls, #1491).
+  controls?: { connect: boolean; validate: boolean; forget: boolean; cancel: boolean };
+  // `qr`: how the activation link is drawn as a QR code (the core's).
+  challenge?: { code: string; url: string; qr: { margin: number; errorCorrection: 'L' | 'M' | 'Q' | 'H' } };
 }
 export interface AppAccounts {
   sync(providers: readonly AppProvider[]): void;

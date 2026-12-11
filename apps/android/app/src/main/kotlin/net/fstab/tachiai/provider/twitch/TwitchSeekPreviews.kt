@@ -5,6 +5,7 @@ import java.net.URI
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.core.twitchGqlUrl
+import net.fstab.tachiai.core.twitchSeekPreviewLimits
 import net.fstab.tachiai.core.twitchSeekPreviewsRequest
 import net.fstab.tachiai.core.twitchSeekPreviewsUrl
 import net.fstab.tachiai.core.twitchStoryboard
@@ -57,11 +58,11 @@ internal fun twitchScrubPreviewSource(videoId: String, open: (URL) -> HttpsURLCo
                 clientId = SMART_TV_TWITCH_CLIENT_ID) { status, body -> parseTwitchSeekPreviewsUrl(status, body, videoId) }
         }
         located?.let { uri ->
-            val body = boundedHttpsGet(open, uri, 64 * 1024, "application/json") ?: throw IOException("Storyboard unavailable")
+            val body = boundedHttpsGet(open, uri, twitchSeekPreviewLimits().storyboardBytes, "application/json") ?: throw IOException("Storyboard unavailable")
             parseTwitchStoryboard(uri, body.toString(Charsets.UTF_8), videoId)?.also { info = uri }
         }
     }) { url ->
         require(info?.let { allowedTwitchStoryboardSprite(it, videoId, url) } == true)
-        boundedHttpsGet(open, URI(url), 2 * 1024 * 1024, "image/*")
+        boundedHttpsGet(open, URI(url), twitchSeekPreviewLimits().sheetBytes, "image/*")
     }
 }

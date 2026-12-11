@@ -2,6 +2,18 @@ package net.fstab.tachiai.provider.abema
 
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.AbemaReplayLengthRead
+import net.fstab.tachiai.core.AbemaReplayLengthRunEvent
+import net.fstab.tachiai.core.AbemaReplayLengthRunsResult
+import net.fstab.tachiai.core.AbemaSeriesRequest
+import net.fstab.tachiai.core.AbemaSeriesStep
+import net.fstab.tachiai.core.CatalogResourceKey
+import net.fstab.tachiai.core.abemaReplayLengthRunsApply
+import net.fstab.tachiai.core.abemaReplayLengthRunsStart
+import net.fstab.tachiai.core.abemaSeriesRequest
+import net.fstab.tachiai.core.abemaSeriesStep
+import net.fstab.tachiai.feature.connections.page
+import net.fstab.tachiai.presentation.coreKey
 import net.fstab.tachiai.provider.catalog.*
 
 // Only explicit series children; public/account discovery remains with its
@@ -14,8 +26,9 @@ internal class AbemaSeriesChildrenCatalog(
     private val replayTransportFactory: ((canRequest: () -> Boolean) -> AbemaReplayLengthTransport)? = null,
 ) : ProviderCatalog by delegate {
     init { require(delegate.providerId.value == "abema" && net.fstab.tachiai.presentation.validProviderInstanceId(delegate.instanceId)) }
-    private class Cursor(val parent: CatalogResource, val request: AbemaSeriesPageRequest,
-        val revision: Long, val seen: Set<CatalogResource>, val groups: List<AbemaSeriesGroup>)
+    // A continuation the shared core planned (#991), bound to its parent.
+    private class Cursor(val parent: CatalogResource, val request: AbemaSeriesRequest,
+        val revision: Long, val seen: List<CatalogResourceKey>, val groups: List<AbemaSeriesGroup>)
     private val lock = Any()
     private val operation = Any()
     private val active = AtomicReference<AbemaSeriesTransport?>()
@@ -45,15 +58,9 @@ internal class AbemaSeriesChildrenCatalog(
         if (parent.providerId != providerId || parent.kind !in setOf("series", "season") || parent.intent != CatalogIntent.COLLECTION) {
             clear(); return delegate.browse(query)
         }
-        val season = if (parent.kind == "season") abemaSeasonParent(parent) else null
-        if ((parent.kind == "series" && !validAbemaSeriesId(parent.identity) || parent.kind == "season" && season == null) ||
-            query.collectionId != null || query.search != null)
+        // The shared core checks the parent, its season and the group (#991).
+        if (query.collectionId != null || query.search != null || abemaSeriesRequest(parent.coreKey(), query.group, null) == null)
             return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
-        val seriesId = season?.first ?: parent.identity
-        val seasonId = season?.second
-        // Season parents map to that season; a group must belong to this series.
-        if (seasonId != null && !boundAbemaSeriesChild(seriesId, seasonId) ||
-            query.group != null && !boundAbemaSeriesChild(seriesId, query.group)) return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
         return synchronized(operation) {
             val local = synchronized(lock) { revision }
             if (!current(local)) { clear(); return@synchronized CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED) }
@@ -62,18 +69,18 @@ internal class AbemaSeriesChildrenCatalog(
                 if (query.cursor == null) { cursors.clear(); null }
                 else cursors.remove(query.cursor)
             }
-            if (query.cursor != null && (saved == null || saved.parent != parent || saved.revision != local ||
-                    query.group != null && query.group != saved.request.groupId))
+            if (query.cursor != null && (saved == null || saved.parent != parent || saved.revision != local))
                 return@synchronized CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
             // ABEMA's own series page lists each episode group newest first (#622),
             // so every surface uses that order whatever the generic query asks.
-            val request = saved?.request ?: AbemaSeriesPageRequest(seriesId, seasonId = seasonId, groupId = query.group, newest = true)
+            val request = abemaSeriesRequest(parent.coreKey(), query.group, saved?.request)
+                ?: return@synchronized CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
             var transport: AbemaSeriesTransport? = null
             var cleanup = true
             val result = try {
                 transport = factory { current(local) }
                 active.set(transport)
-                if (!current(local)) CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED) else transport.fetch(request)
+                if (!current(local)) CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED) else transport.fetch(request.page())
             } catch (_: Throwable) { CatalogResult.Failure(CatalogFailure.TEMPORARY) }
             finally {
                 try { transport?.close() } catch (_: Throwable) {
@@ -88,24 +95,23 @@ internal class AbemaSeriesChildrenCatalog(
                 is CatalogResult.Failure -> return@synchronized result
                 is CatalogResult.Value -> result.value
             }
-            val seen = saved?.seen.orEmpty()
-            if (!page.answers(request)) {
-                clear(); return@synchronized CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
+            // The shared core checks the answer, drops rows already shown (a
+            // newest-first group can gain items between pages, as a new
+            // broadcast during a tournament) and plans the continuation (#991).
+            val step = when (val planned = abemaSeriesStep(request, page.answer(), saved?.seen.orEmpty())) {
+                is AbemaSeriesStep.Refused -> { clear(); return@synchronized CatalogResult.Failure(planned.failure.catalog()) }
+                is AbemaSeriesStep.Listed -> planned
             }
-            // A newest-first group can gain items between pages (a new broadcast
-            // during a tournament), shifting rows already shown onto this page.
-            val fresh = page.entries.filterNot { it.resource in seen }
-            if (page.more && request.offset == ABEMA_SERIES_MAX_OFFSET) {
-                clear(); return@synchronized CatalogResult.Failure(CatalogFailure.TEMPORARY)
-            }
-            val next = if (page.more) UUID.randomUUID().toString() else null
+            val fresh = step.fresh.map { page.entries[it] }
+            val continuation = step.next
+            val next = if (continuation != null) UUID.randomUUID().toString() else null
             // Continuations repeat the first page's group list for the caller.
             val groups = page.groups ?: saved?.groups.orEmpty()
             val admitted = synchronized(lock) {
                 if (closed || poisoned || revision != local) false else {
-                if (next != null) {
-                    cursors[next] = Cursor(parent, request.next(page), local, seen + fresh.map { it.resource }, groups)
-                    while (cursors.size > 16) cursors.remove(cursors.keys.first())
+                if (next != null && continuation != null) {
+                    cursors[next] = Cursor(parent, continuation, local, step.seen, groups)
+                    while (cursors.size > ABEMA_SERIES_LIMITS.cursors) cursors.remove(cursors.keys.first())
                 }
                 true }
             }
@@ -116,9 +122,10 @@ internal class AbemaSeriesChildrenCatalog(
     }
     // Listed broadcasts only; continuations and their cursors are untouched.
     override fun replayLengths(resources: List<CatalogResource>, canContinue: () -> Boolean): CatalogResult<Map<CatalogResource, Long>> {
-        val slots = resources.map { AbemaSlotRequest.from(it) ?: return CatalogResult.Failure(CatalogFailure.INVALID_INPUT) }
-        if (slots.isEmpty() || slots.size > ABEMA_REPLAY_LENGTH_LIMIT || resources.distinct().size != resources.size)
-            return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
+        // The shared core checks the broadcasts and plans the runs (#991).
+        val start = abemaReplayLengthRunsStart(resources.map { it.coreKey() })
+            ?: return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
+        val slots = start.slots.map { AbemaSlotRequest(it.channelId, it.slotId) }
         return synchronized(operation) {
             val local = synchronized(lock) { revision }
             if (!current(local)) return@synchronized CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED)
@@ -129,23 +136,39 @@ internal class AbemaSeriesChildrenCatalog(
                 transport = factory { current(local) && canContinue() }
                 replayActive.set(transport)
                 // A run reads what its time limit allows and reports the rest
-                // unread; a few more runs finish one listing page.
-                val found = linkedMapOf<CatalogResource, Long>()
-                var pending = slots
-                var outcome: CatalogResult<Map<CatalogResource, Long>>? = null
-                for (run in 1..ABEMA_REPLAY_LENGTH_RUNS) {
+                // unread; a few more runs finish one listing page. The shared
+                // core plans the runs and keeps lengths already read even if
+                // a later run fails (#991).
+                var runs = start
+                var failure: CatalogResult.Failure? = null
+                while (runs.result == null) {
                     // Checked after publishing the transport, so a concurrent
                     // cancelReplayLengths either sees it or is seen here.
-                    if (!canContinue()) { outcome = CatalogResult.Failure(CatalogFailure.TEMPORARY); break }
-                    if (!current(local)) { outcome = CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED); break }
-                    when (val reply = transport.fetch(AbemaReplayLengthRequest(pending))) {
-                        is CatalogResult.Failure -> { outcome = reply; break }
-                        is CatalogResult.Value -> { found += reply.value.seconds; pending = reply.value.unread }
+                    val event = if (!canContinue()) CatalogResult.Failure(CatalogFailure.TEMPORARY)
+                    else if (!current(local)) CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED)
+                    else {
+                        val request = AbemaReplayLengthRequest(runs.pending.map { slots[it] })
+                        when (val reply = transport.fetch(request)) {
+                            is CatalogResult.Failure -> reply
+                            is CatalogResult.Value -> {
+                                runs = abemaReplayLengthRunsApply(runs, AbemaReplayLengthRunEvent.Read(
+                                    request.slots.mapIndexedNotNull { index, slot ->
+                                        reply.value.seconds[slot.resource]?.let { AbemaReplayLengthRead(index, it) }
+                                    }, reply.value.unread.size))
+                                null
+                            }
+                        }
                     }
-                    if (pending.isEmpty()) break
+                    if (event != null) {
+                        failure = event
+                        runs = abemaReplayLengthRunsApply(runs, AbemaReplayLengthRunEvent.Failed(event.reason.page()))
+                    }
                 }
-                // Lengths already read are kept even if a later run fails.
-                if (found.isNotEmpty() || outcome == null) CatalogResult.Value(found) else outcome
+                when (val ended = checkNotNull(runs.result)) {
+                    is AbemaReplayLengthRunsResult.Lengths -> CatalogResult.Value(ended.lengths.associate { resources[it.index] to it.seconds })
+                    // The failed run's own answer, with any retry time it gave.
+                    is AbemaReplayLengthRunsResult.Failed -> failure ?: CatalogResult.Failure(ended.failure.catalog())
+                }
             } catch (_: Throwable) { CatalogResult.Failure(CatalogFailure.TEMPORARY) }
             finally {
                 try { transport?.close() } catch (_: Throwable) {

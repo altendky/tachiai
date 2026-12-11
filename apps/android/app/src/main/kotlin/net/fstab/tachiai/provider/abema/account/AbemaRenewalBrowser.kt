@@ -44,11 +44,12 @@ internal object AbemaRenewalBrowserProtocol {
     const val CANCEL = 2
     const val RESULT = 3
     val LIMIT_MS = ABEMA_ACCOUNT_LIMITS.renewalMs
-    private val requestKeys = setOf("instance", "proof", "nonce", "deadline", "profile")
+    private val requestKeys = setOf("instance", "proof", "nonce", "deadline", "profile", "slot")
 
     fun requestFields(request: AbemaApprovalBrowserRequest): Map<String, Any?> = mapOf(
         "instance" to request.instanceId, "proof" to request.ownerProof,
-        "nonce" to request.emailNonce, "deadline" to request.deadlineElapsedMs, "profile" to request.ownProfile)
+        "nonce" to request.emailNonce, "deadline" to request.deadlineElapsedMs, "profile" to request.ownProfile,
+        "slot" to request.slot.toLong())
 
     fun startFields(start: AbemaRenewalBrowserStart): Map<String, Any?> = requestFields(start.request) +
         (start.network?.let { mapOf("bound" to true, "network" to it) } ?: emptyMap())
@@ -80,7 +81,7 @@ internal object AbemaRenewalBrowserProtocol {
             AbemaApprovalBrowserRequest(fields["instance"] as? String ?: return null,
                 fields["proof"] as? String ?: return null, "https://abema.tv/account", deadline,
                 fields["nonce"] as? String ?: return null, resetBrowserSession = false, automaticReturn = true,
-                ownProfile = fields["profile"] as? Boolean ?: return null)
+                ownProfile = fields["profile"] as? Boolean ?: return null, slot = (fields["slot"] as? Long)?.takeIf { it in 0L..Int.MAX_VALUE }?.toInt() ?: return null)
         }.getOrNull()
 
     fun matches(fields: Map<String, Any?>, sendingUid: Int, ownUid: Int, request: AbemaApprovalBrowserRequest): Boolean =
@@ -198,7 +199,8 @@ internal class AndroidAbemaRenewalBrowser(context: Context, private val network:
         main.postDelayed({ if (!cancellationWatchdog) finish(AbemaRenewalBrowserResult.CLEANUP_UNCONFIRMED) },
             maxOf(0L, request.deadlineElapsedMs - SystemClock.elapsedRealtime()) + 7_000L)
         try {
-            bound = context.bindService(Intent(context, AbemaRenewalBrowserService::class.java), this, Context.BIND_AUTO_CREATE)
+            // The request's slot (#1483): the process holding the profile it uses.
+            bound = context.bindService(Intent(context, AbemaApprovalSlots.service(request.slot)), this, Context.BIND_AUTO_CREATE)
             if (!bound) {
                 diagnostics.refuse(AbemaRenewalDiagnostic.Phase.BROWSER_BIND, AbemaRenewalDiagnostic.Reason.BIND_REFUSED)
                 finish(AbemaRenewalBrowserResult.TEMPORARY_FAILURE)
@@ -296,7 +298,7 @@ internal fun Bundle.fields(): Map<String, Any?> = keySet().associateWith { get(i
 internal fun AbemaApprovalBrowserRequest.envelope() = Bundle().apply {
     putString("instance", instanceId); putString("proof", ownerProof)
     putString("nonce", emailNonce); putLong("deadline", deadlineElapsedMs)
-    putBoolean("profile", ownProfile)
+    putBoolean("profile", ownProfile); putLong("slot", slot.toLong())
 }
 
 internal fun AbemaRenewalBrowserStart.startEnvelope() = request.envelope().apply {

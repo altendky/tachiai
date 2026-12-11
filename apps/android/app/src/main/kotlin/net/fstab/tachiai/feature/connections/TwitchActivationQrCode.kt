@@ -5,6 +5,7 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import net.fstab.tachiai.core.twitchActivationQr
 import net.fstab.tachiai.provider.twitch.DeviceActivation
 import net.fstab.tachiai.provider.twitch.twitchActivationUri
 
@@ -19,7 +20,10 @@ internal fun createTwitchActivationQrCode(activation: DeviceActivation): TwitchA
     // The provider adapter validates the first-party/code binding and supplies
     // a prefilled destination while preserving any existing matching URL.
     val uri = twitchActivationUri(activation)
+    // The shared core's quiet zone and error correction (#1491).
+    val encoding = twitchActivationQr()
     val modules = QRCodeWriter().encode(uri.toString(), BarcodeFormat.QR_CODE, 0, 0,
-        mapOf(EncodeHintType.MARGIN to 4, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M))
+        mapOf(EncodeHintType.MARGIN to encoding.margin.toInt(),
+            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.valueOf(encoding.errorCorrection.name)))
     return TwitchActivationQrCode(modules)
 }

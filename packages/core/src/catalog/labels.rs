@@ -8,7 +8,10 @@
 //! the provider instance's account and route, and a platform without an
 //! account (a browser's ABEMA) leaves out the lists that need one.
 
-use crate::{CatalogAccess, CatalogEntryIntent, TwitchAccountState, TwitchAuthFailure, export};
+use crate::{
+    CatalogAccess, CatalogEntryIntent, CatalogPageFailure, TwitchAccountState, TwitchAuthFailure,
+    export,
+};
 
 /// A Find streams tab that lists one of the provider's collections.
 #[export]
@@ -138,6 +141,22 @@ pub fn twitch_catalog_access(
             CatalogAccess::ReconnectRequired
         }
         _ => CatalogAccess::NotVerified,
+    }
+}
+
+/// Why a Twitch list request failed when its account's grant could not be
+/// used, by the state the account's validation or refresh left (Android's
+/// `TwitchProviderCatalog.accessFailure`): a missing grant, or one that must
+/// reconnect or was replaced, needs access; an unverified one is not
+/// verified; anything else is temporary.
+#[export]
+pub fn twitch_catalog_account_failure(state: TwitchAccountState) -> CatalogPageFailure {
+    match state {
+        TwitchAccountState::Missing
+        | TwitchAccountState::ReconnectRequired
+        | TwitchAccountState::Superseded => CatalogPageFailure::AccessRequired,
+        TwitchAccountState::Unverified => CatalogPageFailure::NotVerified,
+        _ => CatalogPageFailure::Temporary,
     }
 }
 

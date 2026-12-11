@@ -79,15 +79,15 @@ import net.fstab.tachiai.provider.catalog.formatCatalogDuration
 import net.fstab.tachiai.core.pickerSelectionFailureText
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.PickerLine
+import net.fstab.tachiai.core.AndroidLine
+import net.fstab.tachiai.core.StreamAvailability
 import net.fstab.tachiai.core.SettingsLine
 import net.fstab.tachiai.feature.connections.render
 import net.fstab.tachiai.core.CollectionEpisodesFooter
 import net.fstab.tachiai.core.collectionEpisodesFooter
 import net.fstab.tachiai.core.collectionEpisodesFooterText
 import net.fstab.tachiai.core.CatalogNotice
-import net.fstab.tachiai.core.PlaybackNotice
 import net.fstab.tachiai.core.catalogNoticeText
-import net.fstab.tachiai.core.playbackNoticeText
 import net.fstab.tachiai.core.pickerStatusLines as corePickerStatusLines
 
 @Composable
@@ -187,10 +187,10 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
             // Always shown: Open-source licenses is in every build (#879).
             Box {
                 IconButton(onClick = { moreExpanded = true },
-                    modifier = Modifier.semantics { contentDescription = "More options" }) { Text("⋮") }
+                    modifier = Modifier.semantics { contentDescription = PickerLine.MoreOptions.render() }) { Text("⋮") }
                 DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
                     onScreenSharing?.takeUnless { television }?.let {
-                        DropdownMenuItem(text = { Text("Screen sharing") }, onClick = {
+                        DropdownMenuItem(text = { Text(AndroidLine.SCREEN_SHARING.render()) }, onClick = {
                             moreExpanded = false
                             sharingSetupOpen = true
                         })
@@ -218,16 +218,16 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 Button(onClick = { onWatch(current()) },
                     enabled = status.watch,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("Watch") }
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text(PickerLine.Watch.render()) }
             }
         }
-        message?.takeUnless { it == playbackNoticeText(PlaybackNotice.Stopped).render() }?.let { Text(it) }
+        message?.let { Text(it) }
         if (onRecovery != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             recoveryMessage?.let { Text(it, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall) }
             Button(onClick = onRecovery) { Text(PickerLine.RecoveryOptions.render()) }
         } else recoveryMessage?.let { Text(it) }
-        if (obsoleteSetup) Button(onClick = onResetStreamSettings) { Text("Reset stream settings") }
+        if (obsoleteSetup) Button(onClick = onResetStreamSettings) { Text(PickerLine.ResetStreamSettings.render()) }
         if (browsed != null && episodes != null) CollectionEpisodesPage(browsed, episodes, assignments, television,
             providerInstances.singleOrNull { it.id == browsed.instanceId }?.let { providerDisplayNames(it).inline },
             onBack = ::closeEpisodes, onAssign = ::assignEpisode,
@@ -253,10 +253,10 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                                 contentDescription = (if (selected) PickerLine.FeedSelected(providerName, slot.name)
                                     else PickerLine.FeedNotSelected(providerName, slot.name)).render()
                             }, contentAlignment = Alignment.Center) {
-                                if (television) Text("Feed ${slot.name}", style = MaterialTheme.typography.labelLarge)
+                                if (television) Text(PickerLine.FeedSlot(slot.name).render(), style = MaterialTheme.typography.labelLarge)
                                 else if (selected) Box(Modifier.size(18.dp).border(1.dp, MaterialTheme.colorScheme.outline,
                                     RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
-                                    Text("−", color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.labelSmall)
+                                    Text(PickerLine.FeedSelectedMark.render(), color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
@@ -275,7 +275,7 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                                 val choosable = episodes != null && collectionEpisodesSupported(source.entry.resource)
                                 if (choosable) PrototypeSlot.entries.mapNotNull { slot ->
                                     assignments.episode(slot)?.takeIf { assignments.choice(slot) == feedChoice }?.let { slot to it }
-                                }.map { (slot, choice) -> "${slot.name}: ${catalogTitle(choice.episode, choice.title, textSource)}" }.ifEmpty { listOf(PickerLine.ChooseEpisode.render()) }.forEach {
+                                }.map { (slot, choice) -> PickerLine.ChosenEpisode(slot.name, catalogTitle(choice.episode, choice.title, textSource)).render() }.ifEmpty { listOf(PickerLine.ChooseEpisode.render()) }.forEach {
                                     Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 } else if (source.entry.resource.intent == CatalogIntent.COLLECTION)
                                     Text(PickerLine.ChooseStreamInProviders.render(), style = MaterialTheme.typography.bodySmall)
@@ -285,7 +285,8 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                                     val live = liveStatus(source)
                                     if (live != null) Text(pickerLiveStatusLabel(live), style = MaterialTheme.typography.bodySmall)
                                     else if (source.entry.availability != CatalogAvailability.UNKNOWN)
-                                        Text(source.entry.availability.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.bodySmall)
+                                        Text(PickerLine.Availability(StreamAvailability.valueOf(source.entry.availability.name)).render(),
+                                            style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                             if (episodes != null && collectionEpisodesSupported(source.entry.resource)) {
@@ -310,7 +311,7 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                                     colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
                                         containerColor = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                                         contentColor = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)) {
-                                    Text(if (checked) "✓ ${slot.name}" else slot.name)
+                                    Text(PickerLine.FeedButton(slot.name, checked).render())
                                 } else Checkbox(checked = checked,
                                     onCheckedChange = { assign(slot, feedChoice, it) },
                                     modifier = assignmentModifier)
@@ -370,7 +371,7 @@ private fun CollectionEpisodesPage(source: ConfiguredSource, episodes: Collectio
             Column(Modifier.weight(1f)) {
                 Text(providerText(configuredSourceDisplayTitle(source), configuredSourceTextSource(source)), Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOfNotNull(providerName, PickerLine.EpisodesNewestFirst.render()).joinToString(" · "),
+                Text(PickerLine.EpisodeSubtitle(providerName).render(),
                     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -409,7 +410,7 @@ private fun CollectionEpisodesPage(source: ConfiguredSource, episodes: Collectio
                         colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
                             containerColor = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)) {
-                        Text(if (checked) "✓ ${slot.name}" else slot.name)
+                        Text(PickerLine.FeedButton(slot.name, checked).render())
                     } else Checkbox(checked = checked, onCheckedChange = { onAssign(slot, source.choice, episode, it) },
                         modifier = assignmentModifier)
                 }

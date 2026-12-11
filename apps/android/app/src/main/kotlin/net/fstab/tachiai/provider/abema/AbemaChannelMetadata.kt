@@ -14,7 +14,7 @@ import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.catalog.CatalogResource
 
 internal val ABEMA_CHANNEL_RESPONSE_LIMIT = abemaResponseLimits().responseBytes
-internal const val ABEMA_CHANNEL_ENTRY_LIMIT = 500
+internal val ABEMA_CHANNEL_ENTRY_LIMIT = abemaResponseLimits().channels
 
 internal enum class AbemaChannelFailure {
     INVALID_RESPONSE, RESPONSE_LIMIT, POLICY_REFUSED, COOKIE_HANDLER_REFUSED,

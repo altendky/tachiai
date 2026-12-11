@@ -529,6 +529,43 @@ pub fn stream_list_set_quality(
     Ok(list.set_quality(&id, quality)?)
 }
 
+/// A broadcast's real replay length, read from its provider.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StreamReplayLength {
+    pub resource: Resource,
+    pub seconds: i64,
+}
+
+/// Saves real replay lengths read for configured broadcasts lacking one
+/// (Android's `ConfiguredSourceStore.recordReplayLengths`): each `broadcast`
+/// stream without a replay length takes the first length given for its
+/// resource when it is 1 second to 7 days. `None` when no stream gains one,
+/// so the host skips the write; streams are never added or removed.
+#[export]
+pub fn stream_list_record_replay_lengths(
+    list: StreamList,
+    lengths: Vec<StreamReplayLength>,
+) -> Option<StreamList> {
+    let mut list = list;
+    let mut changed = false;
+    for stream in &mut list.streams {
+        if stream.replay_length_seconds.is_some() || stream.resource.intent != Intent::Broadcast {
+            continue;
+        }
+        let found = lengths
+            .iter()
+            .find(|length| length.resource == stream.resource)
+            .map(|length| length.seconds)
+            .filter(|seconds| (1..=MAX_CATALOG_DURATION_SECONDS).contains(seconds));
+        if found.is_some() {
+            stream.replay_length_seconds = found;
+            changed = true;
+        }
+    }
+    changed.then_some(list)
+}
+
 /// Why the lists' stream IDs are not unique across the setup, or `None`.
 #[export]
 pub fn stream_lists_id_problem(lists: Vec<StreamList>) -> Option<ModelError> {

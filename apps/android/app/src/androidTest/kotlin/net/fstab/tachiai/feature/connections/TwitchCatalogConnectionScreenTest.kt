@@ -18,6 +18,9 @@ import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import java.net.URI
 import net.fstab.tachiai.feature.presentation.TachiaiPrototypeTheme
+import net.fstab.tachiai.core.TwitchAuthFailure
+import net.fstab.tachiai.core.TwitchSignInFailure
+import net.fstab.tachiai.core.TwitchSignInProgress
 import net.fstab.tachiai.provider.twitch.*
 import net.fstab.tachiai.provider.twitch.catalog.*
 import org.junit.Assert.*
@@ -48,7 +51,7 @@ class TwitchCatalogConnectionScreenTest {
         compose.runOnIdle {
             assertEquals(1, connections)
             state.value = state.value.copy(hasSavedGrant = true, canForget = true,
-                operation = TwitchCatalogConnectionOperation.CONNECT, phase = DeviceAuthPhase.PAUSED,
+                operation = TwitchCatalogConnectionOperation.CONNECT, progress = TwitchSignInProgress.Paused,
                 activation = DeviceActivation("FIXTURE123", URI("https://www.twitch.tv/activate")))
         }
         compose.onNodeWithText("Reconnect Twitch").performScrollTo().assertIsNotEnabled()
@@ -103,7 +106,7 @@ class TwitchCatalogConnectionScreenTest {
         compose.onNodeWithContentDescription("Back to providers").performScrollTo().assertIsNotEnabled()
         compose.runOnIdle {
             state.value = state.value.copy(operation = TwitchCatalogConnectionOperation.CONNECT,
-                phase = DeviceAuthPhase.WAITING, activation = DeviceActivation("FIXTURE123", URI("https://www.twitch.tv/activate")))
+                progress = TwitchSignInProgress.Waiting, activation = DeviceActivation("FIXTURE123", URI("https://www.twitch.tv/activate")))
         }
         for (label in listOf("Cancel", "Open Twitch activation"))
             compose.onNodeWithText(label).performScrollTo().assertIsNotEnabled()
@@ -114,7 +117,7 @@ class TwitchCatalogConnectionScreenTest {
     @Test fun syntheticActivationQrRendersExactUrlAndTracksChallengeLifecycle() {
         val firstUri = "https://www.twitch.tv/activate?public=true&device-code=FIXTURE123"
         val state = mutableStateOf(TwitchCatalogConnectionState(operation = TwitchCatalogConnectionOperation.CONNECT,
-            phase = DeviceAuthPhase.WAITING, activation = DeviceActivation("FIXTURE123", URI(firstUri))))
+            progress = TwitchSignInProgress.Waiting, activation = DeviceActivation("FIXTURE123", URI(firstUri))))
         var opened = 0
         compose.setContent { TachiaiPrototypeTheme {
             TwitchCatalogConnectionScreen(state.value, { fail("No real Connect") }, { fail("No real Validate") },
@@ -123,8 +126,8 @@ class TwitchCatalogConnectionScreenTest {
         } }
         assertEquals(firstUri, decodedRenderedQr())
         compose.onNodeWithText("Your activation code: FIXTURE123").performScrollTo().assertExists()
-        listOf(DeviceAuthPhase.PAUSED, DeviceAuthPhase.BROWSER_UNAVAILABLE).forEach { phase ->
-            compose.runOnIdle { state.value = state.value.copy(phase = phase) }
+        listOf(TwitchSignInProgress.Paused, TwitchSignInProgress.BrowserUnavailable).forEach { phase ->
+            compose.runOnIdle { state.value = state.value.copy(progress = phase) }
             compose.onNodeWithContentDescription("Twitch activation QR code").performScrollTo().assertExists()
             compose.onNodeWithText("Your activation code: FIXTURE123").performScrollTo().assertExists()
         }
@@ -132,21 +135,21 @@ class TwitchCatalogConnectionScreenTest {
         compose.runOnIdle { assertEquals(1, opened) }
 
         val replacementUri = "https://www.twitch.tv/activate?device-code=SECOND123&public=true"
-        compose.runOnIdle { state.value = state.value.copy(phase = DeviceAuthPhase.WAITING,
+        compose.runOnIdle { state.value = state.value.copy(progress = TwitchSignInProgress.Waiting,
             activation = DeviceActivation("SECOND123", URI(replacementUri))) }
         assertEquals(replacementUri, decodedRenderedQr())
         compose.onNodeWithText("Your activation code: FIXTURE123").assertDoesNotExist()
         compose.onNodeWithText("Your activation code: SECOND123").performScrollTo().assertExists()
 
-        listOf(DeviceAuthPhase.VALIDATING, DeviceAuthPhase.SUCCEEDED, DeviceAuthPhase.CANCELLED,
-            DeviceAuthPhase.EXPIRED, DeviceAuthPhase.DENIED, DeviceAuthPhase.INVALID_CODE,
-            DeviceAuthPhase.INVALID_RESPONSE).forEach { phase ->
+        listOf(TwitchSignInProgress.Validating, TwitchSignInProgress.Succeeded, TwitchSignInProgress.Cancelled,
+            TwitchSignInProgress.Failed(TwitchSignInFailure.ActivationExpired), TwitchSignInProgress.Failed(TwitchSignInFailure.Denied), TwitchSignInProgress.Failed(TwitchSignInFailure.InvalidCode),
+            TwitchSignInProgress.Failed(TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE))).forEach { phase ->
             // A residual challenge must not make terminal instructions visible.
-            compose.runOnIdle { state.value = state.value.copy(phase = phase) }
+            compose.runOnIdle { state.value = state.value.copy(progress = phase) }
             compose.onNodeWithContentDescription("Twitch activation QR code").assertDoesNotExist()
             compose.onNodeWithText("Your activation code: SECOND123").assertDoesNotExist()
         }
-        compose.runOnIdle { state.value = state.value.copy(phase = DeviceAuthPhase.WAITING,
+        compose.runOnIdle { state.value = state.value.copy(progress = TwitchSignInProgress.Waiting,
             operation = TwitchCatalogConnectionOperation.VALIDATE) }
         compose.onNodeWithContentDescription("Twitch activation QR code").assertDoesNotExist()
         compose.onNodeWithText("Your activation code: SECOND123").assertDoesNotExist()
@@ -180,7 +183,7 @@ class TwitchCatalogConnectionScreenTest {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
                     Box(Modifier.fillMaxWidth().height(200.dp).testTag("Synthetic short viewport")) {
                         TwitchCatalogConnectionScreen(TwitchCatalogConnectionState(
-                            operation = TwitchCatalogConnectionOperation.CONNECT, phase = DeviceAuthPhase.WAITING,
+                            operation = TwitchCatalogConnectionOperation.CONNECT, progress = TwitchSignInProgress.Waiting,
                             activation = DeviceActivation("FIXTURE123", URI(uri))),
                             { fail("No real Connect") }, { fail("No real Validate") }, { fail("No real Forget") },
                             { cancellations++ }, { opened++ }, {})

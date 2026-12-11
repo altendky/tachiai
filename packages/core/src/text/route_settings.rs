@@ -57,6 +57,8 @@ pub enum RouteSettingsLine {
     FileImportTimedOut,
     ReviewBeforeSaving,
     SavedRoutesUnreadable,
+    /// The web's Saved routes section while they could not be read.
+    SavedRoutesUnavailable,
     Saved,
     SaveFailed,
     Deleted,
@@ -135,6 +137,7 @@ pub fn route_settings_text(line: RouteSettingsLine) -> Text {
         L::SavedRoutesUnreadable => "Saved connections could not be read. Nothing was replaced; \
             close and reopen to retry."
             .to_owned(),
+        L::SavedRoutesUnavailable => "Saved routes unavailable.".to_owned(),
         L::Saved => "Connection saved locally. It is not connected or tested.".to_owned(),
         L::SaveFailed => "Could not save. Storage may be unavailable or full (8 profiles / 8 KiB \
             total). Nothing was replaced."

@@ -322,6 +322,18 @@ its own outcome. Android sends it after the Connect operation ends, on a job
 Cancel does not stop; the web and desktop send it while restoring the
 reserved record.
 
+Android's own surfaces take their English from the core too
+([#1496](https://github.com/altendky/tachiai/issues/1496)): screen sharing
+setup and the developer menu's Android version notice (`android_text`), and
+the ABEMA share flow (`settings_text`). A few developer-only lines stay
+native: the provider browser pane's failure details (`BrowserPane.kt`, shown
+inside the core's `browser_pane_status_text`), the restricted sign-in popup's
+labels (`res/values/strings.xml`, `RestrictedBrowserPopupHost.kt`), and a
+connection import's message for a file source it cannot read (`SOURCE` in
+`ConnectionProfile.kt`, kept native by the model,
+`packages/model/src/route/messages.rs`). No other platform has these
+surfaces.
+
 ## Other implementations
 
 No iOS or tvOS application implementation differences are established here.
@@ -1302,9 +1314,12 @@ startup line so the picker returns to its idle state
 ([#1262](https://github.com/altendky/tachiai/issues/1262), the user's decision
 of 2026-12-06, on Android too: Android's `onResume` shows the picker again
 without it). A **Stop playback?** asked during the start stays open through
-the return. Its **Stop** then shows “Playback stopped.” as Android's
-`stopToPicker` does (also when asked during an ordinary start), and **Keep
-watching** only closes it. An open viewer, including one still preparing its
+the return. Its **Stop** then returns to the picker without a line, as
+Android's `stopToPicker` does (also when asked during an ordinary start): the
+core's `playback_stopped_text` gives no “Playback stopped.” for a user's own
+Stop (the user's decision of 2026-12-10 on
+[#1496](https://github.com/altendky/tachiai/issues/1496); the web showed it
+before). **Keep watching** only closes it. An open viewer, including one still preparing its
 feeds, stops as Stop stops it: its replay positions are saved, and its
 players, DRM sessions, routes, media session and keep-awake (main's
 `powerSaveBlocker`, or a browser's Screen Wake Lock) are released. The picker
@@ -1439,7 +1454,11 @@ its metadata runtime, account-bound when an account is saved, and first runs
 the account readiness check (#581); the web lists as a guest, as its ABEMA
 playback prepares, so it has no account check. Both page the listing by the
 shared core's rules (`collection_episodes_apply`) and show its footer
-(`collection_episodes_footer`). A chosen episode is saved in
+(`collection_episodes_footer`). Both check the parent and read each page by
+the core's series rules (`abema_series_request`, `abema_series_step`,
+[#1493](https://github.com/altendky/tachiai/issues/1493)), and a rate limit
+ABEMA states no time for retries after the core's fallback
+(`catalog_retry_at_ms`) on both. A chosen episode is saved in
 the public setup's A/B choice as an optional `episode` (collection and child
 identities and the title); a choice without one keeps its two-field form.
 
@@ -1448,9 +1467,10 @@ Broadcast replay lengths
 `ReplayLengths` (#672) by the shared core's rules (`replay_length_next`,
 `replay_length_accepted`, `replay_length_finish`) in the picker's Episodes
 and Find streams' Browse episodes, and Android's #713 for configured
-broadcasts: the same session cache, tries, page of 20, three runs, five
-reads at a time and 16-second window, and the same saved
-`replayLengthSeconds`. Android reads each run in its metadata runtime; the
+broadcasts: the same session cache, tries, page of 20, three runs (planned by
+`abema_replay_length_runs_start` and `abema_replay_length_runs_apply`, #1493),
+five reads at a time and 16-second window, and the same saved
+`replayLengthSeconds` (`stream_list_record_replay_lengths`). Android reads each run in its metadata runtime; the
 web reads it from a fresh guest in the app page with the guest bearer and
 media token, and the provider frame's single-use worker runs the pinned
 selector with the slot's playback object, as Android's runtime does. The core
@@ -1534,9 +1554,9 @@ its request interception on the browser's profile and a refusal on every other
 profile's, with network loads blocked until that browser resumes, and blocks
 them all again when it closes; route and request admission therefore cover
 every profile. An interactive sign-in always uses the instance's own profile;
-once its grant is saved the main process records the instance as moved
-(`no_backup/abema-approval-profiles-v1.bin`, the shared core's document, read
-as "none moved" when absent). Instances signed in before this kept the shared
+once its grant is saved the main process records the instance as moved, with
+its approval slot (below; `no_backup/abema-approval-profiles-v1.bin`, the
+shared core's document, read as "none moved" when absent). Instances signed in before this kept the shared
 profile, so their renewals keep using it, without a forced reconnect, until
 their next interactive sign-in moves them; new instances sign in within their
 own profile from the start. The shared core's `abema_approval_profile` makes
@@ -1546,11 +1566,43 @@ shared profile as before, and its visible limit remains: with several ABEMA
 instances signed in to different accounts, only the account signed in last
 can renew automatically, and another instance's renewal asks the user to
 choose its account. Desktop already keeps one sign-in profile per instance.
-Every Android approval profile, shared or own, lives in the one approval
-process's WebView data directory (`app_webview_abema-provider-approval`), and
-a profile cannot move to another process's directory; concurrent renewal with
-several approval processes is
-[#1483](https://github.com/altendky/tachiai/issues/1483).
+
+Android ABEMA approval slots
+([#1483](https://github.com/altendky/tachiai/issues/1483)): a WebView's proxy
+override (the instance's route) is process-wide, so an approval process holds
+one browser. The manifest declares two approval processes, the slots (the
+user's decision on #1483: each extra browser costs about 75–100 MB plus its
+renderer on a 2 GiB TV, and a real ABEMA page about 250–370 MB), each with its
+own WebView data directory, browser Activity and renewal Service: slot 0 is the
+original `:abema_approval_browser` process and
+`app_webview_abema-provider-approval` directory, and slot 1 adds
+`:abema_approval_browser_1` with the directory suffixed `-1`.
+A profile cannot move between data directories, and browser data is never
+copied, so each instance's own profile stays in the slot where its first
+interactive sign-in created it, its home; that sign-in picks the slot home to
+the fewest instances, and the record keeps the slot (version 2; #1467's
+version 1 records, with one process, read as every instance in slot 0). Its
+renewals and later sign-ins run there. The shared profile is slot 0's, so
+instances that have not moved, and every instance on a WebView without
+`MULTI_PROFILE`, use slot 0. Each slot's process sets its own data directory,
+keeps the full route and request admission and the service-worker coverage
+above, refuses a request for another slot, leases routes from the main process
+like slot 0, and deletes a removed instance's profile from its own directory
+(deletion marks are per slot, and every slot is marked, since an unfinished
+sign-in may have created the profile outside its home). Nothing else is shared
+between slots except the app's normal storage. The shared core's
+`abema_approval_profile` and `abema_approval_profile_removal` decide the slot,
+the home and these steps. A sign-in whose record cannot be read uses the
+shared profile in slot 0 without moving the instance, so it never creates a
+second own profile outside an unread home. Slots still lease routes from the
+main process's route engines, which hold one engine per conflict identity: a
+foreground renewal's lease would retire a renewal job's job-bound engine for
+that route, and two configurations sharing one WireGuard key pair refuse each
+other. So renewals over one route also take turns, whatever their slots: the
+readiness memo keys each renewal by its route's conflict identity, or its
+configuration for a route without one (the system route has none), as well as
+its slot. A pending reset of the shared profile (#893) runs at
+the next interactive sign-in in slot 0.
 
 Desktop ABEMA account renewal
 ([#969](https://github.com/altendky/tachiai/issues/969)) ports Android's
@@ -1585,15 +1637,13 @@ main-frame network or HTTP error, a region rejection, a TLS error, a lost
 renderer or route, or a page that has not committed (Electron's main-frame
 `did-navigate`, for Android's `onPageCommitVisible`) 30 seconds after it
 started ends the attempt. The shared core's readiness memo allows one
-renewal at a time per sign-in profile key (#1374). Android's instances may
-each have their own approval profile
-([#1467](https://github.com/altendky/tachiai/issues/1467)), but every
-profile's browser runs in the one approval process, whose WebView proxy
-override (the instance's route) is process-wide and whose renewal service
-hosts one browser, so that process holds one browser at a time and Android
-passes one shared key: one renewal per device, and a manual approval holds the
-browser. Renewals that fall due together therefore run one after another on
-Android. Desktop profiles are per instance and desktop passes the instance as
+renewal at a time per sign-in profile key (#1374). Android passes the
+renewal's approval slot (`abema_approval_slot_key`,
+[#1483](https://github.com/altendky/tachiai/issues/1483)): each slot's process
+holds one browser, so renewals of instances in different slots run at the
+same time, while renewals in one slot, including every instance still on the
+shared profile, run one after another, and a manual approval holds its slot's
+browser. Desktop profiles are per instance and desktop passes the instance as
 the key, so it allows one renewal per instance, and a sign-in for that instance ends its renewal, which
 the timer then postpones until the sign-in ends. Android's renewal job wakes a process
 that is not running; desktop has no closed-app execution, so both the timer

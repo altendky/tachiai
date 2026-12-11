@@ -71,6 +71,20 @@
           }
         ]
       }
+    },
+    {
+      "name": "close",
+      "input": {
+        "line": "close"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Close"
+          }
+        ]
+      }
     }
   ]
 }

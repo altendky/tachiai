@@ -1,6 +1,8 @@
 package net.fstab.tachiai.provider.twitch.catalog
 
 import android.content.Context
+import net.fstab.tachiai.core.catalogRetryGateBlocks
+import net.fstab.tachiai.core.catalogRetryGateDeadline
 import net.fstab.tachiai.feature.connections.*
 import net.fstab.tachiai.platform.diagnostics.*
 import net.fstab.tachiai.platform.network.*
@@ -10,25 +12,23 @@ import net.fstab.tachiai.platform.network.routeConfiguration
 
 // UI-owner scoped, transient rate hints only. No grants, aliases or provider
 // responses survive here, and an explicit retry never waits automatically.
+// The core sets each deadline and when it stops holding requests.
 internal class TwitchBroadcasterRetryGate(private val wallMs: () -> Long = System::currentTimeMillis) {
     private val deadlines = mutableMapOf<String, Long>()
     @Synchronized fun retryAt(instanceId: String): Long? {
         val deadline = deadlines[instanceId] ?: return null
-        if (wallMs() >= deadline) { deadlines.remove(instanceId); return null }
+        if (!catalogRetryGateBlocks(deadline, wallMs())) { deadlines.remove(instanceId); return null }
         return deadline
     }
     fun isBlocked(instanceId: String): Boolean = retryAt(instanceId) != null
     @Synchronized internal fun observe(instanceId: String, result: CatalogResult<*>) {
         if (result !is CatalogResult.Failure || result.reason != CatalogFailure.RATE_LIMITED) return
-        val now = wallMs().coerceAtLeast(0)
-        val maximum = if (now > Long.MAX_VALUE - 86_400_000L) Long.MAX_VALUE else now + 86_400_000L
-        val deadline = (result.retryAtEpochMs ?: minOf(maximum,
-            if (now > Long.MAX_VALUE - 60_000L) Long.MAX_VALUE else now + 60_000L)).coerceIn(now, maximum)
-        if (deadlines.size >= 32 && instanceId !in deadlines) deadlines.entries.removeAll { it.value <= now }
+        val now = wallMs()
+        if (deadlines.size >= 32 && instanceId !in deadlines) deadlines.entries.removeAll { !catalogRetryGateBlocks(it.value, now) }
         // A viewer can have at most two instances; refuse excess rather than
         // forgetting an unexpired rate hint owned by another active instance.
         check(deadlines.size < 32 || instanceId in deadlines)
-        deadlines[instanceId] = maxOf(deadlines[instanceId] ?: 0, deadline)
+        deadlines[instanceId] = catalogRetryGateDeadline(deadlines[instanceId], result.retryAtEpochMs, now)
     }
 }
 

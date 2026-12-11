@@ -1,0 +1,30 @@
+{
+  "function": "catalog_retry_gate_blocks",
+  "description": "Whether a retry gate still holds a request (Android's TwitchBroadcasterRetryGate.retryAt): until its deadline.",
+  "cases": [
+    {
+      "name": "before the deadline",
+      "input": {
+        "deadline": 1700000000001,
+        "nowWallMs": 1700000000000
+      },
+      "expected": true
+    },
+    {
+      "name": "at the deadline",
+      "input": {
+        "deadline": 1700000000000,
+        "nowWallMs": 1700000000000
+      },
+      "expected": false
+    },
+    {
+      "name": "after the deadline",
+      "input": {
+        "deadline": 1700000000000,
+        "nowWallMs": 1700000000001
+      },
+      "expected": false
+    }
+  ]
+}

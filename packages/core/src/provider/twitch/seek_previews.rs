@@ -25,6 +25,29 @@ const MAX_QUALITIES: usize = 8;
 /// Sheets of one quality.
 const MAX_SHEETS: usize = 1000;
 
+/// The longest bodies a host reads for seek previews, in bytes; a longer
+/// one is refused.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TwitchSeekPreviewLimits {
+    /// The GQL answer naming the storyboard.
+    pub answer_bytes: i32,
+    /// The storyboard JSON.
+    pub storyboard_bytes: i32,
+    /// One sprite sheet image.
+    pub sheet_bytes: i32,
+}
+
+/// Twitch seek preview body limits (Android's `TwitchSeekPreviews.kt`).
+#[export]
+pub fn twitch_seek_preview_limits() -> TwitchSeekPreviewLimits {
+    TwitchSeekPreviewLimits {
+        answer_bytes: 64 * 1024,
+        storyboard_bytes: 64 * 1024,
+        sheet_bytes: 2 * 1024 * 1024,
+    }
+}
+
 /// A storyboard's sprite sheets.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

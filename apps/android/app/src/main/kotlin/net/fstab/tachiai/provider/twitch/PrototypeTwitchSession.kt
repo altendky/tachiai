@@ -41,6 +41,8 @@ import net.fstab.tachiai.platform.media.PrototypeFeedEvent
 import net.fstab.tachiai.platform.media.PrototypeFeedSession
 import net.fstab.tachiai.platform.media.TrackedCleanupWorker
 import net.fstab.tachiai.platform.media.closePlayer
+import net.fstab.tachiai.core.StreamAvailability
+import net.fstab.tachiai.core.twitchNotLiveReason
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
 import net.fstab.tachiai.presentation.PrototypeFeedFailureLatch
 import net.fstab.tachiai.presentation.PrototypeFailureReason
@@ -343,16 +345,15 @@ internal class PrototypeTwitchSession(
 
 // begin() reports both an offline channel and a missing broadcaster as
 // NOT_FOUND (#587). A waiting period's first check tells them apart with one
-// status request, which also carries any published scheduled start. Later
-// checks in the same period trust that the channel exists.
+// status request, which also carries any published scheduled start; the
+// core decides the reason from its availability. Later checks in the same
+// period trust that the channel exists.
 internal fun twitchNotLiveFailure(lookup: Boolean, status: () -> CatalogResult<CatalogEntry>): PrototypeFeedFailure {
     if (!lookup) return PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET)
     val value = (status() as? CatalogResult.Value)?.value ?: return PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET)
-    return when (value.availability) {
-        CatalogAvailability.UNAVAILABLE, CatalogAvailability.EXPIRED -> PrototypeFeedFailure(PrototypeFailureReason.MEDIA_NOT_FOUND)
-        else -> PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET,
-            scheduledStartEpochMs = value.scheduledStartEpochMs?.takeIf { it in 1..MAX_SCHEDULED_START_EPOCH_MS })
-    }
+    val reason = twitchNotLiveReason(StreamAvailability.valueOf(value.availability.name))
+    return if (reason != PrototypeFailureReason.NOT_LIVE_YET) PrototypeFeedFailure(reason)
+    else PrototypeFeedFailure(reason, scheduledStartEpochMs = value.scheduledStartEpochMs?.takeIf { it in 1..MAX_SCHEDULED_START_EPOCH_MS })
 }
 
 // A Twitch catalog failure while preparing a feed as its reason (the shared

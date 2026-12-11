@@ -70,6 +70,32 @@ test('a Twitch live source whose confirmation finds another user is a missing br
   expect(result).toEqual({ stage: 'identity', phase: 'confirm', reason: 'media-not-found' });
 });
 
+// Android's TwitchBroadcasterRetryGate: a rate-limited identity request holds
+// the account's next one until the shared core's deadline, without asking
+// Twitch (#1492).
+test('a rate-limited Twitch live identity holds the account\'s next preparation without a request', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { prepareTwitchAppSource } = await import('/harness/src/twitch-app-source.ts');
+    const calls: string[] = [];
+    const account = { request: async (raw: string) => {
+      calls.push(new URL(raw).pathname);
+      return new Response('{}', { status: 429, headers: { 'Ratelimit-Reset': String(Math.floor(Date.now() / 1000) + 600) } });
+    } };
+    const prepare = async () => {
+      try { await prepareTwitchAppSource(account, { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, new AbortController().signal); return 'prepared'; }
+      catch (error) { const { stage, reason } = (error as { failure: { stage: string; reason: string } }).failure; return { stage, reason, calls: calls.length }; }
+    };
+    const first = await prepare(), second = await prepare();
+    const other = await prepareTwitchAppSource({ request: async () => { calls.push('other'); throw Error('Offline'); } },
+      { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, new AbortController().signal).catch(() => 'refused');
+    return { first, second, other, calls };
+  });
+  expect(result.first).toEqual({ stage: 'identity', reason: 'catalog-rate-limited', calls: 1 });
+  expect(result.second).toEqual(result.first);
+  // Another account is not held.
+  expect(result.other).toBe('refused'); expect(result.calls).toEqual(['/helix/users', 'other']);
+});
+
 test('a Twitch live check reports live or not live for the picker (#1223)', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { prepareTwitchAppSource } = await import('/harness/src/twitch-app-source.ts');

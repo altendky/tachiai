@@ -1,0 +1,22 @@
+{
+  "function": "provider_inline_name",
+  "description": "A provider instance's display names on one line (Android's ProviderDisplayNames.inline, #1496).",
+  "cases": [
+    {
+      "name": "with the service",
+      "input": {
+        "primary": "Tokyo",
+        "provider": "ABEMA"
+      },
+      "expected": "Tokyo · ABEMA"
+    },
+    {
+      "name": "the primary alone",
+      "input": {
+        "primary": "Twitch",
+        "provider": null
+      },
+      "expected": "Twitch"
+    }
+  ]
+}

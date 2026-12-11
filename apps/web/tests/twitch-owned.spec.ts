@@ -3,7 +3,9 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from './twitch-policy';
 
-for (const refusal of ['fetch-rejected', 'http-status', 'sdk'] as const) test(`owned failure status belongs to its request after a successful manifest (${refusal})`, async ({page, baseURL}) => {
+// A master playlist that is no playlist is refused by the core's playlist
+// admission (#1497), as Android's parser; one Shaka cannot parse is Shaka's.
+for (const refusal of ['fetch-rejected', 'http-status', 'sdk', 'playlist-unsupported'] as const) test(`owned failure status belongs to its request after a successful manifest (${refusal})`, async ({page, baseURL}) => {
   let revocations = 0, masters = 0, children = 0, unexpected = 0;
   await page.route('**/*', async route => {
     const uri = new URL(route.request().url());
@@ -18,7 +20,7 @@ for (const refusal of ['fetch-rejected', 'http-status', 'sdk'] as const) test(`o
     else if (uri.origin === 'https://usher.ttvnw.net' && uri.pathname === '/vod/v2/2080217716.m3u8') {
       masters++;
       await route.fulfill({status: 200, contentType: 'application/vnd.apple.mpegurl',
-        body: refusal === 'sdk' ? 'PRIVATE_INVALID_MANIFEST' : '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nchild.m3u8\n'});
+        body: refusal === 'playlist-unsupported' ? 'PRIVATE_INVALID_MANIFEST' : refusal === 'sdk' ? '#EXTM3U\nPRIVATE_INVALID_MANIFEST\n' : '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nchild.m3u8\n'});
     } else if (uri.origin === 'https://usher.ttvnw.net' && uri.pathname === '/vod/v2/child.m3u8') {
       children++;
       if (refusal === 'http-status') await route.fulfill({status: 403, body: 'PRIVATE_REFUSAL_BODY'});
@@ -32,6 +34,8 @@ for (const refusal of ['fetch-rejected', 'http-status', 'sdk'] as const) test(`o
   const diagnostic = await page.evaluate(() => (window as any).twitchProof.diagnostic());
   expect(diagnostic).toMatchObject({stage: 'player-load', media: {refusal}});
   if (refusal === 'http-status') expect(diagnostic.http).toBe(403);
+  // The refused playlist was answered; its body is what the core refused.
+  else if (refusal === 'playlist-unsupported') expect(diagnostic.http).toBe(200);
   else expect(diagnostic.http).toBeUndefined();
   expect(JSON.stringify(diagnostic)).not.toContain('PRIVATE');
   expect(await page.evaluate(() => (window as any).twitchProof.close())).toEqual({media: 'destroyed', grant: 'revoked'});
@@ -39,7 +43,7 @@ for (const refusal of ['fetch-rejected', 'http-status', 'sdk'] as const) test(`o
   await expect(page.locator('video')).toHaveCount(0);
   // A playlist without an answer is tried again six times, as the core's
   // retry rule says (#1279); a 403 is not.
-  expect(masters).toBe(1); expect(children).toBe(refusal === 'sdk' ? 0 : refusal === 'fetch-rejected' ? 7 : 1);
+  expect(masters).toBe(1); expect(children).toBe(refusal === 'sdk' || refusal === 'playlist-unsupported' ? 0 : refusal === 'fetch-rejected' ? 7 : 1);
   expect(revocations).toBe(1); expect(unexpected).toBe(0);
 });
 

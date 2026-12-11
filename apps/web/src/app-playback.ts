@@ -1,7 +1,7 @@
 import type { AppPlayback, AppWatchStartup } from './app-main';
 import { displayNames, sameResource, streamTitle, type AppChoice, type AppConfiguredSource, type AppService, type AppSide } from './app-config';
 import { createAppViewer, type AppViewer } from './app-viewer';
-import { loadPickerCore, pickerPlayable } from './app-picker';
+import { loadPickerCore, pickerPlayable, pickerPlaybackKind } from './app-picker';
 import { appSourceId, AppQualityStore } from './app-quality-store';
 import { TwitchProviderPlayer, type TwitchFeedRetirement } from './twitch-provider-player';
 import type { TwitchAppAccountReason } from './twitch-app-account';
@@ -259,10 +259,11 @@ export class BrowserAppPlayback implements AppPlayback {
         return PairOffsetIdentity.forPair(feed(selected.A), feed(selected.B));
       } } } : {}),
       // Each item's public catalog identity, as Android's CatalogResource:
-      // provider, resource kind, identity and intent; a VIDEO plays as a replay.
+      // provider, resource kind, identity and intent; its playback kind is the
+      // core's picker feed kind (#1497), so an ABEMA slot is a replay.
       ...(this.positions ? { replayPositions: { store: this.positions, item: id => {
-        const source = catalogue.get(id);
-        return source && { playback: source.resource.intent === 'VIDEO' ? 'replay' as const : 'live' as const,
+        const source = catalogue.get(id), playback = source && pickerPlaybackKind(core, source.service, source.resource);
+        return source && playback && { playback,
           resource: { providerId: source.service, kind: source.resource.kind, identity: source.resource.identity, intent: source.resource.intent } };
       } } } : {}),
       // An account that is missing or no longer current fails its own feed.
@@ -397,7 +398,7 @@ export class BrowserAppPlayback implements AppPlayback {
             ['http', reported.httpStatus ?? 0], ['attempt', entry.attempt]]);
           run.event({ kind: 'feedFailed', feed: entry.feed, failure: reported,
             waiting: timing?.feedWaitingSignal(failure, entry.source.resource.intent === 'CHANNEL') != null,
-            retryable: current(), live: entry.source.resource.intent !== 'VIDEO' });
+            retryable: current(), live: pickerPlaybackKind(core, entry.source.service, entry.source.resource) === 'live' });
         }
       }
     };

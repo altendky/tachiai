@@ -230,10 +230,13 @@ functions! {
     dash_segment_window(input);
     dash_segment_range(input);
     native_player_tuning();
+    player_buffer_policy();
+    hls_playlist_admission(text);
     quality_track_of_format(format);
     native_diagnostic_age(now, began);
     native_video_counter_state();
     native_video_counters_observe(state, same_decoder, rendered, dropped, now);
+    clear_key_limits();
     clear_key_request(body, expected_kids);
     reveal_clear_key_license(answer, request);
     feed_airing_apply(state, events);
@@ -436,6 +439,7 @@ functions! {
     picker_legacy_choice_decode(encoded);
     picker_collection_episodes(resource);
     picker_playback(resource);
+    picker_playback_kind(playback);
     picker_selection(assignments, streams, instances, capabilities);
     picker_status(failure, setup_loaded, setup_ready, playback_available);
     picker_live_apply(state, events);

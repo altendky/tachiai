@@ -366,9 +366,9 @@ test('while Watch starts the picker shows its status, and Back asks before stopp
   await page.getByRole('button', { name: 'Keep watching', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden(); await expect(status(page)).toHaveText('Using System network');
   expect(await drive(page, 'pickerFake.aborted')).toBeUndefined();
-  // Stop shows Android's stopToPicker line, which the ended start keeps.
+  // Stop clears the line, as Android's stopToPicker (#1496), and the ended start keeps it clear.
   await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Stop', exact: true }).click();
-  await expect(status(page)).toHaveText('Playback stopped.'); expect(await drive(page, 'pickerFake.aborted')).toBe(true);
+  await expect(status(page)).toBeHidden(); expect(await drive(page, 'pickerFake.aborted')).toBe(true);
   await expect(watch(page)).toBeEnabled();
 
   // The viewer covers the picker; after it closes, cleanup blocks Watch until it ends.
@@ -444,7 +444,7 @@ test('a start the background ends is abandoned with its line cleared and Stop pl
   await drive(page, 'pickerFake.shown(false)'); await drive(page, 'pickerFake.shown(true)');
   await expect(stop).toBeVisible(); await expect(status(page)).toBeHidden();
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeHidden(); await expect(status(page)).toHaveText('Playback stopped.');
+  await expect(page.getByRole('dialog')).toBeHidden(); await expect(status(page)).toBeHidden();
   await expect(watch(page)).toBeEnabled(); expect(await drive(page, 'pickerFake.watches')).toBe(2);
 });
 

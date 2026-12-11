@@ -47,11 +47,12 @@ internal interface AbemaAccountConnectionBinding {
     fun accepted() {}
     fun forgotten() {}
     // The approval-browser profile this instance's sign-in or renewal uses
-    // (#1467): the shared one unless the host has per-instance profiles.
+    // (#1467), and the approval slot holding it (#1483): the shared one in
+    // slot 0 unless the host has per-instance profiles.
     fun approvalProfile(interactive: Boolean): AbemaApprovalProfileChoice = ABEMA_SHARED_APPROVAL_PROFILE
-    // An interactive sign-in in the instance's own profile was saved, so its
-    // renewals use that profile from now on.
-    fun approvalProfileMoved() {}
+    // An interactive sign-in in the instance's own profile, in `slot`, was
+    // saved, so its renewals use that profile there from now on.
+    fun approvalProfileMoved(slot: Int) {}
 }
 internal enum class AbemaAccountProgress { IDLE, READING, PREPARING, CHECKING, APPROVAL_READY, WAITING_APPROVAL, POLLING, FORGETTING, ENFORCEMENT_PROVEN, ENFORCEMENT_NOT_PROVEN }
 internal data class AbemaAccountConnectionState(val status: AbemaAccountStatus = AbemaAccountStatus.MISSING,
@@ -282,7 +283,7 @@ internal class AbemaAccountConnectionController(
             publish(AbemaAccountProgress.WAITING_APPROVAL)
             val request = AbemaApprovalBrowserRequest(owner.instance.id, owner.proof(), ABEMA_ACCOUNT_START_URL,
                 prepared.deadline, prepared.nonce, resetBrowserSession, automaticReturn = renewal != null,
-                ownProfile = prepared.profile.own)
+                ownProfile = prepared.profile.own, slot = prepared.profile.slot.toInt())
             val launched = if (renewal == null) launch(request) else runCatching { launch(request) }.getOrDefault(false)
             if (!launched) failEmail(prepared, AbemaAccountFailure.TEMPORARY)
         } else inbox.unregister(prepared.nonce) }
@@ -353,7 +354,7 @@ internal class AbemaAccountConnectionController(
                     AbemaAccountFailure.CANCELLED else AbemaAccountFailure.STORAGE_FAILED)
             runCatching(binding::accepted)
             // The sign-in ran in the instance's own profile; renewals follow it there (#1467).
-            if (renewal == null && prepared.profile.moves) runCatching(binding::approvalProfileMoved)
+            if (renewal == null && prepared.profile.moves) runCatching { binding.approvalProfileMoved(prepared.profile.slot.toInt()) }
             val replacement = if (renewal == null) null else binding.store.readSnapshot().also { saved ->
                 val value = saved.record
                 if (!same(run, prepared.owner) || emailLink !== prepared || !renewal.clock(elapsedMs(), wallMs()) ||

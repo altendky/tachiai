@@ -418,6 +418,8 @@ functions! {
     // Picker (#991 phase 3).
     picker_assignments_apply(state, events);
     picker_text(line);
+    provider_inline_name(primary, provider);
+    android_text(line);
     picker_legacy_twitch_live(instance, stream, resource);
     configured_legacy_id(instance_id, source);
     picker_choice_encode(choice);
@@ -587,11 +589,12 @@ functions! {
     abema_account_wall_usable(accepted_wall_ms, expires_wall_ms, last_wall_ms, now_wall_ms);
     abema_approval_text(line);
     desktop_startup_failure_text(failure);
-    abema_approval_profile(supported, interactive, moved);
+    abema_approval_profile(supported, interactive, instance, homes, slots);
     abema_approval_profile_name(instance);
-    abema_approval_profile_removal(instance, supported, moved, remaining);
+    abema_approval_profile_removal(instance, supported, homes, remaining, slots);
     abema_approval_profiles_decode(#[bytes] document) -> Result;
-    abema_approval_profiles_encode(moved) -> Result bytes;
+    abema_approval_profiles_encode(homes) -> Result bytes;
+    abema_approval_slot_key(slot);
     abema_readiness_apply(config, memo, events);
     abema_readiness_config();
     abema_account_limits();

@@ -391,7 +391,7 @@ internal fun ProviderDetailHeading(instance: ProviderInstance, nameDraft: String
             Icon(painterResource(R.drawable.settings_edit), SettingsLine.EditProviderName.render())
         }
     }
-    if (!validName) Text("Edit name to fix an invalid name.", color = MaterialTheme.colorScheme.error)
+    if (!validName) Text(SettingsLine.FixInvalidName.render(), color = MaterialTheme.colorScheme.error)
     if (editing) AlertDialog(onDismissRequest = { editing = false },
         title = { Text(SettingsLine.EditProviderName.render()) }, text = {
             OutlinedTextField(nameDraft, onNameChanged, enabled = enabled, singleLine = true,

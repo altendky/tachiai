@@ -44,10 +44,11 @@ _spec.loader.exec_module(_device)
 CERTIFICATE = _device.CERTIFICATE
 APPLICATION = _device.APPLICATION
 
-BROWSER = APPLICATION + ":abema_approval_browser"
+# Each approval slot's browser process (#1483); the triggered renewal runs in one.
+BROWSERS = tuple(APPLICATION + suffix for suffix in (":abema_approval_browser", ":abema_approval_browser_1"))
 # The processes whose freezing stalls a renewal (#682): the default process runs
 # the operation, route engine and deadlines; the approval browser runs the page.
-FREEZE_TARGETS = (APPLICATION, BROWSER)
+FREEZE_TARGETS = (APPLICATION, *BROWSERS)
 AUTHORITY = APPLICATION + ".debug.abema-renewal"
 TAGS = ("TachiaiAbemaRenewal", "TachiaiAbemaApproval")
 # Closed route-engine lifecycle events only (#275 stage 5), as the shared
@@ -140,7 +141,8 @@ def judge(lines, triggered_at, actions):
                 freezes.append((seconds, frozen.group(1)))
             continue
         if message.startswith("BROWSER_RESULT "):
-            ended.setdefault(BROWSER, seconds)
+            for browser in BROWSERS:
+                ended.setdefault(browser, seconds)
         operation = OPERATION.search(message)
         if operation and result is None:
             result, cleanup = operation.group(1), operation.group(2) == "true"
@@ -311,7 +313,7 @@ def run(args):
 def freeze_cached(device, reader, triggered_at, cutoff, actions):
     """Freeze each target Android ranks cached while it still has a part in the operation."""
     states = process_states(device.shell("dumpsys", "activity", "processes", APPLICATION, check=False))
-    finished = {BROWSER} if browser_done(reader.snapshot(), triggered_at) else set()
+    finished = set(BROWSERS) if browser_done(reader.snapshot(), triggered_at) else set()
     for name in FREEZE_TARGETS:
         adjustment, _ = states.get(name, (None, None))
         # The freezer's own rule: only a process ranked cached is frozen. `am

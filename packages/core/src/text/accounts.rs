@@ -216,6 +216,8 @@ pub enum AbemaApprovalLine {
     Http,
     Region,
     Returning,
+    /// This WebView cannot clear the browser's remembered login.
+    FreshSignInUnavailable,
 }
 
 /// The approval browser's title, controls and status lines.
@@ -243,6 +245,9 @@ pub fn abema_approval_text(line: AbemaApprovalLine) -> Text {
         L::Http => "ABEMA returned an error page. Return to Tachiai to retry.",
         L::Region => "ABEMA rejected this route’s region. Return to Tachiai.",
         L::Returning => "Returning the protected ABEMA account connection…",
+        L::FreshSignInUnavailable => {
+            "Fresh sign-in is unavailable with this WebView. Return to Tachiai."
+        }
     })
 }
 

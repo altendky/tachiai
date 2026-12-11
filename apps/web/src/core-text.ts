@@ -29,6 +29,8 @@ export const BEFORE_CORE = Object.freeze({
   episodesUnloaded: 'Episodes could not be loaded.',
   // route_settings_text of SavedRoutesUnreadable, when saved routes are read first.
   savedRoutesUnreadable: 'Saved connections could not be read. Nothing was replaced; close and reopen to retry.',
+  // route_settings_text of SavedRoutesUnavailable, the same reading's Saved routes section.
+  savedRoutesUnavailable: 'Saved routes unavailable.',
   // settings_text of SavedRouteUnavailable, a route the app's routes name first.
   savedRouteUnavailable: 'Saved route unavailable',
   // settings_text of ReadingStreams, while Find streams' core loads.

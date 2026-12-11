@@ -4,6 +4,7 @@ import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.core.AbemaAccountCheck
+import net.fstab.tachiai.core.AbemaApprovalProfileChoice
 import net.fstab.tachiai.core.AbemaRenewalCandidateStep
 import net.fstab.tachiai.core.abemaRenewalCandidateVerdict
 import net.fstab.tachiai.provider.abema.AbemaCatalogRouteOwner
@@ -39,6 +40,9 @@ internal class AbemaAccountRenewalOperation(
     private val beforeApproval: (String, Long, () -> Boolean) -> ProviderStartupCleanupAdmission,
     private val completed: (AbemaRenewalOperationOutcome) -> Unit,
     private val completionUnavailable: ((AbemaRenewalOperationOutcome) -> Unit)? = null,
+    // The profile and slot its readiness work was keyed by (#1483); otherwise
+    // the binding's choice when the browser starts.
+    private val approvalProfile: AbemaApprovalProfileChoice? = null,
 ) : AbemaRenewalOwnedOperation {
     private val diagnostics = AbemaRenewalDiagnostics()
     private var producerDiagnostic: AbemaRenewalDiagnostic? = null
@@ -116,7 +120,8 @@ internal class AbemaAccountRenewalOperation(
             }
             if (!keep) { inbox.unregister(nonce); return@execute }
             // A renewal uses the instance's own profile only once a sign-in moved it there (#1467).
-            val profile = runCatching { binding.approvalProfile(interactive = false) }.getOrDefault(ABEMA_SHARED_APPROVAL_PROFILE)
+            val profile = approvalProfile
+                ?: runCatching { binding.approvalProfile(interactive = false) }.getOrDefault(ABEMA_SHARED_APPROVAL_PROFILE)
             post {
                 val launch = synchronized(lock) {
                     if (!scalarCurrent() || !registered) false else { browserStarted = true; true }
@@ -128,7 +133,7 @@ internal class AbemaAccountRenewalOperation(
                     phase = Phase.BROWSER_START
                     browser.start(AbemaApprovalBrowserRequest(owner.instance.id, owner.proof(), ABEMA_ACCOUNT_START_URL,
                         deadline, nonce, resetBrowserSession = false, automaticReturn = true,
-                        ownProfile = profile.own), ::browserCompleted)
+                        ownProfile = profile.own, slot = profile.slot.toInt()), ::browserCompleted)
                 } catch (_: Throwable) {
                     synchronized(lock) { cleanupUncertain = true; browserSettled = true }
                     requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, Reason.EXCEPTION)

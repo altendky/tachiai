@@ -136,7 +136,7 @@ internal enum class AbemaRenewalTrigger {
 }
 
 // One timer attempt through the foreground readiness path: the caller's own
-// route (no job Network), the job's lead, the device's single renewal slot and
+// route (no job Network), the job's lead, its approval slot's turn (#1483) and
 // the readiness retry loop. Like any readiness observer, it polls until the
 // renewal it launched or joined publishes a result, and never cancels or
 // extends that work at its own deadline.

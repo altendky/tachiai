@@ -317,7 +317,9 @@ export class AbemaAccounts {
   // The core's readiness memo (Android's AbemaRenewalReadinessCoordinator):
   // one renewal at a time per sign-in profile, and each result remembered
   // for a cooldown. Desktop's sign-in profiles are per instance, so the
-  // instance is the profile's key. The memo knows each renewal by a number;
+  // instance is the profile's key, and no route is passed: renewals over
+  // one route take turns only on Android (#1483), whose main process holds
+  // one route engine per conflict identity. The memo knows each renewal by a number;
   // its scope and renewal are kept here under it, for as long as the memo
   // lists it.
   private memo: AbemaReadinessMemo | null = null;
@@ -625,11 +627,11 @@ export class AbemaAccounts {
     }
     const elapsed = this.elapsed(), original = elapsed + Math.max(0, Math.min(deadline - now, Number.MAX_SAFE_INTEGER - elapsed));
     if (relaunch) {
-      const answer = this.memoApply({ kind: 'relaunch', instance: entry.id, profile: entry.id, sameScope: same, nowMs: elapsed });
+      const answer = this.memoApply({ kind: 'relaunch', instance: entry.id, profile: entry.id, route: null, sameScope: same, nowMs: elapsed });
       if (answer.kind !== 'proceed') return this.answered(entry, scope, answer);
     }
     const work = ++this.nextWork;
-    const answer = this.memoApply({ kind: 'check', instance: entry.id, profile: entry.id, sameScope: this.sameWorks(entry.id, scope), nowMs: elapsed,
+    const answer = this.memoApply({ kind: 'check', instance: entry.id, profile: entry.id, route: null, sameScope: this.sameWorks(entry.id, scope), nowMs: elapsed,
       originalDeadlineMs: original, work });
     if (answer.kind !== 'decision' || answer.status !== 'launch') return this.answered(entry, scope, answer);
     // Refused before it is claimed, no renewal failed.

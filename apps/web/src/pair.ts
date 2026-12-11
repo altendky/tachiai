@@ -726,7 +726,9 @@ export class PairFixture {
   }
 
   // An explicit Play or Pause supersedes an unstarted saved-offset restore, as on Android.
-  async play(restoring = false): Promise<CommandResult> {
+  // With `joining`, a feed still preparing is left to start itself once
+  // prepared, as a retried feed rejoins (prepareFeed).
+  async play(restoring = false, joining = false): Promise<CommandResult> {
     if (this.mode !== 'viewer' || this.timing || !restoring && (this.offsetRun?.busy || this.move)) return 'unavailable';
     if (!restoring) { this.cancelBursts({ kind: 'play' }); this.offsetRun?.skipStartup(); }
     this.desiredPlaying = true; this.offsetDeferredPlay = false;
@@ -734,7 +736,7 @@ export class PairFixture {
     this.pendingPlay = run;
     this.publish();
     const players = SIDES.map((side) => ({ side, player: this.slots[side].current }))
-      .filter((entry) => entry.player?.observe().state === 'ready');
+      .filter((entry) => entry.player?.observe().state === 'ready' && !(joining && this.preparing[entry.side] !== undefined));
     this.playStatusLeft = undefined;
     const scope = this.core.viewerTransportOffer(this.observe().transportMode).scope;
     // Play's checks are the shared core's (#1377), as Android's: every feed
@@ -1197,8 +1199,11 @@ export class PairFixture {
         // A retry replaced a held feed, which ends the adjustment unsettled:
         // its hold is released and the pair plays on as requested. The
         // replacement joins as any retried feed does, after the saved
-        // offset's restore when it waits for one.
-        void this.play(true);
+        // offset's restore when it waits for one. Only the held partner is
+        // played here: the replacement may already be ready but still moving
+        // to its restored position, and Play refuses a seeking feed, which
+        // would leave the partner held (#1456).
+        void this.play(true, true);
       }
       this.publish();
     }

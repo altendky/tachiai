@@ -709,25 +709,40 @@ export class PairFixture {
       if (outcome === 'completed' && this.desiredPlaying && this.offsetGatesJoin(side)) this.offsetDeferredPlay = true;
       else if (outcome === 'completed' && this.desiredPlaying) {
         const playRun = this.playGeneration;
-        // A retried feed rejoins a partner that plays on (Android's rejoin).
+        const mine = () => current() && this.slots[side].current === player;
+        // A retried feed rejoins a partner requested playing, as Android's
+        // rejoin (#737): the partner plays on untouched.
         const other = side === 'A' ? 'B' : 'A';
-        // As Android's playReadyFeeds, it waits while that partner buffers
-        // (the core's rejoin_waits; a prepared web feed that is not playing
-        // is loading or seeking, #737, #1495).
-        const waits = () => this.retrying[side] && this.attached(other) && this.core.rejoinWaits(this.sample(other), true);
-        if (waits()) {
-          this.moveStatus({ kind: 'waitingToRejoin' });
-          do {
-            await new Promise(resolve => setTimeout(resolve, MOVE_POLL_MS));
-            if (!current() || this.slots[side].current !== player) return 'cancelled';
-            if (playRun !== this.playGeneration) return 'completed';
-          } while (waits());
-        }
         const rejoin = this.retrying[side] && this.attached(other) && this.slots[other].current?.observe().paused === false;
-        outcome = await player.play();
-        if (!current() || this.slots[side].current !== player) return 'cancelled';
-        if (playRun !== this.playGeneration) return 'completed';
-        this.autoPlayed(outcome, rejoin);
+        let refused = false;
+        if (rejoin) {
+          // As Android's playReadyFeeds, it waits while that partner buffers
+          // (the core's rejoin_waits; a prepared web feed that is not playing
+          // is loading or seeking, #1495).
+          const waits = () => this.attached(other) && this.core.rejoinWaits(this.sample(other), true);
+          if (waits()) {
+            this.moveStatus({ kind: 'waitingToRejoin' });
+            do {
+              await new Promise(resolve => setTimeout(resolve, MOVE_POLL_MS));
+              if (!mine()) return 'cancelled';
+              if (playRun !== this.playGeneration) return 'completed';
+            } while (waits());
+          }
+          // Android plays only a prepared (ready) feed; then the core's
+          // rejoin_ready decides, as Android's rejoin, and a feed that may not
+          // rejoin stays paused while its partner plays on (#1495).
+          const media = await untilMediaReady(player, mine, this.core.playbackLimits().restoreReadyMs);
+          if (!mine()) return 'cancelled';
+          if (playRun !== this.playGeneration) return 'completed';
+          refused = media !== 'ready' || !this.core.rejoinReady(this.sample(side), this.sample(other));
+        }
+        if (refused) this.autoPlayed('failed');
+        else {
+          outcome = await player.play();
+          if (!mine()) return 'cancelled';
+          if (playRun !== this.playGeneration) return 'completed';
+          this.autoPlayed(outcome, rejoin);
+        }
       }
     }
     this.results[side] = outcome;

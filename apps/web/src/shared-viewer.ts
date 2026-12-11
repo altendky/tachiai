@@ -2,7 +2,7 @@ import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { type CommandResult, type TimingCore } from './player';
 import { viewerMediaKeys } from './viewer-media-keys';
 import { PairFixture, SIDES, pairBounds, type MarkView, type PairObservation, type Side } from './pair';
-import { coreControl, coreRequest, coreTrack, sameRequest, type QualityKind } from './quality';
+import { coreControl, coreRequest, coreTrack, type QualityKind } from './quality';
 import { panelSpace, viewerNoticePlace, viewerOverlayPlan, viewerPaneInsets, viewerSheetCap, viewerSheetWidth, viewerSideSheet,
   type ViewerOverlayPlan } from './viewer-layout';
 import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
@@ -392,7 +392,6 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       for (const kind of ['video', 'audio'] as const) {
         const field = `quality-${side}-${kind}`, read = pair.readQuality(side, kind), control = feed?.quality[kind];
         const select = element<HTMLSelectElement>(field);
-        const options = control?.options ?? [];
         // The shared core lists and words the choices and the field (#991).
         const readback = core.qualityReadback(kind, coreRequest(read.streamDefault),
           read.feedOverride === undefined ? null : coreRequest(read.feedOverride));
@@ -404,15 +403,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
             choice.choice.kind === 'streamDefault' ? 'inherit' : choice.choice.kind === 'auto' ? 'auto' : String(index - 2))));
           select.dataset.options = signature;
         }
-        const index = read.feedOverride ? options.findIndex(option => sameRequest(option, read.feedOverride!)) : -1;
-        if (read.feedOverride && index < 0) {
-          let unavailable = select.querySelector('option[value="unavailable"]');
-          if (!unavailable) {
-            unavailable = new Option(`Unavailable request · ${renderText(core.qualityRequestText(coreRequest(read.feedOverride)))}`, 'unavailable');
-            select.append(unavailable);
-          }
-        } else select.querySelector('option[value="unavailable"]')?.remove();
-        select.value = read.feedOverride === undefined ? 'inherit' : read.feedOverride === null ? 'auto' : index < 0 ? 'unavailable' : String(index);
+        // The core's checked choice; as Android's, an override that is not
+        // among the choices checks none (#1495).
+        select.selectedIndex = choices.findIndex(choice => choice.checked);
         select.setAttribute('aria-label', say({ kind: 'qualityChooseDescription', label: labels[side], media: kind, scope: readback.scope,
           requested: readback.effective }));
         element(`${field}-save`).setAttribute('aria-label', say({ kind: 'saveStreamDefaultDescription', label: labels[side], media: kind }));
@@ -1013,9 +1006,11 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     pane.onpointermove = (event) => {
       if (!current(event) || !gesture || !event.isPrimary) return;
       const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
-      // Android's per-axis touch slop test (#1495).
+      // As Android, only the floating feed drags, after the per-axis touch
+      // slop test; a move on the main pane still taps (#1495).
+      if (core.feedTapAction(landscape(), pair.paired, side === pair.observe().primary) !== 'swap') return;
       if (core.feedDragStarted(dx, dy, interaction.dragSlopDp)) gesture.moving = true;
-      if (!gesture.moving || core.feedTapAction(landscape(), pair.paired, side === pair.observe().primary) !== 'swap') return;
+      if (!gesture.moving) return;
       const size = pane.getBoundingClientRect(), top = measuredLayout?.floatingTop ?? 0;
       const tx = (measuredLayout?.floatingRight ?? stage.clientWidth) - size.width;
       const ty = (measuredLayout?.floatingBottom ?? stage.clientHeight) - top - size.height;

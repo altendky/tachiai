@@ -1448,7 +1448,12 @@ shared core's rules (`collection_episodes_apply`) and show its footer
 the core's series rules (`abema_series_request`, `abema_series_step`,
 [#1493](https://github.com/altendky/tachiai/issues/1493)), and a rate limit
 ABEMA states no time for retries after the core's fallback
-(`catalog_retry_at_ms`) on both. A chosen episode is saved in
+(`catalog_retry_at_ms`) on both. Each page, schedule or search read and
+replay-length run must finish within the core's metadata run time
+(`abema_request_limits().metadata_run_ms`, 45 s) of its start on both, or it
+fails as temporary and a late answer is dropped: Android's metadata runtime
+deadline, and on the web the guest's lifetime
+([#1494](https://github.com/altendky/tachiai/issues/1494)). A chosen episode is saved in
 the public setup's A/B choice as an optional `episode` (collection and child
 identities and the title); a choice without one keeps its two-field form.
 

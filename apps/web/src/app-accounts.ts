@@ -9,6 +9,7 @@ import { AbemaAppCatalog, AbemaAppChannelError, type AbemaAppChannelQuery } from
 import { AbemaAppSeriesCatalog, abemaAppSeriesParent } from './abema-app-series';
 import { AbemaAppScheduleCatalog, AbemaAppSearchCatalog } from './abema-app-discovery';
 import { localPublicLink } from './app-public-links';
+import { loadAbemaProviderCore } from './abema-media-core';
 import type { AppRouteAdmission, AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
 import { appForeground, onAppForeground } from './app-lifecycle';
@@ -33,13 +34,20 @@ function section(core: StartupCore, value: TwitchAppAccountObservation, route: b
     ...(message ? { message: text(message) } : {}) };
 }
 
+// The activation QR code's encoding, the shared core's (#1491).
+function activationQr(core: StartupCore): { margin: number; errorCorrection: 'L' | 'M' | 'Q' | 'H' } {
+  const encoding = core.twitchActivationQr();
+  return { margin: encoding.margin, errorCorrection: encoding.errorCorrection.toUpperCase() as 'L' | 'M' | 'Q' | 'H' };
+}
+
 // The shared core's startup status (route_startup_status), as Android's
 // providerStartupStatus reads it, why a failed read rejected its route
 // (provider_startup_rejection) and whether that rejection may try the next
 // route (startup_rejection_retryable).
 type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'routeStartupStatusText' |
   'providerStartupRejection' | 'startupRejectionRetryable' | 'abemaStartupReadFailure' | 'twitchStartupReadFailure' | 'abemaCatalogLabels' | 'twitchCatalogLabels' | 'twitchCatalogDeniedLabels' | 'twitchCatalogAccess' | 'twitchForgetNoticeText' | 'twitchSignInFailureText' | 'twitchAccountStatus' | 'twitchAccountStatusText' |
-  'twitchAccountShowsFailure' | 'twitchAuthFailureText' | 'twitchSignInProgressText' | 'twitchAccountNoticeText' | 'settingsText'>;
+  'twitchAccountShowsFailure' | 'twitchAuthFailureText' | 'twitchSignInProgressText' | 'twitchAccountNoticeText' | 'settingsText' |
+  'twitchAccountControls' | 'twitchSignInShowsActivation' | 'twitchActivationQr'>;
 let loadingCore: Promise<StartupCore> | undefined;
 function loadStartupCore(): Promise<StartupCore> {
   const loading = loadingCore ??= (async () => {
@@ -353,11 +361,21 @@ export class BrowserAppAccounts implements AppAccounts {
     // A browser runs no imported route; the desktop app runs them, so there
     // only an instance without a route has none, as Android asks for one.
     const value = account.observe(), route = this.configured(provider);
+    // Android's section model (TwitchCatalogConnectionScreen): ready while
+    // the route is usable and the saved account can be read and changed; the
+    // operation in progress; an account saved, or a local record Forget must
+    // clear. The core decides the enabled actions, and whether a Connect's
+    // activation is still shown at its progress (#1491).
+    const operation = value.state === 'forgetting' ? 'forget' : value.challenge || ['requesting', 'challenge', 'polling'].includes(value.state) ? 'connect' :
+      ['restoring', 'checking'].includes(value.state) ? route ? 'validate' : 'read' : null;
+    const canForget = value.hasSavedGrant || value.localRecordUncertain === true;
+    const controls = this.core.twitchAccountControls(route && !value.localRecordUncertain && value.accountState !== 'storageFailure',
+      value.hasSavedGrant, canForget, operation);
+    const activation = route && operation === 'connect' && value.challenge && this.core.twitchSignInShowsActivation(value.progress ?? null) ? value.challenge : undefined;
     return { ...section(this.core, value, route),
       busy: !route || ['restoring', 'requesting', 'polling', 'checking', 'forgetting'].includes(value.state), connected: route && value.connected,
-      saved: value.hasSavedGrant, canForget: (value.hasSavedGrant || value.localRecordUncertain === true) && value.state !== 'forgetting',
-      canCancel: route && (!!value.challenge || ['restoring', 'requesting', 'polling', 'checking'].includes(value.state)),
-      ...(route && value.challenge ? { challenge: { code: value.challenge.userCode, url: value.challenge.verificationUri } } : {}) };
+      saved: value.hasSavedGrant, canForget: controls.forget, canCancel: controls.cancel, controls,
+      ...(activation ? { challenge: { code: activation.userCode, url: activation.verificationUri, qr: activationQr(this.core) } } : {}) };
   }
   // Android's route startup status under Connection (providerStartupStatus),
   // through the shared core (route_startup_status). Android's walk reads the
@@ -480,7 +498,11 @@ export class BrowserAppAccounts implements AppAccounts {
   async lookup(provider: AppProvider, input: string, signal: AbortSignal) {
     if (provider.service === 'abema') {
       const local = await localPublicLink('abema', input);
-      if (local && local.resource.intent !== 'CHANNEL') return local;
+      // Where the lookup goes is the shared core's rule (Android's
+      // AbemaLocalImportCatalog); the app's channel lookup is always offered.
+      const route = (await loadAbemaProviderCore()).abemaLookupRoute(input, local ? local.resource.intent === 'CHANNEL' : null, true);
+      if (route === 'local' && local) return local;
+      if (route === 'invalid') throw new AppCatalogError('INVALID_INPUT');
       return this.publicAbema(provider, catalog => catalog.lookup(input, signal)).catch(error => { throw abemaChannelFailure(error); });
     }
     return new TwitchAppCatalog(this.owned(provider)).lookup(input, signal);
@@ -552,13 +574,15 @@ export class BrowserAppAccounts implements AppAccounts {
         // A channel's programs, or a series or season's episodes in a group.
         if (parent.kind === 'channel' && parent.intent === 'CHANNEL' && group === undefined)
           return this.routedAbema(provider, signal, entry => entry.schedule.browse(parent.identity, cursor, signal));
-        if (!abemaAppSeriesParent(parent)) return Promise.reject(new AppCatalogError('INVALID_INPUT'));
-        return this.routedAbema(provider, signal, async entry => {
-          try {
-            const page = await entry.children.browse(parent, group, cursor, signal);
-            return { entries: page.entries.map(item => ({ ...item, availability: 'UNKNOWN' as const })), ...(page.cursor ? { cursor: page.cursor } : {}),
-              groups: page.groups, ...(page.group !== undefined ? { group: page.group } : {}) };
-          } catch (error) { throw error instanceof AppEpisodesError ? new AppCatalogError(error.failure) : error; }
+        return abemaAppSeriesParent(parent).then(scope => {
+          if (!scope) throw new AppCatalogError('INVALID_INPUT');
+          return this.routedAbema(provider, signal, async entry => {
+            try {
+              const page = await entry.children.browse(parent, group, cursor, signal);
+              return { entries: page.entries.map(item => ({ ...item, availability: 'UNKNOWN' as const })), ...(page.cursor ? { cursor: page.cursor } : {}),
+                groups: page.groups, ...(page.group !== undefined ? { group: page.group } : {}) };
+            } catch (error) { throw error instanceof AppEpisodesError ? new AppCatalogError(error.failure, error.retryAtMs) : error; }
+          });
         });
       }
       if (query.collection !== 'channels') return Promise.reject(new AppCatalogError('INVALID_INPUT'));
@@ -582,11 +606,13 @@ export class BrowserAppAccounts implements AppAccounts {
   }
   // Whether this adapter lists a collection's episodes: an ABEMA series or
   // exact season. The picker offers them by the shared core's rule (#550, #991).
-  collectionEpisodes(provider: AppProvider, resource: AppResource) { return provider.service === 'abema' && abemaAppSeriesParent(resource) !== undefined; }
+  async collectionEpisodes(provider: AppProvider, resource: AppResource) {
+    return provider.service === 'abema' && await abemaAppSeriesParent(resource) !== undefined;
+  }
   // Over the instance's route, as its other ABEMA discovery.
   async episodes(provider: AppProvider, parent: AppResource, group: string | undefined, cursor: string | undefined, signal: AbortSignal) {
     const entry = this.abema.get(provider.id);
-    if (!this.collectionEpisodes(provider, parent)) throw new AppEpisodesError('UNSUPPORTED');
+    if (!await this.collectionEpisodes(provider, parent)) throw new AppEpisodesError('UNSUPPORTED');
     if (!entry || !this.current(provider) || !this.abemaRoute(provider)) throw new AppEpisodesError('NOT_VERIFIED');
     if (entry.admission && !await entry.admission.admit(signal)) throw new AppEpisodesError('NOT_VERIFIED');
     if (this.abema.get(provider.id) !== entry) throw new AppEpisodesError('ACCESS_REQUIRED');

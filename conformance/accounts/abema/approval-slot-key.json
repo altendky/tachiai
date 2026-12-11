@@ -1,0 +1,20 @@
+{
+  "function": "abema_approval_slot_key",
+  "description": "The renewal readiness key of an Android approval slot (#1483): renewals in one slot take turns.",
+  "cases": [
+    {
+      "name": "slot 0",
+      "input": {
+        "slot": 0
+      },
+      "expected": "slot-0"
+    },
+    {
+      "name": "slot 2",
+      "input": {
+        "slot": 2
+      },
+      "expected": "slot-2"
+    }
+  ]
+}

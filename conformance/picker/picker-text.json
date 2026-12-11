@@ -330,6 +330,326 @@
           }
         ]
       }
+    },
+    {
+      "name": "watch",
+      "input": {
+        "line": {
+          "kind": "watch"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Watch"
+          }
+        ]
+      }
+    },
+    {
+      "name": "moreOptions",
+      "input": {
+        "line": {
+          "kind": "moreOptions"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "More options"
+          }
+        ]
+      }
+    },
+    {
+      "name": "resetStreamSettings",
+      "input": {
+        "line": {
+          "kind": "resetStreamSettings"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reset stream settings"
+          }
+        ]
+      }
+    },
+    {
+      "name": "feedSlot",
+      "input": {
+        "line": {
+          "kind": "feedSlot",
+          "feed": "A"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Feed A"
+          }
+        ]
+      }
+    },
+    {
+      "name": "feedButton chosen",
+      "input": {
+        "line": {
+          "kind": "feedButton",
+          "feed": "B",
+          "chosen": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "✓ B"
+          }
+        ]
+      }
+    },
+    {
+      "name": "feedButton not chosen",
+      "input": {
+        "line": {
+          "kind": "feedButton",
+          "feed": "A",
+          "chosen": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "A"
+          }
+        ]
+      }
+    },
+    {
+      "name": "feedSelectedMark",
+      "input": {
+        "line": {
+          "kind": "feedSelectedMark"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "−"
+          }
+        ]
+      }
+    },
+    {
+      "name": "availability upcoming",
+      "input": {
+        "line": {
+          "kind": "availability",
+          "availability": "upcoming"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "upcoming"
+          }
+        ]
+      }
+    },
+    {
+      "name": "availability live",
+      "input": {
+        "line": {
+          "kind": "availability",
+          "availability": "live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "availability offline",
+      "input": {
+        "line": {
+          "kind": "availability",
+          "availability": "offline"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "availability available",
+      "input": {
+        "line": {
+          "kind": "availability",
+          "availability": "available"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "available"
+          }
+        ]
+      }
+    },
+    {
+      "name": "availability expired",
+      "input": {
+        "line": {
+          "kind": "availability",
+          "availability": "expired"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "expired"
+          }
+        ]
+      }
+    },
+    {
+      "name": "availability unavailable",
+      "input": {
+        "line": {
+          "kind": "availability",
+          "availability": "unavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "unavailable"
+          }
+        ]
+      }
+    },
+    {
+      "name": "availability unknown",
+      "input": {
+        "line": {
+          "kind": "availability",
+          "availability": "unknown"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "unknown"
+          }
+        ]
+      }
+    },
+    {
+      "name": "chosenEpisode",
+      "input": {
+        "line": {
+          "kind": "chosenEpisode",
+          "feed": "A",
+          "title": "Day 1"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "A: Day 1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "episodeSubtitle with a provider",
+      "input": {
+        "line": {
+          "kind": "episodeSubtitle",
+          "provider": "Tokyo · ABEMA"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Tokyo · ABEMA · Episodes, newest first"
+          }
+        ]
+      }
+    },
+    {
+      "name": "episodeSubtitle without a provider",
+      "input": {
+        "line": {
+          "kind": "episodeSubtitle",
+          "provider": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Episodes, newest first"
+          }
+        ]
+      }
+    },
+    {
+      "name": "episodesPage",
+      "input": {
+        "line": {
+          "kind": "episodesPage"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Episodes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "episodeGroups",
+      "input": {
+        "line": {
+          "kind": "episodeGroups"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Episode groups"
+          }
+        ]
+      }
     }
   ]
 }

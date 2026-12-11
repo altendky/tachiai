@@ -399,7 +399,7 @@ emulator reporting another AVD name. The command:
    `--apk`) before trying again.
 4. With `--freeze`, from `--freeze-after` (3 s, once the page is under way)
    until `--freeze-window` (30 s) after the trigger, freezes the default and
-   `:abema_approval_browser` processes with `am freeze` while Android ranks them cached (adjustment at or
+   approval-slot (`:abema_approval_browser`, `_1`) processes with `am freeze` while Android ranks them cached (adjustment at or
    above `freezer_cutoff_adj`) and each still has a part in the renewal. It
    unfreezes them after `--freeze-seconds` (100 by default, past the 90-second
    operation deadline) or at the result. This only makes the system's own rule

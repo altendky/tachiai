@@ -339,7 +339,13 @@ discovery or playback support) and the desktop app's Check for updates dialogs
 streams, Routes) and the picker's own labels and dialogs come from the core too
 (#1317): `settings_text`, `route_settings_text` and `picker_text` each take a
 line enum, in Android's wording, and `catalog_entry_details_text` writes a
-configured or listed item's details line. `route_display_name` names a
+configured or listed item's details line. The picker's lines include its
+Watch, ⋮ and feed labels, a stream's saved availability, a collection's
+chosen episode and the Episodes subtitle, and `provider_inline_name` joins a
+provider instance's display names on one line (#1496). After a user's own
+Stop that cleaned up, `playback_stopped_text` gives no picker line (#1496).
+Text only Android shows (screen sharing setup, the developer menu's Android
+version notice) is `android_text`. `route_display_name` names a
 configured route for the route engine: the System network's name, or the
 saved route's own ("Saved route" where the web or desktop cannot read it). The pair offset reasons the hosts
 gave as text (returned to live, waiting to restore after recovery, resumed from
@@ -1614,6 +1620,7 @@ turned into vectors under `conformance/accounts`:
 | Twitch sign-in steps (#1372) | `twitch_sign_in_apply` (`TwitchSignInState`, `TwitchSignInEvent`, `TwitchSignInAction`): when to request, poll, pause and validate, and how each answer continues or ends the sign-in | `requestTwitchCatalogAuthorization`; the web's Connect and poll (`twitch-app-account.ts`), paused by `app-accounts.ts` |
 | Twitch sign-in failure (#1240) | `TwitchSignInFailure`, `twitch_device_code_failure`, `twitch_device_poll_failure`, `twitch_sign_in_outcome_text`, `twitch_sign_in_failure_text`, `twitch_auth_failure_text` | `requestTwitchCatalogAuthorization`, `TwitchCatalogConnectionController`, `TwitchCatalogConnectionScreen`; the web's Connect and poll (`twitch-app-account.ts`) and their two lines (`app-accounts.ts`) |
 | Twitch account section (#1244) | `TwitchAccountState`, `TwitchAccountStatus`, `twitch_account_status`, `twitch_account_shows_failure`, `twitch_account_status_text`, `TwitchSignInProgress`, `twitch_sign_in_progress_text`, `TwitchAccountNotice`, `twitch_account_notice_text` | `TwitchCatalogConnectionController`, `TwitchCatalogConnectionScreen`, `TwitchCatalogSettings`; the web's account model (`twitch-app-account.ts`) and section (`app-accounts.ts`, `app-main.ts`) |
+| Twitch account actions, activation and preparation (#1491) | `twitch_account_controls` (`TwitchAccountOperation`: which actions are enabled), `twitch_sign_in_shows_activation` (whether a Connect's activation stays shown at its progress), `twitch_activation_qr` (the QR code's quiet zone and error correction), `twitch_oauth_reads_body` (only a 200 or 400 OAuth answer's body is read; another reaches the sign-in by status alone), `twitch_account_preparation_step` (the playback preparation step a saved account's state ends in) | `TwitchCatalogConnectionScreen`, `TwitchCatalogConnectionController`, `TwitchActivationQrCode`, `TwitchCatalogAuthTransport`, `CatalogTwitchPreparation`; the web's section (`app-accounts.ts`, `app-main.ts`), OAuth requests (`twitch-app-account.ts`) and account feed reasons (`twitch-feed-failure.ts`) |
 | Twitch Forget notice | `TwitchForgetNotice`, `twitch_forget_notice`, `twitch_forget_notice_text` | `TwitchCatalogConnectionController.forget`, `TwitchCatalogSettings.retryLocalForget`; the web's unconfirmed-revocation status (`app-accounts.ts`) |
 
 - **ABEMA renewal.** A plan's first attempt is due 15 minutes before natural
@@ -1758,6 +1765,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA source bindings | `abema_source_binding_uri`, `abema_slot_binding_mode`, `abema_slot_binding_uri`, `abema_playback_window` | `AbemaEpisodeSourceBinding.kt`, `AbemaChannelSourceBinding.kt`, `AbemaSlotSourceBinding.kt`, `AbemaPlaybackAvailability.kt` | not used |
 | ABEMA requests (#1300) | `abema_request_url`, `abema_request_operation`, `abema_request_url_valid` (with the guest's profile and playback's media token, #1373, in Android's `AbemaMetadataRuntimePolicy.kt` form, and the account's email registration and the device authorization and token, #1374) | the runtimes' admission policies (`AbemaMetadataRuntimePolicy.kt`, `AbemaNativeBootstrapPolicy.kt`) and request builders (`AbemaSeriesTransport.kt`, `AbemaSlotTransport.kt`, `AbemaSearchTransport.kt`, `AbemaChannelHttpTransport.kt`); `AbemaMetadataRuntimeCoordinator.kt` asks `metadata-runtime.js` to fetch the URLs they build, including playback's media token from the page's language and time zone (#1374); `AbemaBootstrapDriver.kt` hands `native-bootstrap.js` each URL it fetches (#1374) | `abema-app-guest.ts`, `abema-app-series.ts`, `abema-app-catalog.ts`; desktop main's CORS rules (`policy.ts`); the desktop account's profile and email requests (`abema-account-policy.ts`, #1374) |
 | ABEMA series (#1300) | `abema_series_structure`, `abema_series_sections`, `abema_series_contents` | `AbemaMetadataRuntimeCoordinator.kt` (series chain), `AbemaMetadataReads.kt` (`abemaSeriesPage`) | `abema-app-series.ts` |
+| ABEMA listings (#1493) | `abema_series_limits`, `abema_series_parent`, `abema_series_request`, `abema_series_answers`, `abema_series_step` (which parents list episodes, the page a listing reads, rows already shown dropped and the continuation), `abema_replay_length_runs_start`, `abema_replay_length_runs_apply` (a listing page's replay-length runs), `abema_search_intent` (what a search hit is listed as), `abema_lookup_route` (where Add by link goes), `abema_response_bytes` (how much of each answer is read), `abema_replay_length_manifest_any`; `stream_list_record_replay_lengths` in the model | `AbemaSeriesChildrenCatalog.kt`, `AbemaSeriesTransport.kt`, `AbemaSearchTransport.kt`, `AbemaLocalImportCatalog.kt`, `AbemaMetadataRuntimeCoordinator.kt`, `ConfiguredSourceStore.kt` | `abema-app-series.ts`, `abema-app-discovery.ts`, `abema-app-guest.ts`, `app-accounts.ts`, `app-config.ts`; desktop main's replay-length manifest rule (`policy.ts`) |
 | ABEMA program and slot titles (#1300) | `abema_program_title`, `abema_slot_title` | `AbemaMetadataReads.kt` (`abemaEpisodeRead`, `abemaSlotRead`) | not used |
 | ABEMA guest sources (#1300) | `abema_live_channel`, `abema_region`, `abema_slot_plan`, `abema_replay_eligibility` | `AbemaBootstrapDriver.kt` through the bootstrap reads below (the same rules) | `abema-app-live.ts`, `abema-app-replay.ts` |
 | ABEMA live playlists (#1374) | `abema_live_playlist_usable` (the selector's chosen channel or slot playlist, as the bootstrap reads check it) | `AbemaBootstrapDriver.kt` through the bootstrap reads (the same rule) | `abema-app-live.ts` (`validateAbemaAppLiveSelection`) |
@@ -2174,17 +2182,23 @@ with their tests turned into vectors under `conformance/provider`:
   remembered, each result remembered for a minute (a temporary failure with
   confirmed cleanup for 10 seconds), and a monotonic clock that goes
   backwards refuses everything after. The host passes the profile's key:
-  Android passes one shared key, its one approval process holding one
+  Android passes the approval slot its browser runs in
+  (`abema_approval_slot_key`, #1483), each slot's process holding one
   browser at a time because WebView's proxy override is process-wide, and
-  desktop the instance. Each renewal is known to the core only by a number
+  desktop the instance. Android also passes the renewal's route identity
+  (#1483): renewals over one route take turns whatever their profile, since
+  the main process holds one route engine per conflict identity. Each renewal is known to the core only by a number
   the host assigns; its one-shot ticket, scope and account projection stay
-  in the host. Which Android WebView profile an approval browser uses is the
-  core's too (#1467): an instance's own profile, `abema-<instanceId>`, for
-  every interactive sign-in where the WebView supports profiles, and for its
-  renewals once a saved sign-in moved it there; otherwise the shared one. So
-  are the steps when an instance is deleted (its own profile deleted, the
+  in the host. Which Android WebView profile an approval browser uses, and
+  in which slot, is the core's too (#1467, #1483): an instance's own
+  profile, `abema-<instanceId>`, for every interactive sign-in where the
+  WebView supports profiles, and for its renewals once a saved sign-in moved
+  it there, in its home slot (a moving sign-in picks the slot home to the
+  fewest instances); otherwise the shared one, in slot 0. So are the steps
+  when an instance is deleted (its own profile deleted from every slot, the
   shared one cleared once no remaining instance uses it) and the document
-  recording moved instances.
+  recording each moved instance's home (version 1, from one approval
+  process, reads as slot 0).
 - **ABEMA account texts.** The account section's one-line status, help and
   sign-in line, the readiness notices every Android screen shows and the
   approval browser's lines are Android's English, written once.

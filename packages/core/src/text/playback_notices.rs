@@ -134,15 +134,17 @@ pub fn playback_notice_text(notice: PlaybackNotice) -> Text {
     })
 }
 
-/// The line shown when playback stops for `notice`, noting a cleanup that
-/// reported a failure.
+/// The picker's line when playback stops for `notice`, noting a cleanup that
+/// reported a failure. A user's own Stop that cleaned up leaves no line
+/// (#1496): the picker shows no "Playback stopped." after it, as on Android.
 #[export]
-pub fn playback_stopped_text(notice: PlaybackNotice, cleanup_failed: bool) -> Text {
-    let text = playback_notice_text(notice);
+pub fn playback_stopped_text(notice: PlaybackNotice, cleanup_failed: bool) -> Option<Text> {
     if cleanup_failed {
-        text.push(" Playback cleanup reported a failure.")
+        Some(playback_notice_text(notice).push(" Playback cleanup reported a failure."))
+    } else if notice == PlaybackNotice::Stopped {
+        None
     } else {
-        text
+        Some(playback_notice_text(notice))
     }
 }
 

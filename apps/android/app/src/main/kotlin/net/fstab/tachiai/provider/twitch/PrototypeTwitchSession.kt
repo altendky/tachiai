@@ -159,20 +159,11 @@ internal class PrototypeTwitchSession(
                 } else resource
                 if (closed.get() || !active() || !budget.active) { releaseIdentityResolver(); return@execute }
                 var accessReached = false
-                val source = preparation.resolve(replay, nativeResource) { phase, code ->
-                    logDiagnostic(Log.DEBUG, DiagnosticTag.TWITCH_PLAYBACK, DiagnosticKey.PHASE to phase, DiagnosticKey.HTTP to code)
-                    if (phase == "ACCESS") accessReached = true
-                    // The preparation's phase as the core's step; the reason is the core's (#991).
-                    val step = when (phase) {
-                        "STORAGE_MISSING", "NO_TOKEN" -> TwitchPreparationStep.LOGIN_MISSING
-                        "STORAGE_EXPIRED", "EXPIRED", "SUPERSEDED" -> TwitchPreparationStep.LOGIN_EXPIRED
-                        "STORAGE_UNREADABLE", "STORAGE_FAILED" -> TwitchPreparationStep.LOGIN_UNAVAILABLE
-                        "VALIDATION_REJECTED" -> TwitchPreparationStep.LOGIN_REJECTED
-                        "VALIDATE" -> TwitchPreparationStep.VALIDATE
-                        "ACCESS" -> TwitchPreparationStep.PLAYBACK_ACCESS
-                        "NETWORK_FAILED" -> TwitchPreparationStep.NETWORK_FAILED
-                        else -> null
-                    }
+                val source = preparation.resolve(replay, nativeResource) { step, code ->
+                    logDiagnostic(Log.DEBUG, DiagnosticTag.TWITCH_PLAYBACK, DiagnosticKey.PHASE to (step?.name ?: "UNVERIFIED"),
+                        DiagnosticKey.HTTP to code)
+                    if (step == TwitchPreparationStep.PLAYBACK_ACCESS) accessReached = true
+                    // The step and its reason are the core's (#991, #1491).
                     val reason = step?.let { twitchPreparationFailureReason(it, code, accessReached) }
                     reason?.let { remember(PrototypeFeedFailure(it, httpStatus = it.failureHttpStatus(code))) }
                 }

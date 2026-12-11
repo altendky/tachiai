@@ -8,6 +8,9 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
+import net.fstab.tachiai.core.TwitchAuthFailure
+import net.fstab.tachiai.core.TwitchSignInFailure
+import net.fstab.tachiai.core.TwitchSignInProgress
 import net.fstab.tachiai.provider.twitch.*
 import net.fstab.tachiai.platform.diagnostics.*
 import org.junit.Assert.*
@@ -253,7 +256,7 @@ class TwitchCatalogConnectionControllerTest {
         val fixture = Fixture(); val controller = fixture.controller(this)
         idle(controller); controller.connect()
         val state = idle(controller)
-        assertTrue(state.hasSavedGrant); assertEquals(DeviceAuthPhase.SUCCEEDED, state.phase)
+        assertTrue(state.hasSavedGrant); assertEquals(TwitchSignInProgress.Succeeded, state.progress)
         assertEquals(1, fixture.polls.get()); assertNull(state.activation)
         listOf("fixture-access", "fixture-refresh", "fixture-user", "FIXTURE123").forEach {
             assertFalse(state.toString().contains(it))
@@ -267,7 +270,7 @@ class TwitchCatalogConnectionControllerTest {
         val controller = fixture.controller(this, wait = { waiting.complete(Unit); release.await(); fixture.clock += it })
         idle(controller); controller.connect(); waiting.await()
         controller.setForeground(false); release.complete(Unit)
-        withTimeout(5_000) { controller.state.first { it.phase == DeviceAuthPhase.PAUSED } }
+        withTimeout(5_000) { controller.state.first { it.progress == TwitchSignInProgress.Paused } }
         assertEquals(0, fixture.polls.get()); assertNotNull(controller.state.value.activation)
         controller.setForeground(true)
         assertTrue(idle(controller).hasSavedGrant); assertEquals(1, fixture.polls.get())
@@ -283,7 +286,7 @@ class TwitchCatalogConnectionControllerTest {
         controller.setForeground(false)
         controller.browserUnavailable()
         assertSame(activation, controller.state.value.activation)
-        assertEquals(DeviceAuthPhase.BROWSER_UNAVAILABLE, controller.state.value.phase)
+        assertEquals(TwitchSignInProgress.BrowserUnavailable, controller.state.value.progress)
         assertEquals(TwitchCatalogConnectionOperation.CONNECT, controller.state.value.operation)
         assertEquals(1, fixture.devices.get()); assertEquals(0, fixture.polls.get())
         controller.setForeground(true)
@@ -291,7 +294,7 @@ class TwitchCatalogConnectionControllerTest {
         assertEquals(1, fixture.devices.get()); assertEquals(0, fixture.polls.get())
         controller.cancel()
         assertNull(controller.state.value.activation); assertNull(controller.state.value.operation)
-        assertEquals(DeviceAuthPhase.CANCELLED, controller.state.value.phase)
+        assertEquals(TwitchSignInProgress.Cancelled, controller.state.value.progress)
         release.complete(Unit); controller.close()
     }
 
@@ -299,7 +302,7 @@ class TwitchCatalogConnectionControllerTest {
         val fixture = Fixture(); val controller = fixture.controller(this)
         var removedBeforeValidation = false
         fixture.onValidation = { removedBeforeValidation = controller.state.value.activation == null &&
-            controller.state.value.phase == DeviceAuthPhase.VALIDATING }
+            controller.state.value.progress == TwitchSignInProgress.Validating }
         idle(controller); controller.connect(); idle(controller)
         assertTrue(removedBeforeValidation); assertNull(controller.state.value.activation)
         assertEquals(1, fixture.devices.get()); assertEquals(1, fixture.polls.get())
@@ -308,19 +311,19 @@ class TwitchCatalogConnectionControllerTest {
 
     @Test fun failedGrantKeepsFixedReasonAndLogsOnlyAllowlistedShapesAndFailure() = runBlocking {
         val cases = listOf(
-            Triple(mapOf<String, Any?>("scope" to emptyList<String>()), DeviceAuthPhase.SCOPE_MISMATCH,
+            Triple(mapOf<String, Any?>("scope" to emptyList<String>()), TwitchSignInProgress.Failed(TwitchSignInFailure.Auth(TwitchAuthFailure.SCOPE_MISMATCH)),
                 "Twitch did not grant exactly the required Following permission. Reconnect this account."),
-            Triple(mapOf<String, Any?>("refresh_token" to null), DeviceAuthPhase.INVALID_RESPONSE,
+            Triple(mapOf<String, Any?>("refresh_token" to null), TwitchSignInProgress.Failed(TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE)),
                 "Twitch returned an authorization response Tachiai could not validate. Reconnect to try again."),
         )
         cases.forEach { (overrides, phase, message) ->
             val fixture = Fixture(); fixture.pollOverrides = overrides
             val logs = mutableListOf<String>(); val controller = fixture.controller(this, debugLog = { logs.add(it) })
             idle(controller); controller.connect(); val state = idle(controller)
-            assertEquals(phase, state.phase); assertEquals(message, state.message)
+            assertEquals(phase, state.progress); assertEquals(message, state.message)
             assertNull(state.activation); assertEquals(TwitchCatalogGrantState.RECONNECT, fixture.store.read()!!.state)
             assertTrue(logs.any { it.startsWith("endpoint=TOKEN lifetime=") })
-            assertTrue(logs.any { it.startsWith("phase=${phase.name} failure=") })
+            assertTrue(logs.any { it.startsWith("phase=AUTH failure=") })
             listOf("fixture-access", "fixture-refresh", "fixture-user", "FIXTURE123", "fixture-device").forEach { value ->
                 assertFalse(logs.toString().contains(value)); assertFalse(state.toString().contains(value))
             }
@@ -334,7 +337,7 @@ class TwitchCatalogConnectionControllerTest {
         fixture.pollOverrides = mapOf("error" to "access_denied", "message" to "fixture-private-response")
         val logs = mutableListOf<String>(); val controller = fixture.controller(this, debugLog = { logs.add(it) })
         idle(controller); controller.connect(); val state = idle(controller)
-        assertEquals(DeviceAuthPhase.DENIED, state.phase)
+        assertEquals(TwitchSignInProgress.Failed(TwitchSignInFailure.Denied), state.progress)
         assertEquals("Twitch authorization was declined. Connect again when ready.", state.message)
         assertTrue(logs.contains("phase=DENIED failure=NONE"))
         assertFalse(logs.toString().contains("fixture-private-response"))

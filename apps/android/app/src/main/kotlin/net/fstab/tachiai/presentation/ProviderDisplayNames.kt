@@ -1,9 +1,10 @@
 package net.fstab.tachiai.presentation
 
+import net.fstab.tachiai.core.providerInlineName
 import net.fstab.tachiai.model.providerDisplayNames as modelProviderDisplayNames
 
 internal data class ProviderDisplayNames(val primary: String, val provider: String? = null) {
-    val inline get() = listOfNotNull(primary, provider).joinToString(" · ")
+    val inline get() = providerInlineName(primary, provider)
 }
 
 // The model's rule (#991): a blank name shows the service title, a name

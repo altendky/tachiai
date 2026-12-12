@@ -1,0 +1,9 @@
+{
+  "function": "twitch_search_availability",
+  "description": "A search row's availability (TwitchProviderCatalog.browse; the web's TwitchAppCatalog.browse).",
+  "cases": [
+    {"name": "live", "input": {"live": true}, "expected": "live"},
+    {"name": "offline", "input": {"live": false}, "expected": "offline"},
+    {"name": "not said", "input": {"live": null}, "expected": "unknown"}
+  ]
+}

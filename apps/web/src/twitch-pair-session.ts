@@ -71,7 +71,7 @@ export class TwitchPairSession {
   }
 
   async begin(selected: TwitchPairSelection = { A: 'live:virtualjapan', B: 'live:virtualjapan' }):
-    Promise<{ userCode: string; expiresIn: number; interval: number }> {
+    Promise<{ userCode: string; link: string; expiresIn: number; interval: number }> {
     if (this.stopped || this.account) throw refused();
     if (!selected || typeof selected !== 'object' || Array.isArray(selected)) throw refused();
     const { A, B } = selected;

@@ -3,6 +3,9 @@ package net.fstab.tachiai.provider.twitch.catalog
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.TwitchCatalogScope
+import net.fstab.tachiai.core.TwitchContinuation
+import net.fstab.tachiai.core.TwitchContinuationTake
 import net.fstab.tachiai.core.TwitchHelixCursorStep
 import net.fstab.tachiai.core.TwitchHelixExactUser
 import net.fstab.tachiai.core.TwitchHelixExactVideo
@@ -12,7 +15,11 @@ import net.fstab.tachiai.core.TwitchHelixStatusPlan
 import net.fstab.tachiai.core.TwitchHelixUserKey
 import net.fstab.tachiai.core.TwitchLiveIdsState
 import net.fstab.tachiai.core.TwitchLiveIdsStep
-import net.fstab.tachiai.core.catalogSearchQuery
+import net.fstab.tachiai.core.twitchCatalogScope
+import net.fstab.tachiai.core.twitchContinuationIssue
+import net.fstab.tachiai.core.twitchContinuationTake
+import net.fstab.tachiai.core.twitchListingDistinct
+import net.fstab.tachiai.core.twitchSearchAvailability
 import net.fstab.tachiai.core.twitchHelixCursorStep
 import net.fstab.tachiai.core.twitchHelixExactUser
 import net.fstab.tachiai.core.twitchHelixExactVideo
@@ -31,6 +38,7 @@ import net.fstab.tachiai.core.twitchCatalogAccountFailure
 import net.fstab.tachiai.core.twitchHelixLimits
 import net.fstab.tachiai.core.twitchLiveIdentityConfirmation
 import net.fstab.tachiai.presentation.ProviderId
+import net.fstab.tachiai.presentation.coreKey
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.defaultProviderInstanceId
 import net.fstab.tachiai.presentation.validProviderInstanceId
@@ -69,12 +77,9 @@ internal class TwitchProviderCatalog(
     @Volatile private var closed = false
     private var cursorGeneration: String? = null
     private var authorizedBefore = false
-    private val cursors = linkedMapOf<String, Cursor>()
-    private data class QueryScope(val collection: String?, val search: String?, val parent: CatalogResource?)
-    private class Cursor(val instance: String, val generation: String, val scope: QueryScope,
-        val raw: String, val visited: List<String>) {
-        override fun toString() = "TwitchCatalogCursor(redacted)"
-    }
+    // The shared core keeps each continuation's listing, owner and cursor
+    // and forgets the oldest past its limit (#1552).
+    private var continuations = emptyList<TwitchContinuation>()
     private class Abort(val failure: CatalogFailure, val retryAt: Long? = null,
         val transport: ProviderTransportEvidence? = null) : Exception(failure.name)
     private class Restart(val lease: TwitchCatalogLease) : Exception("AUTHORIZATION_CHANGED")
@@ -82,7 +87,6 @@ internal class TwitchProviderCatalog(
     private class Context(val localRevision: Long, val lease: TwitchCatalogLease, val budget: RetryBudget)
     private class LiveHandle(val context: Context, var confirming: Boolean = false, var confirmed: Boolean = false)
     private companion object {
-        val MAX_CURSOR_HANDLES = twitchHelixLimits().maxContinuations
         val MAX_LIVE_HANDLES = twitchHelixLimits().maxLiveIdentities
         val MAX_LIVE_IDS = twitchHelixLimits().maxIds
     }
@@ -99,7 +103,7 @@ internal class TwitchProviderCatalog(
     }
     private fun clearContinuations() {
         synchronized(cursorLock) {
-            cursors.clear()
+            continuations = emptyList()
             cursorGeneration = null
         }
         synchronized(identityLock) { identities.clear() }
@@ -108,7 +112,7 @@ internal class TwitchProviderCatalog(
         if (closed) throw Abort(CatalogFailure.ACCESS_REQUIRED)
         authorizedBefore = true
         if (cursorGeneration != lease.grant.generation) {
-            cursors.clear()
+            continuations = emptyList()
             cursorGeneration = lease.grant.generation
             synchronized(identityLock) { identities.clear() }
         }
@@ -222,23 +226,25 @@ internal class TwitchProviderCatalog(
         }
     }
 
-    private fun scope(query: CatalogQuery): QueryScope {
-        val search = query.search?.let { catalogSearchQuery(it) ?: throw Abort(CatalogFailure.INVALID_INPUT) }
-        if (search != null && (query.collectionId != null || query.parent != null)) throw Abort(CatalogFailure.INVALID_INPUT)
-        if (query.collectionId != null && query.collectionId != "following") throw Abort(CatalogFailure.INVALID_INPUT)
-        query.parent?.let { if (!broadcaster(it)) throw Abort(CatalogFailure.UNSUPPORTED) }
-        return QueryScope(query.collectionId, search, query.parent)
-    }
-    private fun cursor(context: Context, scope: QueryScope, handle: String?): Cursor? = synchronized(cursorLock) {
+    // The listing a query asks for is the shared core's rule (#1552).
+    private fun scope(query: CatalogQuery): TwitchCatalogScope =
+        when (val scope = twitchCatalogScope(query.collectionId, query.search, query.parent?.coreKey())) {
+            is TwitchCatalogScope.Invalid -> throw Abort(CatalogFailure.INVALID_INPUT)
+            is TwitchCatalogScope.Unsupported -> throw Abort(CatalogFailure.UNSUPPORTED)
+            is TwitchCatalogScope.NotVerified -> throw Abort(CatalogFailure.NOT_VERIFIED)
+            else -> scope
+        }
+    // A continuation is this instance's, under the grant generation that read it.
+    private fun owner(context: Context) = "$instanceId\n${context.lease.grant.generation}"
+    private fun cursor(context: Context, scope: TwitchCatalogScope, handle: String?): TwitchContinuation? = synchronized(cursorLock) {
         if (closed || context.localRevision != revision.get()) throw Abort(CatalogFailure.ACCESS_REQUIRED)
         if (handle == null) return@synchronized null
-        val cursor = cursors[handle] ?: throw Abort(CatalogFailure.INVALID_INPUT)
-        if (cursor.instance != instanceId || cursor.generation != context.lease.grant.generation || cursor.scope != scope)
-            throw Abort(CatalogFailure.INVALID_INPUT)
-        cursors.remove(handle)
-        cursor
+        when (val taken = twitchContinuationTake(continuations, handle, scope, owner(context))) {
+            is TwitchContinuationTake.Refused -> throw Abort(CatalogFailure.INVALID_INPUT)
+            is TwitchContinuationTake.Taken -> { continuations = taken.continuations; taken.continuation }
+        }
     }
-    private fun page(context: Context, scope: QueryScope, previous: Cursor?, entries: List<CatalogEntry>, rawNext: String?): CatalogPage {
+    private fun page(context: Context, scope: TwitchCatalogScope, previous: TwitchContinuation?, entries: List<CatalogEntry>, rawNext: String?): CatalogPage {
         requireCurrent(context)
         val next = when (val step = twitchHelixCursorStep(previous?.visited ?: emptyList(), rawNext)) {
             is TwitchHelixCursorStep.End -> null
@@ -247,13 +253,14 @@ internal class TwitchProviderCatalog(
                 val handle = UUID.randomUUID().toString()
                 synchronized(cursorLock) {
                     if (closed || context.localRevision != revision.get()) throw Abort(CatalogFailure.ACCESS_REQUIRED)
-                    cursors[handle] = Cursor(instanceId, context.lease.grant.generation, scope, checkNotNull(rawNext), step.visited)
-                    while (cursors.size > MAX_CURSOR_HANDLES) cursors.remove(cursors.keys.first())
+                    continuations = twitchContinuationIssue(continuations,
+                        TwitchContinuation(handle, scope, owner(context), checkNotNull(rawNext), step.visited))
                 }
                 handle
             }
         }
-        return CatalogPage(entries.distinctBy { it.resource }, next)
+        // Each entry once, by the shared core's key (#1552).
+        return CatalogPage(twitchListingDistinct(entries.map { it.resource.coreKey() }).map { entries[it] }, next)
     }
 
     // No supported account-history path has been established. Reject it before
@@ -262,26 +269,22 @@ internal class TwitchProviderCatalog(
         CatalogResult.Failure(CatalogFailure.NOT_VERIFIED) else operation { context ->
         val scope = scope(query)
         val cursor = cursor(context, scope, query.cursor)
-        when {
-            scope.parent != null -> {
-                val videos = parseTwitchVideos(execute(context, TwitchHelixRequest.videos(scope.parent.identity, cursor?.raw)))
-                if (!twitchHelixVideosOwned(videos.videoPage(), scope.parent.identity)) throw Abort(CatalogFailure.TEMPORARY)
+        when (scope) {
+            is TwitchCatalogScope.Videos -> {
+                val videos = parseTwitchVideos(execute(context, TwitchHelixRequest.videos(scope.broadcasterId, cursor?.cursor)))
+                if (!twitchHelixVideosOwned(videos.videoPage(), scope.broadcasterId)) throw Abort(CatalogFailure.TEMPORARY)
                 page(context, scope, cursor, videos.items.map(::videoEntry), videos.nextCursor)
             }
             // Read whole and sorted, so it offers no continuation (#1178).
-            scope.collection == "following" -> page(context, scope, cursor, following(context), null)
-            scope.search != null -> {
-                val found = parseTwitchSearch(execute(context, TwitchHelixRequest.search(scope.search, cursor?.raw)))
+            is TwitchCatalogScope.Following -> page(context, scope, cursor, following(context), null)
+            is TwitchCatalogScope.Search -> {
+                val found = parseTwitchSearch(execute(context, TwitchHelixRequest.search(scope.query, cursor?.cursor)))
                 page(context, scope, cursor, found.items.map {
-                    broadcasterEntry(it, when (it.live) {
-                        true -> CatalogAvailability.LIVE
-                        false -> CatalogAvailability.OFFLINE
-                        null -> CatalogAvailability.UNKNOWN
-                    })
+                    broadcasterEntry(it, CatalogAvailability.valueOf(twitchSearchAvailability(it.live).name))
                 }, found.nextCursor)
             }
             else -> {
-                val live = parseTwitchStreams(execute(context, TwitchHelixRequest.streams(after = cursor?.raw)))
+                val live = parseTwitchStreams(execute(context, TwitchHelixRequest.streams(after = cursor?.cursor)))
                 page(context, scope, cursor, live.items.map { broadcasterEntry(it.broadcaster, CatalogAvailability.LIVE) }, live.nextCursor)
             }
         }

@@ -1,13 +1,13 @@
 module net.fstab.tachiai/routebridge
 
-go 1.27.3
+go 1.27.4
 
 require (
 	golang.org/x/mobile v0.0.0-20261210021432-8278c22f72ca
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
 	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
-	gvisor.dev/gvisor v0.0.0-20261206005945-4992484969c5
+	gvisor.dev/gvisor v0.0.0-20261212001244-37dfa981d3fd
 )
 
 require (

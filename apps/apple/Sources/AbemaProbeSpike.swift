@@ -235,12 +235,15 @@ private enum SpikeClip {
     <!doctype html>
     <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
     <style>html,body{margin:0;height:100%;background:#000}video{width:100%;height:100%}</style></head>
-    <body><video id="v" playsinline autoplay loop src="w/clip.m3u8"></video>
+    <body><video id="v" playsinline autoplay loop></video>
     <script>
     'use strict';
     const video = document.getElementById('v');
     let playError = '';
-    video.play().catch(error => { playError = error && error.name ? error.name : 'error'; });
+    if (!location.search.includes('novideo')) {
+      video.src = 'w/clip.m3u8';
+      video.play().catch(error => { playError = error && error.name ? error.name : 'error'; });
+    }
     const avc = 'video/mp4; codecs="avc1.42E01E"';
     const aac = 'audio/mp4; codecs="mp4a.40.2"';
     const systems = ['com.widevine.alpha', 'com.microsoft.playready', 'com.microsoft.playready.recommendation',
@@ -462,6 +465,14 @@ final class AbemaProbeModel: ObservableObject {
     private var loop: Task<Void, Never>?
     private var observers: [any NSObjectProtocol] = []
     private var lastLogged = -10
+    /// `-tachiaiSpikeMix 1`: the session mixes with others (T1 variant).
+    private let mix = UserDefaults.standard.string(forKey: "tachiaiSpikeMix") == "1"
+    private var sessionNote = "-"
+    private var interruptions: [String] = []
+    private var rateChanges: [String] = []
+    private var replayed = false
+    /// `-tachiaiSpikeT1 both|avplayer|web`: which T1 players run (default both).
+    private let t1 = UserDefaults.standard.string(forKey: "tachiaiSpikeT1") ?? "both"
 
     init() {
         let configuration = WKWebViewConfiguration()
@@ -481,14 +492,15 @@ final class AbemaProbeModel: ObservableObject {
         startedAt = Date()
         UIApplication.shared.isIdleTimerDisabled = true
         let audio = AVAudioSession.sharedInstance()
-        var session = "playback active"
+        sessionNote = mix ? "playback+mixWithOthers active" : "playback active"
         do {
-            try audio.setCategory(.playback, mode: .moviePlayback, options: [])
+            try audio.setCategory(.playback, mode: .moviePlayback, options: mix ? [.mixWithOthers] : [])
             try audio.setActive(true)
         } catch {
-            session = "error \((error as NSError).code)"
+            sessionNote = "error \((error as NSError).code)"
         }
-        header = "audio session \(session)"
+        observeAudio()
+        header = "audio session \(sessionNote)"
         native = Self.nativeProbe()
         native.forEach { probeLog("T0 native \($0)") }
         Task { await self.startPlayback() }
@@ -499,6 +511,34 @@ final class AbemaProbeModel: ObservableObject {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
+    }
+
+    private func observeAudio() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) ?? UInt.max
+            let reason = (note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt).map(String.init) ?? "-"
+            let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0
+            MainActor.assumeIsolated { () -> Void in
+                guard let self else { return }
+                let kind = type == AVAudioSession.InterruptionType.began.rawValue ? "began" : type == AVAudioSession.InterruptionType.ended.rawValue ? "ended" : "type \(type)"
+                self.interruptions.append("t=\(self.elapsed()) \(kind) reason \(reason) options \(options)")
+                probeLog("T1 interruption \(self.interruptions.last ?? "")")
+            }
+        })
+        observers.append(center.addObserver(forName: AVPlayer.rateDidChangeNotification, object: player, queue: .main) { [weak self] note in
+            let reason = (note.userInfo?[AVPlayer.rateDidChangeReasonKey] as? AVPlayer.RateDidChangeReason)?.rawValue ?? "-"
+            MainActor.assumeIsolated { () -> Void in
+                guard let self else { return }
+                let short = reason.replacingOccurrences(of: "AVPlayerRateDidChangeReason", with: "")
+                self.rateChanges.append("t=\(self.elapsed()) rate \(self.player.rate) \(short)")
+                probeLog("T1 AVPlayer \(self.rateChanges.last ?? "")")
+            }
+        })
+    }
+
+    private func elapsed() -> Int {
+        Int(Date().timeIntervalSince(startedAt))
     }
 
     // MARK: T0 native
@@ -591,14 +631,25 @@ final class AbemaProbeModel: ObservableObject {
                 self?.player.play()
             }
         })
-        player.replaceCurrentItem(with: item)
-        player.play()
-        web.load(URLRequest(url: base.appendingPathComponent("probe.html")))
+        if t1 != "web" {
+            player.replaceCurrentItem(with: item)
+            player.play()
+        }
+        let page = base.appendingPathComponent("probe.html")
+        web.load(URLRequest(url: t1 == "avplayer" ? URL(string: page.absoluteString + "?novideo") ?? page : page))
         probeLog("T1 loopback server ready; AVPlayer and WebView loading")
     }
 
     private func tick() async {
-        let now = Int(Date().timeIntervalSince(startedAt))
+        let now = elapsed()
+        // Once the WebView plays, ask the AVPlayer to play again, to see
+        // whether the two can run together.
+        if !replayed, now >= 20 {
+            replayed = true
+            probeLog("T1 t=\(now) AVPlayer play() again")
+            rateChanges.append("t=\(now) play() again")
+            player.play()
+        }
         if !webProbed, !webProbeRunning, now >= 3 {
             webProbeRunning = true
             await probeWebKit()
@@ -622,12 +673,14 @@ final class AbemaProbeModel: ObservableObject {
             "  served " + served("/a/"),
             "WebView <video>: " + webState,
             "  served " + served("/w/"),
+            "interruptions: " + (interruptions.isEmpty ? "none" : interruptions.suffix(3).joined(separator: "; ")),
+            "AVPlayer rate: " + (rateChanges.isEmpty ? "none" : rateChanges.suffix(4).joined(separator: "; ")),
         ]
         if now - lastLogged >= 10 {
             lastLogged = now
             playback.forEach { probeLog("t=\(now) T1 \($0)") }
         }
-        header = header.components(separatedBy: " | ").first.map { "\($0) | t=\(now)s" } ?? "t=\(now)s"
+        header = "audio session \(sessionNote) | T1 \(t1) | t=\(now)s"
     }
 
     private func probeWebKit() async {

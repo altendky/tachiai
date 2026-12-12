@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Job
 import net.fstab.tachiai.feature.presentation.ProviderTextTranslation
 import net.fstab.tachiai.feature.presentation.TachiaiPrototypeTheme
+import net.fstab.tachiai.platform.network.connectionProfileStore
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.abema.account.androidAbemaAccountInstanceRemoved
 import net.fstab.tachiai.provider.twitch.catalog.androidTwitchCatalogInstanceRemoved
@@ -46,7 +47,8 @@ class ProvidersActivity : ComponentActivity() {
         worker.execute {
             val result = runCatching {
                 runBlocking { ProviderPreferenceWrites.awaitAll() }
-                providerInstanceStore(this).read { legacyProviderSettings(this) }
+                readProvidersPage({ providerInstanceStore(this).read { legacyProviderSettings(this) } },
+                    { connectionProfileStore(this).summaries(publicKeys = false) })
             }
             runOnUiThread {
                 if (isDestroyed || revision != current) return@runOnUiThread
@@ -98,4 +100,12 @@ class ProvidersActivity : ComponentActivity() {
         return completion
     }
     override fun onDestroy() { revision++; worker.shutdownNow(); super.onDestroy() }
+}
+
+// The Providers list reads its providers and the saved routes; either store
+// being unreadable shows Provider setup unreadable rather than a partial list.
+internal fun <T> readProvidersPage(providers: () -> T, routes: () -> Any?): T {
+    val value = providers()
+    routes()
+    return value
 }

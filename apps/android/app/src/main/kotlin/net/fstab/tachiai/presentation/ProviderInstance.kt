@@ -46,21 +46,6 @@ internal data class PrototypeFeedChoice(val source: PrototypeSource, val instanc
         instances.singleOrNull { it.id == instanceId && it.service == source.service }
 }
 
-// Source and instance move together. A stale/mismatched ID never becomes the default instance.
-internal data class PrototypeFeedAssignments(val a: PrototypeFeedChoice?, val b: PrototypeFeedChoice?) {
-    fun assign(slot: PrototypeSlot, choice: PrototypeFeedChoice, checked: Boolean): PrototypeFeedAssignments {
-        val previous = if (slot == PrototypeSlot.A) a else b
-        val next = if (checked) choice else previous?.takeUnless { it == choice }
-        return if (slot == PrototypeSlot.A) copy(a = next) else copy(b = next)
-    }
-    fun selectionOrNull(instances: List<ProviderInstance>): PrototypeSelection? {
-        val first = a ?: return null
-        val second = b ?: return null
-        return if (first.resolve(instances) != null && second.resolve(instances) != null)
-            PrototypeSelection(first.source, second.source, first.instanceId, second.instanceId) else null
-    }
-}
-
 // WebView's ABEMA proxy override is process-wide, even for independent provider instances.
 internal fun compatibleAbemaInstanceRoutes(feeds: List<PrototypeFeedChoice>, canonicalRoutes: Map<String, String>): Boolean {
     val ids = feeds.filter { it.source.service == PrototypeService.ABEMA }.map { it.instanceId }.distinct()

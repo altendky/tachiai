@@ -1,0 +1,62 @@
+{
+  "function": "abema_channel_browse_refusal",
+  "description": "The ABEMA channel catalog's refusal of a browse that is not its channel listing (Android AbemaChannelCatalog.browse, #1553).",
+  "cases": [
+    {
+      "name": "the channel listing",
+      "input": {
+        "collectionId": null,
+        "parent": false
+      },
+      "expected": null
+    },
+    {
+      "name": "My List is the account catalog's",
+      "input": {
+        "collectionId": "my_list",
+        "parent": false
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "History is the account catalog's",
+      "input": {
+        "collectionId": "history",
+        "parent": false
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "a collection wins over a parent",
+      "input": {
+        "collectionId": "history",
+        "parent": true
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "another collection",
+      "input": {
+        "collectionId": "schedule",
+        "parent": false
+      },
+      "expected": "invalidInput"
+    },
+    {
+      "name": "a collection is matched exactly",
+      "input": {
+        "collectionId": "My_List",
+        "parent": false
+      },
+      "expected": "invalidInput"
+    },
+    {
+      "name": "a parent's children",
+      "input": {
+        "collectionId": null,
+        "parent": true
+      },
+      "expected": "unsupported"
+    }
+  ]
+}

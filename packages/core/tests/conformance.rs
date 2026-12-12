@@ -843,7 +843,25 @@ functions! {
     abema_collection_url(collection, next);
     abema_collection_response(status);
     abema_collection_proof_access(response);
+    abema_collection_first_page_access(status, page_valid);
     abema_catalog_access(checking, saved, expired, status, list);
+    // ABEMA account, admission, catalog and CDN rules (#1553).
+    abema_viewer_checks();
+    abema_viewer_check_rejection(failure);
+    abema_viewer_startup_failure(failure, transport, route_revoked);
+    abema_admission_checks(held_account);
+    abema_admission_feed_failure(refusal, time_bounded, held_account);
+    abema_account_feed_failure(failure);
+    abema_bundle_feed_failure(failure);
+    abema_channel_not_airing(document);
+    abema_channel_browse_refusal(collection_id, parent);
+    abema_metadata_catalog_failure(failure);
+    abema_cdn_review(url, stage, now_ms);
+    abema_cdn_review_limits();
+    abema_cdn_review_journal_encode(records);
+    abema_cdn_review_journal_decode(text);
+    abema_approval_stall_kind(main_frame, host);
+    abema_approval_instruction_line(automatic_return, email);
     abema_collection_entries_valid(collection, entries);
     abema_collection_title_valid(value);
     abema_history(body_text) -> Result;

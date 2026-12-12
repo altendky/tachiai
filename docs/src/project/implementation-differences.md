@@ -826,7 +826,8 @@ mechanisms differ:
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest
-check, route-named failures, automatic feed and route recovery, the ended
+check (the core's `abema_channel_not_airing`, which Android calls, #1553),
+route-named failures, automatic feed and route recovery, the ended
 state, the live-window check and detection of a removed provider or stream
 during playback. These are
 open parity work, not exceptions.

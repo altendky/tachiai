@@ -7,6 +7,7 @@ import java.io.IOException
 import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
+import net.fstab.tachiai.core.abemaChannelNotAiring
 import net.fstab.tachiai.platform.media.BoundedMediaRequests
 import net.fstab.tachiai.platform.media.DASH_MANIFEST
 
@@ -15,9 +16,8 @@ import net.fstab.tachiai.platform.media.DASH_MANIFEST
 // license exchange binds to the first manifest's IDs. Only the message differs.
 internal class AbemaChannelNotAiringException : IOException("Channel is not airing protected programming")
 
-internal fun abemaChannelManifestNotAiring(diagnostic: AbemaInitializationDiagnostic?, text: String): Boolean =
-    diagnostic != null && diagnostic.reason == AbemaInitializationReason.NO_DEFAULT_ID && diagnostic.periods > 0 &&
-        diagnostic.protections == 0 && diagnostic.defaultIdDeclarations == 0 && abemaManifestDeclaresNoProtection(text)
+// The shared core's rule (abema_channel_not_airing, #1553).
+internal fun abemaChannelManifestNotAiring(text: String): Boolean = abemaChannelNotAiring(text)
 
 // Exact selected manifest only. Never synthesize a channel URL or issue another
 // metadata request here; the fresh owning JS runtime chose this signed URI.
@@ -48,9 +48,8 @@ internal fun resolveAbemaChannelNativeSource(uri: URI, requests: BoundedMediaReq
         finally { raw.fill(0) }
         // Observation cannot admit a source or interfere with the original close attempt.
         try { onInitialManifest?.capture(channelId, text) } catch (_: Throwable) { }
-        var diagnostic: AbemaInitializationDiagnostic? = null
-        val initialization = parseAbemaRequestInitialization(text) { diagnostic = it; onInitializationDiagnostic(it) }
-            ?: throw if (abemaChannelManifestNotAiring(diagnostic, text)) AbemaChannelNotAiringException()
+        val initialization = parseAbemaRequestInitialization(text) { onInitializationDiagnostic(it) }
+            ?: throw if (abemaChannelManifestNotAiring(text)) AbemaChannelNotAiringException()
                 else IOException("Channel initialization refused")
         return AbemaChannelNativeSource(channelId, uri, initialization.kids)
     } catch (error: AbemaChannelNotAiringException) { throw error }

@@ -10,12 +10,16 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
-import net.fstab.tachiai.core.AbemaAccountCheck
+import net.fstab.tachiai.core.AbemaAccountFailure as CoreAccountFailure
+import net.fstab.tachiai.core.AbemaAccountStatus as CoreAccountStatus
 import net.fstab.tachiai.core.AbemaCollectionResponse
-import net.fstab.tachiai.core.AbemaProfileAnswer
-import net.fstab.tachiai.core.abemaCollectionProofAccess
+import net.fstab.tachiai.core.AbemaCollectionState
+import net.fstab.tachiai.core.CatalogAccess as CoreCatalogAccess
+import net.fstab.tachiai.core.abemaAccountFailureStatus
+import net.fstab.tachiai.core.abemaCatalogAccess
+import net.fstab.tachiai.core.abemaCollectionFirstPageAccess
 import net.fstab.tachiai.core.abemaCollectionResponse
-import net.fstab.tachiai.core.abemaProfileAnswer
+import net.fstab.tachiai.core.abemaRequestLimits
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.abema.account.*
 import net.fstab.tachiai.provider.catalog.*
@@ -29,8 +33,6 @@ internal class AbemaCollectionAccountBinding(
     private val ownerProof: String,
     private val sameOwner: () -> Boolean,
     private val canRemainActive: () -> Boolean,
-    private val prepareValidationFactory: (() -> Boolean, () -> Boolean) -> AbemaAccountBootstrap,
-    private val profileTransportFactory: (() -> Boolean) -> AbemaAccountTransport,
     private val collectionTransportFactory: (() -> String?, () -> Boolean) -> AbemaCollectionTransport,
     private val elapsedMs: () -> Long,
     private val wallMs: () -> Long,
@@ -38,7 +40,7 @@ internal class AbemaCollectionAccountBinding(
     private val cancellation: Executor = cancellationWorkers,
     private val cleanupWaitMs: Long = 1000,
     override val kind: AbemaCollectionKind = AbemaCollectionKind.MY_LIST,
-    private val sharedAccountFactory: (() -> AbemaAccountAccessOwner.Attachment)? = null,
+    private val sharedAccountFactory: () -> AbemaAccountAccessOwner.Attachment,
 ) : AbemaCollectionAccountAccess, AutoCloseable {
     companion object {
         private val cancellationWorkers = ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS,
@@ -49,6 +51,14 @@ internal class AbemaCollectionAccountBinding(
             ArrayBlockingQueue<Runnable>(32), { action -> Thread(action, "abema-collection-close").apply { isDaemon = true } })
         private val retained = ConcurrentHashMap.newKeySet<Pending>()
         private val retainedShared = ConcurrentHashMap.newKeySet<AbemaCollectionAccountBinding>()
+        private val VALIDATION_MS = abemaRequestLimits().metadataRunMs.toLong()
+        // A settled list's access by the shared core's rule (abema_catalog_access):
+        // nothing saved needs authorization; an expired grant needs reconnection;
+        // otherwise the list's own proof, or not verified without one.
+        private fun catalogAccess(saved: Boolean = true, expired: Boolean = false,
+            status: CoreAccountStatus = CoreAccountStatus.CONNECTED,
+            list: AbemaCollectionState = AbemaCollectionState.Absent): CatalogAccess =
+            CatalogAccess.valueOf(checkNotNull(abemaCatalogAccess(false, saved, expired, status, list)).name)
     }
     init {
         require(validProviderInstanceId(instanceId) && ownerProof.matches(Regex("[a-f0-9]{64}")))
@@ -139,7 +149,6 @@ internal class AbemaCollectionAccountBinding(
     private var seed: AbemaMyListResponse? = null
     private var lastElapsed = -1L
     private var lastWall = -1L
-    private val session = AbemaAccountSession(store, wallMs) { workerOwnerCurrent(revision.get()) }
 
     private fun cheapCurrent(run: Long): Boolean = !closed.get() && !poisoned.get() && revision.get() == run &&
         try { canRemainActive() } catch (_: Throwable) { false }
@@ -156,7 +165,6 @@ internal class AbemaCollectionAccountBinding(
     private fun poison() {
         poisoned.set(true); revision.incrementAndGet()
         synchronized(state) { seed = null; verified = null; selectedAccess = CatalogAccess.NOT_VERIFIED }
-        session.setForeground(false)
         releaseShared()
         if (cleanupNotified.compareAndSet(false, true)) try { onCleanupFailure() } catch (_: Throwable) { }
     }
@@ -199,79 +207,21 @@ internal class AbemaCollectionAccountBinding(
         if (value != null && !current(value)) invalidate(value)
         synchronized(state) { selectedAccess }
     }
+    // The ordinary-process shared account owner proves the account; its
+    // failure never creates a guest account. The validation budget is the
+    // shared core's account setup run (#1553).
     private fun validate() {
-        if (sharedAccountFactory != null) { validateShared(sharedAccountFactory); return }
-        val run = revision.get()
-        if (!workerOwnerCurrent(run)) throw Denied()
-        val savedRevision = store.revision()
-        session.load()
-        if (!store.usable(savedRevision)) throw Denied()
-        val record = session.candidate() ?: throw Denied(when (session.status()) {
-            AbemaAccountStatus.MISSING -> CatalogAccess.AUTHORIZATION_REQUIRED
-            AbemaAccountStatus.RECONNECT_REQUIRED -> CatalogAccess.RECONNECT_REQUIRED
-            else -> CatalogAccess.NOT_VERIFIED
-        })
-        val began = elapsedMs()
-        if (began < 0 || began > Long.MAX_VALUE - 45000) throw Denied()
-        var deadline = began + 45000
-        fun gate() = workerOwnerCurrent(run) && store.usable(savedRevision) && wallMs() >= record.acceptedWallMs &&
-            wallMs() < record.grant.expiresAtMs && elapsedMs() >= began && elapsedMs() < deadline && cheapCurrent(run)
-        val context = owned({ prepareValidationFactory(::gate) { cheapCurrent(run) } }, AbemaAccountBootstrap::cancel, ::gate) {
-            it.prepareValidation() ?: throw Denied()
-        }
-        val contextNow = elapsedMs()
-        if (context.deadlineElapsedMs <= contextNow || context.deadlineElapsedMs - contextNow > 45000 || context.guestId == record.grant.userId) throw Denied()
-        deadline = minOf(deadline, context.deadlineElapsedMs)
-        requireCurrent(::gate)
-        val profileId = owned({ profileTransportFactory(::gate) }, AbemaAccountTransport::cancelActiveRequest, ::gate) {
-            val positive = it.profile(context.guestId, context.guestBearer)
-            requireCurrent(::gate)
-            if (positive.check(context.guestId) != AbemaAccountCheck.VERIFIED) throw Denied()
-            val account = it.profile(record.grant.userId, record.grant.bearer)
-            if (account.check(record.grant.userId, context.guestId) != AbemaAccountCheck.VERIFIED) throw Denied()
-            record.grant.userId
-        }
-        requireCurrent(::gate)
-        if (!session.acceptExisting(record, profileId)) throw Denied()
-        val accountLease = session.lease() ?: throw Denied()
-        fun listGate() = gate() && accountLease.usable() && gate()
-        val positive = owned({ collectionTransportFactory({ record.grant.bearer.takeIf { listGate() } }, ::listGate) },
-            AbemaCollectionTransport::cancelActiveRequest, ::listGate) {
-            if (it.kind != kind) throw Denied()
-            it.fetch(null)
-        }
-        if (positive.kind != kind) throw Denied()
-        // The core's account answer rule (#1374): 401 or 403 means the bearer is no longer accepted.
-        when (abemaProfileAnswer(positive.status)) {
-            AbemaProfileAnswer.REJECTED -> throw Denied(CatalogAccess.AUTHORIZATION_REQUIRED)
-            AbemaProfileAnswer.INCONCLUSIVE -> throw Denied()
-            AbemaProfileAnswer.READ -> if (positive.page?.let(::validPage) != true) throw Denied()
-        }
-        requireCurrent(::listGate)
-        val key = MessageDigest.getInstance("SHA-256").digest("${kind.collectionId}:$ownerProof:${record.generation}:$savedRevision".toByteArray(Charsets.US_ASCII))
-            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        val value = Verified(run, savedRevision, record, accountLease::usable, key)
-        synchronized(state) {
-            if (!cheapCurrent(run) || !store.usable(savedRevision)) throw Denied()
-            verified = value; seed = positive; selectedAccess = CatalogAccess.AVAILABLE
-        }
-        if (!listGate()) { invalidate(value); throw Denied() }
-    }
-    // Production uses the ordinary-process shared owner. The constructor's
-    // legacy factories remain for explicit historical/synthetic observations;
-    // failure of this path never invokes them or creates a guest account.
-    private fun validateShared(factory: () -> AbemaAccountAccessOwner.Attachment) {
         val run = revision.get()
         if (!workerOwnerCurrent(run)) throw Denied()
         val began = elapsedMs()
-        if (began < 0 || began > Long.MAX_VALUE - 45000) throw Denied()
-        val deadline = began + 45000
+        if (began < 0 || began > Long.MAX_VALUE - VALIDATION_MS) throw Denied()
+        val deadline = began + VALIDATION_MS
         fun initialGate() = workerOwnerCurrent(run) && elapsedMs() >= began && elapsedMs() < deadline
         retainedShared.add(this)
         var published = false
         try {
             requireCurrent(::initialGate)
-            val attachment = factory()
+            val attachment = sharedAccountFactory()
             val receipt = Receipt(attachment, {
                 attachment.close()
                 val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(cleanupWaitMs)
@@ -286,11 +236,17 @@ internal class AbemaCollectionAccountBinding(
             val shared = Shared(attachment, receipt)
             if (!sharedAccount.compareAndSet(null, shared)) { attachment.close(); throw Denied() }
             requireCurrent(::initialGate)
+            // The shared core's catalog access (#1553): a guest has nothing
+            // saved; a failure leaves the saved account's status unproven.
             val lease = when (val access = attachment.acquire()) {
                 is AbemaAccountAccessResult.Account -> access.lease
-                is AbemaAccountAccessResult.Guest -> throw Denied(CatalogAccess.AUTHORIZATION_REQUIRED)
-                is AbemaAccountAccessResult.Failed -> throw Denied(if (access.category == AbemaAccountFailure.EXPIRED)
-                    CatalogAccess.RECONNECT_REQUIRED else CatalogAccess.NOT_VERIFIED)
+                is AbemaAccountAccessResult.Guest -> throw Denied(catalogAccess(saved = false,
+                    status = CoreAccountStatus.MISSING))
+                is AbemaAccountAccessResult.Failed -> {
+                    val failure = CoreAccountFailure.valueOf(access.category.name)
+                    throw Denied(catalogAccess(expired = failure == CoreAccountFailure.EXPIRED,
+                        status = abemaAccountFailureStatus(failure)))
+                }
             }
             if (!attachment.cleanupConfirmed) { poison(); throw Denied() }
             requireCurrent(::initialGate)
@@ -307,11 +263,12 @@ internal class AbemaCollectionAccountBinding(
                 it.fetch(null)
             }
             if (positive.kind != kind) throw Denied()
-            // The shared core's proof rule (#1494): a page proves the list, a
-            // refusal needs the account again, anything else is not verified.
-            val proven = CatalogAccess.valueOf(abemaCollectionProofAccess(abemaCollectionResponse(positive.status)).name)
+            // The shared core's proof rule (#1494, #1553): a valid page proves
+            // the list, a refusal needs the account again, anything else is
+            // not verified.
+            val proven = catalogAccess(list = AbemaCollectionState.Proven(
+                abemaCollectionFirstPageAccess(positive.status, positive.page?.let(::validPage) == true)))
             if (proven != CatalogAccess.AVAILABLE) throw Denied(proven)
-            if (positive.page?.let(::validPage) != true) throw Denied()
             requireCurrent(::gate)
             val key = MessageDigest.getInstance("SHA-256").digest("${kind.collectionId}:$ownerProof:${record.generation}:${snapshot.revision}"
                 .toByteArray(Charsets.US_ASCII)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
@@ -348,7 +305,7 @@ internal class AbemaCollectionAccountBinding(
         val expired = try { wallMs() < value.record.acceptedWallMs || wallMs() >= value.record.grant.expiresAtMs } catch (_: Throwable) { false }
         val released = synchronized(state) { if (verified === value) {
             seed = null; verified = null
-            selectedAccess = if (expired) CatalogAccess.RECONNECT_REQUIRED else CatalogAccess.NOT_VERIFIED
+            selectedAccess = catalogAccess(expired = expired)
             true
         } else false }
         if (released) releaseShared()
@@ -356,7 +313,8 @@ internal class AbemaCollectionAccountBinding(
     private fun collectionRefused(value: Verified) {
         value.revoked.set(true)
         val released = synchronized(state) { if (verified === value) {
-            seed = null; verified = null; selectedAccess = CatalogAccess.AUTHORIZATION_REQUIRED
+            seed = null; verified = null
+            selectedAccess = catalogAccess(list = AbemaCollectionState.Proven(CoreCatalogAccess.AUTHORIZATION_REQUIRED))
             true
         } else false }
         if (released) releaseShared()
@@ -410,7 +368,6 @@ internal class AbemaCollectionAccountBinding(
         if (!closed.compareAndSet(false, true)) return
         revision.incrementAndGet()
         synchronized(state) { seed = null; verified = null; selectedAccess = CatalogAccess.NOT_VERIFIED }
-        session.setForeground(false)
         releaseShared()
         active.forEach(::scheduleCancel)
     }

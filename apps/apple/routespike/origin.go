@@ -1,0 +1,198 @@
+package routespike
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"embed"
+	"encoding/binary"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// The clear test clip (16 s, 320x180, a 660 Hz beep each second), made with
+// ffmpeg 9.0.2:
+//
+//	ffmpeg -f lavfi -i testsrc2=size=320x180:rate=25:duration=16
+//	  -f lavfi -i sine=frequency=660:beep_factor=4:sample_rate=44100:duration=16
+//	  -c:v libx264 -profile:v baseline -level 3.0 -pix_fmt yuv420p -b:v 120k
+//	  -maxrate 150k -bufsize 300k -g 50 -keyint_min 50 -sc_threshold 0
+//	  -c:a aac -b:a 48k -ac 2 -f hls -hls_time 4 -hls_playlist_type vod
+//	  -hls_segment_type mpegts -hls_segment_filename segment-%d.mpegts clip.m3u8
+//
+//go:embed media/*.mpegts
+var media embed.FS
+
+const (
+	clipSegments   = 4
+	segmentSeconds = 4
+	windowSegments = 6
+)
+
+//go:embed player.html
+var playerPage []byte
+
+// origin serves the clip as endless AES-128 live HLS in two spellings: "rel"
+// uses only relative URIs, "abs" only absolute ones on three hosts. In both,
+// every third segment is a redirect to another host.
+type origin struct {
+	server  *http.Server
+	counts  *counters
+	key     []byte
+	clip    [clipSegments][]byte
+	started time.Time
+}
+
+func newOrigin(counts *counters) (*origin, error) {
+	o := &origin{counts: counts, key: make([]byte, 16), started: time.Now()}
+	if _, err := rand.Read(o.key); err != nil {
+		return nil, err
+	}
+	for index := range o.clip {
+		data, err := media.ReadFile(fmt.Sprintf("media/segment-%d.mpegts", index))
+		if err != nil {
+			return nil, err
+		}
+		o.clip[index] = data
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{form}/master.m3u8", o.master)
+	mux.HandleFunc("GET /{form}/media.m3u8", o.playlist)
+	mux.HandleFunc("GET /{form}/key.bin", o.keyResponse)
+	mux.HandleFunc("GET /{form}/segment/{name}", o.segment)
+	mux.HandleFunc("GET /{form}/moved/{name}", o.moved)
+	mux.HandleFunc("GET /player.html", func(w http.ResponseWriter, _ *http.Request) {
+		o.counts.add("page", 1)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(playerPage)
+	})
+	mux.HandleFunc("GET /ping", func(w http.ResponseWriter, r *http.Request) {
+		o.counts.add("ping", 1)
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		fmt.Fprint(w, "ok")
+	})
+	mux.HandleFunc("GET /moved-ping", func(w http.ResponseWriter, r *http.Request) {
+		o.counts.add("moved-ping", 1)
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		http.Redirect(w, r, at(SegmentHost, "/ping"), http.StatusFound)
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		o.counts.add("other", 1)
+		w.WriteHeader(http.StatusNotFound)
+	})
+	o.server = &http.Server{Handler: mux, ReadHeaderTimeout: 15 * time.Second}
+	return o, nil
+}
+
+func at(host, path string) string { return "http://" + host + ":443" + path }
+
+func (o *origin) hls(w http.ResponseWriter, body string) {
+	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+	w.Header().Set("Cache-Control", "no-store")
+	fmt.Fprint(w, body)
+}
+
+func (o *origin) master(w http.ResponseWriter, r *http.Request) {
+	o.counts.add("master", 1)
+	uri := "media.m3u8"
+	if r.PathValue("form") == "abs" {
+		uri = at(MediaHost, "/abs/media.m3u8")
+	}
+	o.hls(w, "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=260000,RESOLUTION=320x180,CODECS=\"avc1.42c01e,mp4a.40.2\"\n"+uri+"\n")
+}
+
+func (o *origin) playlist(w http.ResponseWriter, r *http.Request) {
+	o.counts.add("variant", 1)
+	absolute := r.PathValue("form") == "abs"
+	first := int(time.Since(o.started) / (segmentSeconds * time.Second))
+	key := "key.bin"
+	if absolute {
+		key = at(KeyHost, "/abs/key.bin")
+	}
+	var text strings.Builder
+	// A discontinuity opens every repeat of the clip. The sequence counts the
+	// ones that have already left the window.
+	gone := (first + clipSegments - 1) / clipSegments
+	fmt.Fprintf(&text, "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:%d\n#EXT-X-MEDIA-SEQUENCE:%d\n#EXT-X-DISCONTINUITY-SEQUENCE:%d\n#EXT-X-KEY:METHOD=AES-128,URI=\"%s\"\n",
+		segmentSeconds+1, first, gone, key)
+	for sequence := first; sequence < first+windowSegments; sequence++ {
+		if sequence%clipSegments == 0 {
+			text.WriteString("#EXT-X-DISCONTINUITY\n")
+		}
+		path := "segment"
+		if sequence%3 == 0 {
+			path = "moved"
+		}
+		uri := fmt.Sprintf("%s/%d.ts", path, sequence)
+		if absolute {
+			uri = at(SegmentHost, "/abs/"+uri)
+		}
+		fmt.Fprintf(&text, "#EXTINF:%d.0,\n%s\n", segmentSeconds, uri)
+	}
+	o.hls(w, text.String())
+}
+
+func (o *origin) keyResponse(w http.ResponseWriter, _ *http.Request) {
+	o.counts.add("key", 1)
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(o.key)
+}
+
+func sequenceOf(r *http.Request) (int, bool) {
+	sequence, err := strconv.Atoi(strings.TrimSuffix(r.PathValue("name"), ".ts"))
+	return sequence, err == nil && sequence >= 0
+}
+
+// moved sends a segment request to another host.
+func (o *origin) moved(w http.ResponseWriter, r *http.Request) {
+	sequence, ok := sequenceOf(r)
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	o.counts.add("redirect", 1)
+	http.Redirect(w, r, at(KeyHost, fmt.Sprintf("/%s/segment/%d.ts", r.PathValue("form"), sequence)), http.StatusFound)
+}
+
+// segment encrypts one repeat of the clip with the media sequence number as
+// its IV, the HLS default.
+func (o *origin) segment(w http.ResponseWriter, r *http.Request) {
+	sequence, ok := sequenceOf(r)
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	kind := "segment"
+	if strings.HasPrefix(r.Host, KeyHost) {
+		kind = "segment-after-redirect"
+	}
+	o.counts.add(kind, 1)
+	body, err := encrypt(o.key, sequence, o.clip[sequence%clipSegments])
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "video/mp2t")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(body)
+}
+
+func encrypt(key []byte, sequence int, clear []byte) ([]byte, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	iv := make([]byte, aes.BlockSize)
+	binary.BigEndian.PutUint64(iv[8:], uint64(sequence))
+	padding := aes.BlockSize - len(clear)%aes.BlockSize
+	body := append(append([]byte(nil), clear...), make([]byte, padding)...)
+	for index := len(clear); index < len(body); index++ {
+		body[index] = byte(padding)
+	}
+	cipher.NewCBCEncrypter(block, iv).CryptBlocks(body, body)
+	return body, nil
+}

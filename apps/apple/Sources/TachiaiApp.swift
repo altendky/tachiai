@@ -5,8 +5,10 @@ struct TachiaiApp: App {
     var body: some Scene {
         WindowGroup {
             #if os(iOS) && DEBUG
-            // Developer-only player spike (#1563), only when launched for it.
-            if let spike = PlayerSpikeConfiguration.fromLaunchArguments() {
+            // Developer-only spikes (#1563), only when launched for them.
+            if let route = RouteSpikeConfiguration.fromLaunchArguments() {
+                RouteSpikeView(configuration: route)
+            } else if let spike = PlayerSpikeConfiguration.fromLaunchArguments() {
                 PlayerSpikeView(configuration: spike)
             } else {
                 seed

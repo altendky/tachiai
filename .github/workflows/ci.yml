@@ -1300,7 +1300,7 @@ jobs:
   apple-device:
     name: Apple / Device tests (${{ matrix.device }})
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -1331,7 +1331,7 @@ jobs:
 
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
         with:
-          install_args: uv
+          install_args: uv go
           cache: true
 
       # The Simulator slice this job runs and the device slice it builds.
@@ -1341,6 +1341,12 @@ jobs:
           RUST_TARGET: ${{ matrix.rust-target }}
           RUST_DEVICE_TARGET: ${{ matrix.rust-device-target }}
         run: bash scripts/build-core-apple.sh "$RUST_TARGET" "$RUST_DEVICE_TARGET"
+
+      # Spike 3 of #1563, draft branch only: the Go route bridge and its
+      # synthetic peer, which the iPhone app links.
+      - name: Build the route spike framework
+        if: matrix.device == 'phone'
+        run: bash routespike/build.sh
 
       - name: Report the Xcode environment
         run: |
@@ -1412,6 +1418,12 @@ jobs:
           path: ${{ runner.temp }}/Tachiai-iOS-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
+
+      # Spike 3 of #1563, draft branch only: prints the spike's readout.
+      - name: Run the route spike on the Simulator
+        if: matrix.device == 'phone'
+        continue-on-error: true
+        run: bash routespike/simulator.sh "$SIMULATOR_UDID"
 
       - name: Upload device test output
         if: failure()

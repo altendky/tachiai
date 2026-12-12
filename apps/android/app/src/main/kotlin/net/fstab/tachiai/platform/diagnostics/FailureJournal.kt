@@ -153,7 +153,7 @@ private fun providerCategory(value: TwitchCatalogStoreFailure): FailureCategory 
 }
 
 private fun startupCategory(value: ProviderStartupFailure): FailureCategory =
-    failureJournalStartupCategory(value.toCore())
+    failureJournalStartupCategory(value)
 
 // A provider startup's closed reason, with its transport evidence's
 // category as the cause when it has one.

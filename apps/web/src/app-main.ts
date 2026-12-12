@@ -389,6 +389,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       { text: say({ kind: 'moveLater' }), label: names.later, run: () => { const next = [...ids]; next.splice(index + 1, 0, next.splice(index, 1)[0]); commit(next); }, disabled: index === ids.length - 1 || busy() },
     ]);
     const handle = anchor.querySelector('button')!; handle.textContent = '≡'; handle.classList.add('reorder-handle'); handle.disabled = ids.length < 2 || busy();
+    // Android's handle states the row's place in the list.
+    handle.setAttribute('aria-description', say({ kind: 'listPosition', index, count: ids.length }));
     let gesture: { pointer: number; y: number; moved: boolean } | undefined, preview = [...ids], suppress = false;
     const originalClick = handle.onclick;
     handle.onclick = event => { if (suppress) { suppress = false; return; } originalClick?.call(handle, event); };
@@ -809,7 +811,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       const remove = button('', () => { if (!busy()) savePreference(edit => { const current = edit.current.providers.find(item => item.id === provider.id); if (!current) throw Error('Provider unavailable'); edit.setRoutes(provider.id, current.routes.filter(item => item !== route)); }); }, say({ kind: 'removeRoute', route: routeLabel(route) }), 'icon-button');
       remove.append(icon(CLOSE)); remove.disabled = busy();
       // A saved route that no longer exists asks to be removed or restored.
-      const copy = node('div', undefined, 'row-copy'); copy.append(node('span', `${index + 1}. ${routeLabel(route)}`));
+      const copy = node('div', undefined, 'row-copy'); copy.append(node('span', say({ kind: 'numberedRoute', index, route: routeLabel(route) })));
       if (route !== 'system' && !routes.summaries().some(item => item.id === route)) copy.append(node('small', say({ kind: 'profileUnavailable' }), 'route-missing'));
       row.append(reorderHandle(say({ kind: 'reorderRoute', route: routeLabel(route) }), ids, route, list, reorder), copy, remove);
       list.append(row);

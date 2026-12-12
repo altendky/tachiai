@@ -272,16 +272,19 @@ test('filter patterns cover every rule', () => {
   assert.equal(new Set(patterns).size, patterns.length);
 });
 
+// The rule is the shared core's (external_open_allowed); its vector holds
+// the cases, and the web harness compares them with the browser's URL.
 test('external opens are limited to https provider pages', () => {
-  assert.ok(externalOpenAllowed('https://www.twitch.tv/activate?device-code=ABCD1234'));
-  assert.ok(externalOpenAllowed('https://abema.tv/video/episode/x'));
-  assert.ok(externalOpenAllowed('https://account.protonvpn.com/downloads'));
-  assert.ok(externalOpenAllowed('https://windscribe.com/myaccount#configgenerator-wireguard'));
+  const core = loadCore();
+  assert.ok(externalOpenAllowed(core, 'https://www.twitch.tv/activate?device-code=ABCD1234'));
+  assert.ok(externalOpenAllowed(core, 'https://abema.tv/video/episode/x'));
+  assert.ok(externalOpenAllowed(core, 'https://account.protonvpn.com/downloads'));
+  assert.ok(externalOpenAllowed(core, 'https://windscribe.com/myaccount#configgenerator-wireguard'));
   for (const url of ['http://www.twitch.tv/activate', 'https://www.twitch.tv.evil.example/', 'https://u@www.twitch.tv/',
     'https://www.twitch.tv:444/', 'file:///etc/passwd', 'javascript:alert(1)', 'https://example.com/',
     'http://windscribe.com/myaccount', 'https://windscribe.com.evil.example/', 'https://evilwindscribe.com/',
     'https://protonvpn.com.evil.example/', 'https://u@account.protonvpn.com/'])
-    assert.ok(!externalOpenAllowed(url), url);
+    assert.ok(!externalOpenAllowed(core, url), url);
 });
 
 // The route settings' setup links (the shared core's route_setup_url) open
@@ -289,24 +292,26 @@ test('external opens are limited to https provider pages', () => {
 // unlisted one would do nothing (#877).
 test('every route setup link opens in the browser', () => {
   const core = loadCore();
-  for (const service of ['proton', 'windscribe']) assert.ok(externalOpenAllowed(core.routeSetupUrl(service)), service);
+  for (const service of ['proton', 'windscribe']) assert.ok(externalOpenAllowed(core, core.routeSetupUrl(service)), service);
 });
 
-test('only fullscreen, media keys and clipboard writes are granted, and only to the app', () => {
-  assert.ok(permissionAllowed('fullscreen', APP_ENTRY));
-  assert.ok(permissionAllowed('mediaKeySystem', APP_ORIGIN));
+test('the app gets fullscreen, media keys and clipboard writes; provider frames get media keys by the core\'s rule', () => {
+  const core = loadCore();
+  assert.ok(permissionAllowed(core, 'fullscreen', APP_ENTRY));
+  assert.ok(permissionAllowed(core, 'mediaKeySystem', APP_ORIGIN));
   // The Status panel's Copy button (#908); reading the clipboard stays refused.
-  assert.ok(permissionAllowed('clipboard-sanitized-write', APP_ENTRY));
-  assert.ok(permissionAllowed('clipboard-sanitized-write', APP_ORIGIN));
+  assert.ok(permissionAllowed(core, 'clipboard-sanitized-write', APP_ENTRY));
+  assert.ok(permissionAllowed(core, 'clipboard-sanitized-write', APP_ORIGIN));
   for (const [permission, url] of [['media', APP_ENTRY], ['notifications', APP_ENTRY], ['geolocation', APP_ENTRY],
     ['clipboard-read', APP_ENTRY], ['clipboard-sanitized-write', 'tachiai://abema/harness/abema-app-player.html'],
     ['clipboard-sanitized-write', 'https://www.twitch.tv/'], ['clipboard-sanitized-write', undefined],
-    ['fullscreen', 'https://www.twitch.tv/'], ['mediaKeySystem', undefined],
+    ['fullscreen', 'https://www.twitch.tv/'], ['mediaKeySystem', undefined], ['mediaKeySystem', 'https://abema.tv/'],
     ['fullscreen', 'tachiai://abema/harness/abema-app-player.html'], ['media', 'tachiai://abema/harness/abema-app-player.html'],
     ['mediaKeySystem', 'tachiai://elsewhere/harness/abema-app-player.html']])
-    assert.ok(!permissionAllowed(permission, url), `${permission} ${url}`);
-  // A provider frame may use media keys and nothing else.
-  assert.ok(permissionAllowed('mediaKeySystem', 'tachiai://abema/harness/abema-app-player.html'));
+    assert.ok(!permissionAllowed(core, permission, url), `${permission} ${url}`);
+  // A provider frame may use media keys and nothing else (Android's rule).
+  assert.ok(permissionAllowed(core, 'mediaKeySystem', 'tachiai://abema/harness/abema-app-player.html'));
+  assert.ok(permissionAllowed(core, 'mediaKeySystem', providerFrameOrigin('abema')));
 });
 
 // #1279: ABEMA's player frame reads its media's error statuses, as Android's

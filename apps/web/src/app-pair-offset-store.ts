@@ -1,6 +1,6 @@
 import { parsePairOffsetPreference, validPairOffsetKey, validPairOffsetLegacyKey, type PairOffsetLegacyKey, type PairOffsetPreference } from './pair-offset-record';
 import type { PairOffsetStore } from './pair-offset';
-import type { TachiaiModel } from './app-model';
+import { canonicalUuid, type TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
 
 type Offsets = ReturnType<TachiaiModel['pairOffsetsFromJson']>;
@@ -9,7 +9,6 @@ interface Envelope { schema: 1; revision: string; iv: ArrayBuffer; ciphertext: A
 interface KeyEntry { schema: 1; id: string; key: CryptoKey }
 interface Snapshot { offsets: Offsets; revision: string | null; key?: KeyEntry }
 
-const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const exact = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object' &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value)) && Reflect.ownKeys(value).length === keys.length &&
   Reflect.ownKeys(value).every(key => typeof key === 'string' && keys.includes(key)) &&
@@ -26,14 +25,14 @@ const aad = (label: string, revision: string) => encode(label + ':' + location.o
 // Records are keyed in canonical orientation; the page orients them.
 const canonical = (key: string) => ({ digest: key, reversed: false });
 
-function keyEntry(value: unknown): KeyEntry {
-  if (!exact(value, ['schema', 'id', 'key']) || value.schema !== 1 || !uuid(value.id) || !(value.key instanceof CryptoKey) ||
+function keyEntry(model: TachiaiModel, value: unknown): KeyEntry {
+  if (!exact(value, ['schema', 'id', 'key']) || value.schema !== 1 || !canonicalUuid(model, value.id) || !(value.key instanceof CryptoKey) ||
     value.key.type !== 'secret' || value.key.extractable || value.key.algorithm.name !== 'AES-GCM' ||
     (value.key.algorithm as AesKeyAlgorithm).length !== 256 || [...value.key.usages].sort().join(',') !== 'decrypt,encrypt') unavailable();
   return value as unknown as KeyEntry;
 }
-function envelope(value: unknown, limit: number): Envelope {
-  if (!exact(value, ['schema', 'revision', 'iv', 'ciphertext']) || value.schema !== 1 || !uuid(value.revision) ||
+function envelope(model: TachiaiModel, value: unknown, limit: number): Envelope {
+  if (!exact(value, ['schema', 'revision', 'iv', 'ciphertext']) || value.schema !== 1 || !canonicalUuid(model, value.revision) ||
     !(value.iv instanceof ArrayBuffer) || value.iv.byteLength !== 12 || !(value.ciphertext instanceof ArrayBuffer) ||
     value.ciphertext.byteLength < 16 || value.ciphertext.byteLength > limit + 16) unavailable();
   return value as unknown as Envelope;
@@ -95,15 +94,15 @@ export class BrowserPairOffsets implements PairOffsetStore {
   }
   private async raw(): Promise<{ record?: Envelope; former?: Envelope; key?: KeyEntry }> {
     try {
-      const db = await this.open();
+      const model = await loadAppModel(), db = await this.open();
       return await new Promise((resolve, reject) => {
         const tx = db.transaction(['records', 'keys'], 'readonly'), records = tx.objectStore('records');
         const record = records.get(RECORD), former = records.get(FORMER), key = tx.objectStore('keys').get('origin-key');
         tx.onabort = tx.onerror = () => reject(new Error('Pair offsets unavailable.'));
         tx.oncomplete = () => { try {
-          const saved = record.result === undefined ? undefined : envelope(record.result, DOCUMENT_LIMIT);
-          const old = saved || former.result === undefined ? undefined : envelope(former.result, FORMER_LIMIT);
-          const owner = key.result === undefined ? undefined : keyEntry(key.result);
+          const saved = record.result === undefined ? undefined : envelope(model, record.result, DOCUMENT_LIMIT);
+          const old = saved || former.result === undefined ? undefined : envelope(model, former.result, FORMER_LIMIT);
+          const owner = key.result === undefined ? undefined : keyEntry(model, key.result);
           if ((saved || old) && !owner) unavailable(); resolve({ record: saved, former: old, key: owner });
         } catch { reject(new Error('Pair offsets unavailable.')); } };
       });
@@ -136,7 +135,7 @@ export class BrowserPairOffsets implements PairOffsetStore {
           try {
             // Another tab migrated, or the former record changed: read again.
             if (record.result !== undefined || former.result === undefined ||
-              envelope(former.result, FORMER_LIMIT).revision !== value.former!.revision || keyEntry(key.result).id !== value.key!.id) { tx.abort(); return; }
+              envelope(model, former.result, FORMER_LIMIT).revision !== value.former!.revision || keyEntry(model, key.result).id !== value.key!.id) { tx.abort(); return; }
             records.put(sealed, RECORD); records.delete(FORMER); wrote = true;
           } catch { tx.abort(); }
         };
@@ -150,6 +149,7 @@ export class BrowserPairOffsets implements PairOffsetStore {
   }
   private async ensureKey(): Promise<KeyEntry> {
     try {
+      const model = await loadAppModel();
       const fresh: KeyEntry = { schema: 1, id: crypto.randomUUID(),
         key: await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']) };
       const db = await this.open();
@@ -158,7 +158,7 @@ export class BrowserPairOffsets implements PairOffsetStore {
         const records = tx.objectStore('records'), existing = keys.get('origin-key'), record = records.get(RECORD), former = records.get(FORMER); let chosen: KeyEntry;
         const ready = () => { if ([existing, record, former].some(request => request.readyState !== 'done')) return;
           try {
-            if (existing.result !== undefined) chosen = keyEntry(existing.result);
+            if (existing.result !== undefined) chosen = keyEntry(model, existing.result);
             else { if (record.result !== undefined || former.result !== undefined) unavailable(); chosen = fresh; keys.put(fresh, 'origin-key'); }
           } catch { tx.abort(); }
         };
@@ -179,8 +179,8 @@ export class BrowserPairOffsets implements PairOffsetStore {
         const actual = records.get(RECORD), actualKey = tx.objectStore('keys').get('origin-key');
         const ready = () => { if (actual.readyState !== 'done' || actualKey.readyState !== 'done') return;
           try {
-            const actualRevision = actual.result === undefined ? null : envelope(actual.result, DOCUMENT_LIMIT).revision;
-            if (actualRevision !== previous.revision || keyEntry(actualKey.result).id !== owner.id) { tx.abort(); return; }
+            const actualRevision = actual.result === undefined ? null : envelope(model, actual.result, DOCUMENT_LIMIT).revision;
+            if (actualRevision !== previous.revision || keyEntry(model, actualKey.result).id !== owner.id) { tx.abort(); return; }
             records.put(sealed, RECORD);
           } catch { tx.abort(); }
         };

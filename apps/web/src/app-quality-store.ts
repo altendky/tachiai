@@ -1,9 +1,16 @@
 import { AppConfigStore } from './app-config';
+import { canonicalUuid } from './app-model';
+import { loadedAppModel } from './app-model-loader';
 import { validRequest, type QualityKind, type QualityRequest } from './quality';
 import type { QualityDefaults, QualityStore } from './quality-store';
 
 export const appSourceId = (source: { instanceId: string; id: string }) => `${source.instanceId}:${source.id}`;
-const identity = (id: string) => /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id);
+// A provider instance and its item, each the model's canonical UUID; the app
+// loads the model before it builds anything.
+const identity = (id: string) => {
+  const parts = id.split(':'), model = loadedAppModel();
+  return parts.length === 2 && parts.every(part => canonicalUuid(model, part));
+};
 const refused = () => Error('Stream quality preferences unavailable.');
 
 // Public numeric preferences only, bound to both provider instance and item.

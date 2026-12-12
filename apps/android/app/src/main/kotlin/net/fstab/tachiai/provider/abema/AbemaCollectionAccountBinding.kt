@@ -11,9 +11,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.core.AbemaAccountCheck
+import net.fstab.tachiai.core.AbemaCollectionResponse
 import net.fstab.tachiai.core.AbemaProfileAnswer
+import net.fstab.tachiai.core.abemaCollectionProofAccess
+import net.fstab.tachiai.core.abemaCollectionResponse
 import net.fstab.tachiai.core.abemaProfileAnswer
-import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.abema.account.*
 import net.fstab.tachiai.provider.catalog.*
@@ -305,8 +307,11 @@ internal class AbemaCollectionAccountBinding(
                 it.fetch(null)
             }
             if (positive.kind != kind) throw Denied()
-            if (positive.status in setOf(401, 403)) throw Denied(CatalogAccess.AUTHORIZATION_REQUIRED)
-            if (positive.status != 200 || positive.page?.let(::validPage) != true) throw Denied()
+            // The shared core's proof rule (#1494): a page proves the list, a
+            // refusal needs the account again, anything else is not verified.
+            val proven = CatalogAccess.valueOf(abemaCollectionProofAccess(abemaCollectionResponse(positive.status)).name)
+            if (proven != CatalogAccess.AVAILABLE) throw Denied(proven)
+            if (positive.page?.let(::validPage) != true) throw Denied()
             requireCurrent(::gate)
             val key = MessageDigest.getInstance("SHA-256").digest("${kind.collectionId}:$ownerProof:${record.generation}:${snapshot.revision}"
                 .toByteArray(Charsets.US_ASCII)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
@@ -389,7 +394,7 @@ internal class AbemaCollectionAccountBinding(
                         // The owned request has completed confirmed cleanup.
                         // This observed collection refusal does not diagnose
                         // provider account expiry or alter the saved grant.
-                        if (response.status in setOf(401, 403)) collectionRefused(value)
+                        if (abemaCollectionResponse(response.status) == AbemaCollectionResponse.ACCESS_REQUIRED) collectionRefused(value)
                         return response
                     } catch (error: AbemaCollectionException) { throw error }
                     catch (_: Throwable) { throw AbemaCollectionException(if (poisoned.get()) AbemaCollectionFailure.CLEANUP_FAILED else AbemaCollectionFailure.CANCELLED) }
@@ -400,18 +405,7 @@ internal class AbemaCollectionAccountBinding(
             }
         }
     }
-    private fun validPage(page: AbemaMyListPage): Boolean = page.kind == kind &&
-        page.entries.map { it.resource }.distinct().size == page.entries.size && page.entries.all {
-        val resource = it.resource
-        resource.providerId == ProviderId("abema") && it.availability == CatalogAvailability.UNKNOWN && it.scheduledStartEpochMs == null &&
-            safeMyListTitle(it.title) && it.title == it.title.trim() && when (resource.kind) {
-                "episode" -> resource.intent == CatalogIntent.VIDEO && AbemaMetadataRuntimePolicy.validEpisodeId(resource.identity)
-                "series", "slot_group" -> kind == AbemaCollectionKind.MY_LIST && resource.intent == CatalogIntent.COLLECTION && AbemaMetadataRuntimePolicy.validEpisodeId(resource.identity)
-                "live_event" -> resource.intent == CatalogIntent.BROADCAST && AbemaMetadataRuntimePolicy.validEpisodeId(resource.identity)
-                "slot" -> resource.intent == CatalogIntent.BROADCAST && resource.identity.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}/[A-Za-z0-9][A-Za-z0-9_-]{0,63}"))
-                else -> false
-            }
-    }
+    private fun validPage(page: AbemaMyListPage): Boolean = page.kind == kind && validAbemaCollectionPage(kind, page.entries)
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         revision.incrementAndGet()

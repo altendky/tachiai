@@ -19,6 +19,9 @@ uv = "0.13.14"
 # x86_64 Linux only.
 "conda:rpm-tools" = { version = "6.1.0", os = ["linux/x64"] }
 "conda:createrepo_c" = { version = "1.2.6", os = ["linux/x64"] }
+# Impactor's CLI, plumesign: re-signs the unsigned iPhone build with your own
+# Apple ID and installs it over USB (#1538). Linux x86_64 only here.
+"github:CLARATION/Impactor" = { version = "2.7.3", bin = "plumesign", asset_pattern = "plumesign-linux-x86_64", os = ["linux/x64"] }
 
 [tasks.docs]
 description = "Build the project documentation"

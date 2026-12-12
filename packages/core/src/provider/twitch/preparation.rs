@@ -14,6 +14,13 @@ use super::{TwitchOauthEndpoint, twitch_oauth_url};
 /// Twitch's GraphQL endpoint, as the playback access request names it.
 const GQL_URL: &str = "https://gql.twitch.tv/gql";
 
+/// Twitch's GraphQL endpoint, where playback access, seek previews and
+/// Continue watching post.
+#[export]
+pub fn twitch_gql_url() -> String {
+    GQL_URL.to_owned()
+}
+
 /// Whether a page may send `method` to `url` among Twitch's authorization and
 /// GraphQL requests: `POST` to the device, token and revoke endpoints, `GET`
 /// to the validate endpoint and `POST` to GraphQL, each at exactly its URL

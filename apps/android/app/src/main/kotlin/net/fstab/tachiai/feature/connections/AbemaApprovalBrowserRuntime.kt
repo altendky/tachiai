@@ -816,5 +816,5 @@ internal class AbemaApprovalBrowserRuntime(
 
 // A leased route's close waits for the ordinary-process owner's confirmation,
 // up to one lease IPC deadline (#275 stage 4); a local device closes at once.
-internal const val APPROVAL_ROUTE_CLEANUP_MS = RouteLeaseIpc.IPC_MS + 1000
-internal const val APPROVAL_CLEAR_DEADLINE_MS = APPROVAL_ROUTE_CLEANUP_MS + 2000
+internal val APPROVAL_ROUTE_CLEANUP_MS = RouteLeaseIpc.IPC_MS + 1000
+internal val APPROVAL_CLEAR_DEADLINE_MS = APPROVAL_ROUTE_CLEANUP_MS + 2000

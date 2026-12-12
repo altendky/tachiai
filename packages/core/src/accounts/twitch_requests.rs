@@ -45,10 +45,12 @@ pub fn twitch_request_limits(request: TwitchApiRequest) -> TwitchRequestLimits {
             read_timeout_ms: 15_000,
             budget_ms: Some(30_000),
         },
+        // Android's Continue watching budget (#1501), for every GraphQL
+        // request.
         TwitchApiRequest::Gql => TwitchRequestLimits {
             connect_timeout_ms: 10_000,
             read_timeout_ms: 10_000,
-            budget_ms: None,
+            budget_ms: Some(30_000),
         },
     }
 }

@@ -139,6 +139,26 @@ fn chrome_version(user_agent: &str) -> Option<&str> {
         })
 }
 
+/// One resource a provider page asks the browser for: protected media (DRM
+/// playback's key system), or anything else (camera, microphone, MIDI,
+/// fullscreen, the clipboard and the rest).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BrowserPermission {
+    ProtectedMedia,
+    Other,
+}
+
+/// Whether provider content gets what it asked for (Android's
+/// `MediaPermissionPolicy`, #1500): protected media only, only for an origin
+/// the provider's adapter allows it, and only when it is the sole resource
+/// requested. Anything else is refused. The host decides the origin and
+/// grants exactly the protected-media resource when this allows it.
+#[export]
+pub fn browser_permission_granted(requested: Vec<BrowserPermission>, origin_allowed: bool) -> bool {
+    origin_allowed && requested == [BrowserPermission::ProtectedMedia]
+}
+
 /// Whether a provider page may open a popup: the provider allows some popup
 /// hosts, the user asked for it and no popup is open yet.
 #[export]

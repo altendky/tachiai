@@ -28,6 +28,7 @@ import net.fstab.tachiai.model.textSettingsProblem
 import net.fstab.tachiai.model.textSettingsSetFrameText
 import net.fstab.tachiai.model.textSettingsSetLanguage
 import net.fstab.tachiai.model.textSettingsSetProviderText
+import net.fstab.tachiai.model.serviceFromToken
 import net.fstab.tachiai.model.textSettingsWithoutInstance
 import net.fstab.tachiai.provider.catalog.CatalogResource
 import kotlinx.coroutines.CoroutineScope
@@ -73,7 +74,8 @@ internal fun SourceLanguage.offered(): ProviderSourceLanguage? =
 internal data class ProviderTextSource(val service: PrototypeService, val instanceId: String? = null)
 
 internal fun providerTextSource(providerId: ProviderId, instanceId: String?): ProviderTextSource? =
-    PrototypeService.entries.firstOrNull { it.name.lowercase(Locale.ROOT) == providerId.value }
+    // The model reads the provider ID (service_from_token).
+    serviceFromToken(providerId.value)?.let { service -> PrototypeService.entries.firstOrNull { it.model() == service } }
         ?.let { ProviderTextSource(it, instanceId) }
 
 /**

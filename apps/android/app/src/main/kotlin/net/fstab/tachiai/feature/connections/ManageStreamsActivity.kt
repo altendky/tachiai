@@ -22,6 +22,7 @@ import net.fstab.tachiai.feature.presentation.restartMainProcess
 import net.fstab.tachiai.feature.presentation.RemoteButton as Button
 import net.fstab.tachiai.feature.presentation.RemoteTextButton as TextButton
 import net.fstab.tachiai.feature.presentation.tvFocusGroup
+import net.fstab.tachiai.model.isResourceKind
 import net.fstab.tachiai.platform.diagnostics.*
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.presentation.*
@@ -93,7 +94,7 @@ class ManageStreamsActivity : ComponentActivity() {
         if (savedInstanceState?.containsKey(SHARED_OWNER_PROVIDER) == true) {
             val restored = try { savedInstanceState.getString(SHARED_OWNER_PROVIDER) }
                 catch (_: Exception) { null }
-            if (restored == null || !restored.matches(Regex("[a-z][a-z0-9_-]{0,31}"))) rejectedPreview = true
+            if (restored == null || !isResourceKind(restored)) rejectedPreview = true
             else sharedOwnerProvider = ProviderId(restored)
         }
         rejectedPreview = rejectedPreview || shared && pendingPreview == null

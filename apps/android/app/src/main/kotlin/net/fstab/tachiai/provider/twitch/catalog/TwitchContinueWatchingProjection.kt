@@ -5,12 +5,13 @@ import java.util.Collections
 import net.fstab.tachiai.core.TwitchContinueWatchingReplyException
 import net.fstab.tachiai.core.twitchContinueWatching
 import net.fstab.tachiai.core.twitchContinueWatchingLimits
+import net.fstab.tachiai.core.twitchContinueWatchingPolicy
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.provider.catalog.*
 import net.fstab.tachiai.provider.twitch.TwitchAccessCase
 import net.fstab.tachiai.provider.twitch.validTwitchPlaybackResource
 
-internal const val TWITCH_CONTINUE_WATCHING_ID = "continue_watching"
+internal val TWITCH_CONTINUE_WATCHING_ID: String = twitchContinueWatchingPolicy().collectionId
 internal val TWITCH_CONTINUE_WATCHING_LIMIT: Int = twitchContinueWatchingLimits().maxVideos
 internal val TWITCH_CONTINUE_WATCHING_BYTES: Int = twitchContinueWatchingLimits().responseBytes
 

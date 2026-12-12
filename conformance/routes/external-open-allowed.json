@@ -1,0 +1,377 @@
+{
+  "function": "external_open_allowed",
+  "description": "Links the desktop hands to the user's browser (#877, #1500): https with no user name or password and the default port, to Twitch's or ABEMA's page host or a route setup page's host, read as a WHATWG URL reads them. A host that is not ASCII once decoded is refused (IDNA is not applied).",
+  "cases": [
+    {
+      "name": "Twitch activation",
+      "input": {
+        "url": "https://www.twitch.tv/activate?device-code=ABCD1234"
+      },
+      "expected": true
+    },
+    {
+      "name": "Twitch page",
+      "input": {
+        "url": "https://twitch.tv/midnightsumo"
+      },
+      "expected": true
+    },
+    {
+      "name": "ABEMA page",
+      "input": {
+        "url": "https://abema.tv/video/episode/x"
+      },
+      "expected": true
+    },
+    {
+      "name": "Proton setup",
+      "input": {
+        "url": "https://account.protonvpn.com/downloads"
+      },
+      "expected": true
+    },
+    {
+      "name": "Windscribe setup",
+      "input": {
+        "url": "https://windscribe.com/myaccount#configgenerator-wireguard"
+      },
+      "expected": true
+    },
+    {
+      "name": "bare host",
+      "input": {
+        "url": "https://abema.tv"
+      },
+      "expected": true
+    },
+    {
+      "name": "upper-case scheme and host",
+      "input": {
+        "url": "HTTPS://WWW.TWITCH.TV/activate"
+      },
+      "expected": true
+    },
+    {
+      "name": "default port",
+      "input": {
+        "url": "https://twitch.tv:443/"
+      },
+      "expected": true
+    },
+    {
+      "name": "default port with leading zeros",
+      "input": {
+        "url": "https://twitch.tv:000443/"
+      },
+      "expected": true
+    },
+    {
+      "name": "empty port",
+      "input": {
+        "url": "https://twitch.tv:/"
+      },
+      "expected": true
+    },
+    {
+      "name": "empty user information",
+      "input": {
+        "url": "https://@twitch.tv/"
+      },
+      "expected": true
+    },
+    {
+      "name": "empty user and password",
+      "input": {
+        "url": "https://:@twitch.tv/"
+      },
+      "expected": true
+    },
+    {
+      "name": "surrounding spaces and controls",
+      "input": {
+        "url": " \u0001https://abema.tv/\u001f "
+      },
+      "expected": true
+    },
+    {
+      "name": "tab and newlines inside",
+      "input": {
+        "url": "ht\ttps://ab\nema.t\rv/"
+      },
+      "expected": true
+    },
+    {
+      "name": "no slashes",
+      "input": {
+        "url": "https:abema.tv/x"
+      },
+      "expected": true
+    },
+    {
+      "name": "backslashes",
+      "input": {
+        "url": "https:\\\\abema.tv\\x"
+      },
+      "expected": true
+    },
+    {
+      "name": "many slashes",
+      "input": {
+        "url": "https:////abema.tv/"
+      },
+      "expected": true
+    },
+    {
+      "name": "percent-encoded host",
+      "input": {
+        "url": "https://%61bema.tv/"
+      },
+      "expected": true
+    },
+    {
+      "name": "@ in the path",
+      "input": {
+        "url": "https://abema.tv/@evil.example"
+      },
+      "expected": true
+    },
+    {
+      "name": "backslash ends the authority",
+      "input": {
+        "url": "https://abema.tv\\@evil.example/"
+      },
+      "expected": true
+    },
+    {
+      "name": "http",
+      "input": {
+        "url": "http://www.twitch.tv/activate"
+      },
+      "expected": false
+    },
+    {
+      "name": "http Windscribe",
+      "input": {
+        "url": "http://windscribe.com/myaccount"
+      },
+      "expected": false
+    },
+    {
+      "name": "other scheme",
+      "input": {
+        "url": "file:///etc/passwd"
+      },
+      "expected": false
+    },
+    {
+      "name": "javascript",
+      "input": {
+        "url": "javascript:alert(1)"
+      },
+      "expected": false
+    },
+    {
+      "name": "no scheme",
+      "input": {
+        "url": "//abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "relative",
+      "input": {
+        "url": "abema.tv"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "url": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "suffix host",
+      "input": {
+        "url": "https://www.twitch.tv.evil.example/"
+      },
+      "expected": false
+    },
+    {
+      "name": "Windscribe suffix host",
+      "input": {
+        "url": "https://windscribe.com.evil.example/"
+      },
+      "expected": false
+    },
+    {
+      "name": "Windscribe prefix host",
+      "input": {
+        "url": "https://evilwindscribe.com/"
+      },
+      "expected": false
+    },
+    {
+      "name": "Proton suffix host",
+      "input": {
+        "url": "https://protonvpn.com.evil.example/"
+      },
+      "expected": false
+    },
+    {
+      "name": "other host",
+      "input": {
+        "url": "https://example.com/"
+      },
+      "expected": false
+    },
+    {
+      "name": "Proton apex",
+      "input": {
+        "url": "https://protonvpn.com/"
+      },
+      "expected": false
+    },
+    {
+      "name": "Twitch API host",
+      "input": {
+        "url": "https://api.twitch.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "user name",
+      "input": {
+        "url": "https://u@www.twitch.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "Proton user name",
+      "input": {
+        "url": "https://u@account.protonvpn.com/"
+      },
+      "expected": false
+    },
+    {
+      "name": "password",
+      "input": {
+        "url": "https://:p@twitch.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "two @",
+      "input": {
+        "url": "https://@@twitch.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "allowed user before another host",
+      "input": {
+        "url": "https://abema.tv@evil.example/"
+      },
+      "expected": false
+    },
+    {
+      "name": "@ with no host",
+      "input": {
+        "url": "https://abema.tv@/"
+      },
+      "expected": false
+    },
+    {
+      "name": "other port",
+      "input": {
+        "url": "https://www.twitch.tv:444/"
+      },
+      "expected": false
+    },
+    {
+      "name": "port zero",
+      "input": {
+        "url": "https://twitch.tv:0/"
+      },
+      "expected": false
+    },
+    {
+      "name": "letter in the port",
+      "input": {
+        "url": "https://twitch.tv:44a/"
+      },
+      "expected": false
+    },
+    {
+      "name": "second colon",
+      "input": {
+        "url": "https://twitch.tv:443:443/"
+      },
+      "expected": false
+    },
+    {
+      "name": "trailing dot",
+      "input": {
+        "url": "https://twitch.tv./"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty label",
+      "input": {
+        "url": "https://twitch..tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "IPv6",
+      "input": {
+        "url": "https://[::1]/"
+      },
+      "expected": false
+    },
+    {
+      "name": "IPv4",
+      "input": {
+        "url": "https://127.0.0.1/"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty host",
+      "input": {
+        "url": "https:///"
+      },
+      "expected": false
+    },
+    {
+      "name": "non-ASCII host",
+      "input": {
+        "url": "https://twitchа.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "percent-encoded non-ASCII host",
+      "input": {
+        "url": "https://%C3%A1bema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "full-width host refused here though IDNA maps it",
+      "input": {
+        "url": "https://ａbema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "encoded dot elsewhere",
+      "input": {
+        "url": "https://abema%2Etv.evil.example/"
+      },
+      "expected": false
+    }
+  ]
+}

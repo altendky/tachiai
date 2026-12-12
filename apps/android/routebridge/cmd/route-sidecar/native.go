@@ -5,14 +5,17 @@ package main
 import (
 	"context"
 	"errors"
-	"time"
 
 	"net.fstab.tachiai/routebridge"
 	"net.fstab.tachiai/routebridge/internal/routeowner"
+	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
-// Native preparation has its own 30 s bound; startup allows for it.
-func init() { limits.Startup = 35 * time.Second }
+// Native preparation has its own bound; startup allows for it.
+func init() {
+	nativeStartup = true
+	limits.Startup = transportlimits.Duration(transportlimits.Default.NativeStartupMs)
+}
 
 var errNativePreparation = errors.New("native route preparation failed")
 

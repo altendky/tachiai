@@ -1,0 +1,69 @@
+{
+  "function": "configured_feed_source_name",
+  "description": "The source a configured feed's events name (Android's ConfiguredPlaybackFeed.diagnosticName, #1500).",
+  "cases": [
+    {
+      "name": "ABEMA slot replay",
+      "input": {
+        "provider": "abema",
+        "kind": "replay",
+        "resourceKind": "slot"
+      },
+      "expected": "ABEMA_CONFIGURED_SLOT"
+    },
+    {
+      "name": "ABEMA slot live",
+      "input": {
+        "provider": "abema",
+        "kind": "live",
+        "resourceKind": "slot"
+      },
+      "expected": "ABEMA_CONFIGURED_SLOT"
+    },
+    {
+      "name": "ABEMA channel",
+      "input": {
+        "provider": "abema",
+        "kind": "live",
+        "resourceKind": "channel"
+      },
+      "expected": "ABEMA_CONFIGURED_CHANNEL"
+    },
+    {
+      "name": "ABEMA episode",
+      "input": {
+        "provider": "abema",
+        "kind": "replay",
+        "resourceKind": "episode"
+      },
+      "expected": "ABEMA_CONFIGURED_EPISODE"
+    },
+    {
+      "name": "Twitch broadcaster",
+      "input": {
+        "provider": "twitch",
+        "kind": "live",
+        "resourceKind": "broadcaster"
+      },
+      "expected": "TWITCH_CONFIGURED_BROADCASTER"
+    },
+    {
+      "name": "Twitch video",
+      "input": {
+        "provider": "twitch",
+        "kind": "replay",
+        "resourceKind": "video"
+      },
+      "expected": "TWITCH_CONFIGURED_VIDEO"
+    },
+    {
+      "name": "Twitch kind named slot",
+      "input": {
+        "provider": "twitch",
+        "kind": "replay",
+        "resourceKind": "slot"
+      },
+      "expected": "TWITCH_CONFIGURED_VIDEO"
+    }
+  ]
+}

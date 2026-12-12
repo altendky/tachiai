@@ -558,7 +558,7 @@ export class AppStreamDiscovery {
   render(container: HTMLElement, provider: AppProvider) {
     this.nearEnd?.disconnect(); this.nearEnd = undefined;
     const tabs = this.tabs(provider), key = JSON.stringify([provider.id, provider.routes, this.access(provider)]);
-    if (this.key !== key) { this.leave(); this.key = key; }
+    if (this.key !== key) { this.leave(); this.key = key; this.accounts.readCatalog?.(provider); }
     this.provider = structuredClone(provider);
     // The shared core's paging rules and labels load with the page; reading
     // waits for them.

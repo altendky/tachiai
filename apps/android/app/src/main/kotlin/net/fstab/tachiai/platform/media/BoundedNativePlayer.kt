@@ -39,6 +39,8 @@ import java.net.URI
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.viewerMixDefault
+import net.fstab.tachiai.core.viewerMixGains
 
 @UnstableApi
 internal class BoundedNativePlayer(
@@ -136,7 +138,8 @@ internal class BoundedNativePlayer(
         quality.bind(player)
         player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), handleAudioFocus)
-        player.volume = 0.5f
+        // The core's default mix for one feed, until the viewer applies its own.
+        player.volume = viewerMixGains(viewerMixDefault(), false).a.toFloat()
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (released) return

@@ -34,7 +34,6 @@ class AbemaViewerStartupTest {
             override fun emailRegistration(id: String, bearer: String): AbemaAccountEmailResult {
                 check(gate()); emails++; onEmail(this); return emailResult
             }
-            override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult = error("Startup must not issue tokens")
             override fun cancelActiveRequest() { cancels++ }
             override fun close() { closes++; onClose(this); if (closeThrows) error("Synthetic cleanup failure") }
         }
@@ -47,8 +46,6 @@ class AbemaViewerStartupTest {
                 private val captured = AbemaCatalogRouteOwner(candidate)
                 override fun owner() = captured
                 override fun sameOwner(owner: AbemaCatalogRouteOwner) = routeCurrent && captured.sameOwnership(owner)
-                override fun bootstrap(owner: AbemaCatalogRouteOwner, gate: () -> Boolean, foreground: () -> Boolean): AbemaAccountBootstrap =
-                    error("Read-only startup must not bootstrap a guest")
                 override fun transport(owner: AbemaCatalogRouteOwner, gate: () -> Boolean): AbemaAccountTransport {
                     assertEquals(candidate.proof, owner.proof())
                     return Transport(candidate, gate).also(transports::add)

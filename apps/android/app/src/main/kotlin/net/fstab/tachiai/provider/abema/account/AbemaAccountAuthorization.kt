@@ -8,7 +8,6 @@ import net.fstab.tachiai.core.AbemaAccountException as CoreAccountException
 import net.fstab.tachiai.core.AbemaAccountProfile
 import net.fstab.tachiai.core.AbemaAccountValue
 import net.fstab.tachiai.core.AbemaEmailRegistration
-import net.fstab.tachiai.core.AbemaTokenAnswer
 import net.fstab.tachiai.core.abemaAccountCheckFailure
 import net.fstab.tachiai.core.abemaAccountEmailCheck
 import net.fstab.tachiai.core.abemaAccountProfileCheck
@@ -17,10 +16,7 @@ import net.fstab.tachiai.core.abemaBearerDeviceId
 import net.fstab.tachiai.core.abemaBearerExpiryMs
 import net.fstab.tachiai.core.abemaEmailRegistration
 import net.fstab.tachiai.core.abemaProfileUserId
-import net.fstab.tachiai.core.abemaTokenAnswer
-import net.fstab.tachiai.core.revealAbemaTokenBearer
 import net.fstab.tachiai.core.abemaTokenBodyValid
-import net.fstab.tachiai.core.revealAbemaTokenUserId
 import net.fstab.tachiai.core.abemaVerificationUriValid
 import net.fstab.tachiai.core.revealAbemaEmailCandidateBearer
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
@@ -57,33 +53,9 @@ internal fun AbemaAccountCheck.requireVerified(inconclusiveTemporary: Boolean = 
     failure(inconclusiveTemporary)?.let { throw AbemaAccountException(it) }
 }
 
-// Values stay inside the protected account flow. None are generic UI state,
-// diagnostic fields, saved-state values or catalog IPC projections.
-internal class AbemaAccountChallenge(
-    val guestId: String, val guestBearer: String, val clientId: String,
-    val deviceCode: String, val tokenBody: String, val verificationUri: String,
-    val deadlineElapsedMs: Long,
-) {
-    init {
-        require(accountId(guestId) && guestId == clientId)
-        require(validGuestBearer(guestBearer))
-        require(accountValue(AbemaAccountValue.DEVICE_CODE, deviceCode))
-        require(validAbemaVerificationUri(verificationUri) && deadlineElapsedMs >= 0)
-        require(validAbemaTokenBody(tokenBody, clientId, deviceCode))
-    }
-    override fun toString() = "AbemaAccountChallenge(redacted)"
-}
-
 internal class AbemaAccountGrant(val userId: String, val bearer: String, val expiresAtMs: Long) {
     init { require(accountId(userId) && accountToken(bearer) && expiresAtMs > 0) }
     override fun toString() = "AbemaAccountGrant(redacted)"
-}
-internal sealed interface AbemaAccountTokenResult {
-    data object Pending : AbemaAccountTokenResult
-    class Granted(val grant: AbemaAccountGrant) : AbemaAccountTokenResult {
-        override fun toString() = "AbemaAccountTokenResult.Granted(redacted)"
-    }
-    class Failed(val category: AbemaAccountFailure) : AbemaAccountTokenResult
 }
 
 // The shared core checks the page and the request body (#991); a string it
@@ -93,33 +65,6 @@ internal fun validAbemaVerificationUri(text: String): Boolean =
 
 internal fun validAbemaTokenBody(body: String, client: String, code: String): Boolean =
     try { abemaTokenBodyValid(body, client, code) } catch (_: CharacterCodingException) { false }
-
-// The metadata runtime's device-authorization challenge from the values the
-// shared core read in its guest chain (#1300). Its lifetime counts from the
-// operation's start, before the challenge was requested, so it never
-// outlasts the provider's: expired at or after that deadline.
-internal fun abemaAccountChallenge(guestId: String, guestBearer: String, clientId: String, deviceCode: String,
-    tokenBody: String, verificationUri: String, expiresIn: Long, beganElapsedMs: Long, nowElapsedMs: Long): AbemaAccountChallenge {
-    if (expiresIn !in 1..3600 || beganElapsedMs < 0 || nowElapsedMs < beganElapsedMs) accountRefused()
-    val deadline = try { Math.addExact(beganElapsedMs, expiresIn * 1000) } catch (_: ArithmeticException) { accountRefused() }
-    if (nowElapsedMs >= deadline) throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
-    try { return AbemaAccountChallenge(guestId, guestBearer, clientId, deviceCode, tokenBody, verificationUri, deadline) }
-    catch (_: Exception) { accountRefused() }
-}
-
-// Only the observed flat HTTP400 pending response admits another request.
-// Message text is type-checked, discarded and never interpreted or reported.
-internal fun parseAbemaAccountToken(status: Int, body: String?, guestId: String, nowMs: Long): AbemaAccountTokenResult = try {
-    when (coreAccount { abemaTokenAnswer(status, body, guestId, nowMs) }) {
-        AbemaTokenAnswer.PENDING -> AbemaAccountTokenResult.Pending
-        AbemaTokenAnswer.GRANTED -> {
-            val text = checkNotNull(body)
-            AbemaAccountTokenResult.Granted(decodedAbemaGrant(coreAccount { revealAbemaTokenBearer(text, guestId) },
-                coreAccount { revealAbemaTokenUserId(text, guestId) }, nowMs))
-        }
-    }
-} catch (error: AbemaAccountException) { AbemaAccountTokenResult.Failed(error.category) }
-catch (_: Exception) { AbemaAccountTokenResult.Failed(AbemaAccountFailure.REFUSED) }
 
 // TLS token issuance and authenticated profile agreement establish acceptance;
 // JWT decoding supplies only bounded consistency and expiry data, never a

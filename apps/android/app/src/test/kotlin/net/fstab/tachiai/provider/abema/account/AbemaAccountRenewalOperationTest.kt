@@ -93,8 +93,6 @@ class AbemaAccountRenewalOperationTest {
             override fun sameOwner(owner: AbemaCatalogRouteOwner): Boolean {
                 ownerHook(); return matches && owner === this@Fixture.owner
             }
-            override fun bootstrap(owner: AbemaCatalogRouteOwner, gate: () -> Boolean, foreground: () -> Boolean): AbemaAccountBootstrap =
-                error("Renewal must not create device authorization")
             override fun approvalProfile(interactive: Boolean): AbemaApprovalProfileChoice {
                 profileAsks += interactive; check(!profileFails) { "unreadable" }; return profileChoice
             }
@@ -108,7 +106,6 @@ class AbemaAccountRenewalOperationTest {
                 override fun emailRegistration(id: String, bearer: String): AbemaAccountEmailResult {
                     check(gate()); emails++; return email
                 }
-                override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult = error("No token polling")
                 override fun cancelActiveRequest() = Unit
                 override fun close() { closes++; if (closeFails || closes == closeFailureAt) throw AbemaAccountException(AbemaAccountFailure.CLEANUP_FAILED) }
             }

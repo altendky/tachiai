@@ -366,7 +366,7 @@ from the page to Kotlin and the core, which parse them
 ([the fetch wrapper](abema-metadata-runtime.md#fetch-wrapper-and-the-shared-core),
 [#1340](https://github.com/altendky/tachiai/issues/1340)). The same holds for
 its guest login and account operations (profile, device challenge, token
-observation, account link and validation): the page sends each request with
+observation and validation): the page sends each request with
 the provider's own models, and the guest's ID and bearer, the challenge and the
 token refusal pass to Kotlin and the core, which read them
 ([account operations](abema-metadata-runtime.md#account-operations)). Kotlin

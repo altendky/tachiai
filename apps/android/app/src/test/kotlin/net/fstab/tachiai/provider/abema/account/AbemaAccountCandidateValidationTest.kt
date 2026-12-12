@@ -25,7 +25,6 @@ class AbemaAccountCandidateValidationTest {
                     override fun emailRegistration(id: String, bearer: String): AbemaAccountEmailResult {
                         assertTrue(gate()); emails.incrementAndGet(); return AbemaAccountEmailResult.REGISTERED
                     }
-                    override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult = error("Validation must not issue a token")
                     override fun cancelActiveRequest() = Unit
                     override fun close() { closes.incrementAndGet() }
                 }

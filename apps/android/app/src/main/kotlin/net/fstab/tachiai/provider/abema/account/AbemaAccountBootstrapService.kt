@@ -37,25 +37,20 @@ class AbemaAccountBootstrapService : Service() {
     override fun onBind(intent: Intent): IBinder? = if (runtime != null) messenger.binder else null
     private fun start(request: AbemaAccountBootstrapIpc.Start, reply: Messenger) {
         val coordinator = runtime ?: return
-        if (active != null || coordinator.unavailable) { send(reply, AbemaAccountBootstrapIpc.Result(request.nonce, null)); return }
+        if (active != null || coordinator.unavailable) { send(reply, AbemaAccountBootstrapIpc.Result(request.nonce)); return }
         val lease = AbemaEpisodeRequestLease(request.nonce, request.deadline, SystemClock::elapsedRealtime)
         val death = IBinder.DeathRecipient { lease.cancel(request.nonce); handler.post { if (active?.start === request) coordinator.cancel(request.nonce) } }
         try { reply.binder.linkToDeath(death, 0) } catch (_: Exception) { return }
         val owner = Active(request, reply, lease, death); active = owner
-        val operation = if (request.mode == AbemaAccountBootstrapIpc.Mode.VALIDATION)
-            AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION else AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK
-        val accepted = coordinator.start(AbemaMetadataRuntimeRequest(request.instanceId, operation,
+        val accepted = coordinator.start(AbemaMetadataRuntimeRequest(request.instanceId, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION,
             nonce = request.nonce, expectedOwnerProof = request.proof, deadlineElapsedMs = request.deadline, canRemainActive = lease::current)) completed@{ result ->
             if (active !== owner) return@completed
             active = null; runCatching { reply.binder.unlinkToDeath(death, 0) }
-            send(reply, AbemaAccountBootstrapIpc.Result(request.nonce, result.accountChallenge.takeIf {
-                request.mode == AbemaAccountBootstrapIpc.Mode.LINK && result.category == "ACCOUNT_LINK_READY" && lease.current()
-            }, result.accountValidation.takeIf {
-                request.mode == AbemaAccountBootstrapIpc.Mode.VALIDATION && result.category == "ACCOUNT_VALIDATION_READY" && lease.current() &&
-                    it?.deadlineElapsedMs == request.deadline
+            send(reply, AbemaAccountBootstrapIpc.Result(request.nonce, result.accountValidation.takeIf {
+                result.category == "ACCOUNT_VALIDATION_READY" && lease.current() && it?.deadlineElapsedMs == request.deadline
             }))
         }
-        if (!accepted) { active = null; lease.cancel(request.nonce); runCatching { reply.binder.unlinkToDeath(death, 0) }; send(reply, AbemaAccountBootstrapIpc.Result(request.nonce, null)) }
+        if (!accepted) { active = null; lease.cancel(request.nonce); runCatching { reply.binder.unlinkToDeath(death, 0) }; send(reply, AbemaAccountBootstrapIpc.Result(request.nonce)) }
     }
     private fun send(reply: Messenger, result: AbemaAccountBootstrapIpc.Result) {
         try { reply.send(Message.obtain().apply { what = AbemaAccountBootstrapIpc.RESULT; data = AbemaAccountBootstrapIpc.result(result) }) }

@@ -9,7 +9,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal interface AbemaAccountBootstrap : AutoCloseable {
-    fun prepare(): AbemaAccountChallenge?
     fun prepareValidation(): AbemaAccountValidationContext? = null
     fun cancel()
 }
@@ -31,8 +30,7 @@ internal class AndroidAbemaAccountBootstrapClient(context: Context, private val 
     private var connection: Connection? = null // Main thread only.
     private fun current(operation: Operation) = !closed.get() && !operation.cancelled &&
         synchronized(lock) { active === operation } && SystemClock.elapsedRealtime() < operation.request.deadline &&
-        (operation.request.mode != AbemaAccountBootstrapIpc.Mode.VALIDATION ||
-            SystemClock.elapsedRealtime() >= operation.request.deadline - AbemaAccountBootstrapIpc.OPERATION_MS) &&
+        SystemClock.elapsedRealtime() >= operation.request.deadline - AbemaAccountBootstrapIpc.OPERATION_MS &&
         runCatching(canRemainActive).getOrDefault(false)
     private inner class Connection(val operation: Operation) : ServiceConnection {
         var bound = false
@@ -72,12 +70,11 @@ internal class AndroidAbemaAccountBootstrapClient(context: Context, private val 
             main.postAtTime({ pulse() }, this, SystemClock.uptimeMillis() + AbemaAccountBootstrapIpc.PULSE_MS)
         }
     }
-    override fun prepare(): AbemaAccountChallenge? = request(AbemaAccountBootstrapIpc.Mode.LINK)?.challenge
-    override fun prepareValidation(): AbemaAccountValidationContext? = request(AbemaAccountBootstrapIpc.Mode.VALIDATION)?.validation
-    private fun request(mode: AbemaAccountBootstrapIpc.Mode): AbemaAccountBootstrapIpc.Result? {
+    override fun prepareValidation(): AbemaAccountValidationContext? = request()?.validation
+    private fun request(): AbemaAccountBootstrapIpc.Result? {
         if (Looper.myLooper() == Looper.getMainLooper() || Build.VERSION.SDK_INT < 28 || closed.get() || !canRequest()) return null
         val request = AbemaAccountBootstrapIpc.Start(UUID.randomUUID().toString().replace("-", ""), instanceId, proof,
-            SystemClock.elapsedRealtime() + AbemaAccountBootstrapIpc.OPERATION_MS, mode)
+            SystemClock.elapsedRealtime() + AbemaAccountBootstrapIpc.OPERATION_MS)
         val operation = Operation(request)
         if (!synchronized(lock) { if (active != null || closed.get()) false else { active = operation; true } }) return null
         main.post {

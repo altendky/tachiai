@@ -263,7 +263,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
         val result = f.results.single(); assertEquals("SEARCH_PAGE", result.category)
         assertEquals("episode-A", result.searchReply!!.modules.single().entries.single().resource.identity)
         assertNull(result.entry); assertNull(result.seriesPage); assertNull(result.scheduleSnapshot)
-        assertNull(result.accountChallenge); assertNull(result.accountValidation)
+        assertNull(result.accountValidation)
         assertTrue(f.events.lastIndexOf("check-owner") > f.events.indexOf("close-backend"))
     }
     @Test fun searchMalformedCrossModeOwnerDeadlineAndCleanupFailuresCannotExportRows() {
@@ -302,7 +302,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
         f.clearCallback!!.invoke(); f.pump()
         val result = f.results.single(); assertEquals("SCHEDULE_SNAPSHOT", result.category)
         assertEquals("channel-A/slot-A", result.scheduleSnapshot!!.entries.single().resource.identity)
-        assertNull(result.entry); assertNull(result.seriesPage); assertNull(result.accountChallenge); assertNull(result.accountValidation)
+        assertNull(result.entry); assertNull(result.seriesPage); assertNull(result.accountValidation)
         assertTrue(f.events.lastIndexOf("check-owner") > f.events.indexOf("close-backend"))
     }
     @Test fun channelSnapshotKeepsOnlyTheRequestedChannelAndSurvivesCleanup() {
@@ -361,7 +361,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
             f.clearCallback!!.invoke(); f.pump()
             assertEquals("EXACT_SLOT_METADATA", f.results.single().category)
             assertEquals(slot.resource, f.results.single().entry!!.resource)
-            assertNull(f.results.single().seriesPage); assertNull(f.results.single().accountChallenge); assertNull(f.results.single().accountValidation)
+            assertNull(f.results.single().seriesPage); assertNull(f.results.single().accountValidation)
             assertTrue(f.events.contains("close-backend"))
         }
     }
@@ -397,7 +397,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
             val result = f.results.single(); assertEquals("EXACT_SERIES_PAGE", result.category)
             assertEquals(parent, result.seriesPage!!.seriesId); assertEquals(listOf("sumo/slot-A", "episode-A"), result.seriesPage!!.entries.map { it.resource.identity })
             assertEquals(listOf("${parent}_eg1"), result.seriesPage!!.groups!!.map { it.id })
-            assertNull(result.entry); assertNull(result.accountChallenge); assertNull(result.accountValidation)
+            assertNull(result.entry); assertNull(result.accountValidation)
             assertTrue(f.events.indexOf("destroy") < f.events.indexOf("clear-dispatched"))
             assertTrue(f.events.indexOf("clear-confirmed") < f.events.indexOf("close-backend"))
         }
@@ -503,22 +503,6 @@ class AbemaMetadataRuntimeCoordinatorTest {
         assertFalse(f.runtime.unavailable)
     }
 
-    @Test fun privateAccountChallengePublishesOnlyAfterConfirmedCleanupAndFinalOwnerCheck() {
-        val f = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK); f.holdClear = true
-        assertTrue(f.start()); f.pump(); assertTrue(f.results.isEmpty()); assertTrue(f.events.contains("destroy"))
-        f.clearCallback?.invoke(); f.pump()
-        assertEquals("ACCOUNT_LINK_READY", f.results.single().category); assertNotNull(f.results.single().accountChallenge)
-        assertTrue(f.events.lastIndexOf("check-owner") > f.events.indexOf("close-backend")); assertNull(f.results.single().entry)
-        assertFalse(f.results.single().toString().contains("PRIVATE"))
-        // The guest chain in order (#1300): the token request is built but never sent.
-        assertEquals(listOf("guest", "bind", "fetch", "challenge-body", "challenge", "token-body", "complete"),
-            f.events.filter { it in setOf("guest", "bind", "fetch", "challenge-body", "challenge", "token-body", "token", "complete") })
-        assertEquals(listOf(AbemaMetadataRuntimePolicy.profileUrl("guest")), f.fetched)
-        val challenge = f.results.single().accountChallenge!!
-        assertEquals("guest", challenge.guestId); assertEquals("guest", challenge.clientId); assertEquals("PRIVATE_BEARER", challenge.guestBearer)
-        assertEquals("PRIVATE_CODE", challenge.deviceCode); assertEquals(301_000L, challenge.deadlineElapsedMs)
-        assertEquals("https://abema.tv/account/transfer?code=PRIVATE_USER", challenge.verificationUri)
-    }
     // Each guest-chain answer the core refuses ends with the step's own category (#1300).
     @Test fun guestChainRefusedAnswersKeepTheirCategories() {
         for (operation in AbemaMetadataRuntimeOperation.entries.filter { it != AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS }) {
@@ -534,8 +518,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
             assertTrue(bind.fetched.isEmpty())
         }
         for (operation in listOf(AbemaMetadataRuntimeOperation.VERIFY_PROFILE, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION,
-            AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK,
-            AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN)) {
+            AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION, AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN)) {
             for (body in listOf("{\"profile\":{\"userId\":\"other\"}}", "{\"profile\":{\"userId\":\"guest\",\"userId\":\"guest\"}}",
                 "{\"profile\":{}}", "{\"profile\":{\"userId\":\"guest\"}}x")) {
                 val f = Fixture(operation); f.profileBody = body
@@ -553,20 +536,10 @@ class AbemaMetadataRuntimeCoordinatorTest {
             AbemaMetadataRuntimeOperation.VERIFY_PROFILE to "GUEST_PROFILE_RESPONSE",
             AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION to "GUEST_PROFILE_RESPONSE",
             AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION to "GUEST_CHALLENGE_RESPONSE",
-            AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK to "GUEST_CHALLENGE_RESPONSE",
             AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN to "GUEST_TOKEN_RESPONSE")) {
             val f = Fixture(operation); f.completion = "null"
             assertTrue(f.start()); f.pump(); assertEquals(category, f.results.single().category)
-            assertNull(f.results.single().accountChallenge); assertNull(f.results.single().accountValidation)
-        }
-    }
-    @Test fun privateChallengeNeverPublishesAfterOwnerLossCleanupFailureOrExpiry() {
-        for (loss in 0..2) {
-            val f = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK); f.holdClear = true
-            assertTrue(f.start()); f.pump()
-            when (loss) { 0 -> f.matching = false; 1 -> f.onClose = { error("PRIVATE CLOSE") }; 2 -> f.main.now += 300001 }
-            f.clearCallback?.invoke(); f.pump(); assertNull(f.results.single().accountChallenge)
-            if (loss == 1) assertTrue(f.runtime.unavailable)
+            assertNull(f.results.single().accountValidation)
         }
     }
     @Test fun privateChallengeRejectsDuplicateBindingOrWrongStatusOperation() {
@@ -578,24 +551,22 @@ class AbemaMetadataRuntimeCoordinatorTest {
                 "\"verification_uri_complete\":\"https://abema.tv/a/../b\",\"expires_in\":300}",
             "{\"device_code\":\"PRIVATE_CODE\",\"user_code\":\"U\",\"verification_uri\":\"https://abema.tv/a\"," +
                 "\"verification_uri_complete\":\"https://abema.tv/a\",\"expires_in\":3601}")) {
-            val malformed = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK); malformed.challengeBody = answer
-            assertTrue(malformed.start()); malformed.pump(); assertNull(malformed.results.single().accountChallenge)
+            val malformed = Fixture(AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN); malformed.challengeBody = answer
+            assertTrue(malformed.start()); malformed.pump()
             assertEquals("GUEST_CHALLENGE_RESPONSE", malformed.results.single().category)
             assertFalse(malformed.events.contains("token-body"))
         }
         // Request bodies the core refuses are the page's policy refusals.
-        for (operation in listOf(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK, AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN)) {
-            val body = Fixture(operation); body.challengeRequest = "{\"client_id\":\"other\"}"
-            assertTrue(body.start()); body.pump(); assertEquals("GUEST_CHALLENGE_POLICY", body.results.single().category)
-            assertFalse(body.events.contains("challenge"))
-            val token = Fixture(operation); token.tokenRequest = "{\"client_id\":\"guest\",\"device_code\":\"PRIVATE_CODE\"}"
-            assertTrue(token.start()); token.pump()
-            assertEquals(if (operation == AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN) "GUEST_TOKEN_POLICY" else "GUEST_CHALLENGE_POLICY",
-                token.results.single().category)
-            assertFalse(token.events.contains("token")); assertNull(token.results.single().accountChallenge)
-        }
+        val operation = AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN
+        val body = Fixture(operation); body.challengeRequest = "{\"client_id\":\"other\"}"
+        assertTrue(body.start()); body.pump(); assertEquals("GUEST_CHALLENGE_POLICY", body.results.single().category)
+        assertFalse(body.events.contains("challenge"))
+        val token = Fixture(operation); token.tokenRequest = "{\"client_id\":\"guest\",\"device_code\":\"PRIVATE_CODE\"}"
+        assertTrue(token.start()); token.pump()
+        assertEquals("GUEST_TOKEN_POLICY", token.results.single().category)
+        assertFalse(token.events.contains("token"))
         val wrong = Fixture(); wrong.statusState = "ACCOUNT_LINK_READY"
-        assertTrue(wrong.start()); wrong.pump(); assertEquals("STATUS_REFUSED", wrong.results.single().category); assertNull(wrong.results.single().accountChallenge)
+        assertTrue(wrong.start()); wrong.pump(); assertEquals("STATUS_REFUSED", wrong.results.single().category)
     }
     @Test fun privateValidationContextPublishesOnlyAfterConfirmedCleanupAndFinalWorkerOwnerRead() {
         val f = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION); f.holdClear = true
@@ -607,7 +578,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
         val result = f.results.single(); assertEquals("ACCOUNT_VALIDATION_READY", result.category)
         assertEquals("guest", result.accountValidation?.guestId); assertEquals("PRIVATE_BEARER", result.accountValidation?.guestBearer)
         assertEquals(46000L, result.accountValidation?.deadlineElapsedMs)
-        assertNull(result.accountChallenge); assertNull(result.entry)
+        assertNull(result.entry)
         assertTrue(f.events.indexOf("destroy") < f.events.indexOf("clear-dispatched"))
         assertTrue(f.events.indexOf("clear-dispatched") < f.events.indexOf("close-backend"))
         assertTrue(f.events.lastIndexOf("check-owner") > f.events.indexOf("close-backend"))
@@ -626,7 +597,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
                 5 -> f.main.now = 999
             }
             f.clearCallback?.invoke(); f.pump()
-            assertNull(f.results.single().accountValidation); assertNull(f.results.single().accountChallenge)
+            assertNull(f.results.single().accountValidation)
             assertNull(f.results.single().entry)
             if (loss == 3) assertTrue(f.runtime.unavailable)
         }
@@ -642,7 +613,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
             assertTrue(f.start()); f.pump()
             assertEquals("GUEST_RESPONSE", f.results.single().category); assertNull(f.results.single().accountValidation)
         }
-        for (operation in listOf(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK, AbemaMetadataRuntimeOperation.VERIFY_PROFILE,
+        for (operation in listOf(AbemaMetadataRuntimeOperation.VERIFY_PROFILE,
             AbemaMetadataRuntimeOperation.FETCH_EPISODE, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION)) {
             for (state in listOf("ACCOUNT_VALIDATION_READY", "ACCOUNT_LINK_READY", "GUEST", "PROFILE", "CHALLENGE", "TOKEN")) {
                 val f = Fixture(operation); f.statusState = state
@@ -855,7 +826,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
         f.clearCallback?.invoke(); f.pump()
         assertEquals("TOKEN_OBSERVATION_HTTP_400_FLAT_CODE_MESSAGE_REASON_CODE_AUTHORIZATION_PENDING_REASON_ERROR_REASON_UNSPECIFIED",
             f.results.single().category)
-        assertNull(f.results.single().entry); assertNull(f.results.single().accountChallenge)
+        assertNull(f.results.single().entry)
         assertEquals(listOf("guest", "bind", "fetch", "challenge-body", "challenge", "token-body", "token", "complete"),
             f.events.filter { it in setOf("guest", "bind", "fetch", "challenge-body", "challenge", "token-body", "token", "complete") })
         assertTrue(f.events.lastIndexOf("check-owner") > f.events.indexOf("close-backend"))

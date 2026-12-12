@@ -162,8 +162,7 @@ fetch wrapper for the discovery operations: `VERIFY_EPISODE`, `FETCH_EPISODE`,
 
 Since the same decision on #1300 the guest login and the account operations
 (`GUEST_ONLY`, `VERIFY_PROFILE`, `VERIFY_DEVICE_AUTHORIZATION`,
-`OBSERVE_DEVICE_TOKEN`, `PREPARE_ACCOUNT_LINK` and
-`PREPARE_ACCOUNT_VALIDATION`) use the same wrapper. Kotlin drives each step,
+`OBSERVE_DEVICE_TOKEN` and `PREPARE_ACCOUNT_VALIDATION`) use the same wrapper. Kotlin drives each step,
 the page sends it and the core reads each answer:
 
 - `guest()` sends the guest login, built as before from the unchanged

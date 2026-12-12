@@ -106,12 +106,6 @@ internal fun androidAbemaAccountConnectionBinding(context: Context, instanceId: 
         override fun keepsRoute(owner: AbemaCatalogRouteOwner) = !poisoned.get() &&
             !ProviderStartupScopeCleanup.isPoisoned(instanceId) &&
             runCatching { abemaCatalogRouteKept(androidRouteSettingsRead(application), owner) }.getOrDefault(false)
-        override fun bootstrap(owner: AbemaCatalogRouteOwner, gate: () -> Boolean, foreground: () -> Boolean): AbemaAccountBootstrap {
-            // The bound renewal path uses only the remembered browser and
-            // native verification. It must not silently use unbound bootstrap.
-            if (renewalEgressFactory != null) throw AbemaAccountException(AbemaAccountFailure.REFUSED)
-            return AndroidAbemaAccountBootstrapClient(application, instanceId, owner.proof(), gate, foreground)
-        }
         override fun transport(owner: AbemaCatalogRouteOwner, gate: () -> Boolean): AbemaAccountTransport =
             OwnedAbemaAccountTransport(owner.profile, { gate() && sameOwner(owner) }, { poisoned.set(true) },
                 networkEgressFactory = renewalEgressFactory)
@@ -305,7 +299,6 @@ internal class OwnedAbemaAccountTransport(private val profile: ConnectionProfile
     override fun profile(id: String, bearer: String) = request { it.profile(id, bearer) }
     override fun subscriptionProfile(id: String, bearer: String) = request { it.subscriptionProfile(id, bearer) }
     override fun emailRegistration(id: String, bearer: String) = request { it.emailRegistration(id, bearer) }
-    override fun token(challenge: AbemaAccountChallenge) = request { it.token(challenge) }
     override fun cancelActiveRequest() {
         // During a request the session's preparation is cancellable too, as before reuse.
         val owned = synchronized(lock) { revision++; Triple(preparing ?: session?.preparation?.takeIf { busy }, active, activeEgress) }

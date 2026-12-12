@@ -9,14 +9,12 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import net.fstab.tachiai.core.pickerChoiceDecode
 import net.fstab.tachiai.presentation.ConfiguredEpisodeChoice
 import net.fstab.tachiai.presentation.ConfiguredFeedAssignments
 import net.fstab.tachiai.presentation.ConfiguredFeedChoice
-import net.fstab.tachiai.presentation.configuredChoice
 import net.fstab.tachiai.presentation.decodeConfiguredFeedChoice
-import net.fstab.tachiai.presentation.decodePrototypeFeedChoice
 import net.fstab.tachiai.presentation.encodeConfiguredFeedChoice
-import net.fstab.tachiai.presentation.encodePrototypeFeedChoice
 
 // Foundation for the configured picker: local item/instance identities and, for
 // a collection item, its chosen episode's public identity and title (#550) are
@@ -28,7 +26,8 @@ internal class ConfiguredRecoveryCheckpoint(private val directory: File, private
         private const val V2_HEADER = "tachiai-configured-recovery-v2"
         private const val LEGACY_HEADER = "tachiai-prototype-recovery-v1"
         private val lock = Any()
-        fun fileName(cached: Boolean): String = PrototypeRecoveryCheckpoint.fileName(cached)
+        // The v1 prototype checkpoint's file names, kept so its drafts still restore.
+        fun fileName(cached: Boolean): String = if (cached) "prototype-cached-recovery.tsv" else "prototype-player-recovery.tsv"
     }
 
     sealed interface Result {
@@ -114,9 +113,11 @@ internal class ConfiguredRecoveryCheckpoint(private val directory: File, private
             check(fields[1] == "CHOICE")
             val episode = if (fields.size == 5) checkNotNull(ConfiguredEpisodeChoice.decode(fields[4])) else null
             return if (lines[0] == LEGACY_HEADER) {
-                val value = checkNotNull(decodePrototypeFeedChoice(fields[2]))
-                check(encodePrototypeFeedChoice(value) == fields[2])
-                configuredChoice(value) to null
+                // The core's former <SOURCE>|<instance> choice, as that
+                // source's configured stream under the instance.
+                check(!fields[2].startsWith("v2|"))
+                val value = checkNotNull(pickerChoiceDecode(fields[2]))
+                ConfiguredFeedChoice(value.stream, value.instance) to null
             } else {
                 check(fields[2].startsWith("v2|"))
                 val value = checkNotNull(decodeConfiguredFeedChoice(fields[2]))

@@ -53,8 +53,6 @@ private fun <T> parsed(parse: () -> T): T = try { parse() }
 private fun TwitchHelixBroadcaster.catalog() = TwitchCatalogBroadcaster(id, login, name, live)
 private fun TwitchHelixBroadcasterPage.catalog() = TwitchHelixPage(items.map { it.catalog() }, nextCursor)
 
-internal fun parseTwitchFollowing(response: TwitchHelixResponse) =
-    parsed { twitchHelixFollowing(response.status, response.body) }.catalog()
 // A Following listing's answers, for the shared core's plan (twitchFollowingStep).
 internal fun twitchFollowingPage(response: TwitchHelixResponse) =
     TwitchFollowingAnswer.Followed(parsed { twitchHelixFollowing(response.status, response.body) })

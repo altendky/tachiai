@@ -110,7 +110,6 @@ class TwitchProviderCatalogTest {
         val fixture = Fixture(); val caps = fixture.catalog.capabilities()
         assertEquals(CatalogAccess.AVAILABLE, caps.browse); assertEquals("Live channels", caps.browseTitle)
         assertEquals("following", caps.initialCollectionId); assertEquals(CatalogAccess.NOT_VERIFIED, caps.playback)
-        assertEquals("Videos", caps.childrenTitle); assertEquals("Videos from", caps.childrenHeadingPrefix)
         val childCapability = caps.childrenFor(broadcaster("123"), ProviderId("twitch"))!!
         assertEquals("Browse videos", childCapability.actionLabel); assertEquals("Videos from", childCapability.headingPrefix)
         assertEquals(CatalogAccess.AVAILABLE, childCapability.access)

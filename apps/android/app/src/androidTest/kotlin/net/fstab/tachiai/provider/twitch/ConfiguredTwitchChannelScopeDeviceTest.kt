@@ -150,6 +150,9 @@ internal class ConfiguredTwitchChannelScope(private val resource: CatalogResourc
     override fun toString() = "ConfiguredTwitchChannelScope(redacted)"
 }
 
+// The replay CDN host the core admits for a replay (core route_hosts).
+private const val OBSERVED_TWITCH_REPLAY_CDN = "dgeft87wbj63p.cloudfront.net"
+
 class ConfiguredTwitchChannelScopeDeviceTest {
     private val resource = CatalogResource(ProviderId("twitch"), "broadcaster", "123", CatalogIntent.CHANNEL)
     private fun page(rows: List<Map<String, Any?>>) = helixResponse(200,

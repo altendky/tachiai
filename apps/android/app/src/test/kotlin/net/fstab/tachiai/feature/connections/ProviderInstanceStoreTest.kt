@@ -184,8 +184,6 @@ class ProviderInstanceStoreTest {
         assertThrows(Exception::class.java) { store.save(second.id, "Bad\u200bname", japan, ::defaults) }
         store.save(defaultProviderInstanceId(PrototypeService.TWITCH), "Account İ", SourceRouteChoice.system, ::defaults)
         assertThrows(Exception::class.java) { store.save(second.id, "Account i\u0307", japan, ::defaults) }
-        assertTrue(sameProviderInstanceName("Account İ", "Account i\u0307"))
-        assertFalse(sameProviderInstanceName("Account İ", "Account I"))
         val reset = store.save(second.id, null, japan, ::defaults).last()
         assertEquals("Twitch 2", reset.name); assertEquals(japan, reset.setup.route)
         while (store.read(::defaults).size < MAX_PROVIDER_INSTANCES) store.create(PrototypeService.ABEMA, ::defaults)

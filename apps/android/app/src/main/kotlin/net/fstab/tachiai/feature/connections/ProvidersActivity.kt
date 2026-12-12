@@ -12,8 +12,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Job
 import net.fstab.tachiai.feature.presentation.ProviderTextTranslation
 import net.fstab.tachiai.feature.presentation.TachiaiPrototypeTheme
-import net.fstab.tachiai.platform.network.connectionProfileStore
-import net.fstab.tachiai.platform.network.ConnectionSummary
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.abema.account.androidAbemaAccountInstanceRemoved
 import net.fstab.tachiai.provider.twitch.catalog.androidTwitchCatalogInstanceRemoved
@@ -22,7 +20,6 @@ import net.fstab.tachiai.core.SettingsLine
 class ProvidersActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private var settings by mutableStateOf<List<ProviderInstance>?>(null)
-    private var profiles by mutableStateOf(emptyList<ConnectionSummary>())
     private var busy by mutableStateOf(true)
     private var message by mutableStateOf<String?>(null)
     private var revision = 0L
@@ -33,13 +30,13 @@ class ProvidersActivity : ComponentActivity() {
         setContent { TachiaiPrototypeTheme {
             val value = settings
             if (value == null) Text(message ?: SettingsLine.ReadingProviderSetup.render())
-            else ProviderInstancesScreen(value, profiles, busy, message,
-                { startActivity(Intent(this, ConnectionProfilesActivity::class.java)) }, ::save, ::finish,
-                onCreate = ::create,
-                onReorder = ::reorder, onRemove = { remove(it) },
+            else ProviderInstancesScreen(value, busy, message,
+                { startActivity(Intent(this, ConnectionProfilesActivity::class.java)) }, ::finish,
                 onOpenProvider = { startActivity(Intent(this, ManageStreamsActivity::class.java)
                     .putExtra(ManageStreamsActivity.INSTANCE_ID, it)
-                    .putExtra(ManageStreamsActivity.PROVIDER_DETAILS, true)) })
+                    .putExtra(ManageStreamsActivity.PROVIDER_DETAILS, true)) },
+                onCreate = ::create,
+                onReorder = ::reorder, onRemove = { remove(it) })
         } }
     }
 
@@ -49,21 +46,16 @@ class ProvidersActivity : ComponentActivity() {
         worker.execute {
             val result = runCatching {
                 runBlocking { ProviderPreferenceWrites.awaitAll() }
-                val providers = providerInstanceStore(this).read { legacyProviderSettings(this) }
-                val routes = connectionProfileStore(this).summaries(publicKeys = false)
-                providers to routes
+                providerInstanceStore(this).read { legacyProviderSettings(this) }
             }
             runOnUiThread {
                 if (isDestroyed || revision != current) return@runOnUiThread
-                result.fold(onSuccess = { settings = it.first; profiles = it.second; busy = false; message = null },
+                result.fold(onSuccess = { settings = it; busy = false; message = null },
                     onFailure = { message = SettingsLine.ProviderSetupUnreadable.render() })
             }
         }
     }
 
-    private fun save(id: String, name: String?, route: SourceRouteChoice) = mutate {
-        providerInstanceStore(this).save(id, name, route) { legacyProviderSettings(this) }
-    }
     private fun create(service: PrototypeService) = mutate {
         providerInstanceStore(this).create(service) { legacyProviderSettings(this) }
     }

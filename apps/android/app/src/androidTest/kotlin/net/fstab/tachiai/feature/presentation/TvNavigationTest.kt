@@ -133,8 +133,8 @@ class TvNavigationTest {
         var mutations = 0
         var opens = 0
         compose.setContent { Television {
-            ProviderInstancesScreen(defaultProviderInstances(), emptyList(), false, null,
-                onRoutes = { mutations++ }, onSave = { _, _, _ -> mutations++ }, onBack = { backs++ },
+            ProviderInstancesScreen(defaultProviderInstances(), false, null,
+                onRoutes = { mutations++ }, onBack = { backs++ },
                 onCreate = { mutations++ }, onReorder = { mutations++; null }, onRemove = { mutations++ },
                 onOpenProvider = { opens++ })
         } }
@@ -154,8 +154,8 @@ class TvNavigationTest {
     @Test fun providerReadinessKeepsNavigationAvailableAndDoesNotStealSurvivingHelpFocus() {
         var busy by mutableStateOf(true)
         compose.setContent { Television {
-            ProviderInstancesScreen(defaultProviderInstances(), emptyList(), busy, null,
-                onRoutes = {}, onSave = { _, _, _ -> }, onBack = {})
+            ProviderInstancesScreen(defaultProviderInstances(), busy, null,
+                onRoutes = {}, onBack = {}, onOpenProvider = {})
         } }
         val back = compose.onNodeWithContentDescription("Back to streams")
         val help = compose.onNodeWithContentDescription("Info about Providers")
@@ -264,8 +264,8 @@ class TvNavigationTest {
         var removals = 0
         var opens = 0
         compose.setContent { Television {
-            ProviderInstancesScreen(instances, emptyList(), false, null,
-                onRoutes = {}, onSave = { _, _, _ -> }, onBack = {},
+            ProviderInstancesScreen(instances, false, null,
+                onRoutes = {}, onBack = {},
                 onRemove = { id -> removals++; instances = instances.filterNot { it.id == id } },
                 onOpenProvider = { opens++ })
         } }

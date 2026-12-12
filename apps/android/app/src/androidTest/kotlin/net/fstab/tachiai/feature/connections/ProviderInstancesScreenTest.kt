@@ -1,17 +1,12 @@
 package net.fstab.tachiai.feature.connections
 
-import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.test.espresso.Espresso.closeSoftKeyboard
 import net.fstab.tachiai.feature.presentation.TachiaiPrototypeTheme
 import net.fstab.tachiai.presentation.*
 import kotlinx.coroutines.Job
@@ -21,7 +16,6 @@ import org.junit.Test
 
 class ProviderInstancesScreenTest {
     @get:Rule val compose = createComposeRule()
-    private val extra = ProviderInstance("12345678-1234-1234-1234-123456789abc", PrototypeService.TWITCH, "Twitch 2")
     private class Fixture(count: Int = 3) {
         var entries by mutableStateOf((1..count).map {
             ProviderInstance("12345678-1234-1234-1234-%012d".format(it), PrototypeService.TWITCH, "Account $it")
@@ -31,9 +25,9 @@ class ProviderInstancesScreenTest {
         val removed = mutableListOf<String>()
         val reordered = mutableListOf<List<String>>()
         @Composable fun Render() {
-            ProviderInstancesScreen(entries, emptyList(), busy, null, {}, { _, _, _ -> }, {},
+            ProviderInstancesScreen(entries, busy, null, {}, {}, onOpenProvider = { opened = it },
                 onCreate = { entries = entries + ProviderInstance("12345678-1234-1234-1234-999999999999", it, it.title) },
-                onOpenProvider = { opened = it }, onReorder = { ids ->
+                onReorder = { ids ->
                     reordered.add(ids); entries = ids.map { id -> entries.single { it.id == id } }; null
                 }, onRemove = { id -> removed.add(id); entries = entries.filterNot { it.id == id } })
         }
@@ -41,7 +35,7 @@ class ProviderInstancesScreenTest {
     @Test fun configureOpensProviderDetailDirectly() {
         var opened: String? = null
         compose.setContent { TachiaiPrototypeTheme {
-            ProviderInstancesScreen(defaultProviderInstances(), emptyList(), false, null, {}, { _, _, _ -> }, {},
+            ProviderInstancesScreen(defaultProviderInstances(), false, null, {}, {},
                 onOpenProvider = { opened = it })
         } }
         compose.onNodeWithTag("Provider row ${defaultProviderInstanceId(PrototypeService.ABEMA)}").performScrollTo().performClick()
@@ -153,7 +147,7 @@ class ProviderInstancesScreenTest {
         var busy by mutableStateOf(false)
         var requested: List<String>? = null
         compose.setContent { TachiaiPrototypeTheme {
-            ProviderInstancesScreen(entries, emptyList(), busy, null, {}, { _, _, _ -> }, {},
+            ProviderInstancesScreen(entries, busy, null, {}, {}, onOpenProvider = {},
                 onReorder = { requested = it; busy = true; write })
         } }
         val handle = compose.onNodeWithContentDescription("Reorder provider: Account 1")
@@ -167,75 +161,5 @@ class ProviderInstancesScreenTest {
         compose.runOnIdle { busy = false; write.complete() }
         compose.waitForIdle()
         assertTrue(top(entries.first().id) < top(entries.last().id))
-    }
-    @Test fun selectedInstanceNameSavesOnEditAndRestoresWithoutAnotherSave() {
-        val restoration = StateRestorationTester(compose)
-        lateinit var focus: FocusManager
-        var savedId: String? = null
-        var savedName: String? = null
-        restoration.setContent { TachiaiPrototypeTheme {
-            focus = LocalFocusManager.current
-            ProviderInstancesScreen(defaultProviderInstances() + extra, emptyList(), false, null, {},
-                { id, name, route -> savedId = id; savedName = name; assertEquals(SourceRouteChoice.system, route) }, {},
-                twitchLogin = { id -> Text(if (id == extra.id) "Second instance login" else "Default instance login") })
-        } }
-        compose.onNodeWithTag("Provider row ${extra.id}").performScrollTo().performClick()
-        compose.onNodeWithText("Second instance login").performScrollTo().assertExists()
-        compose.onNodeWithText("Default instance login").assertDoesNotExist()
-        compose.onNodeWithText("Provider instance name").performScrollTo().performTextReplacement("My second account")
-        compose.runOnIdle { focus.clearFocus(force = true) }
-        closeSoftKeyboard(); compose.waitForIdle()
-        compose.runOnIdle { assertEquals(extra.id, savedId); assertEquals("My second account", savedName) }
-        restoration.emulateSavedInstanceStateRestore()
-        compose.onNodeWithText("My second account").performScrollTo().assertExists()
-        compose.onNodeWithText("Second instance login").performScrollTo().assertExists()
-        compose.onNodeWithText("Save Twitch 2 setup").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(extra.id, savedId); assertEquals("My second account", savedName) }
-    }
-    @Test fun creationAndDuplicateNameValidationCannotMutateAnotherInstance() {
-        val instances = mutableStateOf(defaultProviderInstances())
-        var created: PrototypeService? = null
-        var saves = 0
-        lateinit var focus: FocusManager
-        compose.setContent { TachiaiPrototypeTheme {
-            focus = LocalFocusManager.current
-            ProviderInstancesScreen(instances.value, emptyList(), false, null, {}, { _, _, _ -> saves++ }, {},
-                onCreate = { created = it; instances.value = instances.value + extra })
-        } }
-        compose.onNodeWithText("Add Twitch instance").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(PrototypeService.TWITCH, created); assertEquals(0, saves) }
-        compose.onNodeWithTag("Provider row ${extra.id}").performScrollTo().performClick()
-        compose.onNodeWithText("Provider instance name").performScrollTo().performTextReplacement("Twitch")
-        compose.runOnIdle { focus.clearFocus(force = true) }
-        closeSoftKeyboard(); compose.waitForIdle()
-        compose.onNodeWithText("Use a unique name, up to 64 printable characters.").performScrollTo().assertExists()
-        compose.runOnIdle { assertEquals(0, saves) }
-    }
-
-    @Test fun unicodeNameValidationMatchesRegistryRootLowercasePolicy() {
-        val instances = defaultProviderInstances().map {
-            if (it.service == PrototypeService.TWITCH) it.copy(customName = "Account \u0130") else it
-        } + extra
-        lateinit var focus: FocusManager
-        var savedId: String? = null
-        var savedName: String? = null
-        compose.setContent { TachiaiPrototypeTheme {
-            focus = LocalFocusManager.current
-            ProviderInstancesScreen(instances, emptyList(), false, null, {},
-                { id, name, route -> savedId = id; savedName = name; assertEquals(SourceRouteChoice.system, route) }, {})
-        } }
-        compose.onNodeWithTag("Provider row ${extra.id}").performScrollTo().performClick()
-        compose.onNodeWithText("Provider instance name").performScrollTo().performTextReplacement("Account i\u0307")
-        compose.runOnIdle { focus.clearFocus(force = true) }
-        closeSoftKeyboard(); compose.waitForIdle()
-        // ROOT lowercasing expands capital dotted I to i + combining dot.
-        compose.onNodeWithText("Use a unique name, up to 64 printable characters.").performScrollTo().assertExists()
-        compose.runOnIdle { assertNull(savedId) }
-        compose.onNodeWithText("Provider instance name").performScrollTo().performTextReplacement("Account I")
-        compose.runOnIdle { focus.clearFocus(force = true) }
-        closeSoftKeyboard(); compose.waitForIdle()
-        // Plain I lowercases to i without the dot, so this distinct name is allowed.
-        compose.onNodeWithText("Save Twitch 2 setup").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(extra.id, savedId); assertEquals("Account I", savedName) }
     }
 }

@@ -2,17 +2,12 @@ package net.fstab.tachiai.presentation
 
 import net.fstab.tachiai.model.isCanonicalUuid
 import net.fstab.tachiai.model.modelLimits
-import net.fstab.tachiai.model.providerNamesMatch
 import net.fstab.tachiai.model.providerReservedInstanceId
 import net.fstab.tachiai.model.providerRegistryUncommittedDefault
 import net.fstab.tachiai.feature.connections.android
 
 // The model's provider instances, the web app's limit too.
 internal val MAX_PROVIDER_INSTANCES: Int = modelLimits().maxProviderInstances.toInt()
-
-// The model's name clash rule: equal ignoring case.
-internal fun sameProviderInstanceName(first: String, second: String): Boolean =
-    wellFormedUtf16(first) && wellFormedUtf16(second) && providerNamesMatch(first, second)
 
 // Reserved stable identities retain the original provider settings and LOCAL grant (the model's).
 private val reservedProviderInstanceIds = PrototypeService.entries.associateWith {

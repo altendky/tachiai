@@ -96,8 +96,6 @@ internal data class CatalogCapabilities(
     val collections: List<CatalogCollection> = emptyList(),
     val browseTitle: String = "All",
     val initialCollectionId: String? = null,
-    val childrenTitle: String = "Items",
-    val childrenHeadingPrefix: String = "Items under",
     val childCapabilities: List<CatalogChildrenCapability> = emptyList(),
 ) {
     init {
@@ -105,7 +103,6 @@ internal data class CatalogCapabilities(
         require(childCapabilities.size <= 16 && childCapabilities.map { it.kind to it.intent }.distinct().size == childCapabilities.size)
         require(validModelText(browseTitle, MODEL_LIMITS.maxCatalogLabel))
         require(initialCollectionId == null || collections.any { it.id == initialCollectionId })
-        for (label in listOf(childrenTitle, childrenHeadingPrefix)) require(validModelText(label, MODEL_LIMITS.maxCatalogLabel))
     }
 
     fun childrenFor(resource: CatalogResource, providerId: ProviderId): CatalogChildrenCapability? {

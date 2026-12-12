@@ -142,12 +142,12 @@ class AndroidTwitchLiveIdentityResolverTest {
     @Test fun rateHintSurvivesNewResolverAndBlocksExplicitRetryUntilDeadlineWithoutWaiting() {
         val fixture = Fixture(); fixture.status = 429
         fixture.resolver().use { assertEquals(CatalogFailure.RATE_LIMITED, (it.begin(resource) as CatalogResult.Failure).reason) }
-        assertEquals(1, fixture.requests); assertTrue(fixture.retryGate.isBlocked(fixture.id))
+        assertEquals(1, fixture.requests); assertNotNull(fixture.retryGate.retryAt(fixture.id))
         fixture.status = 200
         fixture.resolver().use { assertEquals(2_000L, (it.begin(resource) as CatalogResult.Failure).retryAtEpochMs) }
         assertEquals(1, fixture.requests); assertEquals(1, fixture.authRequests)
         fixture.now = 2_000L
-        assertFalse(fixture.retryGate.isBlocked(fixture.id))
+        assertNull(fixture.retryGate.retryAt(fixture.id))
         fixture.resolver().use { assertEquals("renamed_channel", identity(it.begin(resource)).login) }
         assertEquals(3, fixture.requests)
     }

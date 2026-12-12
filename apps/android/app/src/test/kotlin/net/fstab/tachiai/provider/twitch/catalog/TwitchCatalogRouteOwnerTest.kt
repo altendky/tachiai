@@ -20,7 +20,7 @@ class TwitchCatalogRouteOwnerTest {
         ProviderInstance(instanceId, PrototypeService.TWITCH, "Twitch 2", setup = ProviderSetup(route))
     private fun profile(host: String = "proxy.example.test") = parseConnectionProfile("http://user:fixture-secret@$host:3128".toByteArray())
     private fun owner(selected: ProviderInstance, route: ConnectionProfile? = null) =
-        readTwitchCatalogRouteOwner(instanceId, { listOf(selected) }, { checkNotNull(route) })
+        captureTwitchCatalogRouteOwner(instanceId, { listOf(selected) }, { ids -> ids.associateWith { checkNotNull(route) } })
 
     @Test fun onlyExplicitSavedSystemChoicePermitsNoProfile() {
         val selected = owner(instance())
@@ -31,7 +31,7 @@ class TwitchCatalogRouteOwnerTest {
             assertThrows(IllegalStateException::class.java) { owner(it) }
         }
         assertThrows(IllegalStateException::class.java) {
-            readTwitchCatalogRouteOwner(instanceId, { emptyList() }, { error("Must not read stale profile") })
+            captureTwitchCatalogRouteOwner(instanceId, { emptyList() }, { error("Must not read stale profile") })
         }
         val imported = instance(SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION, routeId, "Private route"))
         assertThrows(IllegalStateException::class.java) { owner(imported) }

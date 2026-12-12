@@ -172,7 +172,10 @@
   too narrow for the secondary Twitch page on the tested Pixel 6. Compact
   two-pane rendering is temporarily permitted in debug builds below provider
   minimum dimensions to measure concurrency; release builds retain the size
-  gate, and this is not a final layout decision.
+  gate, and this is not a final layout decision. The two-pane browser layout
+  was removed in [#1561](https://github.com/altendky/tachiai/issues/1561) after
+  its last two-pane caller was retired; the remaining debug ABEMA browser
+  diagnostic shows one pane.
 - Android currently uses minimum API 26, compile API 37.2, and target API 37,
   pending evidence from the actual target devices.
 - **Matta!** may label a realignment interaction, paired with descriptive

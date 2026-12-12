@@ -20,6 +20,14 @@ internal fun legacyConfiguredSources(instance: ProviderInstance, setups: Map<Pro
             qualities[source] ?: NativeQualityPreferences())
     }
 
+// The former built-in stream a configured item names, if any.
+internal fun legacyPrototypeSource(source: ConfiguredSource): PrototypeSource? = PrototypeSource.entries.singleOrNull {
+    source.entry.resource == prototypeCatalogResource(it)
+}
+
+// A former built-in stream's short title, without its service.
+internal val PrototypeSource.optionTitle: String get() = title.removePrefix("${service.title} · ")
+
 // The core's rule for a saved built-in Twitch live entry, which a setup read drops.
 internal fun legacyTwitchLiveSource(source: ConfiguredSource): Boolean =
     pickerLegacyTwitchLive(source.instanceId, source.id, source.entry.resource.coreKey())

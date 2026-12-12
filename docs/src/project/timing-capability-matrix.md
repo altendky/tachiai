@@ -735,6 +735,11 @@ load outcome, and no protected page was captured or inspected.
 
 ### Native page lifecycle diagnostics — prepared 2026-10-04
 
+These page, popup and browser-settings diagnostics, and the sign-in popup,
+were removed in [#1561](https://github.com/altendky/tachiai/issues/1561): no
+remaining request opted into them after the probes below were retired. The
+notes below are historical evidence.
+
 The protected session adapters now explicitly opt into `TachiaiPage` logging
 through `BrowserRequest.logNativePageEvents`; normal requests opt out. Release
 builds emit nothing even for opted-in requests. Each opted-in debug WebView

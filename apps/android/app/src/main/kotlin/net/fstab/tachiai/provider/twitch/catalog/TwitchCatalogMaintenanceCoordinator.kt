@@ -13,8 +13,6 @@ import net.fstab.tachiai.provider.twitch.TWITCH_ACCOUNT_POLICY
 // Hourly validation starts this long before the freshness deadline, bounded by
 // half the span. Temporary failures retry at this spacing while still before it.
 // The schedule is the shared core's (#991).
-internal val TWITCH_CATALOG_MAINTENANCE_LEAD_MS = TWITCH_ACCOUNT_POLICY.maintenanceLeadMs
-internal val TWITCH_CATALOG_MAINTENANCE_RETRY_MS = TWITCH_ACCOUNT_POLICY.maintenanceRetryMs
 
 // Identity excludes mutable expiry: official validation can tighten the same
 // pair without rotating it. Neither identity nor receipts enter UI or storage.

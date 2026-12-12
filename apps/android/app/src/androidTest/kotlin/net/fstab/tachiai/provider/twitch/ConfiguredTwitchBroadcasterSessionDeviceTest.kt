@@ -252,7 +252,7 @@ class ConfiguredTwitchBroadcasterSessionDeviceTest {
                         "background" -> fixture.active.set(false)
                         "catalog-forget" -> fixture.catalogStore.invalidate()
                         "local-forget" -> fixture.local.valid.set(false)
-                        "deadline" -> fixture.mono += TWITCH_CATALOG_VALIDATION_INTERVAL_MS
+                        "deadline" -> fixture.mono += TWITCH_ACCOUNT_POLICY.validationIntervalMs
                         "binding-close" -> fixture.bindingOpen.set(false)
                         "lease-replaced" -> {
                             val replacement = Executors.newSingleThreadExecutor()

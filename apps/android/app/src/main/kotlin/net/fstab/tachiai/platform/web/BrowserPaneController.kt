@@ -5,19 +5,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.net.URI
-import net.fstab.tachiai.presentation.PaneId
 import net.fstab.tachiai.provider.BrowserCommand
 import net.fstab.tachiai.provider.ProviderAdapter
 import net.fstab.tachiai.BuildConfig
 import net.fstab.tachiai.core.BrowserPaneStatus
-import net.fstab.tachiai.core.browserCommandPoll
 import net.fstab.tachiai.core.browserPaneStatusText
 import net.fstab.tachiai.core.render
 
-// The pane's status lines and acknowledgment wait, as the shared core words and
-// times them (#1382).
+// The pane's status lines, as the shared core words them (#1382).
 private fun BrowserPaneStatus.text(): String = browserPaneStatusText(this).render()
-private val COMMAND_POLL = browserCommandPoll()
 
 class BrowserPaneController internal constructor(
     private val adapter: ProviderAdapter,
@@ -28,28 +24,10 @@ class BrowserPaneController internal constructor(
     private var nextRequestId = 0L
     private var diagnosticEpoch = 0L
     private var diagnosticRequest = 0L
-    private val pending = mutableMapOf<PaneId?, Long>()
-    private var paneStatuses by mutableStateOf<Map<PaneId, String>>(emptyMap())
+    private var pending: Long? = null
 
     var status by mutableStateOf(BrowserPaneStatus.Loading.text())
         private set
-
-    internal var latestPopupEvent by mutableStateOf<PopupDiagnosticEvent?>(null)
-        private set
-    internal var lastPopupFailure by mutableStateOf<PopupDiagnosticEvent?>(null)
-        private set
-    private var latestPopupId = 0
-
-    internal fun recordPopupEvent(event: PopupDiagnosticEvent) {
-        logPopupEvent(event)
-        if (event.popupId < latestPopupId) return
-        latestPopupId = event.popupId
-        latestPopupEvent = event
-        if (event.kind == PopupEventKind.OPENED) {
-            lastPopupFailure = null
-        }
-        if (event.kind.failure) lastPopupFailure = event
-    }
 
     internal fun attach(webView: WebView, requestedUri: URI) {
         invalidateCommands()
@@ -113,64 +91,34 @@ class BrowserPaneController internal constructor(
         }
     }
 
-    fun statusFor(pane: PaneId): String = paneStatuses[pane] ?: status
-
-    fun execute(command: BrowserCommand, pane: PaneId? = null) {
+    fun execute(command: BrowserCommand) {
         val requestId = ++nextRequestId
-        pending[pane] = requestId
+        pending = requestId
         val view = webView ?: run {
-            updateStatus(pane, BrowserPaneStatus.SurfaceUnavailable.text())
+            status = BrowserPaneStatus.SurfaceUnavailable.text()
             return
         }
         val uri = view.url?.let(::parseUri) ?: run {
-            updateStatus(pane, BrowserPaneStatus.ControlsUnavailable.text())
+            status = BrowserPaneStatus.ControlsUnavailable.text()
             return
         }
         val requested = requestedUri ?: run {
-            updateStatus(pane, BrowserPaneStatus.ControlsUnavailable.text())
+            status = BrowserPaneStatus.ControlsUnavailable.text()
             return
         }
-        val targeted = pane?.let { adapter.scriptForPane(it, command, requestId, requested, uri) }
-        val script = if (pane == null) adapter.scriptFor(command, requested, uri) else targeted?.send
-        if (script == null) {
-            updateStatus(pane, BrowserPaneStatus.ControlsUnavailable.text())
+        val script = adapter.scriptFor(command, requested, uri) ?: run {
+            status = BrowserPaneStatus.ControlsUnavailable.text()
             return
         }
         view.evaluateJavascript(script) { result ->
-            if (this.webView !== view || pending[pane] != requestId) return@evaluateJavascript
-            if (result == "\"pending\"" && targeted?.poll != null) {
-                updateStatus(pane, BrowserPaneStatus.AwaitingAcknowledgment.text())
-                pollResult(view, pane, requestId, targeted.poll, COMMAND_POLL.attempts.toInt())
-                return@evaluateJavascript
-            }
-            val outcome = result?.trim('"')
-            updateStatus(pane, describeOutcome(outcome))
+            if (this.webView !== view || pending != requestId) return@evaluateJavascript
+            status = describeOutcome(result?.trim('"'))
         }
-    }
-
-    private fun pollResult(view: WebView, pane: PaneId?, requestId: Long, script: String, remaining: Int) {
-        view.postDelayed({
-            if (this.webView !== view || pending[pane] != requestId) return@postDelayed
-            view.evaluateJavascript(script) { result ->
-                if (this.webView !== view || pending[pane] != requestId) return@evaluateJavascript
-                if (result == null || result == "null") {
-                    if (remaining > 1) pollResult(view, pane, requestId, script, remaining - 1)
-                    else updateStatus(pane, BrowserPaneStatus.NotAcknowledged.text())
-                } else {
-                    updateStatus(pane, describeOutcome(result.trim('"')))
-                }
-            }
-        }, COMMAND_POLL.intervalMs.toLong())
-    }
-
-    private fun updateStatus(pane: PaneId?, value: String) {
-        if (pane == null) status = value else paneStatuses = paneStatuses + (pane to value)
     }
 
     private fun invalidateCommands() {
         diagnosticEpoch += 1
-        pending.clear()
-        paneStatuses = emptyMap()
+        pending = null
     }
 
     private fun describeOutcome(outcome: String?): String = BrowserPaneStatus.Outcome(outcome).text()

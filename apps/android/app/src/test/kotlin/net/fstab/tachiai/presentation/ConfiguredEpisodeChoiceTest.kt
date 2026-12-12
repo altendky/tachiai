@@ -36,8 +36,9 @@ class ConfiguredEpisodeChoiceTest {
         val encoded = day12.encode()
         assertTrue(encoded.all { it.code in 33..126 })
         assertEquals(day12, ConfiguredEpisodeChoice.decode(encoded))
+        // 1025 is one past the model's limit (decode_android_episode).
         for (bad in listOf(null, "", "e2" + encoded.drop(2), encoded + "|x", encoded.replace("|episode|", "|episode |"),
-            encoded.dropLast(1) + "=", "x".repeat(ConfiguredEpisodeChoice.MAX_ENCODED + 1)))
+            encoded.dropLast(1) + "=", "x".repeat(1025)))
             assertNull(bad, ConfiguredEpisodeChoice.decode(bad))
         assertThrows(IllegalArgumentException::class.java) { episode("e", title = " padded ") }
         assertThrows(IllegalArgumentException::class.java) { episode("e", title = "") }

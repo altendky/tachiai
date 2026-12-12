@@ -13,7 +13,7 @@ class AndroidConnectionReaderTest {
         readConnectionUri(resolver, Uri.parse("content://net.fstab.fixture.connections/$path"), signal, SystemClock.elapsedRealtime() + duration)
 
     @Test fun actualProviderBytesAreReadAndValidatedWithoutFilenameTrust() {
-        assertEquals(ConnectionKind.WIREGUARD, parseConnectionProfile(read("wireguard")).kind)
+        assertEquals(WireGuardRouteProtocol.kind, parseConnectionProfile(read("wireguard")).kind)
         assertEquals("proxy.example.test:3128", parseConnectionProfile(read("proxy")).endpoint)
         assertThrows(ConnectionImportFailure::class.java) { read("oversized") }
         assertThrows(ConnectionImportFailure::class.java) { parseConnectionProfile(read("invalid-utf8")) }

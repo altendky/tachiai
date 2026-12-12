@@ -229,13 +229,3 @@ internal interface ProviderCatalog : AutoCloseable {
     fun liveLogin(login: String): CatalogResult<String?> = CatalogResult.Failure(CatalogFailure.UNSUPPORTED)
     override fun close() {}
 }
-
-internal class ProviderCatalogRegistry(factories: Map<ProviderId, (String) -> ProviderCatalog>) {
-    private val factories = factories.toMap()
-    fun create(providerId: ProviderId, instanceId: String): ProviderCatalog? {
-        require(validProviderInstanceId(instanceId))
-        val catalog = factories[providerId]?.invoke(instanceId) ?: return null
-        check(catalog.providerId == providerId && catalog.instanceId == instanceId)
-        return catalog
-    }
-}

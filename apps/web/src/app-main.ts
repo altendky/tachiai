@@ -131,7 +131,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   let config: AppConfig | undefined, screen = decodeScreen(), writes = 0, watching = false, error = '';
   // The last setup read, shown when a later read fails, as Android keeps its
   // lists; nothing is read yet when both are unset.
-  let lastConfig: AppConfig | undefined, setupFailed = false;
+  // The model's default instances, shown after a failed first read once the
+  // model has loaded (#1496); none when it cannot load.
+  let lastConfig: AppConfig | undefined, setupFailed = false, defaultConfig: AppConfig | undefined;
   // A/B choices apply at once; one not yet saved stays chosen (Android's
   // rememberPickerAssignments), and the latest save's failure is reported.
   let draft: { assignments: AppConfig['assignments']; revision: number } | undefined, assignmentRevision = 0, assignmentsUnsaved = false;
@@ -223,7 +225,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // instances after a failed first read, with the current A/B choices, a
   // removed stream's feed left empty (the core's SetupRead).
   const pickerSetup = (): AppConfig | undefined => {
-    const base = config ?? (setupFailed ? lastConfig ?? defaultAppConfig() : undefined);
+    const base = config ?? (setupFailed ? lastConfig ?? defaultConfig : undefined);
     if (!base || !picker) return undefined;
     const shown = draft ? { ...base, assignments: structuredClone(draft.assignments) } : base;
     return pickerApply(picker, shown, pickerSetupRead(shown)).config;
@@ -310,7 +312,12 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         syncLive(); live.setup(core, value); render();
         // A removed choice leaves its slot empty, saved, so Watch never stays blocked (the core's SetupRead).
         if (!draft && pickerApply(core, value, pickerSetupRead(value)).changed) chooseAssignments(); } }
-    catch { if (version === readVersion) { config = undefined; setupFailed = true; playback?.configChanged?.(undefined); accounts?.suspend?.(); render(); } }
+    catch {
+      // The default view waits for the model, whose default it shows.
+      const fallback = lastConfig ? undefined : await defaultAppConfig().catch(() => undefined);
+      if (version === readVersion) { config = undefined; setupFailed = true; defaultConfig ??= fallback;
+        playback?.configChanged?.(undefined); accounts?.suspend?.(); render(); }
+    }
   };
   const navigate = async (next: Screen, replace = false) => {
     // While Watch starts, the core's watch_navigation decides (#1249), as on

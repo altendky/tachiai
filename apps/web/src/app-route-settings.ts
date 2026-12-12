@@ -52,9 +52,12 @@ export class AppRouteSettings {
   private tooLarge() {
     const generation = this.generation;
     void loadAppModel().then(model => { if (generation === this.generation) { this.error(appRouteRefusal(model, 'size', offered())); this.changed(); } },
-      () => { if (generation === this.generation) { this.message = APP_ROUTE_UNREADABLE; this.changed(); } });
+      () => { if (generation === this.generation) { this.message = this.unreadable(); this.changed(); } });
   }
   private error(error: AppRouteError) { this.message = error.message; }
+  // Android's unreadable configuration: the model's text
+  // (route_import_unreadable_text), or its copy if the model did not load.
+  private unreadable() { return this.model ? renderText(this.model.routeImportUnreadableText()) : APP_ROUTE_UNREADABLE; }
   private async read() {
     const generation = ++this.readGeneration;
     try {
@@ -78,7 +81,7 @@ export class AppRouteSettings {
       this.draft = draft; this.name = ''; this.message = this.say({ kind: 'reviewBeforeSaving' });
     } catch (error) {
       // An unexpected failure reads as Android's unreadable configuration.
-      if (generation !== this.generation) return; this.draft = undefined; this.message = error instanceof AppRouteError ? error.message : APP_ROUTE_UNREADABLE;
+      if (generation !== this.generation) return; this.draft = undefined; this.message = error instanceof AppRouteError ? error.message : this.unreadable();
     }
     this.changed();
   }
@@ -117,7 +120,7 @@ export class AppRouteSettings {
           if (selected.size > model.modelLimits().routeImportLimit) { this.tooLarge(); return; }
           return selected.arrayBuffer().then(bytes => { if (generation === this.generation) return this.preview(new Uint8Array(bytes)); });
         })
-          .catch(() => { if (generation === this.generation) { this.message = APP_ROUTE_UNREADABLE; this.changed(); } })
+          .catch(() => { if (generation === this.generation) { this.message = this.unreadable(); this.changed(); } })
           .finally(() => { this.busy = false; this.changed(); });
       };
       // As on Android, the route limit is reported when saving.

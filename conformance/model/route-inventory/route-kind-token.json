@@ -1,0 +1,61 @@
+{
+  "function": "route_kind_token",
+  "description": "A kind's stored token.",
+  "cases": [
+    {
+      "name": "wireguard",
+      "input": {
+        "kind": {
+          "kind": "wireguard"
+        }
+      },
+      "expected": "wireguard"
+    },
+    {
+      "name": "http-connect",
+      "input": {
+        "kind": {
+          "kind": "httpConnect"
+        }
+      },
+      "expected": "http-connect"
+    },
+    {
+      "name": "socks5",
+      "input": {
+        "kind": {
+          "kind": "socks5"
+        }
+      },
+      "expected": "socks5"
+    },
+    {
+      "name": "openvpn",
+      "input": {
+        "kind": {
+          "kind": "openvpn"
+        }
+      },
+      "expected": "openvpn"
+    },
+    {
+      "name": "openconnect",
+      "input": {
+        "kind": {
+          "kind": "openconnect"
+        }
+      },
+      "expected": "openconnect"
+    },
+    {
+      "name": "unsupported",
+      "input": {
+        "kind": {
+          "kind": "unsupported",
+          "token": "future-kind"
+        }
+      },
+      "expected": "future-kind"
+    }
+  ]
+}

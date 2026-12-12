@@ -105,6 +105,7 @@ test('refused imports, the field label, the help and the titles are the core\'s 
       label: own.appRouteLabel(model, ['socks5', 'wireguard', 'http-connect']),
       help: own.appRouteHelp(model, own.APP_ROUTE_KINDS),
       titles: own.APP_ROUTE_KINDS.map((kind: string) => own.appRouteTitle(model, kind)),
+      kinds: [own.APP_ROUTE_KINDS, model.routeKinds().map((kind: any) => model.routeKindToken(kind))],
       unreadable: [own.APP_ROUTE_UNREADABLE, (await import('/harness/src/core-text.ts')).renderText(model.routeImportUnreadableText())],
     };
   })).toEqual({
@@ -120,8 +121,10 @@ test('refused imports, the field label, the help and the titles are the core\'s 
     label: 'WireGuard configuration or http:// proxy URL or socks5:// proxy URL',
     help: 'Import and save WireGuard or HTTP CONNECT proxy or SOCKS5 proxy or OpenVPN or OpenConnect route configurations, then assign one in ' +
       'Providers. Saving does not connect or change your system VPN; the native viewer opens the selected route at playback.',
-    titles: ['HTTP CONNECT proxy', 'SOCKS5 proxy', 'WireGuard', 'OpenVPN', 'OpenConnect'],
-    // Shown without the model too, so the page keeps a copy of the model's line.
+    titles: ['WireGuard', 'HTTP CONNECT proxy', 'SOCKS5 proxy', 'OpenVPN', 'OpenConnect'],
+    // The page's list of kinds is the model's, by token.
+    kinds: Array(2).fill(['wireguard', 'http-connect', 'socks5', 'openvpn', 'openconnect']),
+    // Shown if the model does not load, so the page keeps a copy of its line.
     unreadable: Array(2).fill('Could not read the configuration. Try sharing the downloaded file again, or use Import file.'),
   });
 });

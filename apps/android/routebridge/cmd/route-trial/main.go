@@ -1,5 +1,7 @@
 // Command route-trial is a bounded development diagnostic, not a deployed web
 // companion. Private configuration arrives on stdin; diagnostics never echo it.
+// Its profile is the shared model's WireGuard transport values
+// (reveal_route_transport), which the caller derives from the export.
 package main
 
 import (

@@ -69,7 +69,7 @@ function storageBytes(model: TachiaiModel, inventory: Inventory): Uint8Array<Arr
 // run stays stored, as on Android.
 function summaries(model: TachiaiModel, inventory: Inventory): AppRouteSummary[] {
   return model.routeInventorySummaries(inventory).flatMap(summary => {
-    const kind = appKind(summary.kind);
+    const kind = appKind(model, summary.kind);
     return kind && summary.endpoint !== null ? [{ id: summary.id, name: summary.name, kind, endpoint: summary.endpoint, publicKey: summary.publicKey }] : [];
   });
 }
@@ -243,7 +243,7 @@ export class AppRouteStore {
       if (!validAppRouteName(model, name)) failAppRoute('NAME');
       const updated = withHandle(admitAppRoute(model, privateAppRouteConfiguration(imported)), route => {
         const info = model.parsedRouteInfo(route);
-        if (appKind(info.kind) !== imported.kind || info.endpoint !== imported.endpoint) failAppRoute('VALUE');
+        if (appKind(model, info.kind) !== imported.kind || info.endpoint !== imported.endpoint) failAppRoute('VALUE');
         try { return model.routeInventoryAdd(previous.inventory, crypto.randomUUID(), name, route); }
         catch (error) {
           const refused = modelError<{ error?: { path: string; reason: { kind: string } } }>(error, 'RecordError')?.error;

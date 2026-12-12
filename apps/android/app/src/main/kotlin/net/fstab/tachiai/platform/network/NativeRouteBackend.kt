@@ -31,9 +31,9 @@ internal class NativeRouteBackend(private val route: Route, purpose: RoutePurpos
                     security, preparation, binding.routeJob ?: throw java.io.IOException("Bound route unsupported"))
                 val route = when (profile?.protocol) {
                     null -> Routebridge.newSystemBound(security.username, security.password, security.realm, security.allowedHosts, binding)
-                    HttpProxyRouteProtocol -> Routebridge.newHttpProxyBound(profile.configuration, security.username, security.password,
+                    HttpProxyRouteProtocol -> Routebridge.newHttpProxyBound(profile.transport(), security.username, security.password,
                         security.realm, security.allowedHosts, binding)
-                    Socks5RouteProtocol -> Routebridge.newSocks5Bound(profile.configuration, security.username, security.password,
+                    Socks5RouteProtocol -> Routebridge.newSocks5Bound(profile.transport(), security.username, security.password,
                         security.realm, security.allowedHosts, binding)
                     else -> throw java.io.IOException("Bound route unsupported")
                 }

@@ -109,15 +109,15 @@
   },
   {
    "suites": "provider-registry/provider-reserved-instance-id.json",
-   "reason": "The reserved instance IDs; the web keeps literal copies only for the default view shown when the model could not load."
+   "reason": "The reserved instance IDs: the web app shows the model's default instances (setup_bundle_uncommitted_default) and keeps no copy (#1496)."
   },
   {
    "suites": "provider-registry/provider-is-service-default.json",
-   "reason": "Whether the picker's Assign names an instance: the web app calls the model for it once loaded, keeping a literal copy only for the default view shown when the model could not load (#1496)."
+   "reason": "Whether the picker's Assign names an instance: the web app calls the model for it (#1496)."
   },
   {
    "suites": "provider-registry/service-title.json",
-   "reason": "Service titles: the web app calls the model for them once loaded, keeping a literal copy only for the default view shown when the model could not load (#1496)."
+   "reason": "Service titles: the web app calls the model for them (#1496)."
   },
   {
    "suites": "provider-registry/provider-registry-",
@@ -162,6 +162,26 @@
   {
    "suites": "route-openconnect/reveal-openconnect-key.json",
    "reason": "Reveal function of the opaque route for Android's native route process; no TypeScript equivalent."
+  },
+  {
+   "suites": "route-http-connect/reveal-route-transport.json",
+   "reason": "The route transport's values (#1499), revealed from the opaque route for the native route process on every platform; no TypeScript equivalent."
+  },
+  {
+   "suites": "route-openconnect/reveal-route-transport.json",
+   "reason": "The route transport's values (#1499), revealed from the opaque route for the native route process on every platform; no TypeScript equivalent."
+  },
+  {
+   "suites": "route-openvpn/reveal-route-transport.json",
+   "reason": "The route transport's values (#1499), revealed from the opaque route for the native route process on every platform; no TypeScript equivalent."
+  },
+  {
+   "suites": "route-socks5/reveal-route-transport.json",
+   "reason": "The route transport's values (#1499), revealed from the opaque route for the native route process on every platform; no TypeScript equivalent."
+  },
+  {
+   "suites": "route-wireguard/reveal-route-transport.json",
+   "reason": "The route transport's values (#1499), revealed from the opaque route for the native route process on every platform; no TypeScript equivalent."
   },
   {
    "suites": "route-text/",

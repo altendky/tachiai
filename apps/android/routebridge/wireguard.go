@@ -2,7 +2,6 @@ package routebridge
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/hex"
 	"net"
 	"net/netip"
@@ -13,6 +12,8 @@ import (
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun/netstack"
+
+	"net.fstab.tachiai/routebridge/internal/routetransport"
 )
 
 type wgConfig struct {
@@ -22,193 +23,87 @@ type wgConfig struct {
 	endpoint       string
 }
 
+// keyHex admits only a 32-byte key in the model's lowercase hex, so it can
+// enter a UAPI line unchanged.
 func keyHex(value string) (string, error) {
-	key, err := base64.StdEncoding.DecodeString(value)
-	if err != nil || len(key) != 32 || base64.StdEncoding.EncodeToString(key) != value {
+	key, err := hex.DecodeString(value)
+	if err != nil || len(key) != 32 || hex.EncodeToString(key) != value {
 		return "", errConfig
 	}
-	zero := true
-	for _, b := range key {
-		if b != 0 {
-			zero = false
-		}
-	}
-	if zero {
-		return "", errConfig
-	}
-	return hex.EncodeToString(key), nil
+	return value, nil
 }
 
-func parseWireGuard(config string) (wgConfig, error) {
-	result := wgConfig{mtu: 1280}
-	if len(config) == 0 || len(config) > headerLimit {
+// wireGuardValues converts the shared model's WireGuard transport values
+// (reveal_route_transport). The model parsed and admitted the route's text,
+// including its DNS rule; nothing here reads route text. A value that does
+// not convert fails closed.
+func wireGuardValues(document string) (wgConfig, error) {
+	var values routetransport.WireGuard
+	var result wgConfig
+	if routetransport.Decode(document, &values) != nil || values.MTU < 1 || values.EndpointPort < 1 || values.EndpointPort > 65535 {
 		return result, errConfig
 	}
-	fields := make(map[string]string)
-	section := ""
-	interfaces, peers := 0, 0
-	for _, raw := range strings.Split(config, "\n") {
-		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
-		if line == "" {
-			continue
-		}
-		if strings.HasPrefix(line, "[") {
-			switch line {
-			case "[Interface]":
-				interfaces++
-				if interfaces != 1 || peers != 0 {
-					return result, errConfig
-				}
-				section = "Interface"
-			case "[Peer]":
-				peers++
-				if interfaces != 1 || peers != 1 {
-					return result, errConfig
-				}
-				section = "Peer"
-			default:
+	result.mtu = values.MTU
+	private, err := keyHex(values.PrivateKey)
+	if err != nil {
+		return result, errConfig
+	}
+	public, err := keyHex(values.PublicKey)
+	if err != nil {
+		return result, errConfig
+	}
+	for _, list := range []struct {
+		from []string
+		to   *[]netip.Addr
+	}{{values.Addresses, &result.addresses}, {values.DNS, &result.dns}} {
+		for _, value := range list.from {
+			address, err := netip.ParseAddr(value)
+			if err != nil {
 				return result, errConfig
 			}
-			continue
+			*list.to = append(*list.to, address)
 		}
-		parts := strings.SplitN(line, "=", 2)
-		if len(parts) != 2 || section == "" {
-			return result, errConfig
-		}
-		name, value := strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])
-		field := section + "." + name
-		if value == "" || strings.ContainsAny(value, "\r\n\x00") {
-			return result, errConfig
-		}
-		if _, exists := fields[field]; exists {
-			return result, errConfig
-		}
-		switch field {
-		case "Interface.PrivateKey", "Interface.Address", "Interface.DNS", "Interface.MTU", "Peer.PublicKey", "Peer.PresharedKey", "Peer.AllowedIPs", "Peer.Endpoint", "Peer.PersistentKeepalive":
-		default:
-			return result, errConfig
-		}
-		fields[field] = value
 	}
-	if interfaces != 1 || peers != 1 {
+	// A name resolves on the outer network at start; a literal is used as is.
+	host := values.EndpointHost
+	if _, err := netip.ParseAddr(host); err != nil && !validHost(host) {
 		return result, errConfig
 	}
-	private, err := keyHex(fields["Interface.PrivateKey"])
-	if err != nil {
-		return result, errConfig
-	}
-	public, err := keyHex(fields["Peer.PublicKey"])
-	if err != nil {
-		return result, errConfig
-	}
-	for _, address := range strings.Split(fields["Interface.Address"], ",") {
-		prefix, err := netip.ParsePrefix(strings.TrimSpace(address))
-		if err != nil || prefix.Addr().Is4In6() || prefix.Addr().IsUnspecified() {
-			return result, errConfig
-		}
-		result.addresses = append(result.addresses, prefix.Addr())
-	}
-	if len(result.addresses) > 16 {
-		return result, errConfig
-	}
-	for _, dns := range strings.Split(fields["Interface.DNS"], ",") {
-		ip, err := netip.ParseAddr(strings.TrimSpace(dns))
-		if err != nil || ip.Is4In6() || ip.IsUnspecified() || ip.Zone() != "" {
-			return result, errConfig
-		}
-		result.dns = append(result.dns, ip)
-	}
-	if len(result.dns) > 16 {
-		return result, errConfig
-	}
-	if value, exists := fields["Interface.MTU"]; exists {
-		mtu, err := strconv.Atoi(value)
-		if err != nil || mtu < 576 || mtu > 9000 {
-			return result, errConfig
-		}
-		result.mtu = mtu
-	}
-	for _, address := range result.addresses {
-		if address.Is6() && result.mtu < 1280 {
-			return result, errConfig
-		}
-	}
-	host, port, err := net.SplitHostPort(fields["Peer.Endpoint"])
-	if err != nil {
-		return result, errConfig
-	}
-	portValue, err := strconv.Atoi(port)
-	if err != nil || portValue < 1 || portValue > 65535 {
-		return result, errConfig
-	}
-	if ip, err := netip.ParseAddr(host); err == nil {
-		if ip.Is4In6() || ip.Zone() != "" || ip.IsUnspecified() {
-			return result, errConfig
-		}
-	} else if !validHost(strings.ToLower(host)) {
-		return result, errConfig
-	}
+	endpoint := net.JoinHostPort(host, strconv.Itoa(values.EndpointPort))
 	var ipc strings.Builder
 	ipc.WriteString("private_key=" + private + "\nreplace_peers=true\npublic_key=" + public + "\n")
-	if value, exists := fields["Peer.PresharedKey"]; exists {
-		key, err := keyHex(value)
+	if values.PresharedKey != nil {
+		key, err := keyHex(*values.PresharedKey)
 		if err != nil {
 			return result, errConfig
 		}
 		ipc.WriteString("preshared_key=" + key + "\n")
 	}
-	ipc.WriteString("endpoint=" + net.JoinHostPort(host, port) + "\nreplace_allowed_ips=true\n")
-	allowed := make([]netip.Prefix, 0)
-	for _, value := range strings.Split(fields["Peer.AllowedIPs"], ",") {
-		prefix, err := netip.ParsePrefix(strings.TrimSpace(value))
-		if err != nil || prefix.Addr().Is4In6() {
+	ipc.WriteString("endpoint=" + endpoint + "\nreplace_allowed_ips=true\n")
+	for _, value := range values.AllowedIPs {
+		prefix, err := netip.ParsePrefix(value)
+		if err != nil {
 			return result, errConfig
 		}
-		allowed = append(allowed, prefix.Masked())
-		ipc.WriteString("allowed_ip=" + prefix.Masked().String() + "\n")
+		ipc.WriteString("allowed_ip=" + prefix.String() + "\n")
 	}
-	if len(allowed) > 16 {
-		return result, errConfig
-	}
-	// Configured DNS must actually be routable through this peer. No host DNS
-	// fallback or replacement DNS server is invented for incomplete profiles.
-	for _, dns := range result.dns {
-		covered := false
-		hasFamily := false
-		for _, prefix := range allowed {
-			if prefix.Contains(dns) {
-				covered = true
-			}
-		}
-		for _, address := range result.addresses {
-			if address.Is4() == dns.Is4() {
-				hasFamily = true
-			}
-		}
-		if !covered || !hasFamily {
+	if keepalive := values.PersistentKeepalive; keepalive != nil {
+		if *keepalive < 0 || *keepalive > 65535 {
 			return result, errConfig
 		}
-	}
-	if value, exists := fields["Peer.PersistentKeepalive"]; exists {
-		if value == "off" {
-			value = "0"
-		}
-		n, err := strconv.Atoi(value)
-		if err != nil || n < 0 || n > 65535 {
-			return result, errConfig
-		}
-		ipc.WriteString("persistent_keepalive_interval=" + strconv.Itoa(n) + "\n")
+		ipc.WriteString("persistent_keepalive_interval=" + strconv.Itoa(*keepalive) + "\n")
 	}
 	result.ipc = ipc.String()
-	result.endpoint = net.JoinHostPort(host, port)
+	result.endpoint = endpoint
 	return result, nil
 }
 
 // NewWireGuard creates an in-memory IP/TCP/DNS stack: no Android VpnService,
 // root, OS routes or packet interception. Outer endpoint DNS/UDP uses the
 // system connection; destination DNS and TCP use only the selected peer.
-func NewWireGuard(config, username, password, realm, allowedHosts string) (*Route, error) {
-	dial, cleanup, err := wireGuardTransport(config)
+// transport is the model's WireGuard transport values.
+func NewWireGuard(transport, username, password, realm, allowedHosts string) (*Route, error) {
+	dial, cleanup, err := wireGuardTransport(transport)
 	if err != nil {
 		return nil, err
 	}
@@ -223,16 +118,16 @@ func NewWireGuard(config, username, password, realm, allowedHosts string) (*Rout
 // NewWireGuardEngine starts one device for a saved identity and lends it to
 // leases. Leases of one identity must share it: two devices with the same key
 // displace each other's session at the peer.
-func NewWireGuardEngine(config string) (*Engine, error) {
-	dial, cleanup, err := wireGuardTransport(config)
+func NewWireGuardEngine(transport string) (*Engine, error) {
+	dial, cleanup, err := wireGuardTransport(transport)
 	if err != nil {
 		return nil, err
 	}
 	return newEngine(dial, func() error { cleanup(); return nil }), nil
 }
 
-func wireGuardTransport(config string) (dialFunc, func(), error) {
-	parsed, err := parseWireGuard(config)
+func wireGuardTransport(transport string) (dialFunc, func(), error) {
+	parsed, err := wireGuardValues(transport)
 	if err != nil {
 		return nil, nil, errConfig
 	}

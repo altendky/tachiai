@@ -1,0 +1,784 @@
+{
+  "function": "abema_device_link_answer",
+  "description": "An ABEMA device-token answer for the sign-in trial (#196), in closed words. Pending is the answer observed on 2026-10-11 (#163).",
+  "cases": [
+    {
+      "name": "approved with the four known fields",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwNzc3NjAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "longer",
+          "guest": false,
+          "accepted": true,
+          "playbackDevice": true
+        }
+      }
+    },
+    {
+      "name": "no refresh credential",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwNzc3NjAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": false,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "longer",
+          "guest": false,
+          "accepted": true,
+          "playbackDevice": true
+        }
+      }
+    },
+    {
+      "name": "an empty refresh credential",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwNzc3NjAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": false,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "longer",
+          "guest": false,
+          "accepted": true,
+          "playbackDevice": true
+        }
+      }
+    },
+    {
+      "name": "an expiry and two unknown fields",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwNzc3NjAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"user_1-A\",\"expires_in\":3600,\"scope\":\"CANARY-scope\",\"extra\":null}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": true,
+          "otherFields": 2,
+          "lifetime": "longer",
+          "guest": false,
+          "accepted": true,
+          "playbackDevice": true
+        }
+      }
+    },
+    {
+      "name": "under an hour",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDAwMzU5OSwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "underHour",
+          "guest": false,
+          "accepted": true,
+          "playbackDevice": true
+        }
+      }
+    },
+    {
+      "name": "an hour",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDAwMzYwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "underDay",
+          "guest": false,
+          "accepted": true,
+          "playbackDevice": true
+        }
+      }
+    },
+    {
+      "name": "a day",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA4NjQwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "underMonth",
+          "guest": false,
+          "accepted": true,
+          "playbackDevice": true
+        }
+      }
+    },
+    {
+      "name": "thirty days",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMjU5MjAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "longer",
+          "guest": false,
+          "accepted": true,
+          "playbackDevice": true
+        }
+      }
+    },
+    {
+      "name": "an expired bearer",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "expired",
+          "guest": false,
+          "accepted": false,
+          "playbackDevice": false
+        }
+      }
+    },
+    {
+      "name": "no playback device",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDAwNzIwMH0.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "underDay",
+          "guest": false,
+          "accepted": true,
+          "playbackDevice": false
+        }
+      }
+    },
+    {
+      "name": "the guest's own ID",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDA3MjAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"guest-1\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "underDay",
+          "guest": true,
+          "accepted": false,
+          "playbackDevice": false
+        }
+      }
+    },
+    {
+      "name": "a bearer for another user",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJvdGhlciIsImV4cCI6MTcwMDAwNzIwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "unreadable",
+          "guest": false,
+          "accepted": false,
+          "playbackDevice": false
+        }
+      }
+    },
+    {
+      "name": "an opaque bearer",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-opaque\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "unreadable",
+          "guest": false,
+          "accepted": false,
+          "playbackDevice": false
+        }
+      }
+    },
+    {
+      "name": "no bearer",
+      "input": {
+        "status": 200,
+        "body": "{\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": false,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "unreadable",
+          "guest": false,
+          "accepted": false,
+          "playbackDevice": false
+        }
+      }
+    },
+    {
+      "name": "no user ID",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwNzc3NjAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": false,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "unreadable",
+          "guest": false,
+          "accepted": false,
+          "playbackDevice": false
+        }
+      }
+    },
+    {
+      "name": "a numeric user ID",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwNzc3NjAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":7}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": false,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "unreadable",
+          "guest": false,
+          "accepted": false,
+          "playbackDevice": false
+        }
+      }
+    },
+    {
+      "name": "a null token type",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwNzc3NjAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":null,\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": false,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "longer",
+          "guest": false,
+          "accepted": true,
+          "playbackDevice": true
+        }
+      }
+    },
+    {
+      "name": "an empty object",
+      "input": {
+        "status": 200,
+        "body": "{}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": {
+          "accessToken": false,
+          "tokenType": false,
+          "refreshToken": false,
+          "userId": false,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "unreadable",
+          "guest": false,
+          "accepted": false,
+          "playbackDevice": false
+        }
+      }
+    },
+    {
+      "name": "a 200 that is not an object",
+      "input": {
+        "status": 200,
+        "body": "[]",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": null
+      }
+    },
+    {
+      "name": "a 200 with a repeated field",
+      "input": {
+        "status": 200,
+        "body": "{\"user_id\":\"a\",\"user_id\":\"b\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": null
+      }
+    },
+    {
+      "name": "a 200 whose body was not read",
+      "input": {
+        "status": 200,
+        "body": null,
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "approved",
+        "refusal": null,
+        "grant": null
+      }
+    },
+    {
+      "name": "pending by number",
+      "input": {
+        "status": 400,
+        "body": "{\"code\":16,\"message\":\"CANARY-message\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "pending",
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "AUTHORIZATION_PENDING",
+          "reason": "ABSENT"
+        },
+        "grant": null
+      }
+    },
+    {
+      "name": "pending by name",
+      "input": {
+        "status": 400,
+        "body": "{\"code\":\"AUTHORIZATION_PENDING\",\"message\":\"CANARY-message\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "pending",
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "AUTHORIZATION_PENDING",
+          "reason": "ABSENT"
+        },
+        "grant": null
+      }
+    },
+    {
+      "name": "the pending code with another status",
+      "input": {
+        "status": 401,
+        "body": "{\"code\":16,\"message\":\"CANARY-message\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unrecognized",
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "AUTHORIZATION_PENDING",
+          "reason": "ABSENT"
+        },
+        "grant": null
+      }
+    },
+    {
+      "name": "another 400",
+      "input": {
+        "status": 400,
+        "body": "{\"code\":3,\"message\":\"CANARY-message\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unrecognized",
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "INVALID_ARGUMENT",
+          "reason": "ABSENT"
+        },
+        "grant": null
+      }
+    },
+    {
+      "name": "a 400 that is not JSON",
+      "input": {
+        "status": 400,
+        "body": "CANARY",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unrecognized",
+        "refusal": {
+          "schema": "MALFORMED",
+          "code": "UNVERIFIED",
+          "reason": "UNVERIFIED"
+        },
+        "grant": null
+      }
+    },
+    {
+      "name": "a 400 whose body was not read",
+      "input": {
+        "status": 400,
+        "body": null,
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unrecognized",
+        "refusal": null,
+        "grant": null
+      }
+    },
+    {
+      "name": "an expired device authorization",
+      "input": {
+        "status": 400,
+        "body": "{\"code\":12,\"message\":\"CANARY-message\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "expired",
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "DEVICE_AUTHORIZATION_EXPIRED",
+          "reason": "ABSENT"
+        },
+        "grant": null
+      }
+    },
+    {
+      "name": "expired",
+      "input": {
+        "status": 404,
+        "body": "{\"code\":6,\"message\":\"CANARY-message\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "expired",
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "EXPIRED",
+          "reason": "ABSENT"
+        },
+        "grant": null
+      }
+    },
+    {
+      "name": "an expired sync flow",
+      "input": {
+        "status": 410,
+        "body": "{\"code\":13,\"message\":\"CANARY-message\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "expired",
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "SYNC_CODE_FLOW_EXPIRED",
+          "reason": "ABSENT"
+        },
+        "grant": null
+      }
+    },
+    {
+      "name": "forbidden",
+      "input": {
+        "status": 403,
+        "body": "{\"code\":8,\"message\":\"CANARY-message\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "refused",
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "FORBIDDEN",
+          "reason": "ABSENT"
+        },
+        "grant": null
+      }
+    },
+    {
+      "name": "a 403 without a code",
+      "input": {
+        "status": 403,
+        "body": null,
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unrecognized",
+        "refusal": null,
+        "grant": null
+      }
+    },
+    {
+      "name": "not found",
+      "input": {
+        "status": 404,
+        "body": "{\"code\":1,\"message\":\"CANARY-message\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unrecognized",
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "NOT_FOUND",
+          "reason": "ABSENT"
+        },
+        "grant": null
+      }
+    },
+    {
+      "name": "too many requests",
+      "input": {
+        "status": 429,
+        "body": "{\"code\":14,\"message\":\"CANARY-message\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unanswered",
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "RESOURCE_EXHAUSTED",
+          "reason": "ABSENT"
+        },
+        "grant": null
+      }
+    },
+    {
+      "name": "a server error",
+      "input": {
+        "status": 500,
+        "body": null,
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unanswered",
+        "refusal": null,
+        "grant": null
+      }
+    },
+    {
+      "name": "a server error naming the pending code",
+      "input": {
+        "status": 503,
+        "body": "{\"code\":16,\"message\":\"CANARY-message\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unanswered",
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "AUTHORIZATION_PENDING",
+          "reason": "ABSENT"
+        },
+        "grant": null
+      }
+    },
+    {
+      "name": "a redirect",
+      "input": {
+        "status": 302,
+        "body": null,
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unrecognized",
+        "refusal": null,
+        "grant": null
+      }
+    },
+    {
+      "name": "another success",
+      "input": {
+        "status": 204,
+        "body": null,
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unrecognized",
+        "refusal": null,
+        "grant": null
+      }
+    }
+  ]
+}

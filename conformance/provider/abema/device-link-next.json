@@ -1,0 +1,180 @@
+{
+  "function": "abema_device_link_next",
+  "description": "When the ABEMA device sign-in trial (#196) asks for the token next.",
+  "cases": [
+    {
+      "name": "five seconds when time remains",
+      "input": {
+        "requestedMs": 1000,
+        "expiresIn": 300,
+        "nowMs": 9000,
+        "unanswered": 0
+      },
+      "expected": {
+        "kind": "wait",
+        "ms": 5000
+      }
+    },
+    {
+      "name": "never past the deadline",
+      "input": {
+        "requestedMs": 1000,
+        "expiresIn": 300,
+        "nowMs": 299000,
+        "unanswered": 0
+      },
+      "expected": {
+        "kind": "wait",
+        "ms": 2000
+      }
+    },
+    {
+      "name": "a millisecond before the deadline",
+      "input": {
+        "requestedMs": 1000,
+        "expiresIn": 300,
+        "nowMs": 300999,
+        "unanswered": 0
+      },
+      "expected": {
+        "kind": "wait",
+        "ms": 1
+      }
+    },
+    {
+      "name": "expired at the deadline",
+      "input": {
+        "requestedMs": 1000,
+        "expiresIn": 300,
+        "nowMs": 301000,
+        "unanswered": 0
+      },
+      "expected": {
+        "kind": "expired"
+      }
+    },
+    {
+      "name": "expired after the deadline",
+      "input": {
+        "requestedMs": 1000,
+        "expiresIn": 300,
+        "nowMs": 400000,
+        "unanswered": 0
+      },
+      "expected": {
+        "kind": "expired"
+      }
+    },
+    {
+      "name": "two unanswered requests keep waiting",
+      "input": {
+        "requestedMs": 1000,
+        "expiresIn": 300,
+        "nowMs": 9000,
+        "unanswered": 2
+      },
+      "expected": {
+        "kind": "wait",
+        "ms": 5000
+      }
+    },
+    {
+      "name": "a third unanswered request ends it",
+      "input": {
+        "requestedMs": 1000,
+        "expiresIn": 300,
+        "nowMs": 9000,
+        "unanswered": 3
+      },
+      "expected": {
+        "kind": "unanswered"
+      }
+    },
+    {
+      "name": "the deadline comes before unanswered requests",
+      "input": {
+        "requestedMs": 1000,
+        "expiresIn": 300,
+        "nowMs": 301000,
+        "unanswered": 3
+      },
+      "expected": {
+        "kind": "expired"
+      }
+    },
+    {
+      "name": "the longest lifetime",
+      "input": {
+        "requestedMs": 0,
+        "expiresIn": 3600,
+        "nowMs": 3599000,
+        "unanswered": 0
+      },
+      "expected": {
+        "kind": "wait",
+        "ms": 1000
+      }
+    },
+    {
+      "name": "too long a lifetime",
+      "input": {
+        "requestedMs": 0,
+        "expiresIn": 3601,
+        "nowMs": 0,
+        "unanswered": 0
+      },
+      "expected": {
+        "kind": "expired"
+      }
+    },
+    {
+      "name": "no lifetime",
+      "input": {
+        "requestedMs": 0,
+        "expiresIn": 0,
+        "nowMs": 0,
+        "unanswered": 0
+      },
+      "expected": {
+        "kind": "expired"
+      }
+    },
+    {
+      "name": "a clock before the request",
+      "input": {
+        "requestedMs": 1000,
+        "expiresIn": 300,
+        "nowMs": 999,
+        "unanswered": 0
+      },
+      "expected": {
+        "kind": "expired"
+      }
+    },
+    {
+      "name": "a negative request time",
+      "input": {
+        "requestedMs": -1,
+        "expiresIn": 300,
+        "nowMs": 0,
+        "unanswered": 0
+      },
+      "expected": {
+        "kind": "expired"
+      }
+    },
+    {
+      "name": "a deadline beyond the clock",
+      "input": {
+        "requestedMs": 9007199254740991,
+        "expiresIn": 3600,
+        "nowMs": 9007199254740991,
+        "unanswered": 0
+      },
+      "expected": {
+        "kind": "wait",
+        "ms": 5000
+      }
+    }
+  ]
+}

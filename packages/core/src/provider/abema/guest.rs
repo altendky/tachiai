@@ -210,6 +210,8 @@ pub enum AbemaDeviceChallengeField {
     DeviceCode,
     /// The complete verification URI, shown to the user.
     VerificationUri,
+    /// The code the user enters, shown to the user.
+    UserCode,
 }
 
 /// The challenge's lifetime in seconds and the object holding its fields.
@@ -255,7 +257,7 @@ pub fn abema_device_challenge_expires_in(body: String) -> Result<i64, AbemaAccou
 }
 
 /// One field of a challenge [`abema_device_challenge_expires_in`] accepts:
-/// the device code or the complete verification URI.
+/// the device code, the complete verification URI or the user code.
 #[export]
 pub fn reveal_abema_device_challenge_value(
     body: String,
@@ -265,6 +267,7 @@ pub fn reveal_abema_device_challenge_value(
     let key = match field {
         AbemaDeviceChallengeField::DeviceCode => "device_code",
         AbemaDeviceChallengeField::VerificationUri => "verification_uri_complete",
+        AbemaDeviceChallengeField::UserCode => "user_code",
     };
     string(&value, key).map(str::to_owned)
 }

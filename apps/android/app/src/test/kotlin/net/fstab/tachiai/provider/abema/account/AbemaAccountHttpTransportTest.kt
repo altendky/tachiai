@@ -68,6 +68,7 @@ class AbemaAccountHttpTransportTest {
     private fun transport(connection: Connection, gate: () -> Boolean = { true }, elapsed: () -> Long = { 1000 }) =
         AbemaAccountHttpTransport({ connection }, gate, elapsed, { 1000000 })
     private val profile = URL("https://api.p-c3-e.abema-tv.com/v1/users/guest")
+    private val token = URL("https://abema.tv/api/auth/oauth/device/token")
     private val email = URL("https://api.p-c3-e.abema-tv.com/v1/users/guest/email")
     @Test fun subscriptionProfileMakesOneUnchangedProfileGetAndCleansBeforeMatchingTypedResult() {
         val c = Connection(profile, bytes = """{"profile":{"userId":"guest"},"userSubscriptions":[{"expire":2000,"viewingAuthorities":[{"isPremium":true}],"featureAuthorities":[{"id":"fixture-authority","type":2}]}]}""".toByteArray())
@@ -206,6 +207,25 @@ class AbemaAccountHttpTransportTest {
             assertSame(if (status in listOf(401, 403)) AbemaAccountProfileResult.Rejected else AbemaAccountProfileResult.Inconclusive, result)
             assertEquals(0, c.opened); assertEquals(1, c.disconnected)
         }
+    }
+    // The device sign-in trial's token request (#196).
+    @Test fun deviceTokenPostsTheExactBodyAndReadsOnlyA200OrA4xxJsonAnswer() {
+        val answer = "{\"code\":16,\"message\":\"PRIVATE_PROVIDER_TEXT\"}"
+        for (status in listOf(200, 400, 403, 404)) {
+            val c = Connection(token, status, answer.toByteArray())
+            val reply = transport(c).deviceToken("PRIVATE_BODY", "guest-bearer")
+            assertEquals(status, reply.status); assertEquals(answer, reply.body); assertFalse(reply.toString().contains("PRIVATE"))
+            assertEquals("PRIVATE_BODY", c.sent.toString("UTF-8")); assertEquals("POST", c.requestMethod)
+            assertEquals("application/json", c.getRequestProperty("Content-Type"))
+            assertEquals("Bearer guest-bearer", c.getRequestProperty("Authorization")); assertEquals(1, c.disconnected)
+        }
+        for (status in listOf(201, 204, 302, 500, 503)) {
+            val c = Connection(token, status)
+            val reply = transport(c).deviceToken("PRIVATE_BODY", "guest-bearer")
+            assertEquals(status, reply.status); assertNull(reply.body); assertEquals(0, c.opened); assertEquals(1, c.disconnected)
+        }
+        val page = Connection(token, 403).apply { mediaType = "text/html" }
+        assertNull(transport(page).deviceToken("PRIVATE_BODY", "guest-bearer").body); assertEquals(0, page.opened)
     }
     @Test fun strictUtf8MediaTypeByteBoundsAndOwnerLossDuringReadRefuseClosed() {
         for (bad in 0..3) {

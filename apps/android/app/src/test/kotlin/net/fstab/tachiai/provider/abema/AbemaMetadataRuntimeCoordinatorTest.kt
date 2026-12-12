@@ -542,6 +542,36 @@ class AbemaMetadataRuntimeCoordinatorTest {
             assertNull(f.results.single().accountValidation)
         }
     }
+    // The device sign-in trial's challenge (#196).
+    @Test fun deviceLinkPublishesOnlyAfterConfirmedCleanupAndFinalOwnerCheckAndNeverAsksForTheToken() {
+        val f = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK); f.holdClear = true
+        assertTrue(f.start()); f.pump(); assertTrue(f.results.isEmpty()); assertTrue(f.events.contains("destroy"))
+        f.clearCallback?.invoke(); f.pump()
+        val result = f.results.single(); assertEquals("ACCOUNT_LINK_READY", result.category); assertNull(result.entry)
+        assertTrue(f.events.lastIndexOf("check-owner") > f.events.indexOf("close-backend"))
+        assertEquals(listOf("guest", "bind", "fetch", "challenge-body", "challenge", "token-body", "complete"),
+            f.events.filter { it in setOf("guest", "bind", "fetch", "challenge-body", "challenge", "token-body", "token", "complete") })
+        assertEquals(listOf(AbemaMetadataRuntimePolicy.profileUrl("guest")), f.fetched)
+        val link = checkNotNull(result.deviceLink)
+        assertEquals("guest", link.guest.userId); assertEquals("PRIVATE_BEARER", link.guest.bearer)
+        assertEquals("PRIVATE_CODE", link.challenge.deviceCode); assertEquals("PRIVATE_USER", link.challenge.userCode)
+        assertEquals("https://abema.tv/account/transfer?code=PRIVATE_USER", link.challenge.verificationUri)
+        assertEquals(300L, link.challenge.expiresIn); assertEquals(1000L, link.requestedElapsedMs)
+        for (text in listOf(result, link, link.challenge)) assertFalse(text.toString().contains("PRIVATE"))
+    }
+    @Test fun deviceLinkNeverPublishesAfterOwnerForegroundDeadlineOrCleanupLossOrARefusedTokenBody() {
+        for (loss in 0..3) {
+            val f = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK); f.holdClear = true
+            assertTrue(f.start()); f.pump()
+            when (loss) { 0 -> f.matching = false; 1 -> f.foreground = false; 2 -> f.main.now = 46000; 3 -> f.onClose = { error("PRIVATE CLOSE") } }
+            f.clearCallback?.invoke(); f.pump(); assertNull(f.results.single().deviceLink)
+            if (loss == 3) assertTrue(f.runtime.unavailable)
+        }
+        val body = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK)
+        body.tokenRequest = "{\"client_id\":\"guest\",\"device_code\":\"PRIVATE_CODE\"}"
+        assertTrue(body.start()); body.pump()
+        assertEquals("GUEST_CHALLENGE_POLICY", body.results.single().category); assertNull(body.results.single().deviceLink)
+    }
     @Test fun privateChallengeRejectsDuplicateBindingOrWrongStatusOperation() {
         // The core reads the challenge (#1300): a duplicate key, a page the
         // Android rule refuses, or too long a lifetime is a refused answer.

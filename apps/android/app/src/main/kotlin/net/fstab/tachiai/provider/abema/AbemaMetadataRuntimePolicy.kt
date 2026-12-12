@@ -1,6 +1,7 @@
 package net.fstab.tachiai.provider.abema
 
 import java.net.URI
+import net.fstab.tachiai.BuildConfig
 import net.fstab.tachiai.core.AbemaMetadataAdmissionState
 import net.fstab.tachiai.core.AbemaMetadataOperation
 import net.fstab.tachiai.core.AbemaMetadataPreflight
@@ -20,10 +21,15 @@ import net.fstab.tachiai.core.abemaMetadataRuntime
 import net.fstab.tachiai.core.abemaRequestOperation
 import net.fstab.tachiai.core.abemaRequestUrl
 
-internal enum class AbemaMetadataRuntimeOperation { GUEST_ONLY, VERIFY_PROFILE, VERIFY_EPISODE, FETCH_EPISODE, VERIFY_DEVICE_AUTHORIZATION, OBSERVE_DEVICE_TOKEN, PREPARE_ACCOUNT_VALIDATION, FETCH_SERIES, FETCH_SLOT, FETCH_SCHEDULE, FETCH_SEARCH, FETCH_REPLAY_LENGTHS }
+internal enum class AbemaMetadataRuntimeOperation { GUEST_ONLY, VERIFY_PROFILE, VERIFY_EPISODE, FETCH_EPISODE, VERIFY_DEVICE_AUTHORIZATION, OBSERVE_DEVICE_TOKEN, PREPARE_ACCOUNT_LINK, PREPARE_ACCOUNT_VALIDATION, FETCH_SERIES, FETCH_SLOT, FETCH_SCHEDULE, FETCH_SEARCH, FETCH_REPLAY_LENGTHS }
 
 // The shared core's name for an operation (#1374).
 internal val AbemaMetadataRuntimeOperation.core: AbemaMetadataOperation get() = AbemaMetadataOperation.valueOf(name)
+
+// PREPARE_ACCOUNT_LINK is the developer trial of ABEMA's device sign-in
+// (#196): a build that is not debuggable never starts it.
+internal fun abemaOperationInBuild(operation: AbemaMetadataRuntimeOperation, debug: Boolean = BuildConfig.DEBUG) =
+    debug || operation != AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK
 
 // One admitted request of the series contentlist chain.
 internal enum class AbemaSeriesStep { SERIES, SECTIONS, CONTENTS }

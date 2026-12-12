@@ -643,6 +643,41 @@ not a claimed provider failure. The bounded successful observation does not
 qualify denied/expired/revoked responses, account approval or durable session
 lifetime. Those remain [#103](https://github.com/altendky/tachiai/issues/103).
 
+## Debug trial of device sign-in
+
+**Try ABEMA device sign-in** on the same debug screen is a trial for
+[#196](https://github.com/altendky/tachiai/issues/196): the user approves one
+temporary guest with their own ABEMA account, and the screen shows what came
+back in closed words. It is implemented and tested with fixtures only. No
+approval has been observed, so it establishes nothing yet about the grant, its
+lifetime or what ABEMA records in the account. The product's email sign-in is
+unchanged.
+
+The isolated runtime's `PREPARE_ACCOUNT_LINK` operation prepares a fresh guest,
+verifies its profile and requests one challenge, without a token request. A
+build that is not debuggable refuses the operation, and the screen exists only
+in the debug source set. After the runtime's confirmed teardown the screen shows
+the user code, a QR code of the complete verification link and a button that
+opens the link in the device's browser. Nothing opens by itself, and the link is
+limited to `https://abema.tv`. The browser does not use the provider's saved
+route, so the screen first says that it probably needs its own Japan connection.
+
+`AbemaDeviceLinkTrial` then sends the token request through the instance's saved
+route with the account transport. The shared core sets the pace and reads the
+answers (`abema_device_link_next`, `abema_device_link_answer`): every 5 seconds,
+because ABEMA's challenge states no interval, until ABEMA approves or refuses,
+the challenge expires, three requests in a row get no usable answer or the user
+stops. No request starts while the screen is in the background or after the
+saved route changed. If the email sign-in would accept the returned bearer, the
+trial makes one read, the account's email registration that the account check
+uses.
+
+The screen then shows the outcome, which known fields were present, a coarse
+lifetime, whether a refresh credential came back and the account check's result.
+The trial opens no account storage and saves nothing. The code, link and grant
+are dropped and never logged; complete heap wiping is not claimed. It sends no
+logout, so whether ABEMA keeps a device or session entry is unknown.
+
 ## Optional exact episode verification
 
 Module 74284 of the same pinned first-party asset supplies the coherent current

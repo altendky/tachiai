@@ -151,6 +151,16 @@ unexpected success body is never opened or adopted. See
 Actual response acceptance is recorded separately and cannot qualify unobserved
 terminal states or establish a connected account.
 
+### Debug ABEMA device sign-in trial
+
+A debug-only trial ([#196](https://github.com/altendky/tachiai/issues/196)) adds
+no destination. Its runtime operation admits the guest, profile and one
+challenge request; the account transport, whose rules already list the URL,
+repeats `POST https://abema.tv/api/auth/oauth/device/token` at a bounded pace and
+makes one email-registration read. The verification link opens only on a tap, in
+the device's own browser. See
+[the trial](abema-metadata-runtime.md#debug-trial-of-device-sign-in).
+
 ### Routed ABEMA account approval — 2026-10-11
 
 The owner requested an in-app browser using the configured provider route after

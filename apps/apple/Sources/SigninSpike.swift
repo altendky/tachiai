@@ -744,6 +744,7 @@ final class SigninSpikeModel: ObservableObject {
         started = true
         UIApplication.shared.isIdleTimerDisabled = true
         line("step \(configuration.step.rawValue), iOS \(UIDevice.current.systemVersion)")
+        startWebKit()
         Task {
             do {
                 switch configuration.step {
@@ -765,7 +766,15 @@ final class SigninSpikeModel: ObservableObject {
         }
     }
 
-    /// The only way this model makes a web view. Nothing here adds a script,
+    /// Listing the data stores before anything else has used WebKit crashes
+    /// inside WebKit (iOS 26.5 Simulator), so make and drop a web view first.
+    private func startWebKit() {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        _ = WKWebView(frame: .zero, configuration: configuration)
+    }
+
+    /// The only way this model opens a page. Nothing here adds a script,
     /// a message handler, an extension or another user agent.
     private func webView(store: WKWebsiteDataStore, guardian: SigninGuard, rules: WKContentRuleList?) -> WKWebView {
         let configuration = WKWebViewConfiguration()

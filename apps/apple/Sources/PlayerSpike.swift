@@ -22,6 +22,8 @@ struct PlayerSpikeConfiguration {
     enum Mode: String {
         case players
         case twitch
+        /// The ABEMA capability probe (spike 2), in AbemaProbeSpike.swift.
+        case abemaProbe = "abema-probe"
     }
 
     let mode: Mode
@@ -149,6 +151,9 @@ final class PlayerSpikeModel: ObservableObject {
             panes[0].title = "A Twitch \(configuration.channel) (live)"
             load(1, url: SpikeSource.appleBipbop, title: "B Apple bipbop (VOD)", live: false)
             Task { await self.loadTwitch(0) }
+        case .abemaProbe:
+            // Shown by AbemaProbeView instead.
+            break
         }
         spikeLog("start mode=\(configuration.mode.rawValue) script=\(configuration.script)")
         loop = Task { [weak self] in

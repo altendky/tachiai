@@ -53,7 +53,7 @@ func transport(t *testing.T, profile string) string {
 
 func startRoute(t *testing.T) (*Peer, *routebridge.Route) {
 	t.Helper()
-	peer, err := StartPeer("")
+	peer, err := StartPeer("", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,5 +192,36 @@ func TestPeerReturnsOnTheSamePort(t *testing.T) {
 			t.Fatal("route did not recover")
 		}
 		time.Sleep(time.Second)
+	}
+}
+
+func TestSecondDomainIsServedInsideTheTunnel(t *testing.T) {
+	const domain = "loopback.example"
+	peer, err := StartPeer("", domain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	route, err := routebridge.NewWireGuard(transport(t, peer.RevealProfile()), testUser, testPassword, testRealm,
+		"media."+domain+",seg."+domain+",key."+domain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer route.Close()
+	gateway := NewGateway(route.Port(), testUser, testPassword, true)
+	defer gateway.Close()
+	_, playlist := get(t, gateway.Local(at("media."+domain, "/abs-one/media.m3u8")))
+	segments, key := uris(playlist)
+	for _, uri := range append(segments, key) {
+		if status, _ := get(t, uri); status != 200 {
+			t.Fatalf("status %d", status)
+		}
+	}
+	// The playlist, the key, six segments and two followed redirects.
+	if got := peer.Count("form-abs-one"); got != 10 {
+		t.Errorf("form count %d (%s)", got, peer.Report())
+	}
+	if !strings.Contains(peer.Report(), "redirected-segments=2 never-followed=0") {
+		t.Errorf("redirects: %s", peer.Report())
 	}
 }

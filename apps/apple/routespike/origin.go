@@ -35,15 +35,26 @@ const (
 //go:embed player.html
 var playerPage []byte
 
-// origin serves the clip as endless AES-128 live HLS in two spellings: "rel"
-// uses only relative URIs, "abs" only absolute ones on three hosts. In both,
-// every third segment is a redirect to another host.
+// origin serves the clip as endless AES-128 live HLS in two spellings: a form
+// starting "rel" uses only relative URIs, one starting "abs" only absolute
+// ones on three hosts. In both, every third segment is a redirect to another
+// host. The rest of a form's name only tells viewers apart in the counts.
+// Absolute URIs stay in the domain the playlist was asked for in.
 type origin struct {
 	server  *http.Server
 	counts  *counters
 	key     []byte
 	clip    [clipSegments][]byte
 	started time.Time
+}
+
+func absolute(r *http.Request) bool { return strings.HasPrefix(r.PathValue("form"), "abs") }
+
+// sibling is another of the origin's hosts, in the request's own domain.
+func sibling(r *http.Request, name, path string) string {
+	host, _, _ := strings.Cut(r.Host, ":")
+	_, domain, _ := strings.Cut(host, ".")
+	return at(name+"."+domain, path)
 }
 
 func newOrigin(counts *counters) (*origin, error) {
@@ -59,11 +70,18 @@ func newOrigin(counts *counters) (*origin, error) {
 		o.clip[index] = data
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{form}/master.m3u8", o.master)
-	mux.HandleFunc("GET /{form}/media.m3u8", o.playlist)
-	mux.HandleFunc("GET /{form}/key.bin", o.keyResponse)
-	mux.HandleFunc("GET /{form}/segment/{name}", o.segment)
-	mux.HandleFunc("GET /{form}/moved/{name}", o.moved)
+	for pattern, handler := range map[string]http.HandlerFunc{
+		"GET /{form}/master.m3u8":    o.master,
+		"GET /{form}/media.m3u8":     o.playlist,
+		"GET /{form}/key.bin":        o.keyResponse,
+		"GET /{form}/segment/{name}": o.segment,
+		"GET /{form}/moved/{name}":   o.moved,
+	} {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			o.counts.add("form-"+r.PathValue("form"), 1)
+			handler(w, r)
+		})
+	}
 	mux.HandleFunc("GET /player.html", func(w http.ResponseWriter, _ *http.Request) {
 		o.counts.add("page", 1)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -77,7 +95,7 @@ func newOrigin(counts *counters) (*origin, error) {
 	mux.HandleFunc("GET /moved-ping", func(w http.ResponseWriter, r *http.Request) {
 		o.counts.add("moved-ping", 1)
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		http.Redirect(w, r, at(SegmentHost, "/ping"), http.StatusFound)
+		http.Redirect(w, r, sibling(r, "seg", "/ping"), http.StatusFound)
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		o.counts.add("other", 1)
@@ -98,19 +116,18 @@ func (o *origin) hls(w http.ResponseWriter, body string) {
 func (o *origin) master(w http.ResponseWriter, r *http.Request) {
 	o.counts.add("master", 1)
 	uri := "media.m3u8"
-	if r.PathValue("form") == "abs" {
-		uri = at(MediaHost, "/abs/media.m3u8")
+	if absolute(r) {
+		uri = sibling(r, "media", "/"+r.PathValue("form")+"/media.m3u8")
 	}
 	o.hls(w, "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=260000,RESOLUTION=320x180,CODECS=\"avc1.42c01e,mp4a.40.2\"\n"+uri+"\n")
 }
 
 func (o *origin) playlist(w http.ResponseWriter, r *http.Request) {
 	o.counts.add("variant", 1)
-	absolute := r.PathValue("form") == "abs"
 	first := int(time.Since(o.started) / (segmentSeconds * time.Second))
 	key := "key.bin"
-	if absolute {
-		key = at(KeyHost, "/abs/key.bin")
+	if absolute(r) {
+		key = sibling(r, "key", "/"+r.PathValue("form")+"/key.bin")
 	}
 	var text strings.Builder
 	// A discontinuity opens every repeat of the clip. The sequence counts the
@@ -127,8 +144,8 @@ func (o *origin) playlist(w http.ResponseWriter, r *http.Request) {
 			path = "moved"
 		}
 		uri := fmt.Sprintf("%s/%d.ts", path, sequence)
-		if absolute {
-			uri = at(SegmentHost, "/abs/"+uri)
+		if absolute(r) {
+			uri = sibling(r, "seg", "/"+r.PathValue("form")+"/"+uri)
 		}
 		fmt.Fprintf(&text, "#EXTINF:%d.0,\n%s\n", segmentSeconds, uri)
 	}
@@ -155,7 +172,8 @@ func (o *origin) moved(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o.counts.add("redirect", 1)
-	http.Redirect(w, r, at(KeyHost, fmt.Sprintf("/%s/segment/%d.ts", r.PathValue("form"), sequence)), http.StatusFound)
+	o.counts.redirected(r.PathValue("form"), sequence)
+	http.Redirect(w, r, sibling(r, "key", fmt.Sprintf("/%s/segment/%d.ts", r.PathValue("form"), sequence)), http.StatusFound)
 }
 
 // segment encrypts one repeat of the clip with the media sequence number as
@@ -167,8 +185,9 @@ func (o *origin) segment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind := "segment"
-	if strings.HasPrefix(r.Host, KeyHost) {
+	if strings.HasPrefix(r.Host, "key.") {
 		kind = "segment-after-redirect"
+		o.counts.followed(r.PathValue("form"), sequence)
 	}
 	o.counts.add(kind, 1)
 	body, err := encrypt(o.key, sequence, o.clip[sequence%clipSegments])

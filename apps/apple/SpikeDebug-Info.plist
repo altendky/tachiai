@@ -2,7 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- iPhone Debug builds only: the route spike (#1563) serves its own clip from
      an in-app loopback server, and from an in-app origin whose names exist
-     only inside its synthetic tunnel. Merged with the generated Info.plist. -->
+     only inside its synthetic tunnel, or resolve to this device outside it.
+     Merged with the generated Info.plist. -->
 <plist version="1.0">
 <dict>
 	<key>NSAppTransportSecurity</key>
@@ -12,6 +13,27 @@
 		<key>NSExceptionDomains</key>
 		<dict>
 			<key>spike.test</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+			</dict>
+			<key>localtest.me</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+			</dict>
+			<key>lvh.me</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+			</dict>
+			<key>nip.io</key>
 			<dict>
 				<key>NSExceptionAllowsInsecureHTTPLoads</key>
 				<true/>

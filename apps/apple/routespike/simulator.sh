@@ -9,7 +9,7 @@ log="$(mktemp)"
 xcrun simctl launch --console --terminate-running-process "$udid" net.fstab.tachiai.ios \
   -tachiaiSpike route > "$log" 2>&1 &
 launch=$!
-for _ in $(seq 1 1200); do
+for _ in $(seq 1 1800); do
   if grep -q 'matrix done' "$log" || ! kill -0 "$launch" 2> /dev/null; then break; fi
   sleep 1
 done

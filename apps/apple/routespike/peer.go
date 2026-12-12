@@ -42,10 +42,26 @@ var (
 
 var errPeer = errors.New("spike peer failed")
 
-// counters is a set of named counts, reported in name order.
+// counters is a set of named counts, reported in name order. It also pairs
+// each redirected segment with the request that followed it, which tells a
+// repeated request from a redirect nobody followed here.
 type counters struct {
-	mu     sync.Mutex
-	counts map[string]int64
+	mu        sync.Mutex
+	counts    map[string]int64
+	redirects map[string]bool
+}
+
+func (c *counters) redirected(form string, sequence int) { c.redirect(form, sequence, false) }
+func (c *counters) followed(form string, sequence int)   { c.redirect(form, sequence, true) }
+
+func (c *counters) redirect(form string, sequence int, followed bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.redirects == nil {
+		c.redirects = make(map[string]bool)
+	}
+	name := fmt.Sprintf("%s/%d", form, sequence)
+	c.redirects[name] = c.redirects[name] || followed
 }
 
 func (c *counters) add(name string, n int64) {
@@ -66,7 +82,7 @@ func (c *counters) get(name string) int64 {
 func (c *counters) reset() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.counts = nil
+	c.counts, c.redirects = nil, nil
 }
 
 func (c *counters) report() string {
@@ -80,6 +96,15 @@ func (c *counters) report() string {
 	parts := make([]string, 0, len(names))
 	for _, name := range names {
 		parts = append(parts, fmt.Sprintf("%s=%d", name, c.counts[name]))
+	}
+	if len(c.redirects) > 0 {
+		unfollowed := 0
+		for _, followed := range c.redirects {
+			if !followed {
+				unfollowed++
+			}
+		}
+		parts = append(parts, fmt.Sprintf("redirected-segments=%d never-followed=%d", len(c.redirects), unfollowed))
 	}
 	return strings.Join(parts, " ")
 }
@@ -108,8 +133,9 @@ func newKey() (private, public []byte, err error) {
 
 // StartPeer starts a peer on a free loopback UDP port. relayHosts is a
 // comma-separated list of public names the peer relays on port 443; it dials
-// them over the ordinary network, as a real exit would.
-func StartPeer(relayHosts string) (*Peer, error) {
+// them over the ordinary network, as a real exit would. originDomain, when
+// given, is a second domain the origin answers for inside the tunnel.
+func StartPeer(relayHosts, originDomain string) (*Peer, error) {
 	clientPrivate, clientPublic, err := newKey()
 	if err != nil {
 		return nil, errPeer
@@ -119,6 +145,11 @@ func StartPeer(relayHosts string) (*Peer, error) {
 		return nil, errPeer
 	}
 	p := &Peer{names: map[string]netip.Addr{MediaHost: originAddress, SegmentHost: originAddress, KeyHost: originAddress}}
+	if originDomain != "" {
+		for _, name := range []string{"media.", "seg.", "key."} {
+			p.names[name+originDomain] = originAddress
+		}
+	}
 	addresses := []netip.Addr{originAddress, dnsAddress}
 	relays := make(map[string]netip.Addr)
 	next := netip.MustParseAddr("198.18.0.1")

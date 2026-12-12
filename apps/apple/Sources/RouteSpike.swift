@@ -9,12 +9,15 @@
 // through the shared model's admission, and the route is the unchanged Go
 // route bridge.
 //
-// Optional launch argument: `-tachiaiSpikeRouteCase all|web|gateway|control|hold`.
-// `hold` keeps a routed web video and a routed AVPlayer running, so the app can
-// be sent to the background and brought back.
+// Optional launch argument: `-tachiaiSpikeRouteCase` with one of
+// all|web|closed|two|detect|gateway|control|hold|ear. `all` runs every case but
+// the last two. `ear` steps the web video's volume against a steady tone from
+// the AVPlayer, for a person to judge. `hold` keeps a routed web video and a
+// routed AVPlayer running, so the app can be sent to the background and
+// brought back.
 //
-// Logs and the screen carry states, counts and case names only, never URLs,
-// credentials or keys.
+// Logs, the screen and the readout file in the app's own Documents carry
+// states, counts and case names only, never URLs, credentials or keys.
 
 #if os(iOS) && DEBUG
 @preconcurrency import AVFoundation
@@ -31,6 +34,10 @@ struct RouteSpikeConfiguration {
         case gateway
         case control
         case hold
+        case closed
+        case two
+        case detect
+        case ear
     }
 
     let selection: Case
@@ -51,8 +58,12 @@ private enum RouteSpikeSource {
     static let origin = "http://media.spike.test:443"
     static let relative = origin + "/rel/master.m3u8"
     static let absolute = origin + "/abs/master.m3u8"
-    static let page = origin + "/player.html"
     static let hosts = "media.spike.test,seg.spike.test,key.spike.test," + relayHost
+    /// Public test domains whose names all resolve to 127.0.0.1. Inside the
+    /// tunnel the peer's origin answers for them; outside, the sentinel does.
+    static let loopbackDomains = ["localtest.me", "lvh.me", "127.0.0.1.nip.io"]
+
+    static func originServer(in domain: String) -> String { "http://media.\(domain):443" }
 }
 
 private func routeLog(_ message: String) {
@@ -83,12 +94,14 @@ private final class SpikeLease: @unchecked Sendable {
     }
 
     static func open(_ peer: SpikePeer) async throws -> SpikeLease {
-        try await offMain {
+        let hosts = RouteSpikeSource.hosts
+            + (peer.domain.isEmpty ? "" : ["media", "seg", "key"].map { ",\($0).\(peer.domain)" }.joined())
+        return try await offMain {
             let parsed = try admitRouteImport(bytes: Data(peer.peer.revealProfile().utf8), offered: [.wireguard])
             let transport = try revealRouteTransport(route: parsed)
             let username = secret(), password = secret()
             var failure: NSError?
-            guard let route = RoutebridgeNewWireGuard(transport, username, password, secret(), RouteSpikeSource.hosts, &failure) else {
+            guard let route = RoutebridgeNewWireGuard(transport, username, password, secret(), hosts, &failure) else {
                 throw RouteSpikeFailure(stage: "route")
             }
             return SpikeLease(route: route, username: username, password: password)
@@ -114,18 +127,25 @@ private final class SpikeLease: @unchecked Sendable {
 
 private final class SpikePeer: @unchecked Sendable {
     let peer: RoutespikePeer
+    /// The second domain the origin answers for, or nothing.
+    let domain: String
 
-    private init(_ peer: RoutespikePeer) { self.peer = peer }
+    private init(_ peer: RoutespikePeer, domain: String) {
+        self.peer = peer
+        self.domain = domain
+    }
 
-    static func start() async throws -> SpikePeer {
+    static func start(domain: String) async throws -> SpikePeer {
         try await offMain {
             var failure: NSError?
-            guard let peer = RoutespikeStartPeer(RouteSpikeSource.relayHost, &failure) else {
+            guard let peer = RoutespikeStartPeer(RouteSpikeSource.relayHost, domain, &failure) else {
                 throw RouteSpikeFailure(stage: "peer")
             }
-            return SpikePeer(peer)
+            return SpikePeer(peer, domain: domain)
         }
     }
+
+    func close() async { await offMainValue { self.peer.close() } }
 
     func report() -> String {
         let text = peer.report()
@@ -134,6 +154,22 @@ private final class SpikePeer: @unchecked Sendable {
 
     func setUp(_ up: Bool) async -> Bool {
         await offMainValue { (try? self.peer.setUp(up)) != nil }
+    }
+}
+
+/// Counts requests that reach this device directly instead of the route.
+private final class SpikeSentinel: @unchecked Sendable {
+    let sentinel: RoutespikeSentinel
+
+    init?() {
+        var failure: NSError?
+        guard let sentinel = RoutespikeStartSentinel(&failure) else { return nil }
+        self.sentinel = sentinel
+    }
+
+    func report() -> String {
+        let text = sentinel.report()
+        return text.isEmpty ? "none" : text
     }
 }
 
@@ -212,14 +248,15 @@ private struct WebState {
 final class RouteSpikeModel: ObservableObject {
     @Published private(set) var header = "starting"
     @Published private(set) var results: [String] = []
-    @Published private(set) var web: WKWebView?
+    @Published private(set) var webs: [WKWebView] = []
+    @Published private(set) var cue = ""
     /// Pane A when it is an AVPlayer (the gateway and control cases).
     let routed = AVPlayer()
     /// Pane B, always an ordinary AVPlayer that goes direct.
     let direct = AVPlayer()
 
     private let configuration: RouteSpikeConfiguration
-    private var peer: SpikePeer?
+    private var sentinel: SpikeSentinel?
     private var started = false
     private let startedAt = Date()
     private var directInterruptions = 0
@@ -233,6 +270,7 @@ final class RouteSpikeModel: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
+        try? FileManager.default.removeItem(at: Self.readout)
         UIApplication.shared.isIdleTimerDisabled = true
         observe()
         setAudioSession(mixing: true)
@@ -249,10 +287,14 @@ final class RouteSpikeModel: ObservableObject {
 
     private func run() async {
         do {
-            let peer = try await SpikePeer.start()
-            self.peer = peer
+            let domain = await findSentinelDomain()
+            let peer = try await SpikePeer.start(domain: domain)
             note("peer started")
             let selection = configuration.selection
+            if selection == .ear {
+                await ear(peer)
+                return
+            }
             if selection == .hold {
                 await hold(peer)
                 return
@@ -260,9 +302,24 @@ final class RouteSpikeModel: ObservableObject {
             if selection == .all || selection == .web {
                 await webCase(peer, name: "web abs", source: RouteSpikeSource.absolute, stop: .route, controls: false)
                 await webCase(peer, name: "web rel", source: RouteSpikeSource.relative, stop: .tunnel, controls: true)
-                await webCase(peer, name: "web public https", source: RouteSpikeSource.publicStream, stop: .route, controls: false)
-                await webCase(peer, name: "web public https, tunnel dark", source: RouteSpikeSource.publicStream, stop: .tunnel, controls: false)
                 await unmixedCase(peer)
+            }
+            if selection == .all || selection == .closed {
+                if !domain.isEmpty {
+                    for form in ["abs", "rel"] {
+                        await closedCase(peer, name: "closed \(form)", source: RouteSpikeSource.originServer(in: domain) + "/\(form)/master.m3u8", stop: .route)
+                    }
+                    await closedCase(peer, name: "closed abs, tunnel dark", source: RouteSpikeSource.originServer(in: domain) + "/abs/master.m3u8", stop: .tunnel)
+                }
+                await closedCase(peer, name: "closed public https", source: RouteSpikeSource.publicStream, stop: .route)
+                await closedCase(peer, name: "closed public https, tunnel dark", source: RouteSpikeSource.publicStream, stop: .tunnel)
+            }
+            if selection == .all || selection == .two {
+                await twoCase(peer)
+            }
+            if selection == .all || selection == .detect {
+                await detectCase(peer, stop: .route)
+                await detectCase(peer, stop: .tunnel)
             }
             if selection == .all || selection == .gateway {
                 await gatewayCase(peer, name: "gateway rel", source: RouteSpikeSource.relative, mapURIs: false)
@@ -285,6 +342,258 @@ final class RouteSpikeModel: ObservableObject {
         /// Take the peer away: the loopback port still answers.
         case tunnel
     }
+
+    // MARK: Direct requests
+
+    /// A loopback domain that really reaches the sentinel without a route: the
+    /// positive control, without which a count of none would mean nothing.
+    private func findSentinelDomain() async -> String {
+        guard let sentinel = SpikeSentinel() else {
+            note("sentinel: port 443 refused; no direct-request count")
+            return ""
+        }
+        self.sentinel = sentinel
+        for domain in RouteSpikeSource.loopbackDomains {
+            sentinel.sentinel.reset()
+            let answer = await fetch(URLSession(configuration: .ephemeral), RouteSpikeSource.originServer(in: domain) + "/ping")
+            let seen = sentinel.report()
+            sentinel.sentinel.reset()
+            if answer.hasPrefix("http 200"), seen.contains("ping=") {
+                note("sentinel: ready (loopback only \(sentinel.sentinel.loopbackOnly())); a direct request was counted: \(seen)")
+                return domain
+            }
+            note("sentinel: a test domain did not reach it (\(answer))")
+        }
+        return ""
+    }
+
+    private func directRequests() -> String { sentinel?.report() ?? "not counted" }
+
+    /// Stops a playing route, then asks for media the player does not have:
+    /// past its buffer, in a fresh load, and in a fresh web view.
+    private func closedCase(_ peer: SpikePeer, name: String, source: String, stop: Stop) async {
+        begin(name)
+        peer.peer.reset()
+        sentinel?.sentinel.reset()
+        do {
+            let lease = try await SpikeLease.open(peer)
+            let view = makeWeb(lease)
+            guard await loadPage(view) else {
+                note("\(name): page did not load")
+                _ = await lease.close()
+                endWeb()
+                return
+            }
+            _ = await script(view, "return start(source)", ["source": source])
+            let playing = await watchWeb(view, name: name, seconds: 40, played: 20)
+            note("\(name): \(playing.played > 3 ? "PLAYING" : "NOT PLAYING") \(playing.state.line)")
+            note("\(name): peer \(peer.report()) | direct requests \(directRequests())")
+
+            peer.peer.reset()
+            sentinel?.sentinel.reset()
+            switch stop {
+            case .route: _ = await lease.close()
+            case .tunnel: _ = await peer.setUp(false)
+            }
+            let before = await webState(view)
+            if before.seekEnd > before.bufferedEnd + 200 {
+                let target = before.bufferedEnd + 200
+                _ = await script(view, "video.currentTime = target; return true", ["target": target])
+                try? await Task.sleep(for: .seconds(25))
+                let after = await webState(view)
+                let moved = after.time > target + 1 || after.bufferedEnd > target
+                note("\(name): sought past the buffer: \(moved ? "LEAKED" : "NOTHING LOADED") \(after.line)")
+            } else {
+                let halted = await watchHalt(name: name, seconds: 60) {
+                    let state = await webState(view)
+                    return (state.time, state.line)
+                }
+                note("\(name): \(halted ? "HALTED" : "STILL ADVANCING") \(await webState(view).line)")
+            }
+            note("\(name): after stop: peer \(peer.report()) | direct requests \(directRequests())")
+
+            _ = await script(view, "return start(source)", ["source": source])
+            let reloaded = await watchWeb(view, name: "\(name) fresh load", seconds: 25, played: 1)
+            note("\(name): fresh load, route stopped: \(reloaded.state.ready >= 2 ? "LEAKED" : "NOTHING LOADED") \(reloaded.state.line)")
+            endWeb()
+            let fresh = makeWeb(lease)
+            // From the sentinel's domain, so that a direct load would succeed.
+            let server = peer.domain.isEmpty ? RouteSpikeSource.origin : RouteSpikeSource.originServer(in: peer.domain)
+            let page = await loadPage(fresh, from: server)
+            note("\(name): fresh web view, route stopped: page \(page ? "LEAKED" : "did not load"); peer \(peer.report()) | direct requests \(directRequests())")
+            if stop == .tunnel {
+                _ = await peer.setUp(true)
+                _ = await lease.close()
+            }
+        } catch {
+            note("\(name): failed at \((error as? RouteSpikeFailure)?.stage ?? "unexpected")")
+        }
+        endWeb()
+    }
+
+    /// Two web videos on two routes to two peers, beside the direct AVPlayer.
+    /// Both ask for the same host names, so only the route decides which peer
+    /// answers; the form in each path shows whose request it was.
+    private func twoCase(_ first: SpikePeer) async {
+        let name = "two routes"
+        begin(name)
+        do {
+            let second = try await SpikePeer.start(domain: first.domain)
+            first.peer.reset()
+            sentinel?.sentinel.reset()
+            let leases = [try await SpikeLease.open(first), try await SpikeLease.open(second)]
+            let views = leases.map { makeWeb($0) }
+            let base = first.domain.isEmpty ? RouteSpikeSource.origin : RouteSpikeSource.originServer(in: first.domain)
+            for (index, form) in ["abs-one", "abs-two"].enumerated() {
+                guard await loadPage(views[index]) else { throw RouteSpikeFailure(stage: "page \(index + 1)") }
+                _ = await script(views[index], "return start(source)", ["source": "\(base)/\(form)/master.m3u8"])
+            }
+            try? await Task.sleep(for: .seconds(25))
+            var states = [await webState(views[0]), await webState(views[1])]
+            note("\(name): web 1 \(states[0].line) | web 2 \(states[1].line) | direct \(directLine())")
+            note("\(name): peer 1 \(first.report())")
+            note("\(name): peer 2 \(second.report())")
+
+            first.peer.reset()
+            second.peer.reset()
+            _ = await leases[0].close()
+            try? await Task.sleep(for: .seconds(30))
+            let held = states[1].time
+            states = [await webState(views[0]), await webState(views[1])]
+            let one = states[0].time
+            try? await Task.sleep(for: .seconds(5))
+            let halted = abs(await webState(views[0]).time - one) < 0.5
+            note("\(name): route 1 stopped: web 1 \(halted ? "HALTED" : "STILL ADVANCING"), web 2 moved \(shortSeconds(states[1].time - held)) s, direct \(directLine())")
+            note("\(name): after stop: web 1 \(states[0].line) | web 2 \(states[1].line)")
+            note("\(name): after stop: peer 1 \(first.report()) | peer 2 \(second.report()) | direct requests \(directRequests())")
+            _ = await leases[1].close()
+            await second.close()
+        } catch {
+            note("\(name): failed at \((error as? RouteSpikeFailure)?.stage ?? "unexpected")")
+        }
+        endWeb()
+    }
+
+    /// How soon a small request through the route notices that it is dead,
+    /// against how soon the page does.
+    private func detectCase(_ peer: SpikePeer, stop: Stop) async {
+        let name = "detect \(stop)"
+        begin(name)
+        do {
+            let lease = try await SpikeLease.open(peer)
+            let view = makeWeb(lease)
+            guard await loadPage(view) else { throw RouteSpikeFailure(stage: "page") }
+            _ = await script(view, "return start(source)", ["source": RouteSpikeSource.absolute])
+            _ = await watchWeb(view, name: name, seconds: 30, played: 10)
+            var slowest = 0.0
+            for _ in 0..<10 {
+                let begun = Date()
+                let answer = await probe(lease)
+                slowest = max(slowest, Date().timeIntervalSince(begun))
+                if !answer.hasPrefix("http 200") { note("\(name): a probe failed while the route was up: \(answer)") }
+            }
+            let waits = await webState(view).events
+            switch stop {
+            case .route: _ = await lease.close()
+            case .tunnel: _ = await peer.setUp(false)
+            }
+            let stopped = Date()
+            async let page: String = pageHalt(view, since: stopped)
+            var answer = "http 200"
+            var noticed = 0.0
+            while answer.hasPrefix("http 200"), noticed < 60 {
+                try? await Task.sleep(for: .milliseconds(500))
+                answer = await probe(lease)
+                noticed = Date().timeIntervalSince(stopped)
+            }
+            note("\(name): probe noticed after \(String(format: "%.2f", noticed)) s (\(answer)); slowest healthy probe \(String(format: "%.2f", slowest)) s")
+            note("\(name): page \(await page); events before [\(waits)] after [\(await webState(view).events)]")
+            if stop == .tunnel {
+                _ = await peer.setUp(true)
+                let back = Date()
+                repeat {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    answer = await probe(lease)
+                } while !answer.hasPrefix("http 200") && Date().timeIntervalSince(back) < 60
+                note("\(name): tunnel back: probe answered after \(String(format: "%.1f", Date().timeIntervalSince(back))) s (\(answer))")
+                _ = await lease.close()
+            }
+        } catch {
+            note("\(name): failed at \((error as? RouteSpikeFailure)?.stage ?? "unexpected")")
+        }
+        endWeb()
+    }
+
+    private func probe(_ lease: SpikeLease) async -> String {
+        // A new session each time, so each probe opens its own tunnel.
+        await fetch(session(lease), RouteSpikeSource.origin + "/ping", timeout: 3)
+    }
+
+    private func pageHalt(_ view: WKWebView, since: Date) async -> String {
+        var last = await webState(view).time
+        var moved = Date()
+        while Date().timeIntervalSince(since) < 60 {
+            try? await Task.sleep(for: .milliseconds(250))
+            let now = await webState(view).time
+            if abs(now - last) > 0.05 { moved = Date() }
+            last = now
+            if Date().timeIntervalSince(moved) > 3 {
+                return "stopped moving after \(shortSeconds(moved.timeIntervalSince(since))) s"
+            }
+        }
+        return "still moving after 60 s"
+    }
+
+    // MARK: By ear
+
+    /// A steady low tone from the AVPlayer at a constant volume, and the web
+    /// video's higher tone with a tick each second, whose volume steps.
+    private func ear(_ peer: SpikePeer) async {
+        begin("ear")
+        direct.replaceCurrentItem(with: nil)
+        do {
+            let tone = try Self.writeTone(hertz: 350, seconds: 120)
+            direct.volume = 0.3
+            direct.replaceCurrentItem(with: AVPlayerItem(url: tone))
+            let lease = try await SpikeLease.open(peer)
+            let view = makeWeb(lease)
+            guard await loadPage(view) else { throw RouteSpikeFailure(stage: "page") }
+            _ = await script(view, "return start(source)", ["source": RouteSpikeSource.relative])
+            _ = await watchWeb(view, name: "ear", seconds: 30, played: 1)
+            direct.play()
+            for round in 1...2 {
+                for volume in [1.0, 0.3, 0.0, 1.0] {
+                    let back = (await script(view, "return setVolume(value)", ["value": volume]) as? NSNumber)?.doubleValue ?? -1
+                    cue = "WEB \(volume)"
+                    note("ear round \(round): web volume set \(volume), reads \(back); AVPlayer \(direct.volume) \(directLine())")
+                    try? await Task.sleep(for: .seconds(8))
+                }
+            }
+            cue = "DONE"
+            direct.pause()
+            endWeb()
+            _ = await lease.close()
+            note("ear done")
+        } catch {
+            note("ear: failed at \((error as? RouteSpikeFailure)?.stage ?? "unexpected")")
+        }
+    }
+
+    private static func writeTone(hertz: Double, seconds: Double) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("route-spike-tone.caf")
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(44100 * seconds)),
+              let samples = buffer.floatChannelData?[0]
+        else { throw RouteSpikeFailure(stage: "tone") }
+        buffer.frameLength = buffer.frameCapacity
+        for index in 0..<Int(buffer.frameLength) {
+            samples[index] = Float(0.4 * sin(2 * .pi * hertz * Double(index) / 44100))
+        }
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+        return url
+    }
+
+    // MARK: Web and gateway cases
 
     private func webCase(_ peer: SpikePeer, name: String, source: String, stop: Stop, controls: Bool) async {
         begin(name)
@@ -453,8 +762,7 @@ final class RouteSpikeModel: ObservableObject {
         do {
             let lease = try await SpikeLease.open(peer)
             peer.peer.reset()
-            let session = self.session(lease)
-            note("\(name): URLSession with proxy, redirected fetch: \(await fetch(session)); peer saw \(peer.report())")
+            note("\(name): URLSession with proxy, redirected fetch: \(await fetch(session(lease))); peer saw \(peer.report())")
             peer.peer.reset()
             note("\(name): URLSession without proxy: \(await fetch(URLSession(configuration: .ephemeral))); peer saw \(peer.report())")
 
@@ -471,15 +779,16 @@ final class RouteSpikeModel: ObservableObject {
 
             _ = await lease.close()
             peer.peer.reset()
-            note("\(name): URLSession with the stopped route: \(await fetch(session)); peer saw \(peer.report())")
+            note("\(name): URLSession with the stopped route: \(await fetch(session(lease))); peer saw \(peer.report())")
         } catch {
             note("\(name): failed at \((error as? RouteSpikeFailure)?.stage ?? "unexpected")")
         }
     }
 
-    private func fetch(_ session: URLSession) async -> String {
-        guard let url = URL(string: RouteSpikeSource.origin + "/moved-ping") else { return "-" }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+    private func fetch(_ session: URLSession, _ address: String = RouteSpikeSource.origin + "/moved-ping", timeout: Double = 15) async -> String {
+        defer { session.finishTasksAndInvalidate() }
+        guard let url = URL(string: address) else { return "-" }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpShouldHandleCookies = false
         do {
             let (data, response) = try await session.data(for: request)
@@ -573,18 +882,20 @@ final class RouteSpikeModel: ObservableObject {
         view.isInspectable = true
         view.isOpaque = false
         view.backgroundColor = .black
-        web = view
+        webs.append(view)
         return view
     }
 
     private func endWeb() {
-        web?.stopLoading()
-        web?.loadHTMLString("", baseURL: nil)
-        web = nil
+        for web in webs {
+            web.stopLoading()
+            web.loadHTMLString("", baseURL: nil)
+        }
+        webs = []
     }
 
-    private func loadPage(_ view: WKWebView) async -> Bool {
-        guard let url = URL(string: RouteSpikeSource.page) else { return false }
+    private func loadPage(_ view: WKWebView, from server: String = RouteSpikeSource.origin) async -> Bool {
+        guard let url = URL(string: server + "/player.html") else { return false }
         view.load(URLRequest(url: url, timeoutInterval: 20))
         for _ in 0..<40 {
             try? await Task.sleep(for: .milliseconds(500))
@@ -727,6 +1038,10 @@ final class RouteSpikeModel: ObservableObject {
         direct.play()
     }
 
+    /// The readout, for a device whose log does not carry the app's lines.
+    private static let readout = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("route-spike.txt")
+
     private func elapsed() -> Int { Int(Date().timeIntervalSince(startedAt)) }
 
     private func begin(_ name: String) {
@@ -735,7 +1050,15 @@ final class RouteSpikeModel: ObservableObject {
     }
 
     private func note(_ text: String) {
-        routeLog("t=\(elapsed()) \(text)")
+        let line = "t=\(elapsed()) \(text)"
+        routeLog(line)
+        if let file = try? FileHandle(forWritingTo: Self.readout) {
+            _ = try? file.seekToEnd()
+            try? file.write(contentsOf: Data((line + "\n").utf8))
+            try? file.close()
+        } else {
+            try? Data((line + "\n").utf8).write(to: Self.readout)
+        }
         results.append("\(elapsed())s \(text)")
         if results.count > 80 { results.removeFirst() }
     }
@@ -781,15 +1104,20 @@ struct RouteSpikeView: View {
             SwiftUI.Text("Route spike #1563 (developer only)")
                 .font(.caption.bold())
             HStack(spacing: 4) {
-                ZStack {
+                if model.webs.isEmpty {
                     RoutePlayerSurface(player: model.routed)
-                    if let web = model.web {
-                        RouteWebSurface(view: web).id(ObjectIdentifier(web))
+                } else {
+                    ForEach(model.webs, id: \.self) { web in
+                        RouteWebSurface(view: web)
                     }
                 }
                 RoutePlayerSurface(player: model.direct)
             }
             .frame(height: 110)
+            if !model.cue.isEmpty {
+                SwiftUI.Text(model.cue)
+                    .font(.system(size: 44, weight: .bold))
+            }
             SwiftUI.Text(model.header)
                 .font(.caption2.monospaced())
                 .lineLimit(4)

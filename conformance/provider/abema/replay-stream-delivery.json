@@ -1,0 +1,238 @@
+{
+  "function": "abema_replay_stream_delivery",
+  "description": "Which of the deliveries a host can play a replay stream is (#1373, #1563): ABEMA's custom system ID; DASH not raw-key (the Clear Key helper path) or HLS raw-key (the player fetches the key itself); an advertised manifest the player opens directly: NONE, CSAI or ABEMA_DEFAULT. The first playable delivery that matches, or none.",
+  "cases": [
+    {
+      "name": "DASH Clear Key for a DASH host",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": false,
+          "adMode": "CSAI"
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": "dashCustomClearKey"
+    },
+    {
+      "name": "HLS raw-key for an HLS raw-key host",
+      "input": {
+        "stream": {
+          "technology": "hls",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": true,
+          "adMode": "NONE"
+        },
+        "playable": [
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": "hlsCustomRawKey"
+    },
+    {
+      "name": "HLS raw-key with ABEMA's default ads",
+      "input": {
+        "stream": {
+          "technology": "hls",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": true,
+          "adMode": "ABEMA_DEFAULT"
+        },
+        "playable": [
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": "hlsCustomRawKey"
+    },
+    {
+      "name": "DASH Clear Key when both are playable",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": false,
+          "adMode": "NONE"
+        },
+        "playable": [
+          "dashCustomClearKey",
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": "dashCustomClearKey"
+    },
+    {
+      "name": "HLS raw-key when both are playable",
+      "input": {
+        "stream": {
+          "technology": "hls",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": true,
+          "adMode": "CSAI"
+        },
+        "playable": [
+          "dashCustomClearKey",
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": "hlsCustomRawKey"
+    },
+    {
+      "name": "HLS raw-key for a DASH-only host",
+      "input": {
+        "stream": {
+          "technology": "hls",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": true,
+          "adMode": "NONE"
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "DASH Clear Key for an HLS-only host",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": false,
+          "adMode": "NONE"
+        },
+        "playable": [
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "nothing playable",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": false,
+          "adMode": "NONE"
+        },
+        "playable": []
+      },
+      "expected": null
+    },
+    {
+      "name": "HLS without raw-key (the license proxy path)",
+      "input": {
+        "stream": {
+          "technology": "hls",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": false,
+          "adMode": "NONE"
+        },
+        "playable": [
+          "dashCustomClearKey",
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "DASH raw-key",
+      "input": {
+        "stream": {
+          "technology": "dash",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": true,
+          "adMode": "NONE"
+        },
+        "playable": [
+          "dashCustomClearKey",
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "FairPlay HLS",
+      "input": {
+        "stream": {
+          "technology": "hls",
+          "systemId": "94ce86fb-07ff-4f43-adb8-93d2fa968ca2",
+          "rawKey": false,
+          "adMode": "NONE"
+        },
+        "playable": [
+          "dashCustomClearKey",
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "FairPlay HLS marked raw-key",
+      "input": {
+        "stream": {
+          "technology": "hls",
+          "systemId": "94ce86fb-07ff-4f43-adb8-93d2fa968ca2",
+          "rawKey": true,
+          "adMode": "NONE"
+        },
+        "playable": [
+          "dashCustomClearKey",
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "a MediaTailor session",
+      "input": {
+        "stream": {
+          "technology": "hls",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": true,
+          "adMode": "MEDIATAILOR"
+        },
+        "playable": [
+          "dashCustomClearKey",
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "an unknown ad mode",
+      "input": {
+        "stream": {
+          "technology": "hls",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": true,
+          "adMode": "UNKNOWN"
+        },
+        "playable": [
+          "dashCustomClearKey",
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "an upper-case technology",
+      "input": {
+        "stream": {
+          "technology": "HLS",
+          "systemId": "81376844-f976-481e-a84e-cc25d39b0b33",
+          "rawKey": true,
+          "adMode": "NONE"
+        },
+        "playable": [
+          "dashCustomClearKey",
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": null
+    }
+  ]
+}

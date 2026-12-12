@@ -947,7 +947,7 @@ function fixture(options = {}) {
       }
       async fetchAvailableStreams(useCase) {
         observed.sources.push({ content: this.content, useCase });
-        const id = fake.gatewayArin || this.content.source.channelId || this.content.source.arin;
+        const id = fake.gatewayArin || (this.content.source.type === 'channel' ? this.content.source.channelId : this.content.source.arin);
         await (await fetch(this.domains.playbackResources + '/v1/playbackResources/' + id)).json();
         const rawStreams = fake.rawStreams || (fake.streams || [{ streamingTechnology: 'dash', drm: 'custom', isRawKey: false,
           licenseTemplateURL: 'TEST_TEMPLATE', manifestChain: [{
@@ -2594,6 +2594,78 @@ test('slot identity and mutually exclusive resource arguments reject before any 
     const value = fixture({ configuredSlot: true });
     value.evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', ${args})`);
     assert.equal(value.requests.length, 0); assert.equal(value.status(), undefined);
+  }
+});
+
+test('malformed replay deliveries reject before any provider operation', () => {
+  // The host names the deliveries its player plays (#1563), as the core's
+  // AbemaReplayDelivery does; anything else is refused before initializing.
+  for (const deliveries of ['"hlsCustomRawKey"', '[]', '["fairPlay"]', '["hlsCustomRawKey","hlsCustomRawKey"]',
+    '["dashCustomClearKey","hlsCustomRawKey","dashCustomClearKey"]', 'null', '[1]']) {
+    const value = fixture();
+    value.evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', true, 'fixture-episode', undefined, undefined, ` +
+      `undefined, undefined, undefined, undefined, undefined, undefined, ${deliveries})`);
+    assert.equal(value.requests.length, 0); assert.equal(value.status(), undefined);
+  }
+  for (const deliveries of ['["dashCustomClearKey"]', '["hlsCustomRawKey"]', '["hlsCustomRawKey","dashCustomClearKey"]']) {
+    const value = fixture();
+    value.evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', true, 'fixture-episode', undefined, undefined, ` +
+      `undefined, undefined, undefined, undefined, undefined, undefined, ${deliveries})`);
+    assert.notEqual(value.status(), undefined);
+  }
+});
+
+test('a raw-key HLS host observes a slot\'s gateway stream classes and selects nothing', async () => {
+  const stream = (technology, system, rawKey, manifests, providerAccept = true) => ({ streamingTechnology: technology,
+    drm: system ? { systemId: system } : undefined, rawKey, manifests, providerAccept });
+  const manifest = (path, mode) => ({ url: 'https://vod-abematv.akamaized.net/' + path, adInsertion: { mode } });
+  const rawStreams = [
+    stream('FIXTURE_HLS', 'FIXTURE_CUSTOM', true, [manifest('slot/fixture-slot/playlist.m3u8', 2)]),
+    stream('FIXTURE_DASH', 'FIXTURE_CUSTOM', false, [manifest('slot/fixture-slot/manifest.mpd', 0)], false),
+    stream('FIXTURE_HLS', 'FIXTURE_UNKNOWN', false, [manifest('slot/other/playlist.m3u8', 9)]),
+  ];
+  const observe = async deliveries => {
+    const value = fixture({ configuredSlot: true, rawStreams });
+    value.evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', true, undefined, undefined, 'sumo/fixture-slot', ` +
+      `undefined, undefined, undefined, true, true, undefined, ${deliveries})`);
+    const call = (fn, ...args) => value.evaluate(`window['${name}']?.${fn}(...${JSON.stringify(args)})`);
+    const read = async handle => {
+      assert.equal(typeof handle, 'number');
+      await waitUntil(() => JSON.parse(call('reply', handle)).state === 'DONE');
+      const { length } = JSON.parse(call('reply', handle));
+      return length ? call('body', handle, 0) : '';
+    };
+    await waitUntil(() => call('step') === 'token');
+    await read(call('token', urls.mediaToken('ja', 'Asia/Tokyo')));
+    assert.equal(call('mediaToken', 'TEST_MEDIA', appVersion), 'ACCEPTED');
+    await read(call('region', urls.region));
+    await read(call('slot', urls.slot('fixture-slot')));
+    return { value, call, read };
+  };
+  const { value, call, read } = await observe('["hlsCustomRawKey"]');
+  assert.equal(call('step'), 'linear,slotSource,slotStreams');
+  const text = await read(call('slotStreams', 'TEST_ARIN', urls.gateway('TEST_ARIN')));
+  const rows = JSON.parse(text);
+  assert.deepEqual(rows.filter(row => row.kind === 'vod'), [
+    { kind: 'vod', technology: 'hls', system: 'custom', rawKey: true, provider: true, playable: true, manifests: 1, ads: ['CSAI'], named: 1 },
+    { kind: 'vod', technology: 'dash', system: 'custom', rawKey: false, provider: false, playable: false, manifests: 1, ads: ['NONE'], named: 1 },
+    { kind: 'vod', technology: 'hls', system: 'other', rawKey: false, provider: true, playable: false, manifests: 1, ads: ['other'], named: 0 },
+  ]);
+  assert.equal(/https?:|fixture-slot|TEST_ARIN|TEST_MEDIA/.test(text), false);
+  assert.equal(value.evaluate('observed.media.length + observed.configurations.length + observed.legacy.length'), 0);
+  assert.equal(value.requests.some(({ uri }) => uri.pathname === '/abematv-dash'), false);
+  assert.equal(value.evaluate(`window['${name}'].selectedSource()`), null);
+  // The gateway is asked only at the URL handed in; another is no empty offer.
+  const other = await observe('["hlsCustomRawKey"]');
+  other.call('slotStreams', 'TEST_ARIN', urls.gateway('OTHER_ARIN')); await waitFor(other.value, 'FAILED');
+  assert.equal(other.value.requests.some(({ uri }) => uri.pathname.startsWith('/v1/playbackResources/')), false);
+  // A host that plays DASH, as Android does, has no such step.
+  for (const deliveries of ['undefined', '["dashCustomClearKey"]', '["hlsCustomRawKey","dashCustomClearKey"]']) {
+    const dash = await observe(deliveries);
+    assert.equal(dash.call('step'), 'linear,slotSource');
+    assert.equal(dash.call('slotStreams', 'TEST_ARIN', urls.gateway('TEST_ARIN')) ?? null, null);
+    assert.equal(dash.value.status(), 'FAILED');
+    assert.equal(dash.value.requests.some(({ uri }) => uri.pathname.startsWith('/v1/playbackResources/')), false);
   }
 });
 

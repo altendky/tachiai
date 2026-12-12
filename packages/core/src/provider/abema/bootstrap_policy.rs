@@ -6,11 +6,14 @@
 use crate::export;
 
 use super::bootstrap::AbemaBootstrapReadError;
-use super::media::{AbemaLicenseBinding, abema_license_allowed, canonical_form};
+use super::media::{
+    AbemaLicenseBinding, AbemaReplayDelivery, abema_license_allowed, canonical_form,
+};
 use super::request::{
     APP_VERSION, AbemaRequest, AbemaRequestOperation, abema_request_operation, abema_request_url,
     form_encode,
 };
+use super::source::slot_by_resource;
 use super::valid_id;
 
 const PAGE: &str = "https://abema.tv/_tachiai/native/index.html";
@@ -146,6 +149,17 @@ fn region_checks() -> String {
 /// listed (a slot's without its query, which the policy ignores).
 #[export]
 pub fn abema_bootstrap_csp(run: AbemaBootstrapRun) -> Option<String> {
+    abema_bootstrap_delivery_csp(run, vec![AbemaReplayDelivery::DashCustomClearKey])
+}
+
+/// [`abema_bootstrap_csp`] for a host's `playable` deliveries (#1563): a
+/// slot whose source is its playback resource may ask the provider's
+/// gateway, and neither a channel list nor a license.
+#[export]
+pub fn abema_bootstrap_delivery_csp(
+    run: AbemaBootstrapRun,
+    playable: Vec<AbemaReplayDelivery>,
+) -> Option<String> {
     if !run_valid(&run) {
         return None;
     }
@@ -156,6 +170,17 @@ https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId";
         let slot = url(AbemaRequest::Slot {
             slot_id: slot_id.to_owned(),
         });
+        let resource = slot_by_resource(&playable) == Some(true);
+        if resource && !run.modern {
+            return Some(
+                CSP.replace("https://api.abema.io/v1/channels ", "")
+                    .replace(SAMPLE_PROGRAM, slot.split('?').next().unwrap_or_default())
+                    .replace(
+                        "/v1/playbackResources/ https://license.p-c3-e.abema-tv.com/abematv-dash",
+                        &format!("/v1/playbackResources/ {}", region.trim_end()),
+                    ),
+            );
+        }
         let channels = if !run.continuous {
             String::new()
         } else if run.modern {

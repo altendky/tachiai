@@ -265,16 +265,23 @@ pub fn abema_media_source_verdict(
     source: AbemaMediaSource,
     media_token: Option<String>,
 ) -> AbemaMediaUrlVerdict {
-    match source_verdict(&url, &source, media_token.as_deref()) {
+    match source_verdict(&url, &source, media_token.as_deref(), DASH_MANIFEST) {
         Ok(()) => AbemaMediaUrlVerdict::Allowed,
         Err(verdict) => verdict,
     }
 }
 
+/// A DASH manifest's file name ending, and an HLS playlist's.
+const DASH_MANIFEST: &str = ".mpd";
+const HLS_PLAYLIST: &str = ".m3u8";
+
+/// `manifest` is the file ending a replay's selected manifest has: a
+/// channel or slot is always DASH.
 fn source_verdict(
     text: &str,
     source: &AbemaMediaSource,
     token: Option<&str>,
+    manifest: &str,
 ) -> Result<(), AbemaMediaUrlVerdict> {
     use AbemaMediaUrlVerdict::*;
     let owner = match source {
@@ -289,7 +296,11 @@ fn source_verdict(
         return Err(Owner);
     }
     let url = media_url(text, MAX_MEDIA_URL)?;
-    if !url.path.ends_with(".mpd") {
+    let ending = match source {
+        AbemaMediaSource::Episode { .. } => manifest,
+        _ => DASH_MANIFEST,
+    };
+    if !url.path.ends_with(ending) {
         return Err(Source);
     }
     let query = url.query.unwrap_or("");
@@ -410,18 +421,69 @@ pub struct AbemaReplayStream {
     pub ad_mode: String,
 }
 
-/// Whether a replay may play this stream (#1373, Android's
-/// `native-bootstrap.js` `nativeFilter` and direct ad modes): DASH with the
-/// custom Clear Key system ID, not raw-key, and an advertised manifest the
-/// player opens directly: no ads (`NONE`), client-side ads (`CSAI`) or
-/// `ABEMA_DEFAULT`. A MediaTailor or unknown mode needs a server-made session
-/// manifest the player does not have.
+/// A replay delivery a host's player can play (#1563). Each host names the
+/// ones it can play and the core admits only those, by one rule.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaReplayDelivery {
+    /// DASH with ABEMA's custom Clear Key system ID, not raw-key: the
+    /// license helper path (Android, the web).
+    DashCustomClearKey,
+    /// HLS with ABEMA's custom system ID and the provider's raw-key
+    /// delivery: the player fetches the key itself from the provider's
+    /// playlist, so the app never holds it (iPhone and iPad).
+    HlsCustomRawKey,
+}
+
+impl AbemaReplayDelivery {
+    fn technology(self) -> &'static str {
+        match self {
+            Self::DashCustomClearKey => "dash",
+            Self::HlsCustomRawKey => "hls",
+        }
+    }
+
+    fn raw_key(self) -> bool {
+        matches!(self, Self::HlsCustomRawKey)
+    }
+
+    /// The selected manifest's file ending.
+    pub(super) fn manifest(self) -> &'static str {
+        match self {
+            Self::DashCustomClearKey => DASH_MANIFEST,
+            Self::HlsCustomRawKey => HLS_PLAYLIST,
+        }
+    }
+}
+
+/// Which of the `playable` deliveries a replay stream is, if any (#1373,
+/// #1563): the custom system ID, the delivery's technology and raw-key
+/// verdict, and an advertised manifest the player opens directly: no ads
+/// (`NONE`), client-side ads (`CSAI`) or `ABEMA_DEFAULT`. A MediaTailor or
+/// unknown mode needs a server-made session manifest the player does not
+/// have.
+#[export]
+pub fn abema_replay_stream_delivery(
+    stream: AbemaReplayStream,
+    playable: Vec<AbemaReplayDelivery>,
+) -> Option<AbemaReplayDelivery> {
+    if stream.system_id != CUSTOM_SYSTEM_ID
+        || !["NONE", "CSAI", "ABEMA_DEFAULT"].contains(&stream.ad_mode.as_str())
+    {
+        return None;
+    }
+    playable.into_iter().find(|delivery| {
+        stream.technology == delivery.technology() && stream.raw_key == delivery.raw_key()
+    })
+}
+
+/// Whether a replay may play this stream as the DASH Clear Key delivery
+/// ([`abema_replay_stream_delivery`] with only
+/// [`AbemaReplayDelivery::DashCustomClearKey`]; Android's
+/// `native-bootstrap.js` `nativeFilter`, the web's protected binding).
 #[export]
 pub fn abema_replay_stream_allowed(stream: AbemaReplayStream) -> bool {
-    stream.technology == "dash"
-        && stream.system_id == CUSTOM_SYSTEM_ID
-        && !stream.raw_key
-        && ["NONE", "CSAI", "ABEMA_DEFAULT"].contains(&stream.ad_mode.as_str())
+    abema_replay_stream_delivery(stream, vec![AbemaReplayDelivery::DashCustomClearKey]).is_some()
 }
 
 /// One pair the provider's manifest-query builder (`getManifestQuery`) adds
@@ -449,13 +511,38 @@ pub fn abema_replay_source_bound(
     media_token: String,
     manifest_query: Vec<AbemaQueryPair>,
 ) -> bool {
+    abema_replay_delivery_source_bound(
+        AbemaReplayDelivery::DashCustomClearKey,
+        url,
+        advertised,
+        episode_id,
+        media_token,
+        manifest_query,
+    )
+}
+
+/// [`abema_replay_source_bound`] for a `delivery`: the selected and
+/// advertised manifests end in the delivery's manifest file (`.mpd` for
+/// DASH, `.m3u8` for HLS). The query is the same for both: the provider's
+/// own URL builder adds `enc=clear` for the custom system whatever the
+/// technology (#1563).
+#[export]
+pub fn abema_replay_delivery_source_bound(
+    delivery: AbemaReplayDelivery,
+    url: String,
+    advertised: String,
+    episode_id: String,
+    media_token: String,
+    manifest_query: Vec<AbemaQueryPair>,
+) -> bool {
     let source = AbemaMediaSource::Episode { episode_id };
-    if source_verdict(&url, &source, Some(&media_token)).is_err() {
+    let manifest = delivery.manifest();
+    if source_verdict(&url, &source, Some(&media_token), manifest).is_err() {
         return false;
     }
     let (Ok(selected), Some(original)) = (
         media_url(&url, MAX_MEDIA_URL),
-        advertised_replay(&advertised, &source),
+        advertised_replay(&advertised, &source, manifest),
     ) else {
         return false;
     };
@@ -487,12 +574,16 @@ struct Advertised<'a> {
 /// The advertised replay manifest: the episode's path on the CDN family,
 /// with a query (if any) of unique, decodable pairs and no `t`, `enc` or
 /// `dtid`.
-fn advertised_replay<'a>(text: &'a str, source: &AbemaMediaSource) -> Option<Advertised<'a>> {
+fn advertised_replay<'a>(
+    text: &'a str,
+    source: &AbemaMediaSource,
+    manifest: &str,
+) -> Option<Advertised<'a>> {
     let AbemaMediaSource::Episode { episode_id } = source else {
         return None;
     };
     let url = media_url(text, MAX_MEDIA_URL).ok()?;
-    if !url.path.ends_with(".mpd")
+    if !url.path.ends_with(manifest)
         || !url
             .path
             .split('/')

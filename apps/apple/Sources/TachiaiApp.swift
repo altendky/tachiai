@@ -7,7 +7,13 @@ struct TachiaiApp: App {
             #if os(iOS) && DEBUG
             // Developer-only player spike (#1563), only when launched for it.
             if let spike = PlayerSpikeConfiguration.fromLaunchArguments() {
-                PlayerSpikeView(configuration: spike)
+                if spike.mode == .abemaProbe {
+                    AbemaProbeView()
+                } else if spike.mode == .abemaReplay {
+                    AbemaReplayView(configuration: AbemaReplayConfiguration.fromLaunchArguments())
+                } else {
+                    PlayerSpikeView(configuration: spike)
+                }
             } else {
                 seed
             }

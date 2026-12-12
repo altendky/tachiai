@@ -1,0 +1,588 @@
+{
+  "function": "abema_bootstrap_delivery_slot",
+  "description": "A broadcast slot for the deliveries a host plays (#1563): abema_bootstrap_slot's rules in the same order; a host that plays DASH gets the advertised playlists or the live channel, one that plays only raw-key HLS the slot's playback resource name.",
+  "cases": [
+    {
+      "name": "an ended free slot's resource",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "kind": "resource",
+          "arin": "arin:slot:SLOT_1",
+          "airing": false,
+          "expiresAtMs": 1800000600000,
+          "timelinePrefix": null
+        }
+      }
+    },
+    {
+      "name": "with its timeline thumbnails",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"},\"timelineThumbComponent\":{\"urlPrefix\":\"https://image.p-c2-x.abema-tv.com/media/slots/SLOT_1/rec-2/timeline\",\"extension\":\"png\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "kind": "resource",
+          "arin": "arin:slot:SLOT_1",
+          "airing": false,
+          "expiresAtMs": 1800000600000,
+          "timelinePrefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_1/rec-2/timeline"
+        }
+      }
+    },
+    {
+      "name": "without a DASH playlist",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "kind": "resource",
+          "arin": "arin:slot:SLOT_1",
+          "airing": false,
+          "expiresAtMs": 1800000600000,
+          "timelinePrefix": null
+        }
+      }
+    },
+    {
+      "name": "an airing slot's resource until its end",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": true,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "kind": "resource",
+          "arin": "arin:slot:SLOT_1",
+          "airing": true,
+          "expiresAtMs": 1800003600000,
+          "timelinePrefix": null
+        }
+      }
+    },
+    {
+      "name": "an airing slot keeps no timeline",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"},\"timelineThumbComponent\":{\"urlPrefix\":\"https://image.p-c2-x.abema-tv.com/media/slots/SLOT_1/rec-2/timeline\",\"extension\":\"png\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": true,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "kind": "resource",
+          "arin": "arin:slot:SLOT_1",
+          "airing": true,
+          "expiresAtMs": 1800003600000,
+          "timelinePrefix": null
+        }
+      }
+    },
+    {
+      "name": "Chase reads the chase resource",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"chasePlay\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"},\"chasePlayback\":{\"arin\":\"arin:chase\"},\"chasePlayFeatureAuthorityIds\":[\"A\"]}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": [
+          "A"
+        ],
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "kind": "resource",
+          "arin": "arin:chase",
+          "airing": true,
+          "expiresAtMs": 1800000600000,
+          "timelinePrefix": null
+        }
+      }
+    },
+    {
+      "name": "Chase without a chase resource",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"chasePlay\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"A\"]}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": [
+          "A"
+        ],
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "slotSource"
+        }
+      }
+    },
+    {
+      "name": "no resource name",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "slotSource"
+        }
+      }
+    },
+    {
+      "name": "an empty resource name",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"arin\":\"\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "slotSource"
+        }
+      }
+    },
+    {
+      "name": "a resource name with a path",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"arin\":\"a/b\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "slotSource"
+        }
+      }
+    },
+    {
+      "name": "an airing slot without a resource name",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": true,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "slotSource"
+        }
+      }
+    },
+    {
+      "name": "no playback",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "slotSource"
+        }
+      }
+    },
+    {
+      "name": "a DASH host gets the playlists",
+      "input": {
+        "playable": [
+          "dashCustomClearKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "kind": "catchUp",
+          "playlistsJson": "{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}",
+          "expiresAtMs": 1800000600000,
+          "timelinePrefix": null
+        }
+      }
+    },
+    {
+      "name": "a host of both gets the playlists",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey",
+          "dashCustomClearKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "kind": "catchUp",
+          "playlistsJson": "{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}",
+          "expiresAtMs": 1800000600000,
+          "timelinePrefix": null
+        }
+      }
+    },
+    {
+      "name": "a DASH host plays an airing slot's channel",
+      "input": {
+        "playable": [
+          "dashCustomClearKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": true,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "kind": "linear"
+        }
+      }
+    },
+    {
+      "name": "a host that plays nothing",
+      "input": {
+        "playable": [],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "slotSource"
+        }
+      }
+    },
+    {
+      "name": "a host that plays nothing, airing",
+      "input": {
+        "playable": [],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": true,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "slotSource"
+        }
+      }
+    },
+    {
+      "name": "not started",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1800000060,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": true,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "kind": "notStarted",
+          "startMs": 1800000060000
+        }
+      }
+    },
+    {
+      "name": "a Premium-only slot for a guest",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "slotFree"
+        }
+      }
+    },
+    {
+      "name": "a closed Free window",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1799999999,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "slotWindow"
+        }
+      }
+    },
+    {
+      "name": "a DRM mark",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"},\"mark\":{\"drm\":true}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "slotRestrictions"
+        }
+      }
+    },
+    {
+      "name": "a paused airing slot",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"paused\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": true,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "slotRestrictions"
+        }
+      }
+    },
+    {
+      "name": "a refusing region",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":2},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "slotRestrictions"
+        }
+      }
+    },
+    {
+      "name": "another slot",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_2\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "sumo/SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "validation"
+        }
+      }
+    },
+    {
+      "name": "an identity without a channel",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ],
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"sumo\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"arin\":\"arin:slot:SLOT_1\"}}}",
+        "slotIdentity": "SLOT_1",
+        "access": {
+          "continuous": false,
+          "premium": false
+        },
+        "chaseAuthorityIds": null,
+        "premiumLapsed": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "validation"
+        }
+      }
+    }
+  ]
+}

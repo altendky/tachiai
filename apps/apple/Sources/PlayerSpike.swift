@@ -22,6 +22,10 @@ struct PlayerSpikeConfiguration {
     enum Mode: String {
         case players
         case twitch
+        /// The ABEMA capability probe (spike 2), in AbemaProbeSpike.swift.
+        case abemaProbe = "abema-probe"
+        /// One ABEMA replay (spike 2, stage B), in AbemaReplaySpike.swift.
+        case abemaReplay = "abema-replay"
     }
 
     let mode: Mode
@@ -42,7 +46,7 @@ struct PlayerSpikeConfiguration {
 }
 
 /// Public test streams without tokens.
-private enum SpikeSource {
+enum SpikeSource {
     /// Apple's developer HLS example: a test pattern with a beep each second.
     static let appleBipbop = URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8")!
     /// Mux's public HLS test stream (an animated short with music).
@@ -69,6 +73,89 @@ private final class SpikeNoRedirect: NSObject, URLSessionTaskDelegate, Sendable 
     }
 }
 
+/// A Twitch live channel's playlist URL through the shared core, shared with
+/// the replay spike. `phase` gets closed states only.
+@MainActor
+enum SpikeTwitch {
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: configuration)
+    }()
+
+    static func resolve(channel: String, phase: (String) -> Void) async -> URL? {
+        let kind = TwitchPlaybackKind.live
+        guard twitchPlaybackResourceValid(kind: kind, resource: channel),
+              let request = twitchPlaybackAccessRequest(kind: kind, resource: channel)
+        else {
+            phase("invalid channel")
+            return nil
+        }
+        guard twitchApiRequestAdmitted(method: "POST", url: request.url), let url = URL(string: request.url) else {
+            phase("access request not admitted")
+            return nil
+        }
+        let limits = nativeHostLimits()
+        var urlRequest = URLRequest(
+            url: url,
+            cachePolicy: .reloadIgnoringLocalCacheData,
+            timeoutInterval: Double(limits.accessProbeTimeoutMs) / 1000
+        )
+        urlRequest.httpMethod = "POST"
+        urlRequest.httpBody = Data(request.body.utf8)
+        urlRequest.httpShouldHandleCookies = false
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        // Anonymous: the core's public client identity and no account token.
+        urlRequest.setValue(twitchAccountPolicy().clientId, forHTTPHeaderField: "Client-ID")
+        phase("access requested (anonymous)")
+        let data: Data
+        let status: Int
+        do {
+            let (body, response) = try await Self.session.data(for: urlRequest, delegate: SpikeNoRedirect())
+            data = body
+            status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        } catch {
+            let failure = error as NSError
+            phase("access unanswered \(failure.domain) \(failure.code)")
+            return nil
+        }
+        phase("access http=\(status) bytes=\(data.count)")
+        guard status == 200 else {
+            phase("access http \(status)")
+            return nil
+        }
+        guard data.count <= Int(twitchPlaybackAccessLimits().answerBytes), let body = String(data: data, encoding: .utf8) else {
+            phase("access answer too long or not UTF-8")
+            return nil
+        }
+        let answer = twitchPlaybackAccessAnswer(kind: kind, body: body)
+        switch answer.outcome {
+        case .usable:
+            break
+        case .forbidden:
+            let codes = answer.permission.map { twitchLivePermissionCodes(permission: $0) }
+            phase("access forbidden \(codes?.status ?? "-") \(codes?.reason ?? "-")")
+            return nil
+        case .malformed, .unusable:
+            phase("access \(answer.outcome) gqlErrors=\(answer.gqlErrors)")
+            return nil
+        }
+        guard let uri = revealTwitchPlaybackUri(kind: kind, resource: channel, body: body),
+              twitchMediaAdmitted(kind: kind, url: uri),
+              let media = URL(string: uri)
+        else {
+            phase("usher URI refused")
+            return nil
+        }
+        phase("usher URI admitted by core")
+        return media
+    }
+}
+
 @MainActor
 final class PlayerSpikeModel: ObservableObject {
     struct Pane {
@@ -88,15 +175,6 @@ final class PlayerSpikeModel: ObservableObject {
         (155, "B back to live/return"),
         (175, "gain A 1.0 B 1.0, done"),
     ]
-
-    private static let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpCookieStorage = nil
-        configuration.httpShouldSetCookies = false
-        configuration.urlCache = nil
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: configuration)
-    }()
 
     @Published private(set) var panes: [Pane]
     @Published private(set) var header = "starting"
@@ -149,6 +227,9 @@ final class PlayerSpikeModel: ObservableObject {
             panes[0].title = "A Twitch \(configuration.channel) (live)"
             load(1, url: SpikeSource.appleBipbop, title: "B Apple bipbop (VOD)", live: false)
             Task { await self.loadTwitch(0) }
+        case .abemaProbe, .abemaReplay:
+            // Shown by AbemaProbeView and AbemaReplayView instead.
+            break
         }
         spikeLog("start mode=\(configuration.mode.rawValue) script=\(configuration.script)")
         loop = Task { [weak self] in
@@ -332,72 +413,10 @@ final class PlayerSpikeModel: ObservableObject {
     // MARK: Twitch through the core
 
     private func loadTwitch(_ index: Int) async {
-        let channel = configuration.channel
-        let kind = TwitchPlaybackKind.live
-        guard twitchPlaybackResourceValid(kind: kind, resource: channel),
-              let request = twitchPlaybackAccessRequest(kind: kind, resource: channel)
-        else {
-            twitchPhase(index, "invalid channel")
-            return
+        let media = await SpikeTwitch.resolve(channel: configuration.channel) { [weak self] phase in
+            self?.twitchPhase(index, phase)
         }
-        guard twitchApiRequestAdmitted(method: "POST", url: request.url), let url = URL(string: request.url) else {
-            twitchPhase(index, "access request not admitted")
-            return
-        }
-        let limits = nativeHostLimits()
-        var urlRequest = URLRequest(
-            url: url,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: Double(limits.accessProbeTimeoutMs) / 1000
-        )
-        urlRequest.httpMethod = "POST"
-        urlRequest.httpBody = Data(request.body.utf8)
-        urlRequest.httpShouldHandleCookies = false
-        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
-        // Anonymous: the core's public client identity and no account token.
-        urlRequest.setValue(twitchAccountPolicy().clientId, forHTTPHeaderField: "Client-ID")
-        twitchPhase(index, "access requested (anonymous)")
-        let data: Data
-        let status: Int
-        do {
-            let (body, response) = try await Self.session.data(for: urlRequest, delegate: SpikeNoRedirect())
-            data = body
-            status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        } catch {
-            let failure = error as NSError
-            twitchPhase(index, "access unanswered \(failure.domain) \(failure.code)")
-            return
-        }
-        event("\(label(index)) twitch access http=\(status) bytes=\(data.count)")
-        guard status == 200 else {
-            twitchPhase(index, "access http \(status)")
-            return
-        }
-        guard data.count <= Int(twitchPlaybackAccessLimits().answerBytes), let body = String(data: data, encoding: .utf8) else {
-            twitchPhase(index, "access answer too long or not UTF-8")
-            return
-        }
-        let answer = twitchPlaybackAccessAnswer(kind: kind, body: body)
-        switch answer.outcome {
-        case .usable:
-            break
-        case .forbidden:
-            let codes = answer.permission.map { twitchLivePermissionCodes(permission: $0) }
-            twitchPhase(index, "access forbidden \(codes?.status ?? "-") \(codes?.reason ?? "-")")
-            return
-        case .malformed, .unusable:
-            twitchPhase(index, "access \(answer.outcome) gqlErrors=\(answer.gqlErrors)")
-            return
-        }
-        guard let uri = revealTwitchPlaybackUri(kind: kind, resource: channel, body: body),
-              twitchMediaAdmitted(kind: kind, url: uri),
-              let media = URL(string: uri)
-        else {
-            twitchPhase(index, "usher URI refused")
-            return
-        }
-        twitchPhase(index, "usher URI admitted by core")
+        guard let media else { return }
         load(index, url: media, title: panes[index].title, live: true)
     }
 

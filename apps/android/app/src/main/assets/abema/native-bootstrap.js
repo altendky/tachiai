@@ -473,7 +473,13 @@
     'REPLAY_TERMS', 'SLOT_FREE', 'SLOT_RESTRICTIONS', 'SLOT_WINDOW', 'SLOT_NOT_STARTED', 'SOURCE',
     'CHANNEL_ENVELOPE_REFUSED', 'CHANNEL_SELECTION_REFUSED', 'CHANNEL_UNAVAILABLE', 'CHANNEL_PLAYLIST_REFUSED',
     'CHANNEL_DRM_REFUSED', 'CHANNEL_ALTERNATE_REFUSED']);
-  window.__tachiaiStartNativeBootstrap = (nonce, replay, requestedEpisode, requestedChannel, requestedSlot, requestedAccount, requestedChannelDiagnostic, requestedModernChannelContext, requestedContinuousSlotPlayback, requestedIsolateHelper, requestedAccountDeferred) => {
+  // The replay deliveries the host's player can play (#1563), as the core's
+  // AbemaReplayDelivery names them: Android's DASH Clear Key path by default.
+  const replayDeliveries = {
+    dashCustomClearKey: { technology: 'dash', rawKey: false },
+    hlsCustomRawKey: { technology: 'hls', rawKey: true },
+  };
+  window.__tachiaiStartNativeBootstrap = (nonce, replay, requestedEpisode, requestedChannel, requestedSlot, requestedAccount, requestedChannelDiagnostic, requestedModernChannelContext, requestedContinuousSlotPlayback, requestedIsolateHelper, requestedAccountDeferred, requestedReplayDeliveries) => {
     const configured = requestedEpisode !== undefined;
     const configuredChannel = requestedChannel !== undefined;
     const configuredSlot = requestedSlot !== undefined;
@@ -483,6 +489,14 @@
     if (requestedChannelDiagnostic !== undefined && typeof requestedChannelDiagnostic !== 'boolean') return;
     if (requestedIsolateHelper !== undefined && typeof requestedIsolateHelper !== 'boolean') return;
     if (requestedAccountDeferred !== undefined && typeof requestedAccountDeferred !== 'boolean') return;
+    if (requestedReplayDeliveries !== undefined && (!Array.isArray(requestedReplayDeliveries) ||
+      !requestedReplayDeliveries.length || requestedReplayDeliveries.length > 2 ||
+      new Set(requestedReplayDeliveries).size !== requestedReplayDeliveries.length ||
+      requestedReplayDeliveries.some(name => typeof name !== 'string' || !Object.hasOwn(replayDeliveries, name)))) return;
+    const playable = (requestedReplayDeliveries ?? ['dashCustomClearKey']).map(name => replayDeliveries[name]);
+    // As the core reads a slot (abemaBootstrapDeliverySlot): a host that plays
+    // DASH uses the advertised playlists, so only another asks the gateway.
+    const slotByResource = !playable.includes(replayDeliveries.dashCustomClearKey);
     // A deferred host receives its saved-account result, or GUEST, once via
     // account(). Diagnostic channel modes still require it at start.
     const deferred = requestedAccountDeferred === true;
@@ -642,7 +656,7 @@
         phase = 'CONTENT';
         return hold(answer(requestURL(url), {
           credentials: 'omit', cache: 'no-store', headers: { Authorization: 'Bearer ' + user.accessToken },
-        }, 512 * 1024).then(text => { next('linear', 'slotSource'); return text; }));
+        }, 512 * 1024).then(text => { next('linear', 'slotSource', ...(slotByResource ? ['slotStreams'] : [])); return text; }));
       }),
       // An airing slot plays its live channel. Linear viewing is a deliberate
       // mode chosen from the fresh occurrence, not Chase entitlement or a
@@ -749,13 +763,16 @@
           phase = 'SOURCE';
           const providerFilter = new (load(18278).WebStreamFilter)(clientInfo, content.source, flags);
           const mapping = load(43306);
-          // This native host supports protected DASH with the provider's custom
-          // Clear Key configuration, not Widevine/FairPlay or raw-key streams. Filter
-          // only real playback capabilities before unchanged provider ad ordering.
+          // The host's player plays the provider's custom system only, in the
+          // deliveries it named (#1563): Android protected DASH with the custom
+          // Clear Key configuration, iPhone raw-key HLS; never Widevine or
+          // FairPlay. Filter only real playback capabilities before unchanged
+          // provider ad ordering.
           const nativeFilter = {
             isAvailableStream: async (stream, kind) =>
-              mapping.STREAMING_TECHNOLOGY_MAPPING[stream.streamingTechnology] === 'dash' &&
-              stream.drm?.systemId === mapping.DRM_SYSTEMID_MAPPING.custom && !mapping.isRawKeyStream(stream) &&
+              playable.some(delivery => mapping.STREAMING_TECHNOLOGY_MAPPING[stream.streamingTechnology] === delivery.technology &&
+                mapping.isRawKeyStream(stream) === delivery.rawKey) &&
+              stream.drm?.systemId === mapping.DRM_SYSTEMID_MAPPING.custom &&
               await providerFilter.isAvailableStream(stream, kind),
             isAvailableManifest: (manifest, kind) => providerFilter.isAvailableManifest(manifest, kind),
           };
@@ -766,7 +783,8 @@
           alive();
           if (!Array.isArray(streams) || !streams.length) throw new Error();
           stream = streams[0];
-          if (stream.streamingTechnology !== 'dash' || stream.drm !== 'custom' || stream.isRawKey ||
+          if (!playable.some(delivery => stream.streamingTechnology === delivery.technology &&
+            (stream.isRawKey === true) === delivery.rawKey) || stream.drm !== 'custom' ||
             !Array.isArray(stream.manifestChain) || !stream.manifestChain.length) throw new Error();
           const manifest = stream.manifestChain[0];
           // Do not search for a different/ad-free source. CSAI orchestrates a separate
@@ -805,6 +823,55 @@
           return stringify({ uri: selected, advertised: manifest.url, manifestQuery,
             stream: { technology: stream.streamingTechnology, systemId: mapping.DRM_SYSTEMID_MAPPING[stream.drm],
               rawKey: stream.isRawKey === true, adMode } });
+        })());
+      }),
+      // Observation only (#1563): the stream classes the provider's gateway
+      // offers for a slot's playback resource, by use case, with the
+      // provider's own filter verdict. No stream is selected, and the result
+      // holds classes, counts and verdicts, never a URL, name or identity.
+      slotStreams: (arin, gateway) => run('slotStreams', () => {
+        if (typeof arin !== 'string' || !arin) throw new Error();
+        phase = 'SOURCE';
+        content = { source: { type: 'slot', channelId, slotId: slotRequest[1], arin } };
+        expectedGateway = requestURL(gateway);
+        return hold((async () => {
+          const providerFilter = new (load(18278).WebStreamFilter)(clientInfo, content.source, flags);
+          const mapping = load(43306);
+          const modes = load(45808).PlaybackResourceAdInsertionMode;
+          const named = (values, value) => Object.keys(values).find(key => values[key] === value);
+          const rows = [];
+          const observe = {
+            isAvailableStream: async (stream, kind) => {
+              const manifests = Array.isArray(stream.manifests) ? stream.manifests : [];
+              const technology = mapping.STREAMING_TECHNOLOGY_MAPPING[stream.streamingTechnology];
+              const system = stream.drm ? named(mapping.DRM_SYSTEMID_MAPPING, stream.drm.systemId) ?? 'other' : 'none';
+              const rawKey = mapping.isRawKeyStream(stream);
+              const provider = await providerFilter.isAvailableStream(stream, kind);
+              if (rows.length < 64) rows.push({ kind, technology: technology ?? 'other', system, rawKey, provider,
+                playable: provider && system === 'custom' &&
+                  playable.some(delivery => delivery.technology === technology && delivery.rawKey === rawKey),
+                manifests: manifests.length,
+                ads: [...new Set(manifests.map(manifest => manifest.adInsertion === undefined ? 'absent' :
+                  (named(modes, manifest.adInsertion.mode) ?? 'other').replace('AD_INSERTION_MODE_', '')))],
+                // The core will accept only a manifest that names its slot.
+                named: manifests.filter(manifest => { try {
+                  return new URL(manifest.url).pathname.split('/').some(part => part === slotRequest[1] || part.startsWith(slotRequest[1] + '.'));
+                } catch { return false; } }).length });
+              return false;
+            },
+            isAvailableManifest: () => false,
+          };
+          const gatewayReader = new (load(17046).PlaybackResourceGateway)(content, observe,
+            new (load(29067).WebManifestComparator)(), load(87).DOMAINS);
+          http = 0;
+          for (const kind of ['vod', 'chaseplay', 'live', 'low_latency', 'trial']) {
+            // With nothing admitted the gateway ends each use case by throwing.
+            try { await gatewayReader.fetchAvailableStreams(kind); } catch {}
+            alive();
+            // An unanswered gateway is a refusal, not an empty offer.
+            if (http !== 200) throw new Error();
+          }
+          return stringify(rows);
         })());
       }),
       // What Kotlin read from the slot answer: its advertised playlist object

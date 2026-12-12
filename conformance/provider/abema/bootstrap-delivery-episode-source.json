@@ -1,0 +1,86 @@
+{
+  "function": "abema_bootstrap_delivery_episode_source",
+  "description": "A configured replay's selected source for a delivery (#1300, #1563): as abema_bootstrap_episode_source, with the path ending in the delivery's manifest file: .mpd for DASH, .m3u8 for HLS.",
+  "cases": [
+    {
+      "name": "an HLS playlist with the token",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?enc=clear&t=TEST+MEDIA%2B%2F%3D",
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/="
+      },
+      "expected": true
+    },
+    {
+      "name": "a DASH manifest with the token",
+      "input": {
+        "delivery": "dashCustomClearKey",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/manifest.mpd?t=TEST+MEDIA%2B%2F%3D",
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/="
+      },
+      "expected": true
+    },
+    {
+      "name": "a DASH manifest for the HLS delivery",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/manifest.mpd?t=TEST+MEDIA%2B%2F%3D",
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/="
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist for the DASH delivery",
+      "input": {
+        "delivery": "dashCustomClearKey",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TEST+MEDIA%2B%2F%3D",
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/="
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist with another token",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=OTHER",
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/="
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist with two tokens",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TEST+MEDIA%2B%2F%3D&t=TEST+MEDIA%2B%2F%3D",
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/="
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist for another episode",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://ds-vod-abematv.akamaized.net/program/other/playlist.m3u8?t=TEST+MEDIA%2B%2F%3D",
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/="
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist with an escaped path",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/play%6Cist.m3u8?t=TEST+MEDIA%2B%2F%3D",
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/="
+      },
+      "expected": false
+    }
+  ]
+}

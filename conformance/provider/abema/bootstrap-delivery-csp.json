@@ -1,0 +1,310 @@
+{
+  "function": "abema_bootstrap_delivery_csp",
+  "description": "The bootstrap page's content security policy for the deliveries a host plays (#1563): abema_bootstrap_csp's, except that a slot whose source is its playback resource asks the gateway and neither a channel list nor a license.",
+  "cases": [
+    {
+      "name": "DASH: the historical sample",
+      "input": {
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/media/token https://api.abema.io/v1/channels https://api.abema.io/v1/video/programs/394-72_s10_p8529 https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/ https://license.p-c3-e.abema-tv.com/abematv-dash; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "DASH: a configured episode",
+      "input": {
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/media/token https://api.p-c3-e.abema-tv.com/v1/video/programs/fixture-episode https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/ https://license.p-c3-e.abema-tv.com/abematv-dash; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "DASH: a legacy channel",
+      "input": {
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/media/token https://api.abema.io/v1/channels https://license.p-c3-e.abema-tv.com/abematv-dash; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "DASH: a modern channel",
+      "input": {
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://api.p-c3-e.abema-tv.com/v1/media/token https://api.p-c3-e.abema-tv.com/v1/channels https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId https://abema.tv/now-on-air/abema-news https://ds-glb-linear-abematv.akamaized.net/region https://ds-linear-abematv.akamaized.net/region; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "DASH: an ended slot",
+      "input": {
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": false
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/media/token https://api.p-c3-e.abema-tv.com/v1/media/slots/fixture-slot https://abema.tv/now-on-air/abema-news https://ds-glb-linear-abematv.akamaized.net/region https://ds-linear-abematv.akamaized.net/region https://license.p-c3-e.abema-tv.com/abematv-dash; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "DASH: a continuous slot, legacy",
+      "input": {
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": false,
+          "continuous": true
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/media/token https://api.abema.io/v1/channels https://api.p-c3-e.abema-tv.com/v1/media/slots/fixture-slot https://abema.tv/now-on-air/abema-news https://ds-glb-linear-abematv.akamaized.net/region https://ds-linear-abematv.akamaized.net/region https://license.p-c3-e.abema-tv.com/abematv-dash; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "DASH: a continuous slot, modern",
+      "input": {
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": true,
+          "continuous": true
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://api.p-c3-e.abema-tv.com/v1/media/token https://api.p-c3-e.abema-tv.com/v1/channels https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId https://api.p-c3-e.abema-tv.com/v1/media/slots/fixture-slot https://abema.tv/now-on-air/abema-news https://ds-glb-linear-abematv.akamaized.net/region https://ds-linear-abematv.akamaized.net/region https://license.p-c3-e.abema-tv.com/abematv-dash; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "DASH: refused: two sources",
+      "input": {
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "DASH: refused: a continuous run without a slot",
+      "input": {
+        "run": {
+          "episodeId": null,
+          "channelId": "abema-news",
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": true
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "DASH: refused: a modern run without a channel",
+      "input": {
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "DASH: refused: a modern episode",
+      "input": {
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": true,
+          "continuous": false
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "DASH: refused: a modern slot that is not continuous",
+      "input": {
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot",
+          "modern": true,
+          "continuous": false
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "DASH: refused: an invalid slot",
+      "input": {
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/fixture-slot/extra",
+          "modern": false,
+          "continuous": false
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "DASH: refused: an invalid episode",
+      "input": {
+        "run": {
+          "episodeId": "-fixture",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "DASH: refused: an invalid channel",
+      "input": {
+        "run": {
+          "episodeId": null,
+          "channelId": "a/b",
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        },
+        "playable": [
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "HLS: a slot asks the gateway and no license",
+      "input": {
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/SLOT_1",
+          "modern": false,
+          "continuous": false
+        },
+        "playable": [
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/media/token https://api.p-c3-e.abema-tv.com/v1/media/slots/SLOT_1 https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/ https://abema.tv/now-on-air/abema-news https://ds-glb-linear-abematv.akamaized.net/region https://ds-linear-abematv.akamaized.net/region; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "HLS: a continuous slot asks no channel list",
+      "input": {
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo/SLOT_1",
+          "modern": false,
+          "continuous": true
+        },
+        "playable": [
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/media/token https://api.p-c3-e.abema-tv.com/v1/media/slots/SLOT_1 https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/ https://abema.tv/now-on-air/abema-news https://ds-glb-linear-abematv.akamaized.net/region https://ds-linear-abematv.akamaized.net/region; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "HLS: an episode is unchanged",
+      "input": {
+        "run": {
+          "episodeId": "fixture-episode",
+          "channelId": null,
+          "slotIdentity": null,
+          "modern": false,
+          "continuous": false
+        },
+        "playable": [
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/media/token https://api.p-c3-e.abema-tv.com/v1/video/programs/fixture-episode https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/ https://license.p-c3-e.abema-tv.com/abematv-dash; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "HLS: an invalid slot",
+      "input": {
+        "run": {
+          "episodeId": null,
+          "channelId": null,
+          "slotIdentity": "sumo",
+          "modern": false,
+          "continuous": false
+        },
+        "playable": [
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": null
+    }
+  ]
+}

@@ -13,8 +13,9 @@ import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.core.AbemaSlotAccess
 import net.fstab.tachiai.core.abemaAppVersion
 import net.fstab.tachiai.core.abemaBootstrapChannel
+import net.fstab.tachiai.core.AbemaReplayDelivery
 import net.fstab.tachiai.core.abemaBootstrapChannelSource
-import net.fstab.tachiai.core.abemaBootstrapEpisodeSource
+import net.fstab.tachiai.core.abemaBootstrapDeliveryEpisodeSource
 import net.fstab.tachiai.core.abemaBootstrapPhaseRefusal
 import net.fstab.tachiai.core.abemaBootstrapProgram
 import net.fstab.tachiai.core.abemaBootstrapProgramUrl
@@ -24,9 +25,9 @@ import net.fstab.tachiai.core.abemaBootstrapSlotSource
 import net.fstab.tachiai.core.abemaLicenseAllowed
 import net.fstab.tachiai.core.abemaLicenseUrl
 import net.fstab.tachiai.core.abemaModernChannelsUrl
-import net.fstab.tachiai.core.abemaReplaySourceBound
+import net.fstab.tachiai.core.abemaReplayDeliverySourceBound
 import net.fstab.tachiai.core.abemaRequestUrl
-import net.fstab.tachiai.core.abemaReplayStreamAllowed
+import net.fstab.tachiai.core.abemaReplayStreamDelivery
 import net.fstab.tachiai.core.revealAbemaBootstrapMediaToken
 import org.json.JSONArray
 import org.json.JSONObject
@@ -62,6 +63,16 @@ internal fun abemaBootstrapReadRefusal(error: AbemaBootstrapReadException, diagn
     abemaBootstrapPhaseRefusal(error, diagnostic).let { AbemaBootstrapPageRefusal(it.phase, it.failure) }
 
 private const val UNKNOWN = "UNKNOWN"
+
+/**
+ * The replay deliveries Android's player plays (#1563): DASH with the
+ * custom Clear Key system through the license helper. The page filters the
+ * provider's streams by them and the core admits only them.
+ */
+internal val ANDROID_REPLAY_DELIVERIES = listOf(AbemaReplayDelivery.DASH_CUSTOM_CLEAR_KEY)
+
+/** [ANDROID_REPLAY_DELIVERIES] as the page's start argument names them. */
+internal const val ANDROID_REPLAY_DELIVERIES_ARGUMENT = "[\"dashCustomClearKey\"]"
 
 /** The bootstrap page's step API: `window[name][function](...arguments)`. */
 internal interface AbemaBootstrapPage {
@@ -319,6 +330,8 @@ internal class AbemaBootstrapDriver(
                     is AbemaBootstrapSlot.CatchUp ->
                         slotSource(slot, plan.playlistsJson, false, plan.expiresAtMs, plan.timelinePrefix)
                     is AbemaBootstrapSlot.Chase -> slotSource(slot, plan.playlistsJson, true, plan.expiresAtMs, null)
+                    // Only for a host that does not play the advertised playlists (#1563).
+                    is AbemaBootstrapSlot.Resource -> protocol()
                 }
             }
         }
@@ -344,12 +357,14 @@ internal class AbemaBootstrapDriver(
                 start("programSource", listOf(handle, program.arin, program.expiresAtMs, program.timelinePrefix, gateway)) { chosen ->
                     read(chosen, REPLAY_SOURCE_UNITS) { result ->
                         val source = json(result)?.let(::replaySource) ?: return@read protocol()
-                        if (!abemaReplayStreamAllowed(source.stream)) return@read protocol()
+                        val delivery = abemaReplayStreamDelivery(source.stream, ANDROID_REPLAY_DELIVERIES)
+                            ?: return@read protocol()
                         if (!replay.configured) return@read replayLicense(replay)
                         val token = checkNotNull(mediaToken)
                         parse(read = {
-                            abemaBootstrapEpisodeSource(source.uri, replay.episodeId, token) &&
-                                abemaReplaySourceBound(source.uri, source.advertised, replay.episodeId, token, source.manifestQuery)
+                            abemaBootstrapDeliveryEpisodeSource(delivery, source.uri, replay.episodeId, token) &&
+                                abemaReplayDeliverySourceBound(delivery, source.uri, source.advertised, replay.episodeId,
+                                    token, source.manifestQuery)
                         }) {
                             if (it) replayLicense(replay) else protocol()
                         }

@@ -279,7 +279,7 @@ class TwitchCatalogSessionTest {
         val first = session.validate(); assertEquals(TwitchCatalogSessionState.CONNECTED, first.summary.state)
         assertTrue(session.isCurrent(first.lease!!)); assertEquals("123", first.lease.userId)
         assertEquals(1, fixture.requests.validations.get())
-        fixture.clock.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - 1)
+        fixture.clock.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs - 1)
         assertSame(first.lease, session.validate().lease); assertEquals(1, fixture.requests.validations.get())
         fixture.clock.advance(1)
         assertFalse(session.isCurrent(first.lease))
@@ -365,7 +365,7 @@ class TwitchCatalogSessionTest {
         assertTrue(session.isLocallyCurrent(replacement))
         session.setForeground(false); assertFalse(session.isLocallyCurrent(replacement))
         session.setForeground(true); val resumed = session.validate().lease!!
-        fixture.clock.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS)
+        fixture.clock.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs)
         assertFalse(session.isLocallyCurrent(resumed))
         val renewed = session.validate().lease!!
         session.close(); assertFalse(session.isLocallyCurrent(renewed))
@@ -392,7 +392,7 @@ class TwitchCatalogSessionTest {
     @Test fun approvalTimestampCannotResetHourlyFreshnessAndMissingTimestampRequiresValidation() {
         val fixture = Fixture(); val session = fixture.session()
         val attempt = session.beginConnection(); val started = fixture.clock.mono
-        fixture.clock.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS)
+        fixture.clock.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs)
         val approved = TwitchCatalogAuthorizationResult.Approved(
             TwitchCatalogCredentials("connected-access", "connected-refresh", 7200_000L),
             TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), 7200_000L), started + 7200_000L, started)
@@ -489,7 +489,7 @@ class TwitchCatalogSessionTest {
             val result = session.validate()
             assertEquals(TwitchCatalogSessionState.CONNECTED, result.summary.state)
             assertEquals("rotated-access", result.lease!!.accessToken)
-            assertEquals(fixture.clock.mono + TWITCH_CATALOG_VALIDATION_INTERVAL_MS, result.lease!!.deadlineMs)
+            assertEquals(fixture.clock.mono + TWITCH_ACCOUNT_POLICY.validationIntervalMs, result.lease!!.deadlineMs)
             val saved = fixture.store.read()!!
             assertNull(saved.expiresAtMs); assertNull(saved.credentials!!.expiresInMs)
             assertEquals(fixture.clock.wall, saved.savedAtMs)
@@ -675,8 +675,8 @@ class TwitchCatalogSessionTest {
         fixture.requests.validate = { validation(seconds = 0) }
         val bytes = fixture.memory.bytes!!.copyOf(); val writes = fixture.memory.writes
         val session = fixture.session(); val first = session.validate().lease!!
-        assertEquals(fixture.clock.mono + TWITCH_CATALOG_VALIDATION_INTERVAL_MS, first.deadlineMs)
-        fixture.clock.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS)
+        assertEquals(fixture.clock.mono + TWITCH_ACCOUNT_POLICY.validationIntervalMs, first.deadlineMs)
+        fixture.clock.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs)
         assertFalse(session.isCurrent(first)); assertNotNull(session.validate().lease)
         session.setForeground(false); session.setForeground(true); assertNotNull(session.validate().lease)
         assertNotNull(session.validate(force = true).lease)

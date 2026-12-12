@@ -3,7 +3,6 @@ package net.fstab.tachiai.platform.web
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
-import android.os.Message
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -30,7 +29,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.webkit.WebViewAssetLoader
 import java.io.ByteArrayInputStream
 import java.net.URI
-import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 import net.fstab.tachiai.provider.BrowserRequest
 import net.fstab.tachiai.provider.BrowserCommand
 import net.fstab.tachiai.provider.BrowserIdentity
@@ -59,12 +57,11 @@ fun BrowserPane(
         onDispose { controller.setRecreate(null) }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
-    val popups = remember(controller) { RestrictedBrowserPopupHost() }
     DisposableEffect(lifecycleOwner, controller) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> { controller.resume(); popups.resume() }
-                Lifecycle.Event.ON_PAUSE -> { controller.pause(); popups.pause() }
+                Lifecycle.Event.ON_RESUME -> controller.resume()
+                Lifecycle.Event.ON_PAUSE -> controller.pause()
                 else -> Unit
             }
         }
@@ -72,13 +69,11 @@ fun BrowserPane(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             controller.pause()
-            popups.close()
         }
     }
 
     val browserIdentity = browserIdentityFor(request, browserIdentityOverride)
-    key(adapter, request.url, generation, browserIdentity, request.useWideViewport, request.loadWithOverviewMode,
-        request.debugUseDefaultScriptDialogs) {
+    key(adapter, request.url, generation, browserIdentity, request.useWideViewport, request.loadWithOverviewMode) {
         AndroidView(
             modifier = modifier,
             factory = { context ->
@@ -91,27 +86,16 @@ fun BrowserPane(
                     configureSecureSettings()
                     settings.useWideViewPort = request.useWideViewport
                     settings.loadWithOverviewMode = request.loadWithOverviewMode
-                    settings.setSupportMultipleWindows(request.popupHttpsHosts.isNotEmpty())
                     settings.userAgentString = userAgentFor(browserIdentity, settings.userAgentString)
                     CookieManager.getInstance().apply {
                         setAcceptCookie(true)
                         setAcceptThirdPartyCookies(this@webView, request.acceptsThirdPartyCookies)
                     }
-                    recordNativeSettings(BrowserSettingsRole.MAIN, request.logNativePageEvents)
-                    val diagnostics = BrowserPageDiagnostics(request.logNativePageEvents)
-                    diagnostics.recordHostPolicy(request.nativeProbeRole, suppressScriptDialogs(request))
-                    addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
-                        diagnostics.recordGeometry(right - left, bottom - top)
-                    }
                     webViewClient = TachiaiWebViewClient(
                         adapter = adapter,
                         assetLoader = assetLoader,
                         servePackagedAssets = request.isPackagedAsset,
-                        packagedChildPaths = request.packagedChildPaths,
                         initialUrl = request.url,
-                        requestedUri = initialUri,
-                        allowsExternalNavigation = request.allowsExternalNavigation,
-                        diagnostics = diagnostics,
                         onReady = {
                             controller.pageReady()
                             if (initiallyMuted) controller.execute(BrowserCommand.MUTE)
@@ -119,19 +103,17 @@ fun BrowserPane(
                         onFailure = controller::pageFailed,
                         onLoading = controller::pageLoading,
                         onRendererGone = {
-                            popups.close()
                             controller.detach(this)
                             controller.rendererGone()
                             generation += 1
                         },
                     )
-                    webChromeClient = TachiaiWebChromeClient(adapter, request, popups, diagnostics, controller::recordPopupEvent)
+                    webChromeClient = TachiaiWebChromeClient(adapter)
                     controller.attach(this, initialUri)
                     loadUrl(request.url)
                 }
             },
             onRelease = { webView ->
-                popups.close()
                 controller.detach(webView)
                 webView.stopLoading()
                 webView.webChromeClient = null
@@ -167,31 +149,19 @@ private class TachiaiWebViewClient(
     private val adapter: ProviderAdapter,
     private val assetLoader: WebViewAssetLoader,
     private val servePackagedAssets: Boolean,
-    private val packagedChildPaths: Set<String>,
     private val initialUrl: String,
-    private val requestedUri: URI,
-    private val allowsExternalNavigation: Boolean,
-    private val diagnostics: BrowserPageDiagnostics,
     private val onReady: () -> Unit,
     private val onFailure: (String) -> Unit,
     private val onLoading: () -> Unit,
     private val onRendererGone: () -> Unit,
 ) : WebViewClient() {
     private var mainFrameFailed = false
-    private val reportedSubresourceFailures = NativeDiagnosticBudget<Pair<PageEventKind, Int>>(NATIVE_HOST_LIMITS.browserSubresourceFailures)
-
-    private fun recordSubresourceFailure(kind: PageEventKind, code: Int) {
-        if (reportedSubresourceFailures.admit(kind to code)) {
-            diagnostics.record(kind, code)
-        }
-        if (reportedSubresourceFailures.takeLimitMarker()) diagnostics.record(PageEventKind.SUBRESOURCE_LIMIT_REACHED)
-    }
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
         val uri = request.url.toJavaUri() ?: return null
         if (PackagedAssetPolicy.isAssetHost(uri)) {
             if (request.method == "GET" &&
-                PackagedAssetPolicy.allows(uri, servePackagedAssets, packagedChildPaths)
+                PackagedAssetPolicy.allows(uri, servePackagedAssets)
             ) {
                 assetLoader.shouldInterceptRequest(request.url)?.let { return it }
             }
@@ -205,16 +175,8 @@ private class TachiaiWebViewClient(
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         if (!request.isForMainFrame) return false
-        val uri = request.url.toJavaUri() ?: run {
-            diagnostics.record(PageEventKind.NAVIGATION_BLOCKED)
-            return true
-        }
+        val uri = request.url.toJavaUri() ?: return true
         if (adapter.isTopLevelNavigationAllowed(uri)) return false
-        if (!allowsExternalNavigation) {
-            diagnostics.record(PageEventKind.NAVIGATION_BLOCKED)
-            onFailure("blocked navigation")
-            return true
-        }
         if (request.url.scheme == "https") {
             runCatching {
                 view.context.startActivity(Intent(Intent.ACTION_VIEW, request.url))
@@ -224,11 +186,9 @@ private class TachiaiWebViewClient(
     }
 
     override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-        diagnostics.record(PageEventKind.STARTED)
         onLoading()
         val uri = url.toJavaUri()
         if (uri == null || !adapter.isTopLevelNavigationAllowed(uri)) {
-            diagnostics.record(PageEventKind.NAVIGATION_BLOCKED)
             view.stopLoading()
             onFailure("blocked top-level navigation")
             if (view.canGoBack()) view.goBack() else view.loadUrl(initialUrl)
@@ -237,22 +197,11 @@ private class TachiaiWebViewClient(
         }
     }
 
-    override fun onPageCommitVisible(view: WebView, url: String) {
-        val uri = url.toJavaUri()
-        diagnostics.record(if (uri != null && adapter.isTopLevelNavigationAllowed(uri))
-            PageEventKind.COMMIT_VISIBLE else PageEventKind.NAVIGATION_BLOCKED)
-    }
-
     override fun onPageFinished(view: WebView, url: String) {
-        diagnostics.record(PageEventKind.FINISHED)
         val uri = url.toJavaUri()
         if (!mainFrameFailed && uri != null && adapter.isTopLevelNavigationAllowed(uri)) {
-            adapter.focusScriptFor(requestedUri, uri)?.let { script ->
-                view.evaluateJavascript(script, null)
-            }
             onReady()
         } else if (!mainFrameFailed) {
-            diagnostics.record(PageEventKind.NAVIGATION_BLOCKED)
             onFailure("blocked top-level navigation")
         }
     }
@@ -263,10 +212,9 @@ private class TachiaiWebViewClient(
         error: WebResourceError,
     ) {
         if (request.isForMainFrame) {
-            diagnostics.record(PageEventKind.NETWORK_ERROR, error.errorCode)
             mainFrameFailed = true
             onFailure("network error ${error.errorCode}")
-        } else recordSubresourceFailure(PageEventKind.SUBRESOURCE_NETWORK_ERROR, error.errorCode)
+        }
     }
 
     override fun onReceivedHttpError(
@@ -275,23 +223,18 @@ private class TachiaiWebViewClient(
         errorResponse: WebResourceResponse,
     ) {
         if (request.isForMainFrame && errorResponse.statusCode >= 400) {
-            diagnostics.record(PageEventKind.HTTP_ERROR, errorResponse.statusCode)
             mainFrameFailed = true
             onFailure("HTTP ${errorResponse.statusCode}")
-        } else if (!request.isForMainFrame && errorResponse.statusCode >= 400) {
-            recordSubresourceFailure(PageEventKind.SUBRESOURCE_HTTP_ERROR, errorResponse.statusCode)
         }
     }
 
     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: android.net.http.SslError) {
         handler.cancel()
         // Android does not identify whether this is the main document or a resource.
-        diagnostics.record(PageEventKind.TLS_RESOURCE_ERROR)
         onFailure("TLS resource error")
     }
 
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-        diagnostics.record(PageEventKind.RENDERER_GONE)
         onRendererGone()
         return true
     }
@@ -299,16 +242,9 @@ private class TachiaiWebViewClient(
 
 private class TachiaiWebChromeClient(
     private val adapter: ProviderAdapter,
-    private val request: BrowserRequest,
-    private val popups: RestrictedBrowserPopupHost,
-    private val diagnostics: BrowserPageDiagnostics,
-    private val onPopupEvent: (PopupDiagnosticEvent) -> Unit,
 ) : WebChromeClient() {
-    private val reportedConsoleLevels = NativeDiagnosticBudget<android.webkit.ConsoleMessage.MessageLevel>(NATIVE_HOST_LIMITS.browserConsoleLevels)
-
     override fun onPermissionRequest(request: PermissionRequest) {
         val origin = request.origin.toJavaUri() ?: run {
-            diagnostics.record(PageEventKind.PERMISSION_DENIED)
             request.deny()
             return
         }
@@ -319,83 +255,10 @@ private class TachiaiWebChromeClient(
             protectedMediaResource = PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID,
         )
         if (granted.isEmpty()) {
-            diagnostics.record(PageEventKind.PERMISSION_DENIED)
             request.deny()
         } else {
-            diagnostics.record(PageEventKind.PERMISSION_GRANTED)
             request.grant(granted)
         }
-    }
-
-    override fun onCreateWindow(
-        view: WebView,
-        isDialog: Boolean,
-        isUserGesture: Boolean,
-        resultMsg: Message,
-    ): Boolean {
-        diagnostics.record(PageEventKind.WINDOW_REQUESTED)
-        val current = view.url?.toJavaUri()
-        if (current == null || !adapter.isTopLevelNavigationAllowed(current) || request.popupHttpsHosts.isEmpty()) {
-            diagnostics.record(PageEventKind.WINDOW_DENIED_BY_POLICY)
-            return false
-        }
-        return popups.open(view, request.popupHttpsHosts, request.popupDiagnosticAlternateHttpsHosts,
-            isUserGesture, resultMsg, request.logNativePageEvents, adapter::diagnosticResourceCategory, onPopupEvent)
-    }
-
-    // Script-dialog handling remains separate from user-controlled screen capture.
-    override fun onJsAlert(view: WebView, url: String, message: String, result: android.webkit.JsResult): Boolean {
-        if (!suppressScriptDialogs(request)) {
-            diagnostics.record(PageEventKind.SCRIPT_ALERT_DELEGATED)
-            return super.onJsAlert(view, url, message, result)
-        }
-        diagnostics.record(PageEventKind.SCRIPT_ALERT_CANCELLED)
-        result.cancel()
-        return true
-    }
-
-    override fun onJsConfirm(view: WebView, url: String, message: String, result: android.webkit.JsResult): Boolean {
-        if (!suppressScriptDialogs(request)) {
-            diagnostics.record(PageEventKind.SCRIPT_CONFIRM_DELEGATED)
-            return super.onJsConfirm(view, url, message, result)
-        }
-        diagnostics.record(PageEventKind.SCRIPT_CONFIRM_CANCELLED)
-        result.cancel()
-        return true
-    }
-
-    override fun onJsPrompt(view: WebView, url: String, message: String, defaultValue: String, result: android.webkit.JsPromptResult): Boolean {
-        if (!suppressScriptDialogs(request)) {
-            diagnostics.record(PageEventKind.SCRIPT_PROMPT_DELEGATED)
-            return super.onJsPrompt(view, url, message, defaultValue, result)
-        }
-        diagnostics.record(PageEventKind.SCRIPT_PROMPT_CANCELLED)
-        result.cancel()
-        return true
-    }
-
-    override fun onJsBeforeUnload(view: WebView, url: String, message: String, result: android.webkit.JsResult): Boolean {
-        if (!suppressScriptDialogs(request)) {
-            diagnostics.record(PageEventKind.SCRIPT_BEFORE_UNLOAD_DELEGATED)
-            return super.onJsBeforeUnload(view, url, message, result)
-        }
-        diagnostics.record(PageEventKind.SCRIPT_BEFORE_UNLOAD_CANCELLED)
-        result.cancel()
-        return true
-    }
-
-    override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
-        if (!request.suppressScriptDialogsAndConsole) return super.onConsoleMessage(message)
-        // Inspect only severity, never message/source/line. At most one marker
-        // per severity per WebView avoids flooding away lifecycle evidence.
-        val level = message.messageLevel()
-        val event = when (level) {
-            android.webkit.ConsoleMessage.MessageLevel.ERROR -> PageEventKind.CONSOLE_ERROR_SUPPRESSED
-            android.webkit.ConsoleMessage.MessageLevel.WARNING -> PageEventKind.CONSOLE_WARNING_SUPPRESSED
-            else -> null
-        }
-        if (event != null && reportedConsoleLevels.admit(level)) diagnostics.record(event)
-        return true
     }
 }
 

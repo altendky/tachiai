@@ -116,38 +116,6 @@
       }
     },
     {
-      "name": "awaitingAcknowledgment",
-      "input": {
-        "status": {
-          "kind": "awaitingAcknowledgment"
-        }
-      },
-      "expected": {
-        "parts": [
-          {
-            "kind": "literal",
-            "text": "Waiting for player acknowledgment"
-          }
-        ]
-      }
-    },
-    {
-      "name": "notAcknowledged",
-      "input": {
-        "status": {
-          "kind": "notAcknowledged"
-        }
-      },
-      "expected": {
-        "parts": [
-          {
-            "kind": "literal",
-            "text": "Player did not acknowledge the command; use its own controls"
-          }
-        ]
-      }
-    },
-    {
       "name": "outcome: no outcome",
       "input": {
         "status": {

@@ -113,9 +113,6 @@ class PrototypeRoutePreparationActivityTest {
             compose.onNodeWithText("Watch").assertIsNotEnabled()
             compose.onNodeWithText("Recovery options").assertIsEnabled()
             scenario.onActivity { activity ->
-                // Even a programmatic admission attempt must retain the guard.
-                PrototypeActivity::class.java.getDeclaredMethod("watch", PrototypeSelection::class.java)
-                    .apply { isAccessible = true }.invoke(activity, PrototypeSelection(stream, stream))
                 assertNull(field("budget").get(activity))
                 assertNull(field("routePreparation").get(activity))
                 assertTrue((field("routes").get(activity) as Map<*, *>).isEmpty())

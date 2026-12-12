@@ -2369,12 +2369,10 @@ assets, the web build's index and the desktop package's.
 
 Android's provider browser pane (`platform/web`) keeps the WebView, the
 provider adapter's scripts and address parsing native. The core decides the
-rest (#1382): how long a command's acknowledgment is awaited
-(`browser_command_poll`, 15 reads 200 ms apart), the user agent each
-`BrowserAgentIdentity` presents (`browser_user_agent`) and the popup policy
-(`browser_popup_can_open`, `browser_popup_start`: once refused, every
-navigation is; the initial blank page loads only before any allowed page, and
-is never displayed; otherwise only an allowed HTTPS page loads). Provider
+rest (#1382): the user agent each `BrowserAgentIdentity` presents
+(`browser_user_agent`). The pane's sign-in popup, its per-pane command
+acknowledgment wait and the core's popup policy and wait went with their last
+callers (#1561). Provider
 content gets browser permissions by `browser_permission_granted` (#1500):
 protected media only, for an origin the provider's adapter allows, and only
 when it is the sole resource asked for; the desktop's provider frames use the

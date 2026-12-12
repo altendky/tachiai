@@ -9,6 +9,7 @@ import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.provider.catalog.*
 import net.fstab.tachiai.provider.twitch.DeviceAuthResponse
 import net.fstab.tachiai.provider.twitch.SMART_TV_TWITCH_CLIENT_ID
+import net.fstab.tachiai.provider.twitch.TWITCH_ACCOUNT_POLICY
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -191,7 +192,7 @@ class TwitchLiveIdentityResolverTest {
     @Test fun expiredOrRevalidatedHandleCannotPerformNewAuthorizationMaintenance() {
         val expired = Fixture(); val old = expired.begin()
         val validations = expired.validates
-        expired.mono += TWITCH_CATALOG_VALIDATION_INTERVAL_MS
+        expired.mono += TWITCH_ACCOUNT_POLICY.validationIntervalMs
         failure(expired.resolver.confirm(old), CatalogFailure.ACCESS_REQUIRED)
         assertEquals(validations, expired.validates); assertEquals(0, expired.refreshes)
         assertEquals(2, expired.calls.size)
@@ -277,7 +278,7 @@ class TwitchLiveIdentityResolverTest {
         f.localOwner = true
         assertFalse(f.resolver.canPublish(identity))
         val expiry = Fixture(); val expiring = expiry.begin(); value(expiry.resolver.confirm(expiring))
-        expiry.mono += TWITCH_CATALOG_VALIDATION_INTERVAL_MS
+        expiry.mono += TWITCH_ACCOUNT_POLICY.validationIntervalMs
         assertFalse(expiry.resolver.canPublish(expiring))
     }
 

@@ -82,8 +82,6 @@ internal class ConnectionImportFailure(val category: Category, message: String =
     }
 }
 
-internal fun failConnectionImport(category: ConnectionImportFailure.Category): Nothing = throw ConnectionImportFailure(category)
-
 internal fun parseConnectionProfile(bytes: ByteArray): ConnectionProfile = routeProtocols.admit(bytes)
 
 // The model's text rule at its route name limit.

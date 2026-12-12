@@ -48,7 +48,8 @@ export type TwitchProofCore = TwitchMediaCore & Pick<TwitchCore, 'twitchAccountP
   'twitchDeviceNextIntervalMs' | 'revealTwitchDeviceTokenForm' | 'twitchTokenResponse' | 'twitchValidationResponse' |
   'revealTwitchValidateAuthorization' | 'revealTwitchRevokeForm' | 'twitchAccessTokenValid' | 'twitchRefreshTokenValid' |
   'twitchDeviceCodeValid' | 'twitchUserCodeValid' | 'twitchPlaybackAccessRequest' | 'twitchPlaybackAccessAnswer' |
-  'revealTwitchPlaybackUri' | 'twitchPublicLoginValid' | 'twitchGrantUserValid' | 'twitchLivePermissionCodes'>;
+  'revealTwitchPlaybackUri' | 'twitchPublicLoginValid' | 'twitchGrantUserValid' | 'twitchLivePermissionCodes' |
+  'revealTwitchGqlHeaders'>;
 
 async function boundedText(response: Response): Promise<string> {
   if (!response.body) throw refused();
@@ -179,7 +180,7 @@ export class TwitchProofSession {
     return response;
   }
 
-  async begin(manifestEndpoint: TwitchManifestEndpoint = 'v2'): Promise<{ userCode: string; expiresIn: number; interval: number }> {
+  async begin(manifestEndpoint: TwitchManifestEndpoint = 'v2'): Promise<{ userCode: string; link: string; expiresIn: number; interval: number }> {
     if (!['v2', 'unversioned-live'].includes(manifestEndpoint) || this.state !== 'new' || this.busy) throw refused();
     // One explicit diagnostic comparison, pinned before any provider request.
     // Repeated begin calls cannot replace an active session's endpoint.
@@ -197,7 +198,10 @@ export class TwitchProofSession {
       const timing = core.twitchDeviceChallenge(numberField(body, 'expires_in'), numberField(body, 'interval'));
       if (response.status !== 200 || !timing || typeof body.device_code !== 'string' || !core.twitchDeviceCodeValid(body.device_code) ||
           typeof body.user_code !== 'string' || !core.twitchUserCodeValid(body.user_code) ||
-          typeof body.verification_uri !== 'string' || !core.twitchActivationLink(body.verification_uri, body.user_code)) throw refused();
+          typeof body.verification_uri !== 'string') throw refused();
+      // The core's activation link from Twitch's verification URI (#1552).
+      const link = core.twitchActivationLink(body.verification_uri, body.user_code);
+      if (!link) throw refused();
       this.active();
       const deadline = core.twitchDeviceDeadlineMs(requested, timing.expiresMs);
       const first = deadline == null ? undefined : core.twitchDeviceWait(deadline, this.clock(), timing.intervalMs);
@@ -208,7 +212,7 @@ export class TwitchProofSession {
       this.challengeDeadline = deadline;
       this.nextPoll = this.now() + first.ms;
       this.state = 'challenge';
-      return { userCode: body.user_code, expiresIn: timing.expiresMs / 1000, interval: timing.intervalMs / 1000 };
+      return { userCode: body.user_code, link, expiresIn: timing.expiresMs / 1000, interval: timing.intervalMs / 1000 };
     } catch { this.cancel(); throw refused(); }
     finally { this.busy = false; }
   }
@@ -315,15 +319,17 @@ export class TwitchProofSession {
       // The core's request, answer and usher URI (#1372), as the app's source.
       const { kind, resource } = TWITCH_CASES[selected];
       const request = core.twitchPlaybackAccessRequest(kind, resource);
-      if (!request) throw refused();
+      // Deliberate parity with Android resolveTwitchPlayback's authenticated
+      // blankTwitchClientHeader comparison: the core's playback access
+      // headers (#1552). No client substitution/retry.
+      const headers = this.grant ? core.revealTwitchGqlHeaders('playbackAccess', this.grant) : undefined;
+      if (!request || !headers) throw refused();
       this.enter('source-access');
       const response = await this.fetcher(request.url, {
         credentials: 'omit', redirect: 'error', cache: 'no-store', method: 'POST',
         signal: AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(Math.max(1,
           Math.floor(Math.min(10_000, this.deadline - this.now(), this.grantDeadline - this.now()))))]),
-        // Deliberate parity with Android resolveTwitchPlayback's authenticated
-        // blankTwitchClientHeader comparison. No client substitution/retry.
-        headers: { 'Content-Type': 'application/json', Authorization: `OAuth ${this.grant}`, 'Client-ID': '' },
+        headers: Object.fromEntries(headers.map(header => [header.name, header.value])),
         body: request.body,
       });
       this.observed(response);

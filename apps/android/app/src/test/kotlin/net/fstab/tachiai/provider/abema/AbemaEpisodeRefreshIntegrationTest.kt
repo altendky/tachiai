@@ -29,7 +29,8 @@ class AbemaEpisodeRefreshIntegrationTest {
         val provider = ProviderId("abema")
         val sourceMemory = Memory()
         val sourceStore = SourceSetupStore(sourceMemory)
-        sourceStore.save(PrototypeSource.ABEMA_REPLAY, SourceSetup("My stored replay label"))
+        sourceMemory.bytes = encodeSourceSetups(defaultSourceSetups() +
+            (PrototypeSource.ABEMA_REPLAY to SourceSetup("My stored replay label")))
         val sourceBytes = checkNotNull(sourceMemory.bytes).copyOf()
         val setups = sourceStore.read()
         val memory = Memory()

@@ -12,7 +12,7 @@ import net.fstab.tachiai.model.providerRegistryFromJson
 import net.fstab.tachiai.model.providerRegistryRemove
 import net.fstab.tachiai.model.providerRegistryRename
 import net.fstab.tachiai.model.providerRegistrySetRoutes
-import net.fstab.tachiai.model.providerRegistryReorder
+import net.fstab.tachiai.model.providerRegistryReorderShown
 import net.fstab.tachiai.model.providerRegistryToJson
 import net.fstab.tachiai.platform.storage.ModelDocumentSlot
 import net.fstab.tachiai.platform.storage.PrivateSecretRevision
@@ -118,11 +118,9 @@ internal class ProviderInstanceStore(private val store: PrivateSecretStore, priv
         providerRegistryRemove(registry, id).registry
     }
 
-    // Names every instance this version shows; any it cannot show keep their places at the end.
+    // Names every instance this version shows; the model keeps any it cannot show at the end.
     fun reorder(ids: List<String>, legacy: () -> LegacySetups): List<ProviderInstance> = mutate(legacy) { registry ->
-        val shown = registry.shown().map { it.id }
-        check(ids.size == shown.size && ids.toSet() == shown.toSet())
-        providerRegistryReorder(registry, ids + registry.instances.map { it.id }.filterNot { it in shown })
+        providerRegistryReorderShown(registry, ids)
     }
 
     fun save(id: String, name: String?, route: SourceRouteChoice,

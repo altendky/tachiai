@@ -478,6 +478,21 @@ pub fn viewer_selection_assign(
     selection.assign(slot, &stream, &instance, checked)
 }
 
+/// Both slots set at once from the previous document (`None` for none):
+/// its minor version and document-level unknown fields stay, and a slot
+/// keeps its own unknown fields only while it holds the same choice.
+#[export]
+pub fn viewer_selection_assign_both(
+    previous: Option<ViewerSelection>,
+    a: Option<FeedChoice>,
+    b: Option<FeedChoice>,
+) -> ViewerSelection {
+    previous
+        .unwrap_or_default()
+        .with(ViewerSlot::A, a)
+        .with(ViewerSlot::B, b)
+}
+
 /// Checks or unchecks one episode of a collection stream in a slot.
 #[export]
 pub fn viewer_selection_assign_episode(

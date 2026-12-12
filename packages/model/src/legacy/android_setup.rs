@@ -211,7 +211,10 @@ impl SourceSetup {
     }
 }
 
-fn read_source_setup(plain: &[u8]) -> Result<Vec<(&'static str, SourceSetup)>, MigrationError> {
+/// One `source-setup` entry: the source, its name and its routes.
+type SourceEntry = (&'static str, String, SourceSetup);
+
+fn read_source_setup(plain: &[u8]) -> Result<Vec<SourceEntry>, MigrationError> {
     let mut input = JavaReader::new(plain);
     let version = input.i32()?;
     if version != 1 {
@@ -221,7 +224,7 @@ fn read_source_setup(plain: &[u8]) -> Result<Vec<(&'static str, SourceSetup)>, M
     if total != ORIGINAL_SOURCES.len() as i32 && total != SOURCES.len() as i32 {
         return Err(MigrationError::Malformed);
     }
-    let mut entries: Vec<(&'static str, SourceSetup)> = Vec::new();
+    let mut entries: Vec<SourceEntry> = Vec::new();
     for position in 0..total as usize {
         let path = index("sources", position);
         let source = input.utf()?;
@@ -242,11 +245,12 @@ fn read_source_setup(plain: &[u8]) -> Result<Vec<(&'static str, SourceSetup)>, M
         )?;
         let feed_a = read_choice(&mut input, &field(&path, "feedA"))?;
         let feed_b = read_choice(&mut input, &field(&path, "feedB"))?;
-        if entries.iter().any(|(existing, _)| *existing == source) {
+        if entries.iter().any(|(existing, _, _)| *existing == source) {
             return Err(MigrationError::Malformed);
         }
         entries.push((
             source,
+            name,
             SourceSetup {
                 default_route,
                 feed_a,
@@ -258,7 +262,7 @@ fn read_source_setup(plain: &[u8]) -> Result<Vec<(&'static str, SourceSetup)>, M
     if entries.len() == ORIGINAL_SOURCES.len() {
         if entries
             .iter()
-            .all(|(source, _)| ORIGINAL_SOURCES.contains(source))
+            .all(|(source, _, _)| ORIGINAL_SOURCES.contains(source))
         {
             // Recognized obsolete metadata, refused rather than migrated.
             return Err(MigrationError::ObsoleteLegacy);
@@ -306,7 +310,7 @@ pub fn android_legacy_setups(
     provider_setup: &[u8],
     source_setup: &[u8],
 ) -> Result<ProviderRegistry, MigrationError> {
-    let sources = if source_setup.is_empty() {
+    let sources: Vec<(&str, SourceSetup)> = if source_setup.is_empty() {
         SOURCES
             .iter()
             .map(|(name, _)| {
@@ -322,6 +326,9 @@ pub fn android_legacy_setups(
             .collect()
     } else {
         read_source_setup(source_setup)?
+            .into_iter()
+            .map(|(source, _, setup)| (source, setup))
+            .collect()
     };
     let explicit = if provider_setup.is_empty() {
         Vec::new()
@@ -716,6 +723,45 @@ pub fn migrate_from_android_legacy_setups(
     source_setup: Vec<u8>,
 ) -> Result<ProviderRegistry, MigrationError> {
     android_legacy_setups(&provider_setup, &source_setup)
+}
+
+/// One former built-in source in Android's legacy `source-setup` record.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AndroidSourceSetup {
+    /// The source's name (`ABEMA_LIVE`, `TWITCH_REPLAY`, …).
+    pub source: String,
+    /// The source's display name, under the text rule (at most 64).
+    pub name: String,
+    /// The source's own route: never the source default.
+    pub default_route: RouteRef,
+    /// Feed A's route; `None` uses the source's own route.
+    pub feed_a: Option<RouteRef>,
+    /// Feed B's route; `None` uses the source's own route.
+    pub feed_b: Option<RouteRef>,
+}
+
+/// Reads Android's legacy `source-setup` record (version 1): every former
+/// built-in source, in record order. The obsolete four-entry record is
+/// refused (`ObsoleteLegacy`), as on Android.
+#[export]
+pub fn decode_android_source_setup(
+    plain: Vec<u8>,
+) -> Result<Vec<AndroidSourceSetup>, MigrationError> {
+    let feed = |route: LegacyRoute| match route {
+        LegacyRoute::SourceDefault => None,
+        LegacyRoute::Route(route) => Some(route),
+    };
+    Ok(read_source_setup(&plain)?
+        .into_iter()
+        .map(|(source, name, setup)| AndroidSourceSetup {
+            source: source.to_owned(),
+            name,
+            default_route: setup.default_route,
+            feed_a: feed(setup.feed_a),
+            feed_b: feed(setup.feed_b),
+        })
+        .collect())
 }
 
 /// Migrates Android's `configured-provider-instance-<instance>` record.

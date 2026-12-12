@@ -158,7 +158,8 @@ export class ProviderPairRuntime {
       if (!/^[A-Z0-9]{4,16}$/.test(challenge.userCode) || !Number.isSafeInteger(challenge.interval) ||
           challenge.interval < 1 || challenge.interval > 60 || !Number.isSafeInteger(challenge.expiresIn) ||
           challenge.expiresIn < 1 || challenge.expiresIn > 3600) throw refused();
-      this.challenge = { userCode: challenge.userCode, verificationUri: 'https://www.twitch.tv/activate',
+      // The core's activation link, with the code (#1552).
+      this.challenge = { userCode: challenge.userCode, verificationUri: challenge.link,
         intervalSeconds: challenge.interval, expiresInSeconds: challenge.expiresIn };
       this.challengeDeadline = this.now() + challenge.expiresIn * 1000;
       this.state = 'challenge'; this.arm(); this.options.changed(); return { ...this.challenge };

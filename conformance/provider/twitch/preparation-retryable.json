@@ -1,0 +1,13 @@
+{
+  "function": "twitch_preparation_retryable",
+  "description": "Whether a Twitch preparation failure may become a retryable route failure (#271; PrototypeTwitchSession's twitchPreparationNetworkFailure, TwitchPreparationTransportTest).",
+  "cases": [
+    {"name": "nothing recorded", "input": {"recordedReason":null,"httpStatus":null,"playerCode":null}, "expected": true},
+    {"name": "a bare network failure", "input": {"recordedReason":"networkFailed","httpStatus":null,"playerCode":null}, "expected": true},
+    {"name": "a network failure with an HTTP status", "input": {"recordedReason":"networkFailed","httpStatus":503,"playerCode":null}, "expected": false},
+    {"name": "a network failure with a player code", "input": {"recordedReason":"networkFailed","httpStatus":null,"playerCode":2001}, "expected": false},
+    {"name": "an HTTP refusal", "input": {"recordedReason":"httpRejected","httpStatus":403,"playerCode":null}, "expected": false},
+    {"name": "a catalog connection refusal", "input": {"recordedReason":"catalogConnectionRequired","httpStatus":null,"playerCode":null}, "expected": false},
+    {"name": "a missing broadcaster", "input": {"recordedReason":"mediaNotFound","httpStatus":null,"playerCode":null}, "expected": false}
+  ]
+}

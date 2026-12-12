@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { TachiaiModel } from '#shared/app-model';
-import { checkedTwitchAppDocument, clearedTwitchAppDocument, formerTwitchAppForget, migratedTwitchAppDocument, TWITCH_APP_DOCUMENT_LIMIT,
+import { checkedTwitchAppDocument, clearedTwitchAppDocument, formerTwitchAppForget, migratedTwitchAppDocument, twitchAppDocumentLimit,
   validTwitchAppInstance, validTwitchAppRevision, validTwitchAppStoredDocument, type TwitchAppStoredDocument } from '#shared/twitch-app-grant';
 import type { RouteEncryption } from './route-store.js';
 
@@ -16,7 +16,7 @@ export interface TwitchAccountCleared { previous: TwitchAppStoredDocument | null
 // record, encrypted) is migrated from the directory beside it.
 const DIRECTORY = 'model-twitch-grants', FORMER = 'twitch-accounts';
 // The stored {revision, document} JSON, and the former file's bound.
-export const TWITCH_ACCOUNT_PLAINTEXT_LIMIT = TWITCH_APP_DOCUMENT_LIMIT + 1024;
+export const twitchAccountPlaintextLimit = (model: TachiaiModel) => twitchAppDocumentLimit(model) + 1024;
 const FORMER_LIMIT = 16384;
 class Unreadable extends Error {}
 class Refused extends Error {}
@@ -65,7 +65,7 @@ export class TwitchAccountStore {
     } catch { throw new Unreadable(); }
   }
   private async loadStored(instanceId: string): Promise<TwitchAppStoredDocument | undefined> {
-    const value = await this.load(this.file(instanceId), TWITCH_ACCOUNT_PLAINTEXT_LIMIT);
+    const value = await this.load(this.file(instanceId), twitchAccountPlaintextLimit(this.model()));
     if (value === undefined) return undefined;
     try {
       if (!validTwitchAppStoredDocument(this.model(), value)) throw Error('Invalid');
@@ -112,7 +112,7 @@ export class TwitchAccountStore {
   private async write(instanceId: string, document: string): Promise<TwitchAppStoredDocument> {
     const file = this.file(instanceId), stored = { revision: randomUUID(), document: checkedTwitchAppDocument(this.model(), document, instanceId) };
     const plaintext = JSON.stringify(stored);
-    if (Buffer.byteLength(plaintext, 'utf8') > TWITCH_ACCOUNT_PLAINTEXT_LIMIT) throw Error('Size');
+    if (Buffer.byteLength(plaintext, 'utf8') > twitchAccountPlaintextLimit(this.model())) throw Error('Size');
     if (!await this.encryption.available()) throw Error('Unavailable');
     const partial = `${file}.${randomUUID()}.tmp`;
     try {

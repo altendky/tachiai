@@ -272,6 +272,8 @@ functions! {
     catalog_access_failure(access);
     catalog_listing_access(capabilities_known, access);
     catalog_retry_action(state);
+    find_streams_start(setup);
+    find_streams_next(state, event);
     catalog_search_input(text);
     catalog_collection_id_valid(id);
     catalog_child_group_id_valid(id);
@@ -451,6 +453,7 @@ functions! {
     twitch_gql_url();
     twitch_not_live_reason(availability);
     twitch_live_permission_codes(permission);
+    twitch_preparation_retryable(recorded_reason, http_status, player_code);
     provider_startup_feed_failure(provider, startup, route);
     // Feed failure mapping and recovery evidence (#1498).
     authorization_lost_reason(provider);
@@ -760,6 +763,9 @@ functions! {
     twitch_auth_failure_reconnects(failure);
     twitch_auth_failure_text(failure);
     twitch_device_acceptance(poll_started_ms, token_lifetime_ms);
+    twitch_refresh_acceptance(began_ms, requested_ms, token_lifetime_ms);
+    twitch_validated_expiry(token_deadline_ms, validation_started_ms, validation_lifetime_ms, now_ms, now_wall_ms);
+    twitch_expiry_tightens(saved_expires_at_wall_ms, validated_expires_at_wall_ms);
     twitch_device_challenge(expires_in, interval);
     twitch_device_code_failure(status);
     twitch_device_deadline_ms(requested_at_ms, expires_ms);
@@ -958,7 +964,13 @@ functions! {
     twitch_continue_watching_limits();
     twitch_continue_watching_policy();
     twitch_continue_watching_proof(step, status);
+    twitch_continue_watching_first(prove);
+    twitch_continue_watching_next(step, status);
+    twitch_continue_watching_failure(network_failed);
+    twitch_answer_accepted(content_type, declared_length, actual_length);
     twitch_continue_watching_request();
+    reveal_twitch_helix_headers(access_token);
+    reveal_twitch_gql_headers(request, access_token);
     twitch_seek_previews_request(video_id);
     twitch_seek_previews_url(status, body, video_id);
     twitch_seek_preview_limits();
@@ -989,6 +1001,11 @@ functions! {
     catalog_search_query(search);
     provider_http_redirect(http_status, has_location);
     twitch_helix_cursor_step(visited, next);
+    twitch_catalog_scope(collection, search, parent);
+    twitch_continuation_issue(continuations, continuation);
+    twitch_continuation_take(continuations, handle, scope, owner);
+    twitch_listing_distinct(keys);
+    twitch_search_availability(live);
     twitch_helix_exact_user(page, key);
     twitch_helix_exact_video(page, id);
     twitch_helix_live_check(page, user_id, login);

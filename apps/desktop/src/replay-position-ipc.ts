@@ -1,5 +1,6 @@
 import type { IpcMain, WebContents } from 'electron';
 import { parseReplayPositionItems, parseReplayPositions } from '#shared/replay-position-record';
+import { checkingModel } from './core.js';
 import type { ReplayPositionStore } from './replay-position-store.js';
 import { fromAppFrame } from './route-ipc.js';
 
@@ -22,10 +23,10 @@ export function installReplayPositionIpc(ipc: IpcMain, appWindows: ReadonlySet<W
       if (!fromAppFrame(event, appWindows) || !check(args)) throw Error('Refused');
       return run(args);
     });
-  handle(REPLAY_POSITION_CHANNELS.read, args => args.length === 1 && valid(() => parseReplayPositionItems(args[0], true)),
+  handle(REPLAY_POSITION_CHANNELS.read, args => args.length === 1 && valid(() => parseReplayPositionItems(checkingModel(), args[0], true)),
     ([items]) => store.read(items));
-  handle(REPLAY_POSITION_CHANNELS.record, args => args.length === 1 && valid(() => parseReplayPositions(args[0])),
+  handle(REPLAY_POSITION_CHANNELS.record, args => args.length === 1 && valid(() => parseReplayPositions(checkingModel(), args[0])),
     ([positions]) => store.record(positions));
-  handle(REPLAY_POSITION_CHANNELS.forget, args => args.length === 1 && valid(() => parseReplayPositionItems(args[0])),
+  handle(REPLAY_POSITION_CHANNELS.forget, args => args.length === 1 && valid(() => parseReplayPositionItems(checkingModel(), args[0])),
     ([items]) => store.forget(items));
 }

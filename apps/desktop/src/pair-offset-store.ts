@@ -95,8 +95,9 @@ export class PairOffsetStore {
   // only under the pair's former key (drift 18) is moved to `key` first.
   read(key: string, legacy?: PairOffsetLegacyKey): Promise<PairOffsetResult<PairOffsetPreference | null>> {
     return this.run(async () => {
-      if (!validPairOffsetKey(key) || (legacy !== undefined && !validPairOffsetLegacyKey(legacy))) fail('STORAGE');
-      const model = this.model(), offsets = await this.readNow(model);
+      const model = this.model();
+      if (!validPairOffsetKey(model, key) || (legacy !== undefined && !validPairOffsetLegacyKey(model, legacy))) fail('STORAGE');
+      const offsets = await this.readNow(model);
       let value = model.pairOffsetsLookup(offsets, canonical(key));
       if (value === null && legacy !== undefined) {
         let adopted: Offsets;
@@ -105,13 +106,14 @@ export class PairOffsetStore {
         value = model.pairOffsetsLookup(adopted, canonical(key));
         if (value !== null) await this.write(model, adopted);
       }
-      return value === null ? null : parsePairOffsetPreference(value.correspondence ? value : { offsetMs: value.offsetMs, enabled: value.enabled });
+      return value === null ? null : parsePairOffsetPreference(model, value.correspondence ? value : { offsetMs: value.offsetMs, enabled: value.enabled });
     });
   }
   save(key: string, preference: PairOffsetPreference): Promise<PairOffsetResult<null>> {
     return this.run(async () => {
-      if (!validPairOffsetKey(key)) fail('STORAGE');
-      const value = parsePairOffsetPreference(preference), model = this.model(), previous = await this.readNow(model);
+      const model = this.model();
+      if (!validPairOffsetKey(model, key)) fail('STORAGE');
+      const value = parsePairOffsetPreference(model, preference), previous = await this.readNow(model);
       let updated: Offsets;
       try { updated = model.pairOffsetsPut(previous, canonical(key), { ...value, correspondence: value.correspondence ?? null }); }
       catch (error) {

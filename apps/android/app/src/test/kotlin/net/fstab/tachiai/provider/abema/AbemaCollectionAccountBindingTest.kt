@@ -26,7 +26,7 @@ class AbemaCollectionAccountBindingTest {
     }
     private class Fixture(present: Boolean = true, cleanupWaitMs: Long = 1000,
         cancellation: Executor? = null, val kind: AbemaCollectionKind = AbemaCollectionKind.MY_LIST,
-        shared: Fixture? = null, sharedAccess: Boolean = false) {
+        shared: Fixture? = null) {
         val id: String = shared?.id ?: UUID.randomUUID().toString()
         val storage: MemoryAbemaAccountStorage = shared?.storage ?: MemoryAbemaAccountStorage()
         val store: AbemaAccountGrantStore = shared?.store ?: AbemaAccountGrantStore(id, storage)
@@ -35,9 +35,6 @@ class AbemaCollectionAccountBindingTest {
         val owner = AtomicBoolean(true)
         val foreground = AtomicBoolean(true)
         val poison = AtomicInteger()
-        val bootstrapCount = AtomicInteger()
-        val bootstrapCloses = AtomicInteger()
-        val bootstrapCancels = AtomicInteger()
         val profileCloses = AtomicInteger()
         val profileCancels = AtomicInteger()
         val collectionCloses = AtomicInteger()
@@ -51,11 +48,6 @@ class AbemaCollectionAccountBindingTest {
         val grant: AbemaAccountGrant = shared?.grant ?: decodedAbemaGrant(fixtureAccountToken(), "intended-account", wall.get())
         var transportKind = kind
         var ownerHook: () -> Unit = {}
-        var bootstrapHook: () -> AbemaAccountValidationContext? = {
-            AbemaAccountValidationContext("guest", "guest-bearer", 46_000)
-        }
-        var bootstrapCloseHook: () -> Unit = {}
-        var bootstrapCancelHook: () -> Unit = {}
         var profileHook: (String, String) -> AbemaAccountProfileResult = { id, _ -> AbemaAccountProfileResult.Identity(id) }
         var profileCloseHook: () -> Unit = {}
         var emailHook: () -> AbemaAccountEmailResult = { AbemaAccountEmailResult.REGISTERED }
@@ -63,10 +55,10 @@ class AbemaCollectionAccountBindingTest {
         var collectionCloseHook: () -> Unit = {}
         var collectionCancelHook: () -> Unit = {}
         val binding: AbemaCollectionAccountBinding
-        val accountOwner: AbemaAccountAccessOwner?
+        val accountOwner: AbemaAccountAccessOwner
         init {
             if (present && shared == null) store.replace(grant, wall.get(), store.revision()) { true }
-            accountOwner = if (!sharedAccess) null else shared?.accountOwner ?: AbemaAccountAccessOwner(id, "a".repeat(64),
+            accountOwner = shared?.accountOwner ?: AbemaAccountAccessOwner(id, "a".repeat(64),
                 store, wall::get, elapsed::get, { ownerHook(); owner.get() }, { gate ->
                     object : AbemaAccountTransport {
                         override fun profile(id: String, bearer: String): AbemaAccountProfileResult {
@@ -84,26 +76,6 @@ class AbemaCollectionAccountBindingTest {
             }
             binding = AbemaCollectionAccountBinding(store, id, "a".repeat(64),
                 sameOwner = { ownerHook(); owner.get() }, canRemainActive = foreground::get,
-                prepareValidationFactory = { gate, cheap ->
-                    assertTrue(gate()); assertTrue(cheap()); bootstrapCount.incrementAndGet()
-                    object : AbemaAccountBootstrap {
-                        override fun prepareValidation(): AbemaAccountValidationContext? { order.add("guest-profile"); return bootstrapHook() }
-                        override fun cancel() { bootstrapCancels.incrementAndGet(); bootstrapCancelHook() }
-                        override fun close() { bootstrapCloses.incrementAndGet(); order.add("bootstrap-close"); bootstrapCloseHook() }
-                    }.also(resources::add)
-                },
-                profileTransportFactory = { gate ->
-                    assertTrue(gate())
-                    object : AbemaAccountTransport {
-                        override fun profile(id: String, bearer: String): AbemaAccountProfileResult {
-                            assertNotEquals("tachiai-invalid-bearer", bearer)
-                            assertTrue(gate()); profileCalls.add(id to bearer); order.add("profile")
-                            return profileHook(id, bearer)
-                        }
-                        override fun cancelActiveRequest() { profileCancels.incrementAndGet() }
-                        override fun close() { profileCloses.incrementAndGet(); order.add("profile-close"); profileCloseHook() }
-                    }.also(resources::add)
-                },
                 collectionTransportFactory = { bearer, gate ->
                     assertTrue(gate())
                     object : AbemaCollectionTransport {
@@ -123,11 +95,11 @@ class AbemaCollectionAccountBindingTest {
                     }.also(resources::add)
                 }, elapsedMs = elapsed::get, wallMs = wall::get, onCleanupFailure = { poison.incrementAndGet() },
                 cancellation = arguments, cleanupWaitMs = cleanupWaitMs, kind = kind,
-                sharedAccountFactory = accountOwner?.let { access -> { access.attach() } })
+                sharedAccountFactory = { accountOwner.attach() })
         }
         fun bytes() = storage.bytes?.copyOf()
         fun assertNoNetwork() {
-            assertEquals(0, bootstrapCount.get()); assertTrue(profileCalls.isEmpty()); assertTrue(collectionCalls.isEmpty())
+            assertTrue(profileCalls.isEmpty()); assertTrue(collectionCalls.isEmpty())
         }
         companion object {
             fun entry(kind: String = "episode", identity: String = "fixture-episode", intent: CatalogIntent = CatalogIntent.VIDEO,
@@ -149,10 +121,10 @@ class AbemaCollectionAccountBindingTest {
     }
 
     @Test fun sharedNativeAccountProofSkipsGuestAndSeedsOnlyTheRequestedCollectionWithoutWrites() {
-        val f = Fixture(sharedAccess = true); val before = f.bytes(); val revision = f.store.revision()
+        val f = Fixture(); val before = f.bytes(); val revision = f.store.revision()
         assertEquals(CatalogAccess.AVAILABLE, f.binding.access())
         assertEquals(listOf("intended-account" to f.grant.bearer), f.profileCalls)
-        assertEquals(1, f.emailCalls.get()); assertEquals(0, f.bootstrapCount.get())
+        assertEquals(1, f.emailCalls.get())
         assertEquals(listOf("profile", "email", "profile-close", "list", "list-close"), f.order)
         val lease = f.binding.lease()!!
         assertTrue(lease.current())
@@ -162,8 +134,8 @@ class AbemaCollectionAccountBindingTest {
         f.binding.close(); assertFalse(lease.current())
     }
     @Test fun sharedMyListAndHistoryReuseOneAccountValidationButKeepTheirOwnProofAndPrivateSeeds() {
-        val lists = Fixture(sharedAccess = true)
-        val history = Fixture(kind = AbemaCollectionKind.HISTORY, shared = lists, sharedAccess = true)
+        val lists = Fixture()
+        val history = Fixture(kind = AbemaCollectionKind.HISTORY, shared = lists)
         assertEquals(CatalogAccess.AVAILABLE, lists.binding.access())
         assertEquals(CatalogAccess.AVAILABLE, history.binding.access())
         assertEquals(1, lists.profileCalls.size); assertTrue(history.profileCalls.isEmpty())
@@ -173,11 +145,10 @@ class AbemaCollectionAccountBindingTest {
         assertNotEquals(a.contextKey, b.contextKey)
         history.binding.close(); assertFalse(b.current()); assertTrue(a.current())
         lists.binding.close(); assertFalse(a.current())
-        assertEquals(0, lists.bootstrapCount.get()); assertEquals(0, history.bootstrapCount.get())
     }
     @Test fun sharedMissingBlockedExpiredAndUnregisteredAccountsNeverFallbackToGuestValidation() {
         for (failure in 0..4) {
-            val f = Fixture(present = failure != 0, sharedAccess = true)
+            val f = Fixture(present = failure != 0)
             when (failure) {
                 1 -> f.store.invalidateForget()
                 2 -> f.wall.set(f.grant.expiresAtMs)
@@ -186,13 +157,13 @@ class AbemaCollectionAccountBindingTest {
             }
             val expected = when (failure) { 0 -> CatalogAccess.AUTHORIZATION_REQUIRED; 2 -> CatalogAccess.RECONNECT_REQUIRED; else -> CatalogAccess.NOT_VERIFIED }
             assertEquals(expected, f.binding.access()); assertNull(f.binding.lease())
-            assertEquals(0, f.bootstrapCount.get()); assertTrue(f.collectionCalls.isEmpty()); f.binding.close()
+            assertTrue(f.collectionCalls.isEmpty()); f.binding.close()
         }
     }
     @Test fun sharedCollectionRefusalDoesNotRevokeAnotherCollectionOrChangeProtectedAuthorization() {
-        val lists = Fixture(sharedAccess = true); val before = lists.bytes()
+        val lists = Fixture(); val before = lists.bytes()
         assertEquals(CatalogAccess.AVAILABLE, lists.binding.access()); val lease = lists.binding.lease()!!
-        val history = Fixture(kind = AbemaCollectionKind.HISTORY, shared = lists, sharedAccess = true)
+        val history = Fixture(kind = AbemaCollectionKind.HISTORY, shared = lists)
         history.collectionHook = { _, _ -> AbemaMyListResponse(403, kind = AbemaCollectionKind.HISTORY) }
         assertEquals(CatalogAccess.AUTHORIZATION_REQUIRED, history.binding.access())
         assertTrue(lease.current()); assertArrayEquals(before, lists.bytes()); assertEquals(1, lists.profileCalls.size)
@@ -200,7 +171,7 @@ class AbemaCollectionAccountBindingTest {
     }
     @Test fun sharedForegroundForgetAndExpiryLossRevokeSeedsAndExistingCollectionLeases() {
         for (loss in 0..2) {
-            val f = Fixture(sharedAccess = true); val before = f.bytes()
+            val f = Fixture(); val before = f.bytes()
             assertEquals(CatalogAccess.AVAILABLE, f.binding.access()); val lease = f.binding.lease()!!
             when (loss) { 0 -> f.foreground.set(false); 1 -> f.store.invalidateForget(); 2 -> f.wall.set(f.grant.expiresAtMs) }
             assertFalse(lease.current()); assertNull(f.binding.lease()); assertEquals(1, f.collectionCalls.size)
@@ -208,7 +179,7 @@ class AbemaCollectionAccountBindingTest {
         }
     }
     @Test fun sharedCloseCancelsHeldProfileWithoutWaitingOrPublishingALateCollectionSeed() {
-        val f = Fixture(sharedAccess = true, cleanupWaitMs = 100)
+        val f = Fixture(cleanupWaitMs = 100)
         val entered = CountDownLatch(1); val release = CountDownLatch(1)
         f.profileHook = { id, _ -> entered.countDown(); assertTrue(release.await(3, TimeUnit.SECONDS)); AbemaAccountProfileResult.Identity(id) }
         val executor = Executors.newSingleThreadExecutor()
@@ -216,62 +187,24 @@ class AbemaCollectionAccountBindingTest {
             val access = executor.submit<CatalogAccess> { f.binding.access() }
             assertTrue(entered.await(3, TimeUnit.SECONDS)); f.binding.close()
             release.countDown(); assertEquals(CatalogAccess.NOT_VERIFIED, access.get(3, TimeUnit.SECONDS))
-            assertNull(f.binding.lease()); assertTrue(f.collectionCalls.isEmpty()); assertEquals(0, f.bootstrapCount.get())
+            assertNull(f.binding.lease()); assertTrue(f.collectionCalls.isEmpty())
             assertEquals(1, f.profileCloses.get())
         } finally { release.countDown(); f.binding.close(); executor.shutdownNow() }
     }
     @Test fun sharedAccountCleanupUncertaintyPoisonsCollectionAndCannotPublishAvailability() {
-        val f = Fixture(sharedAccess = true, cleanupWaitMs = 20)
+        val f = Fixture(cleanupWaitMs = 20)
         f.profileCloseHook = { throw Hostile() }
         assertEquals(CatalogAccess.NOT_VERIFIED, f.binding.access()); assertNull(f.binding.lease())
-        assertEquals(1, f.poison.get()); assertTrue(f.collectionCalls.isEmpty()); assertEquals(0, f.bootstrapCount.get())
+        assertEquals(1, f.poison.get()); assertTrue(f.collectionCalls.isEmpty())
         f.binding.close()
     }
-    @Test fun missingCorruptAndExpiredGrantsNeverStartGuestOrAccountRequests() {
-        val missing = Fixture(present = false)
-        assertEquals(CatalogAccess.AUTHORIZATION_REQUIRED, missing.binding.access()); assertNull(missing.binding.lease()); missing.assertNoNetwork()
-        val corrupt = Fixture(); corrupt.storage.bytes = byteArrayOf(1, 2, 3)
-        assertEquals(CatalogAccess.NOT_VERIFIED, corrupt.binding.access()); assertNull(corrupt.binding.lease()); corrupt.assertNoNetwork()
-        val expired = Fixture(); expired.wall.set(expired.grant.expiresAtMs)
-        assertEquals(CatalogAccess.RECONNECT_REQUIRED, expired.binding.access()); assertNull(expired.binding.lease()); expired.assertNoNetwork()
-        for (fixture in listOf(missing, corrupt, expired)) { fixture.binding.close() }
-    }
-
-    @Test fun matchingProfilesAndActualCollectionAccessPrecedeAvailabilityWithoutDiagnosticRequestsOrProtectedWrites() {
-        val f = Fixture(); val original = f.bytes(); val revision = f.store.revision()
-        assertEquals(CatalogAccess.AVAILABLE, f.binding.access()); assertNotNull(f.binding.lease())
-        assertEquals(listOf("guest" to "guest-bearer", "intended-account" to f.grant.bearer), f.profileCalls)
-        assertEquals(listOf(f.grant.bearer to null), f.collectionCalls)
-        assertEquals(listOf("guest-profile", "bootstrap-close", "profile", "profile", "profile-close", "list", "list-close"), f.order)
-        repeat(3) { assertEquals(CatalogAccess.AVAILABLE, f.binding.access()); assertTrue(f.binding.lease()!!.current()) }
-        assertEquals(1, f.bootstrapCount.get()); assertEquals(2, f.profileCalls.size); assertEquals(1, f.collectionCalls.size)
-        assertArrayEquals(original, f.bytes()); assertEquals(revision, f.store.revision()); assertEquals(0, f.poison.get())
-        f.binding.close()
-    }
-
     @Test fun positiveProfileAloneCannotAuthorizeMyListAndRefusalsPreserveTheGrant() {
         for (status in listOf(400, 401, 403, 404, 429, 500)) {
             val f = Fixture(); val original = f.bytes()
             f.collectionHook = { _, _ -> AbemaMyListResponse(status) }
             assertEquals(if (status in setOf(401, 403)) CatalogAccess.AUTHORIZATION_REQUIRED else CatalogAccess.NOT_VERIFIED, f.binding.access())
-            assertNull(f.binding.lease()); assertEquals(2, f.profileCalls.size); assertEquals(1, f.collectionCalls.size); assertArrayEquals(original, f.bytes())
+            assertNull(f.binding.lease()); assertEquals(1, f.profileCalls.size); assertEquals(1, f.collectionCalls.size); assertArrayEquals(original, f.bytes())
             assertEquals(0, f.poison.get()); f.binding.close()
-        }
-    }
-
-    @Test fun guestSubstitutionWrongRejectedAndInconclusiveProfilesNeverReachCollections() {
-        for (case in 0..6) {
-            val f = Fixture()
-            if (case == 0) f.bootstrapHook = { AbemaAccountValidationContext("intended-account", "guest-bearer", 46_000) }
-            else f.profileHook = { id, _ -> when {
-                case == 1 && id == "guest" -> AbemaAccountProfileResult.Identity("other")
-                case == 2 && id == "intended-account" -> AbemaAccountProfileResult.Identity("guest")
-                (case == 3 && id == "guest") || (case == 4 && id == "intended-account") -> AbemaAccountProfileResult.Rejected
-                (case == 5 && id == "guest") || (case == 6 && id == "intended-account") -> AbemaAccountProfileResult.Inconclusive
-                else -> AbemaAccountProfileResult.Identity(id)
-            } }
-            assertEquals(CatalogAccess.NOT_VERIFIED, f.binding.access()); assertNull(f.binding.lease())
-            assertTrue(f.collectionCalls.isEmpty()); f.binding.close()
         }
     }
 
@@ -343,7 +276,7 @@ class AbemaCollectionAccountBindingTest {
             f.foreground.set(true); f.owner.set(true); f.wall.set(1_000_000); f.elapsed.set(1000)
             assertFalse(lease.current()); assertNull(f.binding.lease())
             if (loss != 3) assertArrayEquals(bytes, f.bytes())
-            assertEquals(1, f.bootstrapCount.get()); f.binding.close()
+            f.binding.close()
         }
     }
 
@@ -366,30 +299,10 @@ class AbemaCollectionAccountBindingTest {
         }
     }
 
-    @Test fun originalGuestDeadlineCapsProfileAndListProofIncludingCleanup() {
-        for (phase in 0..2) {
-            val f = Fixture()
-            f.bootstrapHook = { AbemaAccountValidationContext("guest", "guest-bearer", 2000) }
-            when (phase) {
-                0 -> f.profileHook = { id, _ -> f.elapsed.set(2000); AbemaAccountProfileResult.Identity(id) }
-                1 -> f.collectionHook = { _, _ -> f.elapsed.set(2000); AbemaMyListResponse(401) }
-                2 -> f.collectionCloseHook = { f.elapsed.set(2000) }
-            }
-            assertEquals(CatalogAccess.NOT_VERIFIED, f.binding.access()); assertNull(f.binding.lease())
-            assertEquals(if (phase == 0) 0 else 1, f.collectionCalls.size)
-            assertEquals(0, f.poison.get()); f.binding.close()
-        }
-        val expired = Fixture(); expired.bootstrapHook = { AbemaAccountValidationContext("guest", "guest-bearer", 1000) }
-        assertEquals(CatalogAccess.NOT_VERIFIED, expired.binding.access()); assertTrue(expired.profileCalls.isEmpty()); expired.binding.close()
-        val extended = Fixture(); extended.bootstrapHook = { AbemaAccountValidationContext("guest", "guest-bearer", 46_001) }
-        assertEquals(CatalogAccess.NOT_VERIFIED, extended.binding.access()); assertTrue(extended.profileCalls.isEmpty()); extended.binding.close()
-    }
-
     @Test fun confirmedResourceCleanupStillRechecksOwnerBeforeAvailability() {
-        for (phase in 0..2) {
+        for (phase in 1..2) {
             val f = Fixture()
             when (phase) {
-                0 -> f.bootstrapCloseHook = { f.owner.set(false) }
                 1 -> f.profileCloseHook = { f.owner.set(false) }
                 2 -> f.collectionCloseHook = { f.owner.set(false) }
             }
@@ -416,74 +329,58 @@ class AbemaCollectionAccountBindingTest {
         }
     }
 
-    @Test fun closeCancelsPendingValidationPromptlyWithoutLateSeedOrLease() {
-        val f = Fixture(); val entered = CountDownLatch(1); val release = CountDownLatch(1)
-        val worker = Executors.newSingleThreadExecutor(); val ui = Executors.newSingleThreadExecutor()
-        f.bootstrapHook = { entered.countDown(); check(release.await(5, TimeUnit.SECONDS)); AbemaAccountValidationContext("guest", "guest-bearer", 46_000) }
-        f.bootstrapCancelHook = release::countDown
-        try {
-            val reading = worker.submit<CatalogAccess> { f.binding.access() }; assertTrue(entered.await(2, TimeUnit.SECONDS))
-            ui.submit { f.binding.close() }.get(250, TimeUnit.MILLISECONDS)
-            assertEquals(CatalogAccess.NOT_VERIFIED, reading.get(2, TimeUnit.SECONDS))
-            assertNull(f.binding.lease()); assertEquals(1, f.bootstrapCancels.get()); assertEquals(1, f.bootstrapCloses.get())
-            assertTrue(f.profileCalls.isEmpty()); assertTrue(f.resources.none(::retained)); assertEquals(0, f.poison.get())
-        } finally { release.countDown(); f.binding.close(); worker.shutdownNow(); ui.shutdownNow() }
-    }
-
     @Test fun heldCancellationIsBoundedAndRetainsTheActualOwnerWithoutClosingIt() {
         val f = Fixture(cleanupWaitMs = 50)
         val entered = CountDownLatch(1); val response = CountDownLatch(1); val cancelling = CountDownLatch(1); val cancelRelease = CountDownLatch(1)
         val completed = CountDownLatch(1); val worker = Executors.newSingleThreadExecutor()
-        f.bootstrapHook = { entered.countDown(); check(response.await(5, TimeUnit.SECONDS)); AbemaAccountValidationContext("guest", "guest-bearer", 46_000) }
-        f.bootstrapCancelHook = { cancelling.countDown(); try { check(cancelRelease.await(5, TimeUnit.SECONDS)) } finally { completed.countDown() } }
+        f.collectionHook = { _, _ -> entered.countDown(); check(response.await(5, TimeUnit.SECONDS)); f.page }
+        f.collectionCancelHook = { cancelling.countDown(); try { check(cancelRelease.await(5, TimeUnit.SECONDS)) } finally { completed.countDown() } }
         try {
             val reading = worker.submit<CatalogAccess> { f.binding.access() }; assertTrue(entered.await(2, TimeUnit.SECONDS))
             f.binding.close(); assertTrue(cancelling.await(2, TimeUnit.SECONDS)); response.countDown()
             assertEquals(CatalogAccess.NOT_VERIFIED, reading.get(2, TimeUnit.SECONDS))
-            val resource = f.resources.single(); assertTrue(retained(resource)); assertEquals(0, f.bootstrapCloses.get()); assertEquals(1, f.poison.get())
+            val resource = f.resources.last(); assertTrue(retained(resource)); assertEquals(0, f.collectionCloses.get()); assertEquals(1, f.poison.get())
             cancelRelease.countDown(); assertTrue(completed.await(2, TimeUnit.SECONDS))
             f.binding.close(); assertEquals(CatalogAccess.NOT_VERIFIED, f.binding.access()); assertNull(f.binding.lease())
-            assertTrue(retained(resource)); assertEquals(1, f.bootstrapCancels.get()); assertEquals(0, f.bootstrapCloses.get())
+            assertTrue(retained(resource)); assertEquals(1, f.collectionCancels.get()); assertEquals(0, f.collectionCloses.get())
         } finally { response.countDown(); cancelRelease.countDown(); worker.shutdownNow() }
     }
 
     @Test fun heldCloseAndFatalCloseRemainStickyAndCannotPublishOrBeRepeated() {
         for (fatal in listOf(false, true)) {
             val f = Fixture(cleanupWaitMs = 50); val entered = CountDownLatch(1); val release = CountDownLatch(1); val completed = CountDownLatch(1)
-            f.bootstrapCloseHook = { entered.countDown(); try {
+            f.collectionCloseHook = { entered.countDown(); try {
                 if (fatal) throw Hostile() else check(release.await(5, TimeUnit.SECONDS))
             } finally { completed.countDown() } }
             try {
                 assertEquals(CatalogAccess.NOT_VERIFIED, f.binding.access()); assertTrue(entered.await(2, TimeUnit.SECONDS))
-                val resource = f.resources.single(); assertTrue(retained(resource)); assertEquals(1, f.poison.get())
+                val resource = f.resources.last(); assertTrue(retained(resource)); assertEquals(1, f.poison.get())
                 release.countDown(); assertTrue(completed.await(2, TimeUnit.SECONDS))
                 f.binding.close(); f.binding.close(); assertEquals(CatalogAccess.NOT_VERIFIED, f.binding.access()); assertNull(f.binding.lease())
-                assertEquals(1, f.bootstrapCloses.get()); assertEquals(0, f.bootstrapCancels.get()); assertTrue(retained(resource))
-                assertTrue(f.profileCalls.isEmpty())
+                assertEquals(1, f.collectionCloses.get()); assertEquals(0, f.collectionCancels.get()); assertTrue(retained(resource))
+                assertEquals(1, f.collectionCalls.size)
             } finally { release.countDown() }
         }
     }
 
-    @Test fun fatalProfileAndCollectionCleanupKeepTheOriginalResourceAndSuppressAvailable() {
-        for (profile in listOf(false, true)) {
-            val f = Fixture()
-            if (profile) f.profileCloseHook = { throw Hostile() } else f.collectionCloseHook = { throw Hostile() }
-            assertEquals(CatalogAccess.NOT_VERIFIED, f.binding.access()); assertNull(f.binding.lease()); assertEquals(1, f.poison.get())
-            assertTrue(retained(f.resources.last())); f.binding.close(); f.binding.close()
-            assertEquals(if (profile) 0 else 1, f.collectionCalls.size)
-            assertEquals(1, f.profileCloses.get())
-        }
+    @Test fun fatalCollectionCleanupKeepsTheOriginalResourceAndSuppressesAvailable() {
+        val f = Fixture()
+        f.collectionCloseHook = { throw Hostile() }
+        assertEquals(CatalogAccess.NOT_VERIFIED, f.binding.access()); assertNull(f.binding.lease()); assertEquals(1, f.poison.get())
+        assertTrue(retained(f.resources.last())); f.binding.close(); f.binding.close()
+        assertEquals(1, f.collectionCalls.size)
+        assertEquals(1, f.profileCloses.get())
     }
 
     @Test fun rejectedCancellationExecutorPoisonsWithoutThrowingOrReleasingUnconfirmedOwner() {
         val f = Fixture(cleanupWaitMs = 50, cancellation = Executor { throw Hostile() })
         val entered = CountDownLatch(1); val release = CountDownLatch(1); val worker = Executors.newSingleThreadExecutor()
-        f.bootstrapHook = { entered.countDown(); check(release.await(5, TimeUnit.SECONDS)); AbemaAccountValidationContext("guest", "guest-bearer", 46_000) }
+        f.collectionHook = { _, _ -> entered.countDown(); check(release.await(5, TimeUnit.SECONDS)); f.page }
         try {
             val reading = worker.submit<CatalogAccess> { f.binding.access() }; assertTrue(entered.await(2, TimeUnit.SECONDS))
             f.binding.close(); assertEquals(1, f.poison.get()); release.countDown()
-            assertEquals(CatalogAccess.NOT_VERIFIED, reading.get(2, TimeUnit.SECONDS)); assertTrue(retained(f.resources.single()))
-            assertEquals(0, f.bootstrapCancels.get()); assertEquals(0, f.bootstrapCloses.get()); assertNull(f.binding.lease())
+            assertEquals(CatalogAccess.NOT_VERIFIED, reading.get(2, TimeUnit.SECONDS)); assertTrue(retained(f.resources.last()))
+            assertEquals(0, f.collectionCancels.get()); assertEquals(0, f.collectionCloses.get()); assertNull(f.binding.lease())
         } finally { release.countDown(); f.binding.close(); worker.shutdownNow() }
     }
 
@@ -540,7 +437,7 @@ class AbemaCollectionAccountBindingTest {
             }, 5000)
             check(receipt.await())
         }
-        first.bootstrapCloseHook = nestedClose; second.bootstrapCloseHook = nestedClose
+        first.collectionCloseHook = nestedClose; second.collectionCloseHook = nestedClose
         try {
             val a = worker.submit<CatalogAccess> { first.binding.access() }
             val b = worker.submit<CatalogAccess> { second.binding.access() }
@@ -553,11 +450,10 @@ class AbemaCollectionAccountBindingTest {
     }
 
     @Test fun protectedOrProviderErrorsAreNormalizedWithoutInspectingPrivateThrowableFields() {
-        for (phase in 0..3) {
+        for (phase in listOf(0, 2, 3)) {
             val f = Fixture()
             when (phase) {
                 0 -> f.ownerHook = { throw Hostile() }
-                1 -> f.bootstrapHook = { throw Hostile() }
                 2 -> f.profileHook = { _, _ -> throw Hostile() }
                 3 -> f.collectionHook = { _, _ -> throw Hostile() }
             }

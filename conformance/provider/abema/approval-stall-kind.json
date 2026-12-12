@@ -1,0 +1,62 @@
+{
+  "function": "abema_approval_stall_kind",
+  "description": "The kind of request an ABEMA approval browser's stalled renewal waited on (Android AbemaApprovalBrowserRuntime.stallKind, #1553): a top-level page, else ABEMA's gateway, a region host or anything else.",
+  "cases": [
+    {
+      "name": "a top-level page",
+      "input": {
+        "mainFrame": true,
+        "host": "gateway.p-c2-x.abema-tv.com"
+      },
+      "expected": "main"
+    },
+    {
+      "name": "the gateway",
+      "input": {
+        "mainFrame": false,
+        "host": "gateway.p-c2-x.abema-tv.com"
+      },
+      "expected": "gateway"
+    },
+    {
+      "name": "the global region host",
+      "input": {
+        "mainFrame": false,
+        "host": "ds-glb-linear-abematv.akamaized.net"
+      },
+      "expected": "region"
+    },
+    {
+      "name": "the linear region host",
+      "input": {
+        "mainFrame": false,
+        "host": "ds-linear-abematv.akamaized.net"
+      },
+      "expected": "region"
+    },
+    {
+      "name": "a host is matched exactly",
+      "input": {
+        "mainFrame": false,
+        "host": "DS-LINEAR-ABEMATV.AKAMAIZED.NET"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "another host",
+      "input": {
+        "mainFrame": false,
+        "host": "abema.tv"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "no host",
+      "input": {
+        "mainFrame": false,
+        "host": null
+      },
+      "expected": "other"
+    }
+  ]
+}

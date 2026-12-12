@@ -7,6 +7,7 @@
 //! the structured messages in their own text tables until the shared text
 //! catalog replaces them. Local time formatting stays with the host.
 
+mod abema_admission;
 mod airing;
 mod auto_recovery;
 mod dash_admission;
@@ -24,6 +25,7 @@ mod retry_intent;
 mod viewer_recovery;
 mod waiting;
 
+pub use abema_admission::*;
 pub use airing::*;
 pub use auto_recovery::*;
 pub use dash_admission::*;

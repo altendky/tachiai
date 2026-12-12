@@ -1,0 +1,30 @@
+{
+  "function": "abema_approval_instruction_line",
+  "description": "The instructions an ABEMA approval browser shows once its route is ready (Android AbemaApprovalBrowserRuntime, #1553).",
+  "cases": [
+    {
+      "name": "an automatic renewal",
+      "input": {
+        "automaticReturn": true,
+        "email": true
+      },
+      "expected": "instructionsAutomatic"
+    },
+    {
+      "name": "an email sign-in",
+      "input": {
+        "automaticReturn": false,
+        "email": true
+      },
+      "expected": "instructions"
+    },
+    {
+      "name": "any other approval",
+      "input": {
+        "automaticReturn": false,
+        "email": false
+      },
+      "expected": "instructionsApproval"
+    }
+  ]
+}

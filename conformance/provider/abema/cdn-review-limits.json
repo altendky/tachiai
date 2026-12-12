@@ -1,0 +1,14 @@
+{
+  "function": "abema_cdn_review_limits",
+  "description": "The ABEMA CDN review journal's bounds (Android AbemaCdnReviewCodec, #1553).",
+  "cases": [
+    {
+      "name": "android",
+      "input": {},
+      "expected": {
+        "maxBytes": 65536,
+        "maxRecords": 128
+      }
+    }
+  ]
+}

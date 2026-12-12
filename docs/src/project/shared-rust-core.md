@@ -1061,7 +1061,8 @@ turned into vectors under `conformance/catalog`:
 
 | Area | Exports | Android adapter |
 | --- | --- | --- |
-| Limits | `catalog_limits` | `MAX_DISCOVERY_*` (`CatalogPaging.kt`) |
+| Limits | `catalog_limits`, with the search field's length, the retry countdown's redraw interval and the most collections (#1555) | `MAX_DISCOVERY_*`, `DISCOVERY_SEARCH_UNITS`, `DISCOVERY_RETRY_TICK_MS` (`CatalogPaging.kt`), `CatalogCapabilities` and `CatalogPage` |
+| A catalog's IDs and continuations (#1555) | `catalog_collection_id_valid`, `catalog_child_group_id_valid`, `catalog_cursor_valid` | `CatalogCollection`, `CatalogQuery`, `validCatalogChildGroupId` (`ProviderCatalog.kt`) |
 | Pages, rebuilds, failures and the next page | `catalog_page_apply` | `StreamManagementController` browse, next page and failures |
 | The listing's end | `catalog_page_tail`, `catalog_page_end_text` | `StreamManagementScreen` end of the listing |
 | Child lists and kept tabs | `catalog_navigation_apply` | `StreamManagementController` children, tabs and search |
@@ -1071,6 +1072,7 @@ turned into vectors under `conformance/catalog`:
 | Replay lengths (#672) | `replay_length_next`, `replay_length_accepted`, `replay_length_finish`, `replay_length_limits` | `ReplayLengths.kt` (`ReplayLengthCache`, `ReplayLengthRequests`), `AbemaMetadataRuntimeCoordinator` (`replayLengths`) |
 | Tabs, child lists and Twitch's list access (#1382) | `abema_catalog_labels`, `twitch_catalog_labels`, `twitch_catalog_access`; `twitch_catalog_denied_labels`, Twitch's one "All" tab while the instance is not the app's (#1492) | `AbemaChannelCatalog`, `AbemaScheduleCatalog`, `AbemaSeriesChildrenCatalog`, `AbemaCollectionKind`, `TwitchProviderCatalog.capabilities`, `TwitchLocalVideoImportCatalog` (denied) |
 | Find streams' choices (#1382) | `catalog_listing_kind`, `catalog_back_line`, `catalog_child_heading_text`, `catalog_retry_line`, `catalog_link_notice`, `catalog_add_refusal` | `catalogListingKind` (`CatalogPaging.kt`), `StreamManagementController` children and Add by link, `StreamManagementScreen` notice and heading |
+| A list's access, Retry and search (#1555) | `catalog_listing_access`, `catalog_access_failure`, `catalog_retry_action`, `catalog_search_input` | `StreamManagementController` `access`, `unavailable`, `retry` and `search`; `StreamManagementScreen` Search |
 | Tachiai's own Twitch titles (#643, #1382) | `twitch_unavailable_title`, `twitch_unchecked_video_title` | `twitchUnavailableTitle`, `twitchUncheckedVideoTitle` (`TwitchProviderCatalog.kt`) |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,

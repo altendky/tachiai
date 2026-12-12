@@ -21,6 +21,7 @@ import net.fstab.tachiai.core.SettingsLine
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.settingsText
 import net.fstab.tachiai.feature.connections.*
+import net.fstab.tachiai.model.providerMayHoldTwitchCatalog
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.platform.diagnostics.*
 import net.fstab.tachiai.platform.storage.AndroidPrivateSecretStore
@@ -287,7 +288,7 @@ internal fun androidTwitchCatalogInstanceRemoved(context: Context, instanceId: S
 }
 
 internal fun hasPendingAndroidTwitchCatalogForget(context: Context, instanceId: String): Boolean {
-    require(validProviderInstanceId(instanceId) && instanceId != defaultProviderInstanceId(PrototypeService.ABEMA))
+    require(providerMayHoldTwitchCatalog(instanceId))
     val directory = context.applicationContext.noBackupFilesDir
     check(directory.canRead())
     return File(directory, "twitch-catalog-$instanceId.lock.forget-pending").exists()

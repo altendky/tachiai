@@ -1,10 +1,15 @@
 package net.fstab.tachiai.provider.catalog
 
 import net.fstab.tachiai.core.CatalogPageFailure
+import net.fstab.tachiai.core.SettingsLine
+import net.fstab.tachiai.core.catalogChildGroupIdValid
+import net.fstab.tachiai.core.catalogCollectionIdValid
+import net.fstab.tachiai.core.catalogCursorValid
 import net.fstab.tachiai.core.catalogDuration
 import net.fstab.tachiai.core.catalogDurationText
 import net.fstab.tachiai.core.catalogLimits
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.settingsText
 import net.fstab.tachiai.model.isResourceIdentity
 import net.fstab.tachiai.model.isResourceKind
 import net.fstab.tachiai.presentation.MAX_SCHEDULED_START_EPOCH_MS
@@ -51,6 +56,9 @@ internal data class CatalogEntry(
 }
 
 internal val MAX_CATALOG_PAGE_ENTRIES = catalogLimits().maxResults + 1
+// Collections, child-list kinds or child groups a catalog names (the shared core's).
+private val MAX_CATALOG_COLLECTIONS = catalogLimits().maxCollections
+private val MAX_CATALOG_SEARCH_UNITS = catalogLimits().searchUnits
 
 // A week bounds every listed item; longer values are not display metadata.
 internal val MAX_CATALOG_DURATION_SECONDS: Long = MODEL_LIMITS.maxCatalogDurationSeconds
@@ -65,7 +73,7 @@ internal fun formatCatalogDuration(seconds: Long): String =
 
 internal data class CatalogCollection(val id: String, val title: String, val access: CatalogAccess) {
     init {
-        require(id.matches(Regex("[a-z][a-z0-9_-]{0,31}")))
+        require(catalogCollectionIdValid(id))
         require(validModelText(title, MODEL_LIMITS.maxCatalogLabel))
     }
 }
@@ -94,13 +102,13 @@ internal data class CatalogCapabilities(
     val refresh: CatalogAccess = CatalogAccess.UNSUPPORTED,
     val playback: CatalogAccess = CatalogAccess.UNSUPPORTED,
     val collections: List<CatalogCollection> = emptyList(),
-    val browseTitle: String = "All",
+    val browseTitle: String = settingsText(SettingsLine.BrowseAll).render(),
     val initialCollectionId: String? = null,
     val childCapabilities: List<CatalogChildrenCapability> = emptyList(),
 ) {
     init {
-        require(collections.size <= 16 && collections.map { it.id }.distinct().size == collections.size)
-        require(childCapabilities.size <= 16 && childCapabilities.map { it.kind to it.intent }.distinct().size == childCapabilities.size)
+        require(collections.size <= MAX_CATALOG_COLLECTIONS && collections.map { it.id }.distinct().size == collections.size)
+        require(childCapabilities.size <= MAX_CATALOG_COLLECTIONS && childCapabilities.map { it.kind to it.intent }.distinct().size == childCapabilities.size)
         require(validModelText(browseTitle, MODEL_LIMITS.maxCatalogLabel))
         require(initialCollectionId == null || collections.any { it.id == initialCollectionId })
     }
@@ -125,12 +133,12 @@ internal data class CatalogQuery(val collectionId: String? = null, val search: S
         require(collectionId == null || parent == null)
         require(!newest || parent != null)
         require(group == null || parent != null && validCatalogChildGroupId(group))
-        require(collectionId == null || collectionId.matches(Regex("[a-z][a-z0-9_-]{0,31}")))
-        require(search == null || search.length in 1..160 && search.none { it.isISOControl() })
-        require(cursor == null || cursor.length in 1..2048 && cursor.none { it.isISOControl() })
+        require(collectionId == null || catalogCollectionIdValid(collectionId))
+        require(search == null || search.length in 1..MAX_CATALOG_SEARCH_UNITS && search.none { it.isISOControl() })
+        require(cursor == null || catalogCursorValid(cursor))
     }
 }
-internal fun validCatalogChildGroupId(id: String) = id.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}"))
+internal fun validCatalogChildGroupId(id: String) = catalogChildGroupIdValid(id)
 // A parent's child group as the provider names it, in the provider's order.
 internal data class CatalogChildGroup(val id: String, val title: String) {
     init {
@@ -146,7 +154,7 @@ internal data class CatalogPage(val entries: List<CatalogEntry>, val nextCursor:
     val groups: List<CatalogChildGroup> = emptyList(), val group: String? = null) {
     init {
         require(entries.size <= MAX_CATALOG_PAGE_ENTRIES); CatalogQuery(cursor = nextCursor)
-        require(groups.size <= 16 && groups.map { it.id }.distinct().size == groups.size)
+        require(groups.size <= MAX_CATALOG_COLLECTIONS && groups.map { it.id }.distinct().size == groups.size)
         require(group == null || groups.any { it.id == group })
     }
 }

@@ -130,7 +130,7 @@ pub fn twitch_catalog_labels() -> CatalogLabels {
 #[export]
 pub fn twitch_catalog_denied_labels() -> CatalogLabels {
     CatalogLabels {
-        browse_title: "All".to_owned(),
+        browse_title: crate::text::BROWSE_ALL.to_owned(),
         collections: Vec::new(),
         initial_collection: None,
         children: Vec::new(),

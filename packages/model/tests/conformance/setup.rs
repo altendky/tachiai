@@ -22,6 +22,7 @@ crate::functions! {
     provider_registry_set_routes(plain registry, plain id, plain routes) -> plain or error;
     provider_registry_remove(plain registry, plain id) -> plain or error;
     provider_registry_reorder(plain registry, plain order) -> plain or error;
+    provider_registry_reorder_shown(plain registry, plain order) -> plain or error;
     route_pool_problem(plain routes) -> plain;
     provider_names_match(plain first, plain second) -> plain;
     provider_reserved_instance_id(plain service) -> plain;
@@ -38,6 +39,7 @@ crate::functions! {
     stream_list_add(plain list, plain stream) -> plain or error;
     stream_list_remove(plain list, plain id) -> plain or error;
     stream_list_reorder(plain list, plain order) -> plain or error;
+    stream_list_reorder_shown(plain list, plain order) -> plain or error;
     stream_list_move(plain list, plain id, plain delta) -> plain or error;
     stream_list_refresh(plain list, plain entry) -> plain or error;
     stream_list_set_quality(plain list, plain id, plain quality) -> plain or error;
@@ -47,6 +49,7 @@ crate::functions! {
     viewer_selection_to_json(plain selection) -> bytes or error;
     viewer_selection_problem(plain selection) -> plain;
     viewer_selection_assign(plain selection, plain slot, plain stream, plain instance, plain checked) -> plain;
+    viewer_selection_assign_both(plain previous, plain a, plain b) -> plain;
     viewer_selection_assign_episode(plain selection, plain slot, plain stream, plain instance, plain episode, plain checked) -> plain;
     viewer_selection_resolved_in(plain selection, plain registry, plain lists) -> plain;
     decode_android_episode_choice(plain encoded) -> plain;
@@ -67,8 +70,14 @@ crate::functions! {
     setup_bundle_to_json(plain bundle) -> bytes or error;
     setup_bundle_problem(plain bundle) -> plain;
     setup_bundle_uncommitted_default() -> plain;
+    setup_bundle_stream_list(plain bundle, plain instance) -> plain or error;
+    setup_bundle_set_stream_list(plain bundle, plain list) -> plain or error;
+    setup_bundle_reorder_providers(plain bundle, plain order) -> plain or error;
+    setup_bundle_remove_provider(plain bundle, plain id) -> plain or error;
+    setup_bundle_resolved(plain bundle) -> plain;
     migrate_from_android_provider_instances(bytes plain) -> plain or error;
     migrate_from_android_legacy_setups(bytes provider_setup, bytes source_setup) -> plain or error;
+    decode_android_source_setup(bytes plain) -> plain or error;
     migrate_from_android_stream_list(bytes plain, plain instance, plain provider) -> plain or error;
     migrate_from_android_viewer_selection(bytes plain) -> plain or error;
     migrate_from_android_text_settings(bytes plain) -> plain or error;

@@ -19,8 +19,9 @@ const encode = (value: string) => new TextEncoder().encode(value);
 // label; the former schema-1 record is migrated from once.
 const RECORD = 'model-pairs', FORMER = 'pairs';
 const LABEL = 'tachiai-pair-offsets-model-v1', FORMER_LABEL = 'tachiai-pair-offsets-v1';
-// The model's largest pair-offset document, and the former record's bound.
-const DOCUMENT_LIMIT = 256 * 1024, FORMER_LIMIT = 65536;
+// The former record's bound; the document's is the model's (document_byte_limits).
+const FORMER_LIMIT = 65536;
+const documentLimit = (model: TachiaiModel) => model.documentByteLimits().pairOffsets;
 const aad = (label: string, revision: string) => encode(label + ':' + location.origin + ':' + revision);
 // Records are keyed in canonical orientation; the page orients them.
 const canonical = (key: string) => ({ digest: key, reversed: false });
@@ -100,7 +101,7 @@ export class BrowserPairOffsets implements PairOffsetStore {
         const record = records.get(RECORD), former = records.get(FORMER), key = tx.objectStore('keys').get('origin-key');
         tx.onabort = tx.onerror = () => reject(new Error('Pair offsets unavailable.'));
         tx.oncomplete = () => { try {
-          const saved = record.result === undefined ? undefined : envelope(model, record.result, DOCUMENT_LIMIT);
+          const saved = record.result === undefined ? undefined : envelope(model, record.result, documentLimit(model));
           const old = saved || former.result === undefined ? undefined : envelope(model, former.result, FORMER_LIMIT);
           const owner = key.result === undefined ? undefined : keyEntry(model, key.result);
           if ((saved || old) && !owner) unavailable(); resolve({ record: saved, former: old, key: owner });
@@ -116,7 +117,7 @@ export class BrowserPairOffsets implements PairOffsetStore {
     const value = await this.raw();
     if (value.record) {
       try {
-        return { offsets: model.pairOffsetsFromJson(await decrypt(value.key!, value.record, LABEL, DOCUMENT_LIMIT)),
+        return { offsets: model.pairOffsetsFromJson(await decrypt(value.key!, value.record, LABEL, documentLimit(model))),
           revision: value.record.revision, key: value.key };
       } catch { return unavailable(); }
     }
@@ -179,7 +180,7 @@ export class BrowserPairOffsets implements PairOffsetStore {
         const actual = records.get(RECORD), actualKey = tx.objectStore('keys').get('origin-key');
         const ready = () => { if (actual.readyState !== 'done' || actualKey.readyState !== 'done') return;
           try {
-            const actualRevision = actual.result === undefined ? null : envelope(model, actual.result, DOCUMENT_LIMIT).revision;
+            const actualRevision = actual.result === undefined ? null : envelope(model, actual.result, documentLimit(model)).revision;
             if (actualRevision !== previous.revision || keyEntry(model, actualKey.result).id !== owner.id) { tx.abort(); return; }
             records.put(sealed, RECORD);
           } catch { tx.abort(); }

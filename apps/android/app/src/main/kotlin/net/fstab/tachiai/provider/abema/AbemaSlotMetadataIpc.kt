@@ -40,7 +40,7 @@ internal object AbemaSlotMetadataIpc {
         val channel = fields["channel"] as? String ?: return null
         val slot = fields["slot"] as? String ?: return null
         val title = fields["title"] as? String ?: return null
-        if (channel != expected.channelId || slot != expected.slotId || !safeAbemaSeriesText(title, 160)) return null
+        if (channel != expected.channelId || slot != expected.slotId || !safeAbemaSeriesText(title)) return null
         return Result(nonce, outcome, channel, slot, title)
     }
     @Suppress("DEPRECATION")

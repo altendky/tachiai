@@ -10,8 +10,10 @@ import net.fstab.tachiai.core.AbemaLicenseContent
 import net.fstab.tachiai.core.AbemaQueryPair
 import net.fstab.tachiai.core.AbemaReplayStream
 import net.fstab.tachiai.core.AbemaRequest
+import net.fstab.tachiai.core.AbemaRequestOperation
 import net.fstab.tachiai.core.AbemaSlotAccess
 import net.fstab.tachiai.core.abemaAppVersion
+import net.fstab.tachiai.core.abemaBootstrapLimits
 import net.fstab.tachiai.core.abemaBootstrapChannel
 import net.fstab.tachiai.core.abemaBootstrapChannelSource
 import net.fstab.tachiai.core.abemaBootstrapEpisodeSource
@@ -228,8 +230,8 @@ internal class AbemaBootstrapDriver(
         token(abemaRequestUrl(AbemaRequest.MediaToken(language, timeZone)) ?: return@call protocol())
     }
 
-    private fun token(url: String) = start("token", listOf(url)) { handle ->
-        read(handle, TOKEN_UNITS) { text ->
+    private fun token(url: String) = start("token", listOf(url, TOKEN_BYTES)) { handle ->
+        read(handle, TOKEN_BYTES) { text ->
             parse(read = { revealAbemaBootstrapMediaToken(text) }) { token ->
                 mediaToken = token
                 call("mediaToken", listOf(token, abemaAppVersion())) { raw ->
@@ -248,12 +250,12 @@ internal class AbemaBootstrapDriver(
     }
 
     /** The public region page, then its CDN check when it asks for one. */
-    private fun region(next: () -> Unit) = start("region", listOf(abemaUrl(AbemaRequest.RegionPage))) { handle ->
-        read(handle, PAGE_UNITS) { text ->
+    private fun region(next: () -> Unit) = start("region", listOf(abemaUrl(AbemaRequest.RegionPage), PAGE_BYTES)) { handle ->
+        read(handle, PAGE_BYTES) { text ->
             parse(read = { abemaBootstrapRegion(text) }) { region ->
                 regionObject = region.objectJson
                 if (!region.status) next()
-                else start("regionCheck", listOf(region.cdnUrl)) { check -> read(check, 0) { next() } }
+                else start("regionCheck", listOf(region.cdnUrl, REGION_CHECK_BYTES)) { check -> read(check, 0) { next() } }
             }
         }
     }
@@ -263,7 +265,7 @@ internal class AbemaBootstrapDriver(
      * type ID, and the channel list is the core's URL for them.
      */
     private fun context(channel: ChannelRun) = start("context", listOf(checkNotNull(regionObject))) { handle ->
-        read(handle, CONTEXT_UNITS) { text ->
+        read(handle, LIMITS.contextUnits) { text ->
             val value = json(text) ?: return@read protocol()
             val division = when (value.opt("division")) {
                 JSONObject.NULL -> false
@@ -273,18 +275,21 @@ internal class AbemaBootstrapDriver(
             val dtid = value.opt("dtid").takeUnless { it == JSONObject.NULL }
             if (value.length() != 2 || dtid != null && dtid !is String) return@read protocol()
             val url = abemaModernChannelsUrl(division, dtid as String?) ?: return@read protocol()
-            start("modernChannels", listOf(url)) { list -> channelList(list, channel) }
+            start("modernChannels", listOf(url, channelBytes(channel))) { list -> channelList(list, channel) }
         }
     }
 
     private fun channels(channel: ChannelRun) =
-        start("channels", listOf(abemaUrl(AbemaRequest.Channels))) { handle -> channelList(handle, channel) }
+        start("channels", listOf(abemaUrl(AbemaRequest.Channels), channelBytes(channel))) { handle -> channelList(handle, channel) }
+
+    /** A configured channel's list is the core's channel answer; the historical sample's is longer. */
+    private fun channelBytes(channel: ChannelRun) = if (channel.configured) CHANNELS_BYTES else LIMITS.sampleChannelBytes
 
     private fun channelList(handle: Int, channel: ChannelRun) =
-        read(handle, if (channel.configured) ANSWER_UNITS else SAMPLE_CHANNEL_UNITS) { text ->
+        read(handle, channelBytes(channel)) { text ->
             parse(channel.diagnostic, { abemaBootstrapChannel(text, channel.id, channel.configured, !channel.modern) }) { selected ->
                 call("channelSource", listOf(selected)) { raw ->
-                    val value = nested(raw, SOURCE_RAW) ?: return@call ended(raw)
+                    val value = nested(raw, sourceRaw) ?: return@call ended(raw)
                     val uri = value.opt("uri") as? String ?: return@call protocol()
                     val dtid = value.opt("dtid").takeUnless { it == JSONObject.NULL }
                     if (dtid != null && dtid !is String) return@call protocol()
@@ -297,8 +302,8 @@ internal class AbemaBootstrapDriver(
             }
         }
 
-    private fun slot(slot: AbemaBootstrapSource.Slot) = start("slot", listOf(abemaUrl(AbemaRequest.Slot(slot.slotId)))) { handle ->
-        read(handle, ANSWER_UNITS) { text ->
+    private fun slot(slot: AbemaBootstrapSource.Slot) = start("slot", listOf(abemaUrl(AbemaRequest.Slot(slot.slotId)), SLOT_BYTES)) { handle ->
+        read(handle, SLOT_BYTES) { text ->
             val at = now()
             val account = slotAccount()
             val premium = account?.premiumExpiresAtMs
@@ -326,7 +331,7 @@ internal class AbemaBootstrapDriver(
 
     private fun slotSource(slot: AbemaBootstrapSource.Slot, playlists: String, chase: Boolean, expiresAtMs: Long,
         timeline: String?) = call("slotSource", listOf(playlists, chase, expiresAtMs, timeline)) { raw ->
-        val uri = nested(raw, SOURCE_RAW)?.opt("uri") as? String ?: return@call ended(raw)
+        val uri = nested(raw, sourceRaw)?.opt("uri") as? String ?: return@call ended(raw)
         val token = checkNotNull(mediaToken)
         parse(read = { abemaBootstrapSlotSource(uri, slot.slotId, token) }) {
             if (it) legacyLicense(AbemaLicenseContent.Slot(slot.slotId)) else protocol()
@@ -334,15 +339,15 @@ internal class AbemaBootstrapDriver(
     }
 
     private fun program(replay: AbemaBootstrapSource.Replay) = start("program",
-        listOf(checkNotNull(abemaBootstrapProgramUrl(replay.episodeId.takeIf { replay.configured })))) { handle ->
+        listOf(checkNotNull(abemaBootstrapProgramUrl(replay.episodeId.takeIf { replay.configured })), PROGRAM_BYTES)) { handle ->
         // The page keeps the answer for the provider's program DTO.
-        read(handle, ANSWER_UNITS, keep = true) { text ->
+        read(handle, PROGRAM_BYTES, keep = true) { text ->
             parse(read = { abemaBootstrapProgram(text, replay.episodeId, replay.configured, now()) }) { program ->
                 // A configured program's gateway is the core's URL for its arin.
                 val gateway = if (!replay.configured) null
                     else abemaRequestUrl(AbemaRequest.PlaybackResources(program.arin)) ?: return@parse protocol()
                 start("programSource", listOf(handle, program.arin, program.expiresAtMs, program.timelinePrefix, gateway)) { chosen ->
-                    read(chosen, REPLAY_SOURCE_UNITS) { result ->
+                    read(chosen, LIMITS.replaySourceUnits) { result ->
                         val source = json(result)?.let(::replaySource) ?: return@read protocol()
                         if (!abemaReplayStreamAllowed(source.stream)) return@read protocol()
                         if (!replay.configured) return@read replayLicense(replay)
@@ -368,7 +373,7 @@ internal class AbemaBootstrapDriver(
         val advertised = value.opt("advertised") as? String ?: return null
         val query = value.opt("manifestQuery") as? JSONArray ?: return null
         val stream = value.opt("stream") as? JSONObject ?: return null
-        if (value.length() != 4 || stream.length() != 4 || query.length() > MANIFEST_QUERY_PAIRS) return null
+        if (value.length() != 4 || stream.length() != 4 || query.length() > LIMITS.manifestQueryPairs) return null
         val pairs = (0 until query.length()).map { index ->
             val pair = query.opt(index) as? JSONObject ?: return null
             if (pair.length() != 2) return null
@@ -400,7 +405,7 @@ internal class AbemaBootstrapDriver(
 
     /** The license configuration; at READY the session's own poll takes over. */
     private fun license(url: String?, accepted: (String) -> Boolean) = call("license", listOf(url)) { raw ->
-        val uri = nested(raw, SOURCE_RAW)?.opt("uri") as? String ?: return@call ended(raw)
+        val uri = nested(raw, sourceRaw)?.opt("uri") as? String ?: return@call ended(raw)
         if (!accepted(uri)) return@call protocol()
         call("ready") { ready -> if (quoted(ready, 256) == "READY") halt() else ended(ready) }
     }
@@ -420,19 +425,20 @@ internal class AbemaBootstrapDriver(
     companion object {
         private const val REPLY_POLL_MS = 20L
         private const val REPLY_CHUNK_RAW = 262_144 * 6 + 2
-        /** The longest answers, in UTF-16 units (no more than their bytes). */
-        private const val TOKEN_UNITS = 64 * 1024
-        private const val PAGE_UNITS = 512 * 1024
-        private const val ANSWER_UNITS = 512 * 1024
-        private const val SAMPLE_CHANNEL_UNITS = 1024 * 1024
-        /** The modern context's division and device type ID. */
-        private const val CONTEXT_UNITS = 1024
-        /** A selected source's result: a URL of at most 2,048 units, then escaped. */
-        private const val SOURCE_UNITS = 2048 + 256
-        private const val MANIFEST_QUERY_PAIRS = 64
-        // A replay's selection: the selected and advertised manifests (2,048
-        // each), the provider's manifest-query pairs and the stream's facts.
-        private const val REPLAY_SOURCE_UNITS = 2048 * 2 + 8192 + 512
-        private const val SOURCE_RAW = (SOURCE_UNITS * 6 + 2) * 2
+        /**
+         * The longest answers: the shared core's limit for each request
+         * (#1554), handed to the page and read back in UTF-16 units (no
+         * more than their bytes).
+         */
+        private val TOKEN_BYTES = abemaResponseLimit(AbemaRequestOperation.MEDIA_TOKEN)
+        private val PAGE_BYTES = abemaResponseLimit(AbemaRequestOperation.REGION_PAGE)
+        private val REGION_CHECK_BYTES = abemaResponseLimit(AbemaRequestOperation.REGION_CHECK)
+        private val CHANNELS_BYTES = abemaResponseLimit(AbemaRequestOperation.CHANNELS)
+        private val SLOT_BYTES = abemaResponseLimit(AbemaRequestOperation.SLOT)
+        private val PROGRAM_BYTES = abemaResponseLimit(AbemaRequestOperation.PROGRAM)
+        /** What the page hands back beside the answers: the shared core's (#1554). */
+        private val LIMITS = abemaBootstrapLimits()
+        /** A source's result, as the page's quoted JSON: each unit escaped at most 6 characters, twice. */
+        private val sourceRaw = (LIMITS.sourceUnits * 6 + 2) * 2
     }
 }

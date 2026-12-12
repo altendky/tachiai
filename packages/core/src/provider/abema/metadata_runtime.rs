@@ -27,8 +27,8 @@ const ASSETS: [&str; 6] = [
     "https://abema.tv/_tachiai/guest/legacy.js",
     "https://abema.tv/_tachiai/guest/initialize.js",
 ];
-/// The fixed program an episode check reads.
-const VERIFY_EPISODE: &str = "394-72_s10_p8529";
+/// The fixed program an episode check reads: the historical sample's.
+const VERIFY_EPISODE: &str = super::bootstrap_policy::SAMPLE_EPISODE;
 /// The provider API origin the guest's profile and the media slots are on.
 const API: &str = "https://api.p-c3-e.abema-tv.com";
 /// The CDN family's CSP source; the request check is the exact gate.

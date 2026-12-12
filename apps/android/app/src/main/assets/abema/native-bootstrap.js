@@ -525,9 +525,14 @@
       if (typeof value !== 'string' || !value || value.length > 4096) throw new Error();
       return value;
     };
-    const fetchChannels = url => {
+    // So is each answer's byte limit (#1554).
+    const answerLimit = value => {
+      if (!Number.isSafeInteger(value) || value < 1 || value > 1024 * 1024) throw new Error();
+      return value;
+    };
+    const fetchChannels = (url, maximum) => {
       if (channelDiagnostic) phase = 'CHANNEL_REQUEST';
-      return answer(url, { credentials: 'omit' }, configuredChannel || channelSlot ? 512 * 1024 : 1024 * 1024)
+      return answer(url, { credentials: 'omit' }, maximum)
         .then(text => { next('channelSource'); return text; });
     };
     const ready = () => { alive(); phase = 'READY'; state = 'READY'; return 'READY'; };
@@ -584,9 +589,9 @@
         return entry.text.slice(offset, to);
       },
       release: handle => { replies.delete(handle); },
-      token: url => run('token', () => {
+      token: (url, maximum) => run('token', () => {
         // No refresh is attempted; only this foreground bootstrap owns the grant.
-        return hold(answer(requestURL(url), { credentials: 'omit', headers: { Authorization: 'Bearer ' + user.accessToken } }, 65536)
+        return hold(answer(requestURL(url), { credentials: 'omit', headers: { Authorization: 'Bearer ' + user.accessToken } }, answerLimit(maximum))
           .then(text => { next('mediaToken'); return text; }));
       }),
       // The token Kotlin read from the token answer, and the app version the
@@ -622,27 +627,27 @@
         return 'ACCEPTED';
       }),
       // The public region page, for the slot or the modern channel context.
-      region: url => run('region', () => {
+      region: (url, maximum) => run('region', () => {
         // The caller owns this role. Provider data cannot supply phase names.
         phase = regionStep() + '_REGION_PAGE';
-        return hold(answer(requestURL(url), { credentials: 'omit', cache: 'no-store' }, 512 * 1024, true)
+        return hold(answer(requestURL(url), { credentials: 'omit', cache: 'no-store' }, answerLimit(maximum), true)
           .then(text => { next('regionCheck', afterRegion()); return text; }));
       }),
       // Provider status=true requires this additional CDN check. Requiring200
       // rather than its transport-error fallback is a stricter local refusal;
       // this status alone is never treated as returned Japan/country evidence.
-      regionCheck: cdnURL => run('regionCheck', () => {
+      regionCheck: (cdnURL, maximum) => run('regionCheck', () => {
         const url = requestURL(cdnURL);
         phase = regionStep() + '_REGION_CDN';
-        return hold(fetchBytes(url, { credentials: 'omit', cache: 'no-store' }, 4096)
+        return hold(fetchBytes(url, { credentials: 'omit', cache: 'no-store' }, answerLimit(maximum))
           .then(checked => { checked.fill(0); alive(); next(afterRegion()); return ''; }));
       }),
-      slot: url => run('slot', () => {
+      slot: (url, maximum) => run('slot', () => {
         alive();
         phase = 'CONTENT';
         return hold(answer(requestURL(url), {
           credentials: 'omit', cache: 'no-store', headers: { Authorization: 'Bearer ' + user.accessToken },
-        }, 512 * 1024).then(text => { next('linear', 'slotSource'); return text; }));
+        }, answerLimit(maximum)).then(text => { next('linear', 'slotSource'); return text; }));
       }),
       // An airing slot plays its live channel. Linear viewing is a deliberate
       // mode chosen from the fresh occurrence, not Chase entitlement or a
@@ -688,8 +693,8 @@
             dtid: deviceTypeId === undefined ? null : String(deviceTypeId) });
         })());
       }),
-      modernChannels: url => run('modernChannels', () => hold(fetchChannels(requestURL(url)))),
-      channels: url => run('channels', () => hold(fetchChannels(requestURL(url)))),
+      modernChannels: (url, maximum) => run('modernChannels', () => hold(fetchChannels(requestURL(url), answerLimit(maximum)))),
+      channels: (url, maximum) => run('channels', () => hold(fetchChannels(requestURL(url), answerLimit(maximum)))),
       // The selected channel object Kotlin read from the channel list; the
       // provider's selector picks its source.
       channelSource: channelText => run('channelSource', () => {
@@ -717,10 +722,10 @@
         next('license');
         return stringify({ uri: selected, dtid: modernContext && deviceTypeId !== undefined ? String(deviceTypeId) : null });
       }),
-      program: url => run('program', () => {
+      program: (url, maximum) => run('program', () => {
         return hold(answer(requestURL(url), {
           credentials: 'omit', headers: { Authorization: 'Bearer ' + user.accessToken },
-        }, 512 * 1024).then(text => { next('programSource'); return text; }));
+        }, answerLimit(maximum)).then(text => { next('programSource'); return text; }));
       }),
       // The program answer still held, with what Kotlin read from it: the
       // provider's DTO and gateway choose the stream.

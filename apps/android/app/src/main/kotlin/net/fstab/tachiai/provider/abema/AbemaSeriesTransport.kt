@@ -1,11 +1,17 @@
 package net.fstab.tachiai.provider.abema
 
+import java.nio.charset.CharacterCodingException
 import java.util.Collections
+import net.fstab.tachiai.core.AbemaIdentityKind
 import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.core.AbemaSeriesAnswer
 import net.fstab.tachiai.core.AbemaSeriesRequest
+import net.fstab.tachiai.core.AbemaTitleKind
 import net.fstab.tachiai.core.abemaSeriesAnswers
+import net.fstab.tachiai.core.abemaSeriesChildValid
 import net.fstab.tachiai.core.abemaSeriesLimits
+import net.fstab.tachiai.core.abemaTitleValid
+import net.fstab.tachiai.core.abemaViewingTypesValid
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.coreKey
 import net.fstab.tachiai.provider.catalog.*
@@ -17,26 +23,17 @@ internal val ABEMA_SERIES_MAX_OFFSET = ABEMA_SERIES_LIMITS.maxOffset
 internal val ABEMA_SERIES_MAX_GROUPS = ABEMA_SERIES_LIMITS.maxGroups
 // The series chain's CSP source prefix; its request URLs are the core's.
 internal const val ABEMA_SERIES_CONTENTLIST = "https://api.p-c3-e.abema-tv.com/v1/contentlist"
-internal fun validAbemaSeriesId(value: String) = value.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}"))
-internal fun safeAbemaSeriesText(value: String, maximum: Int): Boolean {
-    if (value.length !in 1..maximum || value != value.trim()) return false
-    var at = 0
-    while (at < value.length) {
-        val first = value[at++]
-        val point = if (Character.isHighSurrogate(first)) {
-            if (at == value.length || !Character.isLowSurrogate(value[at])) return false
-            Character.toCodePoint(first, value[at++])
-        } else { if (Character.isLowSurrogate(first)) return false; first.code }
-        if (Character.isISOControl(point) || Character.getType(point) == Character.FORMAT.toInt()) return false
-    }
-    return true
-}
-// Season and episode-group IDs were observed as `{seriesId}_s{n}` and
-// `{seriesId}_eg{n}`; only the shared charset and this parent prefix are required.
+// The shared core's series, title, season/group and viewing-type rules
+// (#991, #1554). Text the core cannot receive (an unpaired surrogate) is
+// refused here, as these rules always refused it.
+internal fun validAbemaSeriesId(value: String) = validAbemaIdentity(AbemaIdentityKind.SERIES, value)
+// A title (160 UTF-16 units) or, for [AbemaTitleKind.NAME], a group's name (64).
+internal fun safeAbemaSeriesText(value: String, kind: AbemaTitleKind = AbemaTitleKind.TITLE): Boolean =
+    try { abemaTitleValid(value, kind) } catch (_: CharacterCodingException) { false }
+// Season and episode-group IDs: the series ID, `_` and more.
 internal fun boundAbemaSeriesChild(seriesId: String, id: String) =
-    validAbemaSeriesId(id) && id.length > seriesId.length + 1 && id.startsWith(seriesId + "_")
-internal fun validAbemaViewingTypes(values: List<Int>) =
-    values.size in 1..4 && values.distinct().size == values.size && values.all { it in 1..99 }
+    try { abemaSeriesChildValid(seriesId, id) } catch (_: CharacterCodingException) { false }
+internal fun validAbemaViewingTypes(values: List<Int>) = abemaViewingTypesValid(values)
 
 // The contentlist chain ABEMA's series page uses (#622). A first page (no
 // viewing types yet) reads the series structure and the chosen group's
@@ -85,16 +82,16 @@ internal class AbemaSeriesPage(val seriesId: String, val seasonId: String?, val 
     init {
         require(validAbemaSeriesId(seriesId))
         require(seasonId == null || boundAbemaSeriesChild(seriesId, seasonId))
-        require(seasonName == null || seasonId != null && safeAbemaSeriesText(seasonName, 160))
+        require(seasonName == null || seasonId != null && safeAbemaSeriesText(seasonName))
         require(groups == null || groups.size <= ABEMA_SERIES_MAX_GROUPS && groups.map { it.id }.distinct().size == groups.size &&
-            groups.all { boundAbemaSeriesChild(seriesId, it.id) && safeAbemaSeriesText(it.name, 64) })
+            groups.all { boundAbemaSeriesChild(seriesId, it.id) && safeAbemaSeriesText(it.name, AbemaTitleKind.NAME) })
         require(groupId == null || seasonId != null && boundAbemaSeriesChild(seriesId, groupId) && groups?.any { it.id == groupId } != false)
         require(groups == null || groups.isEmpty() == (groupId == null))
         require(viewingTypes.isEmpty() || groupId != null && validAbemaViewingTypes(viewingTypes))
         require(entries.size <= ABEMA_SERIES_PAGE_LIMIT && (entries.isEmpty() && !more || viewingTypes.isNotEmpty()))
         require(entries.size < ABEMA_SERIES_PAGE_LIMIT || more)
         require(entries.all { entry -> val resource = entry.resource
-            resource.providerId == ProviderId("abema") && safeAbemaSeriesText(entry.title, 160) &&
+            resource.providerId == ProviderId("abema") && safeAbemaSeriesText(entry.title) &&
                 entry.availability == CatalogAvailability.UNKNOWN && entry.scheduledStartEpochMs == null &&
                 (resource.kind == "episode" && resource.intent == CatalogIntent.VIDEO && validAbemaSeriesId(resource.identity) ||
                     AbemaSlotRequest.from(resource) != null) })

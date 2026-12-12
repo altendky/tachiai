@@ -247,7 +247,7 @@ function replayScope(value: unknown): Readonly<AbemaAppReplayScope> {
   if (!keys(value, ['mode', 'sourceId', 'episodeId'])) refused();
   const scope = value as Record<string, unknown>;
   if (scope.mode !== 'app' || typeof scope.sourceId !== 'string' || !new RegExp('^' + scopeId + ':' + scopeId + '$').test(scope.sourceId) ||
-    typeof scope.episodeId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,255}$/.test(scope.episodeId)) refused();
+    typeof scope.episodeId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(scope.episodeId)) refused();
   return Object.freeze({ mode: 'app', sourceId: scope.sourceId as string, episodeId: scope.episodeId as string });
 }
 // Same contract as abemaAppLiveScope.

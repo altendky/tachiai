@@ -26,6 +26,8 @@ const SHEET_SECONDS: i64 = 600;
 const RESIZE: &str = "?width=1280&quality=50";
 /// Sheet offsets are at most nine digits of seconds.
 const MAX_SHEET_SECONDS: i64 = 999_999_999;
+/// The longest sheet image a host reads, in bytes.
+const SHEET_BYTES: i32 = 2 * 1024 * 1024;
 
 /// What a timeline belongs to.
 #[export]
@@ -78,6 +80,23 @@ pub fn abema_timeline_geometry() -> ScrubSheetGeometry {
         tile_width: 192,
         tile_height: 108,
         tile_count: None,
+    }
+}
+
+/// How much of the timeline a host reads (#1554).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaTimelineLimits {
+    /// One sheet image, in bytes; a longer one is refused.
+    pub sheet_bytes: i32,
+}
+
+/// How much of the timeline a host reads: a sheet image of at most 2 MiB
+/// (Android's `AbemaTimelineThumbnails.kt`).
+#[export]
+pub fn abema_timeline_limits() -> AbemaTimelineLimits {
+    AbemaTimelineLimits {
+        sheet_bytes: SHEET_BYTES,
     }
 }
 

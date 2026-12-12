@@ -11,6 +11,10 @@ const requestMs = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../conf
   .cases[0].expected.requestMs;
 const source = fs.readFileSync(path.join(assets, 'native-bootstrap.js'), 'utf8').replaceAll('__ABEMA_REQUEST_MS__', String(requestMs));
 const nonce = '1234567890abcdef1234567890abcdef';
+// Each answer's limit Kotlin hands the page, the shared core's (#1554).
+const abemaVectors = name => JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../conformance/provider/abema/' + name), 'utf8'));
+const responseBytes = Object.fromEntries(abemaVectors('response-bytes.json').cases.map(({ input, expected }) => [input.operation, expected]));
+const sampleChannelBytes = abemaVectors('bootstrap-limits.json').cases[0].expected.sampleChannelBytes;
 // The provider app version Kotlin hands the page from the shared core (#1374).
 const appVersion = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../providers/abema/bundles.json'), 'utf8')).appVersion;
 // The request URLs Kotlin builds with the shared core and hands the page (#1374).
@@ -596,7 +600,7 @@ function standIn(value, options, kind, id) {
     return new RegExp('(^|/)' + owner + '([/.]|$)').test(url.pathname);
   };
   const region = async () => {
-    const handle = await step('region', urls.region);
+    const handle = await step('region', urls.region, responseBytes.regionPage);
     const text = handle && await read(handle);
     if (text === null || text === undefined) return false;
     const result = core('region', () => {
@@ -612,7 +616,7 @@ function standIn(value, options, kind, id) {
     if (result.refusal) { refuse(result.refusal); return false; }
     regionObject = result.objectJson;
     if (result.status) {
-      const check = await step('regionCheck', result.cdnUrl);
+      const check = await step('regionCheck', result.cdnUrl, responseBytes.regionCheck);
       if (!check || await read(check) === null) return false;
     }
     return true;
@@ -640,7 +644,7 @@ function standIn(value, options, kind, id) {
   };
   const slot = async (channelId, slotId) => {
     if (!await region()) return;
-    const handle = await step('slot', urls.slot(slotId));
+    const handle = await step('slot', urls.slot(slotId), responseBytes.slot);
     const text = handle && await read(handle);
     if (text === null || text === undefined) return;
     const saved = account();
@@ -674,7 +678,7 @@ function standIn(value, options, kind, id) {
       const mode = call('linear');
       if (mode === 'MODERN') return channel(await context(), channelId, true, false, true);
       if (mode !== 'LEGACY') return;
-      return channel(await step('channels', urls.channels), channelId, true, false, false);
+      return channel(await step('channels', urls.channels, responseBytes.channels), channelId, true, false, false);
     }
     value.driven.push('slotSource');
     const chosen = call('slotSource', result.playlistsJson, result.kind === 'chase', result.expiresAtMs, result.timelinePrefix ?? null);
@@ -683,7 +687,7 @@ function standIn(value, options, kind, id) {
     return legacyLicense(slotId, 'slot');
   };
   const program = async (episodeId, configured) => {
-    const handle = await step('program', urls.program(episodeId, configured));
+    const handle = await step('program', urls.program(episodeId, configured), responseBytes.program);
     const text = handle && await read(handle, true);
     if (text === null || text === undefined) return;
     const result = core('program', () => {
@@ -723,7 +727,7 @@ function standIn(value, options, kind, id) {
     if (text === null || text === undefined) return null;
     const { division, dtid } = JSON.parse(text);
     if (division !== null && division !== 1) { refuse([null, 'UNKNOWN']); return null; }
-    const list = call('modernChannels', urls.modernChannels(division === 1, dtid));
+    const list = call('modernChannels', urls.modernChannels(division === 1, dtid), responseBytes.channels);
     return typeof list === 'number' ? list : null;
   };
   return (async () => {
@@ -734,7 +738,7 @@ function standIn(value, options, kind, id) {
     const locale = call('locale');
     if (locale === null) return;
     const { language, timeZone } = JSON.parse(locale);
-    const handle = await step('token', urls.mediaToken(language, timeZone));
+    const handle = await step('token', urls.mediaToken(language, timeZone), responseBytes.mediaToken);
     const text = handle && await read(handle);
     if (text === null || text === undefined) return;
     const result = core('token', () => {
@@ -755,7 +759,8 @@ function standIn(value, options, kind, id) {
         if (!await region()) return;
         return channel(await context(), id, true, diagnostic, true);
       }
-      return channel(await step('channels', urls.channels), id ?? 'abema-news', configured, diagnostic, false);
+      return channel(await step('channels', urls.channels, configured ? responseBytes.channels : sampleChannelBytes),
+        id ?? 'abema-news', configured, diagnostic, false);
     }
     return program(id ?? '394-72_s10_p8529', id !== undefined);
   })().catch(error => { value.drivingError = error; });
@@ -1549,6 +1554,18 @@ test('Kotlin steps run only in turn and a call out of turn ends the run', async 
   assert.deepEqual(value.driven, ['token', 'mediaToken', 'program', 'programSource', 'license']);
 });
 
+test('a step without the answer limit Kotlin hands it ends the run before its request', async () => {
+  for (const maximum of [undefined, 0, 1.5, String(responseBytes.mediaToken), 1024 * 1024 + 1]) {
+    const value = fixture({ account: savedAccount(), forbidGuest: true, manual: true });
+    value.startChannel('fixture-one');
+    const api = () => value.context[name];
+    await waitUntil(() => api()?.step() === 'token');
+    const before = value.requests.length;
+    assert.equal(api().token(urls.mediaToken('en-US', 'UTC'), maximum), null);
+    assert.equal(value.status(), 'FAILED'); assert.equal(value.requests.length, before);
+  }
+});
+
 test('held answers read back in chunks that never split a surrogate pair and end with release or stop', async () => {
   const id = 'fixture-one';
   // The pair's high half is the chunk's last unit: index 262143.
@@ -1560,11 +1577,11 @@ test('held answers read back in chunks that never split a surrogate pair and end
   const api = () => value.context[name];
   await waitUntil(() => api()?.step() === 'token');
   const done = async handle => { await waitUntil(() => JSON.parse(api().reply(handle)).state === 'DONE'); return JSON.parse(api().reply(handle)); };
-  const token = api().token(urls.mediaToken('en-US', 'UTC')); await done(token);
+  const token = api().token(urls.mediaToken('en-US', 'UTC'), responseBytes.mediaToken); await done(token);
   assert.equal(JSON.parse(api().body(token, 0)).token, 'TEST_MEDIA'); api().release(token);
   assert.equal(api().reply(token), null);
   assert.equal(api().mediaToken('TEST_MEDIA', appVersion), 'ACCEPTED'); assert.equal(api().step(), 'channels');
-  const handle = api().channels(urls.channels); assert.equal(api().step(), null);
+  const handle = api().channels(urls.channels, responseBytes.channels); assert.equal(api().step(), null);
   const { length } = await done(handle); assert.equal(length, text.length);
   const first = api().body(handle, 0);
   // The chunk ends before the pair's high half rather than between its halves.

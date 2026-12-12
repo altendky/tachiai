@@ -5,7 +5,8 @@ import net.fstab.tachiai.core.abemaScheduleProjection
 import net.fstab.tachiai.provider.catalog.*
 
 // Only the normalized, bounded public projection crosses the private IPC.
-// The shared core reads the projection (#991); the snapshot checks stay here.
+// The shared core reads the projection (#991); the snapshot checks here
+// apply its identity and title rules (#1554).
 internal fun decodeAbemaScheduleProjection(text: String, expected: AbemaScheduleRequest = AbemaScheduleRequest()): AbemaScheduleSnapshot? = try {
     abemaScheduleProjection(text, expected.channelId)?.let { abemaScheduleSnapshot(it, expected) }
 } catch (_: Throwable) { null }

@@ -163,7 +163,7 @@ fn valid_arin(value: &str) -> bool {
 }
 
 /// Android's `validAbemaViewingTypes`.
-fn valid_viewing_types(types: &[i32]) -> bool {
+pub(super) fn valid_viewing_types(types: &[i32]) -> bool {
     (1..=4).contains(&types.len())
         && types.iter().all(|kind| (1..=99).contains(kind))
         && types

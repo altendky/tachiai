@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.core.AbemaChannel
 import net.fstab.tachiai.core.AbemaChannelStatusPlan
+import net.fstab.tachiai.core.AbemaIdentityKind
 import net.fstab.tachiai.core.abemaChannelLookupId
 import net.fstab.tachiai.core.abemaChannelPage
 import net.fstab.tachiai.core.abemaChannelSearch
@@ -93,7 +94,7 @@ internal class AbemaChannelCatalog(
         requireCurrent(local)
         when (val plan = abemaChannelStatusPlan(response.status, response.retryAtEpochMs, wallMs())) {
             is AbemaChannelStatusPlan.Read -> {
-                if (response.entries.size > 500 || response.entries.any { !channel(it.resource) ||
+                if (response.entries.size > ABEMA_CHANNEL_ENTRY_LIMIT || response.entries.any { !channel(it.resource) ||
                     it.availability != CatalogAvailability.UNKNOWN || it.scheduledStartEpochMs != null } ||
                     response.entries.map { it.resource }.distinct().size != response.entries.size)
                     throw Abort(CatalogFailure.TEMPORARY)
@@ -156,29 +157,16 @@ internal class AbemaChannelCatalog(
         }
     }
 
+    // The shared core's identity and title rules (#1554).
     private fun channel(resource: CatalogResource) = resource.providerId == providerId && resource.kind == "channel" &&
-        resource.intent == CatalogIntent.CHANNEL && resource.identity.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}"))
+        resource.intent == CatalogIntent.CHANNEL && validAbemaIdentity(AbemaIdentityKind.CHANNEL, resource.identity)
 
     private fun episode(resource: CatalogResource) = resource.providerId == providerId && resource.kind == "episode" &&
-        resource.intent == CatalogIntent.VIDEO && resource.identity.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}"))
+        resource.intent == CatalogIntent.VIDEO && validAbemaIdentity(AbemaIdentityKind.EPISODE, resource.identity)
 
-    private fun validEpisodeEntry(entry: CatalogEntry, expected: CatalogResource): Boolean {
-        if (entry.resource != expected || entry.availability != CatalogAvailability.UNKNOWN || entry.scheduledStartEpochMs != null ||
-            entry.title.length !in 1..160 || entry.title != entry.title.trim()) return false
-        var index = 0
-        while (index < entry.title.length) {
-            val first = entry.title[index++]
-            val codePoint = if (Character.isHighSurrogate(first)) {
-                if (index == entry.title.length || !Character.isLowSurrogate(entry.title[index])) return false
-                Character.toCodePoint(first, entry.title[index++])
-            } else {
-                if (Character.isLowSurrogate(first)) return false
-                first.code
-            }
-            if (Character.isISOControl(codePoint) || Character.getType(codePoint) == Character.FORMAT.toInt()) return false
-        }
-        return true
-    }
+    private fun validEpisodeEntry(entry: CatalogEntry, expected: CatalogResource): Boolean =
+        entry.resource == expected && entry.availability == CatalogAvailability.UNKNOWN && entry.scheduledStartEpochMs == null &&
+            safeAbemaSeriesText(entry.title)
 
     private fun episodeMetadata(local: Long, resource: CatalogResource): CatalogEntry {
         val factory = episodeTransportFactory ?: throw Abort(CatalogFailure.NOT_VERIFIED)

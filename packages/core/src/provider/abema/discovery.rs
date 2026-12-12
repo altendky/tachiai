@@ -47,6 +47,9 @@ pub(super) const SEARCH_PROJECTION_BYTES: usize = 64 * 1024;
 /// Result groups an answer may hold, and the content groups it lists.
 const MAX_ANSWER_MODULES: usize = 16;
 const MAX_MODULES: usize = 6;
+/// A content result group's rows in the summary, and on one of its pages.
+pub(super) const SEARCH_SUMMARY_ROWS: usize = 8;
+pub(super) const SEARCH_PAGE_ROWS: usize = 20;
 /// The largest stated result count.
 pub(super) const MAX_TOTAL: i64 = 1_000_000;
 /// A listed identity's length, in characters.
@@ -377,7 +380,11 @@ pub fn abema_search_modules(
             None => Some(0),
             value => reply::safe_integer(value),
         };
-        let limit = if summary { 8 } else { 20 };
+        let limit = if summary {
+            SEARCH_SUMMARY_ROWS
+        } else {
+            SEARCH_PAGE_ROWS
+        };
         let total = total
             .filter(|total| {
                 (0..=MAX_TOTAL).contains(total)

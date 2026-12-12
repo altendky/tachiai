@@ -23,10 +23,58 @@ use crate::provider::strict::Strict;
 /// The media token answer, in bytes.
 const TOKEN_ANSWER: Reach = reply::reach(64 * 1024);
 /// The historical (unconfigured) channel list, in bytes.
-const FIXED_CHANNELS: Reach = reply::reach(1024 * 1024);
+const SAMPLE_CHANNEL_BYTES: usize = 1024 * 1024;
+const FIXED_CHANNELS: Reach = reply::reach(SAMPLE_CHANNEL_BYTES);
 /// The longest media token and selected source, in UTF-16 units.
 const MAX_TOKEN_UNITS: usize = 8192;
 const MAX_SOURCE_UNITS: usize = 2048;
+/// The modern context's division and device type ID, in UTF-16 units.
+const CONTEXT_UNITS: usize = 1024;
+/// A source result's room for escaping beside its URL, in UTF-16 units.
+const SOURCE_ESCAPE_UNITS: usize = 256;
+/// The provider's manifest-query pairs a replay's selection names, and
+/// their room in UTF-16 units.
+const MANIFEST_QUERY_PAIRS: usize = 64;
+const MANIFEST_QUERY_UNITS: usize = 8192;
+/// A replay selection's stream facts, in UTF-16 units.
+const STREAM_UNITS: usize = 512;
+
+/// What Android's bootstrap reads back from its page beyond the provider
+/// answers [`crate::abema_response_bytes`] bounds (#1554). A longer result
+/// is refused.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaBootstrapLimits {
+    /// The historical sample's channel list (a run without a configured
+    /// channel), in bytes: 1 MiB.
+    pub sample_channel_bytes: i32,
+    /// The modern context's division and device type ID, in UTF-16 units.
+    pub context_units: i32,
+    /// A channel, slot or license source's result: a URL of at most 2,048
+    /// UTF-16 units and the rest of its object.
+    pub source_units: i32,
+    /// A replay's selection: the selected and advertised manifests, the
+    /// provider's manifest-query pairs and the stream's facts, in UTF-16
+    /// units.
+    pub replay_source_units: i32,
+    /// The manifest-query pairs a replay's selection names.
+    pub manifest_query_pairs: i32,
+}
+
+/// What Android's bootstrap reads back from its page: the sample channel
+/// list 1 MiB, the modern context 1,024 units, a source's result 2,304
+/// units, a replay's selection 12,800 units naming at most 64
+/// manifest-query pairs.
+#[export]
+pub fn abema_bootstrap_limits() -> AbemaBootstrapLimits {
+    AbemaBootstrapLimits {
+        sample_channel_bytes: SAMPLE_CHANNEL_BYTES as i32,
+        context_units: CONTEXT_UNITS as i32,
+        source_units: (MAX_SOURCE_UNITS + SOURCE_ESCAPE_UNITS) as i32,
+        replay_source_units: (MAX_SOURCE_UNITS * 2 + MANIFEST_QUERY_UNITS + STREAM_UNITS) as i32,
+        manifest_query_pairs: MANIFEST_QUERY_PAIRS as i32,
+    }
+}
 
 /// Why Android's bootstrap refuses an answer: its failure category and the
 /// phase the page reports. Nothing from the body.

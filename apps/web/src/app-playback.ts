@@ -31,6 +31,9 @@ interface Feed { id: string; base: AppConfiguredSource; source: AppConfiguredSou
 export interface AppPlaybackAccount extends TwitchAccountRequests {
   current(): boolean;
   onInvalidated(changed: () => void): () => void;
+  // The viewer's periodic re-check of its saved grant (Android's
+  // checkAuthorization): a replaced or unreadable one invalidates it.
+  checkStored?(): Promise<boolean>;
   // Only the closed reason is read, for the viewer's Status diagnostics.
   observe?(): { reason?: TwitchAppAccountReason };
 }
@@ -370,18 +373,38 @@ export class BrowserAppPlayback implements AppPlayback {
       viewer.refresh();
     }));
     subscriptions.push(run.onViews(() => viewer.refresh()));
-    // What each feed does, for the engine: each observation of its player
+    // What each feed does, for the engine: each health sample of its player
     // (its retry burst's evidence of recent and sustained playback, which
-    // the core judges), ready, failed, and the viewer's pause.
-    let paused = false;
+    // the core judges), ready, failed, and the viewer's pause. The viewer
+    // looks every tick and samples each player's health less often, both at
+    // the core's cadences, as Android's viewer tick (#1543).
+    const { viewerTickMs, healthSampleMs, authorizationPollMs } = core.playbackLimits();
+    let paused = false, lastSample = -Infinity, lastAuthorization = -Infinity, authorizing = false;
+    // Android's authorization re-check: one at a time, each account with a
+    // feed playing reads its saved grant again. A replaced or unreadable
+    // grant invalidates the account, which retires its feeds (above).
+    const checkAuthorization = (now: number) => {
+      if (authorizing || now - lastAuthorization < authorizationPollMs) return;
+      const owners = new Set([...routed.values()].flatMap(entry => {
+        const account = entry.session && accountOwners.get(entry.source.instanceId); return account ? [account] : [];
+      }));
+      if (!owners.size) return;
+      authorizing = true; lastAuthorization = now;
+      void (async () => {
+        try { for (const account of owners) if (current()) await account.checkStored?.().catch(() => false); }
+        finally { authorizing = false; }
+      })();
+    };
     const observe = () => {
       const state = viewer.observe();
       if (!current() || state?.mode !== 'viewer') return;
+      const now = performance.now(), sampling = now - lastSample >= healthSampleMs;
+      if (sampling) lastSample = now;
       if (paused !== !state.desiredPlaying) { paused = !state.desiredPlaying; run.event({ kind: 'paused', paused }); }
       for (const entry of routed.values()) {
         const feed = state.feeds[entry.side], failure = state.feedFailures[entry.side];
         const attempt = state.selected[entry.side] === entry.feedId && entry.attempt !== 0 && !state.retrying[entry.side];
-        run.event({ kind: 'feedObserved', feed: entry.feed, blocked: state.busy,
+        if (sampling) run.event({ kind: 'feedObserved', feed: entry.feed, blocked: state.busy,
           sample: attempt ? feedSample(feed, failure !== undefined, state.desiredPlaying) : null });
         if (!attempt) continue;
         if (feed?.state === 'ready') {
@@ -401,8 +424,9 @@ export class BrowserAppPlayback implements AppPlayback {
             retryable: current(), live: pickerPlaybackKind(core, entry.source.service, entry.source.resource) === 'live' });
         }
       }
+      checkAuthorization(now);
     };
-    const observer = setInterval(observe, 250);
+    const observer = setInterval(observe, viewerTickMs);
     subscriptions.push(() => clearInterval(observer));
     try {
       if (startup?.signal.aborted) throw Error('Playback stopped.');

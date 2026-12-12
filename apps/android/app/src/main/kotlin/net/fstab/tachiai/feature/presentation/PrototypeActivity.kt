@@ -293,7 +293,7 @@ import net.fstab.tachiai.core.rejoinWaits
 import net.fstab.tachiai.core.cleanupRecovery
 import net.fstab.tachiai.core.ViewerStatus
 
-// The viewer's waits, from the core (#1498).
+// The viewer's waits (#1498) and its tick and health-sample cadences (#1543), from the core.
 private val VIEWER_LIMITS = net.fstab.tachiai.core.playbackLimits()
 
 // Primary picker/viewer. Existing names and process/storage identities are kept
@@ -1316,7 +1316,7 @@ open class PrototypeActivity : ComponentActivity() {
                     }
                 }
             }
-            if (now - lastHealthSampleMs >= 1_000) {
+            if (now - lastHealthSampleMs >= VIEWER_LIMITS.healthSampleMs) {
                 lastHealthSampleMs = now
                 repeat(2) { recordPlaybackHealth(it, PlaybackHealthReason.SAMPLE_STATE_CHANGED) }
             }
@@ -1337,7 +1337,7 @@ open class PrototypeActivity : ComponentActivity() {
                 }
             }
             publishPairTransport()
-            if (budget === currentBudget) handler.postDelayed(this, 200)
+            if (budget === currentBudget) handler.postDelayed(this, VIEWER_LIMITS.viewerTickMs.toLong())
         }
     }
 

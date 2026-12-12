@@ -1096,18 +1096,25 @@ the core's `dash_timeline_element`, `dash_segment_timeline`,
 ### Viewer time bounds on web and desktop
 
 Android's viewer times four steps with the shared core's `playback_limits`
-([#1498](https://github.com/altendky/tachiai/issues/1498)). Desktop uses the
-same bound for the route install, its one matching step. The other steps
-exist only in Android's mechanisms:
+([#1498](https://github.com/altendky/tachiai/issues/1498)). Web and desktop
+re-check authorization at the same interval
+([#1543](https://github.com/altendky/tachiai/issues/1543)), and desktop uses
+the same bound for the route install. The other steps exist only in
+Android's mechanisms:
 
-- **Authorization check.** Android polls each playing feed's session for
-  its login every 5 s (`authorization_poll_ms`). On web and desktop, a
-  Twitch feed's player checks the login is still current every time the
-  viewer observes it (every 250 ms), and fails with Android's expired login
-  when it isn't. An invalidation (signing out, a replaced login, its stated
-  expiry) retires the feed at once. The check is local, as Android's is, so
-  it needs no separate poll. ABEMA plays as a guest on web and desktop, so
-  there is no ABEMA account to check.
+- **Authorization check.** Every 5 s (`authorization_poll_ms`), one check at
+  a time, Android re-checks each playing feed's session: Twitch reads its
+  saved grant again from protected storage, and ABEMA checks its account,
+  premium and chase admission. Web and desktop run the same re-check for
+  each Twitch account with a feed playing: they read its saved grant again
+  (IndexedDB in the browser, the main process on desktop), and a replaced or
+  unreadable grant retires the account's feeds, as a store notification of
+  the change does. Between re-checks, each viewer tick (200 ms,
+  `viewer_tick_ms`) a Twitch feed's player checks that its login is still
+  current, as Android's tick asks each session whether it can continue. An
+  invalidation (signing out, a replaced login, its stated expiry) retires
+  the feed at once. ABEMA plays as a guest on web and desktop, so there is
+  no ABEMA account to check.
 - **Route install.** Android installs ABEMA's route as the process-wide
   WebView proxy override, and fails ABEMA's feeds if it isn't applied within
   3 s (`route_install_ms`). Desktop main points the app session at its
@@ -1134,6 +1141,17 @@ exist only in Android's mechanisms:
   (`original_pause_ms`), the feed fails with `ORIGINAL_PLAYER_NOT_PAUSED`.
   Web and desktop feeds play only in the app's own players, so there is no
   provider player to pause.
+
+### Sustained playback check on web and desktop
+
+Every platform samples each feed's player for its retry burst every 1 s
+(`health_sample_ms`) and looks at its feeds every 200 ms tick
+(`viewer_tick_ms`), from the shared core's `playback_limits`
+([#1543](https://github.com/altendky/tachiai/issues/1543)). Android asks the
+burst on every tick whether playback has been sustained for a minute. On web
+and desktop the route engine's feed observation carries the sample and that
+question together, so they ask it with each sample, and can notice sustained
+playback up to 1 s later.
 
 ### Route engine on web and desktop
 

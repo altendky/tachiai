@@ -330,6 +330,8 @@ internal class AbemaBootstrapDriver(
                     is AbemaBootstrapSlot.CatchUp ->
                         slotSource(slot, plan.playlistsJson, false, plan.expiresAtMs, plan.timelinePrefix)
                     is AbemaBootstrapSlot.Chase -> slotSource(slot, plan.playlistsJson, true, plan.expiresAtMs, null)
+                    // Only for a host that does not play the advertised playlists (#1563).
+                    is AbemaBootstrapSlot.Resource -> protocol()
                 }
             }
         }

@@ -894,6 +894,8 @@ functions! {
     abema_app_version();
     abema_identity_valid(kind, id);
     abema_bootstrap_csp(run);
+    abema_bootstrap_delivery_csp(run, playable);
+    abema_bootstrap_delivery_slot(playable, body_text, slot_identity, access, chase_authority_ids, premium_lapsed, now_ms) -> Result;
     abema_device_type_id_valid(value);
     abema_modern_channels_url(division, device_type_id);
     abema_bootstrap_program_url(episode_id);

@@ -224,6 +224,15 @@ pub enum AbemaBootstrapSlot {
         playlists_json: String,
         expires_at_ms: i64,
     },
+    /// The slot's playback resource until `expires_at_ms` (its end, while
+    /// `airing` as its channel), for a host that plays the provider
+    /// gateway's streams and not the advertised playlists (#1563).
+    Resource {
+        arin: String,
+        airing: bool,
+        expires_at_ms: i64,
+        timeline_prefix: Option<String>,
+    },
 }
 
 /// `GET /v1/media/slots/{slotId}?include=payperview`, by
@@ -244,15 +253,46 @@ pub fn abema_bootstrap_slot(
     premium_lapsed: bool,
     now_ms: i64,
 ) -> Result<AbemaBootstrapSlot, AbemaBootstrapReadError> {
+    abema_bootstrap_delivery_slot(
+        vec![AbemaReplayDelivery::DashCustomClearKey],
+        body_text,
+        format!("{channel_id}/{slot_id}"),
+        access,
+        chase_authority_ids,
+        premium_lapsed,
+        now_ms,
+    )
+}
+
+/// [`abema_bootstrap_slot`] of `slot_identity` (`channel/slot`) for a host's
+/// `playable` deliveries (#1563): the same rules in the same order, and only
+/// the source depends on them. A host that plays DASH gets the advertised
+/// playlists (or the live channel); one that plays only raw-key HLS gets
+/// [`AbemaBootstrapSlot::Resource`], or
+/// [`AbemaBootstrapReadError::SlotSource`] without a usable `arin`.
+#[export]
+pub fn abema_bootstrap_delivery_slot(
+    playable: Vec<AbemaReplayDelivery>,
+    body_text: String,
+    slot_identity: String,
+    access: AbemaSlotAccess,
+    chase_authority_ids: Option<Vec<String>>,
+    premium_lapsed: bool,
+    now_ms: i64,
+) -> Result<AbemaBootstrapSlot, AbemaBootstrapReadError> {
     let root = reply::parse(&body_text, ANSWER).map_err(|_| AbemaBootstrapReadError::Validation)?;
+    let (channel_id, slot_id) = slot_identity
+        .split_once('/')
+        .ok_or(AbemaBootstrapReadError::Validation)?;
     let read = source::slot_plan(
         &root,
-        &channel_id,
-        &slot_id,
+        channel_id,
+        slot_id,
         access,
         chase_authority_ids.as_deref(),
         premium_lapsed,
         now_ms,
+        &playable,
     )
     .map_err(|refusal| refusal.bootstrap)?;
     Ok(match read {
@@ -266,7 +306,7 @@ pub fn abema_bootstrap_slot(
         } => AbemaBootstrapSlot::CatchUp {
             playlists_json: text(advertised),
             expires_at_ms,
-            timeline_prefix: timeline(slot, AbemaTimelineKind::Slot, &slot_id),
+            timeline_prefix: timeline(slot, AbemaTimelineKind::Slot, slot_id),
         },
         SlotRead::Chase {
             advertised,
@@ -275,6 +315,21 @@ pub fn abema_bootstrap_slot(
         } => AbemaBootstrapSlot::Chase {
             playlists_json: text(advertised),
             expires_at_ms,
+        },
+        SlotRead::Resource {
+            slot,
+            arin,
+            airing,
+            expires_at_ms,
+        } => AbemaBootstrapSlot::Resource {
+            arin: arin.to_owned(),
+            airing,
+            expires_at_ms,
+            timeline_prefix: if airing {
+                None
+            } else {
+                timeline(slot, AbemaTimelineKind::Slot, slot_id)
+            },
         },
     })
 }

@@ -12,7 +12,10 @@
 //! carry nothing from the body.
 
 use super::reply::{self, Reach};
-use super::{AbemaBootstrapReadError, AbemaResponseError, abema_cdn_host, valid_id};
+use super::request::valid_arin;
+use super::{
+    AbemaBootstrapReadError, AbemaReplayDelivery, AbemaResponseError, abema_cdn_host, valid_id,
+};
 use crate::export;
 use crate::provider::strict::Strict;
 
@@ -513,11 +516,14 @@ pub fn abema_slot_plan(
         chase_authority_ids.as_deref(),
         false,
         now_ms,
+        &[AbemaReplayDelivery::DashCustomClearKey],
     )
     .map_err(|refusal| refusal.coarse)?;
     Ok(match read {
         SlotRead::NotStarted { start_ms } => AbemaSlotPlan::NotStarted { start_ms },
         SlotRead::Linear => AbemaSlotPlan::Linear,
+        // Only a host that cannot play the advertised playlists gets one.
+        SlotRead::Resource { .. } => return Err(INVALID),
         SlotRead::CatchUp {
             playlists,
             expires_at_ms,
@@ -555,11 +561,35 @@ pub(super) enum SlotRead<'a> {
         playlists: AbemaLivePlaylists,
         expires_at_ms: i64,
     },
+    /// The slot's playback resource, for a host that plays the gateway's
+    /// streams and not the advertised playlists (#1563).
+    Resource {
+        slot: &'a Strict,
+        arin: &'a str,
+        airing: bool,
+        expires_at_ms: i64,
+    },
+}
+
+/// Whether a slot's source is its playback resource for these deliveries
+/// (#1563): the advertised playlists the provider's older selector reads are
+/// DASH, so a host that plays them uses them, and one that plays only
+/// raw-key HLS asks the provider's gateway. `None` plays neither.
+pub(super) fn slot_by_resource(playable: &[AbemaReplayDelivery]) -> Option<bool> {
+    if playable.contains(&AbemaReplayDelivery::DashCustomClearKey) {
+        Some(false)
+    } else {
+        playable
+            .contains(&AbemaReplayDelivery::HlsCustomRawKey)
+            .then_some(true)
+    }
 }
 
 /// [`abema_slot_plan`]'s rules, in Android's order: the answer's envelope
 /// and identities, its times, then the `SLOT_FREE`, `SLOT_RESTRICTIONS`,
-/// `SLOT_WINDOW` and `SOURCE` phases.
+/// `SLOT_WINDOW` and `SOURCE` phases. Only the source step depends on the
+/// `playable` deliveries ([`slot_by_resource`]).
+#[allow(clippy::too_many_arguments)]
 pub(super) fn slot_plan<'a>(
     root: &'a Strict,
     channel_id: &str,
@@ -568,6 +598,7 @@ pub(super) fn slot_plan<'a>(
     chase_authority_ids: Option<&[String]>,
     premium_lapsed: bool,
     now_ms: i64,
+    playable: &[AbemaReplayDelivery],
 ) -> Result<SlotRead<'a>, Refused> {
     let malformed = refused(INVALID, Bootstrap::Validation);
     if !valid_id(channel_id, 64) || !valid_id(slot_id, 64) || !root.is_object() {
@@ -600,6 +631,19 @@ pub(super) fn slot_plan<'a>(
         });
     }
     let chase = now_ms < end * 1000;
+    let unusable = refused(INVALID, Bootstrap::SlotSource);
+    let resource = |key: &str, airing: bool, expires_at_ms: i64| {
+        reply::record(slot.get(key))
+            .and_then(|playback| reply::string(playback.get("arin")))
+            .filter(|arin| valid_arin(arin))
+            .map(|arin| SlotRead::Resource {
+                slot,
+                arin,
+                airing,
+                expires_at_ms,
+            })
+            .ok_or(unusable)
+    };
     let flags = slot.get("flags");
     let paused = |flags: &Strict| {
         flags
@@ -616,7 +660,11 @@ pub(super) fn slot_plan<'a>(
         if flags_refuse || paid || !policy("linear") {
             return Err(restricted);
         }
-        return Ok(SlotRead::Linear);
+        return match slot_by_resource(playable) {
+            Some(false) => Ok(SlotRead::Linear),
+            Some(true) => resource("playback", true, end * 1000),
+            None => Err(unusable),
+        };
     }
     // Android activates a continuous run's Premium only past live playback.
     if premium_lapsed {
@@ -668,11 +716,14 @@ pub(super) fn slot_plan<'a>(
         }
         expiry * 1000
     };
+    let played = if chase { "chasePlayback" } else { "playback" };
+    match slot_by_resource(playable) {
+        Some(false) => {}
+        Some(true) => return resource(played, chase, expires_at_ms),
+        None => return Err(unusable),
+    }
     let owner = Owner::Slot(slot_id);
-    let unusable = refused(INVALID, Bootstrap::SlotSource);
-    let advertised = slot
-        .get(if chase { "chasePlayback" } else { "playback" })
-        .ok_or(unusable)?;
+    let advertised = slot.get(played).ok_or(unusable)?;
     let playlists = playlists(Some(advertised), &owner).ok_or(unusable)?;
     Ok(if chase {
         SlotRead::Chase {

@@ -153,7 +153,7 @@ pub enum AbemaRequestOperation {
     DeviceToken,
 }
 
-fn valid_arin(value: &str) -> bool {
+pub(super) fn valid_arin(value: &str) -> bool {
     (1..=256).contains(&value.len())
         && value != "."
         && value != ".."

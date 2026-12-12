@@ -29,6 +29,10 @@
 // `-tachiaiSpikeWide 1` gives the replay the full width. `-tachiaiSpikeFirst
 // test` plays a public stream in the replay's place and asks ABEMA nothing.
 //
+// `-tachiaiSpikeSlots <channel>/<slot>,on-air` instead only lists the stream
+// classes the provider's gateway offers for broadcast slots, and plays
+// nothing; `on-air` is the News slot the region page names.
+//
 // Logs, the screen and the notes file in the app's own container carry closed
 // phases, categories, counts, times and sizes only: no URLs, tokens, keys or
 // answers.
@@ -53,6 +57,8 @@ struct AbemaReplayConfiguration {
     let wide: Bool
     /// A public stream in the replay's place; nothing is asked of ABEMA.
     let rehearsal: Bool
+    /// Broadcast slots to observe, instead of a replay.
+    let slots: [String]
 
     static func fromLaunchArguments() -> AbemaReplayConfiguration {
         let defaults = UserDefaults.standard
@@ -65,7 +71,8 @@ struct AbemaReplayConfiguration {
             channel: defaults.string(forKey: "tachiaiSpikeChannel") ?? "midnightsumo",
             script: defaults.string(forKey: "tachiaiSpikeScript") != "0",
             wide: defaults.string(forKey: "tachiaiSpikeWide") == "1",
-            rehearsal: defaults.string(forKey: "tachiaiSpikeFirst") == "test"
+            rehearsal: defaults.string(forKey: "tachiaiSpikeFirst") == "test",
+            slots: (defaults.string(forKey: "tachiaiSpikeSlots") ?? "").split(separator: ",").map(String.init)
         )
     }
 
@@ -78,6 +85,21 @@ struct AbemaReplayConfiguration {
 
 /// Android's `AbemaNativeBootstrapPolicy.PAGE`.
 private let bootstrapPage = URL(string: "https://abema.tv/_tachiai/native/index.html")!
+
+/// What one page prepares: an episode, or a slot as `channel/slot`.
+private enum PageSource {
+    case episode(String)
+    case slot(String)
+
+    var run: AbemaBootstrapRun {
+        switch self {
+        case .episode(let id):
+            return AbemaBootstrapRun(episodeId: id, channelId: nil, slotIdentity: nil, modern: false, continuous: false)
+        case .slot(let identity):
+            return AbemaBootstrapRun(episodeId: nil, channelId: nil, slotIdentity: identity, modern: false, continuous: true)
+        }
+    }
+}
 
 /// A refusal of the run: a closed phase and category, as the page names them.
 private struct ReplayStop: Error {
@@ -116,6 +138,8 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
     private var mark: (at: Date, positions: [Double])?
     private var backgroundAt: Date?
     private var notesFile: FileHandle?
+    private var verified: [String: Data] = [:]
+    private var onAir: [String] = []
 
     init(configuration: AbemaReplayConfiguration) {
         self.configuration = configuration
@@ -158,7 +182,7 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
-        Task { await self.startSecond() }
+        if configuration.slots.isEmpty { Task { await self.startSecond() } }
         Task { await self.run() }
     }
 
@@ -194,6 +218,10 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
             give(0, SpikeSource.muxTest, live: false)
             return
         }
+        if !configuration.slots.isEmpty {
+            await observeSlots()
+            return
+        }
         let episodeId = configuration.episodeId
         guard abemaIdentityValid(kind: .episode, id: episodeId) else {
             note("no valid -tachiaiSpikeEpisode; nothing requested")
@@ -201,9 +229,7 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
         }
         note("deliveries \(configuration.pageDeliveries)")
         do {
-            let page = try await preparePage(episodeId: episodeId)
-            note("bundles verified; loading the page at Android's page origin")
-            web.loadHTMLString(page.html, baseURL: bootstrapPage)
+            try await open(.episode(episodeId))
             try await drive(episodeId: episodeId)
         } catch let stop as ReplayStop {
             note("STOPPED phase \(stop.phase ?? "-") failure \(stop.failure)")
@@ -217,10 +243,18 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
         let html: String
     }
 
-    /// Android's page, its scripts and the verified bundles, in Android's order.
-    private func preparePage(episodeId: String) async throws -> Page {
+    /// A fresh page for `source`.
+    private func open(_ source: PageSource) async throws {
+        if verified.isEmpty { try await fetchBundles() }
+        let page = try preparePage(source)
+        note("loading the page at Android's page origin")
+        documentStarted = false
+        stopped = false
+        web.loadHTMLString(page.html, baseURL: bootstrapPage)
+    }
+
+    private func fetchBundles() async throws {
         let limits = abemaPublicBundleLimits()
-        var verified: [String: Data] = [:]
         let pins = abemaPublicBundles().filter { ["application", "support", "legacy", "utilities"].contains($0.role) }
             .map { (role: $0.role, url: $0.url, size: Int($0.size), sha256: $0.sha256) }
         let maximumBytes = Int(limits.maximumBytes)
@@ -243,13 +277,19 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
             }
         }
         note("bundles together: \(Self.seconds(since: begun)) s")
-        guard verified.count == 4 else { throw ReplayStop(phase: "BUNDLES", failure: "UNVERIFIED") }
+        guard verified.count == 4 else {
+            verified = [:]
+            throw ReplayStop(phase: "BUNDLES", failure: "UNVERIFIED")
+        }
+    }
+
+    /// Android's page, its scripts and the verified bundles, in Android's order.
+    private func preparePage(_ source: PageSource) throws -> Page {
         guard let html = Self.resource("native-bootstrap", "html"),
               let control = Self.resource("native-bootstrap", "js"),
               let initialize = Self.resource("native-bootstrap-initialize", "js"),
               control.contains("__ABEMA_REQUEST_MS__"),
-              let policy = abemaBootstrapCsp(run: AbemaBootstrapRun(
-                  episodeId: episodeId, channelId: nil, slotIdentity: nil, modern: false, continuous: false))
+              let policy = abemaBootstrapDeliveryCsp(run: source.run, playable: configuration.deliveries)
         else { throw ReplayStop(phase: "PAGE", failure: "RESOURCES") }
         // Android's AbemaHelperScripts: the core's request limit in the page.
         let controlScript = control.replacingOccurrences(of: "__ABEMA_REQUEST_MS__", with: String(abemaRequestLimits().requestMs))
@@ -259,17 +299,23 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
         }
         let nonce = nonceBytes.map { String(format: "%02x", $0) }.joined()
         pageName = "__tachiaiNative_" + nonce
+        var episodeArgument = "undefined"
+        var slotArgument = "undefined"
+        switch source {
+        case .episode(let id): episodeArgument = Self.quoted(id)
+        case .slot(let identity): slotArgument = Self.quoted(identity)
+        }
         // CachedPrototypeAbemaSession's arguments for a configured guest replay.
         let arguments = [
             "__NONCE__": nonce,
             "__NATIVE_REPLAY__": "true",
-            "__EPISODE_ARGUMENT__": Self.quoted(episodeId),
+            "__EPISODE_ARGUMENT__": episodeArgument,
             "__CHANNEL_ARGUMENT__": "undefined",
-            "__SLOT_ARGUMENT__": "undefined",
+            "__SLOT_ARGUMENT__": slotArgument,
             "__ACCOUNT_ARGUMENT__": "undefined",
             "__CHANNEL_DIAGNOSTIC__": "false",
             "__MODERN_CHANNEL_CONTEXT__": "false",
-            "__CONTINUOUS_SLOT_PLAYBACK__": "false",
+            "__CONTINUOUS_SLOT_PLAYBACK__": source.run.continuous ? "true" : "false",
             "__ACCOUNT_DEFERRED__": "false",
             "__ISOLATE_HELPER__": "true",
             "__REPLAY_DELIVERIES__": configuration.pageDeliveries,
@@ -401,8 +447,8 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
         _ = await call("refuse", [phase.map { $0 as Any } ?? NSNull(), failure])
     }
 
-    private func drive(episodeId: String) async throws {
-        let deadline = Date().addingTimeInterval(45)
+    /// The page's guest identity and media token, as every source starts.
+    private func prepareToken(deadline: Date) async throws -> String {
         // The page's identity (WebKit's WebCrypto guest login) first.
         var step: String?
         var scriptsNoted = false
@@ -438,6 +484,12 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
             throw ReplayStop(phase: nil, failure: "PAGE_STOPPED")
         }
         note("media token accepted")
+        return token
+    }
+
+    private func drive(episodeId: String) async throws {
+        let deadline = Date().addingTimeInterval(45)
+        let token = try await prepareToken(deadline: deadline)
         guard let programUrl = abemaBootstrapProgramUrl(episodeId: episodeId) else {
             throw ReplayStop(phase: nil, failure: "UNKNOWN")
         }
@@ -507,6 +559,117 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
         note("AVPlayer given the provider's URL unchanged")
     }
 
+    // MARK: Slots, observation only
+
+    private func observeSlots() async {
+        for wanted in configuration.slots {
+            if wanted != "on-air" {
+                note("SLOT \(wanted.split(separator: "/").first.map(String.init) ?? "-"): asked for")
+                guard await observeSlot(wanted) != nil else { return }
+                continue
+            }
+            note("SLOT on air: \(onAir.count) candidates from the region page")
+            // The page names later slots too; the first airing one answers.
+            for candidate in onAir.prefix(4) {
+                guard let airing = await observeSlot("abema-news/" + candidate) else { return }
+                if airing { break }
+            }
+        }
+        note("slots done; nothing was played")
+    }
+
+    /// Whether the slot was airing and its gateway answered, or nil when the
+    /// run must stop: only the slot's own refusals let the next one be read.
+    private func observeSlot(_ identity: String) async -> Bool? {
+        guard abemaIdentityValid(kind: .slot, id: identity) else {
+            note("not a slot identity")
+            return false
+        }
+        do {
+            try await open(.slot(identity))
+            return try await driveSlot(identity)
+        } catch let stop as ReplayStop {
+            note("STOPPED phase \(stop.phase ?? "-") failure \(stop.failure)")
+            let http = await pageMetadata()
+            // About this slot: the core refused it, it is another channel's, or
+            // ABEMA does not know it. A 403 or a region refusal ends the run.
+            if http == 401 || http == 403 { return nil }
+            let own = (stop.phase ?? "").hasPrefix("SLOT_") || stop.phase == "SOURCE"
+                || stop.failure == "RESPONSE_VALIDATION_REFUSED" || http == 400 || http == 404
+            return own ? false : nil
+        } catch {
+            note("STOPPED \((error as NSError).domain) \((error as NSError).code)")
+            return nil
+        }
+    }
+
+    private func driveSlot(_ identity: String) async throws -> Bool {
+        let parts = identity.split(separator: "/").map(String.init)
+        let deadline = Date().addingTimeInterval(45)
+        _ = try await prepareToken(deadline: deadline)
+        guard let regionUrl = abemaRequestUrl(request: .regionPage), let slotUrl = abemaRequestUrl(request: .slot(slotId: parts[1])) else {
+            throw ReplayStop(phase: nil, failure: "UNKNOWN")
+        }
+        let regionText = try await read(try await handle("region", [regionUrl]), maximum: Self.answerUnits, deadline: deadline)
+        let region: AbemaBootstrapRegion
+        do { region = try abemaBootstrapRegion(pageText: regionText) } catch {
+            _ = await refused(error)
+            throw ReplayStop(phase: "REGION", failure: "REFUSED")
+        }
+        if region.status {
+            _ = try await read(try await handle("regionCheck", [region.cdnUrl]), maximum: 0, deadline: deadline)
+        }
+        note("region page allows playback\(region.status ? ", CDN check passed" : "")")
+        if onAir.isEmpty { onAir = Self.slotNames(regionText) }
+        let slotText = try await read(try await handle("slot", [slotUrl]), maximum: Self.answerUnits, deadline: deadline)
+        let plan: AbemaBootstrapSlot
+        do {
+            plan = try abemaBootstrapDeliverySlot(
+                playable: configuration.deliveries, bodyText: slotText, slotIdentity: identity,
+                access: AbemaSlotAccess(continuous: true, premium: false), chaseAuthorityIds: nil, premiumLapsed: false,
+                nowMs: Int64(Date().timeIntervalSince1970 * 1000)
+            )
+        } catch { throw await refused(error) }
+        guard case .resource(let arin, let airing, _, _) = plan else {
+            if case .notStarted = plan { note("slot has not started") } else { note("slot has no resource plan") }
+            _ = await call("stop")
+            return false
+        }
+        note("slot allowed for a guest: \(airing ? "on air" : "finished, free catch-up open"), resource name present")
+        guard let gateway = abemaRequestUrl(request: .playbackResources(arin: arin)) else {
+            throw ReplayStop(phase: nil, failure: "UNKNOWN")
+        }
+        let text = try await read(try await handle("slotStreams", [arin, gateway]), maximum: Self.tokenUnits, deadline: deadline)
+        _ = await call("stop")
+        guard let data = text.data(using: .utf8), let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw ReplayStop(phase: nil, failure: "UNKNOWN")
+        }
+        note("gateway offers \(rows.count) streams")
+        for row in rows {
+            func word(_ key: String) -> String { Self.closed(row[key] as? String ?? "-") }
+            func flag(_ key: String) -> String { (row[key] as? Bool) == true ? "yes" : "no" }
+            let ads = (row["ads"] as? [String] ?? []).map(Self.closed).joined(separator: "+")
+            let named = row["named"] as? Int ?? 0
+            let manifests = row["manifests"] as? Int ?? 0
+            let stream = [word("kind"), word("technology"), word("system"), "rawKey", flag("rawKey"), "ads", ads]
+            let verdict = ["provider", flag("provider"), "playable", flag("playable"), "names-slot", "\(named)/\(manifests)"]
+            note("  " + (stream + verdict).joined(separator: " "))
+        }
+        return airing
+    }
+
+    /// The slots the News page names, in its order; kept in memory only.
+    private static func slotNames(_ page: String) -> [String] {
+        guard let pattern = try? NSRegularExpression(pattern: "(?:/slots/|\"slotId\":\")([A-Za-z0-9][A-Za-z0-9_-]{7,63})") else { return [] }
+        var names: [String] = []
+        for match in pattern.matches(in: page, range: NSRange(page.startIndex..., in: page)) {
+            guard let range = Range(match.range(at: 1), in: page) else { continue }
+            let name = String(page[range])
+            if !names.contains(name) { names.append(name) }
+        }
+        return names
+    }
+
     /// The page's own failure, once it has stopped.
     private func pageFailure() async -> ReplayStop? {
         guard let status = await string("status") else { return nil }
@@ -515,7 +678,8 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
     }
 
     /// The page's closed metadata: phase, module count, HTTP status, failure.
-    private func pageMetadata() async {
+    @discardableResult
+    private func pageMetadata() async -> Int? {
         let wasStopped = stopped
         stopped = false
         defer { stopped = wasStopped }
@@ -524,11 +688,12 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
               let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else {
             note("page metadata unavailable")
-            return
+            return nil
         }
         let phase = Self.closed(value["phase"] as? String ?? "-")
         let failure = Self.closed(value["failure"] as? String ?? "-")
         note("page phase \(phase) failure \(failure) http \(value["http"] ?? "-") modules \(value["modules"] ?? "-") lastModule \(value["lastModule"] ?? "-")")
+        return value["http"] as? Int
     }
 
     private static func closed(_ value: String) -> String {
@@ -932,7 +1097,7 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
 
     private func tick() {
         let now = elapsed()
-        let replay = configuration.rehearsal ? "rehearsal" :
+        let replay = configuration.rehearsal ? "rehearsal" : !configuration.slots.isEmpty ? "slots, no playback" :
             abemaIdentityValid(kind: .episode, id: configuration.episodeId) ? "episode given" : "no valid episode"
         header = "t=\(now)s \(replay), deliveries \(configuration.pageDeliveries), navigation refused \(navigationRefused)"
         runSteps()

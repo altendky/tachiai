@@ -1,6 +1,6 @@
 {
   "function": "reveal_abema_device_challenge_value",
-  "description": "A field of a device-authorization challenge the page accepted (parseChallengeText): the device code or the complete verification URI.",
+  "description": "A field of a device-authorization challenge the page accepted (parseChallengeText): the device code, the complete verification URI or the user code.",
   "cases": [
     {
       "name": "a challenge: deviceCode",
@@ -1004,6 +1004,28 @@
       },
       "expected": {
         "ok": "https://abema.tv/"
+      }
+    },
+    {
+      "name": "a challenge: userCode",
+      "input": {
+        "body": "{\"device_code\":\"PRIVATE_DEVICE_CODE\",\"user_code\":\"PRIVATE_USER_CODE\",\"verification_uri\":\"https://abema.tv/account/transfer\",\"verification_uri_complete\":\"https://abema.tv/account/transfer?code=PRIVATE_USER_CODE\",\"expires_in\":300}",
+        "field": "userCode"
+      },
+      "expected": {
+        "ok": "PRIVATE_USER_CODE"
+      }
+    },
+    {
+      "name": "expires_in -0: userCode",
+      "input": {
+        "body": "{\"device_code\":\"PRIVATE_DEVICE_CODE\",\"user_code\":\"PRIVATE_USER_CODE\",\"verification_uri\":\"https://abema.tv/account/transfer\",\"verification_uri_complete\":\"https://abema.tv/account/transfer?code=PRIVATE_USER_CODE\",\"expires_in\":-0}",
+        "field": "userCode"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
       }
     }
   ]

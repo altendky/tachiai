@@ -32,8 +32,12 @@ internal interface AbemaAccountTransport : AutoCloseable {
     fun profile(id: String, bearer: String): AbemaAccountProfileResult
     fun subscriptionProfile(id: String, bearer: String): AbemaSubscriptionProfileResult = AbemaSubscriptionProfileResult.Inconclusive
     fun emailRegistration(id: String, bearer: String): AbemaAccountEmailResult = AbemaAccountEmailResult.INCONCLUSIVE
+    // One device-token request, for the debug device sign-in trial alone (#196).
+    fun deviceToken(body: String, bearer: String): AbemaDeviceTokenReply = throw AbemaAccountException(AbemaAccountFailure.REFUSED)
     fun cancelActiveRequest()
 }
+// body is null when it was not read: not a 200 or 4xx, or a refusal that is not JSON.
+internal class AbemaDeviceTokenReply(val status: Int, val body: String?) { override fun toString() = "AbemaDeviceTokenReply(redacted)" }
 
 // Account-owned native close only. Each resource has one bounded first attempt;
 // a timeout, Throwable or reentrant wait is permanently unconfirmed even if the
@@ -145,7 +149,7 @@ internal class AbemaAccountHttpTransport(
         if (handle != null && handle.retainedOnce.compareAndSet(false, true)) retained.add(handle)
     }
     private class Reply(val status: Int, val body: String?) { override fun toString() = "AbemaAccountReply(redacted)" }
-    private fun request(url: URL, bearer: String): Reply {
+    private fun request(url: URL, bearer: String, sent: String? = null): Reply {
         val revision = synchronized(lock) {
             if (closed || poisoned || busy) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
             busy = true; this.revision
@@ -171,18 +175,29 @@ internal class AbemaAccountHttpTransport(
             if (connection.url.toExternalForm() != url.toExternalForm()) accountRefused()
             connection.instanceFollowRedirects = false; connection.useCaches = false
             connection.connectTimeout = 10_000; connection.readTimeout = 10_000
-            connection.requestMethod = "GET"
+            connection.requestMethod = if (sent == null) "GET" else "POST"
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Authorization", "Bearer $bearer")
+            if (sent != null) {
+                val bytes = sent.toByteArray(Charsets.UTF_8)
+                if (bytes.size > ABEMA_ACCOUNT_BYTES.requestBytes) accountRefused()
+                connection.doOutput = true; connection.setFixedLengthStreamingMode(bytes.size)
+                connection.setRequestProperty("Content-Type", "application/json")
+                try { connection.outputStream.use { checkCurrent(); it.write(bytes); checkCurrent() } }
+                finally { bytes.fill(0) }
+            }
             checkCurrent(); val status = connection.responseCode; refuseProviderRedirect(connection, status); checkCurrent()
             if (connection.url.toExternalForm() != url.toExternalForm()) accountRefused()
-            // Unknown success/refusal/redirect never opens a response body.
-            if (status != 200) return Reply(status, null)
+            // Unknown success/refusal/redirect never opens a response body; a
+            // device-token refusal's names why, when it is JSON.
+            val refusal = sent != null && status in 400..499
+            if (status != 200 && !refusal) return Reply(status, null)
+            if (refusal && !abemaAccountContentType(connection.contentType)) return Reply(status, null)
             val type = connection.contentType ?: accountRefused()
             if (!abemaAccountContentType(type)) accountRefused()
             val length = connection.contentLengthLong
             if (length > ABEMA_ACCOUNT_BYTES.responseBytes) accountRefused()
-            input = connection.inputStream
+            input = if (refusal) connection.errorStream ?: return Reply(status, null) else connection.inputStream
             handle.own(input)
             val bytes = ByteArrayOutputStream()
             val buffer = ByteArray(4096)
@@ -229,6 +244,10 @@ internal class AbemaAccountHttpTransport(
         if (!accountId(id)) accountRefused()
         val result = request(URL(abemaUrl(AbemaRequest.Email(id))), bearer)
         return abemaAccountEmailResult(result.status, result.body)
+    }
+    override fun deviceToken(body: String, bearer: String): AbemaDeviceTokenReply {
+        val result = request(URL(abemaUrl(AbemaRequest.DeviceToken)), bearer, body)
+        return AbemaDeviceTokenReply(result.status, result.body)
     }
     override fun cancelActiveRequest() {
         val pending = synchronized(lock) { revision++; active }

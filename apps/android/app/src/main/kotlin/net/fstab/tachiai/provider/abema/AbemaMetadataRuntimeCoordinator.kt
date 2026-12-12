@@ -54,6 +54,8 @@ internal class AbemaMetadataRuntimeRequest(
         require(if (operation == AbemaMetadataRuntimeOperation.FETCH_SEARCH) searchRequest != null && expectedOwnerProof != null else searchRequest == null)
         require(if (operation == AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS) replayRequest != null && expectedOwnerProof != null else replayRequest == null)
         require(operation != AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION || expectedOwnerProof != null)
+        require(operation != AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK || expectedOwnerProof != null)
+        require(abemaOperationInBuild(operation))
     }
     val policyEpisodeId get() = episodeId ?: AbemaMetadataRuntimePolicy.EPISODE_ID
     override fun toString() = "AbemaMetadataRuntimeRequest(redacted)"
@@ -62,7 +64,7 @@ internal class AbemaMetadataRuntimeRequest(
 internal class AbemaMetadataRuntimeResult(val category: String, val entry: CatalogEntry? = null,
     val accountValidation: AbemaAccountValidationContext? = null,
     val seriesPage: AbemaSeriesPage? = null, val scheduleSnapshot: AbemaScheduleSnapshot? = null, val searchReply: AbemaSearchReply? = null,
-    val replayLengths: AbemaReplayLengths? = null) {
+    val replayLengths: AbemaReplayLengths? = null, val deviceLink: AbemaDeviceLink? = null) {
     override fun toString() = "AbemaMetadataRuntimeResult(status only)"
 }
 
@@ -157,6 +159,7 @@ internal class AbemaMetadataRuntimeCoordinator(
         var scheduleSnapshot: AbemaScheduleSnapshot? = null
         var searchReply: AbemaSearchReply? = null
         var replayLengths: AbemaReplayLengths? = null
+        var deviceLink: AbemaDeviceLink? = null
     }
     @Volatile private var attempt: Attempt? = null
     private var retainedAttempt: Attempt? = null
@@ -360,9 +363,11 @@ internal class AbemaMetadataRuntimeCoordinator(
     // The device authorization, a developer observation: the page builds each
     // request body from ABEMA's model for the profile matched to this guest,
     // the core checks it before the page sends it, and the core reads the
-    // challenge. Only the token observation sends the token request.
+    // challenge. Only the token observation sends the token request; the
+    // device sign-in trial (#196) sends its own after this operation ends.
     private fun deviceAuthorization(active: Attempt, view: AbemaMetadataRuntimeView, guest: AbemaGuestIdentity, clientId: String) {
         val operation = active.request.operation
+        val link = operation == AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK
         view.challengeBody(clientId) { raw ->
             if (!live(active, view)) return@challengeBody
             val body = string(raw, BODY_RAW) ?: return@challengeBody poll(active)
@@ -377,8 +382,10 @@ internal class AbemaMetadataRuntimeCoordinator(
                             if (!live(active, view)) return@tokenBody
                             val tokenBody = string(rawToken, BODY_RAW) ?: return@tokenBody poll(active)
                             parse(active, view, tokenBody, { validAbemaTokenBody(it, clientId, challenge.deviceCode) }) { validToken ->
-                                if (validToken != true) return@parse stop(active, "GUEST_TOKEN_POLICY")
-                                observeToken(active, view)
+                                if (validToken != true) return@parse stop(active, if (link) "GUEST_CHALLENGE_POLICY" else "GUEST_TOKEN_POLICY")
+                                if (link) complete(active, view, "ACCOUNT_LINK_READY", "GUEST_CHALLENGE_RESPONSE") {
+                                    active.deviceLink = AbemaDeviceLink(guest, challenge, tokenBody, active.beganElapsedMs); true
+                                } else observeToken(active, view)
                             }
                         }
                     }
@@ -655,6 +662,7 @@ internal class AbemaMetadataRuntimeCoordinator(
         }
     }
     private fun retain(active: Attempt) {
+        active.deviceLink = null
         active.replayLengths = null
         active.searchReply = null
         active.scheduleSnapshot = null
@@ -683,9 +691,11 @@ internal class AbemaMetadataRuntimeCoordinator(
                 clockMs() >= active.beganElapsedMs && clockMs() < it.deadlineElapsedMs }
             active.entry = null
             active.accountValidation = null
+            val deviceLink = active.deviceLink.takeIf { outcome == "ACCOUNT_LINK_READY" }
+            active.deviceLink = null
             val missingPrivateResult = outcome == "ACCOUNT_VALIDATION_READY" && validation == null
             active.completed(AbemaMetadataRuntimeResult(if (missingPrivateResult) "CANCELLED" else outcome, entry, validation, seriesPage, scheduleSnapshot, searchReply,
-                replayLengths))
+                replayLengths, deviceLink))
         }
     }
 

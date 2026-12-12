@@ -804,6 +804,9 @@ functions! {
     abema_device_challenge_expires_in(body) -> Result;
     reveal_abema_device_challenge_value(body, field) -> Result;
     abema_device_token_refusal(body);
+    abema_device_link_next(requested_ms, expires_in, now_ms, unanswered);
+    abema_device_link_answer(status, body, guest_id, now_ms);
+    reveal_abema_device_link_value(body, guest_id, now_ms, field) -> Result;
     abema_replay_length_projection(text, request);
     abema_schedule_projection(text, channel_id);
     abema_search_projection(text, module_page);

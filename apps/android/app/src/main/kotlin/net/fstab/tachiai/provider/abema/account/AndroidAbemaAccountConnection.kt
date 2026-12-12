@@ -299,6 +299,7 @@ internal class OwnedAbemaAccountTransport(private val profile: ConnectionProfile
     override fun profile(id: String, bearer: String) = request { it.profile(id, bearer) }
     override fun subscriptionProfile(id: String, bearer: String) = request { it.subscriptionProfile(id, bearer) }
     override fun emailRegistration(id: String, bearer: String) = request { it.emailRegistration(id, bearer) }
+    override fun deviceToken(body: String, bearer: String) = request { it.deviceToken(body, bearer) }
     override fun cancelActiveRequest() {
         // During a request the session's preparation is cancellable too, as before reuse.
         val owned = synchronized(lock) { revision++; Triple(preparing ?: session?.preparation?.takeIf { busy }, active, activeEgress) }

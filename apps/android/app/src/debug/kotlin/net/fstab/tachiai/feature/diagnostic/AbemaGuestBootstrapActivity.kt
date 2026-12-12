@@ -1,14 +1,23 @@
 package net.fstab.tachiai.feature.diagnostic
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.WindowManager
 import android.widget.*
 import androidx.activity.ComponentActivity
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.util.UUID
@@ -17,8 +26,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import net.fstab.tachiai.BuildConfig
 import net.fstab.tachiai.feature.connections.*
 import net.fstab.tachiai.platform.diagnostics.*
+import net.fstab.tachiai.platform.network.connectionProfileStore
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.abema.*
+import net.fstab.tachiai.provider.abema.account.OwnedAbemaAccountTransport
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.platform.diagnostics.logDiagnostic
@@ -38,6 +49,12 @@ class AbemaGuestBootstrapActivity : ComponentActivity() {
     private lateinit var verifyEpisode: Button
     private lateinit var verifyChallenge: Button
     private lateinit var observeToken: Button
+    private lateinit var signIn: Button
+    private lateinit var approval: LinearLayout
+    private lateinit var page: ScrollView
+    // The device sign-in trial (#196), from its button until its report.
+    private var trialOwner: AbemaCatalogRouteOwner? = null
+    private var trial: AbemaDeviceLinkTrial? = null
     private var instances: List<ProviderInstance> = emptyList()
     private var nonce: String? = null
 
@@ -56,6 +73,7 @@ class AbemaGuestBootstrapActivity : ComponentActivity() {
             text = "Debug only · Select a saved ABEMA provider and explicitly prepare or verify a fresh guest using its saved route. No account login or playback. Cookies are disabled."
         })
         status = TextView(this).apply { text = "Loading saved providers. No provider request has started." }; host.addView(status)
+        approval = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; host.addView(approval)
         choose = Spinner(this).apply { isEnabled = false }; host.addView(choose)
         start = Button(this).apply { text = "Prepare guest"; isEnabled = false
             setOnClickListener { begin(AbemaMetadataRuntimeOperation.GUEST_ONLY) } }; host.addView(start)
@@ -67,8 +85,10 @@ class AbemaGuestBootstrapActivity : ComponentActivity() {
             setOnClickListener { begin(AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION) } }; host.addView(verifyChallenge)
         observeToken = Button(this).apply { text = "Observe one device-token response"; isEnabled = false
             setOnClickListener { begin(AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN) } }; host.addView(observeToken)
+        signIn = Button(this).apply { text = "Try ABEMA device sign-in"; isEnabled = false
+            setOnClickListener { beginTrial() } }; host.addView(signIn)
         host.addView(Button(this).apply { text = "Stop"; setOnClickListener { cancel() } })
-        setContentView(host)
+        page = ScrollView(this).apply { addView(host) }; setContentView(page)
         worker.execute {
             try {
                 val saved = providerInstanceStore(applicationContext).read { legacyProviderSettings(applicationContext) }
@@ -91,7 +111,8 @@ class AbemaGuestBootstrapActivity : ComponentActivity() {
     }
     private fun controls() {
         if (!::start.isInitialized || !::runtime.isInitialized) return
-        start.isEnabled = foreground.get() && instances.isNotEmpty() && !runtime.unavailable
+        start.isEnabled = foreground.get() && instances.isNotEmpty() && !runtime.unavailable && trialOwner == null
+        signIn.isEnabled = start.isEnabled && !trialCleanupFailed
         verifyProfile.isEnabled = start.isEnabled; verifyEpisode.isEnabled = start.isEnabled
         verifyChallenge.isEnabled = start.isEnabled; observeToken.isEnabled = start.isEnabled; choose.isEnabled = start.isEnabled
     }
@@ -120,13 +141,110 @@ class AbemaGuestBootstrapActivity : ComponentActivity() {
         else nonce = null
         controls()
     }
-    private fun cancel() { nonce?.let(runtime::cancel) }
+    private fun readOwner(id: String, expectedProof: String? = null): AbemaCatalogRouteOwner {
+        val context = applicationContext
+        return captureAbemaCatalogRouteOwner(id, { providerInstanceStore(context).read { legacyProviderSettings(context) } },
+            { connectionProfileStore(context).snapshot(it) }, expectedProof)
+    }
+    // One challenge through the isolated runtime; its confirmed end starts the trial.
+    private fun beginTrial() {
+        val selected = instances.getOrNull(choose.selectedItemPosition) ?: return
+        if (trialOwner != null || trialCleanupFailed) return
+        signIn.isEnabled = false; approval.removeAllViews()
+        worker.execute {
+            val owner = runCatching { readOwner(selected.id) }.getOrNull()
+            handler.post {
+                if (isDestroyed || trialOwner != null) return@post
+                if (owner == null) { status.text = "The provider's saved route could not be read. Nothing was requested."; controls(); return@post }
+                val active = UUID.randomUUID().toString().replace("-", "")
+                nonce = active; trialOwner = owner
+                val accepted = runtime.start(AbemaMetadataRuntimeRequest(selected.id, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK,
+                    nonce = active, expectedOwnerProof = owner.proof(),
+                    deadlineElapsedMs = SystemClock.elapsedRealtime() + 45_000, canRemainActive = { foreground.get() }),
+                    progress = { if (!isDestroyed && nonce == active) { outcome(it); controls() } },
+                    completed = {
+                        if (!isDestroyed && nonce == active) {
+                            nonce = null
+                            val link = it.deviceLink
+                            if (link == null) { trialOwner = null; outcome(it.category) } else awaitApproval(owner, link)
+                            controls()
+                        }
+                    })
+                if (!accepted) { nonce = null; trialOwner = null }
+                controls()
+            }
+        }
+    }
+    private fun awaitApproval(owner: AbemaCatalogRouteOwner, link: AbemaDeviceLink) {
+        status.text = "Waiting for approval. Stop ends the trial."
+        // A rotation or a sleeping screen would end or pause the trial.
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        showApproval(link.challenge)
+        val active = AbemaDeviceLinkTrial(link,
+            ownerCurrent = { runCatching { readOwner(owner.instance.id, owner.proof()).sameOwnership(owner) }.getOrDefault(false) },
+            foreground = foreground::get, elapsedMs = SystemClock::elapsedRealtime, wallMs = System::currentTimeMillis,
+            asked = { count -> handler.post { if (trial != null) status.text = "Waiting for approval. Token requests: $count. Stop ends the trial." } },
+            createTransport = { gate -> OwnedAbemaAccountTransport(owner.profile, gate, { trialCleanupFailed = true }) })
+        trial = active
+        worker.execute {
+            val report = active.run()
+            if (!report.cleanupConfirmed) trialCleanupFailed = true
+            logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_GUEST, DiagnosticKey.OUTCOME to report.end.name)
+            handler.post {
+                trial = null; trialOwner = null
+                if (isDestroyed) return@post
+                approval.removeAllViews()
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                status.text = abemaDeviceLinkReportText(report)
+                page.smoothScrollTo(0, 0); controls()
+            }
+        }
+    }
+    // The code, its link and its QR code live only in these views.
+    private fun showApproval(challenge: AbemaDeviceChallenge) {
+        fun text(value: String, size: Float = 16f) = approval.addView(TextView(this).apply { text = value; textSize = size })
+        approval.removeAllViews()
+        text("Before opening the link: the browser or ABEMA app that approves probably needs its own Japan connection, " +
+            "and should already be signed in to the ABEMA account you want to try. This device's saved route is not used by its browser. " +
+            "Approving lets this one temporary trial sign in as that account.")
+        text("Scan with the phone that will approve:")
+        val qr = abemaDeviceLinkQr(challenge.verificationUri)
+        val pixels = IntArray(qr.width * qr.height) { if (qr[it % qr.width, it / qr.width]) Color.BLACK else Color.WHITE }
+        val image = createBitmap(qr.width, qr.height, Bitmap.Config.ARGB_8888).apply { setPixels(pixels, 0, width, 0, 0, width, height) }
+        val size = (280 * resources.displayMetrics.density).toInt()
+        approval.addView(ImageView(this).apply {
+            setImageDrawable(image.toDrawable(resources).apply { isFilterBitmap = false })
+            scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = "QR code for ABEMA's approval page"
+        }, LinearLayout.LayoutParams(size, size))
+        text("Code"); text(challenge.userCode, 32f)
+        approval.addView(Button(this).apply { text = "Open link in this device's browser"; setOnClickListener {
+            try { startActivity(Intent(Intent.ACTION_VIEW, challenge.verificationUri.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)) }
+            catch (_: ActivityNotFoundException) { status.text = "No browser is available for the link." }
+            catch (_: SecurityException) { status.text = "The link could not be opened." }
+        } })
+        page.smoothScrollTo(0, 0)
+    }
+    private fun stopTrial() {
+        val active = trial ?: return
+        active.stop()
+        Thread({ runCatching { active.cancelRequest() } }, "abema-device-link-stop").start()
+    }
+    private fun cancel() { nonce?.let(runtime::cancel); stopTrial() }
     private fun refreshAdmission() {
         controls()
         if (foreground.get() && ::runtime.isInitialized && runtime.unavailable && !isDestroyed)
             handler.postDelayed(::refreshAdmission, 500)
     }
     override fun onResume() { super.onResume(); foreground.set(true); refreshAdmission() }
-    override fun onPause() { foreground.set(false); if (::runtime.isInitialized) cancel(); controls(); super.onPause() }
+    override fun onPause() {
+        foreground.set(false)
+        // The trial waits for approval while a browser is in front; only Stop ends it.
+        if (::runtime.isInitialized) nonce?.let(runtime::cancel)
+        controls(); super.onPause()
+    }
     override fun onDestroy() { if (::runtime.isInitialized) cancel(); worker.shutdown(); handler.removeCallbacksAndMessages(null); super.onDestroy() }
+    // Per process: an uncertain route cleanup blocks further trials.
+    private companion object { @Volatile var trialCleanupFailed = false }
 }

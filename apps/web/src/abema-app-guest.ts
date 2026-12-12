@@ -275,6 +275,8 @@ export class AbemaAppGuest {
       const nonce = crypto.randomUUID().replaceAll('-', '');
       const { userAgent, platform, vendor, maxTouchPoints } = this.browser;
       const input = { episodeId, metadata, gateway: null as unknown, nonce, expiresAtMs: eligibility.expiresAtMs,
+        // The provider's client version and gateway URL for the worker, the shared core's (#1554).
+        appVersion: provider.abemaAppVersion(), gatewayUri: request(provider, { kind: 'playbackResources', arin: eligibility.arin }),
         navigator: { userAgent, platform, vendor, maxTouchPoints },
         context: { userId: context.userId, deviceId: context.deviceId, mediaToken: context.mediaToken } };
       const dto = await this.#runtime.run('metadata', input); this.active();

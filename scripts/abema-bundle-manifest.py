@@ -150,8 +150,8 @@ CLIENT_VERSION = re.compile(r"\bversion: '([^']*)', environment: 'production'")
 MEDIA_TOKEN_VERSION = re.compile(r"&appVersion=(v\d+\.\d+\.\d+)(?=[\"&#])")
 # (pattern with one value group, expected match count, value)
 PATTERNS = {
-    "apps/web/src/abema-app-worker.ts": ((CLIENT_VERSION, 1, version),
-                                         (re.compile(r"\[([\d, ]*)\]\.includes\(Number\(name\)\)"), 1, refused)),
+    # The worker takes the version from the app page, which reads the core's (#1554).
+    "apps/web/src/abema-app-worker.ts": ((re.compile(r"\[([\d, ]*)\]\.includes\(Number\(name\)\)"), 1, refused),),
     "apps/web/scripts/abema-episode-source-helper.cjs": ((CLIENT_VERSION, 1, version),),
     "apps/web/scripts/abema-guest-helper.cjs": ((re.compile(r"\[([\d, ]*)\]\.includes\(Number\(id\)\)"), 1, refused),),
     ANDROID + "/test" + KOTLIN + "AbemaReplayLengthTest.kt": ((re.compile(r"&appVersion=([^\"&]*)\""), 1, version),),
@@ -367,6 +367,7 @@ class SelfTest(unittest.TestCase):
     def test_missing_or_duplicated_marker_fails(self):
         path = "apps/web/src/abema-app-worker.ts"
         self.assertTrue(any("expected one" in error for error in self.check(self.mutated(path, END, "removed"))))
+        path = "apps/web/scripts/abema-episode-source-helper.cjs"
         self.assertTrue(any("expected 1 match" in error for error in
                             self.check(self.mutated(path, "version: '", "version: 'v0.0.0', environment: 'production' }; x = { version: '"))))
 

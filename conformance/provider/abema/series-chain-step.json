@@ -1,0 +1,196 @@
+{
+  "function": "abema_series_chain_step",
+  "description": "The series content-list chain's next read, as Android's metadata runtime (FETCH_SERIES) and the web's series page run it (#1554): known viewing types go straight to the contents; otherwise the structure, then the sections when it names a season and group; the contents only with a season, a group and some viewing types.",
+  "cases": [
+    {
+      "name": "a first page reads the structure first",
+      "input": {
+        "chain": {
+          "groupId": null,
+          "seasonId": null,
+          "structureRead": false,
+          "viewingTypes": null
+        }
+      },
+      "expected": {
+        "kind": "structure"
+      }
+    },
+    {
+      "name": "a requested season and group still read the structure without viewing types",
+      "input": {
+        "chain": {
+          "groupId": "GROUP_1",
+          "seasonId": "SEASON_1",
+          "structureRead": false,
+          "viewingTypes": null
+        }
+      },
+      "expected": {
+        "kind": "structure"
+      }
+    },
+    {
+      "name": "a structure with a season and group reads its sections",
+      "input": {
+        "chain": {
+          "groupId": "GROUP_1",
+          "seasonId": "SEASON_1",
+          "structureRead": true,
+          "viewingTypes": null
+        }
+      },
+      "expected": {
+        "groupId": "GROUP_1",
+        "kind": "sections",
+        "seasonId": "SEASON_1"
+      }
+    },
+    {
+      "name": "a structure without a group has no contents",
+      "input": {
+        "chain": {
+          "groupId": null,
+          "seasonId": "SEASON_1",
+          "structureRead": true,
+          "viewingTypes": null
+        }
+      },
+      "expected": {
+        "kind": "page"
+      }
+    },
+    {
+      "name": "a structure without a season has no contents",
+      "input": {
+        "chain": {
+          "groupId": "GROUP_1",
+          "seasonId": null,
+          "structureRead": true,
+          "viewingTypes": null
+        }
+      },
+      "expected": {
+        "kind": "page"
+      }
+    },
+    {
+      "name": "a structure with neither has no contents",
+      "input": {
+        "chain": {
+          "groupId": null,
+          "seasonId": null,
+          "structureRead": true,
+          "viewingTypes": null
+        }
+      },
+      "expected": {
+        "kind": "page"
+      }
+    },
+    {
+      "name": "sections with viewing types read the contents",
+      "input": {
+        "chain": {
+          "groupId": "GROUP_1",
+          "seasonId": "SEASON_1",
+          "structureRead": true,
+          "viewingTypes": [
+            1,
+            2
+          ]
+        }
+      },
+      "expected": {
+        "groupId": "GROUP_1",
+        "kind": "contents",
+        "seasonId": "SEASON_1",
+        "viewingTypes": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "name": "sections without viewing types have no contents",
+      "input": {
+        "chain": {
+          "groupId": "GROUP_1",
+          "seasonId": "SEASON_1",
+          "structureRead": true,
+          "viewingTypes": []
+        }
+      },
+      "expected": {
+        "kind": "page"
+      }
+    },
+    {
+      "name": "a continuation goes straight to the contents",
+      "input": {
+        "chain": {
+          "groupId": "GROUP_1",
+          "seasonId": "SEASON_1",
+          "structureRead": false,
+          "viewingTypes": [
+            3
+          ]
+        }
+      },
+      "expected": {
+        "groupId": "GROUP_1",
+        "kind": "contents",
+        "seasonId": "SEASON_1",
+        "viewingTypes": [
+          3
+        ]
+      }
+    },
+    {
+      "name": "a continuation without viewing types has no contents",
+      "input": {
+        "chain": {
+          "groupId": "GROUP_1",
+          "seasonId": "SEASON_1",
+          "structureRead": false,
+          "viewingTypes": []
+        }
+      },
+      "expected": {
+        "kind": "page"
+      }
+    },
+    {
+      "name": "known viewing types without a group have no contents",
+      "input": {
+        "chain": {
+          "groupId": null,
+          "seasonId": "SEASON_1",
+          "structureRead": false,
+          "viewingTypes": [
+            1
+          ]
+        }
+      },
+      "expected": {
+        "kind": "page"
+      }
+    },
+    {
+      "name": "known viewing types without a season have no contents",
+      "input": {
+        "chain": {
+          "groupId": "GROUP_1",
+          "seasonId": null,
+          "structureRead": false,
+          "viewingTypes": [
+            1
+          ]
+        }
+      },
+      "expected": {
+        "kind": "page"
+      }
+    }
+  ]
+}

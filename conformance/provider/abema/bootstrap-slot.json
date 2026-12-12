@@ -5,15 +5,11 @@
     {
       "name": "a future slot waits for its start",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1800000060,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -26,15 +22,11 @@
     {
       "name": "an airing slot plays its channel",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -46,15 +38,11 @@
     {
       "name": "an airing slot without flags plays its channel",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -66,15 +54,11 @@
     {
       "name": "an airing slot starting now plays its channel",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1800000000,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -86,15 +70,11 @@
     {
       "name": "an airing slot that is paused",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"paused\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -106,15 +86,11 @@
     {
       "name": "an airing slot with null flags",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":null,\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -126,15 +102,11 @@
     {
       "name": "an airing slot whose linear region refuses",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":2},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -146,15 +118,11 @@
     {
       "name": "an airing slot that is paid",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]},\"payPerView\":{}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -166,15 +134,11 @@
     {
       "name": "an ended slot's Free catch-up",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -189,15 +153,11 @@
     {
       "name": "no Free end stated is the catch-up end",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":0,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -212,15 +172,11 @@
     {
       "name": "an absent Free end is the catch-up end",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -235,15 +191,11 @@
     {
       "name": "a Premium-only slot for a guest",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":false},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -255,15 +207,15 @@
     {
       "name": "a Premium-only slot with Premium",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": true
+        "account": {
+          "chaseAuthorityIds": [],
+          "chaseExpiresAtMs": null,
+          "premiumExpiresAtMs": 1800003600000
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -278,15 +230,15 @@
     {
       "name": "Premium ignores a closed Free window",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": true
+        "account": {
+          "chaseAuthorityIds": [],
+          "chaseExpiresAtMs": null,
+          "premiumExpiresAtMs": 1800003600000
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1799999999,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -301,15 +253,11 @@
     {
       "name": "a closed Free window",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1799999999,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -321,15 +269,11 @@
     {
       "name": "a null Free end",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":null,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -341,15 +285,11 @@
     {
       "name": "a closed catch-up window",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1799999999,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -361,15 +301,11 @@
     {
       "name": "a catch-up end in milliseconds",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800000001000,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -381,15 +317,11 @@
     {
       "name": "no catch-up",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -401,15 +333,11 @@
     {
       "name": "DRM-marked",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"mark\":{\"drm\":true}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -421,15 +349,11 @@
     {
       "name": "a mark without DRM",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"mark\":{\"drm\":false,\"first\":true}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -444,15 +368,11 @@
     {
       "name": "a paid slot",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"payperview\":{}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -464,15 +384,11 @@
     {
       "name": "a paid answer",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}},\"payperview\":{}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -484,15 +400,11 @@
     {
       "name": "null pay-per-view is free",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"payperview\":null},\"payPerView\":null}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -507,15 +419,11 @@
     {
       "name": "a timeshift region that refuses",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"timeshift\":2},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -527,15 +435,11 @@
     {
       "name": "no region policies",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -547,15 +451,11 @@
     {
       "name": "a paused catch-up",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true,\"paused\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -567,15 +467,11 @@
     {
       "name": "an airing slot without continuous playback needs Chase",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -587,17 +483,17 @@
     {
       "name": "Chase with a held authority",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
+        "account": {
+          "chaseAuthorityIds": [
+            "CHASE_B"
+          ],
+          "chaseExpiresAtMs": 1800003600000,
+          "premiumExpiresAtMs": null
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"chasePlay\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": [
-          "CHASE_B"
-        ],
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -611,17 +507,17 @@
     {
       "name": "Premium Chase runs to the catch-up end",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": true
+        "account": {
+          "chaseAuthorityIds": [
+            "CHASE_A"
+          ],
+          "chaseExpiresAtMs": 1800003600000,
+          "premiumExpiresAtMs": 1800003600000
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"chasePlay\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": [
-          "CHASE_A"
-        ],
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -635,17 +531,17 @@
     {
       "name": "Chase without a held authority",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
+        "account": {
+          "chaseAuthorityIds": [
+            "CHASE_C"
+          ],
+          "chaseExpiresAtMs": 1800003600000,
+          "premiumExpiresAtMs": null
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"chasePlay\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": [
-          "CHASE_C"
-        ],
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -657,17 +553,17 @@
     {
       "name": "Chase without the slot's authorities",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
+        "account": {
+          "chaseAuthorityIds": [
+            "CHASE_A"
+          ],
+          "chaseExpiresAtMs": 1800003600000,
+          "premiumExpiresAtMs": null
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"chasePlay\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": [
-          "CHASE_A"
-        ],
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -679,17 +575,17 @@
     {
       "name": "Chase with repeated slot authorities",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
+        "account": {
+          "chaseAuthorityIds": [
+            "CHASE_A"
+          ],
+          "chaseExpiresAtMs": 1800003600000,
+          "premiumExpiresAtMs": null
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"chasePlay\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_A\"]}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": [
-          "CHASE_A"
-        ],
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -701,17 +597,17 @@
     {
       "name": "Chase not offered",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
+        "account": {
+          "chaseAuthorityIds": [
+            "CHASE_A"
+          ],
+          "chaseExpiresAtMs": 1800003600000,
+          "premiumExpiresAtMs": null
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": [
-          "CHASE_A"
-        ],
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -723,17 +619,17 @@
     {
       "name": "Chase whose linear region refuses",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
+        "account": {
+          "chaseAuthorityIds": [
+            "CHASE_A"
+          ],
+          "chaseExpiresAtMs": 1800003600000,
+          "premiumExpiresAtMs": null
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"chasePlay\":true},\"broadcastRegionPolicies\":{\"linear\":2,\"timeshift\":0},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": [
-          "CHASE_A"
-        ],
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -745,15 +641,11 @@
     {
       "name": "another slot",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_2\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -765,15 +657,11 @@
     {
       "name": "another channel",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-anime\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -785,15 +673,11 @@
     {
       "name": "an empty span",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1800000000,\"endAt\":1800000000,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -805,15 +689,11 @@
     {
       "name": "a start in milliseconds",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800000,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -825,15 +705,11 @@
     {
       "name": "another slot's playlist",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_2/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -845,15 +721,11 @@
     {
       "name": "a slot playlist with a fragment",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd#\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -865,15 +737,11 @@
     {
       "name": "an alternate slot playlist",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"yospace\":{\"dash\":\"https://a.invalid/x.mpd\"}}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -888,15 +756,11 @@
     {
       "name": "no slot",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":null}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -908,15 +772,11 @@
     {
       "name": "malformed JSON",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -928,15 +788,11 @@
     {
       "name": "the advertised object keeps every field",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -951,15 +807,11 @@
     {
       "name": "timeline thumbnails of the slot",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"},\"timelineThumbComponent\":{\"urlPrefix\":\"https://image.p-c2-x.abema-tv.com/media/slots/SLOT_1/rec-2/timeline\",\"extension\":\"png\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -974,15 +826,11 @@
     {
       "name": "timeline thumbnails of another slot",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"},\"timelineThumbComponent\":{\"urlPrefix\":\"https://image.p-c2-x.abema-tv.com/media/slots/SLOT_2/rec-2/timeline\",\"extension\":\"png\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -997,17 +845,17 @@
     {
       "name": "Chase has no timeline thumbnails",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
+        "account": {
+          "chaseAuthorityIds": [
+            "A"
+          ],
+          "chaseExpiresAtMs": 1800003600000,
+          "premiumExpiresAtMs": null
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"chasePlay\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"},\"chasePlayFeatureAuthorityIds\":[\"A\"],\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"timelineThumbComponent\":{\"urlPrefix\":\"https://image.p-c2-x.abema-tv.com/media/slots/SLOT_1/rec/timeline\",\"extension\":\"png\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": [
-          "A"
-        ],
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1021,15 +869,11 @@
     {
       "name": "an array answer",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "[]",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1041,15 +885,11 @@
     {
       "name": "a null slot",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":null}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1061,15 +901,11 @@
     {
       "name": "fractional start",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992799.5,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1081,15 +917,11 @@
     {
       "name": "continuous playback of a paused airing slot",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"paused\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1101,15 +933,11 @@
     {
       "name": "continuous playback of an airing slot with string flags",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":\"x\",\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1121,15 +949,11 @@
     {
       "name": "continuous playback of an airing slot without a linear policy",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1141,15 +965,11 @@
     {
       "name": "no flags",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1161,15 +981,11 @@
     {
       "name": "a slot without Free catch-up",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1181,15 +997,11 @@
     {
       "name": "a DRM mark",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"},\"mark\":{\"drm\":true}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1201,15 +1013,11 @@
     {
       "name": "a null mark",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"},\"mark\":null}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1221,15 +1029,11 @@
     {
       "name": "pay-per-view on the answer",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}},\"payPerView\":{}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1241,15 +1045,11 @@
     {
       "name": "no playback",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1261,15 +1061,11 @@
     {
       "name": "a playback string",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1281,15 +1077,11 @@
     {
       "name": "a null alternate",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"yospace\":null}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1301,15 +1093,11 @@
     {
       "name": "Chase with an expired-or-absent authority",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"chasePlay\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"},\"chasePlayFeatureAuthorityIds\":[\"A\"],\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1321,17 +1109,17 @@
     {
       "name": "Chase with an unusable playlist",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
+        "account": {
+          "chaseAuthorityIds": [
+            "A"
+          ],
+          "chaseExpiresAtMs": 1800003600000,
+          "premiumExpiresAtMs": null
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"chasePlay\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"},\"chasePlayFeatureAuthorityIds\":[\"A\"],\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_2/playlist.mpd\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": [
-          "A"
-        ],
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1343,15 +1131,11 @@
     {
       "name": "a body that is not JSON",
       "input": {
-        "access": {
-          "continuous": false,
-          "premium": false
-        },
+        "account": null,
         "bodyText": "{\"slot\":",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": false,
         "nowMs": 1800000000000,
-        "premiumLapsed": false,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1363,15 +1147,15 @@
     {
       "name": "a lapsed Premium still plays an airing slot live",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": true
+        "account": {
+          "chaseAuthorityIds": [],
+          "chaseExpiresAtMs": null,
+          "premiumExpiresAtMs": 1800000000000
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": true,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1383,15 +1167,15 @@
     {
       "name": "a lapsed Premium still waits for a future slot",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": true
+        "account": {
+          "chaseAuthorityIds": [],
+          "chaseExpiresAtMs": null,
+          "premiumExpiresAtMs": 1800000000000
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1800000060,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": true,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1404,15 +1188,15 @@
     {
       "name": "a lapsed Premium refuses an ended slot",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": true
+        "account": {
+          "chaseAuthorityIds": [],
+          "chaseExpiresAtMs": null,
+          "premiumExpiresAtMs": 1800000000000
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": true,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1424,15 +1208,15 @@
     {
       "name": "a lapsed Premium refuses before the slot flags",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": true
+        "account": {
+          "chaseAuthorityIds": [],
+          "chaseExpiresAtMs": null,
+          "premiumExpiresAtMs": 1800000000000
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": true,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1444,15 +1228,15 @@
     {
       "name": "a lapsed Premium leaves a paused airing slot restricted",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": true
+        "account": {
+          "chaseAuthorityIds": [],
+          "chaseExpiresAtMs": null,
+          "premiumExpiresAtMs": 1800000000000
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"paused\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": true,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1464,15 +1248,15 @@
     {
       "name": "a lapsed Premium leaves another slot invalid",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": true
+        "account": {
+          "chaseAuthorityIds": [],
+          "chaseExpiresAtMs": null,
+          "premiumExpiresAtMs": 1800000000000
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_2\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": true,
         "slotId": "SLOT_1"
       },
       "expected": {
@@ -1484,20 +1268,66 @@
     {
       "name": "a lapsed Premium leaves malformed times refused",
       "input": {
-        "access": {
-          "continuous": true,
-          "premium": true
+        "account": {
+          "chaseAuthorityIds": [],
+          "chaseExpiresAtMs": null,
+          "premiumExpiresAtMs": 1800000000000
         },
         "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":\"x\",\"endAt\":1799996400,\"timeshiftEndAt\":1800087000,\"timeshiftFreeEndAt\":1800000600,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":1},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"hls\":\"https://x.invalid/a.m3u8\"}}}",
         "channelId": "abema-news",
-        "chaseAuthorityIds": null,
+        "continuous": true,
         "nowMs": 1800000000000,
-        "premiumLapsed": true,
         "slotId": "SLOT_1"
       },
       "expected": {
         "error": {
           "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a Chase authority at its expiry is not held",
+      "input": {
+        "account": {
+          "chaseAuthorityIds": [
+            "CHASE_B"
+          ],
+          "chaseExpiresAtMs": 1800000000000,
+          "premiumExpiresAtMs": null
+        },
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"chasePlay\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]}}",
+        "channelId": "abema-news",
+        "continuous": false,
+        "nowMs": 1800000000000,
+        "slotId": "SLOT_1"
+      },
+      "expected": {
+        "error": {
+          "kind": "slotWindow"
+        }
+      }
+    },
+    {
+      "name": "an expired Premium outside a continuous run still has Premium access",
+      "input": {
+        "account": {
+          "chaseAuthorityIds": [
+            "CHASE_A"
+          ],
+          "chaseExpiresAtMs": 1800003600000,
+          "premiumExpiresAtMs": 1799999999999
+        },
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799999940,\"endAt\":1800003600,\"timeshiftEndAt\":1800086400,\"timeshiftFreeEndAt\":1800003600,\"flags\":{\"chasePlay\":true},\"broadcastRegionPolicies\":{\"linear\":1,\"timeshift\":\"BROADCAST_REGION_ALLOW_ALL\"},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"chasePlayback\":{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"},\"chasePlayFeatureAuthorityIds\":[\"CHASE_A\",\"CHASE_B\"]}}",
+        "channelId": "abema-news",
+        "continuous": false,
+        "nowMs": 1800000000000,
+        "slotId": "SLOT_1"
+      },
+      "expected": {
+        "ok": {
+          "expiresAtMs": 1800086400000,
+          "kind": "chase",
+          "playlistsJson": "{\"dash\":\"https://vod-abematv.akamaized.net/chase/SLOT_1/playlist.mpd\"}"
         }
       }
     }

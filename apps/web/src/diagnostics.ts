@@ -4,11 +4,12 @@
 // formats it with the shared core and appends it to the diagnostics file in
 // its profile directory; a browser writes the core's line to the console.
 // Nothing is uploaded or sent anywhere. A diagnostic never fails its caller.
-import { diagnosticFields, type DiagnosticEntries, type DiagnosticField, type DiagnosticTag } from './diagnostic-fields';
+import { diagnosticEventFields, diagnosticFields, type DiagnosticEntries, type DiagnosticField, type DiagnosticLimits, type DiagnosticTag,
+} from './diagnostic-fields';
 import type { PlaybackFailure } from './playback-failure';
 
 interface DesktopDiagnosticsBridge { record(tag: DiagnosticTag, fields: DiagnosticField[]): Promise<unknown> }
-type Core = { default(): Promise<unknown>; diagnosticLine(tag: DiagnosticTag, fields: DiagnosticField[]): string };
+type Core = { default(): Promise<unknown>; diagnosticLine(tag: DiagnosticTag, fields: DiagnosticField[]): string; diagnosticLimits(): DiagnosticLimits };
 
 let corePromise: Promise<Core> | undefined;
 const loadCore = () => corePromise ??= (async () => {
@@ -21,12 +22,15 @@ export function diagnostic(tag: DiagnosticTag, entries: DiagnosticEntries): void
   recordDiagnostic(tag, (() => { try { return diagnosticFields(entries); } catch { return []; } })());
 }
 
+// The desktop bridge takes an event within the core's limits.
 export function recordDiagnostic(tag: DiagnosticTag, fields: DiagnosticField[]): void {
   try {
     const bridge = (globalThis as { tachiaiDesktop?: { diagnostics?: DesktopDiagnosticsBridge } }).tachiaiDesktop?.diagnostics;
-    if (bridge && typeof bridge.record === 'function') { void bridge.record(tag, fields).catch(() => {}); return; }
     // Lines keep their order: each waits on the same loaded core.
-    void loadCore().then(core => { console.info(core.diagnosticLine(tag, fields)); }, () => {});
+    void loadCore().then(core => {
+      if (bridge && typeof bridge.record === 'function') void bridge.record(tag, diagnosticEventFields(core.diagnosticLimits(), fields)).catch(() => {});
+      else console.info(core.diagnosticLine(tag, fields));
+    }, () => {});
   } catch {}
 }
 

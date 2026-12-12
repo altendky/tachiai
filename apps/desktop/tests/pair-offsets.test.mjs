@@ -8,7 +8,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { MAX_PAIR_OFFSET_MS } from '../dist/shared/pair-offset-record.js';
+import { loadModel } from '../dist/core.js';
 import { PAIR_OFFSET_CHANNELS, installPairOffsetIpc } from '../dist/pair-offset-ipc.js';
 import { PairOffsetStore } from '../dist/pair-offset-store.js';
 import { APP_ENTRY } from '../dist/policy.js';
@@ -25,6 +25,8 @@ function encryption(state = { available: true, failDecrypt: false, failEncrypt: 
       return Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8'); } };
 }
 const key = index => index.toString(16).padStart(64, '0');
+// The record's bound is the model's (#1556).
+const MAX_PAIR_OFFSET_MS = loadModel().modelLimits().maxPairOffsetMs;
 // The model's document, and the former schema-1 file it migrates from (#991).
 const FILE = 'model-pair-offsets.bin', FORMER = 'pair-offsets.bin';
 async function withDirectory(work) {

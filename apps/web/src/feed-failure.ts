@@ -43,10 +43,9 @@ export function mediaGaveUpReason(core: GaveUpCore, outcome: MediaAttemptOutcome
 export const PLAYER_FAILURE_CATEGORIES = closed<PlayerFailureCategory>()(['unspecified', 'remote', 'behindLiveWindow', 'timeout',
   'ioUnspecified', 'ioConnectionFailed', 'ioConnectionTimeout', 'other']);
 
-// The core's MAX_SCHEDULED_START_EPOCH_MS (year 5138), for untrusted values.
-export const MAX_SCHEDULED_START_MS = 99_999_999_999_000;
-export const scheduledStart = (value: unknown): number | undefined =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= MAX_SCHEDULED_START_MS ? value : undefined;
+// An untrusted scheduled start within the core's bound (feed_failure_limits).
+export const scheduledStart = (value: unknown, maximum: number): number | undefined =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= maximum ? value : undefined;
 
 // A core failure record with only the given fields.
 export const feedFailure = (reason: CoreFeedFailureReason, fields: Partial<FeedFailure> = {}): FeedFailure =>

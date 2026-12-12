@@ -258,7 +258,7 @@ if (!app.requestSingleInstanceLock()) {
     // Redacted diagnostic lines in the profile's logs directory (#1206), from
     // main and from the app page.
     const diagnostics = new DiagnosticLog(join(app.getPath('userData'), DIAGNOSTIC_LOG_DIRECTORY), core);
-    installDiagnosticIpc(ipcMain, appWindows, diagnostics, core.diagnosticPageTags());
+    installDiagnosticIpc(ipcMain, appWindows, diagnostics, core.diagnosticPageTags(), core.diagnosticLimits());
     const routes = new RouteManager(appSession, routePaths, () => store.inventory(), core,
       routeFixture ? ROUTE_FIXTURE_HOSTS : routeProviderHosts(core), routeFixture ? '<-loopback>' : '', (tag, fields) => diagnostics.record(tag, fields));
     // Pages show each provider's current route, or its walk's status line,

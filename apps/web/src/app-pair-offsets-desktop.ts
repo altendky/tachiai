@@ -1,5 +1,6 @@
 import { parsePairOffsetPreference, validPairOffsetKey, validPairOffsetLegacyKey, type PairOffsetLegacyKey, type PairOffsetPreference } from './pair-offset-record';
 import type { PairOffsetStore } from './pair-offset';
+import { loadAppModel } from './app-model-loader';
 
 // The desktop app's pair offsets bridge (apps/desktop/src/preload.cts). Saved
 // offsets live in the desktop main process, encrypted with OS storage, as
@@ -18,14 +19,15 @@ const record = (value: unknown, keys: string[]): value is Record<string, unknown
 export class DesktopPairOffsets implements PairOffsetStore {
   constructor(private readonly bridge: DesktopPairOffsetBridge) {}
   async read(key: string, legacy?: PairOffsetLegacyKey): Promise<PairOffsetPreference | null> {
-    if (!validPairOffsetKey(key) || (legacy !== undefined && !validPairOffsetLegacyKey(legacy))) throw Error('Refused');
+    const model = await loadAppModel();
+    if (!validPairOffsetKey(model, key) || (legacy !== undefined && !validPairOffsetLegacyKey(model, legacy))) throw Error('Refused');
     const result = await (legacy === undefined ? this.bridge.read(key) : this.bridge.read(key, { key: legacy.key, reversed: legacy.reversed }));
     if (!record(result, ['ok', 'value']) || result.ok !== true) throw Error('Pair offset unavailable.');
-    return result.value === null ? null : parsePairOffsetPreference(result.value);
+    return result.value === null ? null : parsePairOffsetPreference(model, result.value);
   }
   async save(key: string, preference: PairOffsetPreference): Promise<void> {
-    const value = parsePairOffsetPreference(preference);
-    if (!validPairOffsetKey(key)) throw Error('Refused');
+    const model = await loadAppModel(), value = parsePairOffsetPreference(model, preference);
+    if (!validPairOffsetKey(model, key)) throw Error('Refused');
     const result = await this.bridge.save(key, value);
     if (!record(result, ['ok', 'value']) || result.ok !== true || result.value !== null) throw Error('Pair offset not saved.');
   }

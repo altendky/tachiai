@@ -5,9 +5,15 @@
 // catalog identity (the core's replayPositionKey), with no titles, accounts,
 // routes or authorization. Positions Android keeps as Long are safe integers.
 
-// The shared core's MAX_REPLAY_POSITION_RECORDS and MAX_REPLAY_POSITION_MS.
-export const MAX_REPLAY_POSITION_RECORDS = 200;
-export const MAX_REPLAY_POSITION_MS = 7 * 24 * 60 * 60 * 1000;
+import type { TachiaiModel } from './app-model.js';
+
+// The record's rules are the shared model's (#1556): at most 200 items, each
+// a stored key (the core's replayPositionKey) with a position of 0 to 7
+// days. The parsers here check only the shape a value needs to reach it.
+export type ReplayPositionRecordModel = Pick<TachiaiModel, 'modelLimits' | 'replayPositionKeysProblem' | 'replayPositionUpdatesProblem'>;
+// A list longer than the model's limit is refused before the model sees it.
+const bounded = (model: ReplayPositionRecordModel, value: unknown): value is unknown[] =>
+  Array.isArray(value) && value.length <= model.modelLimits().maxReplayPositions;
 
 // Remembered positions are conveniences: unreadable data reads as empty, so
 // only storage itself can fail.
@@ -26,11 +32,6 @@ export interface ReplayPositionStore {
   forget(items: readonly string[]): Promise<void>;
 }
 
-// The core's valid_replay_position_key: a lowercase SHA-256 hex digest.
-export const validReplayPositionKey = (key: unknown): key is string => typeof key === 'string' && /^[a-f0-9]{64}$/.test(key);
-export const validReplayPositionMs = (value: unknown): value is number =>
-  Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= MAX_REPLAY_POSITION_MS;
-
 const exact = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => !!value && typeof value === 'object' &&
   !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value)) &&
   Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
@@ -38,21 +39,20 @@ const invalid = (): never => { throw new Error('Invalid replay positions.'); };
 
 // A validated copy of one call's items: at most 200 valid keys, each once. A
 // read may name an item twice (two slots playing one replay); the others may not.
-export function parseReplayPositionItems(value: unknown, duplicates = false): string[] {
-  if (!Array.isArray(value) || value.length > MAX_REPLAY_POSITION_RECORDS) return invalid();
+export function parseReplayPositionItems(model: ReplayPositionRecordModel, value: unknown, duplicates = false): string[] {
+  if (!bounded(model, value)) return invalid();
   const items = [...value as unknown[]];
-  if (!items.every(validReplayPositionKey) || (!duplicates && new Set(items).size !== items.length)) invalid();
+  if (!items.every(item => typeof item === 'string') || model.replayPositionKeysProblem(items as string[], duplicates) !== null) invalid();
   return items as string[];
 }
 
 // A validated copy of positions, in order: at most 200, exactly these fields, each item once.
-export function parseReplayPositions(value: unknown): StoredReplayPosition[] {
-  if (!Array.isArray(value) || value.length > MAX_REPLAY_POSITION_RECORDS) return invalid();
-  const seen = new Set<string>();
-  return (value as unknown[]).map(raw => {
-    if (!exact(raw, ['item', 'positionMs']) || !validReplayPositionKey(raw.item) || !validReplayPositionMs(raw.positionMs) ||
-      seen.has(raw.item)) return invalid();
-    seen.add(raw.item);
-    return { item: raw.item, positionMs: raw.positionMs };
+export function parseReplayPositions(model: ReplayPositionRecordModel, value: unknown): StoredReplayPosition[] {
+  if (!bounded(model, value)) return invalid();
+  const positions = (value as unknown[]).map(raw => {
+    if (!exact(raw, ['item', 'positionMs']) || typeof raw.item !== 'string' || !Number.isSafeInteger(raw.positionMs)) return invalid();
+    return { item: raw.item, positionMs: raw.positionMs as number };
   });
+  if (model.replayPositionUpdatesProblem(positions.map(({ item, positionMs }) => ({ key: item, positionMs }))) !== null) invalid();
+  return positions;
 }

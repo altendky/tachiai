@@ -1,0 +1,34 @@
+{
+  "function": "service_title",
+  "description": "A service's title; none for an unsupported service (#1496).",
+  "cases": [
+    {
+      "name": "ABEMA",
+      "input": {
+        "service": {
+          "kind": "abema"
+        }
+      },
+      "expected": "ABEMA"
+    },
+    {
+      "name": "Twitch",
+      "input": {
+        "service": {
+          "kind": "twitch"
+        }
+      },
+      "expected": "Twitch"
+    },
+    {
+      "name": "unsupported service",
+      "input": {
+        "service": {
+          "kind": "unsupported",
+          "token": "niconico"
+        }
+      },
+      "expected": null
+    }
+  ]
+}

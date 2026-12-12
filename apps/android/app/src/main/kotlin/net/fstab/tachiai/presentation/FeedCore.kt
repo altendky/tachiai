@@ -11,8 +11,6 @@ import net.fstab.tachiai.core.feedFailureHttpStatus
 import net.fstab.tachiai.core.providerMediaFailureReason
 import net.fstab.tachiai.platform.media.NativeDashEvent
 import net.fstab.tachiai.platform.media.NativeMediaEvent
-import net.fstab.tachiai.platform.network.ProviderStartupFailure
-import net.fstab.tachiai.core.ProviderStartupFailure as CoreStartupFailure
 
 // The feed-failure decisions and their English live in the shared core (#991).
 // This file maps Android's values onto its neutral inputs.
@@ -76,8 +74,7 @@ internal fun PrototypeService.toCore(): FeedProvider = when (this) {
     PrototypeService.ABEMA -> FeedProvider.ABEMA
     PrototypeService.TWITCH -> FeedProvider.TWITCH
 }
-internal fun ProviderStartupFailure.toCore(): CoreStartupFailure = CoreStartupFailure.valueOf(name)
 
 internal fun PrototypeFeedFailure.toCore(): FeedFailure = FeedFailure(reason, httpStatus,
     media3PlayerFailure(playerCode), transientPreparation, scheduledStartEpochMs, routes.map { it.toCore() },
-    startup?.reason?.toCore())
+    startup?.reason)

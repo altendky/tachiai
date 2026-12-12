@@ -28,16 +28,19 @@ export const abemaAppGuestReads: AbemaAppGuestReads = async (signal, work) => {
   finally { guest.close(); }
 };
 
-// One document: the core's URL, its answer read by `parse`. The shared core
-// decides what a refusal's status means (#1229); Android's metadata outcome
-// waits a minute after a rate limit.
-async function document<T>(read: AbemaAppRead, kind: 'schedule' | 'search', request: Request, maximum: number, parse: (body: string) => T): Promise<T> {
-  const uri = (await loadAbemaProviderCore()).abemaRequestUrl(request);
+// One document: the core's URL, its answer read by `parse` up to the core's
+// limit for it. The shared core decides what a refusal's status means
+// (#1229) and, as Android's metadata outcome, when a rate limit ABEMA states
+// no time for retries.
+async function document<T>(read: AbemaAppRead, kind: 'schedule' | 'search', request: Request, parse: (body: string) => T): Promise<T> {
+  const provider = await loadAbemaProviderCore(), uri = provider.abemaRequestUrl(request);
   if (uri === null) throw new AppCatalogError('INVALID_INPUT');
+  const operation = provider.abemaRequestOperation(uri), maximum = operation === null ? null : provider.abemaResponseBytes(operation);
+  if (maximum === null) throw new AppCatalogError('INVALID_INPUT');
   const reply = await read(uri, maximum);
   if (reply.status !== 200 || reply.body === undefined) {
-    const failure = (await loadAbemaChannelCore()).abemaMetadataReadFailure(kind, reply.status ?? null);
-    throw failure === 'rateLimited' ? new AppCatalogError('RATE_LIMITED', Date.now() + 60_000) :
+    const core = await loadAbemaChannelCore(), failure = core.abemaMetadataReadFailure(kind, reply.status ?? null);
+    throw failure === 'rateLimited' ? new AppCatalogError('RATE_LIMITED', core.catalogRetryAtMs(null, Date.now())) :
       new AppCatalogError(failure === 'notFound' ? 'NOT_FOUND' : 'TEMPORARY');
   }
   try { return parse(reply.body); } catch { throw new AppCatalogError('TEMPORARY'); }
@@ -64,7 +67,7 @@ export class AbemaAppScheduleCatalog {
     if (cursor === undefined) {
       this.clear(); const local = this.revision;
       const projection = await this.reads(AbortSignal.any([signal, this.life.signal]), read =>
-        document(read, 'schedule', { kind: 'timetable' }, 8 * 1024 * 1024, body => core.abemaTimetable(body, channel ?? null)));
+        document(read, 'schedule', { kind: 'timetable' }, body => core.abemaTimetable(body, channel ?? null)));
       if (this.closed || this.revision !== local || signal.aborted) throw new AppCatalogError('ACCESS_REQUIRED');
       snapshot = { offset: 0, entries: projection.slots.map(slot => ({ resource: { kind: 'slot', identity: `${slot.channelId}/${slot.slotId}`, intent: 'BROADCAST' },
         title: slot.title, availability: 'UNKNOWN', ...(slot.durationSeconds !== null ? { durationSeconds: slot.durationSeconds } : {}) })) };
@@ -83,11 +86,6 @@ export class AbemaAppScheduleCatalog {
   private clear() { this.revision++; this.snapshot = undefined; }
   close(): void { this.closed = true; this.clear(); this.life.abort(); }
 }
-
-// ABEMA's search kinds and the intent each is listed with (Android's
-// abemaSearchResource).
-const SEARCH_INTENTS: Record<string, AppStream['resource']['intent']> = {
-  episode: 'VIDEO', series: 'COLLECTION', season: 'COLLECTION', slot: 'BROADCAST', live_event: 'BROADCAST' };
 
 // ABEMA's search, as Android's AbemaSearchCatalog: the summary of every
 // result group, then 20 rows at a time through the groups with more, where
@@ -110,10 +108,13 @@ export class AbemaAppSearchCatalog {
     if (plan.kind === 'refused') { this.clear(); throw new AppCatalogError('TEMPORARY'); }
     const moduleId = plan.kind === 'group' ? plan.groupId : null;
     const modules = await this.reads(AbortSignal.any([signal, this.life.signal]), read =>
-      document(read, 'search', { kind: 'search', query, moduleId, offset: plan.kind === 'group' ? plan.offset : 0 }, 512 * 1024,
+      document(read, 'search', { kind: 'search', query, moduleId, offset: plan.kind === 'group' ? plan.offset : 0 },
         body => core.abemaSearchModules(body, moduleId).map(module => ({ id: module.id, total: module.total, entries: module.entries.map(row => {
-          const intent = SEARCH_INTENTS[row.kind]; if (!intent) throw Error('Unknown kind');
-          return { resource: { kind: row.kind, identity: row.id, intent }, title: row.title, availability: 'UNKNOWN' } satisfies Entry;
+          // What a hit is listed as, its identity checked per kind: the
+          // shared core's rule (Android's abemaSearchResource).
+          const intent = core.abemaSearchIntent(row.kind, row.id); if (intent === null) throw Error('Unknown kind');
+          return { resource: { kind: row.kind, identity: row.id, intent: intent.toUpperCase() as AppStream['resource']['intent'] },
+            title: row.title, availability: 'UNKNOWN' } satisfies Entry;
         }) }))));
     if (this.closed || this.revision !== local || signal.aborted) throw new AppCatalogError('ACCESS_REQUIRED');
     const rows = modules.flatMap(module => module.entries);

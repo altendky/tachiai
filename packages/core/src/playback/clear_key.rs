@@ -19,6 +19,28 @@ const MAX_KIDS: usize = 16;
 /// An unpadded base64url key ID or key: 16 bytes.
 const KEY_TEXT: usize = 22;
 
+/// The licence exchange's size bounds, in bytes (#1497), for a host that
+/// checks a challenge or an answer before it asks the rules below.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ClearKeyLimits {
+    /// The longest challenge: a longer one is
+    /// [`ClearKeyRequestShape::Oversized`].
+    pub request_bytes: i32,
+    /// The longest licence answer a helper may return, and the longest
+    /// standard licence a CDM receives.
+    pub response_bytes: i32,
+}
+
+/// The licence exchange's size bounds.
+#[export]
+pub fn clear_key_limits() -> ClearKeyLimits {
+    ClearKeyLimits {
+        request_bytes: MAX_REQUEST as i32,
+        response_bytes: MAX_RESPONSE as i32,
+    }
+}
+
 /// The challenge's form.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

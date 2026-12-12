@@ -26,6 +26,8 @@ crate::functions! {
     provider_names_match(plain first, plain second) -> plain;
     provider_reserved_instance_id(plain service) -> plain;
     provider_display_names(plain name, plain service) -> plain;
+    provider_is_service_default(plain id, plain service, plain custom_name) -> plain;
+    service_title(plain service) -> plain;
     provider_name_draft(plain registry, plain id, plain draft) -> plain;
     quality_preference_problem(plain quality) -> plain;
     stream_list_from_json(bytes json, plain instance, plain provider) -> plain or error;
@@ -38,6 +40,7 @@ crate::functions! {
     stream_list_move(plain list, plain id, plain delta) -> plain or error;
     stream_list_refresh(plain list, plain entry) -> plain or error;
     stream_list_set_quality(plain list, plain id, plain quality) -> plain or error;
+    stream_list_record_replay_lengths(plain list, plain lengths) -> plain;
     stream_lists_id_problem(plain lists) -> plain;
     viewer_selection_from_json(bytes json) -> plain or error;
     viewer_selection_to_json(plain selection) -> bytes or error;

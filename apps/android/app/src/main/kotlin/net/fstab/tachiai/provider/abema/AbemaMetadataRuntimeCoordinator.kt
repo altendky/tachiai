@@ -5,6 +5,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import net.fstab.tachiai.core.AbemaRequest
+import net.fstab.tachiai.core.AbemaRequestOperation
 import net.fstab.tachiai.core.AbemaSeriesContents
 import net.fstab.tachiai.core.AbemaSeriesStructure
 import net.fstab.tachiai.core.abemaManifestSeconds
@@ -180,7 +181,7 @@ internal class AbemaMetadataRuntimeCoordinator(
         completed: (AbemaMetadataRuntimeResult) -> Unit): Boolean {
         main.checkThread()
         val now = clockMs()
-        if (request.deadlineElapsedMs <= now || request.deadlineElapsedMs - now > 45_000 ||
+        if (request.deadlineElapsedMs <= now || request.deadlineElapsedMs - now > ABEMA_METADATA_RUN_MS ||
             !runCatching(request.canRemainActive).getOrDefault(false)) return false
         val run = admission.begin(true) ?: return false
         val preparation = try { environment.newPreparation() } catch (error: Exception) {
@@ -426,7 +427,7 @@ internal class AbemaMetadataRuntimeCoordinator(
             read(active, view, { view.fetch(url, maximum, ABEMA_REQUEST_MS, false, true, it) }, maximum, false, next)
         when (request.operation) {
             AbemaMetadataRuntimeOperation.VERIFY_EPISODE, AbemaMetadataRuntimeOperation.FETCH_EPISODE ->
-                get(AbemaMetadataRuntimePolicy.episodeUrl(request.policyEpisodeId), 512 * 1024) { text ->
+                get(AbemaMetadataRuntimePolicy.episodeUrl(request.policyEpisodeId), abemaResponseLimit(AbemaRequestOperation.PROGRAM)) { text ->
                     step(text, { abemaEpisodeRead(it, request.policyEpisodeId) }) { entry ->
                         finish("EXACT_EPISODE_METADATA") {
                             if (request.operation == AbemaMetadataRuntimeOperation.FETCH_EPISODE) active.entry = entry
@@ -435,18 +436,18 @@ internal class AbemaMetadataRuntimeCoordinator(
                 }
             AbemaMetadataRuntimeOperation.FETCH_SLOT -> {
                 val slot = checkNotNull(request.slotRequest)
-                get(slot.url(), 512 * 1024) { text ->
+                get(slot.url(), abemaResponseLimit(AbemaRequestOperation.SLOT)) { text ->
                     step(text, { abemaSlotRead(it, slot) }) { entry -> finish("EXACT_SLOT_METADATA") { active.entry = entry } }
                 }
             }
-            AbemaMetadataRuntimeOperation.FETCH_SCHEDULE -> get(AbemaMetadataRuntimePolicy.SCHEDULE, 8 * 1024 * 1024) { text ->
+            AbemaMetadataRuntimeOperation.FETCH_SCHEDULE -> get(AbemaMetadataRuntimePolicy.SCHEDULE, abemaResponseLimit(AbemaRequestOperation.TIMETABLE)) { text ->
                 step(text, { abemaScheduleRead(it, request.scheduleRequest) }) { snapshot ->
                     finish("SCHEDULE_SNAPSHOT") { active.scheduleSnapshot = snapshot }
                 }
             }
             AbemaMetadataRuntimeOperation.FETCH_SEARCH -> {
                 val search = checkNotNull(request.searchRequest)
-                get(search.url(), 512 * 1024) { text ->
+                get(search.url(), abemaResponseLimit(AbemaRequestOperation.SEARCH)) { text ->
                     step(text, { abemaSearchRead(it, search) }) { reply -> finish("SEARCH_PAGE") { active.searchReply = reply } }
                 }
             }
@@ -460,18 +461,18 @@ internal class AbemaMetadataRuntimeCoordinator(
                         finish("EXACT_SERIES_PAGE") { active.seriesPage = page }
                     }
                     if (types.isEmpty() || group == null || season == null) page(null)
-                    else get(series.contentsUrl(group, season, types), 512 * 1024) { text ->
+                    else get(series.contentsUrl(group, season, types), abemaResponseLimit(AbemaRequestOperation.SERIES_CONTENTS)) { text ->
                         step(text, ::abemaSeriesContents, ::page)
                     }
                 }
                 val types = series.viewingTypes
                 if (types != null) contents(null, series.seasonId, series.groupId, types)
-                else get(series.seriesUrl(), 256 * 1024) { text ->
+                else get(series.seriesUrl(), abemaResponseLimit(AbemaRequestOperation.SERIES_STRUCTURE)) { text ->
                     step(text, { abemaSeriesStructure(it, series.seriesId, series.seasonId, series.groupId) }) { structure ->
                         val group = structure.groupId
                         val season = structure.seasonId
                         if (group == null || season == null) contents(structure, season, group, emptyList())
-                        else get(series.sectionsUrl(group, season), 64 * 1024) { sections ->
+                        else get(series.sectionsUrl(group, season), abemaResponseLimit(AbemaRequestOperation.SERIES_SECTIONS)) { sections ->
                             step(sections, ::abemaSeriesSections) { found ->
                                 contents(structure, season, group, found)
                             }
@@ -509,7 +510,8 @@ internal class AbemaMetadataRuntimeCoordinator(
 
     private fun replayToken(active: Attempt, view: AbemaMetadataRuntimeView, request: AbemaReplayLengthRequest,
         refused: String, began: Long, tokenUrl: String, done: (AbemaReplayLengths) -> Unit) {
-        read(active, view, { view.fetch(tokenUrl, 65536, REPLAY_LENGTH_LIMITS.abemaRequestMs.toInt(), false, true, it) }, 65536, false) { tokenText ->
+        val tokenBytes = abemaResponseLimit(AbemaRequestOperation.MEDIA_TOKEN)
+        read(active, view, { view.fetch(tokenUrl, tokenBytes, REPLAY_LENGTH_LIMITS.abemaRequestMs.toInt(), false, true, it) }, tokenBytes, false) { tokenText ->
             parse(active, view, checkNotNull(tokenText), ::revealAbemaMediaToken) { mediaToken ->
                 if (mediaToken == null) return@parse stop(active, refused)
                 val found = arrayOfNulls<Long>(request.slots.size)
@@ -517,7 +519,7 @@ internal class AbemaMetadataRuntimeCoordinator(
                 var running = REPLAY_LENGTH_LIMITS.abemaWorkers
                 fun item(url: String, maximum: Int, bearer: Boolean, then: (String?) -> Unit) =
                     read(active, view, { view.fetch(url, maximum, REPLAY_LENGTH_LIMITS.abemaRequestMs.toInt(), true, bearer, it) }, maximum, true, then)
-                fun length(slot: AbemaSlotRequest, then: (Long?) -> Unit) = item(slot.url(), 512 * 1024, true) { text ->
+                fun length(slot: AbemaSlotRequest, then: (Long?) -> Unit) = item(slot.url(), abemaResponseLimit(AbemaRequestOperation.SLOT), true) { text ->
                     if (text == null) return@item then(null)
                     parse(active, view, text, { abemaReplayLengthSlot(it, slot.channelId, slot.slotId, wallMs()) }) { admitted ->
                         if (admitted == null) return@parse then(null)

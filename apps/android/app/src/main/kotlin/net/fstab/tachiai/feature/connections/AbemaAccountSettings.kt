@@ -70,7 +70,8 @@ internal fun AbemaAccountSettings(instanceId: String, onAccountAction: () -> Uni
         return try {
             owner.browserOpened = true
             owner.browserReturned = false
-            approval.launch(Intent(context, AbemaApprovalBrowserActivity::class.java)
+            // The request's slot (#1483): the process holding the profile it uses.
+            approval.launch(Intent(context, AbemaApprovalSlots.activity(request.slot))
                 .putExtra(AbemaApprovalBrowserActivity.INSTANCE_ID, request.instanceId)
                 .putExtra(AbemaApprovalBrowserActivity.OWNER_PROOF, request.ownerProof)
                 .putExtra(AbemaApprovalBrowserActivity.VERIFICATION_URI, request.verificationUri)
@@ -78,7 +79,8 @@ internal fun AbemaAccountSettings(instanceId: String, onAccountAction: () -> Uni
                 .putExtra(AbemaApprovalBrowserActivity.EMAIL_NONCE, request.emailNonce)
                 .putExtra(AbemaApprovalBrowserActivity.RESET_BROWSER_SESSION, request.resetBrowserSession)
                 .putExtra(AbemaApprovalBrowserActivity.AUTOMATIC_RETURN, request.automaticReturn)
-                .putExtra(AbemaApprovalBrowserActivity.OWN_PROFILE, request.ownProfile))
+                .putExtra(AbemaApprovalBrowserActivity.OWN_PROFILE, request.ownProfile)
+                .putExtra(AbemaApprovalBrowserActivity.SLOT, request.slot))
             true
         } catch (_: Exception) { owner.browserOpened = false; false }
     }

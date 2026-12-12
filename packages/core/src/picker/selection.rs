@@ -63,6 +63,15 @@ impl PickerPlayback {
     }
 }
 
+/// Whether a playback path plays live or a replay, as [`PickerFeed::kind`]:
+/// a channel or broadcaster is live; an episode, an exact broadcast (slot)
+/// and a video are replays (#1497). Hosts keep a feed's replay position and
+/// its recovery's live flag by this kind, never by the resource's intent.
+#[export]
+pub fn picker_playback_kind(playback: PickerPlayback) -> PlaybackKind {
+    playback.kind()
+}
+
 /// One playable feed.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -218,7 +218,8 @@ test('Twitch refusals map to Android\'s reasons', () => {
   expect(['missing', 'network', 'expired', 'stale', 'invalidated', 'storage-failed', 'validation-failed', 'denied', 'cancelled',
     'cleanup-unconfirmed', 'invalid-response', 'busy', undefined].map(reason => twitchAccountFeedReason(core, reason as never)))
     .toEqual(['login-missing', 'network-failed', 'login-expired', 'login-expired', 'login-expired', 'login-unavailable', 'login-rejected', 'login-rejected',
-      'stopped', 'cleanup-failed', 'preparation-failed', 'preparation-failed', 'preparation-failed']);
+      // An unusable answer is Android's temporary failure: a network failure (#1491).
+      'stopped', 'cleanup-failed', 'network-failed', 'preparation-failed', 'preparation-failed']);
   // A Helix request's catalog failure, as Android's catalogValue.
   expect([new AppCatalogError('ACCESS_REQUIRED'), new AppCatalogError('NOT_VERIFIED'), new AppCatalogError('RATE_LIMITED'),
     new AppCatalogError('TEMPORARY'), new AppCatalogError('NOT_FOUND'), new AppCatalogError('UNSUPPORTED'),
@@ -241,6 +242,9 @@ test('Twitch refusals map to Android\'s reasons', () => {
   expect(twitchRequestReason(core, undefined, 'fetch-timeout')).toBe('network-failed');
   expect(twitchRequestReason(core, undefined, 'body-read')).toBe('network-failed');
   expect(twitchRequestReason(core, undefined, 'body-limit')).toBe('playback-limit');
+  // A playlist the core's admission refused, as Android's parser (#1497).
+  expect(twitchRequestReason(core, undefined, 'playlist-unsupported')).toBe('unsupported-media');
+  expect(twitchRequestReason(core, undefined, 'encryption-unsupported')).toBe('unsupported-media');
   expect(twitchRequestReason(core, undefined, 'fetch-aborted')).toBeUndefined();
   expect(twitchRequestReason(core, 200, undefined)).toBeUndefined();
   // The player's own failure: a license failure, or the player's with a neutral category.

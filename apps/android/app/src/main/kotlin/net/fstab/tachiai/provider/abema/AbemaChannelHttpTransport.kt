@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.abema
 import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.core.abemaJsonContentType
 import net.fstab.tachiai.core.abemaRetryAtMs
+import net.fstab.tachiai.core.playbackLimits
 import net.fstab.tachiai.platform.network.providerTransportEvidence
 
 import java.io.ByteArrayOutputStream
@@ -17,6 +18,8 @@ import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 // The shared core's channel list request (#1300).
 private val ABEMA_CHANNEL_URL = abemaUrl(AbemaRequest.Channels)
+// One catalog request's time limit, the shared core's (#991).
+private val ABEMA_CHANNEL_REQUEST_MS = playbackLimits().catalogRequestMs.toLong()
 
 internal fun validAbemaChannelUrl(url: URL): Boolean = url.toExternalForm() == ABEMA_CHANNEL_URL
 
@@ -181,7 +184,7 @@ internal class AbemaChannelHttpTransport(
         }
         if (Thread.currentThread().isInterrupted || !canRequest()) fail(AbemaChannelFailure.CANCELLED)
         val elapsed = clockMs() - started
-        if (elapsed !in 0 until 30_000) fail(AbemaChannelFailure.TIME_LIMIT_REACHED)
+        if (elapsed !in 0 until ABEMA_CHANNEL_REQUEST_MS) fail(AbemaChannelFailure.TIME_LIMIT_REACHED)
         if (CookieHandler.getDefault() != null) fail(AbemaChannelFailure.COOKIE_HANDLER_REFUSED)
         handle?.let { if (!validAbemaChannelUrl(it.connection.url)) fail(AbemaChannelFailure.POLICY_REFUSED) }
     }

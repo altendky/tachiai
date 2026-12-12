@@ -1,5 +1,6 @@
 package net.fstab.tachiai.feature.connections
 
+import android.content.ComponentName
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
 import android.webkit.WebResourceRequest
@@ -7,6 +8,7 @@ import android.webkit.WebResourceResponse
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewFeature
+import net.fstab.tachiai.provider.abema.account.AbemaApprovalSlots
 import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -72,6 +74,22 @@ class AbemaApprovalProfilesDeviceTest {
         // Why the approval process deletes a profile only before it loads it.
         assertThrows(IllegalStateException::class.java) { store.deleteProfile(names.first()) }
         assertTrue(store.allProfileNames.containsAll(names))
+    }
+
+    // The manifest declares each approval slot's Activity and renewal Service
+    // in that slot's own process (#1483), never exported.
+    @Test fun eachSlotRunsInItsOwnDeclaredProcess() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val packages = context.packageManager
+        val processes = (0 until AbemaApprovalSlots.COUNT).map { slot ->
+            val service = packages.getServiceInfo(ComponentName(context, AbemaApprovalSlots.service(slot)), 0)
+            val activity = packages.getActivityInfo(ComponentName(context, AbemaApprovalSlots.activity(slot)), 0)
+            assertEquals(context.packageName + AbemaApprovalSlots.process(slot), service.processName)
+            assertEquals(service.processName, activity.processName)
+            assertFalse(service.exported); assertFalse(activity.exported)
+            service.processName
+        }
+        assertEquals(processes.size, processes.toSet().size)
     }
 
     private companion object { const val PREFIX = "abema-device-test-" }

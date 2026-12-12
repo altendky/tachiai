@@ -27,6 +27,9 @@ import net.fstab.tachiai.core.twitchFollowingStep
 import net.fstab.tachiai.core.TwitchAccountState
 import net.fstab.tachiai.core.TwitchAuthFailure
 import net.fstab.tachiai.core.twitchCatalogAccess
+import net.fstab.tachiai.core.twitchCatalogAccountFailure
+import net.fstab.tachiai.core.twitchHelixLimits
+import net.fstab.tachiai.core.twitchLiveIdentityConfirmation
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.defaultProviderInstanceId
@@ -79,20 +82,16 @@ internal class TwitchProviderCatalog(
     private class Context(val localRevision: Long, val lease: TwitchCatalogLease, val budget: RetryBudget)
     private class LiveHandle(val context: Context, var confirming: Boolean = false, var confirmed: Boolean = false)
     private companion object {
-        const val MAX_CURSOR_HANDLES = 32
-        const val MAX_LIVE_HANDLES = 32
+        val MAX_CURSOR_HANDLES = twitchHelixLimits().maxContinuations
+        val MAX_LIVE_HANDLES = twitchHelixLimits().maxLiveIdentities
     }
 
     private fun available(): Boolean = !closed && try { canPublish() } catch (_: Exception) { false }
     private fun current(context: Context): Boolean = available() && context.localRevision == revision.get() &&
         try { session.isCurrent(context.lease) } catch (_: Exception) { false }
     private fun requireCurrent(context: Context) { if (!current(context)) throw Abort(CatalogFailure.ACCESS_REQUIRED) }
-    private fun accessFailure(summary: TwitchCatalogSessionSummary): CatalogFailure = when (summary.state) {
-        TwitchCatalogSessionState.MISSING, TwitchCatalogSessionState.RECONNECT_REQUIRED,
-        TwitchCatalogSessionState.SUPERSEDED -> CatalogFailure.ACCESS_REQUIRED
-        TwitchCatalogSessionState.UNVERIFIED -> CatalogFailure.NOT_VERIFIED
-        else -> CatalogFailure.TEMPORARY
-    }
+    private fun accessFailure(summary: TwitchCatalogSessionSummary): CatalogFailure =
+        twitchCatalogAccountFailure(TwitchAccountState.valueOf(summary.state.name)).catalog()
     // A validation or refresh that never reached Twitch keeps its evidence (#271).
     private fun accessAbort(result: TwitchCatalogSessionResult): Abort = accessFailure(result.summary).let { failure ->
         Abort(failure, transport = result.transportFailure.takeIf { failure == CatalogFailure.TEMPORARY })
@@ -445,7 +444,8 @@ internal class TwitchProviderCatalog(
                     throw Abort(CatalogFailure.ACCESS_REQUIRED)
                 }
                 val user = twitchHelixExactUser(users.broadcasterPage(), TwitchHelixUserKey.Login(identity.login))
-                if (user !is TwitchHelixExactUser.Found || user.user.id != identity.resource.identity) throw Abort(CatalogFailure.NOT_FOUND)
+                if (user !is TwitchHelixExactUser.Found) throw Abort(CatalogFailure.NOT_FOUND)
+                twitchLiveIdentityConfirmation(identity.resource.identity, user.user.id)?.let { throw Abort(it.catalog()) }
                 requireCurrent(handle.context)
                 if (!locallyCurrent(handle.context)) throw Abort(CatalogFailure.ACCESS_REQUIRED)
                 synchronized(identityLock) {

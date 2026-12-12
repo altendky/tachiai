@@ -1,0 +1,141 @@
+{
+  "function": "twitch_account_controls",
+  "description": "The Twitch account section's enabled actions (#1491; Android's TwitchCatalogConnectionScreen): Connect while ready and idle, Validate also only with a saved account, Forget whenever it can unless Forget is running, Cancel during a Connect or a validation.",
+  "cases": [
+    {
+      "name": "ready without an account",
+      "input": {
+        "ready": true,
+        "saved": false,
+        "canForget": false,
+        "operation": null
+      },
+      "expected": {
+        "connect": true,
+        "validate": false,
+        "forget": false,
+        "cancel": false
+      }
+    },
+    {
+      "name": "ready with an account",
+      "input": {
+        "ready": true,
+        "saved": true,
+        "canForget": true,
+        "operation": null
+      },
+      "expected": {
+        "connect": true,
+        "validate": true,
+        "forget": true,
+        "cancel": false
+      }
+    },
+    {
+      "name": "uncertain local record: Forget only",
+      "input": {
+        "ready": false,
+        "saved": false,
+        "canForget": true,
+        "operation": null
+      },
+      "expected": {
+        "connect": false,
+        "validate": false,
+        "forget": true,
+        "cancel": false
+      }
+    },
+    {
+      "name": "not ready with an account",
+      "input": {
+        "ready": false,
+        "saved": true,
+        "canForget": true,
+        "operation": null
+      },
+      "expected": {
+        "connect": false,
+        "validate": false,
+        "forget": true,
+        "cancel": false
+      }
+    },
+    {
+      "name": "reading",
+      "input": {
+        "ready": true,
+        "saved": true,
+        "canForget": true,
+        "operation": "read"
+      },
+      "expected": {
+        "connect": false,
+        "validate": false,
+        "forget": true,
+        "cancel": false
+      }
+    },
+    {
+      "name": "connecting",
+      "input": {
+        "ready": true,
+        "saved": false,
+        "canForget": false,
+        "operation": "connect"
+      },
+      "expected": {
+        "connect": false,
+        "validate": false,
+        "forget": false,
+        "cancel": true
+      }
+    },
+    {
+      "name": "reconnecting",
+      "input": {
+        "ready": true,
+        "saved": true,
+        "canForget": true,
+        "operation": "connect"
+      },
+      "expected": {
+        "connect": false,
+        "validate": false,
+        "forget": true,
+        "cancel": true
+      }
+    },
+    {
+      "name": "validating",
+      "input": {
+        "ready": true,
+        "saved": true,
+        "canForget": true,
+        "operation": "validate"
+      },
+      "expected": {
+        "connect": false,
+        "validate": false,
+        "forget": true,
+        "cancel": true
+      }
+    },
+    {
+      "name": "forgetting",
+      "input": {
+        "ready": false,
+        "saved": true,
+        "canForget": true,
+        "operation": "forget"
+      },
+      "expected": {
+        "connect": false,
+        "validate": false,
+        "forget": false,
+        "cancel": false
+      }
+    }
+  ]
+}

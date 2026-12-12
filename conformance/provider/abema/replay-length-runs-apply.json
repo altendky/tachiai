@@ -1,0 +1,1176 @@
+{
+  "function": "abema_replay_length_runs_apply",
+  "description": "The replay-length runs after one more (Android's AbemaSeriesChildrenCatalog.replayLengths): up to three runs, each continuing with the suffix the last left unread; lengths already read are kept when a later run fails.",
+  "cases": [
+    {
+      "name": "a run reading everything ends with its lengths",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            0,
+            1,
+            2
+          ],
+          "found": [],
+          "runs": 0,
+          "result": null
+        },
+        "event": {
+          "kind": "read",
+          "lengths": [
+            {
+              "index": 0,
+              "seconds": 7100
+            },
+            {
+              "index": 2,
+              "seconds": 3600
+            }
+          ],
+          "unread": 0
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [
+          {
+            "index": 0,
+            "seconds": 7100
+          },
+          {
+            "index": 2,
+            "seconds": 3600
+          }
+        ],
+        "runs": 1,
+        "result": {
+          "kind": "lengths",
+          "lengths": [
+            {
+              "index": 0,
+              "seconds": 7100
+            },
+            {
+              "index": 2,
+              "seconds": 3600
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a run reading nothing ends with no lengths",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            0,
+            1,
+            2
+          ],
+          "found": [],
+          "runs": 0,
+          "result": null
+        },
+        "event": {
+          "kind": "read",
+          "lengths": [],
+          "unread": 0
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [],
+        "runs": 1,
+        "result": {
+          "kind": "lengths",
+          "lengths": []
+        }
+      }
+    },
+    {
+      "name": "an unread suffix is the next run",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            0,
+            1,
+            2
+          ],
+          "found": [],
+          "runs": 0,
+          "result": null
+        },
+        "event": {
+          "kind": "read",
+          "lengths": [
+            {
+              "index": 0,
+              "seconds": 7100
+            }
+          ],
+          "unread": 2
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [
+          1,
+          2
+        ],
+        "found": [
+          {
+            "index": 0,
+            "seconds": 7100
+          }
+        ],
+        "runs": 1,
+        "result": null
+      }
+    },
+    {
+      "name": "the next run's indices are its own",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            1,
+            2
+          ],
+          "found": [
+            {
+              "index": 0,
+              "seconds": 7100
+            }
+          ],
+          "runs": 1,
+          "result": null
+        },
+        "event": {
+          "kind": "read",
+          "lengths": [
+            {
+              "index": 1,
+              "seconds": 3600
+            }
+          ],
+          "unread": 0
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [
+          {
+            "index": 0,
+            "seconds": 7100
+          },
+          {
+            "index": 2,
+            "seconds": 3600
+          }
+        ],
+        "runs": 2,
+        "result": {
+          "kind": "lengths",
+          "lengths": [
+            {
+              "index": 0,
+              "seconds": 7100
+            },
+            {
+              "index": 2,
+              "seconds": 3600
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "the third run is the last",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            1,
+            2
+          ],
+          "found": [
+            {
+              "index": 0,
+              "seconds": 7100
+            }
+          ],
+          "runs": 2,
+          "result": null
+        },
+        "event": {
+          "kind": "read",
+          "lengths": [],
+          "unread": 2
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [
+          {
+            "index": 0,
+            "seconds": 7100
+          }
+        ],
+        "runs": 3,
+        "result": {
+          "kind": "lengths",
+          "lengths": [
+            {
+              "index": 0,
+              "seconds": 7100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a failure keeps lengths already read",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            1,
+            2
+          ],
+          "found": [
+            {
+              "index": 0,
+              "seconds": 7100
+            }
+          ],
+          "runs": 1,
+          "result": null
+        },
+        "event": {
+          "kind": "failed",
+          "failure": "rateLimited"
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [
+          {
+            "index": 0,
+            "seconds": 7100
+          }
+        ],
+        "runs": 1,
+        "result": {
+          "kind": "lengths",
+          "lengths": [
+            {
+              "index": 0,
+              "seconds": 7100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a failure with nothing read fails",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            0,
+            1,
+            2
+          ],
+          "found": [],
+          "runs": 0,
+          "result": null
+        },
+        "event": {
+          "kind": "failed",
+          "failure": "rateLimited"
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [],
+        "runs": 0,
+        "result": {
+          "kind": "failed",
+          "failure": "rateLimited"
+        }
+      }
+    },
+    {
+      "name": "a cancelled first run is temporary",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            0,
+            1,
+            2
+          ],
+          "found": [],
+          "runs": 0,
+          "result": null
+        },
+        "event": {
+          "kind": "failed",
+          "failure": "temporary"
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [],
+        "runs": 0,
+        "result": {
+          "kind": "failed",
+          "failure": "temporary"
+        }
+      }
+    },
+    {
+      "name": "a later failure with nothing read fails",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            0,
+            1,
+            2
+          ],
+          "found": [],
+          "runs": 1,
+          "result": null
+        },
+        "event": {
+          "kind": "failed",
+          "failure": "accessRequired"
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [],
+        "runs": 1,
+        "result": {
+          "kind": "failed",
+          "failure": "accessRequired"
+        }
+      }
+    },
+    {
+      "name": "a length in the unread suffix is temporary",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            0,
+            1,
+            2
+          ],
+          "found": [],
+          "runs": 0,
+          "result": null
+        },
+        "event": {
+          "kind": "read",
+          "lengths": [
+            {
+              "index": 2,
+              "seconds": 3600
+            }
+          ],
+          "unread": 1
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [],
+        "runs": 0,
+        "result": {
+          "kind": "failed",
+          "failure": "temporary"
+        }
+      }
+    },
+    {
+      "name": "lengths out of order are temporary",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            0,
+            1,
+            2
+          ],
+          "found": [],
+          "runs": 0,
+          "result": null
+        },
+        "event": {
+          "kind": "read",
+          "lengths": [
+            {
+              "index": 1,
+              "seconds": 3600
+            },
+            {
+              "index": 0,
+              "seconds": 7100
+            }
+          ],
+          "unread": 0
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [],
+        "runs": 0,
+        "result": {
+          "kind": "failed",
+          "failure": "temporary"
+        }
+      }
+    },
+    {
+      "name": "a repeated length is temporary",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            0,
+            1,
+            2
+          ],
+          "found": [],
+          "runs": 0,
+          "result": null
+        },
+        "event": {
+          "kind": "read",
+          "lengths": [
+            {
+              "index": 0,
+              "seconds": 3600
+            },
+            {
+              "index": 0,
+              "seconds": 3600
+            }
+          ],
+          "unread": 0
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [],
+        "runs": 0,
+        "result": {
+          "kind": "failed",
+          "failure": "temporary"
+        }
+      }
+    },
+    {
+      "name": "zero seconds is temporary",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            0,
+            1,
+            2
+          ],
+          "found": [],
+          "runs": 0,
+          "result": null
+        },
+        "event": {
+          "kind": "read",
+          "lengths": [
+            {
+              "index": 0,
+              "seconds": 0
+            }
+          ],
+          "unread": 0
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [],
+        "runs": 0,
+        "result": {
+          "kind": "failed",
+          "failure": "temporary"
+        }
+      }
+    },
+    {
+      "name": "beyond a week is temporary",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            0,
+            1,
+            2
+          ],
+          "found": [],
+          "runs": 0,
+          "result": null
+        },
+        "event": {
+          "kind": "read",
+          "lengths": [
+            {
+              "index": 0,
+              "seconds": 604801
+            }
+          ],
+          "unread": 0
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [],
+        "runs": 0,
+        "result": {
+          "kind": "failed",
+          "failure": "temporary"
+        }
+      }
+    },
+    {
+      "name": "more unread than asked is temporary",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            0,
+            1,
+            2
+          ],
+          "found": [],
+          "runs": 0,
+          "result": null
+        },
+        "event": {
+          "kind": "read",
+          "lengths": [],
+          "unread": 4
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [],
+        "runs": 0,
+        "result": {
+          "kind": "failed",
+          "failure": "temporary"
+        }
+      }
+    },
+    {
+      "name": "a negative unread count is temporary",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            0,
+            1,
+            2
+          ],
+          "found": [],
+          "runs": 0,
+          "result": null
+        },
+        "event": {
+          "kind": "read",
+          "lengths": [],
+          "unread": -1
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [],
+        "runs": 0,
+        "result": {
+          "kind": "failed",
+          "failure": "temporary"
+        }
+      }
+    },
+    {
+      "name": "a bad later run keeps lengths already read",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [
+            1,
+            2
+          ],
+          "found": [
+            {
+              "index": 0,
+              "seconds": 7100
+            }
+          ],
+          "runs": 1,
+          "result": null
+        },
+        "event": {
+          "kind": "read",
+          "lengths": [
+            {
+              "index": 5,
+              "seconds": 3600
+            }
+          ],
+          "unread": 0
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [
+          {
+            "index": 0,
+            "seconds": 7100
+          }
+        ],
+        "runs": 1,
+        "result": {
+          "kind": "lengths",
+          "lengths": [
+            {
+              "index": 0,
+              "seconds": 7100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ended runs are unchanged",
+      "input": {
+        "runs": {
+          "slots": [
+            {
+              "channelId": "abema-sumo",
+              "slotId": "abc123"
+            },
+            {
+              "channelId": "abema-sumo",
+              "slotId": "def456"
+            },
+            {
+              "channelId": "abema-news",
+              "slotId": "ghi789"
+            }
+          ],
+          "pending": [],
+          "found": [],
+          "runs": 1,
+          "result": {
+            "kind": "lengths",
+            "lengths": []
+          }
+        },
+        "event": {
+          "kind": "read",
+          "lengths": [
+            {
+              "index": 0,
+              "seconds": 3600
+            }
+          ],
+          "unread": 0
+        }
+      },
+      "expected": {
+        "slots": [
+          {
+            "channelId": "abema-sumo",
+            "slotId": "abc123"
+          },
+          {
+            "channelId": "abema-sumo",
+            "slotId": "def456"
+          },
+          {
+            "channelId": "abema-news",
+            "slotId": "ghi789"
+          }
+        ],
+        "pending": [],
+        "found": [],
+        "runs": 1,
+        "result": {
+          "kind": "lengths",
+          "lengths": []
+        }
+      }
+    }
+  ]
+}

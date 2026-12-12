@@ -265,7 +265,7 @@ impl AbemaReadinessMemo {
         });
     }
 
-    fn holding(entry: &AbemaReadinessEntry) -> bool {
+    pub(super) fn holding(entry: &AbemaReadinessEntry) -> bool {
         entry.finished_ms.is_none() || entry.claimed && !entry.released
     }
 
@@ -386,7 +386,7 @@ impl AbemaReadinessMemo {
         AbemaReadinessAnswer::Proceed
     }
 
-    fn evidence(&self, instance: &str, matching: &[i64]) -> AbemaReadinessEvidence {
+    pub(super) fn evidence(&self, instance: &str, matching: &[i64]) -> AbemaReadinessEvidence {
         use AbemaReadinessStatus as S;
         use AbemaRenewalCompletion as C;
         let mut found = self
@@ -421,7 +421,7 @@ impl AbemaReadinessMemo {
         }
     }
 
-    fn apply(
+    pub(super) fn apply(
         &mut self,
         config: AbemaReadinessConfig,
         event: AbemaReadinessEvent,

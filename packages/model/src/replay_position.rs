@@ -280,6 +280,70 @@ pub fn replay_positions_forget(
     Ok(positions.forget(&keys)?)
 }
 
+/// The checks of keys a host passes between processes: at most 200 stored
+/// keys, each once unless `duplicates`.
+fn check_keys<'a>(
+    keys: impl ExactSizeIterator<Item = &'a String>,
+    duplicates: bool,
+    path: &str,
+    key_path: impl Fn(usize) -> String,
+) -> Result<(), ModelError> {
+    if keys.len() > MAX_REPLAY_POSITIONS as usize {
+        return Err(ModelError::new(
+            path,
+            Reason::TooMany {
+                max: MAX_REPLAY_POSITIONS,
+            },
+        ));
+    }
+    let mut seen: Vec<&String> = Vec::new();
+    for (position, key) in keys.enumerate() {
+        if !is_key(key) {
+            return Err(ModelError::new(key_path(position), Reason::Pattern));
+        }
+        if !duplicates && seen.contains(&key) {
+            return Err(ModelError::new(key_path(position), Reason::Duplicate));
+        }
+        seen.push(key);
+    }
+    Ok(())
+}
+
+/// Why items to read or forget are invalid, or `None`: at most 200 stored
+/// keys, each once. A read (`duplicates`) may name an item twice, for two
+/// slots playing one replay.
+#[export]
+pub fn replay_position_keys_problem(keys: Vec<String>, duplicates: bool) -> Option<ModelError> {
+    check_keys(keys.iter(), duplicates, "keys", |position| {
+        index("keys", position)
+    })
+    .err()
+}
+
+/// Why positions to record are invalid, or `None`: at most 200, each a
+/// stored key named once with a position of 0 to 7 days.
+#[export]
+pub fn replay_position_updates_problem(updates: Vec<ReplayPositionUpdate>) -> Option<ModelError> {
+    check_keys(
+        updates.iter().map(|update| &update.key),
+        false,
+        "updates",
+        |position| field(&index("updates", position), "key"),
+    )
+    .and_then(|()| {
+        updates
+            .iter()
+            .enumerate()
+            .try_for_each(|(position, update)| {
+                check_position(
+                    update.position_ms,
+                    &field(&index("updates", position), "positionMs"),
+                )
+            })
+    })
+    .err()
+}
+
 /// The saved position for a key, if any.
 #[export]
 pub fn replay_positions_lookup(positions: ReplayPositions, key: String) -> Option<i64> {

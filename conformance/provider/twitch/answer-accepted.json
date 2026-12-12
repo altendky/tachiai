@@ -1,0 +1,24 @@
+{
+  "function": "twitch_answer_accepted",
+  "description": "Whether a Continue watching answer's body may be read (TwitchContinueWatchingHttpTransport; the web's TwitchAppContinueWatching): JSON with at most charset=utf-8, a declared length unknown or above zero, and once read the declared length.",
+  "cases": [
+    {"name": "plain JSON, length unknown", "input": {"contentType": "application/json", "declaredLength": null, "actualLength": null}, "expected": true},
+    {"name": "with a UTF-8 charset", "input": {"contentType": "application/json; charset=utf-8", "declaredLength": null, "actualLength": null}, "expected": true},
+    {"name": "case and white space ignored", "input": {"contentType": " Application/JSON ;Charset=UTF-8 ", "declaredLength": null, "actualLength": null}, "expected": true},
+    {"name": "the charset repeated", "input": {"contentType": "application/json;charset=utf-8;charset=utf-8", "declaredLength": null, "actualLength": null}, "expected": true},
+    {"name": "no content type", "input": {"contentType": null, "declaredLength": null, "actualLength": null}, "expected": false},
+    {"name": "another type", "input": {"contentType": "text/html", "declaredLength": null, "actualLength": null}, "expected": false},
+    {"name": "a JSON suffix type", "input": {"contentType": "application/problem+json", "declaredLength": null, "actualLength": null}, "expected": false},
+    {"name": "another charset", "input": {"contentType": "application/json; charset=iso-8859-1", "declaredLength": null, "actualLength": null}, "expected": false},
+    {"name": "a quoted charset", "input": {"contentType": "application/json; charset=\"utf-8\"", "declaredLength": null, "actualLength": null}, "expected": false},
+    {"name": "an empty parameter", "input": {"contentType": "application/json;", "declaredLength": null, "actualLength": null}, "expected": false},
+    {"name": "spaces around the equals sign", "input": {"contentType": "application/json; charset = utf-8", "declaredLength": null, "actualLength": null}, "expected": false},
+    {"name": "a positive declared length", "input": {"contentType": "application/json", "declaredLength": 12, "actualLength": null}, "expected": true},
+    {"name": "a declared length of zero", "input": {"contentType": "application/json", "declaredLength": 0, "actualLength": null}, "expected": false},
+    {"name": "a negative declared length", "input": {"contentType": "application/json", "declaredLength": -2, "actualLength": null}, "expected": false},
+    {"name": "the body has the declared length", "input": {"contentType": "application/json", "declaredLength": 12, "actualLength": 12}, "expected": true},
+    {"name": "a shorter body", "input": {"contentType": "application/json", "declaredLength": 12, "actualLength": 11}, "expected": false},
+    {"name": "a longer body", "input": {"contentType": "application/json", "declaredLength": 12, "actualLength": 13}, "expected": false},
+    {"name": "any body when the length is unknown", "input": {"contentType": "application/json", "declaredLength": null, "actualLength": 0}, "expected": true}
+  ]
+}

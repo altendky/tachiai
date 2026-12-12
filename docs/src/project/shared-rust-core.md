@@ -459,6 +459,11 @@ Android's alone. Converting kept each line's tag, keys and values, except:
 through the desktop app's diagnostics bridge (`installDiagnosticIpc`, checked
 by the web's `validDiagnosticEvent`); Android's own tags are not among them.
 
+`diagnostic_limits` (#1556) gives the bounds on a page's event before the
+core checks it again: at most 16 fields, keys of at most 32 and names of at
+most 64 UTF-16 code units. The page sends its events within them
+(`diagnosticEventFields`), and `validDiagnosticEvent` refuses any other.
+
 `diagnostic_event_line` (#1320) writes a line that leads with a bare event
 name, `tag EVENT key=value …`, as Android's renewal lines do
 (`TachiaiAbemaRenewal BROWSER_STALL lateMs=…`). The event is checked as a
@@ -1063,16 +1068,17 @@ turned into vectors under `conformance/catalog`:
 | --- | --- | --- |
 | Limits | `catalog_limits`, with the search field's length, the retry countdown's redraw interval and the most collections (#1555) | `MAX_DISCOVERY_*`, `DISCOVERY_SEARCH_UNITS`, `DISCOVERY_RETRY_TICK_MS` (`CatalogPaging.kt`), `CatalogCapabilities` and `CatalogPage` |
 | A catalog's IDs and continuations (#1555) | `catalog_collection_id_valid`, `catalog_child_group_id_valid`, `catalog_cursor_valid` | `CatalogCollection`, `CatalogQuery`, `validCatalogChildGroupId` (`ProviderCatalog.kt`) |
-| Pages, rebuilds, failures and the next page | `catalog_page_apply` | `StreamManagementController` browse, next page and failures |
+| Pages, rebuilds, failures and the next page | `catalog_page_apply` | The Find streams session's browse, next page and failures |
 | The listing's end | `catalog_page_tail`, `catalog_page_end_text` | `StreamManagementScreen` end of the listing |
-| Child lists and kept tabs | `catalog_navigation_apply` | `StreamManagementController` children, tabs and search |
+| Child lists and kept tabs | `catalog_navigation_apply` | The Find streams session's children, tabs and search |
 | Failure text | `catalog_failure_notice`, `catalog_failure_text`, `collection_episodes_failure`, `collection_episodes_failure_text` | `catalogFailureExplanation`, `collectionEpisodesFailureMessage` |
 | A collection's Episodes | `collection_episodes_apply`, `collection_episodes_footer`, `collection_episodes_footer_text` | `PickerCollectionEpisodes` (`CollectionEpisodes.kt`), `CollectionEpisodesPage` |
 | Other lines | `CatalogAccess`, `CatalogNotice`, `catalog_access_text`, `catalog_metadata_refresh_text`, `catalog_notice_text` | `StreamManagementScreen`, `StreamManagementController`, `CollectionEpisodes` |
 | Replay lengths (#672) | `replay_length_next`, `replay_length_accepted`, `replay_length_finish`, `replay_length_limits` | `ReplayLengths.kt` (`ReplayLengthCache`, `ReplayLengthRequests`), `AbemaMetadataRuntimeCoordinator` (`replayLengths`) |
 | Tabs, child lists and Twitch's list access (#1382) | `abema_catalog_labels`, `twitch_catalog_labels`, `twitch_catalog_access`; `twitch_catalog_denied_labels`, Twitch's one "All" tab while the instance is not the app's (#1492) | `AbemaChannelCatalog`, `AbemaScheduleCatalog`, `AbemaSeriesChildrenCatalog`, `AbemaCollectionKind`, `TwitchProviderCatalog.capabilities`, `TwitchLocalVideoImportCatalog` (denied) |
-| Find streams' choices (#1382) | `catalog_listing_kind`, `catalog_back_line`, `catalog_child_heading_text`, `catalog_retry_line`, `catalog_link_notice`, `catalog_add_refusal` | `catalogListingKind` (`CatalogPaging.kt`), `StreamManagementController` children and Add by link, `StreamManagementScreen` notice and heading |
-| A list's access, Retry and search (#1555) | `catalog_listing_access`, `catalog_access_failure`, `catalog_retry_action`, `catalog_search_input` | `StreamManagementController` `access`, `unavailable`, `retry` and `search`; `StreamManagementScreen` Search |
+| Find streams' choices (#1382) | `catalog_listing_kind`, `catalog_back_line`, `catalog_child_heading_text`, `catalog_retry_line`, `catalog_link_notice`, `catalog_add_refusal` | The Find streams session's children and Add by link, `StreamManagementScreen` notice and heading |
+| A list's access, Retry and search (#1555) | `catalog_listing_access`, `catalog_access_failure`, `catalog_retry_action`, `catalog_search_input` | The Find streams session's access, refusal, Retry and search; `StreamManagementScreen` Search |
+| The Find streams session (#1555) | `find_streams_start`, `find_streams_next`: the shown listing and its entries, Back steps and kept tabs, stale continuations and rebuilds, the link dialog, writes, background replay lengths and which actions wait | `StreamManagementController`, which reads, writes and publishes for it |
 | Tachiai's own Twitch titles (#643, #1382) | `twitch_unavailable_title`, `twitch_unchecked_video_title` | `twitchUnavailableTitle`, `twitchUncheckedVideoTitle` (`TwitchProviderCatalog.kt`) |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
@@ -1644,7 +1650,8 @@ turned into vectors under `conformance/accounts`:
 | ABEMA renewal plans | `abema_renewal_reconcile`, `abema_renewal_consume`, `abema_renewal_settle`, `abema_renewal_defer`, `abema_renewal_recovered`, `abema_renewal_plan_valid` | `AbemaRenewalJobLedger` (keeps keys, schedules and storage) |
 | ABEMA renewal ledger document (#1374) | `abema_renewal_ledger_encode`, `abema_renewal_ledger_decode` (`AbemaRenewalJobRecord`: Android's `DataOutputStream` file, versions 1 and 2, byte for byte), `abema_renewal_ledger_limits` (16 KiB, the job ID range) | `AbemaRenewalJobLedger.encode`, `decodeAbemaRenewalJobMetadata`, `JOB_IDS`, `MAX_BYTES` |
 | What an ABEMA result means | `abema_renewal_verdict`, `abema_joined_renewal_outcome`, `abema_renewal_failure_result` (a renewal joined to a failed sign-in, #1374), `abema_renewal_candidate_verdict` (how each step of verifying a renewal's candidate ends it, #1494), `abema_renewal_readiness_status` (the readiness status a result is published as), `abema_renewal_retired` (an owner's cancellation with confirmed cleanup has no result), `abema_renewal_completion` (how a joined renewal stands, #1374) | `AbemaRenewalJobRun`, `AbemaAccountConnectionController`, `AbemaRenewalOwnedAdmission`, `AbemaAccountRenewalOperation` |
-| ABEMA foreground retries | `abema_renewal_retry_reason`, `abema_renewal_retry_apply` | `AbemaRenewalRetryLoop` (keeps each instance's scope) |
+| ABEMA foreground retries | `abema_renewal_retry_reason`, `abema_renewal_retry_apply` | `AbemaRenewalRetryLoop` |
+| ABEMA renewal admission (#1553) | `abema_renewal_admission_apply`, `abema_renewal_admission_config` (`AbemaRenewalAdmissionState`: the readiness memo, each instance's foreground retries and each work's scope in one state; a request's facts in Android's order: a quarantined instance, claimed work to join, the route owner, the record's revision, the record, its consistency, the renewal lead, the snapshot, then the retries, then the memo) | `AbemaRenewalReadinessCoordinator` (one lock; values, tickets and diagnostics by work number, scopes by opaque id), `AbemaRenewalRetryLoop`, `AndroidAbemaRenewalReadiness.reserve` (reads each fact when asked) |
 | ABEMA renewal timer | `abema_renewal_timer_result` (an attempt's result from the readiness status it observed, #1374), `abema_renewal_timer_retries`, `abema_renewal_timer_wait_ms` | `AbemaRenewalTimer` |
 | Twitch schedule and limits | `twitch_account_policy`, `twitch_maintenance_due_ms`, `twitch_maintenance_retry_at_ms`, `twitch_validation_proof`, `twitch_validation_deadline_ms`, `twitch_admission_deadline_ms` | `TwitchCatalogMaintenanceCoordinator`, `TwitchCatalogSession`, the HTTP transports |
 | Twitch grant expiry (#1552) | `twitch_refresh_acceptance` (a refreshed token's deadlines, the refresh twin of `twitch_device_acceptance`), `twitch_validated_expiry` (the earlier of the token's and the validation's stated expiry, whether it has passed, the same moment on the wall clock and how long the validation keeps the grant fresh; also the sign-in's), `twitch_expiry_tightens` (a validation saves only a sooner bound) | `TwitchCatalogSession` (`accept`, `validateInternal`, `refreshed`), `TwitchCatalogGrantStore.tightenProviderExpiry`; the web's `refreshPair`, `checkToken`, `acceptedExpiry` and `restoreIn` (`twitch-app-account.ts`), which pass the wall clock for both clocks |
@@ -1730,9 +1737,10 @@ Web and desktop use the same exports:
   renewal's completion come from the same mappings as Android's
   (`abema_renewal_readiness_status`, `abema_renewal_retired`,
   `abema_renewal_completion`, `abema_renewal_timer_result`, #1374), and its
-  renewals are admitted, joined and replayed by the readiness memo
-  (`abema_readiness_apply`, `abema_readiness_evidence`, #1374) with the
-  instance as the sign-in profile's key. The
+  renewals are admitted, joined, retried and replayed by the core's renewal
+  admission (`abema_renewal_admission_apply`, #1553), which holds the
+  readiness memo and the retry loop, with the instance as the sign-in
+  profile's key. The
   ledger is kept in an encrypted
   `safeStorage` file (`abema-renewal-ledger.ts`) as the core's ledger
   document (`abema_renewal_ledger_encode`, `_decode`, `_limits`), checked as
@@ -1755,11 +1763,11 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch rate limits | `twitch_helix_retry_at_ms` | `TwitchHelixHttpTransport` | `twitch-app-catalog.ts` |
 | Catalog retry gate (#1492) | `catalog_retry_gate_deadline`, `catalog_retry_gate_blocks` | `TwitchBroadcasterRetryGate` | `twitch-app-source.ts` (per account) |
 | Twitch list access failure (#1492) | `twitch_catalog_account_failure` | `TwitchProviderCatalog.kt` (`accessFailure`) | `twitch-app-catalog.ts`, by the account's state (`TwitchAppAccount.accountState`) |
-| Twitch catalog requests | `twitch_helix_url`, `twitch_helix_operation`, `twitch_helix_url_valid`, `twitch_helix_status_plan`, `twitch_helix_cursor_step`, `twitch_live_ids_step`, `twitch_live_batches`, `twitch_helix_exact_user`, `twitch_helix_exact_video`, `twitch_helix_videos_owned`, `twitch_helix_live_check` | `TwitchHelixTransport.kt`, `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts`, `twitch-app-account.ts` (the guard) |
+| Twitch catalog requests | `twitch_helix_url`, `twitch_helix_operation`, `twitch_helix_url_valid`, `twitch_helix_status_plan`, `twitch_helix_cursor_step`, `twitch_live_ids_step`, `twitch_live_batches`, `twitch_helix_exact_user`, `twitch_helix_exact_video`, `twitch_helix_videos_owned`, `twitch_helix_live_check`; the listing a query asks for (`twitch_catalog_scope`), its continuations (`twitch_continuation_issue`, `twitch_continuation_take`), each row once (`twitch_listing_distinct`) and a search row's availability (`twitch_search_availability`) (#1552) | `TwitchHelixTransport.kt`, `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts`, `twitch-app-account.ts` (the guard) |
 | Catalog search and rate limits | `catalog_search_query`, `catalog_retry_at_ms` | `TwitchProviderCatalog.kt`, `AbemaChannelCatalog.kt` | `twitch-app-catalog.ts`, `abema-app-catalog.ts` |
 | Provider redirects (#1237) | `provider_http_redirect` | `refuseProviderRedirect` in every native provider transport (`BoundedMediaDataSource`, `AccessProbeHttp`, the Twitch and ABEMA HTTP transports, `boundedHttpsGet`): a redirect fails as a request without an answer | Fetch's `redirect: 'error'`, which fails the same redirects; desktop `net.request` treats Electron's `redirect` event as an error |
 | Twitch Following listing | `twitch_following_start`, `twitch_following_step`, `twitch_following_order` | `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
-| Twitch Continue watching | `twitch_continue_watching`, `twitch_continue_watching_request`, `twitch_continue_watching_limits`, `twitch_continue_watching_policy` and `twitch_continue_watching_proof` (#1501), its tab in `twitch_catalog_labels`, the GraphQL budget in `twitch_request_limits` | `TwitchContinueWatchingProjection.kt`, `TwitchContinueWatchingTransport.kt`, `TwitchContinueWatchingCatalog.kt` | `twitch-app-continue.ts`, `app-accounts.ts` |
+| Twitch Continue watching | `twitch_continue_watching`, `twitch_continue_watching_request`, `twitch_continue_watching_limits`, `twitch_continue_watching_policy` and `twitch_continue_watching_proof` (#1501), the order of its requests and its failure (`twitch_continue_watching_first`, `twitch_continue_watching_next`, `twitch_continue_watching_failure`) and which answers are read (`twitch_answer_accepted`) (#1552), its tab in `twitch_catalog_labels`, the GraphQL budget in `twitch_request_limits` | `TwitchContinueWatchingProjection.kt`, `TwitchContinueWatchingTransport.kt`, `TwitchContinueWatchingCatalog.kt` | `twitch-app-continue.ts`, `app-accounts.ts` |
 | Twitch media playback (#1372) | `twitch_media_admitted`, `twitch_low_latency_playlist`, `twitch_live_target_offset_ms`, `twitch_manifest_rejection` | `TwitchNativePlayback.kt` (`allowedTwitchMediaUri`, `parseTwitchManifestRejection`), `TwitchLowLatencyPlaylist.kt` | `twitch-proof.ts` (`allowedTwitchMedia`, used by the app's Twitch player and the diagnostics); desktop `policy.ts` (`twitchMediaRule`, asking as a replay because the request layer cannot tell the kind). The low-latency rewrite and target offset are Android's only |
 | Twitch source preparation (#1372) | `twitch_api_request_admitted`, `twitch_source_phase`, `twitch_live_identity_confirmation`, `twitch_live_permission_codes`, `twitch_gql_url` (#1501; Android's seek previews and Continue watching), `twitch_not_live_reason` and `twitch_playback_access_limits` (#1492), `twitch_preparation_retryable` (#1552: which recorded failure may become a retryable route failure) | `TwitchProviderCatalog.kt` (`confirm`: another user is a missing broadcaster), `PrototypeTwitchSession` (`twitchPreparationNetworkFailure`). Android sends its authorization and GraphQL requests through its own fixed transports, numbers its preparation by its own phases and does not report the permission | `twitch-transport.ts` (`admittedTwitchApi`, used by the account and the diagnostics), `twitch-app-source.ts` |
 | Shaka player failures (#1372) | `shaka_player_failure` | none: Android maps Media3's codes (`NativePlayerFailure.kt`) | `twitch-feed-failure.ts` (`twitchPlayerFailure`) |

@@ -50,8 +50,8 @@ class TwitchProviderCatalogTest {
         assertEquals(expected, (result as CatalogResult.Failure).reason)
     }
     private fun retainedContinuations(catalog: TwitchProviderCatalog): Int {
-        val field = TwitchProviderCatalog::class.java.getDeclaredField("cursors").also { it.isAccessible = true }
-        return (field.get(catalog) as Map<*, *>).size
+        val field = TwitchProviderCatalog::class.java.getDeclaredField("continuations").also { it.isAccessible = true }
+        return (field.get(catalog) as List<*>).size
     }
     private fun assertContinuationsCleared(catalog: TwitchProviderCatalog) {
         assertEquals(0, retainedContinuations(catalog))

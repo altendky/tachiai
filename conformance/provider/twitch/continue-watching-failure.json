@@ -1,0 +1,8 @@
+{
+  "function": "twitch_continue_watching_failure",
+  "description": "How a failed Continue watching page fails its listing (TwitchContinueWatchingCatalog.browse; the web's TwitchAppContinueWatching.browse).",
+  "cases": [
+    {"name": "before Twitch answered", "input": {"networkFailed": true}, "expected": "temporary"},
+    {"name": "any other failure", "input": {"networkFailed": false}, "expected": "notVerified"}
+  ]
+}

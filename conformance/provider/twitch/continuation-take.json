@@ -1,0 +1,36 @@
+{
+  "function": "twitch_continuation_take",
+  "description": "A continuation handed back by a page request (TwitchProviderCatalog.cursor; the web's TwitchAppCatalog.browse): used once, by the listing and owner that received it.",
+  "cases": [
+    {
+      "name": "the listing's own continuation is taken",
+      "input": {
+        "continuations": [
+          {"handle": "h1", "scope": {"kind": "live"}, "owner": "o", "cursor": "c1", "visited": ["k1"]},
+          {"handle": "h2", "scope": {"kind": "videos", "broadcasterId": "12345"}, "owner": "o", "cursor": "c2", "visited": ["k2"]}
+        ],
+        "handle": "h2", "scope": {"kind": "videos", "broadcasterId": "12345"}, "owner": "o"
+      },
+      "expected": {
+        "kind": "taken",
+        "continuations": [{"handle": "h1", "scope": {"kind": "live"}, "owner": "o", "cursor": "c1", "visited": ["k1"]}],
+        "continuation": {"handle": "h2", "scope": {"kind": "videos", "broadcasterId": "12345"}, "owner": "o", "cursor": "c2", "visited": ["k2"]}
+      }
+    },
+    {
+      "name": "an unknown handle",
+      "input": {"continuations": [{"handle": "h1", "scope": {"kind": "live"}, "owner": "o", "cursor": "c1", "visited": ["k1"]}], "handle": "h9", "scope": {"kind": "live"}, "owner": "o"},
+      "expected": {"kind": "refused"}
+    },
+    {
+      "name": "another listing's continuation",
+      "input": {"continuations": [{"handle": "h1", "scope": {"kind": "search", "query": "sumo"}, "owner": "o", "cursor": "c1", "visited": ["k1"]}], "handle": "h1", "scope": {"kind": "search", "query": "other"}, "owner": "o"},
+      "expected": {"kind": "refused"}
+    },
+    {
+      "name": "another owner's continuation",
+      "input": {"continuations": [{"handle": "h1", "scope": {"kind": "live"}, "owner": "o", "cursor": "c1", "visited": ["k1"]}], "handle": "h1", "scope": {"kind": "live"}, "owner": "p"},
+      "expected": {"kind": "refused"}
+    }
+  ]
+}

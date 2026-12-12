@@ -158,7 +158,7 @@ test('authorization exposes only the closed challenge and preserves one account 
   await fixture(page, { sourceFailureAt: 2 });
   expect(await page.evaluate(() => (window as any).providerTest.inspect())).toMatchObject({ api: [], sourceCalls: 0 });
   const authorization = await authorize(page);
-  expect(authorization).toEqual({ challenge: { userCode: 'PROOF1234', verificationUri: 'https://www.twitch.tv/activate', intervalSeconds: 1, expiresInSeconds: 300 }, poll: 'authorized' });
+  expect(authorization).toEqual({ challenge: { userCode: 'PROOF1234', verificationUri: 'https://www.twitch.tv/activate?device-code=PROOF1234', intervalSeconds: 1, expiresInSeconds: 300 }, poll: 'authorized' });
   const result = await page.evaluate(async () => {
     const f = (window as any).providerTest; f.create(); f.create();
     const outcomes = await Promise.all(f.active.map((p: any) => p.load()));

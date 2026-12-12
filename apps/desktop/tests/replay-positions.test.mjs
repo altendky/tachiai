@@ -9,10 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadCore } from '../dist/core.js';
-import {
-  MAX_REPLAY_POSITION_MS, MAX_REPLAY_POSITION_RECORDS, validReplayPositionKey,
-} from '../dist/shared/replay-position-record.js';
+import { loadCore, loadModel } from '../dist/core.js';
 import { REPLAY_POSITION_CHANNELS, installReplayPositionIpc } from '../dist/replay-position-ipc.js';
 import { ReplayPositionStore } from '../dist/replay-position-store.js';
 import { APP_ENTRY } from '../dist/policy.js';
@@ -32,6 +29,9 @@ function encryption(state = { available: true, failDecrypt: false, failEncrypt: 
 }
 const key = index => index.toString(16).padStart(64, '0');
 const at = (item, positionMs) => ({ item, positionMs });
+// The record's rules are the model's (#1556).
+const model = loadModel(), validReplayPositionKey = candidate => model.isStoredKey(candidate);
+const { maxReplayPositions: MAX_REPLAY_POSITION_RECORDS, maxReplayPositionMs: MAX_REPLAY_POSITION_MS } = model.modelLimits();
 // The model's document, and the former schema-1 file it migrates from (#991).
 const FILE = 'model-replay-positions.bin', FORMER = 'replay-positions.bin';
 async function withDirectory(work) {
@@ -45,7 +45,7 @@ async function everything(store, count = 1000) {
   return result.value;
 }
 
-test('the shared limits and key check agree with the core', async () => {
+test("the model's limits and key check agree with the core", async () => {
   const core = loadCore(), constants = core.timingConstants();
   assert.equal(MAX_REPLAY_POSITION_RECORDS, constants.maxReplayPositionRecords);
   assert.equal(MAX_REPLAY_POSITION_MS, constants.maxReplayPositionMs);

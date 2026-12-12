@@ -1,0 +1,8 @@
+{
+  "function": "twitch_continue_watching_first",
+  "description": "A Continue watching read's first request: the sentinel's while no proof holds, else the account's token.",
+  "cases": [
+    {"name": "proving", "input": {"prove": true}, "expected": "sentinel"},
+    {"name": "proof holds", "input": {"prove": false}, "expected": "token"}
+  ]
+}

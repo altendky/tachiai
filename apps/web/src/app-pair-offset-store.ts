@@ -57,8 +57,8 @@ function documentText(model: TachiaiModel, offsets: Offsets): string {
   if (model.pairOffsetsToJson(model.pairOffsetsFromJson(text)) !== text) unavailable();
   return text;
 }
-const preference = (value: ReturnType<TachiaiModel['pairOffsetsLookup']>): PairOffsetPreference | null => value === null ? null :
-  parsePairOffsetPreference(value.correspondence ? value : { offsetMs: value.offsetMs, enabled: value.enabled });
+const preference = (model: TachiaiModel, value: ReturnType<TachiaiModel['pairOffsetsLookup']>): PairOffsetPreference | null =>
+  value === null ? null : parsePairOffsetPreference(model, value.correspondence ? value : { offsetMs: value.offsetMs, enabled: value.enabled });
 
 // The browser app's remembered pair offsets (#897), as Android's
 // PairOffsetStore and the desktop app's: one record of at most 64 pairs, keyed
@@ -195,24 +195,26 @@ export class BrowserPairOffsets implements PairOffsetStore {
   // only under the pair's former key (drift 18) is moved to `key` first.
   read(key: string, legacy?: PairOffsetLegacyKey): Promise<PairOffsetPreference | null> {
     return this.run(async () => {
-      if (!validPairOffsetKey(key) || (legacy !== undefined && !validPairOffsetLegacyKey(legacy))) unavailable();
-      const model = await loadAppModel(), snapshot = await this.snapshot(model);
+      const model = await loadAppModel();
+      if (!validPairOffsetKey(model, key) || (legacy !== undefined && !validPairOffsetLegacyKey(model, legacy))) unavailable();
+      const snapshot = await this.snapshot(model);
       const found = model.pairOffsetsLookup(snapshot.offsets, canonical(key));
-      if (found !== null || legacy === undefined) return preference(found);
+      if (found !== null || legacy === undefined) return preference(model, found);
       let adopted: Offsets;
       try { adopted = model.pairOffsetsAdoptLegacyKey(snapshot.offsets, canonical(key), { digest: legacy.key, reversed: legacy.reversed }); }
       catch { return unavailable(); }
       const moved = model.pairOffsetsLookup(adopted, canonical(key));
       if (moved !== null) await this.commit(model, snapshot, adopted);
-      return preference(moved);
+      return preference(model, moved);
     });
   }
 
   // A new pair beyond 64 is refused, as on Android.
   save(key: string, preference: PairOffsetPreference): Promise<void> {
     return this.run(async () => {
-      if (!validPairOffsetKey(key)) unavailable();
-      const value = parsePairOffsetPreference(preference), model = await loadAppModel(), previous = await this.snapshot(model);
+      const model = await loadAppModel();
+      if (!validPairOffsetKey(model, key)) unavailable();
+      const value = parsePairOffsetPreference(model, preference), previous = await this.snapshot(model);
       let updated: Offsets;
       try { updated = model.pairOffsetsPut(previous.offsets, canonical(key), { ...value, correspondence: value.correspondence ?? null }); }
       catch { return unavailable(); }

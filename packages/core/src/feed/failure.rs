@@ -196,13 +196,15 @@ pub const MAX_SCHEDULED_START_EPOCH_MS: i64 = 99_999_999_999_000;
 /// The most routes a provider configures, and so a failure names.
 pub const MAX_FAILURE_ROUTES: usize = 8;
 
-/// What a failure may name: its routes, and each imported route's title in
-/// UTF-16 code units, for a host reading a failure it did not make (#1357).
+/// What a failure may name: its routes, each imported route's title in
+/// UTF-16 code units, and a `NotLiveYet` scheduled start (1 to this, epoch
+/// milliseconds), for a host reading a failure it did not make (#1357).
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FeedFailureLimits {
     pub routes: i32,
     pub route_title: i32,
+    pub scheduled_start_epoch_ms: i64,
 }
 
 /// What a failure may name.
@@ -211,6 +213,7 @@ pub fn feed_failure_limits() -> FeedFailureLimits {
     FeedFailureLimits {
         routes: MAX_FAILURE_ROUTES as i32,
         route_title: crate::MAX_ROUTE_NAME as i32,
+        scheduled_start_epoch_ms: MAX_SCHEDULED_START_EPOCH_MS,
     }
 }
 

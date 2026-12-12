@@ -3,8 +3,9 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { PairOffsetDeviationGuard, PairOffsetIdentity, PairOffsetRetryEstimate, PairOffsetRun, PairOffsetSession,
   pairOffsetView, type PairOffsetFeed, type PairOffsets } from '../src/pair-offset';
-import { MAX_PAIR_OFFSET_MS, type PairOffsetCorrespondence } from '../src/pair-offset-record';
+import type { PairOffsetCorrespondence } from '../src/pair-offset-record';
 import { DesktopPairOffsets } from '../src/app-pair-offsets-desktop';
+import { provideAppModel } from '../src/app-model-loader';
 import type { Observation, TimingCore } from '../src/player';
 import type { TimingSample } from '../../../build/core/web/tachiai_core_web.js';
 import type { TachiaiModel } from '../src/app-model';
@@ -12,6 +13,9 @@ import type { TachiaiModel } from '../src/app-model';
 const core: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
 const model: TachiaiModel = createRequire(import.meta.url)('../../../build/core/node/tachiai_model_web.js');
 const identityOf = (a: PairOffsetFeed, b: PairOffsetFeed) => PairOffsetIdentity.forFeeds(model, a, b);
+// The desktop bridge adapter checks records with the model.
+provideAppModel(model);
+const MAX_PAIR_OFFSET_MS = model.modelLimits().maxPairOffsetMs;
 
 // Remembered pair offsets (#897). Keys are the shared model's (#991),
 // cross-checked against Android's PairOffsetIdentity: the vectors below are

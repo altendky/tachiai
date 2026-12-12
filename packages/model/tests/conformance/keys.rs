@@ -15,6 +15,8 @@ crate::functions! {
     pair_offsets_put(plain offsets, plain identity, plain preference) -> plain or error;
     pair_offsets_forget(plain offsets, plain identity) -> plain;
     pair_offsets_adopt_legacy_key(plain offsets, plain identity, plain legacy) -> plain or error;
+    pair_offset_preference_problem(plain preference) -> plain;
+    is_stored_key(plain key) -> plain;
     replay_position_resource_key(plain provider, plain resource) -> plain or error;
     replay_positions_from_json(plain json) -> plain or error;
     replay_positions_read(plain json) -> plain;
@@ -22,6 +24,8 @@ crate::functions! {
     replay_positions_record(plain positions, plain updates) -> plain or error;
     replay_positions_forget(plain positions, plain keys) -> plain or error;
     replay_positions_lookup(plain positions, plain key) -> plain;
+    replay_position_keys_problem(plain keys, plain duplicates) -> plain;
+    replay_position_updates_problem(plain updates) -> plain;
     migrate_from_android_pair_offsets(bytes plain) -> plain or error;
     migrate_from_android_replay_positions(bytes plain) -> plain or error;
     migrate_from_web_pair_offsets(plain json) -> plain or error;

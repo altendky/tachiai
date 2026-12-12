@@ -697,6 +697,22 @@ pub fn pair_offsets_adopt_legacy_key(
     Ok(offsets.adopt_legacy(&identity, &legacy)?)
 }
 
+/// Why a preference cannot be saved, or `None`: the record's rules for its
+/// offset (at most a day either way), its correspondence and timelines (at
+/// most 8 HLS samples in increasing sequence), for a host checking a value
+/// it did not make.
+#[export]
+pub fn pair_offset_preference_problem(preference: PairOffsetPreference) -> Option<ModelError> {
+    check_preference(&preference, "").err()
+}
+
+/// Whether a value has the form of a stored pair-offset or replay-position
+/// key: 64 lowercase hex characters, as the core's `valid_pair_offset_key`.
+#[export]
+pub fn is_stored_key(key: String) -> bool {
+    is_key(&key)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

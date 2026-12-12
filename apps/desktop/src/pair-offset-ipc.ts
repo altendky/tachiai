@@ -1,5 +1,6 @@
 import type { IpcMain, WebContents } from 'electron';
 import { parsePairOffsetPreference, validPairOffsetKey, validPairOffsetLegacyKey } from '#shared/pair-offset-record';
+import { checkingModel } from './core.js';
 import type { PairOffsetStore } from './pair-offset-store.js';
 import { fromAppFrame } from './route-ipc.js';
 
@@ -9,7 +10,7 @@ export const PAIR_OFFSET_CHANNELS = {
   save: 'tachiai:pair-offsets:save',
 } as const;
 
-const preference = (value: unknown): boolean => { try { parsePairOffsetPreference(value); return true; } catch { return false; } };
+const preference = (value: unknown): boolean => { try { parsePairOffsetPreference(checkingModel(), value); return true; } catch { return false; } };
 
 // Registers the bridge's handlers. Like the routes bridge, every call is
 // refused unless it comes from the app's top frame with exactly the expected
@@ -22,8 +23,8 @@ export function installPairOffsetIpc(ipc: IpcMain, appWindows: ReadonlySet<WebCo
       if (!fromAppFrame(event, appWindows) || !valid(args)) throw Error('Refused');
       return run(args);
     });
-  handle(PAIR_OFFSET_CHANNELS.read, args => (args.length === 1 || (args.length === 2 && validPairOffsetLegacyKey(args[1]))) &&
-    validPairOffsetKey(args[0]), args => store.read(...args as [string]));
-  handle(PAIR_OFFSET_CHANNELS.save, args => args.length === 2 && validPairOffsetKey(args[0]) && preference(args[1]),
+  handle(PAIR_OFFSET_CHANNELS.read, args => (args.length === 1 || (args.length === 2 && validPairOffsetLegacyKey(checkingModel(), args[1]))) &&
+    validPairOffsetKey(checkingModel(), args[0]), args => store.read(...args as [string]));
+  handle(PAIR_OFFSET_CHANNELS.save, args => args.length === 2 && validPairOffsetKey(checkingModel(), args[0]) && preference(args[1]),
     ([key, value]) => store.save(key, value));
 }

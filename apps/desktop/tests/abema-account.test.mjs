@@ -1295,6 +1295,12 @@ function saved(store = memoryStore()) {
   store.records.set(INSTANCE, { ...decodedAbemaGrant(core, token(), USER, NOW), acceptedAtMs: NOW - 3_600_000, generation: 1 });
   return store;
 }
+// The timer and the renewal job are both due at the plan's first time. As on
+// Android, the job joins only a renewal still in flight (#1553): this makes
+// the first hidden browser answer a second later, so the job joins it.
+function joinable(window, time, answer = () => undefined) {
+  window.renewWith = () => window.renewals.length === 1 ? new Promise(resolve => time.setTimeout(() => resolve(answer()), 1000)) : answer();
+}
 // Expired without any renewal having run: the timer waits for a route meanwhile.
 async function expired(replies) {
   const run = await accounts(replies, saved());
@@ -1353,13 +1359,16 @@ test('failed renewals keep the grant and follow Android\'s schedule: the timer\'
   const store = saved();
   const { value, window, time, view, ledger } = await accounts({}, store);
   assert.equal(await value.check(INSTANCE, true), true);
+  joinable(window, time);
   await time.flow(3 * 3_600_000);
   // The timer's attempts take the readiness path: relaunched after 2, 5 and
   // 15 seconds. The plan's own attempts are single: its first joined the
-  // timer's, then the later early steps and natural expiry. A failure
-  // without evidence that ABEMA was unavailable is not retried after expiry.
+  // timer's (which answered a second later), then the later early steps and
+  // natural expiry. A failure without evidence that ABEMA was unavailable is
+  // not retried after expiry.
   const burst = seconds => [seconds, seconds + 2, seconds + 7, seconds + 22];
-  assert.deepEqual(window.renewals.map(renewal => (renewal.at - EXPIRY) / 1000), [...[-900, -848, -706].flatMap(burst), -600, -300, 0]);
+  assert.deepEqual(window.renewals.map(renewal => (renewal.at - EXPIRY) / 1000),
+    [-900, ...burst(-899).slice(1), ...[-847, -705].flatMap(burst), -600, -300, 0]);
   assert.deepEqual([store.records.get(INSTANCE).generation, view().saved, view().status, view().expired], [1, true, 'RECONNECT_REQUIRED', true]);
   assert.deepEqual([ledger.entries[0].plan.earlyAttempts, ledger.entries[0].plan.attempts, ledger.entries[0].plan.disposition], [3, 1, 'deferredFailure']);
 });
@@ -1367,12 +1376,25 @@ test('failed renewals keep the grant and follow Android\'s schedule: the timer\'
 test('after expiry, a renewal that could not reach ABEMA is tried again 2 and then 10 minutes later', async () => {
   const store = saved();
   const { window, time, view, ledger } = await accounts({ profile: 'fail' }, store);
-  window.renewWith = () => decodedAbemaGrant(core, later(), USER, time.now());
+  joinable(window, time, () => decodedAbemaGrant(core, later(), USER, time.now()));
   await time.flow(3 * 3_600_000);
   const plan = window.renewals.filter(renewal => renewal.at >= EXPIRY).map(renewal => (renewal.at - EXPIRY) / 1000);
   assert.deepEqual(plan, [0, 120, 720]);
   assert.deepEqual([ledger.entries[0].plan.attempts, ledger.entries[0].plan.disposition], [3, 'exhausted']);
   assert.deepEqual([store.records.get(INSTANCE).generation, view().saved, view().expired], [1, true, true]);
+});
+
+test('a renewal job joins only a renewal in flight: one the timer has already ended defers its plan, as on Android (#1553)', async () => {
+  const { window, time, ledger } = await accounts({}, saved());
+  // The hidden browser answers at once, so the timer's renewal has ended
+  // (and waits for its retry) when the job, due at the same time, runs.
+  await time.flow(EXPIRY - 890_000 - NOW);
+  assert.deepEqual(window.renewals.map(renewal => (renewal.at - EXPIRY) / 1000), [-900, -898, -893]);
+  assert.deepEqual([ledger.entries[0].plan.earlyAttempts, ledger.entries[0].plan.attempts, ledger.entries[0].plan.disposition],
+    [0, 0, 'deferredFailure']);
+  // The timer keeps its own retries; the deferred plan makes no attempt of its own.
+  await time.flow(EXPIRY + 3_600_000 - time.now());
+  assert.deepEqual(window.renewals.map(renewal => (renewal.at - EXPIRY) / 1000), [-900, -898, -893, -878, -848, -846, -841, -826, -706, -704, -699, -684]);
 });
 
 test('a check that finds the grant expired renews it first, showing Renewing the remembered ABEMA account…', async () => {
@@ -1444,6 +1466,7 @@ test('a renewal a sign-in cancels is not relaunched; the timer tries again once 
 test('the plan outlives the app: a restart continues it without repeating attempts', async () => {
   const ledger = memoryLedger(), store = saved();
   const first = await accounts({}, store, ledger);
+  joinable(first.window, first.time);
   await first.time.flow(EXPIRY - 500_000 - NOW);
   first.value.close();
   assert.deepEqual([ledger.entries[0].plan.earlyAttempts, ledger.entries[0].plan.dueWallMs, ledger.entries[0].plan.disposition],

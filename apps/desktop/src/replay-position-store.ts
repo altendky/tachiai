@@ -95,17 +95,16 @@ export class ReplayPositionStore {
   // Only these items' saved positions, most recently saved first.
   read(items: readonly string[]): Promise<ReplayPositionResult<StoredReplayPosition[]>> {
     return this.run(async () => {
-      const wanted = new Set(parseReplayPositionItems(items, true));
-      return (await this.readNow(this.model())).entries.filter((entry: Entry) => wanted.has(entry.key))
+      const model = this.model(), wanted = new Set(parseReplayPositionItems(model, items, true));
+      return (await this.readNow(model)).entries.filter((entry: Entry) => wanted.has(entry.key))
         .map((entry: Entry) => ({ item: entry.key, positionMs: entry.positionMs }));
     });
   }
   // The given items become the most recent; the least recent beyond 200 are dropped.
   record(positions: readonly StoredReplayPosition[]): Promise<ReplayPositionResult<null>> {
     return this.run(async () => {
-      const updates = parseReplayPositions(positions);
+      const model = this.model(), updates = parseReplayPositions(model, positions);
       if (!updates.length) return null;
-      const model = this.model();
       await this.write(model, model.replayPositionsRecord(await this.readNow(model),
         updates.map(update => ({ key: update.item, positionMs: update.positionMs }))));
       return null;
@@ -113,7 +112,7 @@ export class ReplayPositionStore {
   }
   forget(items: readonly string[]): Promise<ReplayPositionResult<null>> {
     return this.run(async () => {
-      const keys = parseReplayPositionItems(items), model = this.model(), previous = await this.readNow(model);
+      const model = this.model(), keys = parseReplayPositionItems(model, items), previous = await this.readNow(model);
       if (!previous.entries.some((entry: Entry) => keys.includes(entry.key))) return null;
       await this.write(model, model.replayPositionsForget(previous, keys));
       return null;

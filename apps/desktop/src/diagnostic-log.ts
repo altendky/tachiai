@@ -1,7 +1,7 @@
 import { closeSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IpcMain, WebContents } from 'electron';
-import { validDiagnosticEvent, type DiagnosticField, type DiagnosticTag } from '#shared/diagnostic-fields';
+import { validDiagnosticEvent, type DiagnosticField, type DiagnosticLimits, type DiagnosticTag } from '#shared/diagnostic-fields';
 import { fromAppFrame } from './route-ipc.js';
 
 // The diagnostics bridge's channel. The preload (preload.cts) uses the same name.
@@ -91,9 +91,9 @@ export class DiagnosticLog {
 // tags (the core's diagnostic_page_tags) and its structured fields
 // (validDiagnosticEvent); the core checks them again.
 export function installDiagnosticIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, log: Pick<DiagnosticLog, 'record'>,
-  tags: readonly DiagnosticTag[]): void {
+  tags: readonly DiagnosticTag[], limits: DiagnosticLimits): void {
   ipc.handle(DIAGNOSTIC_CHANNELS.record, (event, ...args: unknown[]) => {
-    if (!fromAppFrame(event, appWindows) || args.length !== 2 || !validDiagnosticEvent(tags, args[0], args[1])) throw Error('Refused');
+    if (!fromAppFrame(event, appWindows) || args.length !== 2 || !validDiagnosticEvent(limits, tags, args[0], args[1])) throw Error('Refused');
     log.record(args[0] as DiagnosticTag, args[1]);
     return { ok: true };
   });

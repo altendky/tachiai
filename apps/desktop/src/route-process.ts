@@ -2,7 +2,6 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { APP_ROUTE_KINDS, type AppRouteKind } from '#shared/app-route-profile';
-import { ROUTE_CREDENTIAL } from './policy.js';
 import type { RouteSidecarRecord, RouteTransportLimits } from '../../../build/core/node/tachiai_core_web.js';
 
 // The waits on a route process and the process's own bounds are the shared
@@ -12,9 +11,11 @@ import type { RouteSidecarRecord, RouteTransportLimits } from '../../../build/co
 // bound, the core's route install bound (#1498).
 const LINE_LIMIT = 4096;
 
-export const routeCredential = () => {
+// A fresh local proxy credential, checked against the core's grammar for the
+// route processes' credentials (route_credential_valid).
+export const routeCredential = (valid: (value: string) => boolean) => {
   const value = randomBytes(24).toString('base64url');
-  if (!ROUTE_CREDENTIAL.test(value)) throw Error('Invalid credential');
+  if (!valid(value)) throw Error('Invalid credential');
   return value;
 };
 
@@ -50,7 +51,8 @@ export function parseRouteKinds(text: string): AppRouteKind[] {
 }
 
 export interface ProxyCredentials { username: string; password: string; realm: string }
-export const freshCredentials = (): ProxyCredentials => ({ username: routeCredential(), password: routeCredential(), realm: routeCredential() });
+export const freshCredentials = (valid: (value: string) => boolean): ProxyCredentials =>
+  ({ username: routeCredential(valid), password: routeCredential(valid), realm: routeCredential(valid) });
 
 // One owned route-engine process (route-sidecar or route-dispatcher): one
 // private configuration line on stdin, kept open as the ownership signal;

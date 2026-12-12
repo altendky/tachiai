@@ -464,6 +464,7 @@ functions! {
     playback_intent_holds_recovery(intent);
     abema_readiness_failure_category(readiness);
     failure_journal_transport_category(transport);
+    failure_journal_media_category(failure);
     failure_journal_startup_category(startup);
     feed_waiting_jitter_scale();
     viewer_retry_intent_apply(state, events);
@@ -499,6 +500,7 @@ functions! {
     route_sidecar_record(line);
     route_dispatch_limits();
     route_transport_limits();
+    route_credential_valid(value);
     route_run_limits();
     page_run_event(text);
     route_status_line(route, switching, exhausted, trying);
@@ -1021,6 +1023,9 @@ functions! {
     abema_channel_status_plan(status, retry_at_ms, now_wall_ms);
     abema_metadata_read_failure(read, http_status);
     twitch_access_token_valid(token);
+    access_probe_target_allowed(endpoint, url);
+    access_probe_request_allowed(endpoint, url, client_id, token, body_bytes, inspect_twitch_errors, blank_twitch_client_header);
+    access_probe_readable_status(endpoint, status, inspect_twitch_errors);
     twitch_activation_link(verification_uri, user_code);
     twitch_device_code_valid(device_code);
     twitch_device_form();

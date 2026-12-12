@@ -269,6 +269,13 @@ functions! {
     catalog_retry_line(streams_unreadable, failure, capabilities_known);
     catalog_link_notice(already_configured, at_limit);
     catalog_add_refusal(already_configured, at_limit, other_provider);
+    catalog_access_failure(access);
+    catalog_listing_access(capabilities_known, access);
+    catalog_retry_action(state);
+    catalog_search_input(text);
+    catalog_collection_id_valid(id);
+    catalog_child_group_id_valid(id);
+    catalog_cursor_valid(cursor);
     twitch_unavailable_title(video, identity);
     twitch_unchecked_video_title(id);
     diagnostic_event_line(tag, event, fields);

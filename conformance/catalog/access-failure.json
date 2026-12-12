@@ -1,0 +1,48 @@
+{
+  "function": "catalog_access_failure",
+  "description": "Find streams' refusal of a list it may not read, before any request (Android's StreamManagementController unavailable).",
+  "cases": [
+    {
+      "name": "available",
+      "input": {
+        "access": "available"
+      },
+      "expected": null
+    },
+    {
+      "name": "unsupported",
+      "input": {
+        "access": "unsupported"
+      },
+      "expected": "unsupported"
+    },
+    {
+      "name": "not verified",
+      "input": {
+        "access": "notVerified"
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "authorization required",
+      "input": {
+        "access": "authorizationRequired"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "reconnect required",
+      "input": {
+        "access": "reconnectRequired"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "scope required",
+      "input": {
+        "access": "scopeRequired"
+      },
+      "expected": "accessRequired"
+    }
+  ]
+}

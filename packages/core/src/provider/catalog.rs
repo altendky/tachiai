@@ -7,7 +7,7 @@ use crate::export;
 use crate::provider::text;
 
 /// The longest search, in UTF-16 units (Android's `CatalogQuery`).
-const MAX_SEARCH_UNITS: usize = 160;
+pub(crate) const MAX_SEARCH_UNITS: usize = 160;
 /// When a provider states no usable retry time, a rate-limited request
 /// retries after this.
 const RETRY_FALLBACK_MS: i64 = 60_000;

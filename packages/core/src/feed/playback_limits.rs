@@ -1,8 +1,9 @@
 //! The time limits a feed's preparation and the viewer's own waits run
 //! under (#1381): Android's `CatalogTwitchPreparation` and Twitch catalog
 //! runs, and the browser's player, catalog and runtime checks, which copied
-//! them; and the viewer's live catch-up, route install, original-player
-//! pause and authorization re-check (#1498).
+//! them; the viewer's live catch-up, route install, original-player pause
+//! and authorization re-check (#1498); and the viewer's tick and health
+//! sample cadences (#1543).
 
 use crate::export;
 
@@ -33,8 +34,15 @@ const ROUTE_INSTALL_MS: i32 = 3_000;
 /// The longest the viewer waits for each provider's original player to
 /// pause before that feed fails with `ORIGINAL_PLAYER_NOT_PAUSED`.
 const ORIGINAL_PAUSE_MS: i32 = 3_000;
-/// How often a playing feed's provider authorization is checked again.
+/// How often a playing feed's provider authorization is checked again; one
+/// check runs at a time.
 const AUTHORIZATION_POLL_MS: i32 = 5_000;
+/// How often the viewer looks at its feeds: their readiness, failures and
+/// the retry burst's sustained progress (Android's viewer tick).
+const VIEWER_TICK_MS: i32 = 200;
+/// How often each feed's player is sampled for its health and its retry
+/// burst's evidence (Android's playback health sample).
+const HEALTH_SAMPLE_MS: i32 = 1_000;
 
 /// The time limits of a feed's preparation and the viewer's waits.
 #[export]
@@ -64,8 +72,13 @@ pub struct PlaybackLimits {
     /// The longest the viewer waits for an original player to pause before
     /// that feed fails with `ORIGINAL_PLAYER_NOT_PAUSED`.
     pub original_pause_ms: i32,
-    /// How often a playing feed's provider authorization is checked again.
+    /// How often a playing feed's provider authorization is checked again;
+    /// one check runs at a time.
     pub authorization_poll_ms: i32,
+    /// How often the viewer looks at its feeds.
+    pub viewer_tick_ms: i32,
+    /// How often each feed's player is sampled for its health.
+    pub health_sample_ms: i32,
 }
 
 /// The time limits of a feed's preparation and the viewer's waits.
@@ -83,5 +96,7 @@ pub fn playback_limits() -> PlaybackLimits {
         route_install_ms: ROUTE_INSTALL_MS,
         original_pause_ms: ORIGINAL_PAUSE_MS,
         authorization_poll_ms: AUTHORIZATION_POLL_MS,
+        viewer_tick_ms: VIEWER_TICK_MS,
+        health_sample_ms: HEALTH_SAMPLE_MS,
     }
 }

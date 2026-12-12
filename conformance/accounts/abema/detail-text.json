@@ -91,21 +91,6 @@
           }
         ]
       }
-    },
-    {
-      "name": "paused, enforcement not proven",
-      "input": {
-        "status": "paused",
-        "progress": "enforcementNotProven"
-      },
-      "expected": {
-        "parts": [
-          {
-            "kind": "literal",
-            "text": "ABEMA authorization could not be confirmed."
-          }
-        ]
-      }
     }
   ]
 }

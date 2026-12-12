@@ -68,12 +68,8 @@ pub fn abema_account_progress_text(progress: AbemaAccountProgress) -> Text {
         P::Preparing => "Opening ABEMA email sign-in…",
         P::Checking => "Checking ABEMA authorization…",
         P::Renewing => RENEWING,
-        P::ApprovalReady => "Ready to open ABEMA approval.",
         P::WaitingApproval => "Complete email sign-in in ABEMA, then return here.",
-        P::Polling => "Checking approval…",
         P::Forgetting => "Forgetting ABEMA account…",
-        P::EnforcementProven => "ABEMA authorization check passed.",
-        P::EnforcementNotProven => "ABEMA authorization could not be confirmed.",
     })
 }
 

@@ -91,21 +91,6 @@
           }
         ]
       }
-    },
-    {
-      "name": "paused, enforcement not proven",
-      "input": {
-        "status": "paused",
-        "progress": "enforcementNotProven"
-      },
-      "expected": {
-        "parts": [
-          {
-            "kind": "literal",
-            "text": "Connect your existing account using ABEMA’s email sign-in. Enter your email address and emailed code only on ABEMA’s pages.\n\nABEMA uses this provider’s selected connection. If Account management already shows your email, return to Tachiai. Otherwise choose Switch account → Email address and sign in. Tachiai verifies the account when you return.\n\nOpen account uses the same provider-controlled browser and verifies the account when you return.\n\nSign in again clears only ABEMA’s sign-in browser session. Saved accounts, routes and streams are retained until a new connection completes.\n\nCheck connection validates the saved account. Forget disconnects this provider’s saved account access. Configured streams, routes, other provider instances and browser login are retained.\n\nABEMA requests are paused.\nABEMA authorization could not be confirmed."
-          }
-        ]
-      }
     }
   ]
 }

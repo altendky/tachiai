@@ -392,7 +392,9 @@ test('explicit case set and provider media origins reject lookalikes and arbitra
 test('poll interval and slowdown are enforced without any hidden retry', async () => {
   const { session, calls, advance } = setup([challenge(), response({ error: 'authorization_pending' }, 400),
     response({ error: 'slow_down' }, 400)]);
-  expect(await session.begin()).toEqual({ userCode: 'TEST1234', expiresIn: 600, interval: 5 });
+  // The core's activation link from Twitch's verification URI (#1552).
+  expect(await session.begin()).toEqual({ userCode: 'TEST1234', link: 'https://www.twitch.tv/activate?public=true&device-code=TEST1234',
+    expiresIn: 600, interval: 5 });
   expect(await session.poll()).toBe('waiting');
   expect(calls).toHaveLength(1);
   advance(5000); expect(await session.poll()).toBe('pending');

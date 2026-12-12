@@ -16,7 +16,7 @@ use super::reply::{self, Reach};
 use super::source::{
     self, ANSWER, AbemaSlotAccess, Owner, SlotRead, configured_channel, usable_playlist,
 };
-use super::{AbemaTimelineKind, abema_timeline_prefix};
+use super::{AbemaReplayDelivery, AbemaTimelineKind, abema_timeline_prefix};
 use crate::export;
 use crate::provider::strict::Strict;
 
@@ -343,6 +343,24 @@ pub fn abema_bootstrap_episode_source(
     episode_id: String,
     media_token: String,
 ) -> bool {
+    abema_bootstrap_delivery_episode_source(
+        AbemaReplayDelivery::DashCustomClearKey,
+        url,
+        episode_id,
+        media_token,
+    )
+}
+
+/// [`abema_bootstrap_episode_source`] for a `delivery`: the path ends in
+/// its manifest file, `.mpd` for DASH or `.m3u8` for HLS (#1563).
+#[export]
+pub fn abema_bootstrap_delivery_episode_source(
+    delivery: AbemaReplayDelivery,
+    url: String,
+    episode_id: String,
+    media_token: String,
+) -> bool {
+    let manifest = delivery.manifest();
     let Some(parts) = whatwg_stable(&url) else {
         return false;
     };
@@ -360,7 +378,7 @@ pub fn abema_bootstrap_episode_source(
         .map(|(_, value)| value)
         .collect();
     !episode_id.is_empty()
-        && path.ends_with(".mpd")
+        && path.ends_with(manifest)
         && named
         && !path.contains('%')
         && tokens.len() == 1

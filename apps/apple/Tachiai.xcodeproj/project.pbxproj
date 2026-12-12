@@ -15,6 +15,10 @@
 		F1563A000000000000000006 /* isolate-setup.js in Resources */ = {isa = PBXBuildFile; fileRef = F1563A000000000000000005 /* isolate-setup.js */; };
 		F1563A000000000000000008 /* isolate-loader.js in Resources */ = {isa = PBXBuildFile; fileRef = F1563A000000000000000007 /* isolate-loader.js */; };
 		F1563A00000000000000000A /* isolate-exchange.js in Resources */ = {isa = PBXBuildFile; fileRef = F1563A000000000000000009 /* isolate-exchange.js */; };
+		F1563A00000000000000000E /* AbemaReplaySpike.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1563A00000000000000000D /* AbemaReplaySpike.swift */; };
+		F1563A000000000000000010 /* native-bootstrap.html in Resources */ = {isa = PBXBuildFile; fileRef = F1563A00000000000000000F /* native-bootstrap.html */; };
+		F1563A000000000000000012 /* native-bootstrap.js in Resources */ = {isa = PBXBuildFile; fileRef = F1563A000000000000000011 /* native-bootstrap.js */; };
+		F1563A000000000000000014 /* native-bootstrap-initialize.js in Resources */ = {isa = PBXBuildFile; fileRef = F1563A000000000000000013 /* native-bootstrap-initialize.js */; };
 		199CC72030B4B611DBF0FEC1 /* TachiaiUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 144126E5F125B1B96C28C4C1 /* TachiaiUITests.swift */; };
 		34FCE45516A1340EC11CB0EB /* TachiaiUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 144126E5F125B1B96C28C4C1 /* TachiaiUITests.swift */; };
 		2FA5A7D5E7B412101CAFC1D5 /* TachiaiCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5676A34361F44ACBF7E3A48 /* TachiaiCore.swift */; };
@@ -53,6 +57,10 @@
 		F1563A000000000000000005 /* isolate-setup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "isolate-setup.js"; path = "../android/app/src/main/assets/abema/isolate-setup.js"; sourceTree = SOURCE_ROOT; };
 		F1563A000000000000000007 /* isolate-loader.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "isolate-loader.js"; path = "../android/app/src/main/assets/abema/isolate-loader.js"; sourceTree = SOURCE_ROOT; };
 		F1563A000000000000000009 /* isolate-exchange.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "isolate-exchange.js"; path = "../android/app/src/main/assets/abema/isolate-exchange.js"; sourceTree = SOURCE_ROOT; };
+		F1563A00000000000000000D /* AbemaReplaySpike.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AbemaReplaySpike.swift; sourceTree = "<group>"; };
+		F1563A00000000000000000F /* native-bootstrap.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "native-bootstrap.html"; path = "../android/app/src/main/assets/abema/native-bootstrap.html"; sourceTree = SOURCE_ROOT; };
+		F1563A000000000000000011 /* native-bootstrap.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "native-bootstrap.js"; path = "../android/app/src/main/assets/abema/native-bootstrap.js"; sourceTree = SOURCE_ROOT; };
+		F1563A000000000000000013 /* native-bootstrap-initialize.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "native-bootstrap-initialize.js"; path = "../android/app/src/main/assets/abema/native-bootstrap-initialize.js"; sourceTree = SOURCE_ROOT; };
 		F1563A00000000000000000B /* SpikeDebug-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "SpikeDebug-Info.plist"; sourceTree = SOURCE_ROOT; };
 		599C52230FBBB08D52D26293 /* Tachiai-tvOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Tachiai-tvOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		EC1E7330DD6E45C68CA9B847 /* Tachiai-iOS-UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Tachiai-iOS-UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -101,6 +109,7 @@
 				472F936563973CFF2268D429 /* TachiaiApp.swift */,
 				5A1C0E3F7D2B4E6A8C9F1564 /* PlayerSpike.swift */,
 				F1563A000000000000000001 /* AbemaProbeSpike.swift */,
+				F1563A00000000000000000D /* AbemaReplaySpike.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -123,6 +132,9 @@
 				F1563A000000000000000005 /* isolate-setup.js */,
 				F1563A000000000000000007 /* isolate-loader.js */,
 				F1563A000000000000000009 /* isolate-exchange.js */,
+				F1563A00000000000000000F /* native-bootstrap.html */,
+				F1563A000000000000000011 /* native-bootstrap.js */,
+				F1563A000000000000000013 /* native-bootstrap-initialize.js */,
 				F1563A00000000000000000B /* SpikeDebug-Info.plist */,
 			);
 			name = Spike;
@@ -274,6 +286,9 @@
 				F1563A000000000000000006 /* isolate-setup.js in Resources */,
 				F1563A000000000000000008 /* isolate-loader.js in Resources */,
 				F1563A00000000000000000A /* isolate-exchange.js in Resources */,
+				F1563A000000000000000010 /* native-bootstrap.html in Resources */,
+				F1563A000000000000000012 /* native-bootstrap.js in Resources */,
+				F1563A000000000000000014 /* native-bootstrap-initialize.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -295,6 +310,7 @@
 				93ADE2511167A9596314159F /* TachiaiApp.swift in Sources */,
 				5A1C0E3F7D2B4E6A8C9F1563 /* PlayerSpike.swift in Sources */,
 				F1563A000000000000000002 /* AbemaProbeSpike.swift in Sources */,
+				F1563A00000000000000000E /* AbemaReplaySpike.swift in Sources */,
 				2FA5A7D5E7B412101CAFC1D5 /* TachiaiCore.swift in Sources */,
 				7E285DDE8BFFBBC56D5CAFD0 /* TachiaiModel.swift in Sources */,
 			);

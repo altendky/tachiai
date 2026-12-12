@@ -811,6 +811,8 @@ functions! {
     abema_media_source_verdict(url, source, media_token);
     abema_replay_source_bound(url, advertised, episode_id, media_token, manifest_query);
     abema_replay_stream_allowed(stream);
+    abema_replay_stream_delivery(stream, playable);
+    abema_replay_delivery_source_bound(delivery, url, advertised, episode_id, media_token, manifest_query);
     abema_approval_policy();
     abema_approval_region_reply(status, allow_origins);
     abema_approval_region_request_allowed(url, header_names, origins);
@@ -886,6 +888,7 @@ functions! {
     abema_bootstrap_slot(body_text, channel_id, slot_id, access, chase_authority_ids, premium_lapsed, now_ms) -> Result;
     abema_bootstrap_program(body_text, episode_id, configured, now_ms) -> Result;
     abema_bootstrap_episode_source(url, episode_id, media_token);
+    abema_bootstrap_delivery_episode_source(delivery, url, episode_id, media_token);
     abema_bootstrap_channel_source(url, channel_id, media_token, modern, device_type_id);
     abema_bootstrap_slot_source(url, slot_id, media_token);
     abema_app_version();

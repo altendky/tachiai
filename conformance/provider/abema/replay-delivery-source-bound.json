@@ -1,0 +1,179 @@
+{
+  "function": "abema_replay_delivery_source_bound",
+  "description": "Whether a replay's selected manifest is the provider's advertised one for a delivery with only the provider's manifest-query pairs, the media token and enc=clear added (#1373, #1563): as abema_replay_source_bound, with the selected and advertised manifests ending in the delivery's file: .mpd for DASH, .m3u8 for HLS. The provider's own URL builder adds enc=clear for the custom system whatever the technology.",
+  "cases": [
+    {
+      "name": "an HLS playlist with the token and enc=clear",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN",
+        "manifestQuery": []
+      },
+      "expected": true
+    },
+    {
+      "name": "an HLS playlist keeping the advertised query",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8?a=1&t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8?a=1",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN",
+        "manifestQuery": []
+      },
+      "expected": true
+    },
+    {
+      "name": "an HLS playlist with a manifest-query pair",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8?disable_ad=true&t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN",
+        "manifestQuery": [
+          {
+            "name": "disable_ad",
+            "value": "true"
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "a DASH manifest for the DASH delivery",
+      "input": {
+        "delivery": "dashCustomClearKey",
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN",
+        "manifestQuery": []
+      },
+      "expected": true
+    },
+    {
+      "name": "a DASH manifest for the HLS delivery",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN",
+        "manifestQuery": []
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist for the DASH delivery",
+      "input": {
+        "delivery": "dashCustomClearKey",
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN",
+        "manifestQuery": []
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist advertised as DASH",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN",
+        "manifestQuery": []
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist without enc",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8?t=TOKEN",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN",
+        "manifestQuery": []
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist with another token",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8?t=OTHER&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN",
+        "manifestQuery": []
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist with dtid",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8?t=TOKEN&enc=clear&dtid=1",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN",
+        "manifestQuery": []
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist on another path",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/other.m3u8?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN",
+        "manifestQuery": []
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist for another episode",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://vod-abematv.akamaized.net/program/other/playlist.m3u8?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/other/playlist.m3u8",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN",
+        "manifestQuery": []
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist off the CDN family",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://example.com/program/394-72_s10_p8529/playlist.m3u8?t=TOKEN&enc=clear",
+        "advertised": "https://example.com/program/394-72_s10_p8529/playlist.m3u8",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN",
+        "manifestQuery": []
+      },
+      "expected": false
+    },
+    {
+      "name": "an unadvertised extra pair",
+      "input": {
+        "delivery": "hlsCustomRawKey",
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8?x=1&t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/playlist.m3u8",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN",
+        "manifestQuery": []
+      },
+      "expected": false
+    }
+  ]
+}

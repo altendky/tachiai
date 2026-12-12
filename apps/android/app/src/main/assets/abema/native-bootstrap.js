@@ -473,7 +473,13 @@
     'REPLAY_TERMS', 'SLOT_FREE', 'SLOT_RESTRICTIONS', 'SLOT_WINDOW', 'SLOT_NOT_STARTED', 'SOURCE',
     'CHANNEL_ENVELOPE_REFUSED', 'CHANNEL_SELECTION_REFUSED', 'CHANNEL_UNAVAILABLE', 'CHANNEL_PLAYLIST_REFUSED',
     'CHANNEL_DRM_REFUSED', 'CHANNEL_ALTERNATE_REFUSED']);
-  window.__tachiaiStartNativeBootstrap = (nonce, replay, requestedEpisode, requestedChannel, requestedSlot, requestedAccount, requestedChannelDiagnostic, requestedModernChannelContext, requestedContinuousSlotPlayback, requestedIsolateHelper, requestedAccountDeferred) => {
+  // The replay deliveries the host's player can play (#1563), as the core's
+  // AbemaReplayDelivery names them: Android's DASH Clear Key path by default.
+  const replayDeliveries = {
+    dashCustomClearKey: { technology: 'dash', rawKey: false },
+    hlsCustomRawKey: { technology: 'hls', rawKey: true },
+  };
+  window.__tachiaiStartNativeBootstrap = (nonce, replay, requestedEpisode, requestedChannel, requestedSlot, requestedAccount, requestedChannelDiagnostic, requestedModernChannelContext, requestedContinuousSlotPlayback, requestedIsolateHelper, requestedAccountDeferred, requestedReplayDeliveries) => {
     const configured = requestedEpisode !== undefined;
     const configuredChannel = requestedChannel !== undefined;
     const configuredSlot = requestedSlot !== undefined;
@@ -483,6 +489,11 @@
     if (requestedChannelDiagnostic !== undefined && typeof requestedChannelDiagnostic !== 'boolean') return;
     if (requestedIsolateHelper !== undefined && typeof requestedIsolateHelper !== 'boolean') return;
     if (requestedAccountDeferred !== undefined && typeof requestedAccountDeferred !== 'boolean') return;
+    if (requestedReplayDeliveries !== undefined && (!Array.isArray(requestedReplayDeliveries) ||
+      !requestedReplayDeliveries.length || requestedReplayDeliveries.length > 2 ||
+      new Set(requestedReplayDeliveries).size !== requestedReplayDeliveries.length ||
+      requestedReplayDeliveries.some(name => typeof name !== 'string' || !Object.hasOwn(replayDeliveries, name)))) return;
+    const playable = (requestedReplayDeliveries ?? ['dashCustomClearKey']).map(name => replayDeliveries[name]);
     // A deferred host receives its saved-account result, or GUEST, once via
     // account(). Diagnostic channel modes still require it at start.
     const deferred = requestedAccountDeferred === true;
@@ -749,13 +760,16 @@
           phase = 'SOURCE';
           const providerFilter = new (load(18278).WebStreamFilter)(clientInfo, content.source, flags);
           const mapping = load(43306);
-          // This native host supports protected DASH with the provider's custom
-          // Clear Key configuration, not Widevine/FairPlay or raw-key streams. Filter
-          // only real playback capabilities before unchanged provider ad ordering.
+          // The host's player plays the provider's custom system only, in the
+          // deliveries it named (#1563): Android protected DASH with the custom
+          // Clear Key configuration, iPhone raw-key HLS; never Widevine or
+          // FairPlay. Filter only real playback capabilities before unchanged
+          // provider ad ordering.
           const nativeFilter = {
             isAvailableStream: async (stream, kind) =>
-              mapping.STREAMING_TECHNOLOGY_MAPPING[stream.streamingTechnology] === 'dash' &&
-              stream.drm?.systemId === mapping.DRM_SYSTEMID_MAPPING.custom && !mapping.isRawKeyStream(stream) &&
+              playable.some(delivery => mapping.STREAMING_TECHNOLOGY_MAPPING[stream.streamingTechnology] === delivery.technology &&
+                mapping.isRawKeyStream(stream) === delivery.rawKey) &&
+              stream.drm?.systemId === mapping.DRM_SYSTEMID_MAPPING.custom &&
               await providerFilter.isAvailableStream(stream, kind),
             isAvailableManifest: (manifest, kind) => providerFilter.isAvailableManifest(manifest, kind),
           };
@@ -766,7 +780,8 @@
           alive();
           if (!Array.isArray(streams) || !streams.length) throw new Error();
           stream = streams[0];
-          if (stream.streamingTechnology !== 'dash' || stream.drm !== 'custom' || stream.isRawKey ||
+          if (!playable.some(delivery => stream.streamingTechnology === delivery.technology &&
+            (stream.isRawKey === true) === delivery.rawKey) || stream.drm !== 'custom' ||
             !Array.isArray(stream.manifestChain) || !stream.manifestChain.length) throw new Error();
           const manifest = stream.manifestChain[0];
           // Do not search for a different/ad-free source. CSAI orchestrates a separate

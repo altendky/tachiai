@@ -313,7 +313,8 @@ private final class SpikeBundleNoRedirect: NSObject, URLSessionTaskDelegate, Sen
     }
 }
 
-private enum SpikeBundles {
+/// Shared with the replay spike (AbemaReplaySpike.swift).
+enum SpikeBundles {
     struct Fetched: Sendable {
         let bytes: Data?
         /// A closed result: OK or Android's failure category, with a status or

@@ -2597,6 +2597,24 @@ test('slot identity and mutually exclusive resource arguments reject before any 
   }
 });
 
+test('malformed replay deliveries reject before any provider operation', () => {
+  // The host names the deliveries its player plays (#1563), as the core's
+  // AbemaReplayDelivery does; anything else is refused before initializing.
+  for (const deliveries of ['"hlsCustomRawKey"', '[]', '["fairPlay"]', '["hlsCustomRawKey","hlsCustomRawKey"]',
+    '["dashCustomClearKey","hlsCustomRawKey","dashCustomClearKey"]', 'null', '[1]']) {
+    const value = fixture();
+    value.evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', true, 'fixture-episode', undefined, undefined, ` +
+      `undefined, undefined, undefined, undefined, undefined, undefined, ${deliveries})`);
+    assert.equal(value.requests.length, 0); assert.equal(value.status(), undefined);
+  }
+  for (const deliveries of ['["dashCustomClearKey"]', '["hlsCustomRawKey"]', '["hlsCustomRawKey","dashCustomClearKey"]']) {
+    const value = fixture();
+    value.evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', true, 'fixture-episode', undefined, undefined, ` +
+      `undefined, undefined, undefined, undefined, undefined, undefined, ${deliveries})`);
+    assert.notEqual(value.status(), undefined);
+  }
+});
+
 test('slot answer encoding corruption and byte bound refuse in the page before Kotlin reads it', async () => {
   const endpoint = '/v1/media/slots/fixture-slot';
   const valid = JSON.stringify({ slot: freeSlot() });

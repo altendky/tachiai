@@ -599,7 +599,8 @@ internal class CachedPrototypeAbemaSession(
                 "__MODERN_CHANNEL_CONTEXT__" to observeModernChannelContext.toString(),
                 "__CONTINUOUS_SLOT_PLAYBACK__" to continuousSlotPlayback.toString(),
                 "__ACCOUNT_DEFERRED__" to deferHost.toString(),
-                "__ISOLATE_HELPER__" to (isolateHelper != null).toString())
+                "__ISOLATE_HELPER__" to (isolateHelper != null).toString(),
+                "__REPLAY_DELIVERIES__" to ANDROID_REPLAY_DELIVERIES_ARGUMENT)
             val template = view.context.assets.open("abema/native-bootstrap-initialize.js")
                 .bufferedReader().use { it.readText() }
             val initialization = Regex("__[A-Z_]+__").replace(template) { checkNotNull(arguments[it.value]) }

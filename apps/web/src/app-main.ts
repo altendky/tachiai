@@ -284,25 +284,38 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     finally { writes--; render(); }
   };
   const savePreference = (update: (edit: AppSetupEdit) => void) => { void perform(update, 'preference'); };
-  // A configured stream change, reported in Find streams' notice when it fails.
-  const saveStreams = (update: (edit: AppSetupEdit) => void) => perform(update, discovery ? 'caller' : 'notice')
-    .then(ok => { if (!ok) discovery?.saveFailed(); return ok; });
-  // The model's add (a stream already configured is not added twice; the
-  // 33rd is refused) and refresh, as on Android.
-  const discovery = accounts ? new AppStreamDiscovery(accounts,
-    (provider, entry, replayLengthSeconds) => perform(edit => edit.addStream(provider.id, entry, replayLengthSeconds), 'caller'),
+  // A configured stream change without accounts, reported in the global notice.
+  const saveStreams = (update: (edit: AppSetupEdit) => void) => perform(update, 'notice');
+  const providerStreams = (setup: AppConfig | undefined, id: string) => setup?.providers.find(item => item.id === id)?.streams;
+  // Find streams' session (#1555): with accounts it lists and saves
+  // configured streams, failures showing in its notice as on Android;
+  // without them only Add link. The model's add (a stream already
+  // configured is not added twice; the 33rd is refused); refresh keeps the
+  // item's identity, order, quality and choices, and replaces its title,
+  // availability, scheduled start and length.
+  const discovery = new AppStreamDiscovery(accounts,
+    (provider, change) => perform(edit => {
+      if (change.kind === 'add') edit.addStream(provider.id, change.entry, change.replayLengthSeconds);
+      else if (change.kind === 'refresh') edit.refreshStream(provider.id, { ...change.entry, id: change.id }, change.replayLengthSeconds);
+      else if (change.kind === 'reorder') edit.reorderStreams(provider.id, change.ids);
+      else {
+        const ids = providerStreams(edit.current, provider.id)?.map(item => item.id) ?? [];
+        if (!ids.includes(change.id)) throw Error('Stream unavailable');
+        if (change.kind === 'remove') edit.removeStream(provider.id, change.id);
+        else { const index = ids.indexOf(change.id); ids.splice(index + change.delta, 0, ...ids.splice(index, 1)); edit.reorderStreams(provider.id, ids); }
+      }
+    }, 'caller').then(ok => ok ? structuredClone(providerStreams(config, provider.id)) : undefined),
     () => render(),
-    // Refresh keeps the item's identity, order, quality and choices, and
-    // replaces its title, availability, scheduled start and length.
-    (provider, id, entry, replayLengthSeconds) => perform(edit => edit.refreshStream(provider.id, { ...entry, id }, replayLengthSeconds), 'caller'),
     // Configured broadcasts' real lengths (#713), saved in the background
     // without the saving state, as Android's recordReplayLengths.
     async (provider, lengths) => {
       const next = await store.change(edit => edit.recordReplayLengths(provider.id, lengths));
-      if (JSON.stringify(next) === JSON.stringify(config)) return;
-      config = next; accounts.sync(next.providers);
-      playback?.configChanged?.(configuredSources(next), next.providers.map(item => item.id)); render();
-    }) : undefined;
+      if (JSON.stringify(next) !== JSON.stringify(config)) {
+        config = next; accounts?.sync(next.providers);
+        playback?.configChanged?.(configuredSources(next), next.providers.map(item => item.id)); render();
+      }
+      return structuredClone(providerStreams(next, provider.id));
+    });
   const read = async () => {
     const version = ++readVersion;
     try { const value = await store.read(); if (version === readVersion) await appRoutes?.settings(value.providers, id => routes.label(id));
@@ -328,7 +341,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const version = ++navigationVersion;
     await routes.whenIdle(); if (version !== navigationVersion) return;
     routes.leave();
-    discovery?.leave(); unsaved = undefined;
+    discovery.leave(); unsaved = undefined;
     dragCancel?.(); closeMenus();
     if (dialog.open) dialog.close();
     // Drain accepted autosaves before another screen adopts public setup.
@@ -345,7 +358,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   const back = () => {
     if (routes.pending) return;
     navigationVersion++;
-    discovery?.leave();
+    discovery.leave();
     if (dialog.open) { dialog.close(); return; }
     if (screen.startsWith('episodes/')) returnFocus = 'episodes:' + screen.slice(9);
     const current = history.state?.tachiaiApp;
@@ -488,70 +501,63 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       void store.read().then(() => dialog.close(), () => { hint.textContent = sayShell('changesUnreadable'); });
     })); content.append(field, hint, actions); input.focus();
   };
+  // Android's Add by link, the Find streams session's link dialog (#1555):
+  // resolve a link, preview it, then Add.
   const addLink = (provider: AppProvider) => {
-    openDialog(say({ kind: 'addByLink' }));
     const field = node('label', undefined, 'name-field'), input = node('input'), feedback = node('p');
     field.append(node('span', say({ kind: 'providerLink' })), input); input.type = 'text'; input.maxLength = appLimits().linkInput; input.autocomplete = 'off';
     const preview = node('div'), actions = node('div', undefined, 'dialog-actions');
-    let resolved: Awaited<ReturnType<typeof localPublicLink>>, saving = false, committing = false;
-    const lifetime = new AbortController(); dialog.addEventListener('close', () => lifetime.abort(), { once: true });
-    dialog.addEventListener('cancel', event => { if (committing) event.preventDefault(); }, { signal: lifetime.signal });
+    let open = false, previewed: string | undefined;
     // Android's notice when nothing else shows: a duplicate once resolved, or
     // the stream limit, even before resolving.
-    const linkNotice = () => {
+    const linkNotice = (resolved?: Omit<AppStream, 'id'>) => {
       const current = config?.providers.find(item => item.id === provider.id);
-      const notice = picker!.catalogLinkNotice(!!resolved && !!current?.streams.some(item => samePublicResource(item.resource, resolved!.resource)),
+      const notice = picker!.catalogLinkNotice(!!resolved && !!current?.streams.some(item => samePublicResource(item.resource, resolved.resource)),
         (current?.streams.length ?? appLimits().streams) >= appLimits().streams);
       return notice ? renderText(picker!.catalogNoticeText(notice)) : '';
     };
-    const submit = button(say({ kind: 'add' }), () => {
-      if (saving) return;
-      if (!resolved) {
-        const metadata = (accounts?.canDiscover?.(provider) ?? accounts?.observe(provider)?.connected) && accounts?.lookup;
-        saving = true; submit.disabled = true; input.disabled = true;
-        let lookupEnded: (() => void) | undefined;
-        void (async () => {
-          try {
-            // Android's Add by link rule (the model's): the trimmed input,
-            // refused when empty or holding a control or format character.
-            const text = linkInput(input.value);
-            if (text === null) throw new AppCatalogError('INVALID_INPUT');
-            // The link parsers are the shared model's, loaded on first use; a
-            // bare channel ID is the core's (Android's local import rule).
-            if (provider.service === 'abema' && !await localPublicLink('abema', text) && picker!.abemaChannelLookupId(text, null) === null) {
-              if (lifetime.signal.aborted) return;
-              // A lookup refuses it as Android's does; the local parser keeps its own guidance.
-              input.disabled = false; feedback.textContent = catalogFailureExplanation(picker!, 'INVALID_INPUT'); return;
-            }
-            if (lifetime.signal.aborted) return;
-            feedback.textContent = say({ kind: 'resolvingStream' });
-            // A lookup is a catalog call, as on Android: shown listings' continuations may be discarded.
-            if (metadata) lookupEnded = discovery?.catalogCall();
-            resolved = metadata ? await metadata.call(accounts, provider, text, lifetime.signal) : await localPublicLink(provider.service, text);
-            if (lifetime.signal.aborted) return;
-            if (!resolved) throw new AppCatalogError('INVALID_INPUT');
-            preview.append(node('strong', resolved.title), node('p', entryDetails(picker!, resolved)));
-            preview.append(button(say({ kind: 'editLink' }), () => { resolved = undefined; input.disabled = false; preview.replaceChildren(); feedback.textContent = linkNotice(); submit.disabled = false; input.focus(); }));
-            feedback.textContent = linkNotice();
-          } catch (error) {
-            if (lifetime.signal.aborted) return;
-            resolved = undefined; input.disabled = false;
-            // A failure reads as Android's (catalogFailureExplanation), the
-            // local import's included.
-            feedback.textContent = catalogFailureExplanation(picker!, error instanceof AppCatalogError ? error.failure : 'TEMPORARY',
-              error instanceof AppCatalogError ? error.retryAtMs : undefined);
-          } finally { lookupEnded?.(); saving = false; if (!lifetime.signal.aborted) submit.disabled = !!resolved && !!feedback.textContent; }
-        })(); return;
+    const view = () => {
+      const link = discovery.link;
+      if (!open) return;
+      if (!link) { open = false; if (dialog.open) dialog.close(); return; }
+      const resolved = discovery.linkEntry(), key = resolved && JSON.stringify(resolved);
+      if (key !== previewed) {
+        previewed = key; preview.replaceChildren();
+        if (resolved) {
+          preview.append(node('strong', resolved.title), node('p', entryDetails(picker!, resolved)));
+          preview.append(button(say({ kind: 'editLink' }), () => { discovery.editLink(); if (discovery.link && !discovery.linkEntry()) input.focus(); }));
+        }
       }
-      const entry = resolved; saving = committing = true; submit.disabled = true; cancel.disabled = true; feedback.textContent = say({ kind: 'savingStream' });
-      void perform(edit => edit.addStream(provider.id, entry, discovery?.knownReplayLength(provider, entry.resource)), 'caller').then(ok => {
-        saving = committing = false; cancel.disabled = false;
-        if (ok) dialog.close(); else { submit.disabled = false; feedback.textContent = renderText(picker!.catalogNoticeText('streamSaveFailed')); }
-      });
+      // A failure reads as Android's (catalogFailureExplanation), the local
+      // import's included.
+      feedback.textContent = link.saving ? say({ kind: 'savingStream' }) : link.loading ? say({ kind: 'resolvingStream' }) : discovery.linkFeedback() || linkNotice(resolved);
+      input.disabled = link.loading || link.saving || !!resolved;
+      // As Android's: a resolved link waits only for a duplicate or the limit,
+      // and a refused lookup for the provider's retry time.
+      const wait = (link.failure?.retryAtMs ?? 0) - Date.now();
+      if (wait > 0) setTimeout(view, Math.min(wait, 1000));
+      submit.disabled = link.loading || link.saving || wait > 0 || !!resolved && !!linkNotice(resolved);
+      cancel.disabled = link.saving;
+    };
+    const submit = button(say({ kind: 'add' }), () => {
+      // Android's Add by link rule (the model's): the trimmed input, refused
+      // when empty or holding a control or format character.
+      if (discovery.linkEntry()) discovery.addLink(); else discovery.resolveLink(linkInput(input.value));
     });
-    const cancel = button(say({ kind: 'cancel' }), () => { if (!committing) dialog.close(); });
-    input.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); submit.click(); } };
-    feedback.setAttribute('role', 'status'); feedback.textContent = linkNotice(); actions.append(cancel, submit); content.append(field, preview, feedback, actions); input.focus();
+    const cancel = button(say({ kind: 'cancel' }), () => { if (!discovery.link?.saving) dialog.close(); });
+    if (!discovery.openLink(view)) return;
+    openDialog(say({ kind: 'addByLink' })); open = true;
+    const lifetime = new AbortController();
+    const closed = () => {
+      if (!open) { lifetime.abort(); return; }
+      // As Android's, the dialog stays while the stream is saved.
+      if (discovery.link?.saving) { dialog.addEventListener('close', closed, { once: true }); dialog.showModal(); return; }
+      open = false; lifetime.abort(); discovery.dismissLink();
+    };
+    dialog.addEventListener('close', closed, { once: true });
+    dialog.addEventListener('cancel', event => { if (discovery.link?.saving) event.preventDefault(); }, { signal: lifetime.signal });
+    input.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); if (!submit.disabled) submit.click(); } };
+    feedback.setAttribute('role', 'status'); actions.append(cancel, submit); content.append(field, preview, feedback, actions); view(); input.focus();
   };
   const focusKey = (control: HTMLElement, key: string) => { control.dataset.focus = key; return control; };
   // A saved collection's Episodes page (Android's CollectionEpisodesPage):
@@ -832,7 +838,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // Without a route there is no account owner, stream list or discovery
     // (Android's "Choose a route to use this provider.").
     if (!provider.routes.length) {
-      discovery?.leave();
+      discovery.leave();
       container.append(node('p', renderText(picker!.accountActionsPendingText(false))), node('p', say({ kind: 'chooseRouteToUse' })),
         button(say({ kind: 'retry' }), () => { void read(); }));
       return;
@@ -891,9 +897,11 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       accountRow.append(node('span', sayShell('notConnected'), 'row-copy'), connect); account.value.append(accountRow, node('p', sayShell('accountsUnavailable'), 'muted'));
     }
     // Configured streams wait while Find streams reads or saves, as on Android.
-    const streamsBusy = () => busy() || !!discovery?.pending;
-    const capabilities = discovery?.capabilities(provider) ?? accounts?.catalog?.(provider), refreshAccess = discovery?.access(provider) ?? 'NOT_VERIFIED';
-    const refreshHelp = discovery ? discovery.refreshHelp(provider) : picker && metadataRefreshExplanation(picker, refreshAccess);
+    const streamsBusy = () => busy() || discovery.pending;
+    // The Find streams session follows this instance, with or without accounts.
+    discovery.sync(provider);
+    const capabilities = discovery.capabilities(provider) ?? accounts?.catalog?.(provider), refreshAccess = discovery.access(provider);
+    const refreshHelp = accounts ? discovery.refreshHelp(provider) : picker && metadataRefreshExplanation(picker, refreshAccess);
     const streams = section(say({ kind: 'configuredStreams' }), say({ kind: 'configuredStreamsHelp' }) +
       (refreshHelp ? '\n\n' + refreshHelp : '') + '\n\n' + say({ kind: 'streamLimitHelp', max: appLimits().streams }) + '\n\n' + say(CATALOG_NOTICE[provider.service]));
     // Add link, with Android's link icon, where the provider looks up links.
@@ -901,29 +909,31 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       const addLabel = say({ kind: 'addLink' });
       const add = button('', () => addLink(provider), addLabel, 'text-button compact-action'); add.append(icon(LINK, 18), node('span', addLabel));
       // Open at the stream limit too, as on Android: the dialog names it.
-      add.disabled = streamsBusy(); streams.heading.insertBefore(add, streams.heading.lastElementChild);
+      // It waits for the session's capabilities.
+      add.disabled = streamsBusy() || !discovery.linkReady; streams.heading.insertBefore(add, streams.heading.lastElementChild);
     }
     const streamList = node('div'), streamIds = provider.streams.map(stream => stream.id);
-    const reorderStreams = (next: string[]) => { void saveStreams(edit => edit.reorderStreams(provider.id, next)); };
+    const reorderStreams = (next: string[]) => { if (accounts && discovery.active) discovery.reorder(next); else void saveStreams(edit => edit.reorderStreams(provider.id, next)); };
     if (!provider.streams.length) streamList.append(node('p', say({ kind: 'noConfiguredStreams' })));
     for (const stream of provider.streams) {
       const row = node('div', undefined, 'settings-row configured-row'); row.dataset.id = stream.id;
-      const shown = streamTitle(picker!, stream, provider.service), children = discovery?.childrenOf(provider, stream.resource);
+      const shown = streamTitle(picker!, stream, provider.service), children = discovery.childrenOf(provider, stream.resource);
       // A browsable item's title and details are one target, its subtitle naming the action.
       const copy = children ? node('button', undefined, 'row-copy') : node('div', undefined, 'row-copy');
       // A saved real replay length shows in place of the listed one (#713).
       copy.append(node('span', shown), node('small', entryDetails(picker!, shownStream(stream), children?.label)));
       if (children && copy instanceof HTMLButtonElement) {
         copy.type = 'button'; copy.setAttribute('aria-label', say({ kind: 'actionFor', action: children.label, title: shown })); copy.disabled = streamsBusy();
-        copy.onclick = () => discovery?.children(stream.resource, stream.title);
+        copy.onclick = () => discovery.children(stream.resource);
       }
-      const refresh = button('', () => { if (!streamsBusy()) discovery?.refresh(provider, stream); }, say({ kind: 'refreshMetadata', title: stream.title }), 'icon-button');
+      const refresh = button('', () => { if (!streamsBusy()) discovery.refresh(provider, stream); }, say({ kind: 'refreshMetadata', title: stream.title }), 'icon-button');
       refresh.append(icon(REFRESH));
       refresh.disabled = streamsBusy() || !accounts?.refresh || refreshAccess !== 'AVAILABLE';
       const remove = button('', () => removeConfirmation(say({ kind: 'removeStreamQuestion' }), say({ kind: 'removeStreamDetail', title: shown }), edit => {
         if (!edit.current.providers.find(item => item.id === provider.id)?.streams.some(item => item.id === stream.id)) throw Error('Stream unavailable');
         edit.removeStream(provider.id, stream.id);
-      }, undefined, { text: say({ kind: 'remove' }), label: say({ kind: 'confirmRemove', title: shown }), save: saveStreams }),
+      }, undefined, { text: say({ kind: 'remove' }), label: say({ kind: 'confirmRemove', title: shown }),
+        save: update => accounts && discovery.active ? Promise.resolve(discovery.remove(stream.id)) : saveStreams(update) }),
         say({ kind: 'removeStream', title: stream.title }), 'icon-button');
       remove.append(icon(CLOSE)); remove.disabled = streamsBusy();
       const handle = reorderHandle(say({ kind: 'reorderStream', title: stream.title }), streamIds, stream.id, streamList, reorderStreams,
@@ -933,8 +943,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     }
     streams.value.append(streamList);
     // As on Android, the help names each list this instance cannot access and why.
-    const find = section(say({ kind: 'findStreams' }), say({ kind: 'findStreamsHelp' }) + (discovery?.accessHelp(provider) ?? ''));
-    if (discovery) discovery.render(find.value, provider);
+    const find = section(say({ kind: 'findStreams' }), say({ kind: 'findStreamsHelp' }) + discovery.accessHelp(provider));
+    if (accounts) discovery.render(find.value, provider);
     else find.value.append(node('p', sayShell('discoveryUnavailable'), 'muted'));
     container.append(account.value, streams.value, find.value);
   };
@@ -1077,10 +1087,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       }
       settings.append(licenseView.value);
     } else licenseView = undefined;
-    if (screen.startsWith('provider/')) { if (detail) renderProvider(settings, detail); else { discovery?.leave(); if (picker) settings.append(node('p', say({ kind: 'providerUnavailable' }))); } }
+    if (screen.startsWith('provider/')) { if (detail) renderProvider(settings, detail); else { discovery.leave(); if (picker) settings.append(node('p', say({ kind: 'providerUnavailable' }))); } }
     if (accountFocus) [...settings.querySelectorAll<HTMLButtonElement>('.account-actions button')]
       .find(action => action.getAttribute('aria-label') === accountFocus)?.focus({ preventScroll: true });
-    if (discoveryFocus) discovery?.restoreFocus(settings, discoveryFocus);
+    if (discoveryFocus) discovery.restoreFocus(settings, discoveryFocus);
     // As Android's picker: the message below the actions, the recovery line,
     // then the selection's failure below the list.
     const shown = pickerSetup(), raised = recovery(), code = raised?.code, resolved = shown && selection(shown), closing = stopping || routesStopping();
@@ -1245,12 +1255,12 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // Back while Watch starts asks before stopping it (#772).
     if (starting) { event.preventDefault(); closeMenus(); confirmStop(); return; }
     // Back from a provider's child list first, as Android's Back does.
-    if (!watching && screen.startsWith('provider/') && discovery?.back()) { event.preventDefault(); closeMenus(); return; }
+    if (!watching && screen.startsWith('provider/') && discovery.back()) { event.preventDefault(); closeMenus(); return; }
     if (!watching) { closeMenus(); if (screen !== 'sources') { event.preventDefault(); back(); } }
   });
-  window.addEventListener('popstate', () => { if (watching) return; const version = ++navigationVersion; discovery?.leave(); unsaved = undefined; dragCancel?.(); closeMenus(); if (dialog.open) dialog.close();
+  window.addEventListener('popstate', () => { if (watching) return; const version = ++navigationVersion; discovery.leave(); unsaved = undefined; dragCancel?.(); closeMenus(); if (dialog.open) dialog.close();
     void routes.whenIdle().then(() => { if (version === navigationVersion) { routes.leave(); screen = decodeScreen(); void read(); } }); });
-  window.addEventListener('pagehide', () => { navigationVersion++; routes.leave(); discovery?.leave(); dragCancel?.(); });
+  window.addEventListener('pagehide', () => { navigationVersion++; routes.leave(); discovery.leave(); dragCancel?.(); });
   window.addEventListener('blur', () => dragCancel?.());
   store.subscribe(() => { dragCancel?.(); void read(); });
   accounts?.subscribe(render); abemaAccounts?.subscribe(render); playback?.subscribe?.(render);

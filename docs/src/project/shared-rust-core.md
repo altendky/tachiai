@@ -1158,16 +1158,20 @@ The web's Episodes (`app-collection-episodes.ts`) call the same exports as
 Android's `PickerCollectionEpisodes`, with each episode's provider service as
 the key's provider.
 
-The web and desktop Find streams (`app-discovery.ts`) call the same exports
-through `app-catalog-paging.ts`, the web's counterpart of `CatalogPaging.kt`,
-with each entry's provider service as the key's provider. Like Android, it
-treats every listing shown or kept as possibly discarding its continuation
-whenever another catalog call runs (a browse, a refresh or an Add link
-lookup); a listed page renews its own. Its next page, and Retry catalog after
-a failed one, then rebuild that listing. An `IntersectionObserver` on the
-listing's fifth-last entry reports nearing the end, and keyboard focus stays on
-the same control as rows are added. The core loads with the page's WebAssembly
-module; Find streams shows its progress bar until it is ready.
+The web and desktop Find streams (`app-discovery.ts`) is a second host of the
+same session, with each entry's provider service as the key's provider: it
+reads, writes and renders for `find_streams_next`, as Android's controller
+does. The configured streams come from the setup, which the session is told
+of again with `StreamsChanged` when they change elsewhere; the capabilities
+are answered once the accounts have checked each list's access, and a change
+in them (a list's access checked again, such as after the account is forgotten)
+loads the session again, as Android's load does. Add link's
+dialog and the configured streams' Remove and reorder use the session too
+(without accounts only Add link does, by the shared model's link parsers). An
+`IntersectionObserver` on the listing's fifth-last entry reports nearing the
+end, and keyboard focus stays on the same control as rows are added. The core
+loads with the page's WebAssembly module; Find streams shows its progress bar
+until it is ready.
 
 ## Timing
 

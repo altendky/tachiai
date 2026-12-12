@@ -620,6 +620,16 @@ target again. Android's Media3 lands a seek into unbuffered media where asked
 and has no such step. Both end at the requested position, so the visible
 result is the same.
 
+### Media kept behind the playhead
+
+The web and desktop Twitch player and the ABEMA provider frame's player buffer
+ahead by the core's `player_buffer_policy`, as Android's Media3 load control
+does (#1497). Media already played is a separate setting. Media3's load
+control keeps no back buffer of its own. Shaka keeps its default 30 s
+(`bufferBehind`), so a seek back within that media plays it without fetching
+it again. This changes no control or flow; the lead recorded it as a mechanism
+on 2026-12-10.
+
 ### Feed failure reasons and waiting in the browser viewer
 
 The browser viewer ([#971](https://github.com/altendky/tachiai/issues/971))

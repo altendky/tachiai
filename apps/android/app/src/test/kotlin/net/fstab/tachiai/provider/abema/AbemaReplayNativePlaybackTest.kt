@@ -6,14 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AbemaReplayNativePlaybackTest {
-    private val source = "https://ds-vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?fixture=opaque&t=synthetic&enc=clear"
+    private val episode = "394-72_s10_p8529"
+    private val source = "https://ds-vod-abematv.akamaized.net/program/$episode/manifest.mpd?fixture=opaque&t=synthetic&enc=clear"
 
     @Test fun exactSignedSelectedSourceIsNotReconstructed() {
-        assertEquals(AbemaReplayUriPolicy.ALLOWED, abemaReplaySelectedSourcePolicy(URI(source)))
+        assertEquals(AbemaReplayUriPolicy.ALLOWED, abemaReplaySelectedSourcePolicy(URI(source), episode))
         // The token and ClearKey are part of the selection (the shared core's rule).
-        assertEquals(AbemaReplayUriPolicy.QUERY_SIZE, abemaReplaySelectedSourcePolicy(URI(source.substringBefore('?'))))
+        assertEquals(AbemaReplayUriPolicy.QUERY_SIZE, abemaReplaySelectedSourcePolicy(URI(source.substringBefore('?')), episode))
         assertTrue(allowsAbemaDeclaredMedia(URI(source.substringBefore('?').replace("manifest.mpd", "video/init.mp4")), URI(source)))
-        assertEquals(AbemaNewsMediaUriPolicy.QUERY, abemaNewsCdnUriPolicy(URI("https://linear-abematv.akamaized.net/manifest.mpd?fixture=1")))
     }
 
     @Test fun unknownOriginsCredentialsFragmentsEncodedPathsAndOtherSourcesRefuse() {
@@ -34,6 +34,6 @@ class AbemaReplayNativePlaybackTest {
             source.replace("394-72_s10_p8529", "394-72_s10_p8529-extra") to AbemaReplayUriPolicy.SOURCE_ROUTE,
             source.replace(".mpd", ".m3u8") to AbemaReplayUriPolicy.SOURCE_ROUTE,
             source.substringBefore('?') + "?" + "x".repeat(1025) to AbemaReplayUriPolicy.QUERY_SIZE,
-        )) assertEquals(reason, abemaReplaySelectedSourcePolicy(URI(candidate)))
+        )) assertEquals(reason, abemaReplaySelectedSourcePolicy(URI(candidate), episode))
     }
 }

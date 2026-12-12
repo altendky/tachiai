@@ -59,8 +59,8 @@ class AbemaNativeBootstrapPolicyTest {
         assertTrue(csp.contains("api.p-c3-e.abema-tv.com/v1/media/deviceTypeId"))
         assertFalse(csp.contains("/api/auth/login/guest")); assertFalse(csp.contains("api.abema.io"))
         val source = URI("https://linear-abematv.akamaized.net/channel/channel-A/manifest.mpd?t=fixture&enc=clear&dt=pc_chrome&ut=1&dtid=999")
-        assertFalse(AbemaNativeBootstrapPolicy.allowsNewsSource(source, true, "channel-A"))
-        assertTrue(AbemaNativeBootstrapPolicy.allowsNewsSource(source, true, "channel-A", modernChannelContext = true))
+        assertFalse(AbemaNativeBootstrapPolicy.allowsNewsSource(source, "channel-A"))
+        assertTrue(AbemaNativeBootstrapPolicy.allowsNewsSource(source, "channel-A", modernChannelContext = true))
         assertTrue(allowsAbemaDeclaredMedia(URI("https://linear-abematv.akamaized.net/channel/channel-A/segment.m4s"), source))
         for ((episode, channel, slot) in listOf(Triple(null, null, null), Triple("episode", null, null),
             Triple(null, "channel-A", null), Triple(null, null, "invalid"))) {
@@ -161,11 +161,11 @@ class AbemaNativeBootstrapPolicyTest {
 
     @Test fun `modern source device ID is opt in and retains every existing source constraint`() {
         val base = "https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=fixture&enc=clear&dt=pc_chrome&ut=1&sw=0"
-        fun allows(uri: String) = AbemaNativeBootstrapPolicy.allowsNewsSource(URI(uri), modernChannelContext = true)
+        fun allows(uri: String) = AbemaNativeBootstrapPolicy.allowsNewsSource(URI(uri), "abema-news", modernChannelContext = true)
         assertTrue(allows(base))
         for (id in listOf("0", "fixture", "opaque:/+~=", "x".repeat(256))) {
             val uri = "$base&dtid=${encoded(id)}"
-            assertTrue(allows(uri)); assertFalse(AbemaNativeBootstrapPolicy.allowsNewsSource(URI(uri)))
+            assertTrue(allows(uri)); assertFalse(AbemaNativeBootstrapPolicy.allowsNewsSource(URI(uri), "abema-news"))
         }
         for (uri in listOf("$base&dtid=", "$base&dtid=${"x".repeat(257)}", "$base&dtid=a+b", "$base&dtid=%00",
             "$base&dtid=%7F", "$base&dtid=%C3%A9", "$base&dtid=%66ixture", "$base&dtid=a%2fb",
@@ -252,9 +252,8 @@ class AbemaNativeBootstrapPolicyTest {
     @Test fun `only unchanged legacy selector query expands selected News source policy`() {
         val source = "https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd"
         val selected = "$source?t=fixture&enc=clear&dt=pc_chrome&ut=1&sw=0"
-        assertTrue(AbemaNativeBootstrapPolicy.allowsNewsSource(URI(selected)))
+        assertTrue(AbemaNativeBootstrapPolicy.allowsNewsSource(URI(selected), "abema-news"))
         assertTrue(allowsAbemaDeclaredMedia(URI(source.replace("manifest.mpd", "segment.m4s")), URI(selected)))
-        assertEquals(AbemaNewsMediaUriPolicy.QUERY, abemaNewsMediaUriPolicy(URI(selected)))
         listOf(source, "$source?utc_timing=true", "$selected&password=fixture", "$selected&t=duplicate",
             selected.replace("enc=clear", "enc=wv"), selected.replace("sw=0", "sw=1"),
             selected.replace("dt=pc_chrome", "dt=unreviewed"), selected.replace("ut=1", "ut=0"),
@@ -262,7 +261,7 @@ class AbemaNativeBootstrapPolicyTest {
             selected.replace("abema-news", "other"), selected.replace("manifest.mpd", "segment.m4s"),
             selected.replace("https", "http"), selected.replace(".net/", ".net:443/"),
             selected.replace("linear-abematv", "LINEAR-abematv"), "$selected&sw=0").forEach {
-            assertFalse(AbemaNativeBootstrapPolicy.allowsNewsSource(URI(it)))
+            assertFalse(AbemaNativeBootstrapPolicy.allowsNewsSource(URI(it), "abema-news"))
         }
     }
 

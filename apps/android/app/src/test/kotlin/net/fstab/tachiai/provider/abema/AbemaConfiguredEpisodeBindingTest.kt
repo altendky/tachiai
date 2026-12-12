@@ -12,7 +12,7 @@ class AbemaConfiguredEpisodeBindingTest {
     @Test fun twoExactProgramsHaveIndependentMetadataAndNativeSourceAdmission() {
         for (id in listOf("394-72_s10_p8510", "fixture-series_p2")) {
             assertEquals(AbemaReplayUriPolicy.ALLOWED,
-                abemaReplaySelectedSourcePolicy(URI(source(id)), AbemaReplayCdnScope.APPROVED_PROTOTYPE, id))
+                abemaReplaySelectedSourcePolicy(URI(source(id)), id))
             assertEquals(URI(source(id)), parseAbemaEpisodeSourceBinding(binding(id), id))
             val metadata = URI("https://api.p-c3-e.abema-tv.com/v1/video/programs/$id")
             assertTrue(AbemaNativeBootstrapPolicy.allows(metadata, false, "GET", id))
@@ -30,7 +30,7 @@ class AbemaConfiguredEpisodeBindingTest {
         val id = "394-72_s10_p8510"
         for (other in listOf("394-72_s10_p8529", "$id-extra")) {
             assertEquals(AbemaReplayUriPolicy.SOURCE_ROUTE,
-                abemaReplaySelectedSourcePolicy(URI(source(other)), AbemaReplayCdnScope.APPROVED_PROTOTYPE, id))
+                abemaReplaySelectedSourcePolicy(URI(source(other)), id))
             assertNull(parseAbemaEpisodeSourceBinding(binding(id, source(other)), id))
             assertFalse(AbemaNativeBootstrapPolicy.allows(URI("https://api.p-c3-e.abema-tv.com/v1/video/programs/$other"), false, "GET", id))
             assertFalse(AbemaNativeBootstrapPolicy.allows(URI("https://license.p-c3-e.abema-tv.com/abematv-dash?t=synthetic&ct=program&cid=$other"), false, "POST", id))

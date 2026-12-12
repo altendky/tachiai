@@ -73,8 +73,8 @@ import net.fstab.tachiai.provider.abema.AbemaManifestTransitionPolicy
 import net.fstab.tachiai.core.AbemaMediaUrlVerdict
 import net.fstab.tachiai.core.abemaDeclaredMediaVerdict
 import net.fstab.tachiai.provider.abema.AbemaReplayUriPolicy
-import net.fstab.tachiai.provider.abema.abemaReplaySelectedSourcePolicy
-import net.fstab.tachiai.provider.abema.resolveAbemaReplayNativeSource
+import net.fstab.tachiai.provider.abema.historicalAbemaReplaySourcePolicy
+import net.fstab.tachiai.provider.abema.resolveHistoricalAbemaReplayNativeSource
 import net.fstab.tachiai.provider.abema.abemaReplayMuteOriginalVideoScript
 import net.fstab.tachiai.provider.abema.abemaReplayOriginalTimingScript
 import net.fstab.tachiai.provider.abema.abemaNewsCdnUriPolicy
@@ -541,7 +541,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                         { event, code -> logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, DiagnosticKey.SOURCE to event, DiagnosticKey.CODE to code) })
                     sourceRequests.set(requests)
                     try {
-                        val resolved = resolveAbemaReplayNativeSource(uri, requests)
+                        val resolved = resolveHistoricalAbemaReplayNativeSource(uri, requests)
                         check(active() && selectedReplaySource(view, ::active,
                             minOf(deadline, SystemClock.elapsedRealtime() + 10_000)) == uri)
                         resolved
@@ -684,7 +684,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                 if (!active() || SystemClock.elapsedRealtime() >= deadline || browser !== view || !allows(view.url)) completion.complete(null)
                 else {
                     val uri = try { URI(quoted(raw, 12_000) ?: "") } catch (_: Exception) { null }
-                    val verdict = uri?.let(::abemaReplaySelectedSourcePolicy)
+                    val verdict = uri?.let(::historicalAbemaReplaySourcePolicy)
                     logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_SOURCE, DiagnosticKey.NATIVE_SELECTION to (verdict?.name ?: "UNAVAILABLE"))
                     completion.complete(uri?.takeIf { verdict == AbemaReplayUriPolicy.ALLOWED })
                 }

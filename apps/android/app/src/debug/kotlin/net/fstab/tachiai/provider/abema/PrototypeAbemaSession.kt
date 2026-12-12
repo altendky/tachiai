@@ -302,7 +302,7 @@ internal class PrototypeAbemaSession(
         })
         sourceRequests.set(requests)
         return try {
-            val source = resolveAbemaReplayNativeSource(uri, requests)
+            val source = resolveHistoricalAbemaReplayNativeSource(uri, requests)
             check(current(run) && selectedReplaySource(run, minOf(deadline, SystemClock.elapsedRealtime() + 10_000)) == uri)
             source
         } finally { sourceRequests.compareAndSet(requests, null); requests.close() }
@@ -375,7 +375,7 @@ internal class PrototypeAbemaSession(
                 if (!current(run) || SystemClock.elapsedRealtime() >= sourceDeadline || !allows(view.url)) completion.complete(null)
                 else {
                     val uri = try { URI(quoted(raw, 12_000) ?: "") } catch (_: Exception) { null }
-                    val policy = uri?.let(::abemaReplaySelectedSourcePolicy)
+                    val policy = uri?.let(::historicalAbemaReplaySourcePolicy)
                     logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_PROTOTYPE_ABEMA, DiagnosticKey.PHASE to "REPLAY_SOURCE", DiagnosticKey.POLICY to (policy?.name ?: "UNAVAILABLE"))
                     if (uri != null && policy != AbemaReplayUriPolicy.ALLOWED)
                         remember(PrototypeFeedFailure(PrototypeFailureReason.MEDIA_BLOCKED))

@@ -1,0 +1,31 @@
+{
+  "function": "abema_admission_checks",
+  "description": "The order an ABEMA feed's admission checks run in after its lifetime checks (Android abemaBootstrapRefusal and the account monitor, #1553).",
+  "cases": [
+    {
+      "name": "a feed's admission",
+      "input": {
+        "heldAccount": false
+      },
+      "expected": [
+        "selection",
+        "route",
+        "account",
+        "availability",
+        "premium",
+        "chase"
+      ]
+    },
+    {
+      "name": "an admitted account's own checks",
+      "input": {
+        "heldAccount": true
+      },
+      "expected": [
+        "account",
+        "premium",
+        "chase"
+      ]
+    }
+  ]
+}

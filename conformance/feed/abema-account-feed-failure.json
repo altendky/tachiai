@@ -1,0 +1,126 @@
+{
+  "function": "abema_account_feed_failure",
+  "description": "A feed's failed ABEMA account preparation (Android CachedPrototypeAbemaSession failAccount, #1553): a temporary failure is a network failure that may continue an active recovery, a time limit is the preparation's timeout, unconfirmed cleanup stays one, and anything else leaves the account unavailable.",
+  "cases": [
+    {
+      "name": "temporary",
+      "input": {
+        "failure": "temporary"
+      },
+      "expected": {
+        "reason": "networkFailed",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": true,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "timeLimitReached",
+      "input": {
+        "failure": "timeLimitReached"
+      },
+      "expected": {
+        "reason": "preparationTimeout",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "cleanupFailed",
+      "input": {
+        "failure": "cleanupFailed"
+      },
+      "expected": {
+        "reason": "cleanupFailed",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "refused",
+      "input": {
+        "failure": "refused"
+      },
+      "expected": {
+        "reason": "abemaAccountUnavailable",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "notVerified",
+      "input": {
+        "failure": "notVerified"
+      },
+      "expected": {
+        "reason": "abemaAccountUnavailable",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "expired",
+      "input": {
+        "failure": "expired"
+      },
+      "expected": {
+        "reason": "abemaAccountUnavailable",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "failure": "cancelled"
+      },
+      "expected": {
+        "reason": "abemaAccountUnavailable",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "storageFailed",
+      "input": {
+        "failure": "storageFailed"
+      },
+      "expected": {
+        "reason": "abemaAccountUnavailable",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    }
+  ]
+}

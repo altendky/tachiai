@@ -5,12 +5,15 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.core.AbemaChannel
 import net.fstab.tachiai.core.AbemaChannelStatusPlan
+import net.fstab.tachiai.core.abemaChannelBrowseRefusal
 import net.fstab.tachiai.core.abemaChannelLookupId
 import net.fstab.tachiai.core.abemaChannelPage
 import net.fstab.tachiai.core.abemaChannelSearch
 import net.fstab.tachiai.core.abemaChannelStatusPlan
+import net.fstab.tachiai.core.abemaMetadataCatalogFailure
 import net.fstab.tachiai.core.catalogRetryAtMs
 import net.fstab.tachiai.core.catalogSearchQuery
+import net.fstab.tachiai.feature.connections.page
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.catalog.*
@@ -122,15 +125,9 @@ internal class AbemaChannelCatalog(
     }
 
     override fun browse(query: CatalogQuery): CatalogResult<CatalogPage> {
-        if (query.collectionId != null) {
-            return synchronized(operationLock) {
-                clearSnapshot()
-                CatalogResult.Failure(if (query.collectionId in setOf("my_list", "history"))
-                    CatalogFailure.NOT_VERIFIED else CatalogFailure.INVALID_INPUT)
-            }
-        }
-        if (query.parent != null) return synchronized(operationLock) {
-            clearSnapshot(); CatalogResult.Failure(CatalogFailure.UNSUPPORTED)
+        // The shared core's refusal of a browse that is not the channel listing (#1553).
+        abemaChannelBrowseRefusal(query.collectionId, query.parent != null)?.let { refusal ->
+            return synchronized(operationLock) { clearSnapshot(); CatalogResult.Failure(refusal.catalog()) }
         }
         return operation(resetSnapshot = query.cursor == null) { local ->
             val search = search(query)
@@ -206,11 +203,7 @@ internal class AbemaChannelCatalog(
             is CatalogResult.Value -> response.value.also {
                 if (!validEpisodeEntry(it, resource)) throw Abort(CatalogFailure.TEMPORARY)
             }
-            is CatalogResult.Failure -> when (response.reason) {
-                CatalogFailure.RATE_LIMITED -> throw Abort(CatalogFailure.RATE_LIMITED, boundedRetryAt(response.retryAtEpochMs))
-                CatalogFailure.TEMPORARY, CatalogFailure.NOT_FOUND, CatalogFailure.NOT_VERIFIED -> throw Abort(response.reason)
-                else -> throw Abort(CatalogFailure.TEMPORARY)
-            }
+            is CatalogResult.Failure -> metadataFailure(response)
         }
     }
 
@@ -237,12 +230,14 @@ internal class AbemaChannelCatalog(
             is CatalogResult.Value -> response.value.also {
                 if (!validEpisodeEntry(it, resource)) throw Abort(CatalogFailure.TEMPORARY)
             }
-            is CatalogResult.Failure -> when (response.reason) {
-                CatalogFailure.RATE_LIMITED -> throw Abort(CatalogFailure.RATE_LIMITED, boundedRetryAt(response.retryAtEpochMs))
-                CatalogFailure.TEMPORARY, CatalogFailure.NOT_FOUND, CatalogFailure.NOT_VERIFIED -> throw Abort(response.reason)
-                else -> throw Abort(CatalogFailure.TEMPORARY)
-            }
+            is CatalogResult.Failure -> metadataFailure(response)
         }
+    }
+    // A metadata read's failure as the shared core passes it on (#1553); a
+    // rate limit keeps its bounded retry time.
+    private fun metadataFailure(response: CatalogResult.Failure): Nothing {
+        val failure = abemaMetadataCatalogFailure(response.reason.page()).catalog()
+        throw if (failure == CatalogFailure.RATE_LIMITED) Abort(failure, boundedRetryAt(response.retryAtEpochMs)) else Abort(failure)
     }
     companion object { private val retainedSlotTransports = java.util.concurrent.ConcurrentLinkedQueue<AbemaSlotTransport>() }
 

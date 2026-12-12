@@ -11,9 +11,9 @@
 //! requests and clock; nothing here keeps state.
 
 use super::account::account_id;
-use crate::export;
 use crate::provider::text;
 use crate::provider::url::{self, Https};
+use crate::{AbemaApprovalLine, export};
 
 /// The longest URL any approval rule reads.
 const MAX_URL: usize = 8192;
@@ -35,6 +35,19 @@ const EMAIL_SUFFIX: &str = "/email";
 const AUTOMATIC_COMMIT_LIMIT_MS: i64 = 30_000;
 /// One region check's own budget, within the approval's deadline.
 const REGION_CHECK_MS: i64 = 15_000;
+/// Android's limit for clearing the browser's session before a fresh
+/// sign-in, from its start to its confirmed end (#1553).
+const SESSION_RESET_MS: i64 = 5_000;
+/// How often Android's approval browser checks that its owner, operation
+/// and deadline still hold.
+const OWNER_WATCH_MS: i64 = 1_000;
+/// How long the browser's close waits for its route preparation to finish.
+const PREPARED_WAIT_MS: i64 = 1_000;
+/// A leased route's close waits for the owner's confirmation this long
+/// beyond one lease IPC deadline.
+const ROUTE_CLEANUP_EXTRA_MS: i64 = 1_000;
+/// Clearing the browser waits this long beyond the route's cleanup.
+const CLEAR_EXTRA_MS: i64 = 2_000;
 
 /// The approval browser's fixed hosts and limits.
 #[export]
@@ -62,6 +75,18 @@ pub struct AbemaApprovalPolicy {
     pub automatic_commit_limit_ms: i64,
     /// One region check's budget, within the approval's deadline.
     pub region_check_ms: i64,
+    /// Clearing the browser's session before a fresh sign-in, from its
+    /// start to its confirmed end; longer fails the approval (#1553).
+    pub session_reset_ms: i64,
+    /// How often the browser checks that its owner, operation and deadline
+    /// still hold.
+    pub owner_watch_ms: i64,
+    /// How long the browser's close waits for its route preparation.
+    pub prepared_wait_ms: i64,
+    /// How long a leased route's close waits beyond one lease IPC deadline.
+    pub route_cleanup_extra_ms: i64,
+    /// How long clearing the browser waits beyond the route's cleanup.
+    pub clear_extra_ms: i64,
 }
 
 fn strings(values: &[&str]) -> Vec<String> {
@@ -88,6 +113,51 @@ pub fn abema_approval_policy() -> AbemaApprovalPolicy {
         route_hosts,
         automatic_commit_limit_ms: AUTOMATIC_COMMIT_LIMIT_MS,
         region_check_ms: REGION_CHECK_MS,
+        session_reset_ms: SESSION_RESET_MS,
+        owner_watch_ms: OWNER_WATCH_MS,
+        prepared_wait_ms: PREPARED_WAIT_MS,
+        route_cleanup_extra_ms: ROUTE_CLEANUP_EXTRA_MS,
+        clear_extra_ms: CLEAR_EXTRA_MS,
+    }
+}
+
+/// Which kind of request an approval browser's stalled renewal was waiting
+/// on, for its diagnostics.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaApprovalStallKind {
+    /// A top-level page.
+    Main,
+    /// ABEMA's gateway.
+    Gateway,
+    /// A region resource.
+    Region,
+    Other,
+}
+
+/// The kind of a request the browser made: a top-level page, else by its
+/// host (ABEMA's gateway, a region host, anything else).
+#[export]
+pub fn abema_approval_stall_kind(main_frame: bool, host: Option<String>) -> AbemaApprovalStallKind {
+    match host.as_deref() {
+        _ if main_frame => AbemaApprovalStallKind::Main,
+        Some(GATEWAY_HOST) => AbemaApprovalStallKind::Gateway,
+        Some(host) if REGION_HOSTS.contains(&host) => AbemaApprovalStallKind::Region,
+        _ => AbemaApprovalStallKind::Other,
+    }
+}
+
+/// The instructions the approval browser shows once its route is ready: an
+/// automatic renewal's, an email sign-in's, or any other approval's.
+#[export]
+pub fn abema_approval_instruction_line(automatic_return: bool, email: bool) -> AbemaApprovalLine {
+    use AbemaApprovalLine as L;
+    if automatic_return {
+        L::InstructionsAutomatic
+    } else if email {
+        L::Instructions
+    } else {
+        L::InstructionsApproval
     }
 }
 

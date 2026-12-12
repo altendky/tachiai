@@ -22,18 +22,19 @@ import (
 	"time"
 
 	"net.fstab.tachiai/routebridge/internal/hostmatch"
+	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
 const headerLimit = 8192
 
 // MaxConnections bounds authenticated client connections. Chromium opens at
 // most 32 sockets to one proxy; the rest is headroom.
-var MaxConnections = 64
+var MaxConnections = int(transportlimits.Default.DispatcherConnections)
 
 // MaxPending bounds connections that have not yet authenticated, and
 // PendingTimeout how long one may take to send its request headers.
-var MaxPending = 16
-var PendingTimeout = 5 * time.Second
+var MaxPending = int(transportlimits.Default.DispatcherPending)
+var PendingTimeout = transportlimits.Duration(transportlimits.Default.DispatcherPendingMs)
 
 // MaxBody bounds a forwarded plain-HTTP request body.
 const MaxBody = 1 << 20
@@ -62,7 +63,7 @@ func loopbackName(host string) bool {
 
 // TunnelIdleTimeout closes a tunnel after neither direction has made progress
 // for this long. Tests shorten it.
-var TunnelIdleTimeout = 5 * time.Minute
+var TunnelIdleTimeout = transportlimits.Duration(transportlimits.Default.TunnelIdleMs)
 
 var credentialPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
@@ -347,7 +348,7 @@ func (d *Dispatcher) serve(client net.Conn) {
 		reply(client, "503 Service Unavailable")
 		return
 	}
-	client.SetDeadline(time.Now().Add(15 * time.Second))
+	client.SetDeadline(time.Now().Add(transportlimits.Duration(transportlimits.Current().HeaderMs)))
 	if request.Method == http.MethodConnect {
 		d.connect(client, reader, request)
 		return
@@ -366,7 +367,7 @@ func (d *Dispatcher) connect(client net.Conn, reader *bufio.Reader, request *htt
 		reply(client, "400 Bad Request")
 		return
 	}
-	ctx, cancel := context.WithTimeout(d.ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(d.ctx, transportlimits.Duration(transportlimits.Current().DialMs))
 	defer cancel()
 	rule, class := d.route(host)
 	var upstream net.Conn
@@ -456,7 +457,7 @@ func (d *Dispatcher) forward(client net.Conn, reader *bufio.Reader, request *htt
 	request.Header.Del("Proxy-Connection")
 	request.RequestURI = ""
 	request.Close = true
-	ctx, cancel := context.WithTimeout(d.ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(d.ctx, transportlimits.Duration(transportlimits.Current().DialMs))
 	upstream, err := dial(ctx, net.JoinHostPort(host, port))
 	cancel()
 	if err != nil {
@@ -476,7 +477,7 @@ func (d *Dispatcher) forward(client net.Conn, reader *bufio.Reader, request *htt
 	// The request, body included, is sent within one bounded window; only the
 	// response then streams under the idle timeout. One request per
 	// connection: anything pipelined after it is never read.
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(transportlimits.Duration(transportlimits.Current().DialMs))
 	client.SetDeadline(deadline)
 	upstream.SetDeadline(deadline)
 	if request.Write(upstream) != nil {

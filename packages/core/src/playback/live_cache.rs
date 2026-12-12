@@ -19,6 +19,20 @@ const RECORDING_THREADS: i32 = 2;
 /// start of the provider's window.
 const RECORDED_RENDITION_MARGIN_MS: i64 = 10_000;
 
+/// A DASH period's own ID as the rewind buffer keys it: 1 to 256 UTF-16
+/// code units, or none.
+#[export]
+pub fn dash_period_id(id: Option<String>) -> Option<String> {
+    id.filter(|id| (1..=256).contains(&id.encode_utf16().count()))
+}
+
+/// The key the rewind buffer files a DASH period's segments under: its own
+/// ID ([`dash_period_id`]), or `start:` and its start in milliseconds.
+#[export]
+pub fn dash_period_key(id: Option<String>, start_ms: i64) -> String {
+    dash_period_id(id).unwrap_or_else(|| format!("start:{start_ms}"))
+}
+
 /// The rewind buffer's fixed limits.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -1,7 +1,7 @@
 // Pure desktop app policy. Nothing here imports Electron, so the same rules
 // are unit-tested directly and the Electron wiring stays thin.
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
-import type { TachiaiCore, TachiaiModel } from './core.js';
+import { canonicalId, type TachiaiCore, type TachiaiModel } from './core.js';
 
 export const APP_SCHEME = 'tachiai';
 export const APP_ORIGIN = 'tachiai://app';
@@ -196,28 +196,17 @@ export const abemaApiRules = (core: AbemaRequestCore): readonly CorsRule[] => [
 // ABEMA's ClearKey license exchange (#1256): the one JSON POST the player
 // frame's key session sends, from the frame origin, never the app's. The body
 // is neither read nor changed. The URL passes the shared core's license rule
-// (abema_license_allowed, #1373), as on Android. This layer cannot know which
-// content the frame plays, so it binds the license to the content its own ct
-// and cid name: a channel or slot with exactly t, ct and cid, or a replay
-// program that may add the template's tt, tk or dt=web_android. The core
-// reads a slot's channel only for a continuous slot, which names ct=channel.
+// (abema_license_request_admissible, #1373, #1494), as on Android. This layer
+// cannot know which content the frame plays, so the core binds the license
+// to the content its own ct and cid name: a channel or slot with exactly t,
+// ct and cid, or a replay program that may add the template's tt, tk or
+// dt=web_android.
 const ABEMA_LICENSE_HOST = 'license.p-c3-e.abema-tv.com';
-export type AbemaLicenseCore = Pick<TachiaiCore, 'abemaLicenseAllowed' | 'abemaCdnHost'>;
-type AbemaLicenseBinding = Parameters<TachiaiCore['abemaLicenseAllowed']>[2];
-const abemaLicenseBinding = (url: URL): AbemaLicenseBinding | undefined => {
-  const content = url.searchParams.get('ct'), id = url.searchParams.get('cid');
-  if (id === null) return undefined;
-  return content === 'program' ? { kind: 'episode', episodeId: id } :
-    content === 'channel' ? { kind: 'channel', channelId: id, modern: false } :
-      content === 'slot' ? { kind: 'slot', channelId: id, slotId: id, continuous: false } : undefined;
-};
+export type AbemaLicenseCore = Pick<TachiaiCore, 'abemaLicenseRequestAdmissible' | 'abemaCdnHost'>;
 export const abemaLicenseRule = (core: AbemaLicenseCore): CorsRule => ({
   name: 'abema-license', origins: [providerFrameOrigin('abema')],
   patterns: [`https://${ABEMA_LICENSE_HOST}/abematv-dash*`], methods: ['POST'], headers: ['content-type'],
-  matches: url => {
-    const binding = abemaLicenseBinding(url);
-    return binding !== undefined && core.abemaLicenseAllowed(url.href, 'POST', binding, null);
-  },
+  matches: url => core.abemaLicenseRequestAdmissible(url.href, 'POST'),
 });
 
 // ABEMA media: the manifests and segments ABEMA's player frame requests from
@@ -322,25 +311,25 @@ export function withAllowedOrigin(headers: Record<string, string[]>, origin = AP
 
 // Links the app deliberately opens outside itself: provider activation, public
 // provider pages, and the VPN services' pages where a route is set up (#877).
-// They open in the user's default browser.
-const EXTERNAL_HOSTS = ['www.twitch.tv', 'twitch.tv', 'abema.tv', 'account.protonvpn.com', 'windscribe.com'] as const;
+// They open in the user's default browser. The rule and its hosts are the
+// shared core's (external_open_allowed, #1500).
+export const externalOpenAllowed = (core: Pick<TachiaiCore, 'externalOpenAllowed'>, value: string): boolean =>
+  typeof value === 'string' && core.externalOpenAllowed(value);
 
-export function externalOpenAllowed(value: string): boolean {
-  const url = parse(value);
-  return url !== undefined && url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-    (EXTERNAL_HOSTS as readonly string[]).includes(url.hostname);
-}
+// The app's own page: fullscreen, media keys, and the Status panel's Copy
+// button, which writes plain text to the clipboard (#908). This is the app
+// page's plumbing, with no provider involved; only the app's own page has
+// this origin, as app-origin subframes never load.
+const APP_PERMISSIONS = ['fullscreen', 'mediaKeySystem', 'clipboard-sanitized-write'] as const;
 
-// The Status panel's Copy button writes plain text to the clipboard (#908).
-// Only the app's own page has this origin: app-origin subframes never load.
-const ALLOWED_PERMISSIONS = ['fullscreen', 'mediaKeySystem', 'clipboard-sanitized-write'] as const;
-// Provider frames play protected media, so they may use media keys; nothing else.
-const PROVIDER_FRAME_PERMISSIONS = ['mediaKeySystem'] as const;
-
-export function permissionAllowed(permission: string, requestingUrl: string | undefined): boolean {
+// Provider content follows Android's rule, the shared core's
+// (browser_permission_granted, #1500): media keys only, for a provider frame's
+// origin, and only when they are all that is asked (Electron asks one at a time).
+export function permissionAllowed(core: Pick<TachiaiCore, 'browserPermissionGranted'>, permission: string,
+  requestingUrl: string | undefined): boolean {
   if (requestingUrl === undefined) return false;
-  if (isAppUrl(requestingUrl) || requestingUrl === APP_ORIGIN) return (ALLOWED_PERMISSIONS as readonly string[]).includes(permission);
-  return providerFrameOf(requestingUrl) !== undefined && (PROVIDER_FRAME_PERMISSIONS as readonly string[]).includes(permission);
+  if (isAppUrl(requestingUrl) || requestingUrl === APP_ORIGIN) return (APP_PERMISSIONS as readonly string[]).includes(permission);
+  return core.browserPermissionGranted([permission === 'mediaKeySystem' ? 'protectedMedia' : 'other'], providerFrameOf(requestingUrl) !== undefined);
 }
 
 // Subframes may load only provider frame origins (and the blank document a new
@@ -398,8 +387,7 @@ export interface IpcSenderFrame { url: string; origin: string; top: boolean }
 export const appFrameSender = (frame: IpcSenderFrame | undefined, appWindow: boolean) =>
   appWindow && frame !== undefined && frame.top && frame.origin === APP_ORIGIN && isAppEntry(frame.url);
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export const validRouteId = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
+export const validRouteId = (value: unknown): value is string => canonicalId(value);
 export const validRouteProvider = (value: unknown): value is RouteProvider =>
   typeof value === 'string' && (ROUTE_PROVIDERS as readonly string[]).includes(value);
 // Imported text is parsed again in main; this only bounds what is accepted,

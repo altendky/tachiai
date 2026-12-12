@@ -1,0 +1,15 @@
+{
+  "function": "twitch_continue_watching_policy",
+  "description": "Continue watching's access policy (Android's TwitchContinueWatchingCatalog).",
+  "cases": [
+    {
+      "name": "policy",
+      "input": {},
+      "expected": {
+        "collectionId": "continue_watching",
+        "sentinelToken": "tachiai-invalid-bearer",
+        "deadlineMs": 30000
+      }
+    }
+  ]
+}

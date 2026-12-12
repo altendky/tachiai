@@ -24,7 +24,8 @@ import (
 	"net/netip"
 	"sync"
 	"sync/atomic"
-	"time"
+
+	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
 // Native linkage is enabled by the Android build helper's explicit tag;
@@ -130,7 +131,7 @@ func newOpenVPNPacketTunnel(ctx context.Context, content string) (result *openVP
 	}
 	// Native peers may extend their own authentication timers. Keep an
 	// independent preparation deadline even for a Background caller.
-	preparation, cancelPreparation := context.WithTimeout(ctx, 30*time.Second)
+	preparation, cancelPreparation := context.WithTimeout(ctx, transportlimits.Duration(transportlimits.Current().NativePreparationMs))
 	defer cancelPreparation()
 	copy := C.CBytes([]byte(content))
 	client := C.tachiai_ovpn_create((*C.char)(copy), C.size_t(len(content)), 30)

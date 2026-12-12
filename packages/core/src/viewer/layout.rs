@@ -27,6 +27,18 @@ pub struct ViewerMixGains {
     pub b: f64,
 }
 
+/// The mix a viewer starts with: half the overall volume, centred, nothing
+/// muted. Its gains are a player's volume before the viewer applies a mix.
+#[export]
+pub fn viewer_mix_default() -> ViewerMix {
+    ViewerMix {
+        overall: 50,
+        balance: 50,
+        mute_a: false,
+        mute_b: false,
+    }
+}
+
 /// Whether a mix is in range.
 #[export]
 pub fn viewer_mix_valid(mix: ViewerMix) -> bool {
@@ -67,17 +79,6 @@ pub fn viewer_mix_nudge(mix: ViewerMix, delta: i64) -> ViewerMix {
 }
 
 const MIX_MIDDLE: i32 = 50;
-
-/// The mix a viewer opens with: half volume, centred, neither feed muted.
-#[export]
-pub fn viewer_mix_default() -> ViewerMix {
-    ViewerMix {
-        overall: MIX_MIDDLE,
-        balance: MIX_MIDDLE,
-        mute_a: false,
-        mute_b: false,
-    }
-}
 
 /// Centre mix: the balance back to the middle, keeping the volume and mutes.
 #[export]

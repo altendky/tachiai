@@ -144,6 +144,14 @@
    "reason": "The web's service type is closed; no parser."
   },
   {
+   "suites": "resource/is-resource-identity.json",
+   "reason": "Android checks a catalog identity with the model (#1500); the web never checked one."
+  },
+  {
+   "suites": "resource/is-resource-kind.json",
+   "reason": "Android checks a provider ID and resource kind with the model (#1500); the web never checked one."
+  },
+  {
    "suites": "route-inventory/",
    "reason": "The canonical route inventory: the web and desktop route stores call the model for it (#991). parsed-route-info is run through admit."
   },

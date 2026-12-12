@@ -1,5 +1,5 @@
 import type { TachiaiModel } from './app-model';
-import { loadAppModel } from './app-model-loader';
+import { loadAppModel, loadedAppModel } from './app-model-loader';
 import { checkedTwitchAppDocument, clearedTwitchAppDocument, formerTwitchAppForget, migratedTwitchAppDocument, TwitchAppRecordUnreadable,
   validTwitchAppInstance, validTwitchAppRevision, validTwitchAppStoredDocument, type TwitchAppStoredDocument } from './twitch-app-grant';
 
@@ -49,7 +49,7 @@ export class TwitchAppAccountStore implements TwitchAppAccountStorage {
     if (this.channel) return;
     try {
       this.channel = new BroadcastChannel('tachiai-twitch-accounts-v1');
-      this.channel.onmessage = event => { if (validTwitchAppInstance(event.data)) this.notify(event.data, false); };
+      this.channel.onmessage = event => { if (validTwitchAppInstance(loadedAppModel(), event.data)) this.notify(event.data, false); };
     } catch { /* A foreground recheck still verifies the durable revision. */ }
   }
   private notify(instanceId: string, broadcast = true) {
@@ -62,7 +62,7 @@ export class TwitchAppAccountStore implements TwitchAppAccountStorage {
     }
   }
   subscribe(instanceId: string, changed: () => void): () => void {
-    if (!validTwitchAppInstance(instanceId)) throw storageError();
+    if (!validTwitchAppInstance(loadedAppModel(), instanceId)) throw storageError();
     const entries = this.listeners.get(instanceId) ?? new Set(); entries.add(changed); this.listeners.set(instanceId, entries);
     this.listen();
     return () => {
@@ -82,8 +82,9 @@ export class TwitchAppAccountStore implements TwitchAppAccountStorage {
   // deleted. `change` may then replace the current record.
   private async transact<T>(instanceId: string,
     change: (current: TwitchAppStoredDocument | undefined, put: (document: string) => TwitchAppStoredDocument) => T): Promise<{ value: T; wrote: boolean }> {
-    if (!validTwitchAppInstance(instanceId)) throw storageError();
-    const model = await this.loaded(), db = await this.database;
+    const model = await this.loaded();
+    if (!validTwitchAppInstance(model, instanceId)) throw storageError();
+    const db = await this.database;
     return new Promise((resolve, reject) => {
       const tx = db.transaction('accounts', 'readwrite'), store = tx.objectStore('accounts');
       const stored = store.get(key(instanceId)), former = store.get(instanceId);
@@ -97,11 +98,11 @@ export class TwitchAppAccountStore implements TwitchAppAccountStorage {
           let current: TwitchAppStoredDocument | undefined;
           if (stored.result !== undefined) {
             unreadable = true;
-            if (!validTwitchAppStoredDocument(stored.result)) throw storageError();
+            if (!validTwitchAppStoredDocument(model, stored.result)) throw storageError();
             current = { revision: stored.result.revision, document: checkedTwitchAppDocument(model, stored.result.document, instanceId) };
             unreadable = false;
             if (former.result !== undefined) {
-              if (formerTwitchAppForget(former.result, instanceId)) current = put(clearedTwitchAppDocument(model, instanceId));
+              if (formerTwitchAppForget(model, former.result, instanceId)) current = put(clearedTwitchAppDocument(model, instanceId));
               store.delete(instanceId); wrote = true;
             }
           } else if (former.result !== undefined) {
@@ -110,7 +111,7 @@ export class TwitchAppAccountStore implements TwitchAppAccountStorage {
             unreadable = false;
             const written = current = put(migrated), copy = store.get(key(instanceId));
             copy.onsuccess = () => {
-              if (!validTwitchAppStoredDocument(copy.result) || copy.result.revision !== written.revision || copy.result.document !== written.document)
+              if (!validTwitchAppStoredDocument(model, copy.result) || copy.result.revision !== written.revision || copy.result.document !== written.document)
                 tx.abort();
             };
             store.delete(instanceId);
@@ -127,7 +128,7 @@ export class TwitchAppAccountStore implements TwitchAppAccountStorage {
     return value;
   }
   async replace(instanceId: string, expectedRevision: string | null, document: string): Promise<TwitchAppStoredDocument | undefined> {
-    if (expectedRevision !== null && !validTwitchAppRevision(expectedRevision)) throw storageError();
+    if (expectedRevision !== null && !validTwitchAppRevision(await this.loaded(), expectedRevision)) throw storageError();
     const { value, wrote } = await this.transact(instanceId, (current, put) =>
       (current?.revision ?? null) === expectedRevision ? put(document) : undefined);
     if (wrote) this.notify(instanceId);
@@ -137,8 +138,9 @@ export class TwitchAppAccountStore implements TwitchAppAccountStorage {
   // do. A former record not yet migrated is replaced too, and returned when
   // the model reads it, so its token is still revoked.
   async clear(instanceId: string): Promise<{ previous?: TwitchAppStoredDocument; unknown: boolean }> {
-    if (!validTwitchAppInstance(instanceId)) throw storageError();
-    const model = await this.loaded(), db = await this.database;
+    const model = await this.loaded();
+    if (!validTwitchAppInstance(model, instanceId)) throw storageError();
+    const db = await this.database;
     const result = await new Promise<{ previous?: TwitchAppStoredDocument; unknown: boolean }>((resolve, reject) => {
       const tx = db.transaction('accounts', 'readwrite'), store = tx.objectStore('accounts');
       const stored = store.get(key(instanceId)), former = store.get(instanceId);
@@ -147,11 +149,11 @@ export class TwitchAppAccountStore implements TwitchAppAccountStorage {
         try {
           if (stored.result !== undefined) {
             try {
-              if (!validTwitchAppStoredDocument(stored.result)) throw storageError();
+              if (!validTwitchAppStoredDocument(model, stored.result)) throw storageError();
               previous = { revision: stored.result.revision, document: checkedTwitchAppDocument(model, stored.result.document, instanceId) };
             } catch { unknown = true; }
           }
-          if (former.result !== undefined && !formerTwitchAppForget(former.result, instanceId)) {
+          if (former.result !== undefined && !formerTwitchAppForget(model, former.result, instanceId)) {
             if (stored.result !== undefined) unknown = true;
             else {
               try { previous = { revision: crypto.randomUUID(), document: migratedTwitchAppDocument(model, former.result, instanceId) }; }

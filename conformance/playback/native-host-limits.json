@@ -1,0 +1,44 @@
+{
+  "function": "native_host_limits",
+  "description": "A native host's mechanism bounds (#1500): route DNS, backend close and lease IPC; egress scopes; the route owner's verdict; startup cleanup; the failure journal's writer; bounded HTTPS GETs; route file reads; browser diagnostic budgets; and the developer probes.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "routeDnsMs": 10000,
+        "routeBackendCloseMs": 1000,
+        "routeLeaseIpcMs": 5000,
+        "routeLeaseCloseMs": 4000,
+        "progressingMediaSetups": 64,
+        "egressLookups": 4,
+        "egressBindings": 4,
+        "egressSocketCreations": 32,
+        "egressOwnedSockets": 64,
+        "egressSocketCloseMs": 1000,
+        "egressLifetimeMs": 90000,
+        "egressWaitSliceMs": 25,
+        "egressAddresses": 32,
+        "egressAddressBytes": 4096,
+        "routeOwnerVerdictMs": 30000,
+        "startupCleanupSliceMs": 50,
+        "startupCleanupThreads": 2,
+        "startupCleanupQueue": 32,
+        "failureJournalQueue": 256,
+        "failureJournalBatch": 32,
+        "failureJournalIdleMs": 5000,
+        "httpsGetBytes": 8388608,
+        "httpsGetTimeoutMs": 5000,
+        "connectionImportMs": 10000,
+        "browserResourceEvents": 16,
+        "browserSubresourceFailures": 8,
+        "browserConsoleLevels": 2,
+        "browserGeometryChanges": 32,
+        "accessProbeMs": 30000,
+        "accessProbeTimeoutMs": 10000,
+        "accessProbeChannelsBytes": 1048576,
+        "accessProbeManifestBytes": 262144
+      }
+    }
+  ]
+}

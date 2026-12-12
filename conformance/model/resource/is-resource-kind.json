@@ -1,0 +1,97 @@
+{
+  "function": "is_resource_kind",
+  "description": "A provider ID or resource kind, [a-z][a-z0-9_-]{0,31} (#1500).",
+  "cases": [
+    {
+      "name": "token",
+      "input": {
+        "value": "slot"
+      },
+      "expected": true
+    },
+    {
+      "name": "underscore and hyphen",
+      "input": {
+        "value": "slot_group-2"
+      },
+      "expected": true
+    },
+    {
+      "name": "one letter",
+      "input": {
+        "value": "a"
+      },
+      "expected": true
+    },
+    {
+      "name": "32 characters",
+      "input": {
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": true
+    },
+    {
+      "name": "33 characters",
+      "input": {
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "value": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "leading number",
+      "input": {
+        "value": "1slot"
+      },
+      "expected": false
+    },
+    {
+      "name": "leading underscore",
+      "input": {
+        "value": "_slot"
+      },
+      "expected": false
+    },
+    {
+      "name": "upper case",
+      "input": {
+        "value": "Slot"
+      },
+      "expected": false
+    },
+    {
+      "name": "dot",
+      "input": {
+        "value": "slot.x"
+      },
+      "expected": false
+    },
+    {
+      "name": "slash",
+      "input": {
+        "value": "slot/x"
+      },
+      "expected": false
+    },
+    {
+      "name": "space",
+      "input": {
+        "value": "slot x"
+      },
+      "expected": false
+    },
+    {
+      "name": "non-ASCII",
+      "input": {
+        "value": "slöt"
+      },
+      "expected": false
+    }
+  ]
+}

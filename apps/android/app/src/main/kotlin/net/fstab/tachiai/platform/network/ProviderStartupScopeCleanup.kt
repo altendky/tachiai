@@ -7,6 +7,7 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
 import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
 import net.fstab.tachiai.platform.diagnostics.logTag
@@ -128,7 +129,7 @@ internal class ProviderStartupCleanupRegistry(private val worker: Executor,
                     remaining <= 0 -> ProviderStartupCleanupAdmission.DEADLINE
                     records.isNullOrEmpty() -> ProviderStartupCleanupAdmission.READY
                     else -> {
-                        try { lock.wait(minOf(remaining, 50L)) }
+                        try { lock.wait(minOf(remaining, NATIVE_HOST_LIMITS.startupCleanupSliceMs)) }
                         catch (_: InterruptedException) {
                             Thread.currentThread().interrupt()
                             return ProviderStartupCleanupAdmission.CANCELLED
@@ -150,7 +151,8 @@ internal class ProviderStartupCleanupRegistry(private val worker: Executor,
 // Process-owned retirement survives Activity/composable replacement. Queue
 // rejection retains an uncertain scope rather than forgetting its resources.
 internal object ProviderStartupScopeCleanup {
-    private val worker = ThreadPoolExecutor(2, 2, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
+    private val worker = ThreadPoolExecutor(NATIVE_HOST_LIMITS.startupCleanupThreads, NATIVE_HOST_LIMITS.startupCleanupThreads, 0,
+        TimeUnit.MILLISECONDS, ArrayBlockingQueue(NATIVE_HOST_LIMITS.startupCleanupQueue),
         { task -> Thread(task, "provider-startup-cleanup").apply { isDaemon = true } }, ThreadPoolExecutor.AbortPolicy())
     private val quarantineSources = java.util.concurrent.CopyOnWriteArrayList<(String) -> Boolean>()
     private val registry = ProviderStartupCleanupRegistry(worker, ::event, SystemClock::elapsedRealtime).also {

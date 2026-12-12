@@ -1,5 +1,6 @@
 import type { IpcMain, WebContents } from 'electron';
 import { TWITCH_APP_DOCUMENT_LIMIT, validTwitchAppInstance, validTwitchAppRevision } from '#shared/twitch-app-grant';
+import { checkingModel } from './core.js';
 import { isAppUrl } from './policy.js';
 import { fromAppFrame } from './route-ipc.js';
 import type { TwitchAccountResult, TwitchAccountStore } from './twitch-account-store.js';
@@ -28,14 +29,14 @@ const formerSize = (value: unknown): boolean => { try { return JSON.stringify(va
 export function installTwitchAccountIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, store: TwitchAccountStore): void {
   const handle = (channel: string, valid: (args: unknown[]) => boolean, run: (args: any[]) => Promise<TwitchAccountResult<unknown>>, changes = false) =>
     ipc.handle(channel, async (event, ...args: unknown[]) => {
-      if (!fromAppFrame(event, appWindows) || !validTwitchAppInstance(args[0]) || !valid(args)) throw Error('Refused');
+      if (!fromAppFrame(event, appWindows) || !validTwitchAppInstance(checkingModel(), args[0]) || !valid(args)) throw Error('Refused');
       const result = await run(args);
       if (changes && result.ok && result.value !== null && result.value !== 'kept')
         for (const contents of appWindows) if (contents !== event.sender && isAppUrl(contents.getURL())) contents.send(TWITCH_ACCOUNT_CHANNELS.changed, args[0]);
       return result;
     });
   handle(TWITCH_ACCOUNT_CHANNELS.read, args => args.length === 1, ([id]) => store.read(id));
-  handle(TWITCH_ACCOUNT_CHANNELS.replace, args => args.length === 3 && (args[1] === null || validTwitchAppRevision(args[1])) &&
+  handle(TWITCH_ACCOUNT_CHANNELS.replace, args => args.length === 3 && (args[1] === null || validTwitchAppRevision(checkingModel(), args[1])) &&
     typeof args[2] === 'string' && args[2].length <= TWITCH_APP_DOCUMENT_LIMIT, ([id, revision, document]) => store.replace(id, revision, document), true);
   handle(TWITCH_ACCOUNT_CHANNELS.clear, args => args.length === 1, ([id]) => store.clear(id), true);
   handle(TWITCH_ACCOUNT_CHANNELS.migrate, args => args.length === 2 && formerSize(args[1]),

@@ -1,9 +1,9 @@
 {
   "function": "viewer_mix_default",
-  "description": "The mix a viewer opens with: half volume, centred, neither feed muted (Android's TwoFeedMix defaults).",
+  "description": "The mix a viewer starts with (#1500): half the overall volume, centred, nothing muted.",
   "cases": [
     {
-      "name": "the default",
+      "name": "default",
       "input": {},
       "expected": {
         "overall": 50,

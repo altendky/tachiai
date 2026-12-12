@@ -72,6 +72,9 @@ export interface AppAccounts {
   lookup?(provider: AppProvider, input: string, signal: AbortSignal): Promise<Omit<AppStream, 'id'>>;
   refresh?(provider: AppProvider, resource: AppResource, signal: AbortSignal): Promise<Omit<AppStream, 'id'>>;
   catalog?(provider: AppProvider): AppCatalogCapabilities | undefined;
+  // A capability read, when Find streams loads an instance: a capability
+  // whose access needs a proof proves it again (Android's load()).
+  readCatalog?(provider: AppProvider): void;
   canDiscover?(provider: AppProvider): boolean;
   // Why discovery is unavailable, as Android's catalog access names it.
   access?(provider: AppProvider): AppCatalogAccess;

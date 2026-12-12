@@ -25,7 +25,7 @@ pub(crate) const CATALOG_SCOPE: &str = "user:read:follows";
 /// observed in independent clients. Not Tachiai's registration or a secret.
 pub(crate) const SMART_TV_CLIENT_ID: &str = "ue6666qo983tsx6so1t0vnawi233wa"; // gitleaks:allow public client identifier, not a token
 /// The longest answer read from an authorization endpoint.
-const RESPONSE_LIMIT_BYTES: i64 = 16 * 1024;
+pub(super) const RESPONSE_LIMIT_BYTES: i64 = 16 * 1024;
 
 /// Twitch's account schedule and request limits.
 #[export]

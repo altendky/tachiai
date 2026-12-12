@@ -1,0 +1,91 @@
+{
+  "function": "twitch_session_outcome",
+  "description": "How an account operation's end leaves the saved account (TwitchCatalogSession's results; the web account's state and failure).",
+  "cases": [
+    {
+      "name": "a check that may not refresh an expired grant leaves it unverified",
+      "input": {"event":{"kind":"unverified","refused":false}},
+      "expected": {"state":"unverified","failure":"expired"}
+    },
+    {
+      "name": "a check that may not refresh a refused grant leaves it unverified",
+      "input": {"event":{"kind":"unverified","refused":true}},
+      "expected": {"state":"unverified","failure":"rejected"}
+    },
+    {
+      "name": "an expired grant needs reconnecting",
+      "input": {"event":{"kind":"expired"}},
+      "expected": {"state":"reconnectRequired","failure":"expired"}
+    },
+    {
+      "name": "no answer is a temporary network failure",
+      "input": {"event":{"kind":"unanswered"}},
+      "expected": {"state":"temporaryFailure","failure":"network"}
+    },
+    {
+      "name": "a malformed validation is temporary",
+      "input": {"event":{"kind":"validationFailed","failure":"invalidResponse"}},
+      "expected": {"state":"temporaryFailure","failure":"invalidResponse"}
+    },
+    {
+      "name": "a validation without an answer is temporary",
+      "input": {"event":{"kind":"validationFailed","failure":"network"}},
+      "expected": {"state":"temporaryFailure","failure":"network"}
+    },
+    {
+      "name": "a refused validation needs reconnecting",
+      "input": {"event":{"kind":"validationFailed","failure":"rejected"}},
+      "expected": {"state":"reconnectRequired","failure":"rejected"}
+    },
+    {
+      "name": "another user's grant needs reconnecting",
+      "input": {"event":{"kind":"validationFailed","failure":"userMismatch"}},
+      "expected": {"state":"reconnectRequired","failure":"userMismatch"}
+    },
+    {
+      "name": "another client's grant needs reconnecting",
+      "input": {"event":{"kind":"validationFailed","failure":"clientMismatch"}},
+      "expected": {"state":"reconnectRequired","failure":"clientMismatch"}
+    },
+    {
+      "name": "another scope needs reconnecting",
+      "input": {"event":{"kind":"validationFailed","failure":"scopeMismatch"}},
+      "expected": {"state":"reconnectRequired","failure":"scopeMismatch"}
+    },
+    {
+      "name": "an expired validation needs reconnecting",
+      "input": {"event":{"kind":"validationFailed","failure":"expired"}},
+      "expected": {"state":"reconnectRequired","failure":"expired"}
+    },
+    {
+      "name": "a refresh without an answer needs reconnecting",
+      "input": {"event":{"kind":"replacementFailed","failure":"network"}},
+      "expected": {"state":"reconnectRequired","failure":"network"}
+    },
+    {
+      "name": "a malformed refresh needs reconnecting",
+      "input": {"event":{"kind":"replacementFailed","failure":"invalidResponse"}},
+      "expected": {"state":"reconnectRequired","failure":"invalidResponse"}
+    },
+    {
+      "name": "a refused refresh needs reconnecting",
+      "input": {"event":{"kind":"replacementFailed","failure":"rejected"}},
+      "expected": {"state":"reconnectRequired","failure":"rejected"}
+    },
+    {
+      "name": "a refresh out of time needs reconnecting",
+      "input": {"event":{"kind":"replacementFailed","failure":"expired"}},
+      "expected": {"state":"reconnectRequired","failure":"expired"}
+    },
+    {
+      "name": "a record of another client needs reconnecting",
+      "input": {"event":{"kind":"storageFailed","clientMismatch":true}},
+      "expected": {"state":"reconnectRequired","failure":"clientMismatch"}
+    },
+    {
+      "name": "any other storage failure is one",
+      "input": {"event":{"kind":"storageFailed","clientMismatch":false}},
+      "expected": {"state":"storageFailure","failure":null}
+    }
+  ]
+}

@@ -408,8 +408,11 @@ test('concurrent users share one refresh of the same pair', async ({ page }) => 
   expect(controllers).toEqual({ outcomes: ['connected', 'connected', 'connected'], refresh: 1, renewed: true });
 });
 
+// The account keeps the refresh's authorization failure, as Android's
+// session reports it (#1491): any status but 200 is a rejection.
 test('a rejected, lost, late or mismatched refresh requires reconnecting and never resends the old refresh token', async ({ page }) => {
-  for (const change of [{ refreshStatus: 400 }, { refreshStatus: 401 }, { refreshFailure: true }, { refreshStatus: 503 }, { renewedUser: '99999' }, { late: true }]) {
+  for (const [change, accountFailure] of [[{ refreshStatus: 400 }, 'rejected'], [{ refreshStatus: 401 }, 'rejected'], [{ refreshFailure: true }, 'network'],
+    [{ refreshStatus: 503 }, 'rejected'], [{ renewedUser: '99999' }, 'userMismatch'], [{ late: true }, 'expired']] as const) {
     await fixture(page, { ...change, holdRefresh: 'late' in change }); await connect(page);
     if ('late' in change) {
       await page.evaluate(() => { const f = (window as any).accountTest; f.flags.rejected = ['SYNTHETIC_ACCESS']; f.checking = f.account.check(); });
@@ -424,7 +427,8 @@ test('a rejected, lost, late or mismatched refresh requires reconnecting and nev
       return { checked, observed, marker: saved.grant.refreshing === true, again, restoredPeer, refresh: f.counts.refresh, noValidation: f.counts.validate === validations,
         canRefresh: f.account.canRefresh(), current: f.account.current() };
     });
-    expect(result).toMatchObject({ checked: 'failed', observed: { connected: false, hasSavedGrant: true, state: 'failed', reason: 'expired' }, marker: true,
+    expect(result, JSON.stringify(change)).toMatchObject({ checked: 'failed', observed: { connected: false, hasSavedGrant: true, state: 'failed', reason: 'expired',
+      accountState: 'reconnectRequired', accountFailure }, marker: true,
       again: 'failed', restoredPeer: 'failed', refresh: 1, noValidation: true, canRefresh: false, current: false });
     // Reconnecting replaces the marker with a fresh pair and revokes the old access token.
     const reconnected = await page.evaluate(async () => {
@@ -1004,6 +1008,15 @@ test('a failed sign-in has Android\'s classification', async ({ page }) => {
     await f.account.connect(); return f.account.observe().signInFailure ?? null;
   });
   expect(cleared).toBeNull();
+  await page.evaluate(() => (window as any).accountTest.account.dispose());
+  // A new token's validation reads any status but 200 as Twitch's refusal,
+  // as Android's sign-in does (#1491).
+  await fixture(page, { validationStatus: 503 });
+  const unavailable = await page.evaluate(async () => {
+    const f = (window as any).accountTest; await f.account.connect(); f.clock.mono += 1000;
+    return { answer: await f.account.poll(), ended: f.account.observe().signInFailure };
+  });
+  expect(unavailable).toEqual({ answer: 'failed', ended: { kind: 'auth', failure: 'rejected' } });
 });
 
 test('a failed sign-in shows the core\'s two lines, as Android does', async ({ page }) => {

@@ -693,6 +693,9 @@ functions! {
     twitch_validation_proof(validated_ms, deadline_ms, now_ms);
     twitch_validation_response(response);
     twitch_validation_status(status, allow_refresh);
+    twitch_session_outcome(event);
+    twitch_validation_answer(status, body, expected_user_id);
+    reveal_twitch_token_answer(status, body);
     // Provider responses (#991).
     abema_channels(body_text) -> Result;
     abema_account_challenge_deadline(text, began_elapsed_ms, now_elapsed_ms) -> Result;

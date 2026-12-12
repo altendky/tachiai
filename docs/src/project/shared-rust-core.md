@@ -1521,9 +1521,10 @@ ported from Android's selection with its tests turned into vectors under
 | --- | --- | --- | --- |
 | Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) | `pickerAssign`, `pickerAssignEpisode`, `pickerSetupRead`, `pickerApply` |
 | Former built-in entries | `configured_legacy_id`, `picker_legacy_twitch_live` | Not yet (`configuredLegacyId`, `legacyTwitchLiveSource`) | The model's web setup migration |
-| Playable identities | `picker_playback`, `picker_playback_kind` (live or replay, #1497), `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerPlaybackKind` (replay positions and recovery's live flag), `pickerCollectionEpisodes` |
+| Playable identities | `picker_playback`, `picker_playback_kind` (live or replay, #1497), `picker_playback_provider`, `picker_feed_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported`, `ConfiguredPlaybackFeed` (its check) and `PickerFeed.native` (#1559) | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerPlaybackKind` (replay positions and recovery's live flag), `pickerCollectionEpisodes` |
 | Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
-| Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
+| Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines`, `picker_messages`, `PickerPlaybackBlock`, `picker_playback_block`, `picker_recovery_body` (#1559) | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`), `PrototypeActivity` (`showPicker`, `updateRecoveryState`, `showRecoveryDialog`) | `pickerStatusLines`, `app-main.ts` (`render`, `showRecovery`) |
+| Rows and Episodes page (#1559) | `PickerChosenEpisode`, `PickerStreamRow`, `picker_stream_row`, `collection_episodes_lines` | `PrototypeSourcePicker` (its rows and `CollectionEpisodesPage`) | `app-main.ts` (`renderSources`, `renderEpisodes`) |
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) and its proxy clear (`proxy_clear_ms`, #1498) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
 | Playback notices | `PlaybackNotice`, `playback_notice_text`, `playback_stopped_text`, `viewer_stop_notice` | `PrototypeActivity` (`noticeLine`, `stopToPicker`, `viewerStopNotice`) | `app-main.ts` (`playbackLine`), `BrowserAppPlayback.watch` (an engine stop's line) |
 | Restart relays and preparation (#1381) | `restart_relay_text`, `restart_relay_limits`, `restart_message_shown`, `picker_restore_failed_text`, `preparing_feeds_text` | `PlaybackRestartActivity`, `MainProcessRestartActivity`, `RestartRelay.kt` (with the old process's exit wait, the relays' poll and the journal flush, #1498), `PrototypeRecoveryKind` (`PICKER_RESTORE_FAILED`), `PrototypeActivity` (the preparation page) | not used (no restart relay or preparation page) |
@@ -1537,8 +1538,13 @@ ported from Android's selection with its tests turned into vectors under
   the host keeps the first category raised. A cleanup still running
   `cleanup_recovery_policy().timeout_ms` (20 s) after it began is
   unconfirmed. Android's other recovery category, a picker restore failure,
-  stays Kotlin. The dialog's title stays in each platform; its explanation and
-category line are `playback_notice_text`'s `RecoveryDetails`.
+  stays Kotlin. The dialog's title stays in each platform; its explanation
+  is `picker_recovery_body`: what the incident left behind, the category
+  line (`playback_notice_text`'s `RecoveryDetails`) and, after a failed
+  restart, `RestartFailed`. `picker_playback_block` gives the picker's
+  recovery line (the incident's `PlaybackBlocked`, or `RouteStoppingWait`
+  while a route or cleanup is still stopping), whether Recovery options is
+  offered, and whether anything holds playback.
 - **Playback notices.** The picker's lines about Watch, stops, recovery, the
   saved setup and the A/B choices are `PlaybackNotice`s. A stop the route
   engine imposes (`ViewerStop`) maps through `viewer_stop_notice`: an
@@ -1604,7 +1610,20 @@ category line are `playback_notice_text`'s `RecoveryDetails`.
 - **Watch** is enabled when the selection is ready, the setup was read and
   nothing else holds playback. The selection's reason shows once the setup
   was first read, followed by "Provider setup must be read successfully
-  before playback." when it could not be read.
+  before playback." when it could not be read. The web's own setup saves in
+  flight also hold Watch, without a line (`picker_playback_block`'s
+  `saving`); Android saves setup in its other screens and reads it again
+  when the picker returns, holding Watch until it is read.
+- **Messages and rows** (#1559). `picker_messages` puts the saved setup's
+  message in place of the latest playback message, then the A/B choices'
+  message. `picker_stream_row` gives a configured stream's lines under its
+  title: a collection the host lists episodes of names each feed's chosen
+  episode or asks for one (and offers Episodes ›), another collection says
+  to choose a stream in Providers, a channel shows its live status while it
+  has one, and any other stream its known saved availability.
+  `collection_episodes_lines` gives the Episodes page's status while a load
+  runs (Android's account check; the web lists as a guest and has none), its
+  failure once it ended, and that a load found no episodes.
 
 Hosts keep their streams, instances, saved selection and storage, and pass
 identities as `CatalogResourceKey` (intents by Android's names, for example

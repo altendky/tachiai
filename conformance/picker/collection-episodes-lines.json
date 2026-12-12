@@ -1,0 +1,110 @@
+{
+  "function": "collection_episodes_lines",
+  "description": "The Episodes page's lines below its episodes (Android's CollectionEpisodesPage): the host's status while a load runs, the failure once it ended, and that a collection lists no episodes once a load found none.",
+  "cases": [
+    {
+      "name": "nothing before the first load",
+      "input": {
+        "loading": false,
+        "loaded": false,
+        "empty": true,
+        "status": null,
+        "failure": null
+      },
+      "expected": []
+    },
+    {
+      "name": "a load's status while it runs",
+      "input": {
+        "loading": true,
+        "loaded": false,
+        "empty": true,
+        "status": "Renewing account…",
+        "failure": null
+      },
+      "expected": [
+        {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Renewing account…"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a status after its load ended is not shown",
+      "input": {
+        "loading": false,
+        "loaded": true,
+        "empty": false,
+        "status": "Renewing account…",
+        "failure": null
+      },
+      "expected": []
+    },
+    {
+      "name": "a failure once its load ended",
+      "input": {
+        "loading": false,
+        "loaded": true,
+        "empty": true,
+        "status": null,
+        "failure": "Episodes could not be loaded."
+      },
+      "expected": [
+        {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Episodes could not be loaded."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a failure is hidden while a retry runs",
+      "input": {
+        "loading": true,
+        "loaded": true,
+        "empty": true,
+        "status": null,
+        "failure": "Episodes could not be loaded."
+      },
+      "expected": []
+    },
+    {
+      "name": "a load that found no episodes",
+      "input": {
+        "loading": false,
+        "loaded": true,
+        "empty": true,
+        "status": null,
+        "failure": null
+      },
+      "expected": [
+        {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "This collection has no episodes."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "listed episodes need no line",
+      "input": {
+        "loading": false,
+        "loaded": true,
+        "empty": false,
+        "status": null,
+        "failure": null
+      },
+      "expected": []
+    }
+  ]
+}

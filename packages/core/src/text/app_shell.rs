@@ -1,5 +1,5 @@
 //! The web and desktop app's own lines (#1382 follow-up): states only that
-//! host has, such as a page served without account, discovery or playback
+//! host has, such as a page served without account or discovery
 //! support, and the desktop app's Check for updates dialogs. Android has no
 //! equivalent for these; where it has one, the hosts use Android's line
 //! instead (`catalog_failure_text`, `SettingsLine`).
@@ -21,7 +21,6 @@ pub enum AppShellLine {
     /// ABEMA's account help on a page without ABEMA account support.
     AbemaAccountHelp,
     DiscoveryUnavailable,
-    PlaybackUnavailable,
     /// Watch ended without a startup status of its own.
     PlaybackStartFailed,
     /// The page heading for a provider that no longer exists.
@@ -46,7 +45,6 @@ pub fn app_shell_text(line: AppShellLine) -> Text {
              streams, routes and other instances."
         }
         L::DiscoveryUnavailable => "Stream discovery is not available yet.",
-        L::PlaybackUnavailable => "Playback is not connected yet.",
         L::PlaybackStartFailed => {
             "Playback could not start. Review the selected provider connection."
         }

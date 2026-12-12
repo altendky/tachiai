@@ -2,10 +2,10 @@
 //! labels and dialogs (#1317, with Android's wording:
 //! `A/feature/presentation/PrototypeSourcePicker.kt` and `PrototypeActivity.kt`).
 
-use super::Text;
+use super::{CatalogNotice, PlaybackNotice, Text, catalog_notice_text, playback_notice_text};
 use crate::{
-    CleanupRecovery, PickerLiveStatus, PickerSelectionFailure, PickerStatus, StreamAvailability,
-    export,
+    CatalogResourceKey, CleanupRecovery, PickerLiveStatus, PickerSelectionFailure, PickerStatus,
+    StreamAvailability, export, picker_collection_episodes,
 };
 
 /// Why a selection cannot play.
@@ -51,6 +51,162 @@ pub fn picker_status_lines(status: PickerStatus) -> Vec<Text> {
         .map(picker_selection_failure_text)
         .into_iter()
         .chain(setup)
+        .collect()
+}
+
+/// The picker's messages below its actions, in order (Android's
+/// `PrototypeActivity.showPicker`): the saved setup's message in place of the
+/// latest playback message, then the A/B choices' message. Each is shown as
+/// the host rendered it; an empty one is left out.
+#[export]
+pub fn picker_messages(
+    setup: Option<String>,
+    playback: Option<String>,
+    choices: Option<String>,
+) -> Vec<Text> {
+    let present = |message: Option<String>| message.filter(|message| !message.is_empty());
+    present(setup)
+        .or_else(|| present(playback))
+        .into_iter()
+        .chain(present(choices))
+        .map(Text::from)
+        .collect()
+}
+
+/// What holds the picker's playback and what its recovery line says.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PickerPlaybackBlock {
+    /// The line below the messages: the recovery incident's, or else that a
+    /// stopping route or cleanup holds playback.
+    pub line: Option<Text>,
+    /// Recovery options is offered beside the line.
+    pub recovery_options: bool,
+    /// Nothing holds playback: [`picker_status`](crate::picker_status)'s
+    /// `playback_available`.
+    pub playback_available: bool,
+}
+
+/// What holds the picker's playback (Android's
+/// `PrototypeActivity.updateRecoveryState`). `recovery_code` is the code of
+/// the recovery incident blocking playback until the app restarts;
+/// `stopping` that a route or playback cleanup is still stopping; `saving`
+/// that the host's own setup saves are in flight, which hold Watch without a
+/// line (the web; Android saves setup in its other screens and reads it
+/// again when the picker returns, with Watch held until it is read).
+#[export]
+pub fn picker_playback_block(
+    recovery_code: Option<String>,
+    stopping: bool,
+    saving: bool,
+) -> PickerPlaybackBlock {
+    let blocked = recovery_code.is_some();
+    let line = match recovery_code {
+        Some(code) => Some(playback_notice_text(PlaybackNotice::PlaybackBlocked {
+            code,
+        })),
+        None => stopping.then(|| playback_notice_text(PlaybackNotice::RouteStoppingWait)),
+    };
+    PickerPlaybackBlock {
+        line,
+        recovery_options: blocked,
+        playback_available: !blocked && !stopping && !saving,
+    }
+}
+
+/// "Playback recovery required"'s explanation (Android's
+/// `PrototypeActivity.showRecoveryDialog`): what the incident left behind
+/// (`message`, such as [`cleanup_recovery_text`]), its category's details,
+/// and after a failed restart, that restart could not be completed.
+#[export]
+pub fn picker_recovery_body(message: Text, code: String, restart_failed: bool) -> Text {
+    let details = playback_notice_text(PlaybackNotice::RecoveryDetails { code });
+    let restart = restart_failed.then(|| playback_notice_text(PlaybackNotice::RestartFailed));
+    Text::join([message, details].into_iter().chain(restart), "\n\n")
+}
+
+/// A collection's episode chosen for a feed, as its stream's row names it.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PickerChosenEpisode {
+    /// The feed: "A" or "B".
+    pub feed: String,
+    /// The episode's title as shown.
+    pub title: String,
+}
+
+/// A configured stream's row in the picker.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PickerStreamRow {
+    /// The lines under its title, in order.
+    pub lines: Vec<Text>,
+    /// The row offers Episodes ›: a collection whose episodes the host lists.
+    pub episodes: bool,
+}
+
+/// A configured stream's row under its title (Android's
+/// `PrototypeSourcePicker`). A collection the host lists episodes of
+/// (`episodes_listed`, Android: API 28 and an episode lister) names each
+/// feed's chosen episode of it (`chosen`, A before B) or asks for one; any
+/// other collection says to choose a stream in Providers. Any other stream
+/// shows its live status while it has one (#1223), or else its saved
+/// availability when known.
+#[export]
+pub fn picker_stream_row(
+    resource: CatalogResourceKey,
+    episodes_listed: bool,
+    chosen: Vec<PickerChosenEpisode>,
+    live: Option<PickerLiveStatus>,
+    availability: StreamAvailability,
+) -> PickerStreamRow {
+    let episodes = episodes_listed && picker_collection_episodes(resource.clone());
+    let lines = if episodes {
+        if chosen.is_empty() {
+            vec![picker_text(PickerLine::ChooseEpisode)]
+        } else {
+            chosen
+                .into_iter()
+                .map(|episode| {
+                    picker_text(PickerLine::ChosenEpisode {
+                        feed: episode.feed,
+                        title: episode.title,
+                    })
+                })
+                .collect()
+        }
+    } else if resource.intent == "COLLECTION" {
+        vec![picker_text(PickerLine::ChooseStreamInProviders)]
+    } else if let Some(live) = live {
+        vec![picker_live_status_text(live)]
+    } else if availability != StreamAvailability::Unknown {
+        vec![picker_text(PickerLine::Availability { availability })]
+    } else {
+        Vec::new()
+    };
+    PickerStreamRow { lines, episodes }
+}
+
+/// The Episodes page's lines below its episodes (Android's
+/// `CollectionEpisodesPage`): the host's `status` (such as the account check
+/// renewing) while a load runs, the load's `failure` once it ended, and that
+/// the collection lists no episodes once a load found none.
+#[export]
+pub fn collection_episodes_lines(
+    loading: bool,
+    loaded: bool,
+    empty: bool,
+    status: Option<String>,
+    failure: Option<String>,
+) -> Vec<Text> {
+    let no_episodes = (loaded && !loading && failure.is_none() && empty)
+        .then(|| catalog_notice_text(CatalogNotice::NoEpisodes));
+    status
+        .filter(|_| loading)
+        .map(Text::from)
+        .into_iter()
+        .chain(failure.filter(|_| !loading).map(Text::from))
+        .chain(no_episodes)
         .collect()
 }
 

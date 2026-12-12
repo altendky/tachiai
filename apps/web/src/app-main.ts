@@ -2,7 +2,7 @@ import './app-style.css';
 import { AppConfigStore, appLimits, configuredSources, defaultAppConfig, isDefaultProvider, providerName,
   linkInput, providerNameDraft, providerNames, sameEpisode, serviceTitle, shownStream, streamTitle, validEpisodeChoice, type AppChoice, type AppConfig, type AppConfiguredSource, type AppSetupEdit,
   type AppEpisodeChoice, type AppProvider, type AppResource, type AppService, type AppSide, type AppStream } from './app-config';
-import { loadPickerCore, pickerApply, pickerAssign, pickerAssignEpisode, pickerCollectionEpisodes, pickerSelection, pickerSetupRead, pickerStatusLines,
+import { loadPickerCore, pickerApply, pickerAssign, pickerAssignEpisode, pickerCollectionEpisodes, pickerKey, pickerSelection, pickerSetupRead, pickerStatusLines,
   type PickerAssignmentEvent, type PickerCapabilities, type PickerCore, type PickerSelection, type PlaybackNotice } from './app-picker';
 import { localPublicLink, samePublicResource } from './app-public-links';
 import { AppCatalogError, AppEpisodesError, type AppAccounts } from './app-services';
@@ -14,7 +14,7 @@ import { catalogFailureExplanation, metadataRefreshExplanation } from './app-cat
 import { AppRouteSettings } from './app-route-settings';
 import { appForeground, onAppForeground } from './app-lifecycle';
 import type { AppRoutes } from './app-route-run';
-import { BEFORE_CORE, renderText } from './core-text';
+import { BEFORE_CORE, renderText, type Text as CoreText } from './core-text';
 import { canonicalUuid } from './app-model';
 import { loadedAppModel } from './app-model-loader';
 import type { AppShellLine, DesktopUpdateLine, LicenseFile, LicensesLine, PickerDestination, PickerLine, PickerLiveLookup, RouteStartupStatus, SettingsLine, StreamAvailability, WatchBackground, WatchLine,
@@ -143,7 +143,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // The picker's line once a Watch the background ended has ended (#1249, #1262),
   // and the start it abandoned, whose ending leaves "Stop playback?" open.
   let backgroundLine: string | undefined, abandoned: AbortController | undefined;
-  let stopDialog: object | undefined, recoveryDialog: object | undefined, recoveryAcknowledged = false, restarting = false, restartMessage = '';
+  let stopDialog: object | undefined, recoveryDialog: object | undefined, recoveryAcknowledged = false, restarting = false, restartFailed = false;
   let readVersion = 0, navigationVersion = 0, dragCancel: (() => void) | undefined;
   let updateDialog: object | undefined;
   // A provider's name or route change that could not be saved: Retry saving
@@ -235,7 +235,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // stop (desktop main) or playback cleanup raises its category, and the
   // first one raised stays until the app restarts. Its code and English are
   // the core's.
-  let incident: { code: string; message: string } | undefined;
+  let incident: { code: string; message: CoreText } | undefined;
   // Android's picker lines about playback and the saved setup, in the core's
   // English (#991), or the line shown before it loads.
   const playbackLine = (value: PlaybackNotice, before = '') => picker ? renderText(picker.playbackNoticeText(value)) : before;
@@ -247,7 +247,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     try { playbackUnconfirmed = !!playback?.recovery?.(); } catch {}
     try { routeUnconfirmed = appRoutes?.cleanupUnconfirmed?.() === true; } catch {}
     const raised = picker.cleanupRecovery(routeUnconfirmed, playbackUnconfirmed);
-    if (raised) incident = { code: picker.cleanupRecoveryCode(raised), message: renderText(picker.cleanupRecoveryText(raised)) };
+    if (raised) incident = { code: picker.cleanupRecoveryCode(raised), message: picker.cleanupRecoveryText(raised) };
     return incident;
   };
   // Desktop: a route the previous run released is still stopping in main.
@@ -600,8 +600,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       }
       page.append(row);
     });
-    if (state.failure && !state.loading) page.append(node('p', state.failure));
-    if (state.loaded && !state.loading && !state.failure && !state.entries.length) page.append(node('p', renderText(picker!.catalogNoticeText('noEpisodes'))));
+    // The status while loading (the web lists as a guest, without Android's
+    // account check), the failure and the empty notice are the shared core's (#991).
+    for (const line of picker!.collectionEpisodesLines(state.loading, state.loaded, !state.entries.length, null, state.failure ?? null))
+      page.append(node('p', renderText(line)));
     // The footer button, by the shared core's rule (#991), as on Android.
     const footer = picker!.collectionEpisodesFooter(state.loading, !!state.failure, state.more, state.entries.length > 0);
     if (footer) {
@@ -649,24 +651,20 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       if (!provider.streams.length) group.append(node('p', sayPicker({ kind: 'noConfiguredStreams' }), 'muted'));
       for (const stream of provider.streams) {
         const row = node('div', undefined, 'source-row'), title = node('div', undefined, 'source-copy'); title.append(node('span', streamTitle(picker!, stream, provider.service)));
-        const choosable = browsable(provider, stream);
-        if (choosable) {
-          // Each feed's chosen episode, or the request to choose one.
-          const chosen = (['A', 'B'] as const).flatMap(side => {
-            const assigned = setup.assignments[side], episode = assigned?.itemId === stream.id && assigned.instanceId === provider.id ? assigned.episode : undefined;
-            return episode ? [sayPicker({ kind: 'chosenEpisode', feed: side, title: episode.title })] : [];
-          });
-          for (const line of chosen.length ? chosen : [sayPicker({ kind: 'chooseEpisode' })]) title.append(node('small', line, 'single-line'));
-        } else if (stream.resource.intent === 'COLLECTION') title.append(node('small', sayPicker({ kind: 'chooseStreamInProviders' })));
-        else {
-          // A Twitch channel's live status, checked now (#1223); otherwise
-          // known availability, as Android names it.
-          const status = live.status(provider.id, stream.id);
-          if (status) title.append(node('small', renderText(picker!.pickerLiveStatusText(status))));
-          else if (stream.availability !== 'UNKNOWN') title.append(node('small', sayPicker({ kind: 'availability', availability: stream.availability.toLowerCase() as StreamAvailability })));
-        }
+        // The row's lines are the shared core's (#991), as Android's: a
+        // listed collection's chosen episodes or the request to choose one,
+        // another collection's request to choose a stream in Providers, a
+        // Twitch channel's live status checked now (#1223), or else known
+        // availability.
+        const chosen = (['A', 'B'] as const).flatMap(side => {
+          const assigned = setup.assignments[side], episode = assigned?.itemId === stream.id && assigned.instanceId === provider.id ? assigned.episode : undefined;
+          return episode ? [{ feed: side, title: episode.title }] : [];
+        });
+        const shown = picker!.pickerStreamRow(pickerKey(provider.service, stream.resource), !!episodes, chosen,
+          live.status(provider.id, stream.id) ?? null, stream.availability.toLowerCase() as StreamAvailability);
+        for (const line of shown.lines) title.append(node('small', renderText(line), shown.episodes ? 'single-line' : undefined));
         row.append(title);
-        if (choosable) {
+        if (shown.episodes) {
           row.classList.add('with-episodes');
           const episodesLabel = sayPicker({ kind: 'episodes' });
           row.append(focusKey(button(episodesLabel, () => { void navigate(`episodes/${provider.id}/${stream.id}`); }, episodesLabel, 'text-button'),
@@ -1009,8 +1007,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       if (recoveryDialog === flow) { recoveryDialog = undefined; if (!restarting) recoveryAcknowledged = true; render(); }
     };
     dialog.addEventListener('close', closed);
-    openDialog(sayPicker({ kind: 'recoveryRequired' }), `${raised.message}\n\n${playbackLine({ kind: 'recoveryDetails', code: raised.code })}` +
-      (restartMessage ? '\n\n' + restartMessage : ''));
+    openDialog(sayPicker({ kind: 'recoveryRequired' }), renderText(picker!.pickerRecoveryBody(raised.message, raised.code, restartFailed)));
     const actions = node('div', undefined, 'dialog-actions');
     actions.append(button(sayPicker({ kind: 'ignore' }), () => dialog.close()), button(say({ kind: 'restart' }), () => {
       restarting = true;
@@ -1021,7 +1018,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         if (!relaunch) { location.reload(); return; }
         void relaunch().then(ok => {
           if (ok) return;
-          restarting = false; restartMessage = playbackLine({ kind: 'restartFailed' }); showRecovery(true);
+          restarting = false; restartFailed = true; showRecovery(true);
         });
       }, { once: true });
       dialog.close();
@@ -1082,22 +1079,28 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       .find(action => action.getAttribute('aria-label') === accountFocus)?.focus({ preventScroll: true });
     if (discoveryFocus) discovery?.restoreFocus(settings, discoveryFocus);
     // As Android's picker: the message below the actions, the recovery line,
-    // then the selection's failure below the list.
+    // then the selection's failure below the list. The messages, the
+    // recovery line, Watch and the status lines are the shared core's
+    // (#991), as Android's: Watch is enabled
+    // once the selection resolves, setup is ready and nothing holds
+    // playback (a recovery incident, a stopping route or cleanup, or this
+    // app's own setup saves, which Android makes in its other screens);
+    // accounts and routes are checked after it.
     const shown = pickerSetup(), raised = recovery(), code = raised?.code, resolved = shown && selection(shown), closing = stopping || routesStopping();
     const status = element('app-picker-status');
-    status.textContent = [setupFailed ? playbackLine({ kind: 'setupUnreadable' }, BEFORE_CORE.setupUnreadable) : playMessage,
-      assignmentsUnsaved ? playbackLine({ kind: 'choicesUnsaved' }) : ''].filter(Boolean).join('\n'); status.hidden = !status.textContent;
-    const recoveryLine = element('app-recovery'); recoveryLine.replaceChildren(); recoveryLine.hidden = !code && !closing;
-    if (code) recoveryLine.append(node('span', playbackLine({ kind: 'playbackBlocked', code })), button(sayPicker({ kind: 'recoveryOptions' }), () => showRecovery(true)));
-    else if (closing) recoveryLine.append(node('span', playbackLine({ kind: 'routeStoppingWait' }, BEFORE_CORE.routeStoppingWait)));
-    // Watch and the selection's status lines are the shared core's: Watch is
-    // enabled once the selection resolves, setup is ready and no recovery or
-    // cleanup blocks playback; accounts and routes are checked after it.
-    const state = resolved && picker!.pickerStatus(resolved.kind === 'failed' ? resolved.reason : null, true, setupReady(),
-      !code && !closing && writes === 0 && !routes.pending);
-    const lines = state ? pickerStatusLines(picker!, state) : !setupFailed ? [] :
-      picker ? pickerStatusLines(picker, picker.pickerStatus(null, true, false, false)) : [BEFORE_CORE.setupUnread];
-    if (state && !state.selection && !playback) lines.unshift(sayShell('playbackUnavailable'));
+    status.textContent = picker ? picker.pickerMessages(setupFailed ? playbackLine({ kind: 'setupUnreadable' }) : null, playMessage || null,
+      assignmentsUnsaved ? playbackLine({ kind: 'choicesUnsaved' }) : null).map(line => renderText(line)).join('\n') :
+      setupFailed ? BEFORE_CORE.setupUnreadable : playMessage;
+    status.hidden = !status.textContent;
+    const block = picker?.pickerPlaybackBlock(code ?? null, closing, writes > 0 || routes.pending);
+    const recoveryLine = element('app-recovery'); recoveryLine.replaceChildren();
+    const blockLine = block?.line ? renderText(block.line) : !picker && closing ? BEFORE_CORE.routeStoppingWait : undefined;
+    recoveryLine.hidden = !blockLine;
+    if (blockLine) recoveryLine.append(node('span', blockLine));
+    if (block?.recoveryOptions) recoveryLine.append(button(sayPicker({ kind: 'recoveryOptions' }), () => showRecovery(true)));
+    const state = picker?.pickerStatus(resolved?.kind === 'failed' ? resolved.reason : null, !!shown || setupFailed, !!shown && setupReady(),
+      !!block?.playbackAvailable);
+    const lines = state ? pickerStatusLines(picker!, state) : setupFailed ? [BEFORE_CORE.setupUnread] : [];
     element('app-selection-status').textContent = lines.join('\n');
     element<HTMLButtonElement>('watch').disabled = !playback || !state?.watch; notice();
     if (code && !viewing && picking(screen)) showRecovery(false);

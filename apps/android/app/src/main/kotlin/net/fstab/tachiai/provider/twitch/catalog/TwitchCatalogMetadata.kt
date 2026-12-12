@@ -20,8 +20,10 @@ import net.fstab.tachiai.provider.catalog.MAX_CATALOG_DURATION_SECONDS
 internal enum class TwitchHelixFailure { INVALID_INPUT, INVALID_RESPONSE }
 internal class TwitchHelixException(val failure: TwitchHelixFailure) : Exception(failure.name)
 
+// The shared core reads these from Helix (#991) and bounds their rows, text
+// and cursors; they are not checked again here (#1492).
 internal class TwitchCatalogBroadcaster(val id: String, val login: String, val name: String, val live: Boolean? = null) {
-    init { require(validTwitchCatalogId(id) && validTwitchCatalogLogin(login) && validTwitchCatalogText(name)) }
+    init { require(validTwitchCatalogId(id) && validTwitchCatalogLogin(login)) }
     override fun toString() = "TwitchCatalogBroadcaster(redacted)"
 }
 internal class TwitchCatalogLiveStream(val broadcastId: String, val broadcaster: TwitchCatalogBroadcaster) {
@@ -31,19 +33,15 @@ internal class TwitchCatalogLiveStream(val broadcastId: String, val broadcaster:
 internal class TwitchCatalogVideo(val id: String, val broadcasterId: String, val title: String,
     val durationSeconds: Long? = null) {
     init {
-        require(validTwitchCatalogId(id) && validTwitchCatalogId(broadcasterId) && validTwitchCatalogText(title))
+        require(validTwitchCatalogId(id) && validTwitchCatalogId(broadcasterId))
         require(durationSeconds == null || durationSeconds in 1..MAX_CATALOG_DURATION_SECONDS)
     }
     override fun toString() = "TwitchCatalogVideo(redacted)"
 }
 internal class TwitchHelixPage<T>(items: List<T>, val nextCursor: String? = null) {
     val items = items.toList()
-    init { require(items.size <= 100 && (nextCursor == null || validTwitchCatalogCursor(nextCursor))) }
     override fun toString() = "TwitchHelixPage(items=${items.size}, cursor redacted)"
 }
-
-private fun validTwitchCatalogText(value: String) = value == value.trim() && value.length in 1..160 &&
-    value.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
 
 // Helix bodies are read by the shared core (#991), as on web/desktop: only
 // the needed public fields leave it, and a refusal carries nothing from the body.

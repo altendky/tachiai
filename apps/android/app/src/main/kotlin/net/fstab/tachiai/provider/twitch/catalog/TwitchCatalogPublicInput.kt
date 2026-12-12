@@ -14,8 +14,6 @@ internal fun validTwitchCatalogId(value: String) =
     try { twitchPublicIdValid(value) } catch (_: CharacterCodingException) { false }
 internal fun validTwitchCatalogLogin(value: String) =
     try { twitchPublicLoginValid(value) } catch (_: CharacterCodingException) { false }
-internal fun validTwitchCatalogCursor(value: String) = value.length in 1..2048 &&
-    value.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
 
 internal sealed interface TwitchCatalogPublicInput {
     class BroadcasterId(val id: String) : TwitchCatalogPublicInput {

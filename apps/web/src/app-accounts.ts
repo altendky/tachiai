@@ -46,7 +46,7 @@ function activationQr(core: StartupCore): { margin: number; errorCorrection: 'L'
 // (provider_startup_rejection) and whether that rejection may try the next
 // route (startup_rejection_retryable).
 type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'routeStartupStatusText' | 'twitchContinueWatchingPolicy' |
-  'providerStartupRejection' | 'startupRejectionRetryable' | 'abemaStartupReadFailure' | 'twitchStartupReadFailure' | 'abemaCatalogLabels' | 'twitchCatalogLabels' | 'twitchCatalogAccess' | 'twitchForgetNoticeText' | 'twitchSignInFailureText' | 'twitchAccountStatus' | 'twitchAccountStatusText' |
+  'providerStartupRejection' | 'startupRejectionRetryable' | 'abemaStartupReadFailure' | 'twitchStartupReadFailure' | 'abemaCatalogLabels' | 'twitchCatalogLabels' | 'twitchCatalogDeniedLabels' | 'twitchCatalogAccess' | 'twitchForgetNoticeText' | 'twitchSignInFailureText' | 'twitchAccountStatus' | 'twitchAccountStatusText' |
   'twitchAccountShowsFailure' | 'twitchAuthFailureText' | 'twitchSignInProgressText' | 'twitchAccountNoticeText' | 'settingsText' |
   'twitchAccountControls' | 'twitchSignInShowsActivation' | 'twitchActivationQr'>;
 let loadingCore: Promise<StartupCore> | undefined;
@@ -538,9 +538,14 @@ export class BrowserAppAccounts implements AppAccounts {
   // (#1382); undefined until it loads. Twitch's History is never verified, as
   // on Android. Its Continue watching is the account's proven shelf (#1501),
   // as on Android: the capabilities wait for its proof (undefined), and while
-  // the account is not usable it has the instance's access.
+  // the account is not usable it has the instance's access. A Twitch
+  // instance that is not this app's to read (removed, or no longer Twitch)
+  // shows the core's denied tab, one titled "All", as Android's
+  // TwitchLocalVideoImportCatalog does (#1492).
   catalog(provider: AppProvider) {
     const core = this.core; if (!core) return undefined;
+    if (provider.service === 'twitch' && !(this.admitted && this.providers.get(provider.id)?.service === 'twitch'))
+      return catalogCapabilities(core.twitchCatalogDeniedLabels(), 'live', () => undefined);
     if (provider.service === 'abema') return catalogCapabilities(core.abemaCatalogLabels(), 'channels', id =>
       id === 'my_list' || id === 'history' ? !!this.dependencies.abema && this.collectionAccess(provider, id === 'my_list' ? 'myList' : 'history') : undefined);
     const shelf = core.twitchContinueWatchingPolicy().collectionId, proven = this.canDiscover(provider) ? this.continueWatching(provider) : undefined;

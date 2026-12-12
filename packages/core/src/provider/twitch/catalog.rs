@@ -29,7 +29,7 @@ const PAGE_SIZE: &str = "20";
 /// Helix page at a time.
 const FOLLOWING_PAGE_SIZE: &str = "100";
 /// IDs in one users or streams request.
-const MAX_IDS: usize = 100;
+pub(super) const MAX_IDS: usize = 100;
 /// Searches, in UTF-16 units.
 const MAX_SEARCH_UNITS: usize = 160;
 /// Continuation cursors, in UTF-16 units.

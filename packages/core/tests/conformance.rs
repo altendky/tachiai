@@ -400,6 +400,7 @@ functions! {
     route_setup_url(service);
     route_sidecar_record(line);
     route_dispatch_limits();
+    route_transport_limits();
     route_run_limits();
     page_run_event(text);
     route_status_line(route, switching, exhausted, trying);

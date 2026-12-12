@@ -32,6 +32,12 @@ type Bounds struct {
 	Input, Startup, Cleanup time.Duration
 }
 
+// Bounded is a configuration that names its own startup and cleanup bounds;
+// the input bound applies before any configuration is read.
+type Bounded interface {
+	RouteBounds() (startup, cleanup time.Duration)
+}
+
 // Record is one stdout line.
 type Record struct {
 	Phase   string `json:"phase"`
@@ -171,6 +177,11 @@ func run[C any](ctx context.Context, input io.Reader, output io.Writer, decode f
 	clear(first.bytes)
 	if !accepted {
 		return finish("INPUT_REJECTED", true)
+	}
+	// A configuration that carries its own startup and cleanup bounds (the
+	// core's route_transport_limits, #1499) runs with them.
+	if bounded, ok := any(config).(Bounded); ok {
+		limit.Startup, limit.Cleanup = bounded.RouteBounds()
 	}
 	// A route without a lease lives as long as its owner keeps stdin open.
 	var lease <-chan time.Time

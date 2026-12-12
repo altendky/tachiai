@@ -7,13 +7,13 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
-	"time"
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun/netstack"
 
 	"net.fstab.tachiai/routebridge/internal/routetransport"
+	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
 type wgConfig struct {
@@ -135,7 +135,7 @@ func wireGuardTransport(transport string) (dialFunc, func(), error) {
 	// outer tunnel endpoint is resolved on the system path, under a deadline.
 	host, port, _ := net.SplitHostPort(parsed.endpoint)
 	if _, err := netip.ParseAddr(host); err != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), transportlimits.Duration(transportlimits.Current().EndpointDnsMs))
 		addresses, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		cancel()
 		if err != nil || len(addresses) == 0 {

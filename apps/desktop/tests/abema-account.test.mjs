@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   ABEMA_EMAIL_FILTER, AbemaAccountError, abemaApprovalNavigationAllowed, abemaApprovalPartition, abemaApprovalRequestAllowed,
-  abemaApprovalResourceAllowed, abemaEmailRegistrationId, abemaEmailRequestFromPage, abemaEmailResult, abemaGrantDeviceId, abemaProfileResult,
+  abemaApprovalResourceAllowed, abemaEmailRegistrationId, abemaEmailRequestFromPage, abemaEmailResult, abemaProfileResult,
   abemaTrustedEmailPage, accountJsonContentType, decodedAbemaGrant,
   parseAbemaAccountProfile, parseAbemaEmailCandidate, strictAccountUtf8, validAbemaInstanceId, approvalText, APPROVAL_BAR_MIN_HEIGHT, approvalBarHeight,
   APPROVAL_WINDOW, approvalWindowBounds, abemaProfileUrl, abemaEmailUrl, abemaProfileCheck, abemaEmailCheck, requireVerified, accountId, accountToken,
@@ -48,7 +48,9 @@ test('account bodies must be strict UTF-8', () => {
 test('a grant is the token whose sub is the URL user, with an unexpired exp; the signature is not claimed', () => {
   const value = token();
   assert.deepEqual(decodedAbemaGrant(core, value, USER, NOW), { userId: USER, bearer: value, expiresAtMs: NOW + 3_600_000 });
-  assert.equal(abemaGrantDeviceId(core, decodedAbemaGrant(core, value, USER, NOW), NOW), 'device-1');
+  // The playback device id from the JWT's dev claim, the core's (conformance/provider/abema/bearer-device.json).
+  const deviceId = grant => core.abemaBearerDeviceId(grant.bearer, grant.userId, grant.expiresAtMs, NOW);
+  assert.equal(deviceId(decodedAbemaGrant(core, value, USER, NOW)), 'device-1');
   assert.throws(() => decodedAbemaGrant(core, token({ sub: 'other' }), USER, NOW), refusedWith('REFUSED'));
   assert.throws(() => decodedAbemaGrant(core, token({ exp: NOW / 1000 }), USER, NOW), refusedWith('EXPIRED'));
   assert.throws(() => decodedAbemaGrant(core, token({ exp: 0 }), USER, NOW), refusedWith('EXPIRED'));
@@ -59,8 +61,8 @@ test('a grant is the token whose sub is the URL user, with an unexpired exp; the
     `a.${segment('[1]')}.c`, 'x'.repeat(6145), `${token()} `])
     assert.throws(() => decodedAbemaGrant(core, bad, USER, NOW), refusedWith('REFUSED'), bad.slice(0, 30));
   assert.throws(() => decodedAbemaGrant(core, value, 'bad id', NOW), refusedWith('REFUSED'));
-  assert.throws(() => abemaGrantDeviceId(core, decodedAbemaGrant(core, token({ dev: undefined }), USER, NOW), NOW), refusedWith('REFUSED'));
-  assert.throws(() => abemaGrantDeviceId(core, decodedAbemaGrant(core, token({ dev: 'a b' }), USER, NOW), NOW), refusedWith('REFUSED'));
+  assert.throws(() => deviceId(decodedAbemaGrant(core, token({ dev: undefined }), USER, NOW)));
+  assert.throws(() => deviceId(decodedAbemaGrant(core, token({ dev: 'a b' }), USER, NOW)));
 });
 
 test('only ABEMA\'s own email GET with exactly one Bearer header is a candidate', () => {
@@ -482,8 +484,8 @@ function host(replies = {}) {
 const settle = () => new Promise(resolve => setImmediate(resolve));
 // My List through the shared core, as the accounts use it.
 const ABEMA_MY_LIST_RESPONSE_LIMIT = 512 * 1024;
-const parseAbemaMyList = body => myList.parseAbemaMyList(core, body);
-const abemaMyListUrl = next => myList.abemaMyListUrl(core, next);
+const parseAbemaMyList = body => myList.parseAbemaCollection(core, 'myList', body);
+const abemaMyListUrl = next => myList.abemaCollectionUrl(core, 'myList', next);
 const abemaMyListRetryAt = (header, now) => myList.abemaMyListRetryAt(core, header, now);
 const myListJsonContentType = type => myList.abemaMyListResponse(core).contentType(type);
 // The renewal plans kept between runs, in memory; `fail` refuses reads or writes.

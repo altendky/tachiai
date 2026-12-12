@@ -786,7 +786,7 @@ differ:
   Twitch's CDN; not observed) reads there as no answer and is retried
   instead of failing with its status; the user accepted this as UX-029 in
   the [UX variation register](ux-variations.md). The plain web
-  player and Android's progressive player keep one attempt. The user
+  player keeps one attempt. The user
   approved this rule for all platforms on 2026-12-07
   ([decision on #1279](https://github.com/altendky/tachiai/issues/1279#issuecomment-7471716840)),
   including its visible changes on Android (no retry of 403, 404 and other

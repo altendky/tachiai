@@ -27,7 +27,7 @@ export const accountToken = (core: AbemaAccountValueCore, value: unknown): value
 export interface AbemaAccountGrant { userId: string; bearer: string; expiresAtMs: number }
 
 // The core functions the account rules use.
-export type AbemaAccountCore = Pick<TachiaiCore, 'abemaAccountContentType' | 'abemaBearerDeviceId' | 'abemaBearerExpiryMs' |
+export type AbemaAccountCore = Pick<TachiaiCore, 'abemaAccountContentType' | 'abemaBearerExpiryMs' |
   'abemaEmailRegistration' | 'abemaProfileAnswer' | 'abemaProfileUserId' | 'abemaAccountValueValid' | 'abemaAccountBytes' |
   'abemaAccountProfileCheck' | 'abemaAccountEmailCheck' | 'abemaAccountCheckFailure' | 'abemaRequestUrl' | AbemaApprovalCoreFunction>;
 // The core functions the sign-in window's rules use (#991).
@@ -56,13 +56,6 @@ export function decodedAbemaGrant(core: AbemaAccountCore, token: string, expecte
   if (!Number.isSafeInteger(nowMs)) refused();
   const expiresAtMs = accountCore(() => core.abemaBearerExpiryMs(token, expectedId, nowMs));
   return { userId: expectedId, bearer: token, expiresAtMs };
-}
-
-// The playback device id ABEMA's web runtime takes from the JWT's dev claim.
-// Account playback is not wired yet; this only checks the grant's shape.
-export function abemaGrantDeviceId(core: AbemaAccountCore, grant: AbemaAccountGrant, nowMs: number): string {
-  if (!Number.isSafeInteger(nowMs) || !Number.isSafeInteger(grant.expiresAtMs)) refused();
-  return accountCore(() => core.abemaBearerDeviceId(grant.bearer, grant.userId, grant.expiresAtMs, nowMs));
 }
 
 export const ABEMA_SERVICE_ORIGIN = 'https://api.p-c3-e.abema-tv.com';
@@ -95,7 +88,6 @@ export function parseAbemaEmailCandidate(core: AbemaAccountCore, url: string, me
 // Android admits the request when at most one Origin is present and it is
 // ABEMA's own page. Electron also reports the request's initiator, which must
 // be the same page when present.
-export const ABEMA_PAGE_ORIGIN = 'https://abema.tv';
 export function abemaEmailRequestFromPage(core: AbemaApprovalCore, headers: Record<string, string>, initiatorOrigin: string | undefined): boolean {
   return core.abemaEmailRequestOriginsAllowed(headerValues(headers, 'origin')) &&
     (initiatorOrigin === undefined || initiatorOrigin === core.abemaApprovalPolicy().pageOrigin);

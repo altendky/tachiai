@@ -33,13 +33,6 @@ internal val MEDIA_REQUEST_LIMITS = mediaRequestLimits()
 
 private class NativeMediaCleanupException : IOException("Native media cleanup unconfirmed")
 
-// Media3 adds this metadata hint to progressive loads, including video. It is
-// ignored by our transport; credentials and arbitrary request headers stay denied.
-internal fun allowedNativeMediaHeaders(headers: Map<String, String>, allowIcyMetadata: Boolean): Boolean =
-    headers.isEmpty() || allowIcyMetadata && headers.size == 1 && headers.entries.single().let {
-        it.key.equals("Icy-MetaData", ignoreCase = true) && it.value == "1"
-    }
-
 @UnstableApi
 internal class BoundedMediaRequests(
     private val budget: NativePlaybackBudget,
@@ -75,9 +68,7 @@ internal class BoundedMediaRequests(
         val status = if (event == NativeMediaEvent.HTTP_REJECTED) http.takeIf { it in 100..599 } ?: 0 else 0
         if (reported.add(ReportedEvent(event, status))) onEvent(event, http)
     }
-    fun create(type: Int, mediaResponseLimitBytes: Long = MEDIA_REQUEST_LIMITS.responseBytes.toLong(),
-        allowIcyMetadata: Boolean = false, recorder: Boolean = false): Source =
-        Source(type, mediaResponseLimitBytes, allowIcyMetadata, recorder)
+    fun create(type: Int, recorder: Boolean = false): Source = Source(type, recorder)
     override fun close() {
         budget.stop()
         try {
@@ -87,9 +78,7 @@ internal class BoundedMediaRequests(
         } finally { active.clear() }
     }
 
-    internal inner class Source(private val type: Int, private val mediaResponseLimitBytes: Long,
-        private val allowIcyMetadata: Boolean, private val recorder: Boolean = false) : BaseDataSource(true) {
-        init { require(mediaResponseLimitBytes in 1..4L * 1024 * 1024 * 1024) }
+    internal inner class Source(private val type: Int, private val recorder: Boolean = false) : BaseDataSource(true) {
         // #618: the rewind buffer's recorder fetches in the background, and a
         // missed recording only narrows the window. Its refusals and failures
         // are not the feed's. A segment that left the manifest before its turn
@@ -125,7 +114,7 @@ internal class BoundedMediaRequests(
         private var batchStart = 0
         private var batchEnd = 0
         private val diagnosticOwner = transportDiagnostics?.let { AtomicReference<Any?>() }
-        private val limit get() = if (type == C.DATA_TYPE_MANIFEST) MEDIA_REQUEST_LIMITS.manifestBytes.toLong() else mediaResponseLimitBytes
+        private val limit get() = if (type == C.DATA_TYPE_MANIFEST) MEDIA_REQUEST_LIMITS.manifestBytes.toLong() else MEDIA_REQUEST_LIMITS.responseBytes.toLong()
         // Whether this source refused a response over its limit, declared or
         // streamed, for a reader that reports that limit as its own (#1276).
         @Volatile var responseLimitReached = false
@@ -159,7 +148,8 @@ internal class BoundedMediaRequests(
         override fun open(dataSpec: DataSpec): Long {
             val uri = try {
                 require(dataSpec.httpMethod == DataSpec.HTTP_METHOD_GET && dataSpec.httpBody == null &&
-                    allowedNativeMediaHeaders(dataSpec.httpRequestHeaders, allowIcyMetadata))
+                    // Credentials and arbitrary request headers stay denied.
+                    dataSpec.httpRequestHeaders.isEmpty())
                 transferInitializing(dataSpec)
                 URI(dataSpec.uri.toString())
             } catch (error: Exception) {

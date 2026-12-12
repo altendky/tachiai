@@ -30,10 +30,6 @@ import net.fstab.tachiai.platform.diagnostics.FailureReporter
 import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.provider.abema.account.coreUrl
 
-// Twitch storyboard distributions (#683): the route bridge's token for exactly
-// `d[a-z0-9]{8,32}.cloudfront.net`, the shape TwitchSeekPreviews accepts.
-internal const val TWITCH_STORYBOARD_ROUTE_HOSTS = "d*.cloudfront.net"
-
 // A route owner in another process derives allowed hosts from this closed
 // purpose itself; a lease client never supplies a host list. The shared core
 // holds each purpose's list (#991): this CONNECT layer only admits the union

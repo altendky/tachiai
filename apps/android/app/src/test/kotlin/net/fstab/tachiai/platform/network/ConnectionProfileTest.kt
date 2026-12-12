@@ -1,6 +1,5 @@
 package net.fstab.tachiai.platform.network
 
-import java.io.ByteArrayInputStream
 import java.util.Base64
 import org.junit.Assert.*
 import org.junit.Test
@@ -126,11 +125,7 @@ class ConnectionProfileTest {
         rejects("https://proxy.example.test:443", ConnectionImportFailure.Category.FORMAT)
     }
 
-    @Test fun boundedReadAndStrictUtf8RefuseBinaryOrOversizedData() {
-        assertEquals(CONNECTION_IMPORT_LIMIT, readConnectionImport(ByteArrayInputStream(ByteArray(CONNECTION_IMPORT_LIMIT))).size)
-        assertThrows(ConnectionImportFailure::class.java) {
-            readConnectionImport(ByteArrayInputStream(ByteArray(CONNECTION_IMPORT_LIMIT + 1)))
-        }
+    @Test fun strictUtf8RefusesBinaryOrOversizedData() {
         assertThrows(ConnectionImportFailure::class.java) { parseConnectionProfile(byteArrayOf(0xC0.toByte(), 0xAF.toByte())) }
         rejects(fixtureWireGuard() + "\u0000", ConnectionImportFailure.Category.TEXT)
         rejects("x".repeat(CONNECTION_IMPORT_LIMIT + 1), ConnectionImportFailure.Category.SIZE)

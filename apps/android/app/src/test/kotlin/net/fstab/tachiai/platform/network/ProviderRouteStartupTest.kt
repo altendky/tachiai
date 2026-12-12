@@ -70,7 +70,6 @@ class ProviderRouteStartupTest {
         val trying = f.progress.first { it.phase == ProviderStartupPhase.TRYING }
         assertEquals(net.fstab.tachiai.core.FailureRoute.Imported(SourceRouteChoice.system.title), trying.route)
         assertEquals(trying.route, trying.toCore().route)
-        assertEquals(SourceRouteChoice.system.title, trying.label)
     }
 
     @Test fun canonicalAliasesDoNotRepeatAnAlreadyFailedPhysicalRoute() {

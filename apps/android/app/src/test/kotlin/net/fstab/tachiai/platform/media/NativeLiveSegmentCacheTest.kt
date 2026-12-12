@@ -4,6 +4,7 @@ import androidx.media3.common.C
 import java.net.URI
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.core.dashRetentionLimits
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -51,7 +52,7 @@ class NativeLiveSegmentCacheTest {
         cache.attach { fetched += it }
         cache.publish(window(0, 11), 60_000)
         assertTrue("nothing is recorded before the player picks a rendition", fetched.isEmpty())
-        cache.notePlayerRequest(uri("v1", 8))
+        cache.lease(uri("v1", 8), player = true)?.close()
         cache.publish(window(0, 11), 60_000)
         // Newest end is base+60 s; segments ending at or before base+30 s are due,
         // plus the rendition's initialization. #618 startup backfill: that
@@ -68,7 +69,7 @@ class NativeLiveSegmentCacheTest {
         // player near the live edge fetches its own segments first, and the
         // queue has the rest of the window (#618).
         cache.publish(window(0, 5), 30_000)
-        cache.notePlayerRequest(uri("v1", 5))
+        cache.lease(uri("v1", 5), player = true)?.close()
         cache.publish(window(0, 5), 30_000)
         assertEquals(listOf(init("v1")) + (0..3).map { uri("v1", it) }, fetched)
     }
@@ -79,7 +80,7 @@ class NativeLiveSegmentCacheTest {
         // Record 8 minutes of five-second segments, refreshing every segment.
         for (newest in 11..95) {
             cache.publish(window(newest - 11, newest), 60_000)
-            if (newest == 11) cache.notePlayerRequest(uri("v1", 0))
+            if (newest == 11) cache.lease(uri("v1", 0), player = true)?.close()
             cache.put(uri("v1", newest - 11), ByteArray(10))
         }
         // Newest end 480 s; floor = 60 s window + 120 s, so segments ending at
@@ -90,7 +91,7 @@ class NativeLiveSegmentCacheTest {
         // history already evicted cannot come back.
         cache.setBehindLiveMs(200_000)
         assertEquals(230_000L, cache.retentionSpanMs())
-        assertEquals(170_000L, cache.retentionBeyondWindowMs(60_000))
+        assertEquals(170_000L + dashRetentionLimits().retainedWindowSlackMs, cache.windowExtensionMs(60_000))
         for (newest in 96..130) {
             cache.publish(window(newest - 11, newest), 60_000)
             cache.put(uri("v1", newest - 11), ByteArray(10))
@@ -100,7 +101,7 @@ class NativeLiveSegmentCacheTest {
         // Far behind live, the span stops at the cap (6:00 + 30 s).
         cache.setBehindLiveMs(3_600_000)
         assertEquals(390_000L, cache.retentionSpanMs())
-        assertEquals(330_000L, cache.retentionBeyondWindowMs(60_000))
+        assertEquals(330_000L + dashRetentionLimits().retainedWindowSlackMs, cache.windowExtensionMs(60_000))
         for (newest in 131..200) {
             cache.publish(window(newest - 11, newest), 60_000)
             cache.put(uri("v1", newest - 11), ByteArray(10))
@@ -118,7 +119,7 @@ class NativeLiveSegmentCacheTest {
     @Test fun evictsOldestFirstAtTheByteCap() {
         val bytesCapped = NativeLiveSegmentCache(maxBytes = 25, executor = InlineExecutor())
         bytesCapped.publish(window(0, 11), 60_000)
-        bytesCapped.notePlayerRequest(uri("v1", 0))
+        bytesCapped.lease(uri("v1", 0), player = true)?.close()
         bytesCapped.put(init("v1"), ByteArray(5))
         (0..3).forEach { bytesCapped.put(uri("v1", it), ByteArray(10)) }
         // 25 bytes hold the 5-byte initialization and the two newest 10-byte segments.
@@ -128,7 +129,7 @@ class NativeLiveSegmentCacheTest {
         // evicts by content time, so no hole opens in the newer history.
         val backfilled = NativeLiveSegmentCache(maxBytes = 20, executor = InlineExecutor())
         backfilled.publish(window(0, 11), 60_000)
-        backfilled.notePlayerRequest(uri("v1", 3))
+        backfilled.lease(uri("v1", 3), player = true)?.close()
         listOf(3, 2, 1).forEach { backfilled.put(uri("v1", it), ByteArray(10)) }
         assertEquals(setOf(10_000_000L, 15_000_000L), backfilled.cachedStartsUs("p1", 0))
     }
@@ -136,7 +137,7 @@ class NativeLiveSegmentCacheTest {
     @Test fun followsTheSameRenditionIntoANewPeriodOrTheClosestBandwidth() {
         val cache = NativeLiveSegmentCache(executor = InlineExecutor())
         cache.publish(window(0, 11) + window(0, 3, listOf("ad-hi" to 3_500_000, "ad-lo" to 900_000), period = "ad"), 60_000)
-        cache.notePlayerRequest(uri("v1", 1))
+        cache.lease(uri("v1", 1), player = true)?.close()
         cache.put(uri("ad-hi", 0, "ad"), byteArrayOf(1))
         cache.put(uri("ad-lo", 1, "ad"), byteArrayOf(1))
         assertEquals(setOf(0L), cache.cachedStartsUs("ad", 0))

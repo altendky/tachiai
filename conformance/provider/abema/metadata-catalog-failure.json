@@ -1,0 +1,55 @@
+{
+  "function": "abema_metadata_catalog_failure",
+  "description": "A failed ABEMA episode or slot metadata read as the channel catalog passes it on (Android AbemaChannelCatalog, #1553): a rate limit, a temporary failure, a missing resource and an unverified account stay; anything else is temporary.",
+  "cases": [
+    {
+      "name": "rateLimited",
+      "input": {
+        "failure": "rateLimited"
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "temporary",
+      "input": {
+        "failure": "temporary"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "notFound",
+      "input": {
+        "failure": "notFound"
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "notVerified",
+      "input": {
+        "failure": "notVerified"
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "accessRequired",
+      "input": {
+        "failure": "accessRequired"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "unsupported",
+      "input": {
+        "failure": "unsupported"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "invalidInput",
+      "input": {
+        "failure": "invalidInput"
+      },
+      "expected": "temporary"
+    }
+  ]
+}

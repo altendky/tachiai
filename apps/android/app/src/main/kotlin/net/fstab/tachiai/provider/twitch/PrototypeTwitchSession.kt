@@ -25,6 +25,7 @@ import net.fstab.tachiai.platform.media.NativeFailureStage
 import net.fstab.tachiai.core.TwitchPreparationStep
 import net.fstab.tachiai.core.twitchCatalogFeedFailureReason
 import net.fstab.tachiai.core.twitchPreparationFailureReason
+import net.fstab.tachiai.core.twitchPreparationRetryable
 import net.fstab.tachiai.feature.connections.page
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportException
@@ -364,6 +365,7 @@ internal fun twitchAccessUnanswered(error: Throwable): Boolean =
     generateSequence(error) { it.cause }.take(8).any { it is TwitchAccessUnanswered }
 
 // Only a preparation with no recorded refusal, or the catalog's own bare
-// network failure, may become a retryable route failure.
-internal fun twitchPreparationNetworkFailure(recorded: PrototypeFeedFailure?): Boolean = recorded == null ||
-    recorded.reason == PrototypeFailureReason.NETWORK_FAILED && recorded.httpStatus == null && recorded.playerCode == null
+// network failure, may become a retryable route failure (the shared core's
+// rule, #1552).
+internal fun twitchPreparationNetworkFailure(recorded: PrototypeFeedFailure?): Boolean =
+    twitchPreparationRetryable(recorded?.reason, recorded?.httpStatus, recorded?.playerCode)

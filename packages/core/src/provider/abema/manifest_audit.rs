@@ -441,6 +441,21 @@ pub fn abema_manifest_declares_no_protection(document: String) -> bool {
     protection_audit(&document).is_some_and(|audit| !audit.marked)
 }
 
+/// Whether a channel's first manifest, refused for playback, shows the
+/// channel not airing (#557, Android's `abemaChannelManifestNotAiring`): a
+/// well-formed manifest with at least one period that declares no key ID,
+/// no protection element and no protection marker at all, as between
+/// broadcasts. The startup still refuses it; only its message differs.
+#[export]
+pub fn abema_channel_not_airing(document: String) -> bool {
+    let initialization = abema_request_initialization(document.clone());
+    initialization.reason == AbemaInitializationReason::NoDefaultId
+        && initialization.periods > 0
+        && initialization.protections == 0
+        && initialization.default_id_declarations == 0
+        && abema_manifest_declares_no_protection(document)
+}
+
 /// What a live manifest refresh came to.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

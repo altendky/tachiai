@@ -13,6 +13,9 @@
 use super::Text;
 use crate::export;
 
+/// The browse list's tab title when the catalog names none.
+pub(crate) const BROWSE_ALL: &str = "All";
+
 /// A line of the settings screens.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -37,6 +40,11 @@ pub enum SettingsLine {
     Add,
     MoveEarlier,
     MoveLater,
+    /// A reorderable row's place: the `index`th (from zero) of `count`.
+    ListPosition {
+        index: i64,
+        count: i64,
+    },
     Providers,
     Routes,
 
@@ -83,6 +91,11 @@ pub enum SettingsLine {
         route: String,
     },
     ReorderRoute {
+        route: String,
+    },
+    /// A provider's route row: the `index`th (from zero) route, numbered.
+    NumberedRoute {
+        index: i64,
         route: String,
     },
     AddRoute,
@@ -193,6 +206,10 @@ pub enum SettingsLine {
     /// The provider details page's heading.
     ProviderDetails,
     ManageStreams,
+    /// Manage streams' heading for one provider, by its name.
+    ManageStreamsTitle {
+        provider: String,
+    },
     ReadingConfiguredStreams,
     SavingBeforeReturning,
     UpdatingProviderAccess,
@@ -207,6 +224,8 @@ pub enum SettingsLine {
     FindStreamsHelp,
     SearchStreams,
     SearchResults,
+    /// The browse list's tab title when the catalog names none.
+    BrowseAll,
     /// Back from a listing to `place`.
     BackTo {
         place: String,
@@ -270,6 +289,7 @@ pub fn settings_text(line: SettingsLine) -> Text {
         L::Add => "Add".to_owned(),
         L::MoveEarlier => "Move earlier".to_owned(),
         L::MoveLater => "Move later".to_owned(),
+        L::ListPosition { index, count } => format!("{} of {count}", index.saturating_add(1)),
         L::Providers => "Providers".to_owned(),
         L::Routes => "Routes".to_owned(),
 
@@ -314,6 +334,7 @@ pub fn settings_text(line: SettingsLine) -> Text {
         L::ProfileUnavailable => "Profile unavailable · remove or restore it".to_owned(),
         L::RemoveRoute { route } => format!("Remove route: {route}"),
         L::ReorderRoute { route } => format!("Reorder route: {route}"),
+        L::NumberedRoute { index, route } => format!("{}. {route}", index.saturating_add(1)),
         L::AddRoute => "Add route".to_owned(),
         L::AddServiceRoute { service } => format!("Add {service} route"),
         L::AddRouteNamed { route } => format!("Add route: {route}"),
@@ -418,6 +439,7 @@ pub fn settings_text(line: SettingsLine) -> Text {
 
         L::ProviderDetails => "Provider".to_owned(),
         L::ManageStreams => "Manage streams".to_owned(),
+        L::ManageStreamsTitle { provider } => format!("{provider} · Manage streams"),
         L::ReadingConfiguredStreams => "Reading configured streams…".to_owned(),
         L::SavingBeforeReturning => "Saving configured streams before returning…".to_owned(),
         L::UpdatingProviderAccess => "Updating provider access…".to_owned(),
@@ -443,6 +465,7 @@ pub fn settings_text(line: SettingsLine) -> Text {
         }
         L::SearchStreams => "Search streams".to_owned(),
         L::SearchResults => "Search results".to_owned(),
+        L::BrowseAll => BROWSE_ALL.to_owned(),
         L::BackTo { place } => format!("Back to {place}"),
         L::BackToItems => "Back to items".to_owned(),
         L::BackToResults => "Back to results".to_owned(),

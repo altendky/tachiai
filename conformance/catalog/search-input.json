@@ -1,0 +1,119 @@
+{
+  "function": "catalog_search_input",
+  "description": "Find streams' search field as submitted (Android's StreamManagementController search and CatalogQuery): trimmed as Kotlin trims, then up to 160 UTF-16 units without a control character.",
+  "cases": [
+    {
+      "name": "empty",
+      "input": {
+        "text": ""
+      },
+      "expected": {
+        "kind": "blank"
+      }
+    },
+    {
+      "name": "white space",
+      "input": {
+        "text": " \t\n　"
+      },
+      "expected": {
+        "kind": "blank"
+      }
+    },
+    {
+      "name": "Kotlin's separator white space",
+      "input": {
+        "text": "\u001c\u001f"
+      },
+      "expected": {
+        "kind": "blank"
+      }
+    },
+    {
+      "name": "trimmed",
+      "input": {
+        "text": "  sumo  "
+      },
+      "expected": {
+        "kind": "search",
+        "text": "sumo"
+      }
+    },
+    {
+      "name": "next line is not trimmed",
+      "input": {
+        "text": "sumo"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "inner control",
+      "input": {
+        "text": "su\u0007mo"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "format character kept",
+      "input": {
+        "text": "su​mo"
+      },
+      "expected": {
+        "kind": "search",
+        "text": "su​mo"
+      }
+    },
+    {
+      "name": "160 units",
+      "input": {
+        "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+      },
+      "expected": {
+        "kind": "search",
+        "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+      }
+    },
+    {
+      "name": "160 units after trimming",
+      "input": {
+        "text": " ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ "
+      },
+      "expected": {
+        "kind": "search",
+        "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+      }
+    },
+    {
+      "name": "161 units",
+      "input": {
+        "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああa"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a supplementary character counts two units",
+      "input": {
+        "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      "expected": {
+        "kind": "search",
+        "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      }
+    },
+    {
+      "name": "81 supplementary characters",
+      "input": {
+        "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    }
+  ]
+}

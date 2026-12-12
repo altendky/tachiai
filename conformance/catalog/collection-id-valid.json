@@ -1,0 +1,69 @@
+{
+  "function": "catalog_collection_id_valid",
+  "description": "Whether a catalog collection ID is valid (Android's CatalogCollection and CatalogQuery: [a-z][a-z0-9_-]{0,31}).",
+  "cases": [
+    {
+      "name": "lowercase",
+      "input": {
+        "id": "following"
+      },
+      "expected": true
+    },
+    {
+      "name": "with digits, underscore and hyphen",
+      "input": {
+        "id": "my_list-2"
+      },
+      "expected": true
+    },
+    {
+      "name": "32 characters",
+      "input": {
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": true
+    },
+    {
+      "name": "33 characters",
+      "input": {
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "id": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "leading digit",
+      "input": {
+        "id": "2list"
+      },
+      "expected": false
+    },
+    {
+      "name": "uppercase",
+      "input": {
+        "id": "Following"
+      },
+      "expected": false
+    },
+    {
+      "name": "space",
+      "input": {
+        "id": "my list"
+      },
+      "expected": false
+    },
+    {
+      "name": "non-ASCII",
+      "input": {
+        "id": "é"
+      },
+      "expected": false
+    }
+  ]
+}

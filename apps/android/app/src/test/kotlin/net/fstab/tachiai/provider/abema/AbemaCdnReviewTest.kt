@@ -121,7 +121,7 @@ class AbemaCdnReviewTest {
         assertThrows(RuntimeException::class.java) {
             AbemaCdnReviewCodec.decode(ByteArray(AbemaCdnReviewCodec.MAX_BYTES + 1) { 32 })
         }
-        val header = AbemaCdnReviewCodec.HEADER
+        val header = "tachiai-abema-cdn-review-v1"
         val row = "123\tPENDING\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://fixture.example/<redacted-path>"
         for (text in listOf("wrong-header\n$row\n", "$header\n$row", "$header\n\n",
             "$header\n$row\n$row\n", "$header\n${row.replace("123", "12345678901234")}\n",

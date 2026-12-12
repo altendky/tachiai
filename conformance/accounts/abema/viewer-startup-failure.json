@@ -1,0 +1,206 @@
+{
+  "function": "abema_viewer_startup_failure",
+  "description": "A failed ABEMA viewer startup (Android prepareAbemaViewerStartup, #1553): an expired grant needs renewal; otherwise unconfirmed cleanup, then transport evidence (TLS or transport, keeping the evidence), then a refused or unverified account (authentication), a cancellation (revoked when its route was replaced), a time limit (the deadline), and anything else unknown.",
+  "cases": [
+    {
+      "name": "an expired grant needs renewal, before transport evidence",
+      "input": {
+        "failure": "expired",
+        "transport": {
+          "failure": "tls",
+          "phase": "tls",
+          "localCancellation": false
+        },
+        "routeRevoked": false
+      },
+      "expected": {
+        "kind": "requiresMutation"
+      }
+    },
+    {
+      "name": "unconfirmed cleanup before transport evidence",
+      "input": {
+        "failure": "cleanupFailed",
+        "transport": {
+          "failure": "tls",
+          "phase": "tls",
+          "localCancellation": false
+        },
+        "routeRevoked": false
+      },
+      "expected": {
+        "kind": "rejected",
+        "rejection": {
+          "reason": "cleanupUnconfirmed",
+          "transport": null
+        }
+      }
+    },
+    {
+      "name": "TLS evidence keeps its evidence",
+      "input": {
+        "failure": "temporary",
+        "transport": {
+          "failure": "tls",
+          "phase": "tls",
+          "localCancellation": false
+        },
+        "routeRevoked": false
+      },
+      "expected": {
+        "kind": "rejected",
+        "rejection": {
+          "reason": "tls",
+          "transport": {
+            "failure": "tls",
+            "phase": "tls",
+            "localCancellation": false
+          }
+        }
+      }
+    },
+    {
+      "name": "other transport evidence before a refusal",
+      "input": {
+        "failure": "refused",
+        "transport": {
+          "failure": "dns",
+          "phase": "dns",
+          "localCancellation": false
+        },
+        "routeRevoked": false
+      },
+      "expected": {
+        "kind": "rejected",
+        "rejection": {
+          "reason": "transport",
+          "transport": {
+            "failure": "dns",
+            "phase": "dns",
+            "localCancellation": false
+          }
+        }
+      }
+    },
+    {
+      "name": "a refused account",
+      "input": {
+        "failure": "refused",
+        "transport": null,
+        "routeRevoked": false
+      },
+      "expected": {
+        "kind": "rejected",
+        "rejection": {
+          "reason": "authentication",
+          "transport": null
+        }
+      }
+    },
+    {
+      "name": "an unverified account",
+      "input": {
+        "failure": "notVerified",
+        "transport": null,
+        "routeRevoked": false
+      },
+      "expected": {
+        "kind": "rejected",
+        "rejection": {
+          "reason": "authentication",
+          "transport": null
+        }
+      }
+    },
+    {
+      "name": "a cancellation whose route was replaced is revoked",
+      "input": {
+        "failure": "cancelled",
+        "transport": null,
+        "routeRevoked": true
+      },
+      "expected": {
+        "kind": "rejected",
+        "rejection": {
+          "reason": "revoked",
+          "transport": null
+        }
+      }
+    },
+    {
+      "name": "any other cancellation",
+      "input": {
+        "failure": "cancelled",
+        "transport": null,
+        "routeRevoked": false
+      },
+      "expected": {
+        "kind": "rejected",
+        "rejection": {
+          "reason": "cancelled",
+          "transport": null
+        }
+      }
+    },
+    {
+      "name": "a revoked flag without a cancellation is ignored",
+      "input": {
+        "failure": "refused",
+        "transport": null,
+        "routeRevoked": true
+      },
+      "expected": {
+        "kind": "rejected",
+        "rejection": {
+          "reason": "authentication",
+          "transport": null
+        }
+      }
+    },
+    {
+      "name": "a time limit is the deadline",
+      "input": {
+        "failure": "timeLimitReached",
+        "transport": null,
+        "routeRevoked": false
+      },
+      "expected": {
+        "kind": "rejected",
+        "rejection": {
+          "reason": "deadline",
+          "transport": null
+        }
+      }
+    },
+    {
+      "name": "a temporary failure without an answer is unknown",
+      "input": {
+        "failure": "temporary",
+        "transport": null,
+        "routeRevoked": false
+      },
+      "expected": {
+        "kind": "rejected",
+        "rejection": {
+          "reason": "unknown",
+          "transport": null
+        }
+      }
+    },
+    {
+      "name": "a storage failure is unknown",
+      "input": {
+        "failure": "storageFailed",
+        "transport": null,
+        "routeRevoked": false
+      },
+      "expected": {
+        "kind": "rejected",
+        "rejection": {
+          "reason": "unknown",
+          "transport": null
+        }
+      }
+    }
+  ]
+}

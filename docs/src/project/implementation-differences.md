@@ -829,7 +829,8 @@ mechanisms differ:
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest
-check, route-named failures, automatic feed and route recovery, the ended
+check (the core's `abema_channel_not_airing`, which Android calls, #1553),
+route-named failures, automatic feed and route recovery, the ended
 state, the live-window check and detection of a removed provider or stream
 during playback. These are
 open parity work, not exceptions.
@@ -1039,6 +1040,18 @@ seconds after the packet's clock sample, and the license URL expanded from
 the gateway's template. Android's native host selects and plays in one
 process and has no such hand-off; these checks do not change which replays
 play.
+
+The provider frame also reviews the origin of each declared file it refuses
+with its copy of the core's CDN review, as Android's `reviewCdn` does
+([#1553](https://github.com/altendky/tachiai/issues/1553)): an origin outside
+the approved family is pending approval, and the feed fails as Android's
+MEDIA_APPROVAL_REQUIRED, whatever else failed. Two mechanisms differ without
+changing what the viewer shows. Android also reviews the selected manifest,
+but only after its source binding accepted it on the approved family, so that
+review never pends; the web refuses a source outside the family in the same
+place, before any review. Android records each review in its app-private
+`abema-cdn-review.tsv` journal for a developer audit; the web and desktop
+keep no journal.
 
 ### ABEMA DASH manifest model on web
 
@@ -1620,7 +1633,14 @@ browser send it over the route with its headers reduced to the same `Accept`
 and Origin, refuses the same redirects and CORS grants, and drops its cookies.
 ABEMA's file inputs still open the system file chooser on desktop, because
 Electron offers no way to refuse them without injecting script; Android
-answers the chooser with no file. The window's session uses the app session's route
+answers the chooser with no file. Both follow the core's approval policy for
+**Sign in again**'s reset, which fails the sign-in when it has not finished
+within its deadline, and check the sign-in's attempt at the policy's owner
+interval; desktop also ends a sign-in as soon as its route is replaced, from
+its route events ([#1553](https://github.com/altendky/tachiai/issues/1553)).
+Android's route preparation wait and lease cleanup margins have no desktop
+counterpart, as the window does not lease a route.
+The window's session uses the app session's route
 dispatcher rather than a per-window route, so ABEMA's routed hosts include the
 sign-in pages' (`auth.abema.tv` and `*.abema-tv.com`). Saved grants are
 the shared model's ABEMA grant record

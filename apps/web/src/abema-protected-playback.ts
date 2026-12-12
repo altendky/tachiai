@@ -348,6 +348,8 @@ export class AbemaProtectedPlayback {
   // How the license request ended, for the app's failure reason (#1258).
   // How the first failing media request ended (#1263).
   mediaOutcome(): AbemaMediaOutcome { return this.policy?.mediaOutcome() ?? { failure: 'NONE', http: 0 }; }
+  // Whether a declared file's origin is pending approval (#1553).
+  mediaApprovalNeeded(): boolean { return this.policy?.mediaApprovalNeeded() ?? false; }
 
   licenseOutcome(): AbemaLicenseOutcome { return this.policy?.licenseOutcome() ?? { failure: 'NONE', http: 0 }; }
 

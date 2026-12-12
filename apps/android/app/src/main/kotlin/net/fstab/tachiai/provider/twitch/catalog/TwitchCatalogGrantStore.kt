@@ -8,6 +8,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import net.fstab.tachiai.core.twitchExpiryTightens
 import net.fstab.tachiai.model.DocumentException
 import net.fstab.tachiai.model.MigrationException
 import net.fstab.tachiai.model.TwitchGrantException
@@ -450,11 +451,13 @@ internal class TwitchCatalogGrantStore(
         val (record, current) = readRecordUnlocked() ?: return@locked null
         if (current.state != TwitchCatalogGrantState.READY || current.generation != grant.generation ||
             !isRevisionCurrent(grant.revision) || !canCommit()) return@locked null
-        val provider = minOf(current.expiresAtMs ?: Long.MAX_VALUE, expiresAtMs)
+        // Only a sooner bound is saved (the shared core's rule, #1552).
+        val sooner = twitchExpiryTightens(current.expiresAtMs, expiresAtMs)
+        val provider = sooner ?: checkNotNull(current.expiresAtMs)
         val now = wallMs()
         if (now < checkNotNull(current.savedAtMs) || now >= provider)
             throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
-        if (provider == current.expiresAtMs) return@locked current
+        if (sooner == null) return@locked current
         val saved = checkNotNull(current.savedAtMs)
         val credentials = checkNotNull(current.credentials)
         val tightened = TwitchCatalogStoredGrant(current.generation, current.state, current.revision,

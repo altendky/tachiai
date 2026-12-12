@@ -1,0 +1,41 @@
+{
+  "function": "provider_may_hold_twitch_catalog",
+  "description": "Whether an instance ID may hold Twitch catalog state: a canonical instance ID other than ABEMA's original instance (Android's TwitchCatalogSettings validInstance and ManageStreamsActivity's pending-forget check).",
+  "cases": [
+    {
+      "name": "another instance",
+      "input": {
+        "id": "4a0e3f6c-1d2b-4c5e-8f90-123456789abc"
+      },
+      "expected": true
+    },
+    {
+      "name": "Twitch's original instance",
+      "input": {
+        "id": "00000000-0000-0000-0000-000000000002"
+      },
+      "expected": true
+    },
+    {
+      "name": "ABEMA's original instance",
+      "input": {
+        "id": "00000000-0000-0000-0000-000000000001"
+      },
+      "expected": false
+    },
+    {
+      "name": "uppercase is not canonical",
+      "input": {
+        "id": "4A0E3F6C-1D2B-4C5E-8F90-123456789ABC"
+      },
+      "expected": false
+    },
+    {
+      "name": "not an ID",
+      "input": {
+        "id": "twitch"
+      },
+      "expected": false
+    }
+  ]
+}

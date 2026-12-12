@@ -6,9 +6,11 @@ import java.net.URI
 import java.net.URL
 import java.nio.charset.CharacterCodingException
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.TwitchGqlRequest
 import net.fstab.tachiai.core.accessProbeReadableStatus
 import net.fstab.tachiai.core.accessProbeRequestAllowed
 import net.fstab.tachiai.core.accessProbeTargetAllowed
+import net.fstab.tachiai.core.revealTwitchGqlHeaders
 import net.fstab.tachiai.core.twitchPlaybackAccessLimits
 import net.fstab.tachiai.core.twitchSeekPreviewLimits
 import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
@@ -87,8 +89,12 @@ internal class AccessProbeHttp(
                 else -> "application/json"
             })
             if (endpoint == AccessProbeEndpoint.TWITCH_ACCESS) {
-                request.setRequestProperty("Client-ID", if (blankTwitchClientHeader) "" else clientId)
-                if (token != null) request.setRequestProperty("Authorization", "OAuth $token")
+                // The shared core's GraphQL headers (#1552): playback access
+                // with a blank client, otherwise this probe's explicit client.
+                val headers = revealTwitchGqlHeaders(if (blankTwitchClientHeader) TwitchGqlRequest.PLAYBACK_ACCESS
+                    else TwitchGqlRequest.SEEK_PREVIEWS, token) ?: throw IllegalArgumentException("Invalid token")
+                headers.forEach { request.setRequestProperty(it.name, it.value) }
+                if (!blankTwitchClientHeader) request.setRequestProperty("Client-ID", clientId)
             }
             if (body != null) {
                 request.doOutput = true

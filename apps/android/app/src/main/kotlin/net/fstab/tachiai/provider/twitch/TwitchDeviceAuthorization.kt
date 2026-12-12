@@ -41,9 +41,9 @@ internal class DeviceChallenge(
     override fun toString() = "DeviceChallenge(redacted)"
 }
 
-private fun Map<String, Any?>.boundedString(key: String, max: Int): String =
-    (this[key] as? String)?.takeIf { it.isNotEmpty() && it.length <= max }
-        ?: throw InvalidDeviceResponse()
+// The shared core bounds each value (#1552): the user code and verification
+// URI in twitchActivationLink, the device code in twitchDeviceCodeValid.
+private fun Map<String, Any?>.string(key: String): String = this[key] as? String ?: throw InvalidDeviceResponse()
 
 // The shared core's checks (#991): a user code of 4 to 64 of A-Za-z0-9-, and
 // only Twitch's activation page with the documented parameters, binding any
@@ -69,9 +69,8 @@ internal fun twitchActivationUri(activation: DeviceActivation): URI {
 // the shared core's rule (#991).
 internal fun parseDeviceChallenge(response: DeviceAuthResponse): DeviceChallenge {
     val fields = response.fields
-    val activation = parseDeviceActivation(fields.boundedString("user_code", 64),
-        fields.boundedString("verification_uri", 2048))
-    val deviceCode = fields.boundedString("device_code", 2048)
+    val activation = parseDeviceActivation(fields.string("user_code"), fields.string("verification_uri"))
+    val deviceCode = fields.string("device_code")
     if (!twitchDeviceCodeValid(deviceCode)) throw InvalidDeviceResponse()
     val timing = twitchDeviceChallenge(fields.numberField("expires_in"), fields.numberField("interval"))
         ?: throw InvalidDeviceResponse()

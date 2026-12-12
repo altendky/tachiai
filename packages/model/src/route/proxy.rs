@@ -17,9 +17,17 @@ fn unbracketed(host: &str) -> &str {
     host.strip_suffix(']').unwrap_or(host)
 }
 
-/// `http://[user:password@]host:port[/]`; the canonical text is the input
-/// with non-ASCII percent-encoded, host case kept.
-pub(crate) fn parse_http(text: &str) -> Result<Parsed, RouteImportError> {
+/// An HTTP CONNECT proxy URL's parts.
+pub(crate) struct HttpParts<'a> {
+    /// Unbracketed, case kept.
+    pub host: &'a str,
+    pub port: i32,
+    /// Still percent-encoded.
+    pub user_info: Option<&'a str>,
+}
+
+/// `http://[user:password@]host:port[/]`.
+pub(crate) fn http_parts(text: &str) -> Result<HttpParts<'_>, RouteImportError> {
     let uri = java_uri::parse(text, "http://");
     let uri = match uri {
         Some(uri) if (1..=65535).contains(&uri.port) => uri,
@@ -35,9 +43,20 @@ pub(crate) fn parse_http(text: &str) -> Result<Parsed, RouteImportError> {
                     .is_some_and(|(user, _)| !user.is_empty()),
         )?;
     }
+    Ok(HttpParts {
+        host,
+        port: uri.port,
+        user_info: uri.raw_user_info,
+    })
+}
+
+/// `http://[user:password@]host:port[/]`; the canonical text is the input
+/// with non-ASCII percent-encoded, host case kept.
+pub(crate) fn parse_http(text: &str) -> Result<Parsed, RouteImportError> {
+    let parts = http_parts(text)?;
     Ok(Parsed {
         kind: KnownKind::HttpConnect,
-        endpoint: endpoint(host, uri.port),
+        endpoint: endpoint(parts.host, parts.port),
         configuration: java_uri::to_ascii_string(text),
     })
 }
@@ -99,9 +118,16 @@ fn encode_credential(value: &str) -> String {
         .collect()
 }
 
-/// `socks5://[user:password@]host:port[/]`, host lowercased, credentials
-/// re-encoded, port normalized.
-pub(crate) fn parse_socks5(text: &str) -> Result<Parsed, RouteImportError> {
+/// A SOCKS5 proxy URL's parts: the lowercased host, the port and the
+/// decoded user name and password.
+pub(crate) struct Socks5Parts {
+    pub host: String,
+    pub port: i32,
+    pub credentials: Option<(String, String)>,
+}
+
+/// `socks5://[user:password@]host:port[/]`.
+pub(crate) fn socks5_parts(text: &str) -> Result<Socks5Parts, RouteImportError> {
     let uri = java_uri::parse(text, "socks5://");
     let uri = match uri {
         Some(uri) if (1..=65535).contains(&uri.port) => uri,
@@ -112,18 +138,37 @@ pub(crate) fn parse_socks5(text: &str) -> Result<Parsed, RouteImportError> {
     let raw_port = uri.raw_authority.rsplit(':').next().unwrap_or_default();
     check((1..=5).contains(&raw_port.len()) && raw_port.bytes().all(|byte| byte.is_ascii_digit()))?;
     let credentials = match uri.raw_user_info {
-        None => String::new(),
+        None => None,
         Some(raw) => {
             check(raw.matches(':').count() == 1)?;
             let (user, password) = raw.split_once(':').expect("one colon");
-            format!(
-                "{}:{}@",
-                encode_credential(&decode_credential(user)?),
-                encode_credential(&decode_credential(password)?)
-            )
+            Some((decode_credential(user)?, decode_credential(password)?))
         }
     };
-    let endpoint = endpoint(&host, uri.port);
+    Ok(Socks5Parts {
+        host,
+        port: uri.port,
+        credentials,
+    })
+}
+
+/// `socks5://[user:password@]host:port[/]`, host lowercased, credentials
+/// re-encoded, port normalized.
+pub(crate) fn parse_socks5(text: &str) -> Result<Parsed, RouteImportError> {
+    let Socks5Parts {
+        host,
+        port,
+        credentials,
+    } = socks5_parts(text)?;
+    let credentials = match credentials {
+        None => String::new(),
+        Some((user, password)) => format!(
+            "{}:{}@",
+            encode_credential(&user),
+            encode_credential(&password)
+        ),
+    };
+    let endpoint = endpoint(&host, port);
     Ok(Parsed {
         kind: KnownKind::Socks5,
         configuration: format!("socks5://{credentials}{endpoint}"),

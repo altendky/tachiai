@@ -3,12 +3,8 @@ package routebridge
 import (
 	"bufio"
 	"context"
-	"encoding/base64"
 	"io"
 	"net"
-	"net/url"
-	"strconv"
-	"strings"
 	"time"
 
 	"golang.org/x/net/proxy"
@@ -29,34 +25,17 @@ func NewSystemBound(username, password, realm, allowedHosts string, binding Netw
 }
 
 // NewHttpProxyBound binds only the outer proxy connection. The CONNECT target
-// and origin TLS remain opaque to this transport, as in NewHttpProxy.
+// and origin TLS remain opaque to this transport, as in NewHttpProxy. config
+// is the model's HTTP CONNECT transport values.
 func NewHttpProxyBound(config, username, password, realm, allowedHosts string, binding NetworkBinding) (*Route, error) {
 	n, err := newBoundNetwork(binding)
 	if err != nil {
 		return nil, err
 	}
-	fail := func() (*Route, error) { return nil, n.failure(errConfig) }
-	if len(config) > headerLimit {
-		return fail()
+	endpoint, auth, err := httpProxyValues(config)
+	if err != nil {
+		return nil, n.failure(errConfig)
 	}
-	u, err := url.Parse(config)
-	if err != nil || u.Scheme != "http" || u.Hostname() == "" || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
-		return fail()
-	}
-	port, err := strconv.Atoi(u.Port())
-	if err != nil || port < 1 || port > 65535 {
-		return fail()
-	}
-	auth := ""
-	if u.User != nil {
-		secret, ok := u.User.Password()
-		user := u.User.Username()
-		if !ok || user == "" || strings.ContainsAny(user+secret, "\r\n\x00") || strings.Contains(user, ":") {
-			return fail()
-		}
-		auth = "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+secret))
-	}
-	endpoint := net.JoinHostPort(u.Hostname(), u.Port())
 	route, err := newRouteWithCleanup(username, password, realm, allowedHosts, func(ctx context.Context, target string) (net.Conn, error) {
 		connection, err := n.dial(ctx, endpoint)
 		if err != nil {
@@ -115,13 +94,14 @@ func (d *boundSocksForward) Dial(network, address string) (net.Conn, error) {
 }
 
 // NewSocks5Bound preserves remote destination DNS and the profile's selected
-// authentication method; only outer proxy DNS/TCP uses NetworkBinding.
+// authentication method; only outer proxy DNS/TCP uses NetworkBinding. config
+// is the model's SOCKS5 transport values.
 func NewSocks5Bound(config, username, password, realm, allowedHosts string, binding NetworkBinding) (*Route, error) {
 	n, err := newBoundNetwork(binding)
 	if err != nil {
 		return nil, err
 	}
-	endpoint, auth, err := parseSocks5(config)
+	endpoint, auth, err := socks5Values(config)
 	if err != nil {
 		return nil, n.failure(errConfig)
 	}

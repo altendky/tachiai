@@ -126,7 +126,7 @@ class TwitchPreparationTransportTest {
                 override val acceptanceDeadlineMs = 0L
                 override fun canContinue() = true
                 override fun checkStored(force: Boolean) = true
-                override fun resolve(replay: Boolean, resource: String, onStatus: (String, Int) -> Unit): TwitchPlaybackSource =
+                override fun resolve(replay: Boolean, resource: String, onStep: (net.fstab.tachiai.core.TwitchPreparationStep?, Int) -> Unit): TwitchPlaybackSource =
                     error("Access must not be requested after the identity request failed")
                 override fun close() = Unit
             } })

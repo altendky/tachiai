@@ -2,98 +2,65 @@ package routebridge
 
 import (
 	"context"
+	"encoding/base64"
 	"net"
-	"net/netip"
-	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"golang.org/x/net/proxy"
+
+	"net.fstab.tachiai/routebridge/internal/routetransport"
 )
 
-var socksEndpointLabel = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
-var socksPort = regexp.MustCompile(`^[0-9]{1,5}$`)
-
-func socksEndpointHost(host string) bool {
-	if ip, err := netip.ParseAddr(host); err == nil {
-		return !ip.Is4In6() && ip.Zone() == ""
-	}
-	if len(host) == 0 || len(host) > 253 || strings.Trim(host, "0123456789.") == "" {
-		return false
-	}
-	for _, label := range strings.Split(host, ".") {
-		if !socksEndpointLabel.MatchString(label) {
-			return false
-		}
-	}
-	return true
-}
-
-func socksCredential(raw string) (string, error) {
-	for i := 0; i < len(raw); i++ {
-		b := raw[i]
-		if b == '%' {
-			if i+2 >= len(raw) {
-				return "", errConfig
-			}
-			if _, err := strconv.ParseUint(raw[i+1:i+3], 16, 8); err != nil {
-				return "", errConfig
-			}
-			i += 2
-		} else if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || strings.ContainsRune("-._~", rune(b))) {
-			return "", errConfig
-		}
-	}
-	value, err := url.PathUnescape(raw) // '+' is never a space in URI user-info.
-	if err != nil || len(value) < 1 || len(value) > 255 || !utf8.ValidString(value) {
+// proxyEndpoint is a proxy's host and port, as the model gives them.
+func proxyEndpoint(host string, port int) (string, error) {
+	if host == "" || port < 1 || port > 65535 {
 		return "", errConfig
 	}
-	for _, r := range value {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return "", errConfig
-		}
-	}
-	return value, nil
+	return net.JoinHostPort(host, strconv.Itoa(port)), nil
 }
 
-func parseSocks5(config string) (string, *proxy.Auth, error) {
-	if len(config) == 0 || len(config) > headerLimit || !strings.HasPrefix(config, "socks5://") || strings.ContainsAny(config, "?#") {
+// socks5Values converts the shared model's SOCKS5 transport values
+// (reveal_route_transport): the proxy endpoint and its decoded RFC1929
+// credentials. The model parsed the route's text; nothing here reads it.
+func socks5Values(document string) (string, *proxy.Auth, error) {
+	var values routetransport.Socks5
+	if routetransport.Decode(document, &values) != nil || (values.Username == nil) != (values.Password == nil) {
 		return "", nil, errConfig
 	}
-	u, err := url.Parse(config)
-	if err != nil || u.Scheme != "socks5" || u.Opaque != "" || (u.EscapedPath() != "" && u.EscapedPath() != "/") {
-		return "", nil, errConfig
-	}
-	host := strings.ToLower(u.Hostname())
-	if _, _, err := net.SplitHostPort(u.Host); err != nil {
-		return "", nil, errConfig // IPv6 authority must use brackets.
-	}
-	port, err := strconv.Atoi(u.Port())
-	if err != nil || port < 1 || port > 65535 || !socksPort.MatchString(u.Port()) || !socksEndpointHost(host) {
+	endpoint, err := proxyEndpoint(values.Host, values.Port)
+	if err != nil {
 		return "", nil, errConfig
 	}
 	var auth *proxy.Auth
-	if u.User != nil {
-		authority := strings.TrimPrefix(config, "socks5://")
-		if strings.Count(authority, "@") != 1 {
-			return "", nil, errConfig
-		}
-		raw, _, ok := strings.Cut(authority, "@")
-		if !ok || strings.Count(raw, ":") != 1 {
-			return "", nil, errConfig
-		}
-		rawUser, rawPassword, _ := strings.Cut(raw, ":")
-		user, userErr := socksCredential(rawUser)
-		password, passwordErr := socksCredential(rawPassword)
-		if userErr != nil || passwordErr != nil {
-			return "", nil, errConfig
-		}
-		auth = &proxy.Auth{User: user, Password: password}
+	if values.Username != nil {
+		auth = &proxy.Auth{User: *values.Username, Password: *values.Password}
 	}
-	return net.JoinHostPort(host, strconv.Itoa(port)), auth, nil
+	return endpoint, auth, nil
+}
+
+// httpProxyValues converts the shared model's HTTP CONNECT transport values
+// (reveal_route_transport): the proxy endpoint and its own
+// Proxy-Authorization value, which must stay one header line.
+func httpProxyValues(document string) (string, string, error) {
+	var values routetransport.HTTPConnect
+	if routetransport.Decode(document, &values) != nil {
+		return "", "", errConfig
+	}
+	endpoint, err := proxyEndpoint(values.Host, values.Port)
+	if err != nil {
+		return "", "", errConfig
+	}
+	authorization := ""
+	if values.Authorization != nil {
+		authorization = *values.Authorization
+		// The decoder skips CR and LF; refuse them before it.
+		credentials, ok := strings.CutPrefix(authorization, "Basic ")
+		if _, err := base64.StdEncoding.DecodeString(credentials); !ok || err != nil || credentials == "" || strings.ContainsAny(credentials, "\r\n") {
+			return "", "", errConfig
+		}
+	}
+	return endpoint, authorization, nil
 }
 
 // The upstream client advertises no-auth even with credentials and does not
@@ -134,8 +101,9 @@ func (d *socksForward) DialContext(ctx context.Context, network, address string)
 // NewSocks5 owns an independent TCP-only SOCKS5 route. Destination hostnames
 // reach the configured proxy unchanged; only proxy bootstrap uses system DNS.
 // RFC1929 credentials go solely to the proxy and are not encrypted by SOCKS5.
-func NewSocks5(config, username, password, realm, allowedHosts string) (*Route, error) {
-	endpoint, auth, err := parseSocks5(config)
+// transport is the model's SOCKS5 transport values.
+func NewSocks5(transport, username, password, realm, allowedHosts string) (*Route, error) {
+	endpoint, auth, err := socks5Values(transport)
 	if err != nil {
 		return nil, errConfig
 	}

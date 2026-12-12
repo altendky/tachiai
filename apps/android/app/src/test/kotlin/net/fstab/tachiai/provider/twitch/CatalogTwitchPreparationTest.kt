@@ -198,7 +198,7 @@ class CatalogTwitchPreparationTest {
         var response = "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"abc\",\"value\":\"fixture-value\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}," +
             "\"videoPlaybackAccessToken\":{\"signature\":\"abc\",\"value\":\"fixture-value\"}}}"
         val connections = mutableListOf<Connection>()
-        val phases = mutableListOf<String>()
+        val phases = mutableListOf<net.fstab.tachiai.core.TwitchPreparationStep?>()
         lateinit var retainedSession: TwitchCatalogSession
         private val maintenance by lazy {
             if (shared) TwitchCatalogMaintenanceCoordinator(store, { transport() }, {
@@ -256,7 +256,7 @@ class CatalogTwitchPreparationTest {
                     }
                 }, monotonicMs = { mono })
         fun resolve(preparation: CatalogTwitchPreparation, replay: Boolean = false): TwitchPlaybackSource =
-            preparation.resolve(replay, if (replay) "123456" else "fixture_channel") { phase, _ -> phases.add(phase) }
+            preparation.resolve(replay, if (replay) "123456" else "fixture_channel") { step, _ -> phases.add(step) }
         fun advance(ms: Long) { wall += ms; mono += ms }
     }
 
@@ -456,16 +456,16 @@ class CatalogTwitchPreparationTest {
     @Test fun missingStorageScopeMismatchAndUnreadableStorageFailClosedWithFixedStatus() {
         val missing = Fixture(); val missingPreparation = missing.preparation()
         assertThrows(IOException::class.java) { missing.resolve(missingPreparation) }
-        assertTrue("STORAGE_MISSING" in missing.phases); assertEquals(0, missing.mediaCalls)
+        assertTrue(net.fstab.tachiai.core.TwitchPreparationStep.LOGIN_MISSING in missing.phases); assertEquals(0, missing.mediaCalls)
         val mismatch = Fixture(); mismatch.connect(); mismatch.scopes = emptyList()
         assertThrows(IOException::class.java) { mismatch.resolve(mismatch.preparation()) }
-        assertTrue("VALIDATION_REJECTED" in mismatch.phases); assertEquals(0, mismatch.mediaCalls)
+        assertTrue(net.fstab.tachiai.core.TwitchPreparationStep.LOGIN_REJECTED in mismatch.phases); assertEquals(0, mismatch.mediaCalls)
         val unreadable = Fixture(); unreadable.connect()
         val preparation = unreadable.preparation()
         // Only grant access fails; route/owner fixture stays independently readable.
         unreadable.memory.bytes = byteArrayOf(1, 2, 3)
         assertThrows(IOException::class.java) { unreadable.resolve(preparation) }
-        assertTrue("STORAGE_UNREADABLE" in unreadable.phases); assertEquals(0, unreadable.mediaCalls)
+        assertTrue(net.fstab.tachiai.core.TwitchPreparationStep.LOGIN_UNAVAILABLE in unreadable.phases); assertEquals(0, unreadable.mediaCalls)
         listOf(missing, mismatch, unreadable).forEach { assertEquals(1, it.bindingClosed) }
     }
 

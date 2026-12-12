@@ -365,8 +365,9 @@ before answering. A temporary failure, including a changed-owner result, or a
 cancellation the caller did not request relaunches the same owner and grant
 snapshot after about 2, 5 and 15 seconds, at most three times, while observers
 keep receiving WAIT. Each retry needs the previous attempt's confirmed cleanup, a
-fresh matching owner capture and the device's single renewal slot, and must leave
-at least 20 seconds before the caller's original deadline; otherwise the caller
+fresh matching owner capture and its turn in its approval slot and on its route
+(#1483), and must leave at least 20 seconds before the caller's original
+deadline; otherwise the caller
 receives the temporary failure. Final, interaction, storage, unconfirmed-cleanup,
 refused-clock and caller-cancelled results are not retried, nor is an approval
 browser that refuses admission, for example while a manual approval holds it.

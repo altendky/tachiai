@@ -888,7 +888,7 @@ test('saved streams keep a known scheduled start and length within Android\'s bo
     const { AppConfigStore, defaultAppConfig } = await import('/harness/src/app-config.ts'), store = new AppConfigStore();
     const with_ = async (fields: Record<string, unknown>) => {
       try {
-        const id = crypto.randomUUID(), saved = await store.change(edit => edit.addStream(defaultAppConfig().providers[1].id,
+        const id = crypto.randomUUID(), twitch = (await defaultAppConfig()).providers[1].id, saved = await store.change(edit => edit.addStream(twitch,
           { title: 'Owned video', resource: { kind: 'video', identity: id, intent: 'VIDEO' }, availability: 'AVAILABLE', ...fields } as any));
         return saved.providers[1].streams.find(stream => stream.resource.identity === id);
       } catch { return 'refused'; }

@@ -111,6 +111,17 @@ test('the provider frame applies the shared core Clear Key licence rule', async 
   expect(suite.cases.length).toBeGreaterThan(20);
 });
 
+// The provider frame's copy of the core's Clear Key size bounds (#1497),
+// which its CDM owner and license policy check.
+test('the provider frame applies the shared core Clear Key size bounds', async ({ page }) => {
+  const suite = JSON.parse(readFileSync(new URL('../../../conformance/playback/clear-key-limits.json', import.meta.url), 'utf8'));
+  const bounds = await page.evaluate(async () => {
+    const { CLEAR_KEY_REQUEST_BYTES, CLEAR_KEY_RESPONSE_BYTES } = await import('/harness/src/abema-clear-key.ts');
+    return { requestBytes: CLEAR_KEY_REQUEST_BYTES, responseBytes: CLEAR_KEY_RESPONSE_BYTES };
+  });
+  expect(bounds).toEqual(suite.cases[0].expected);
+});
+
 // The provider frame's copy of the core's DASH model rules (#1375), with the
 // core's limits.
 test('the provider frame applies the shared core DASH model rules', async ({ page }) => {

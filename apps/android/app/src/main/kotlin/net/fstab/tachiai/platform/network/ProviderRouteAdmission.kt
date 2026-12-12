@@ -6,6 +6,7 @@ import net.fstab.tachiai.core.RouteAnswer
 import net.fstab.tachiai.core.RouteBindingState
 import net.fstab.tachiai.core.RouteEvent
 import net.fstab.tachiai.core.RouteQuery
+import net.fstab.tachiai.core.RouteRefusal
 import net.fstab.tachiai.core.RouteService
 import net.fstab.tachiai.core.RouteSettings
 import net.fstab.tachiai.core.routeFor
@@ -14,7 +15,7 @@ import net.fstab.tachiai.core.routeFor
 // independently; an observed configuration mismatch/read failure cannot recover
 // on this same binding even if the old configuration is restored later.
 // Closed first cause of a binding's refusal (#729), for diagnostics only.
-internal enum class ProviderRouteRefusal { POOL_CHANGED, READ_FAILED, OWNER_CHANGED, INVALID_PROOF }
+internal typealias ProviderRouteRefusal = RouteRefusal
 
 // An account, catalog or playback operation's claim on one candidate: the
 // shared core's binding (#991 R4), in a route engine of its own because a
@@ -34,7 +35,7 @@ internal class ProviderRouteAdmission(expectedProof: String? = null) {
     val ownerProof: String? get() = state()?.pinned ?: expected
     fun canContinue(): Boolean = state()?.refusal == null
     // Why this binding first refused, or null while it has not.
-    val refusal: ProviderRouteRefusal? get() = state()?.refusal?.let { ProviderRouteRefusal.valueOf(it.name) }
+    val refusal: ProviderRouteRefusal? get() = state()?.refusal
 
     // readOwner reads the instance's current routes while resolving the
     // pinned candidate (or the first, before a pin) as the caller's own owner.

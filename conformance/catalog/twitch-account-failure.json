@@ -1,0 +1,62 @@
+{
+  "function": "twitch_catalog_account_failure",
+  "description": "A Twitch list request's failure when its account's grant could not be used (Android's TwitchProviderCatalog.accessFailure), for every account state.",
+  "cases": [
+    {
+      "name": "missing",
+      "input": {
+        "state": "missing"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "unverified",
+      "input": {
+        "state": "unverified"
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "connected",
+      "input": {
+        "state": "connected"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "paused",
+      "input": {
+        "state": "paused"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "temporaryFailure",
+      "input": {
+        "state": "temporaryFailure"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "reconnectRequired",
+      "input": {
+        "state": "reconnectRequired"
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "storageFailure",
+      "input": {
+        "state": "storageFailure"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "superseded",
+      "input": {
+        "state": "superseded"
+      },
+      "expected": "accessRequired"
+    }
+  ]
+}

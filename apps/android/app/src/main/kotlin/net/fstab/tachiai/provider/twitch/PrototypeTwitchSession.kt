@@ -41,6 +41,8 @@ import net.fstab.tachiai.platform.media.PrototypeFeedEvent
 import net.fstab.tachiai.platform.media.PrototypeFeedSession
 import net.fstab.tachiai.platform.media.TrackedCleanupWorker
 import net.fstab.tachiai.platform.media.closePlayer
+import net.fstab.tachiai.core.StreamAvailability
+import net.fstab.tachiai.core.twitchNotLiveReason
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
 import net.fstab.tachiai.presentation.PrototypeFeedFailureLatch
 import net.fstab.tachiai.presentation.PrototypeFailureReason
@@ -157,20 +159,11 @@ internal class PrototypeTwitchSession(
                 } else resource
                 if (closed.get() || !active() || !budget.active) { releaseIdentityResolver(); return@execute }
                 var accessReached = false
-                val source = preparation.resolve(replay, nativeResource) { phase, code ->
-                    logDiagnostic(Log.DEBUG, DiagnosticTag.TWITCH_PLAYBACK, DiagnosticKey.PHASE to phase, DiagnosticKey.HTTP to code)
-                    if (phase == "ACCESS") accessReached = true
-                    // The preparation's phase as the core's step; the reason is the core's (#991).
-                    val step = when (phase) {
-                        "STORAGE_MISSING", "NO_TOKEN" -> TwitchPreparationStep.LOGIN_MISSING
-                        "STORAGE_EXPIRED", "EXPIRED", "SUPERSEDED" -> TwitchPreparationStep.LOGIN_EXPIRED
-                        "STORAGE_UNREADABLE", "STORAGE_FAILED" -> TwitchPreparationStep.LOGIN_UNAVAILABLE
-                        "VALIDATION_REJECTED" -> TwitchPreparationStep.LOGIN_REJECTED
-                        "VALIDATE" -> TwitchPreparationStep.VALIDATE
-                        "ACCESS" -> TwitchPreparationStep.PLAYBACK_ACCESS
-                        "NETWORK_FAILED" -> TwitchPreparationStep.NETWORK_FAILED
-                        else -> null
-                    }
+                val source = preparation.resolve(replay, nativeResource) { step, code ->
+                    logDiagnostic(Log.DEBUG, DiagnosticTag.TWITCH_PLAYBACK, DiagnosticKey.PHASE to (step?.name ?: "UNVERIFIED"),
+                        DiagnosticKey.HTTP to code)
+                    if (step == TwitchPreparationStep.PLAYBACK_ACCESS) accessReached = true
+                    // The step and its reason are the core's (#991, #1491).
                     val reason = step?.let { twitchPreparationFailureReason(it, code, accessReached) }
                     reason?.let { remember(PrototypeFeedFailure(it, httpStatus = it.failureHttpStatus(code))) }
                 }
@@ -343,16 +336,15 @@ internal class PrototypeTwitchSession(
 
 // begin() reports both an offline channel and a missing broadcaster as
 // NOT_FOUND (#587). A waiting period's first check tells them apart with one
-// status request, which also carries any published scheduled start. Later
-// checks in the same period trust that the channel exists.
+// status request, which also carries any published scheduled start; the
+// core decides the reason from its availability. Later checks in the same
+// period trust that the channel exists.
 internal fun twitchNotLiveFailure(lookup: Boolean, status: () -> CatalogResult<CatalogEntry>): PrototypeFeedFailure {
     if (!lookup) return PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET)
     val value = (status() as? CatalogResult.Value)?.value ?: return PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET)
-    return when (value.availability) {
-        CatalogAvailability.UNAVAILABLE, CatalogAvailability.EXPIRED -> PrototypeFeedFailure(PrototypeFailureReason.MEDIA_NOT_FOUND)
-        else -> PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET,
-            scheduledStartEpochMs = value.scheduledStartEpochMs?.takeIf { it in 1..MAX_SCHEDULED_START_EPOCH_MS })
-    }
+    val reason = twitchNotLiveReason(StreamAvailability.valueOf(value.availability.name))
+    return if (reason != PrototypeFailureReason.NOT_LIVE_YET) PrototypeFeedFailure(reason)
+    else PrototypeFeedFailure(reason, scheduledStartEpochMs = value.scheduledStartEpochMs?.takeIf { it in 1..MAX_SCHEDULED_START_EPOCH_MS })
 }
 
 // A Twitch catalog failure while preparing a feed as its reason (the shared

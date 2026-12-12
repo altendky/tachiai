@@ -11,11 +11,13 @@ import { validRouteId } from './policy.js';
 // publicKey: a non-secret key to match against the provider's list (WireGuard),
 // derived here so the private key stays in this process; otherwise null.
 export interface RouteSummary { id: string; name: string; kind: AppRouteKind; endpoint: string; publicKey: string | null }
-// Main-process only. The configuration never leaves the main process except
-// as the sidecar's stdin line.
-export interface RouteProfile { kind: AppRouteKind; configuration: string }
+// Main-process only. The configuration and transport never leave the main
+// process except as the sidecar's stdin line. transport is the model's
+// transport values (reveal_route_transport), null where the model refuses to
+// run the stored route.
+export interface RouteProfile { kind: AppRouteKind; configuration: string; transport: string | null }
 // Main-process only, like RouteProfile.
-export interface SavedRoute { id: string; name: string; kind: AppRouteKind; configuration: string }
+export interface SavedRoute { id: string; name: string; kind: AppRouteKind; configuration: string; transport: string | null }
 
 // The OS-backed string encryption the store needs. Electron's safeStorage
 // provides it; tests substitute their own.
@@ -54,7 +56,7 @@ const parse = (model: TachiaiModel, text: string): Inventory => {
 // The saved routes this build can show, in saved order; a kind it does not
 // run stays stored, as on Android.
 const summaries = (model: TachiaiModel, inventory: Inventory): RouteSummary[] => model.routeInventorySummaries(inventory).flatMap((summary: ReturnType<TachiaiModel['routeInventorySummaries']>[number]): RouteSummary[] => {
-  const kind = appKind(summary.kind);
+  const kind = appKind(model, summary.kind);
   return kind && summary.endpoint !== null ? [{ id: summary.id, name: summary.name, kind, endpoint: summary.endpoint, publicKey: summary.publicKey }] : [];
 });
 
@@ -165,12 +167,15 @@ export class RouteStore {
       return using(updated, next => this.write(model, next));
     });
   }
-  // The restored canonical route, as Android hands its engine.
+  // The restored canonical route and the values its sidecar runs with, as
+  // Android hands its engine (#1499).
   private static route(model: TachiaiModel, inventory: Inventory, id: string): RouteProfile {
     let route: ReturnType<TachiaiModel['routeInventoryRoute']>;
     try { route = model.routeInventoryRoute(inventory, id); } catch { return fail('MISSING'); }
     return withHandle(route, handle => { const found = appRouteFromParsed(model, handle);
-      return { kind: found.kind, configuration: privateAppRouteConfiguration(found) }; });
+      let transport: string | null;
+      try { transport = model.revealRouteTransport(handle); } catch { transport = null; }
+      return { kind: found.kind, configuration: privateAppRouteConfiguration(found), transport }; });
   }
   // For the route engine in this process only: every saved route with its
   // private configuration, in saved order.

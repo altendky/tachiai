@@ -16,6 +16,7 @@ from pathlib import Path
 import resource
 import shutil
 import stat
+import subprocess
 import sys
 
 _spec = importlib.util.spec_from_file_location("web_abema_episode_manifest", Path(__file__).with_name("abema-backend-episode-manifest.py"))
@@ -79,9 +80,22 @@ def read_profile(path):
         raw = os.read(descriptor, 8193)
         if len(raw) != info.st_size or os.read(descriptor, 1):
             raise bootstrap.Refused()
-        return raw.decode("utf8", errors="strict")
     finally:
         os.close(descriptor)
+    return route_transport(raw)
+
+
+def route_transport(raw):
+    # The shared model parses the export into route-trial's transport values
+    # (#1499); the export goes only over the helper's stdin.
+    node = shutil.which("node")
+    if node is None:
+        raise bootstrap.Refused()
+    result = subprocess.run([node, str(Path(__file__).with_name("route-transport.cjs"))], input=raw, capture_output=True,
+                            timeout=30, env={"PATH": os.defpath, "LANG": "C.UTF-8"})
+    if result.returncode != 0 or not 1 <= len(result.stdout) <= 8192:
+        raise bootstrap.Refused()  # Never copy helper output into diagnostics.
+    return result.stdout.decode("utf8", errors="strict")
 
 
 def main(arguments=None, output=None):

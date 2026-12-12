@@ -19,6 +19,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import java.net.URI
 import net.fstab.tachiai.feature.presentation.TachiaiPrototypeTheme
 import net.fstab.tachiai.feature.presentation.tvFocusGroup
+import net.fstab.tachiai.core.TwitchSignInProgress
 import net.fstab.tachiai.provider.twitch.*
 import net.fstab.tachiai.provider.twitch.catalog.*
 import org.junit.Assert.assertEquals
@@ -39,7 +40,7 @@ class TwitchActivationRevealTest {
     private fun connect() {
         connections++
         state.value = state.value.copy(operation = TwitchCatalogConnectionOperation.CONNECT,
-            phase = DeviceAuthPhase.REQUESTING)
+            progress = TwitchSignInProgress.Requesting)
     }
 
     // Provider settings place the account section below the provider's other
@@ -66,7 +67,7 @@ class TwitchActivationRevealTest {
     }
 
     private fun showActivation() = compose.runOnIdle {
-        state.value = state.value.copy(phase = DeviceAuthPhase.WAITING, activation = activation)
+        state.value = state.value.copy(progress = TwitchSignInProgress.Waiting, activation = activation)
     }
 
     private fun assertFullyInSettingsViewport(node: SemanticsNodeInteraction) {
@@ -105,7 +106,7 @@ class TwitchActivationRevealTest {
 
     @Test fun activationWithoutThisScreensConnectKeepsTheUsersScrollPosition() {
         state.value = state.value.copy(operation = TwitchCatalogConnectionOperation.CONNECT,
-            phase = DeviceAuthPhase.WAITING, activation = activation)
+            progress = TwitchSignInProgress.Waiting, activation = activation)
         compose.setContent { TachiaiPrototypeTheme(television = false) { ProviderSettings() } }
         compose.onNodeWithText("Provider settings fixture").assertIsDisplayed()
         compose.onNodeWithContentDescription("Twitch activation QR code").assertIsNotDisplayed()

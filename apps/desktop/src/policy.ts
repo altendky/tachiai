@@ -1,7 +1,6 @@
 // Pure desktop app policy. Nothing here imports Electron, so the same rules
 // are unit-tested directly and the Electron wiring stays thin.
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
-import type { AppRouteKind } from '#shared/app-route-profile';
 import type { TachiaiCore, TachiaiModel } from './core.js';
 
 export const APP_SCHEME = 'tachiai';
@@ -141,7 +140,7 @@ const ABEMA_PLAYBACK_HOST = 'streaming-api-cf.p-c2-x.abema-tv.com';
 // The shared core's ABEMA request grammar (abema_request_operation, #1300):
 // a rule admits exactly the URLs the core builds for its endpoint, which the
 // web app's ABEMA adapter requests.
-export type AbemaRequestCore = Pick<TachiaiCore, 'abemaRequestOperation' | 'abemaReplayLengthManifest' | 'abemaApprovalPolicy'>;
+export type AbemaRequestCore = Pick<TachiaiCore, 'abemaRequestOperation' | 'abemaReplayLengthManifestAny' | 'abemaApprovalPolicy'>;
 type AbemaRequestOperation = NonNullable<ReturnType<TachiaiCore['abemaRequestOperation']>>;
 const abemaRequest = (core: AbemaRequestCore, operation: AbemaRequestOperation) => (url: URL) =>
   core.abemaRequestOperation(url.href) === operation;
@@ -188,11 +187,10 @@ export const abemaApiRules = (core: AbemaRequestCore): readonly CorsRule[] => [
     matches: abemaRequest(core, 'regionCheck') },
   // A listed broadcast's selected catch-up manifest, read for its replay
   // length (#672) as Android's metadata runtime reads it: the core's rule
-  // for it, naming one of its path segments as the slot. The app binds it
-  // to that slot and its media token before the request.
+  // for it, with one of its path segments as the slot. The app binds it to
+  // that slot and its media token before the request.
   { name: 'abema-replay-length-manifest', patterns: ['https://*.akamaized.net/*'], methods: ['GET'], headers: [],
-    matches: url => url.pathname.split('/').some(segment => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(segment) &&
-      core.abemaReplayLengthManifest(url.href, segment, null)) },
+    matches: url => core.abemaReplayLengthManifestAny(url.href) },
 ];
 
 // ABEMA's ClearKey license exchange (#1256): the one JSON POST the player
@@ -365,8 +363,6 @@ export function frameNavigationAllowed(value: string): boolean {
 // conformance/routes.
 export type RouteProvider = 'abema' | 'twitch';
 export const ROUTE_PROVIDERS: readonly RouteProvider[] = ['abema', 'twitch'];
-// Every kind a saved route can be; a sidecar build runs some of them.
-export const ROUTE_KINDS: readonly AppRouteKind[] = ['http-connect', 'socks5', 'wireguard', 'openvpn', 'openconnect'];
 export type RouteHosts = Readonly<Record<RouteProvider, readonly string[]>>;
 // The core functions the route host rules use.
 export type RouteHostCore = Pick<TachiaiCore, 'routeProviderHosts' | 'routeHostMatch'>;

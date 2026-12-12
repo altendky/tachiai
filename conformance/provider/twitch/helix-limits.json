@@ -7,7 +7,9 @@
       "input": {},
       "expected": {
         "responseBytes": 131072,
-        "maxRows": 100
+        "maxRows": 100,
+        "maxContinuations": 32,
+        "maxLiveIdentities": 32
       }
     }
   ]

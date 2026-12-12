@@ -1,12 +1,13 @@
 {
   "function": "abema_request_limits",
-  "description": "ABEMA request limits: the longest one provider request runs, as Android's helper times it.",
+  "description": "ABEMA request limits: the longest one provider request runs, as Android's helper times it, and the longest one metadata or account setup run takes.",
   "cases": [
     {
       "name": "limits",
       "input": {},
       "expected": {
-        "requestMs": 15000
+        "requestMs": 15000,
+        "metadataRunMs": 45000
       }
     }
   ]

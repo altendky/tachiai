@@ -20,12 +20,13 @@ import type { TwitchCodeField, TwitchNumberField, TwitchOauthEndpoint, TwitchSig
 // reveal functions; responses enter it only as metadata: numbers, status and
 // error codes, scope names and whether identifiers and tokens match.
 export type TwitchAccountCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
-  'twitchAccountPolicy' | 'twitchContinueWatchingPolicy' | 'twitchAdmissionDeadlineMs' | 'twitchAuthFailureReconnects' | 'twitchDeviceChallenge' |
+  'twitchAccountPolicy' | 'twitchContinueWatchingPolicy' | 'twitchAdmissionDeadlineMs' | 'twitchRefreshAcceptance' | 'twitchAuthFailureReconnects' | 'twitchDeviceChallenge' |
   'twitchDevicePoll' | 'twitchSignInApply' | 'revealTwitchTokenAnswer' | 'twitchSessionOutcome' |
   'twitchValidationPlan' | 'twitchValidationAnswer' | 'twitchValidationStatus' | 'twitchActivationLink' | 'twitchDeviceCodeValid' |
   'twitchDeviceForm' | 'twitchOauthUrl' | 'twitchSignInRevokes' | 'twitchForgetNotice' | 'revealTwitchDeviceTokenForm' | 'revealTwitchRefreshForm' | 'revealTwitchRevokeForm' |
   'revealTwitchValidateAuthorization' | 'twitchHelixUrlValid' | 'twitchApiRequestAdmitted' |
-  'twitchAccessTokenValid' | 'twitchRequestLimits' | 'twitchOauthReadsBody'>;
+  'twitchAccessTokenValid' | 'twitchRequestLimits' | 'twitchOauthReadsBody' | 'twitchValidatedExpiry' | 'twitchExpiryTightens' |
+  'revealTwitchHelixHeaders' | 'revealTwitchGqlHeaders'>;
 let loadingCore: Promise<TwitchAccountCore> | undefined;
 export function loadTwitchAccountCore(): Promise<TwitchAccountCore> {
   const loading = loadingCore ??= (async () => {
@@ -75,8 +76,9 @@ type SavedState = 'ready' | 'refreshing' | 'reconnect' | 'cleared' | 'other';
 interface Saved { revision: string; document: string; state: SavedState; generation: string | null; grant?: SavedPair; retiring: string | null }
 // A record held for this instance: a pair, or a marker that needs reconnecting.
 const held = (value: Saved | undefined): value is Saved => !!value && ['ready', 'refreshing', 'reconnect'].includes(value.state);
-// A validation's answer: the user, login and lifetime Twitch stated, measured from `started`.
-interface Checked { userId: string; login: string | null; lifetimeMs: number | null; started: number }
+// A validation's answer: the user, login and lifetime Twitch stated, measured
+// from `started`, and the stated expiry it leaves the pair (`null`: none).
+interface Checked { userId: string; login: string | null; lifetimeMs: number | null; started: number; expiresAtMs: number | null }
 // The core's authorization failure each provider reason stands for.
 const AUTH_FAILURES: Partial<Record<TwitchAppAccountReason, TwitchAuthFailure>> =
   { network: 'network', 'invalid-response': 'invalidResponse', 'validation-failed': 'rejected', expired: 'expired' };
@@ -512,8 +514,6 @@ export class TwitchAppAccount {
       throw error;
     }
   }
-  // The shared core's client and scope for every Twitch connection.
-  private policy() { return this.loaded().twitchAccountPolicy(); }
   private loadCore(): Promise<TwitchAccountCore> {
     if (this.core) return Promise.resolve(this.core);
     return this.coreLoading ??= Promise.resolve().then(this.coreSource).then(core => { this.core = core; return core; },
@@ -623,21 +623,22 @@ export class TwitchAppAccount {
     // a malformed answer is not a rejection.
     if (answer.kind === 'failed') throw new AccountFailure(core.twitchAuthFailureReconnects(answer.failure) ? 'validation-failed' : 'invalid-response',
       { kind: 'auth', failure: answer.failure });
-    const checked = { userId: answer.userId, login: answer.login, lifetimeMs: answer.lifetimeMs, started };
-    // The earlier of the pair's stated expiry and this answer's.
-    if (this.wall() >= Math.min(pair.providerExpiresAtMs ?? Infinity, checked.lifetimeMs === null ? Infinity : started + checked.lifetimeMs)) failure('expired');
-    return checked;
+    // The earlier of the pair's stated expiry and this answer's (the core's
+    // rule, #1552), on the wall clock.
+    const now = this.wall(), expiry = core.twitchValidatedExpiry(pair.providerExpiresAtMs, started, answer.lifetimeMs, now, now);
+    if (expiry?.kind !== 'current') failure('expired');
+    return { userId: answer.userId, login: answer.login, lifetimeMs: answer.lifetimeMs, started, expiresAtMs: expiry.providerExpiresAtWallMs };
   }
   // The stated expiry a new pair is saved with, accepted at `savedAt`: the
   // earlier of the token's lifetime from its request and the validation's
-  // from its start, or none when neither states one (2026-12-02). Both
-  // started before acceptance, so the model's bound from `savedAt` holds.
+  // from its start, or none when neither states one (2026-12-02; the core's
+  // rule, #1552). Both started before acceptance, so the model's bound from
+  // `savedAt` holds.
   private acceptedExpiry(requested: number, tokenLifetime: number | null, checked: Checked, savedAt: number): number | null {
-    const expires = Math.min(tokenLifetime === null ? Infinity : requested + tokenLifetime,
-      checked.lifetimeMs === null ? Infinity : checked.started + checked.lifetimeMs);
-    if (expires === Infinity) return null;
-    if (expires <= savedAt) failure('expired');
-    return expires;
+    const expiry = this.loaded().twitchValidatedExpiry(tokenLifetime === null ? null : requested + tokenLifetime,
+      checked.started, checked.lifetimeMs, savedAt, savedAt);
+    if (expiry?.kind !== 'current') return failure('expired');
+    return expiry.providerExpiresAtWallMs;
   }
   // `unauthorized` names a stored revision whose access token Twitch just
   // answered 401; that pair is refreshed instead of validated again.
@@ -689,10 +690,10 @@ export class TwitchAppAccount {
       if (refreshed === 'changed') { if (restarted) failure('stale'); return this.restoreIn(attempt, undefined, true); }
       base = refreshed; login = refreshed.grant?.login ?? null; this.stored = refreshed; fresh = true;
     } else {
-      // Checking saves only a tighter Twitch-stated expiry, as on Android; a
-      // newer login is shown but not saved.
-      const expires = checked.lifetimeMs === null ? null : checked.started + checked.lifetimeMs;
-      if (expires !== null && expires < (grant.providerExpiresAtMs ?? Infinity)) {
+      // Checking saves only a tighter Twitch-stated expiry, as on Android
+      // (the core's rule, #1552); a newer login is shown but not saved.
+      const expires = this.loaded().twitchExpiryTightens(grant.providerExpiresAtMs, checked.expiresAtMs);
+      if (expires != null) {
         let tightened = '';
         try { tightened = this.transition(previous, (model, record) => model.twitchGrantTighten(record!, expires, this.wall()), 'expired'); }
         catch (error) { await reconnect(error); }
@@ -750,14 +751,18 @@ export class TwitchAppAccount {
     const marker = await this.write(current.revision, this.transition(current, (model, record) => model.twitchGrantBeginRefresh(record!)));
     if (!marker) return 'changed';
     try {
-      const inBudget = () => this.now() >= began && this.now() < admission;
-      const requested = this.wall();
+      let deadline = admission;
+      const inBudget = () => this.now() >= began && this.now() < deadline;
+      const requested = this.wall(), requestedAt = this.now();
       const response = await this.oauth('token', core.revealTwitchRefreshForm(old.refreshToken) ?? failure('expired'));
       if (!inBudget()) failure('expired');
       const answer = core.revealTwitchTokenAnswer(response.status, response.status === 200 ? await this.text(response) : null);
       if (answer.kind === 'failed') throw new AccountFailure('invalid-response', undefined, answer.failure);
       const ttl = answer.lifetimeMs, access = answer.accessToken, refresh = answer.refreshToken;
-      if (this.now() >= admission) failure('expired');
+      // Android's refresh acceptance (#1552): the new token is taken only
+      // before the earlier of its stated expiry and the admission budget.
+      deadline = core.twitchRefreshAcceptance(began, requestedAt, ttl)?.acceptanceDeadlineMs ?? failure('expired');
+      if (this.now() >= deadline) failure('expired');
       const checked = await this.checkToken({ accessToken: access, userId: old.userId, savedAtMs: requested,
         providerExpiresAtMs: ttl === null ? null : requested + ttl }, false, undefined, () => { if (!inBudget()) failure('expired'); }) as Checked;
       if (!inBudget()) failure('expired');
@@ -999,12 +1004,15 @@ export class TwitchAppAccount {
         if ((url.pathname === '/helix/channels/followed' || url.pathname === '/helix/streams/followed') &&
           url.searchParams.get('user_id') !== grant.userId) failure('validation-failed');
         if (signal.aborted) failure('cancelled');
+        // The core's headers (#1552): GraphQL's playback access or Continue
+        // watching, with the account's token or the proof's sentinel, or Helix.
+        const core = this.loaded(), gql = url.origin === 'https://gql.twitch.tv';
+        const headers = (gql ? core.revealTwitchGqlHeaders(options.continueWatching ? 'continueWatching' : 'playbackAccess',
+          options.continueWatching === 'sentinel' ? core.twitchContinueWatchingPolicy().sentinelToken : grant.accessToken) :
+          core.revealTwitchHelixHeaders(grant.accessToken)) ?? failure('invalid-response');
         const response = await this.http(url.href, { method, body: options.body,
-          headers: url.origin === 'https://gql.twitch.tv' ? { Authorization: 'OAuth ' +
-            (options.continueWatching === 'sentinel' ? this.loaded().twitchContinueWatchingPolicy().sentinelToken : grant.accessToken),
-            'Client-ID': options.continueWatching ? this.policy().clientId : '', 'Content-Type': 'application/json' } :
-            { Authorization: 'Bearer ' + grant.accessToken, 'Client-ID': this.policy().clientId } }, signal, 1048576,
-          apiTiming(this.loaded(), url.origin === 'https://gql.twitch.tv' ? 'gql' : 'helix'));
+          headers: Object.fromEntries(headers.map(header => [header.name, header.value])) }, signal, 1048576,
+          apiTiming(core, gql ? 'gql' : 'helix'));
         this.active(attempt); if (signal.aborted) failure('cancelled'); await this.verifyRevision(); if (!this.current()) failure('expired');
         // As Android's catalog does, a Helix 401 refreshes the pair once and
         // repeats the request; a second 401 is returned to the caller.

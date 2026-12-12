@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.core.TwitchApiRequest
 import net.fstab.tachiai.core.TwitchHelixQuery
+import net.fstab.tachiai.core.revealTwitchHelixHeaders
 import net.fstab.tachiai.core.twitchHelixLimits
 import net.fstab.tachiai.core.twitchHelixOperation
 import net.fstab.tachiai.core.twitchHelixRetryAtMs
@@ -143,9 +144,9 @@ internal class TwitchHelixHttpTransport(
             http.instanceFollowRedirects = false; http.useCaches = false
             http.connectTimeout = HELIX_REQUEST_LIMITS.connectTimeoutMs.toInt(); http.readTimeout = HELIX_REQUEST_LIMITS.readTimeoutMs.toInt()
             http.requestMethod = "GET"
-            http.setRequestProperty("Accept", "application/json")
-            http.setRequestProperty("Client-Id", SMART_TV_TWITCH_CLIENT_ID)
-            http.setRequestProperty("Authorization", "Bearer $accessToken")
+            // The shared core's Helix headers (#1552).
+            val headers = revealTwitchHelixHeaders(accessToken) ?: throw TwitchHelixException(TwitchHelixFailure.INVALID_INPUT)
+            headers.forEach { http.setRequestProperty(it.name, it.value) }
             stage = DeviceRequestStage.STATUS
             checkActive(); val status = http.responseCode; refuseProviderRedirect(http, status); checkActive()
             if (status !in 100..599) throw TwitchHelixException(TwitchHelixFailure.INVALID_RESPONSE)

@@ -1,0 +1,18 @@
+{
+  "function": "reveal_twitch_helix_headers",
+  "description": "A Helix request's headers (TwitchHelixHttpTransport; the web's TwitchAppAccount.request).",
+  "cases": [
+    {
+      "name": "a token",
+      "input": {"accessToken":"fixture-access"},
+      "expected": [
+        {"name":"Accept","value":"application/json"},
+        {"name":"Client-Id","value":"ue6666qo983tsx6so1t0vnawi233wa"},
+        {"name":"Authorization","value":"Bearer fixture-access"}
+      ]
+    },
+    {"name": "an empty token", "input": {"accessToken":""}, "expected": null},
+    {"name": "a token with a space", "input": {"accessToken":"fixture access"}, "expected": null},
+    {"name": "a token with a line break", "input": {"accessToken":"fixture\r\nX-Other: 1"}, "expected": null}
+  ]
+}

@@ -451,6 +451,7 @@ functions! {
     twitch_gql_url();
     twitch_not_live_reason(availability);
     twitch_live_permission_codes(permission);
+    twitch_preparation_retryable(recorded_reason, http_status, player_code);
     provider_startup_feed_failure(provider, startup, route);
     // Feed failure mapping and recovery evidence (#1498).
     authorization_lost_reason(provider);
@@ -753,6 +754,9 @@ functions! {
     twitch_auth_failure_reconnects(failure);
     twitch_auth_failure_text(failure);
     twitch_device_acceptance(poll_started_ms, token_lifetime_ms);
+    twitch_refresh_acceptance(began_ms, requested_ms, token_lifetime_ms);
+    twitch_validated_expiry(token_deadline_ms, validation_started_ms, validation_lifetime_ms, now_ms, now_wall_ms);
+    twitch_expiry_tightens(saved_expires_at_wall_ms, validated_expires_at_wall_ms);
     twitch_device_challenge(expires_in, interval);
     twitch_device_code_failure(status);
     twitch_device_deadline_ms(requested_at_ms, expires_ms);
@@ -952,6 +956,8 @@ functions! {
     twitch_continue_watching_policy();
     twitch_continue_watching_proof(step, status);
     twitch_continue_watching_request();
+    reveal_twitch_helix_headers(access_token);
+    reveal_twitch_gql_headers(request, access_token);
     twitch_seek_previews_request(video_id);
     twitch_seek_previews_url(status, body, video_id);
     twitch_seek_preview_limits();

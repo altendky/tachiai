@@ -222,7 +222,7 @@ test('public links preview before Add, persist only normalized resources and rej
 test('Add by link names the stream limit before resolving, as on Android', async ({ page }) => {
   await page.evaluate(async () => {
     const { AppConfigStore, defaultAppConfig } = await import('/harness/src/app-config.ts');
-    const store = new AppConfigStore(), id = defaultAppConfig().providers[0].id;
+    const store = new AppConfigStore(), id = (await defaultAppConfig()).providers[0].id;
     for (let index = (await store.read()).providers[0].streams.length; index < 32; index++) await store.change(edit => edit.addStream(id, { title: 'Owned public resource ' + index,
       availability: 'UNKNOWN', resource: { kind: 'episode', identity: 'owned-' + index, intent: 'VIDEO' } }));
   });
@@ -375,7 +375,7 @@ test('setup keeps the model\'s bounds and ordered route references, and the form
     const store = new AppConfigStore(), refused = (edit: (value: any) => void) => store.change(edit).then(() => false, () => true);
     for (let i = 2; i < 16; i++) await store.change(edit => edit.createProvider('twitch'));
     const tooManyProviders = await refused(edit => edit.createProvider('twitch'));
-    const id = defaultAppConfig().providers[0].id, routes = ['system', ...Array.from({ length: 7 }, () => crypto.randomUUID())];
+    const id = (await defaultAppConfig()).providers[0].id, routes = ['system', ...Array.from({ length: 7 }, () => crypto.randomUUID())];
     const retained = (await store.change(edit => edit.setRoutes(id, routes))).providers[0].routes;
     const tooManyRoutes = await refused(edit => edit.setRoutes(id, [...routes, crypto.randomUUID()]));
     // The setup holds its saved streams already; the list fills to 32.
@@ -383,8 +383,8 @@ test('setup keeps the model\'s bounds and ordered route references, and the form
       resource: { kind: 'episode', identity: 'owned-' + index, intent: 'VIDEO' } }));
     const tooManyStreams = await refused(edit => edit.addStream(id, { title: 'Another', availability: 'UNKNOWN', resource: { kind: 'episode', identity: 'owned-32', intent: 'VIDEO' } }));
     const former = (value: unknown) => { try { model.migrateFromWebAppConfig(JSON.stringify(value), null); return false; } catch { return true; } };
-    const malformed = defaultAppConfig() as any; malformed.providers[0].unexpected = 'controlled';
-    const sparse = defaultAppConfig() as any; delete sparse.providers[0]; sparse.providers.extra = 'controlled';
+    const malformed = (await defaultAppConfig()) as any; malformed.providers[0].unexpected = 'controlled';
+    const sparse = (await defaultAppConfig()) as any; delete sparse.providers[0]; sparse.providers.extra = 'controlled';
     return { count: (await store.read()).providers.length, tooManyProviders, ordered: JSON.stringify(retained) === JSON.stringify(routes),
       tooManyRoutes, streams: (await store.read()).providers[0].streams.length, tooManyStreams, malformed: former(malformed), sparse: former(sparse) };
   });

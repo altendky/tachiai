@@ -21,6 +21,11 @@ const NORMAL = new RegExp(`^${GAP}\\{${GAP}${KIDS}(?:${GAP},${GAP}${TYPE})?${GAP
 const REVERSED = new RegExp(`^${GAP}\\{${GAP}${TYPE}${GAP},${GAP}${KIDS}${GAP}\\}${GAP}$`);
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
+// The core's licence exchange size bounds (clear_key_limits, #1497): the
+// longest challenge, and the longest helper answer or licence. The same
+// spec checks them against conformance/playback/clear-key-limits.json.
+export const CLEAR_KEY_REQUEST_BYTES = 16384, CLEAR_KEY_RESPONSE_BYTES = 65536;
+
 const closed = (shape: ClearKeyRequestShape, bytes: number): ClearKeyRequest =>
   ({ shape, bytes, kidCount: 0, sessionType: 'unavailable', kidMatch: 'unavailable' });
 
@@ -40,7 +45,7 @@ export function clearKeyRequest(body: string, expectedKids: readonly string[]): 
   // Only the one canonical encoding, as the core reads it.
   if (btoa(binary) !== body) return closed('other', 0);
   if (!binary.length) return closed('empty', 0);
-  if (binary.length > 16384) return closed('oversized', -1);
+  if (binary.length > CLEAR_KEY_REQUEST_BYTES) return closed('oversized', -1);
   let text: string;
   try {
     text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(binary, character => character.charCodeAt(0)));
@@ -64,7 +69,7 @@ export function clearKeyRequest(body: string, expectedKids: readonly string[]): 
 // are dropped. Undefined when anything is refused. Key material: in memory
 // only, for the same fresh CDM; never logged or kept.
 export function clearKeyLicense(answer: Uint8Array, kids: readonly string[]): Uint8Array | undefined {
-  if (answer.byteLength < 1 || answer.byteLength > 65536 || !kids.length) return undefined;
+  if (answer.byteLength < 1 || answer.byteLength > CLEAR_KEY_RESPONSE_BYTES || !kids.length) return undefined;
   let value: unknown;
   try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(answer)); } catch { return undefined; }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
@@ -83,7 +88,7 @@ export function clearKeyLicense(answer: Uint8Array, kids: readonly string[]): Ui
   }
   if (new Set(keys.map(key => key.kid)).size !== keys.length || keys.length !== kids.length || keys.some(key => !kids.includes(key.kid))) return undefined;
   const licence = new TextEncoder().encode(JSON.stringify({ keys, type: 'temporary' }));
-  return licence.byteLength <= 65536 ? licence : undefined;
+  return licence.byteLength <= CLEAR_KEY_RESPONSE_BYTES ? licence : undefined;
 }
 
 // A manifest key ID (UUID) as a challenge names it.

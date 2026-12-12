@@ -618,6 +618,37 @@ fn license(
     Some(fields_fine && bound)
 }
 
+/// Whether a license request may pass when the host cannot know which
+/// content is playing (the desktop's cross-origin relief for the provider
+/// frame): [`abema_license_allowed`], without a media token, bound to the
+/// content the request's own `ct` and `cid` name (`program` an episode,
+/// `channel` a channel, `slot` a slot whose channel is not read). A request
+/// naming no content is refused.
+#[export]
+pub fn abema_license_request_admissible(url: String, method: String) -> bool {
+    let binding = url
+        .strip_prefix(LICENSE_PREFIX)
+        .and_then(|rest| rest.strip_prefix('?'))
+        .and_then(pairs)
+        .and_then(|pairs| {
+            let id = value(&pairs, "cid")?.to_owned();
+            Some(match value(&pairs, "ct")? {
+                "program" => AbemaLicenseBinding::Episode { episode_id: id },
+                "channel" => AbemaLicenseBinding::Channel {
+                    channel_id: id,
+                    modern: false,
+                },
+                "slot" => AbemaLicenseBinding::Slot {
+                    channel_id: id.clone(),
+                    slot_id: id,
+                    continuous: false,
+                },
+                _ => return None,
+            })
+        });
+    binding.is_some_and(|binding| abema_license_allowed(url, method, binding, None))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

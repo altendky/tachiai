@@ -10,7 +10,7 @@
     {
       "name": "GraphQL",
       "input": {"request":"gql"},
-      "expected": {"connectTimeoutMs":10000,"readTimeoutMs":10000,"budgetMs":null}
+      "expected": {"connectTimeoutMs":10000,"readTimeoutMs":10000,"budgetMs":30000}
     }
   ]
 }

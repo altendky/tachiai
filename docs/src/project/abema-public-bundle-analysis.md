@@ -468,8 +468,11 @@ report names the route without its credentials, and errors never echo them.
   configuration: one `[Interface]` and one `[Peer]`. It is a userspace
   WireGuard peer behind an authenticated loopback CONNECT proxy that admits
   only `abema.tv`. It needs no TUN device, root or default-route change. The
-  configuration and fresh proxy credentials reach the sidecar only over its
-  stdin. Its stderr is discarded and the sidecar stops when the check ends.
+  shared model admits and parses the configuration (#1499) through
+  `apps/web/scripts/route-transport.cjs`, which needs Node.js and the module
+  `bash scripts/build-web-core.sh` builds. The parsed values and fresh proxy
+  credentials reach the sidecar only over its stdin. Its stderr is discarded
+  and the sidecar stops when the check ends.
   Build it once with
   `npm run build:sidecar --prefix apps/desktop`, which writes
   `apps/desktop/build/route-sidecar` (the default), or with

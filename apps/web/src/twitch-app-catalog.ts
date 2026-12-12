@@ -61,7 +61,7 @@ export const twitchUnavailableTitle = (core: Pick<TwitchHelixCore, 'twitchUnavai
   core.twitchUnavailableTitle(resource.kind === 'video', resource.identity);
 
 // A bounded, strictly decoded body; any other status is refused unread.
-async function twitchAppText(response: Response, status: (code: number) => boolean, maximumBytes: number): Promise<string> {
+export async function twitchAppText(response: Response, status: (code: number) => boolean, maximumBytes: number): Promise<string> {
   if (!status(response.status) || !response.body) { await response.body?.cancel(); throw refused(); }
   const reader = response.body.getReader(), chunks: Uint8Array[] = []; let size = 0;
   try {

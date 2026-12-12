@@ -1,5 +1,5 @@
 import type { CatalogResourceKey, PickerAssignmentEvent, PickerAssignments, PickerCapabilities, PickerEpisode, PickerSelection,
-  PickerSelectionFailure, PickerSlot, PickerStatus, PlaybackNotice, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
+  PickerSelectionFailure, PickerSlot, PickerStatus, PlaybackKind, PlaybackNotice, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
 import type { AppChoice, AppConfig, AppEpisodeChoice, AppResource, AppService, AppSide } from './app-config';
 import { renderText } from './core-text';
 import type { AbemaAccountTextCore } from './app-abema-account-desktop';
@@ -16,14 +16,14 @@ type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 // cleanup recovery's category, code and English; and Find streams, Episodes
 // and playback notices (Android's StreamManagementScreen, CollectionEpisodes
 // and PrototypeActivity).
-export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection' | 'pickerStatus' | 'pickerPlayback' | 'pickerCollectionEpisodes' |
+export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection' | 'pickerStatus' | 'pickerPlayback' | 'pickerPlaybackKind' | 'pickerCollectionEpisodes' |
   'pickerStatusLines' | 'playbackLimits' | 'viewerSourceLabel' | 'configuredStreamRemoved' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
   'catalogDuration' | 'catalogDurationText' | 'cleanupRecovery' | 'cleanupRecoveryCode' | 'cleanupRecoveryText' | 'catalogFailureNotice' | 'catalogFailureText' |
   'catalogMetadataRefreshText' | 'catalogNoticeText' | 'playbackNoticeText' | 'playbackStoppedText' | 'viewerStopNotice' | 'watchBackground' | 'watchNavigation' |
   'pickerLiveApply' | 'pickerLiveLookup' | 'catalogLinkNotice' | 'pickerLiveStatusText' | 'twitchLiveBatches' | 'collectionEpisodesApply' | 'collectionEpisodesFooter' |
   'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish' | 'replayLengthLimits' |
   'licensesText' | 'appShellText' | 'desktopUpdateText' | 'licenseSource' | 'licenseGroups' | 'correspondingSourceUrl' |
-  'collectionEpisodesFooterText' | 'abemaChannelLookupId' | 'pickerText' | 'providerInlineName' | 'settingsText' | 'routeSettingsText' | 'routeSetupUrl' | 'accountActionsPendingText' | 'catalogEntryDetailsText'> & AbemaAccountTextCore;
+  'collectionEpisodesFooterText' | 'abemaChannelLookupId' | 'pickerText' | 'providerInlineName' | 'configuredStreamDisplayTitle' | 'settingsText' | 'routeSettingsText' | 'routeSetupUrl' | 'accountActionsPendingText' | 'catalogEntryDetailsText'> & AbemaAccountTextCore;
 export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus, PlaybackNotice };
 
 let loading: Promise<PickerCore> | undefined;
@@ -88,3 +88,10 @@ export const pickerCollectionEpisodes = (core: PickerCore, service: AppService, 
   core.pickerCollectionEpisodes(pickerKey(service, value));
 // Whether an identity selects a provider path this app plays.
 export const pickerPlayable = (core: PickerCore, service: AppService, value: AppResource) => core.pickerPlayback(pickerKey(service, value)) !== null;
+// Whether a playable stream plays live or a replay, as Android's
+// PickerFeed.kind (#1497): an exact ABEMA broadcast (slot) is a replay.
+// Undefined when no provider path plays it.
+export const pickerPlaybackKind = (core: PickerCore, service: AppService, value: AppResource): PlaybackKind | undefined => {
+  const playback = core.pickerPlayback(pickerKey(service, value));
+  return playback === null ? undefined : core.pickerPlaybackKind(playback);
+};

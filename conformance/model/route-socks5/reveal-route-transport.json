@@ -1,0 +1,105 @@
+{
+  "function": "reveal_route_transport",
+  "description": "SOCKS5 transport values: the proxy host (IP literals canonical, names lowercased), its port, and the decoded user name and password.",
+  "cases": [
+    {
+      "name": "without credentials",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "socks5://proxy.example.test:1080"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "ok": "{\"host\":\"proxy.example.test\",\"port\":1080,\"username\":null,\"password\":null}"
+      }
+    },
+    {
+      "name": "decoded credentials",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "socks5://fixture%3Auser:p%40ss%2BwordCANARY@PROXY.example.test:01080/"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "ok": "{\"host\":\"proxy.example.test\",\"port\":1080,\"username\":\"fixture:user\",\"password\":\"p@ss+wordCANARY\"}"
+      }
+    },
+    {
+      "name": "an IPv6 literal",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "socks5://[2001:DB8:0::1]:1080"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "ok": "{\"host\":\"2001:db8::1\",\"port\":1080,\"username\":null,\"password\":null}"
+      }
+    }
+  ]
+}

@@ -6,6 +6,7 @@
       "name": "the policy",
       "input": {},
       "expected": {
+        "startUrl": "https://abema.tv/account",
         "navigationHosts": [
           "abema.tv",
           "auth.abema.tv"

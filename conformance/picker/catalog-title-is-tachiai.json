@@ -1,0 +1,160 @@
+{
+  "function": "catalog_title_is_tachiai",
+  "description": "Whether a catalog title is Tachiai's own, so it is never translated: an ABEMA link's placeholder (the model's abema_link_title, given as linkTitle), Twitch's unavailable and unchecked titles, and a former built-in stream's full or short title (Android's tachiaiCatalogTitle, #1496).",
+  "cases": [
+    {
+      "name": "an ABEMA link placeholder",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "394-72",
+          "intent": "COLLECTION"
+        },
+        "title": "ABEMA series 394-72",
+        "linkTitle": "ABEMA series 394-72"
+      },
+      "expected": true
+    },
+    {
+      "name": "an ABEMA provider title",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "394-72",
+          "intent": "COLLECTION"
+        },
+        "title": "大相撲",
+        "linkTitle": "ABEMA series 394-72"
+      },
+      "expected": false
+    },
+    {
+      "name": "an ABEMA resource without a link title",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "394-72",
+          "intent": "COLLECTION"
+        },
+        "title": "大相撲",
+        "linkTitle": null
+      },
+      "expected": false
+    },
+    {
+      "name": "an unavailable Twitch video",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "video",
+          "identity": "123",
+          "intent": "VIDEO"
+        },
+        "title": "Unavailable Twitch video 123",
+        "linkTitle": null
+      },
+      "expected": true
+    },
+    {
+      "name": "an unavailable Twitch channel",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "channel",
+          "identity": "456",
+          "intent": "CHANNEL"
+        },
+        "title": "Unavailable Twitch channel 456",
+        "linkTitle": null
+      },
+      "expected": true
+    },
+    {
+      "name": "an unchecked Twitch video",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "video",
+          "identity": "123",
+          "intent": "VIDEO"
+        },
+        "title": "Public Twitch video 123 (metadata not checked)",
+        "linkTitle": null
+      },
+      "expected": true
+    },
+    {
+      "name": "a Twitch provider title",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "video",
+          "identity": "123",
+          "intent": "VIDEO"
+        },
+        "title": "相撲 Day 1",
+        "linkTitle": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a Twitch link title ignored",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "video",
+          "identity": "123",
+          "intent": "VIDEO"
+        },
+        "title": "Placeholder",
+        "linkTitle": "Placeholder"
+      },
+      "expected": false
+    },
+    {
+      "name": "a former built-in stream's full title",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "episode",
+          "identity": "394-72_s10_p8529",
+          "intent": "VIDEO"
+        },
+        "title": "ABEMA · Sumo · Replay",
+        "linkTitle": null
+      },
+      "expected": true
+    },
+    {
+      "name": "a former built-in stream's short title",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "video",
+          "identity": "2080217716",
+          "intent": "VIDEO"
+        },
+        "title": "Rocket League · Replay",
+        "linkTitle": null
+      },
+      "expected": true
+    },
+    {
+      "name": "a built-in title on another resource",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "video",
+          "identity": "999",
+          "intent": "VIDEO"
+        },
+        "title": "Rocket League · Replay",
+        "linkTitle": null
+      },
+      "expected": false
+    }
+  ]
+}

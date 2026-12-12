@@ -1,6 +1,6 @@
 package net.fstab.tachiai.presentation
 
-import java.util.UUID
+import net.fstab.tachiai.model.isCanonicalUuid
 import net.fstab.tachiai.core.SettingsLine
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.settingsText
@@ -15,7 +15,7 @@ internal data class SourceRouteChoice(
 ) {
     init {
         if (mode == SourceRouteMode.SAVED_CONNECTION) {
-            require(connectionId != null && UUID.fromString(connectionId).toString() == connectionId)
+            require(connectionId != null && isCanonicalUuid(connectionId))
             require(connectionName != null && validSourceSetupName(connectionName))
         } else require(connectionId == null && connectionName == null)
     }

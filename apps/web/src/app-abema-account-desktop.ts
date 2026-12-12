@@ -1,6 +1,9 @@
 import type { AppResource, AppStream } from './app-config';
+import type { AbemaCollection, AbemaIntent } from '../../../build/core/web/tachiai_core_web.js';
 import { renderText } from './core-text';
 import { appForeground, onAppForeground } from './app-lifecycle';
+import { wellFormed } from './app-model';
+import { loadPickerCore } from './app-picker';
 import { AppCatalogError, type AppCatalogAccess, type AppCatalogFailure, type AppCatalogPage } from './app-services';
 
 // The desktop app's ABEMA account bridge (apps/desktop/src/preload.cts). The
@@ -69,32 +72,38 @@ function view(value: unknown): AbemaAccountView | undefined {
 }
 
 // My List's and History's entries as main sends them: Android's projection,
-// public identity and title only (apps/desktop/src/abema-my-list.ts). Series
-// and slot groups are only ever saved in My List, as on Android.
-const MY_LIST_KINDS: Record<string, AppResource['intent']> = { episode: 'VIDEO', series: 'COLLECTION', slot: 'BROADCAST', slot_group: 'COLLECTION', live_event: 'BROADCAST' };
-const HISTORY_KINDS: Record<string, AppResource['intent']> = { episode: 'VIDEO', slot: 'BROADCAST', live_event: 'BROADCAST' };
+// public identity and title only (apps/desktop/src/abema-my-list.ts). Which
+// kinds, identities and titles a page may hold is the shared core's rule
+// (abema_collection_entries_valid, #1494): series and slot groups are only
+// ever saved in My List, as on Android.
+const INTENTS: Record<AppResource['intent'], AbemaIntent | undefined> = { VIDEO: 'video', COLLECTION: 'collection', BROADCAST: 'broadcast', CHANNEL: undefined };
 const FAILURES: readonly AppCatalogFailure[] = ['ACCESS_REQUIRED', 'INVALID_INPUT', 'RATE_LIMITED', 'TEMPORARY'];
 const exactKeys = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).sort().join(',') === [...keys].sort().join(',');
-const myListTitle = (value: unknown): value is string => typeof value === 'string' && value.length >= 1 && value.length <= 160 &&
-  value === value.trim() && value !== '' && !/[\p{Cc}\p{Cf}]/u.test(value) &&
-  !/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(value);
-function myListEntry(value: unknown, kinds: Record<string, AppResource['intent']>): Omit<AppStream, 'id'> {
-  if (!exactKeys(value, ['resource', 'title', 'availability']) || value.availability !== 'UNKNOWN' || !myListTitle(value.title) ||
-    !exactKeys(value.resource, ['kind', 'identity', 'intent'])) throw Error('Refused');
+// The entry's shape; the binding would replace a lone surrogate, so a title
+// with one is refused here.
+function myListEntry(value: unknown): Omit<AppStream, 'id'> {
+  if (!exactKeys(value, ['resource', 'title', 'availability']) || value.availability !== 'UNKNOWN' || typeof value.title !== 'string' ||
+    !wellFormed(value.title) || !exactKeys(value.resource, ['kind', 'identity', 'intent'])) throw Error('Refused');
   const { kind, identity, intent } = value.resource;
-  const id = kind === 'slot' ? /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\/[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/ : /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
-  if (typeof kind !== 'string' || !Object.hasOwn(kinds, kind) || kinds[kind] !== intent || typeof identity !== 'string' || !id.test(identity)) throw Error('Refused');
+  if (typeof kind !== 'string' || typeof identity !== 'string' || typeof intent !== 'string' || !Object.hasOwn(INTENTS, intent) ||
+    !INTENTS[intent as AppResource['intent']]) throw Error('Refused');
   return { resource: { kind, identity, intent: intent as AppResource['intent'] }, title: value.title, availability: 'UNKNOWN' };
 }
-function myListPage(value: unknown, kinds = MY_LIST_KINDS): AppCatalogPage {
+async function myListPage(value: unknown, collection: AbemaCollection): Promise<AppCatalogPage> {
   if (exactKeys(value, ['ok', 'failure', 'retryAtMs']) && value.ok === false && FAILURES.includes(value.failure as AppCatalogFailure) &&
     (value.retryAtMs === null || value.failure === 'RATE_LIMITED' && Number.isSafeInteger(value.retryAtMs) && (value.retryAtMs as number) >= 0))
     throw new AppCatalogError(value.failure as AppCatalogFailure, value.retryAtMs === null ? undefined : value.retryAtMs as number);
-  if (!exactKeys(value, ['ok', 'entries', 'cursor']) || value.ok !== true || !Array.isArray(value.entries) || value.entries.length > 20 ||
+  if (!exactKeys(value, ['ok', 'entries', 'cursor']) || value.ok !== true || !Array.isArray(value.entries) ||
     !(value.cursor === null || typeof value.cursor === 'string' && uuid(value.cursor))) throw new AppCatalogError('TEMPORARY');
-  let entries: Omit<AppStream, 'id'>[];
-  try { entries = value.entries.map(entry => myListEntry(entry, kinds)); } catch { throw new AppCatalogError('TEMPORARY'); }
+  let entries: Omit<AppStream, 'id'>[], valid = false;
+  try {
+    entries = value.entries.map(entry => myListEntry(entry));
+    const core = await loadPickerCore();
+    valid = core.abemaCollectionEntriesValid(collection, entries.map(({ resource: { kind, identity, intent }, title }) =>
+      ({ kind, identity, intent: INTENTS[intent]!, title })));
+  } catch { throw new AppCatalogError('TEMPORARY'); }
+  if (!valid) throw new AppCatalogError('TEMPORARY');
   return { entries, ...(value.cursor === null ? {} : { cursor: value.cursor as string }) };
 }
 
@@ -164,14 +173,14 @@ export class DesktopAbemaAccounts {
     if (!uuid(instanceId) || cursor !== undefined && !uuid(cursor)) throw new AppCatalogError('INVALID_INPUT');
     let result: unknown;
     try { result = await this.bridge.myList(instanceId, cursor ?? null); } catch { throw new AppCatalogError('TEMPORARY'); }
-    return myListPage(result);
+    return myListPage(result, 'myList');
   }
   // One page of the account's History (#946), the same way.
   async history(instanceId: string, cursor: string | undefined): Promise<AppCatalogPage> {
     if (!uuid(instanceId) || cursor !== undefined && !uuid(cursor)) throw new AppCatalogError('INVALID_INPUT');
     let result: unknown;
     try { result = await this.bridge.history(instanceId, cursor ?? null); } catch { throw new AppCatalogError('TEMPORARY'); }
-    return myListPage(result, HISTORY_KINDS);
+    return myListPage(result, 'history');
   }
   // The provider instance was deleted: main ends any sign-in, deletes its
   // saved account and clears its sign-in browser.
@@ -191,9 +200,15 @@ export function desktopAbemaAccounts(): DesktopAbemaAccounts | undefined {
 // the shared core (#991), which writes their English once.
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type AbemaAccountTextCore = Pick<Core, 'abemaAccountCompact' | 'abemaAccountCompactText' | 'abemaAccountHelpText' | 'abemaAccountUnopenedStatus' |
-  'abemaAccountForegroundAction' | 'abemaAccountReadinessText' | 'accountActionsPendingText' | 'abemaAccountDetailText' | 'abemaSignInFinishText'>;
+  'abemaAccountForegroundAction' | 'abemaAccountReadinessText' | 'accountActionsPendingText' | 'abemaAccountDetailText' | 'abemaSignInFinishText' |
+  'abemaAccountControls' | 'abemaCollectionEntriesValid'>;
 // The page's names ('RECONNECT_REQUIRED') as the core's ('reconnectRequired').
 const coreName = <T extends string>(name: string) => name.toLowerCase().replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()) as T;
+
+// The account section's controls (Android's AbemaAccountConnectionScreen),
+// the core's (#1494): a sign-in main reports in progress is pending.
+export const abemaAccountControls = (core: AbemaAccountTextCore, state: AbemaAccountView, ready: boolean, enabled: boolean, pendingElapsedMs: number) =>
+  core.abemaAccountControls(coreName(state.status), coreName(state.progress), state.busy, ready, enabled, state.canCancel, pendingElapsedMs);
 
 // The account's one-line status beside its actions.
 export const abemaCompactStatus = (core: AbemaAccountTextCore, state: AbemaAccountView, ready: boolean): string =>

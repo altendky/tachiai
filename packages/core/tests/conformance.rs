@@ -231,10 +231,13 @@ functions! {
     dash_segment_window(input);
     dash_segment_range(input);
     native_player_tuning();
+    player_buffer_policy();
+    hls_playlist_admission(text);
     quality_track_of_format(format);
     native_diagnostic_age(now, began);
     native_video_counter_state();
     native_video_counters_observe(state, same_decoder, rendered, dropped, now);
+    clear_key_limits();
     clear_key_request(body, expected_kids);
     reveal_clear_key_license(answer, request);
     feed_airing_apply(state, events);
@@ -363,6 +366,7 @@ functions! {
     twitch_preparation_failure_reason(step, http_status, access_reached);
     twitch_source_phase(previous, path);
     twitch_live_identity_confirmation(prepared_id, confirmed_id);
+    twitch_gql_url();
     twitch_not_live_reason(availability);
     twitch_live_permission_codes(permission);
     provider_startup_feed_failure(provider, startup, route);
@@ -416,6 +420,8 @@ functions! {
     route_open_url_valid(url);
     route_open_allowed(purpose, url);
     route_purpose_isolated(purpose);
+    route_purpose_progressing(purpose);
+    route_refusal_line(report);
     startup_rejection_retryable(rejection);
     twitch_catalog_feed_failure_reason(failure, transport);
     // Picker (#991 phase 3).
@@ -423,6 +429,11 @@ functions! {
     picker_text(line);
     provider_inline_name(primary, provider);
     android_text(line);
+    configured_stream_display_title(resource, title);
+    catalog_title_is_tachiai(resource, title, link_title);
+    frame_text_block(texts, bounds, lines);
+    frame_text_romanizes(target_language);
+    viewer_control_word_text(word);
     picker_legacy_twitch_live(instance, stream, resource);
     configured_legacy_id(instance_id, source);
     picker_choice_encode(choice);
@@ -431,6 +442,7 @@ functions! {
     picker_legacy_choice_decode(encoded);
     picker_collection_episodes(resource);
     picker_playback(resource);
+    picker_playback_kind(playback);
     picker_selection(assignments, streams, instances, capabilities);
     picker_status(failure, setup_loaded, setup_ready, playback_available);
     picker_live_apply(state, events);
@@ -555,6 +567,7 @@ functions! {
     abema_account_checking_text();
     account_actions_pending_text(checking);
     abema_account_compact(status, progress, busy, ready);
+    abema_account_controls(status, progress, busy, ready, enabled, pending, pending_elapsed_ms);
     abema_account_detail_text(status, progress);
     abema_account_failure_status(failure);
     abema_account_help_text(status, progress);
@@ -609,6 +622,7 @@ functions! {
     abema_renewal_due_times(generation);
     abema_renewal_due_wall_ms(generation);
     abema_renewal_failure_result(failure);
+    abema_renewal_candidate_verdict(step);
     abema_renewal_ledger_decode(#[bytes] document) -> Result;
     abema_renewal_ledger_encode(records) -> Result bytes;
     abema_renewal_ledger_limits();
@@ -699,6 +713,7 @@ functions! {
     abema_timeline_sprite_allowed(prefix, url);
     abema_declared_media_verdict(url, manifest);
     abema_license_allowed(url, method, binding, media_token);
+    abema_license_request_admissible(url, method);
     abema_media_source_verdict(url, source, media_token);
     abema_replay_source_bound(url, advertised, episode_id, media_token, manifest_query);
     abema_replay_stream_allowed(stream);
@@ -735,6 +750,10 @@ functions! {
     abema_news_playback_urls(body_text, format) -> Result;
     abema_collection_continuation_valid(value);
     abema_collection_url(collection, next);
+    abema_collection_response(status);
+    abema_collection_proof_access(response);
+    abema_catalog_access(checking, saved, expired, status, list);
+    abema_collection_entries_valid(collection, entries);
     abema_collection_title_valid(value);
     abema_history(body_text) -> Result;
     abema_json_check(body_text);
@@ -798,6 +817,7 @@ functions! {
     abema_retry_at_ms(retry_after, now_wall_ms);
     abema_public_bundles();
     abema_public_bundle_limits();
+    abema_public_bundle_response(expected_bytes, status, content_type, content_length, content_encoding);
     abema_metadata_runtime();
     abema_metadata_operation_rules(operation);
     abema_metadata_refusal(operation, failure);
@@ -813,6 +833,8 @@ functions! {
     twitch_following_step(state, answer);
     twitch_continue_watching(body, expected_user_id, now_epoch_ms) -> Result;
     twitch_continue_watching_limits();
+    twitch_continue_watching_policy();
+    twitch_continue_watching_proof(step, status);
     twitch_continue_watching_request();
     twitch_seek_previews_request(video_id);
     twitch_seek_previews_url(status, body, video_id);

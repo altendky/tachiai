@@ -1,4 +1,5 @@
 import type { IpcMain, WebContents } from 'electron';
+import { releaseNumber } from './desktop-licenses.js';
 import { fromAppFrame } from './route-ipc.js';
 
 // The updates bridge's channels. The preload (preload.cts) uses the same names.
@@ -13,8 +14,8 @@ const RELEASES = 'https://github.com/altendky/tachiai/releases';
 
 // The GitHub release of a pre-release version (0.1.0-pre.N is prerelease-N).
 export function releasePage(version: string): string {
-  const build = /^\d+\.\d+\.\d+-pre\.([1-9]\d{0,9})$/.exec(version)?.[1];
-  return build ? `${RELEASES}/tag/prerelease-${build}` : `${RELEASES}/latest`;
+  const build = releaseNumber(version);
+  return build === undefined ? `${RELEASES}/latest` : `${RELEASES}/tag/prerelease-${build}`;
 }
 
 export type InstallMethod = 'in-app' | 'download-page' | 'system';

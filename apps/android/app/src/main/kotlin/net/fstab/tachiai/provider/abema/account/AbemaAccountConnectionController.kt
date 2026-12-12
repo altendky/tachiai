@@ -26,6 +26,10 @@ import net.fstab.tachiai.core.abemaSignInReturn
 import net.fstab.tachiai.provider.abema.AbemaCatalogRouteOwner
 import net.fstab.tachiai.platform.diagnostics.*
 
+// The account page a sign-in or an automatic renewal opens first: the shared
+// core's (#1494).
+internal val ABEMA_ACCOUNT_START_URL = net.fstab.tachiai.core.abemaApprovalPolicy().startUrl
+
 internal interface AbemaAccountConnectionBinding {
     val store: AbemaAccountGrantStore
     // Memory-only configuration admission, independent of foreground/cleanup.
@@ -277,7 +281,7 @@ internal class AbemaAccountConnectionController(
             }
             capturedOwner = owner; prepared.handedOff = true; busy = false
             publish(AbemaAccountProgress.WAITING_APPROVAL)
-            val request = AbemaApprovalBrowserRequest(owner.instance.id, owner.proof(), "https://abema.tv/account",
+            val request = AbemaApprovalBrowserRequest(owner.instance.id, owner.proof(), ABEMA_ACCOUNT_START_URL,
                 prepared.deadline, prepared.nonce, resetBrowserSession, automaticReturn = renewal != null,
                 ownProfile = prepared.profile.own, slot = prepared.profile.slot.toInt())
             val launched = if (renewal == null) launch(request) else runCatching { launch(request) }.getOrDefault(false)

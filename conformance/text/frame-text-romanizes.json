@@ -1,0 +1,27 @@
+{
+  "function": "frame_text_romanizes",
+  "description": "Whether a name's printed reading is romanized: unless the translation target, the device's language, is Japanese (Android's FrameTextOverlay, #1496).",
+  "cases": [
+    {
+      "name": "English",
+      "input": {
+        "targetLanguage": "en"
+      },
+      "expected": true
+    },
+    {
+      "name": "Japanese",
+      "input": {
+        "targetLanguage": "ja"
+      },
+      "expected": false
+    },
+    {
+      "name": "no target",
+      "input": {
+        "targetLanguage": null
+      },
+      "expected": true
+    }
+  ]
+}

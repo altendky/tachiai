@@ -27,7 +27,7 @@ internal class AbemaApprovalBrowserRequest(
         require(ownerProof.matches(Regex("[0-9a-f]{64}")))
         require(validAbemaVerificationUri(verificationUri))
         require(deadlineElapsedMs >= 0)
-        require(emailNonce == null || emailNonce.matches(Regex("[0-9a-f]{32}")) && verificationUri == "https://abema.tv/account")
+        require(emailNonce == null || emailNonce.matches(Regex("[0-9a-f]{32}")) && verificationUri == ABEMA_ACCOUNT_START_URL)
         require(!resetBrowserSession || emailNonce != null)
         require(!automaticReturn || emailNonce != null && !resetBrowserSession)
         require(AbemaApprovalSlots.valid(slot) && (ownProfile || slot == 0))

@@ -1,0 +1,829 @@
+{
+  "function": "abema_collection_entries_valid",
+  "description": "Whether a My List or History page may be shown (Android's AbemaAccountCollectionsCatalog.validEntry and AbemaCollectionAccountBinding.validPage; the desktop page's myListPage): at most 20 distinct entries, each of a kind and intent its collection lists with a valid identity and a usable, trimmed title.",
+  "cases": [
+    {
+      "name": "empty My List",
+      "input": {
+        "collection": "myList",
+        "entries": []
+      },
+      "expected": true
+    },
+    {
+      "name": "empty History",
+      "input": {
+        "collection": "history",
+        "entries": []
+      },
+      "expected": true
+    },
+    {
+      "name": "every My List kind",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "90-1_s1_p1",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "series",
+            "identity": "90-1",
+            "intent": "collection",
+            "title": "Title"
+          },
+          {
+            "kind": "slot",
+            "identity": "abema-news/8ZpX",
+            "intent": "broadcast",
+            "title": "Title"
+          },
+          {
+            "kind": "slot_group",
+            "identity": "group1",
+            "intent": "collection",
+            "title": "Title"
+          },
+          {
+            "kind": "live_event",
+            "identity": "event-1",
+            "intent": "broadcast",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "every History kind",
+      "input": {
+        "collection": "history",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "90-1_s1_p1",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "slot",
+            "identity": "abema-news/8ZpX",
+            "intent": "broadcast",
+            "title": "Title"
+          },
+          {
+            "kind": "live_event",
+            "identity": "event-1",
+            "intent": "broadcast",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "a series in History",
+      "input": {
+        "collection": "history",
+        "entries": [
+          {
+            "kind": "series",
+            "identity": "90-1",
+            "intent": "collection",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a slot group in History",
+      "input": {
+        "collection": "history",
+        "entries": [
+          {
+            "kind": "slot_group",
+            "identity": "group1",
+            "intent": "collection",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an episode as a collection",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "90-1_s1_p1",
+            "intent": "collection",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a series as a video",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "series",
+            "identity": "90-1",
+            "intent": "video",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a slot as a video",
+      "input": {
+        "collection": "history",
+        "entries": [
+          {
+            "kind": "slot",
+            "identity": "abema-news/8ZpX",
+            "intent": "video",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a live event as a video",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "live_event",
+            "identity": "event-1",
+            "intent": "video",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an unknown kind",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": "broadcast",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a 128-character identity",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "intent": "video",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "a 129-character identity",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "intent": "video",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an identity starting with a dash",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "-a",
+            "intent": "video",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an identity with a dot",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "a.b",
+            "intent": "video",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty identity",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "",
+            "intent": "video",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a slot without its channel",
+      "input": {
+        "collection": "history",
+        "entries": [
+          {
+            "kind": "slot",
+            "identity": "8ZpX",
+            "intent": "broadcast",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a slot with 64-character parts",
+      "input": {
+        "collection": "history",
+        "entries": [
+          {
+            "kind": "slot",
+            "identity": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+            "intent": "broadcast",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "a slot with a 65-character channel",
+      "input": {
+        "collection": "history",
+        "entries": [
+          {
+            "kind": "slot",
+            "identity": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/s",
+            "intent": "broadcast",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a slot with a 65-character slot",
+      "input": {
+        "collection": "history",
+        "entries": [
+          {
+            "kind": "slot",
+            "identity": "c/sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+            "intent": "broadcast",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a slot with three parts",
+      "input": {
+        "collection": "history",
+        "entries": [
+          {
+            "kind": "slot",
+            "identity": "a/b/c",
+            "intent": "broadcast",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a slot with an empty channel",
+      "input": {
+        "collection": "history",
+        "entries": [
+          {
+            "kind": "slot",
+            "identity": "/b",
+            "intent": "broadcast",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a Japanese title",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "e1",
+            "intent": "video",
+            "title": "大相撲"
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "a 160-unit title",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "e1",
+            "intent": "video",
+            "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "a 161-unit title",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "e1",
+            "intent": "video",
+            "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an untrimmed title",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "e1",
+            "intent": "video",
+            "title": " Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a blank title",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "e1",
+            "intent": "video",
+            "title": " "
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty title",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "e1",
+            "intent": "video",
+            "title": ""
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a control character",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "e1",
+            "intent": "video",
+            "title": "a\u0007b"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a format character",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "e1",
+            "intent": "video",
+            "title": "a​b"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a repeated entry",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "e1",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e1",
+            "intent": "video",
+            "title": "Other"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "the same identity as another kind",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "e1",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "series",
+            "identity": "e1",
+            "intent": "collection",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "20 entries",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "e0",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e1",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e2",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e3",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e4",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e5",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e6",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e7",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e8",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e9",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e10",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e11",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e12",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e13",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e14",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e15",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e16",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e17",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e18",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e19",
+            "intent": "video",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "21 entries",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "e0",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e1",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e2",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e3",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e4",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e5",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e6",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e7",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e8",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e9",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e10",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e11",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e12",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e13",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e14",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e15",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e16",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e17",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e18",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e19",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "e20",
+            "intent": "video",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "one bad entry among good ones",
+      "input": {
+        "collection": "myList",
+        "entries": [
+          {
+            "kind": "episode",
+            "identity": "90-1_s1_p1",
+            "intent": "video",
+            "title": "Title"
+          },
+          {
+            "kind": "series",
+            "identity": "90-1",
+            "intent": "collection",
+            "title": "Title"
+          },
+          {
+            "kind": "slot",
+            "identity": "abema-news/8ZpX",
+            "intent": "broadcast",
+            "title": "Title"
+          },
+          {
+            "kind": "slot_group",
+            "identity": "group1",
+            "intent": "collection",
+            "title": "Title"
+          },
+          {
+            "kind": "live_event",
+            "identity": "event-1",
+            "intent": "broadcast",
+            "title": "Title"
+          },
+          {
+            "kind": "episode",
+            "identity": "bad id",
+            "intent": "video",
+            "title": "Title"
+          }
+        ]
+      },
+      "expected": false
+    }
+  ]
+}

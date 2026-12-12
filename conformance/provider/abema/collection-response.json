@@ -1,0 +1,90 @@
+{
+  "function": "abema_collection_response",
+  "description": "What a My List or History page's HTTP status means (Android's AbemaAccountCollectionsCatalog.browse).",
+  "cases": [
+    {
+      "name": "status 200",
+      "input": {
+        "status": 200
+      },
+      "expected": "page"
+    },
+    {
+      "name": "status 401",
+      "input": {
+        "status": 401
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "status 403",
+      "input": {
+        "status": 403
+      },
+      "expected": "accessRequired"
+    },
+    {
+      "name": "status 429",
+      "input": {
+        "status": 429
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "status 204",
+      "input": {
+        "status": 204
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "status 304",
+      "input": {
+        "status": 304
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "status 400",
+      "input": {
+        "status": 400
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "status 404",
+      "input": {
+        "status": 404
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "status 500",
+      "input": {
+        "status": 500
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "status 503",
+      "input": {
+        "status": 503
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "status 0",
+      "input": {
+        "status": 0
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "status -1",
+      "input": {
+        "status": -1
+      },
+      "expected": "temporary"
+    }
+  ]
+}

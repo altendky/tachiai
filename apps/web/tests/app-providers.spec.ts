@@ -240,12 +240,14 @@ test('Find streams always shows its tabs with their access, and explains a list 
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   await page.getByRole('button', { name: 'Configure Twitch', exact: true }).click();
   const find = section(page, 'Find streams'), tabs = find.getByRole('tab');
-  await expect(tabs).toHaveText(['Live channels', 'Following', 'History']);
+  await expect(tabs).toHaveText(['Live channels', 'Following', 'History', 'Continue watching']);
   // Android's settings_info icon marks each list it cannot read.
-  await expect(tabs.locator('.tab-access')).toHaveCount(3);
+  await expect(tabs.locator('.tab-access')).toHaveCount(4);
   for (const tab of await tabs.all()) await expect(tab.locator('.tab-access')).toHaveCSS('opacity', '1');
   await expect(tabs.nth(1)).toHaveAttribute('aria-description', 'Connect a catalog account to access this list.');
   await expect(tabs.nth(2)).toHaveAttribute('aria-description', 'Access to this list has not been verified.');
+  // Continue watching has the account's access until its proof, as on Android (#1501).
+  await expect(tabs.nth(3)).toHaveAttribute('aria-description', 'Connect a catalog account to access this list.');
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
   await expect(find.getByRole('searchbox', { name: 'Search streams', exact: true })).toBeVisible();
   await expect(page.getByText('Connect the provider account to browse or search streams.')).toHaveCount(0);
@@ -888,7 +890,7 @@ test('saved streams keep a known scheduled start and length within Android\'s bo
     const { AppConfigStore, defaultAppConfig } = await import('/harness/src/app-config.ts'), store = new AppConfigStore();
     const with_ = async (fields: Record<string, unknown>) => {
       try {
-        const id = crypto.randomUUID(), saved = await store.change(edit => edit.addStream(defaultAppConfig().providers[1].id,
+        const id = crypto.randomUUID(), twitch = (await defaultAppConfig()).providers[1].id, saved = await store.change(edit => edit.addStream(twitch,
           { title: 'Owned video', resource: { kind: 'video', identity: id, intent: 'VIDEO' }, availability: 'AVAILABLE', ...fields } as any));
         return saved.providers[1].streams.find(stream => stream.resource.identity === id);
       } catch { return 'refused'; }

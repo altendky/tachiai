@@ -5,6 +5,7 @@ import net.fstab.tachiai.core.PairOffsetCommandOrigin as CoreOrigin
 import net.fstab.tachiai.core.PairOffsetMessage
 import net.fstab.tachiai.core.PairOffsetSessionEvent as Event
 import net.fstab.tachiai.core.PairOffsetSessionOutcome
+import net.fstab.tachiai.core.PairOffsetSessionView
 import net.fstab.tachiai.core.pairOffsetRequestedDeltaMs
 import net.fstab.tachiai.core.pairOffsetSessionApply
 import net.fstab.tachiai.core.pairOffsetSessionIsCurrent
@@ -50,7 +51,9 @@ internal class PairOffsetSession(initialPreference: PairOffsetPreference?) {
 
     val pendingSave: PairOffsetSaveRequest?
         get() = core.pendingSave?.let { PairOffsetSaveRequest(it.id, it.preference.native()) }
-    val state: PairOffsetSessionState get() = pairOffsetSessionView(core).let { view ->
+    // The core's view of the session, for the run's readback (#1557).
+    val view: PairOffsetSessionView get() = pairOffsetSessionView(core)
+    val state: PairOffsetSessionState get() = view.let { view ->
         PairOffsetSessionState(view.preference?.native(), view.appliedOffsetMs, view.busy, view.available, view.saving,
             view.saved, view.message?.let(::messageText), view.enabledApplied)
     }
@@ -84,9 +87,8 @@ internal class PairOffsetSession(initialPreference: PairOffsetPreference?) {
         deltaMs, targetEnabled, targetOffsetMs, beforeSettlementRevision, correspondence?.native(), timelineRestore,
         fallbackOffsetMs)
 
-    // A host reason: its default stays a core message; other text is kept here.
-    private fun reason(text: String, default: PairOffsetMessage): PairOffsetMessage {
-        if (text == messageText(default)) return default
+    // The host's own text, kept here under a handle the core shows.
+    private fun hostReason(text: String): PairOffsetMessage {
         val id = ++nextReason
         hostReasons[id] = text
         return PairOffsetMessage.HostReason(id)
@@ -106,17 +108,12 @@ internal class PairOffsetSession(initialPreference: PairOffsetPreference?) {
         pairId = id
     }
 
-    fun invalidate(token: Any, reason: String = "Offset baseline is unavailable; saved preference retained.") {
-        apply(Event.Invalidate(idOf(token), reason(reason, PairOffsetMessage.BaselineUnavailable)))
-    }
-
-    // A reason the core words.
-    fun invalidate(token: Any, reason: PairOffsetMessage) {
+    fun invalidate(token: Any, reason: PairOffsetMessage = PairOffsetMessage.BaselineUnavailable) {
         apply(Event.Invalidate(idOf(token), reason))
     }
 
-    fun unbind(reason: String = "Offset baseline changed; saved preference retained.") {
-        apply(Event.Unbind(reason(reason, PairOffsetMessage.BaselineChanged)))
+    fun unbind(reason: PairOffsetMessage = PairOffsetMessage.BaselineChanged) {
+        apply(Event.Unbind(reason))
     }
 
     fun isCurrent(value: PairOffsetCommand): Boolean =
@@ -139,15 +136,16 @@ internal class PairOffsetSession(initialPreference: PairOffsetPreference?) {
 
     fun skipStartup() { apply(Event.SkipStartup) }
 
-    fun cancelPending(token: Any, reason: String = "Offset adjustment canceled; saved preference retained.") {
-        apply(Event.CancelPending(idOf(token), reason(reason, PairOffsetMessage.AdjustmentCanceled)))
+    fun cancelPending(token: Any, reason: PairOffsetMessage = PairOffsetMessage.AdjustmentCanceled) {
+        apply(Event.CancelPending(idOf(token), reason))
     }
 
     // #618: a building delay ended before it was applied. A restored feed is
     // back in its previous relationship, so the applied offset is unchanged;
     // otherwise its baseline is unknown. The saved preference never changes.
+    // `reason` is the build's own status line, shown as the host's text.
     fun delayBuildEnded(token: Any, restored: Boolean, reason: String) {
-        apply(Event.DelayBuildEnded(idOf(token), restored, reason(reason, PairOffsetMessage.AdjustmentCanceled)))
+        apply(Event.DelayBuildEnded(idOf(token), restored, hostReason(reason)))
     }
 
     // #618: a saved-offset restore that has to build delay can't while a feed
@@ -192,8 +190,8 @@ internal class PairOffsetSession(initialPreference: PairOffsetPreference?) {
         apply(Event.Observe(idOf(token), settlementRevision, settlementDeltaMs, busy))
     }
 
-    fun cancel(value: PairOffsetCommand, reason: String = "Offset adjustment canceled; saved preference retained.") {
-        apply(Event.Cancel(instanceOf(value), reason(reason, PairOffsetMessage.AdjustmentCanceled)))
+    fun cancel(value: PairOffsetCommand, reason: PairOffsetMessage = PairOffsetMessage.AdjustmentCanceled) {
+        apply(Event.Cancel(instanceOf(value), reason))
     }
 
     fun saveCompleted(id: Long, success: Boolean) { apply(Event.SaveCompleted(id, success)) }

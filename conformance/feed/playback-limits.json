@@ -1,6 +1,6 @@
 {
   "function": "playback_limits",
-  "description": "The time limits of a feed's preparation and the viewer's waits (#1381): 30 s to prepare a feed's source and load its media (Android's Twitch source deadline), 30 s for one catalog request, three further runtime checks 30 s apart, 5 s for a seek to settle within 100 ms of its target, 10 s for a fresh feed's media before its remembered position is restored, 8 s for a live feed's initial move to its live position, 3 s for a shared route's install and for an original player to pause, a 5 s authorization re-check, one at a time (#1498), and the viewer's 200 ms tick and 1 s health sample (#1543).",
+  "description": "The time limits of a feed's preparation and the viewer's waits (#1381): 30 s to prepare a feed's source and load its media (Android's Twitch source deadline), 30 s for one catalog request, three further runtime checks 30 s apart, 5 s for a seek to settle within 100 ms of its target, 10 s for a fresh feed's media before its remembered position is restored, 8 s for a live feed's initial move to its live position, 3 s for a shared route's install and for an original player to pause, a 5 s authorization re-check, one at a time (#1498), the viewer's 200 ms tick and 1 s health sample (#1543), and its diagnostic lines (#1557): timing snapshots every 1 s while a move holds the pair, a building delay's wait every 10 s and each feed's sample every 5 s.",
   "cases": [
     {
       "name": "limits",
@@ -18,7 +18,10 @@
         "originalPauseMs": 3000,
         "authorizationPollMs": 5000,
         "viewerTickMs": 200,
-        "healthSampleMs": 1000
+        "healthSampleMs": 1000,
+        "timingCheckMs": 1000,
+        "delayBuildWaitMs": 10000,
+        "feedSampleMs": 5000
       }
     }
   ]

@@ -158,7 +158,7 @@ test('after a feed retry the saved offset is reapplied once as an estimate, as A
   session.unbind();
   expect(session.state.message).toBe('Offset baseline changed; saved preference retained.');
   const second = {};
-  session.bind(second); session.invalidate(second, 'Waiting to restore the previous offset after feed recovery.');
+  session.bind(second); session.invalidate(second, { kind: 'restoreAfterRecovery' });
   expect(session.state).toMatchObject({ appliedOffsetMs: null, enabledApplied: false, available: false,
     message: 'Waiting to restore the previous offset after feed recovery.' });
   expect(session.planStartup(second)).toBeUndefined();
@@ -396,12 +396,13 @@ test('an automatic retry restores the saved offset only if it was applied when t
   expect(pending.startupSkipped).toBe(false);
   pending.retryRequested(true, false, 'automatic');
   expect(pending.startupSkipped).toBe(false);
-  // A Pause or timing action clears the incident; a pair skip keeps it.
+  // A Pause or timing action cancels the retry bursts, which clears the
+  // incident; a pair skip keeps it.
   const paused = await open(true);
-  paused.feedFailed(); paused.skipStartup(true);
+  paused.feedFailed(); paused.skipStartup();
   paused.retryRequested(true, false, 'automatic');
   expect(paused.startupSkipped).toBe(false);
-  paused.skipStartup();
+  paused.burstsCancelled(); paused.skipStartup();
   paused.retryRequested(true, false, 'automatic');
   expect(paused.startupSkipped).toBe(true);
 });

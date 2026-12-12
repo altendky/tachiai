@@ -70,13 +70,15 @@ async function openViewer(page: Page) {
       async dispose() { while (flags.holdDispose) await new Promise(resolve => setTimeout(resolve, 20)); return super.dispose(); }
     }
     // Its live default is its live point, which Back to live seeks to.
+    // flags.outside: it reports a position past its window's end.
     class LivePlayer extends StallingPlayer {
       started = performance.now();
       observe() {
         const value = super.observe();
         if (value.state !== 'ready' || value.durationMs === undefined) return value;
         const durationMs = Math.min(value.durationMs - 1000, Math.round(20000 + performance.now() - this.started));
-        return { ...value, live: true, windowStartMs: 0, durationMs, defaultPositionMs: durationMs };
+        return { ...value, live: true, windowStartMs: 0, durationMs, defaultPositionMs: durationMs,
+          ...(flags.outside ? { positionMs: durationMs + 5000 } : {}) };
       }
       seekLiveDefault() {
         const value = this.observe();
@@ -89,7 +91,7 @@ async function openViewer(page: Page) {
     const sources = [['replay-a', 'a'], ['replay-b', 'b'], ['live-b', 'b'], ['broken-a', 'a']].map(([id, media]) =>
       ({ id, label: (id.startsWith('live') ? 'Live' : 'Replay') + ' ' + id.slice(-1).toUpperCase(), kind: 'fixture',
         manifest: '/harness/media/' + media + '/manifest.mpd' + (id.startsWith('broken') ? '?broken' : '') }));
-    const positions = new Map(), calls = [], seeks = [], opened = [], flags = { failRead: false, stall: false, hold: false, holdDispose: false };
+    const positions = new Map(), calls = [], seeks = [], opened = [], flags = { failRead: false, stall: false, hold: false, holdDispose: false, outside: false };
     const store = {
       async read(items) { calls.push(['read', items]); if (flags.failRead) throw Error('Synthetic'); return new Map(items.filter(item => positions.has(item)).map(item => [item, positions.get(item)])); },
       async record(values) { calls.push(['record', values]); for (const { item, positionMs } of values) { positions.delete(item); positions.set(item, positionMs); } },
@@ -152,6 +154,29 @@ const stalled = (page: Page) => expect.poll(async () => {
 }, { timeout: 10000 }).toBe(true);
 
 test.afterEach(async ({ page }) => { if (!page.isClosed()) await stop(page).catch(() => {}); });
+
+// Android's prepareViewerSlot (#1557): a live feed prepares once its position
+// is inside its window, and fails past the core's live catch-up limit.
+test('a live feed outside its window when it opens waits, then fails as LIVE_POSITION_FAILED without playing', async ({ page }) => {
+  await openViewer(page); await stall(page, true, 'outside');
+  await page.evaluate(() => (window as any).transportOwned.start('live-b'));
+  await expect.poll(async () => (await observe(page))?.feeds.A?.state, { timeout: 15000 }).toBe('ready');
+  const waiting = await observe(page);
+  expect(waiting.feedFailures.A).toBeUndefined(); expect(waiting.feeds.A.paused).toBe(true);
+  await expect.poll(async () => (await observe(page)).feedFailures.A?.reason, { timeout: 15000 }).toBe('livePositionFailed');
+  expect((await observe(page)).feeds.A.paused).toBe(true);
+});
+
+test('a live feed whose position comes inside its window in time plays', async ({ page }) => {
+  await openViewer(page); await stall(page, true, 'outside');
+  await page.evaluate(() => (window as any).transportOwned.start('live-b'));
+  await expect.poll(async () => (await observe(page))?.feeds.A?.state, { timeout: 15000 }).toBe('ready');
+  await page.waitForTimeout(600);
+  expect((await observe(page)).feeds.A.paused).toBe(true);
+  await stall(page, false, 'outside');
+  await expect.poll(async () => (await observe(page)).feeds.A.paused, { timeout: 5000 }).toBe(false);
+  expect((await observe(page)).feedFailures.A).toBeUndefined();
+});
 
 test('a live feed shows how far behind live it plays; skips stay in its window, and Live and Back to live return it', async ({ page }) => {
   await openViewer(page); await watch(page, 'live-b'); await shownControls(page);

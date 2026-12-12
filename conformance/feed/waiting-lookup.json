@@ -1,0 +1,117 @@
+{
+  "function": "feed_waiting_lookup",
+  "description": "Whether a feed attempt may ask for a published schedule (#560, #1557, Android's createFeeds): when not waiting, or once per waiting period; only Twitch asks at startup, so any other provider counts as having looked one up.",
+  "cases": [
+    {
+      "name": "a feed that is not waiting may look up",
+      "input": {
+        "waiting": null,
+        "provider": "twitch"
+      },
+      "expected": {
+        "startLookup": true,
+        "lookedUp": true
+      }
+    },
+    {
+      "name": "an inactive waiting state may look up",
+      "input": {
+        "waiting": {
+          "active": false,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "provider": "twitch"
+      },
+      "expected": {
+        "startLookup": true,
+        "lookedUp": true
+      }
+    },
+    {
+      "name": "a fresh waiting period looks up once",
+      "input": {
+        "waiting": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": true,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "provider": "twitch"
+      },
+      "expected": {
+        "startLookup": true,
+        "lookedUp": true
+      }
+    },
+    {
+      "name": "a waiting period that looked up does not again",
+      "input": {
+        "waiting": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "provider": "twitch"
+      },
+      "expected": {
+        "startLookup": false,
+        "lookedUp": false
+      }
+    },
+    {
+      "name": "another provider counts as looked up",
+      "input": {
+        "waiting": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "provider": "abema"
+      },
+      "expected": {
+        "startLookup": false,
+        "lookedUp": true
+      }
+    }
+  ]
+}

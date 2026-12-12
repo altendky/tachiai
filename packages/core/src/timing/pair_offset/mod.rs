@@ -8,11 +8,13 @@ use crate::export;
 
 mod observers;
 mod restore;
+mod run;
 mod session;
 mod timeline;
 
 pub use observers::*;
 pub use restore::*;
+pub use run::*;
 pub use session::*;
 pub use timeline::*;
 

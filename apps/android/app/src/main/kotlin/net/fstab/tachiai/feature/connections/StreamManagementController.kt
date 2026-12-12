@@ -154,8 +154,7 @@ internal class StreamManagementController(
     private val catalogCalls = Mutex()
     private val writes = CoroutineScope(SupervisorJob() + io)
     private val jobs = mutableMapOf<Long, Job>() // stateLock
-    // Work started after the state lock is released: writes and ending a
-    // length request.
+    // Work started after the state lock is released: writes.
     private val after = mutableListOf<() -> Unit>() // stateLock
     private var depth = 0 // stateLock
     private var written: Job? = null // stateLock; the write the last event started
@@ -219,11 +218,15 @@ internal class StreamManagementController(
                     is CatalogResult.Failure -> result.answer()
                 } to {}
             }
-            is FindStreamsEffect.Lookup -> read(effect.call) {
-                when (val result = catalogCall { catalog.lookup(effect.input) }) {
-                    is CatalogResult.Value -> FindStreamsAnswer.Entry(result.value.core())
-                    is CatalogResult.Failure -> result.answer()
-                } to {}
+            is FindStreamsEffect.Lookup -> {
+                // A listed lookup's entry must be this provider's; the link dialog refuses another's itself.
+                val listed = session.linkCall != effect.call
+                read(effect.call) {
+                    when (val result = catalogCall { catalog.lookup(effect.input) }) {
+                        is CatalogResult.Value -> FindStreamsAnswer.Entry((if (listed) valid(listOf(result.value)).single() else result.value).core())
+                        is CatalogResult.Failure -> result.answer()
+                    } to {}
+                }
             }
             is FindStreamsEffect.Refresh -> read(effect.call) {
                 val resource = effect.key.resource()
@@ -241,8 +244,9 @@ internal class StreamManagementController(
                 lengthCache[key.resource()]?.let { ReplayLength(key, it) }
             }))
             is FindStreamsEffect.ReadLengths -> readLengths(effect.run, effect.keys.map { it.resource() })
-            // Ends a running length request early; the catalog call waiting behind it then proceeds.
-            FindStreamsEffect.CancelLengths -> after += { runCatching { catalog.cancelReplayLengths() } }
+            // Ends a running length request early, before another may start;
+            // the catalog call waiting behind it then proceeds.
+            FindStreamsEffect.CancelLengths -> runCatching { catalog.cancelReplayLengths() }
             is FindStreamsEffect.CacheLengths -> effect.lengths.associate { it.key.resource() to it.seconds }
                 .let { lengthCache.record(it.keys, it) }
             is FindStreamsEffect.StoreLengths -> storeLengths(effect.lengths.associate { it.key.resource() to it.seconds })
@@ -281,7 +285,7 @@ internal class StreamManagementController(
     // no other catalog call runs. They leave continuations untouched.
     private fun readLengths(run: Long, asked: List<CatalogResource>) {
         val current = { !closed && session.lengths.run == run }
-        scope.launch {
+        scope.launch(start = CoroutineStart.ATOMIC) {
             var result: CatalogResult<Map<CatalogResource, Long>>? = null
             try {
                 result = withContext(io) { catalogCalls.withLock { if (current()) catalog.replayLengths(asked, current) else null } }

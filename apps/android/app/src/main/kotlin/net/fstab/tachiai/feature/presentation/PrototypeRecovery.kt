@@ -4,8 +4,8 @@ import java.util.concurrent.atomic.AtomicLong
 import net.fstab.tachiai.core.CleanupRecovery
 import net.fstab.tachiai.core.cleanupRecoveryCode
 import net.fstab.tachiai.core.cleanupRecoveryText
+import net.fstab.tachiai.core.Text
 import net.fstab.tachiai.core.pickerRestoreFailedText
-import net.fstab.tachiai.core.render
 
 // Closed user-facing categories: no provider exception, source, grant or
 // diagnostic-journal identity is required to offer recovery. The categories'
@@ -15,7 +15,7 @@ internal enum class PrototypeRecoveryKind(private val cleanup: CleanupRecovery?)
     ROUTE_CLEANUP_UNCONFIRMED(CleanupRecovery.ROUTE_CLEANUP_UNCONFIRMED),
     PICKER_RESTORE_FAILED(null),
     ;
-    val message: String get() = (cleanup?.let(::cleanupRecoveryText) ?: pickerRestoreFailedText()).render()
+    val message: Text get() = cleanup?.let(::cleanupRecoveryText) ?: pickerRestoreFailedText()
     val code: String get() = cleanup?.let(::cleanupRecoveryCode) ?: name
 
     companion object {

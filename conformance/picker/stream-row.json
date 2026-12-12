@@ -1,0 +1,210 @@
+{
+  "function": "picker_stream_row",
+  "description": "A configured stream's row in the picker under its title (Android's PrototypeSourcePicker): a listed collection's chosen episodes or the request to choose one, another collection's request to choose a stream in Providers, a channel's live status, or else the stream's known saved availability.",
+  "cases": [
+    {
+      "name": "a listed collection without a chosen episode asks for one",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "90-1",
+          "intent": "COLLECTION"
+        },
+        "episodesListed": true,
+        "chosen": [],
+        "live": null,
+        "availability": "unknown"
+      },
+      "expected": {
+        "lines": [
+          {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Collection · choose an episode"
+              }
+            ]
+          }
+        ],
+        "episodes": true
+      }
+    },
+    {
+      "name": "a listed collection names each feed's chosen episode",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "season",
+          "identity": "90-1/90-1_s1",
+          "intent": "COLLECTION"
+        },
+        "episodesListed": true,
+        "chosen": [
+          {
+            "feed": "A",
+            "title": "Day 1"
+          },
+          {
+            "feed": "B",
+            "title": "Day 2"
+          }
+        ],
+        "live": null,
+        "availability": "available"
+      },
+      "expected": {
+        "lines": [
+          {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "A: Day 1"
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "B: Day 2"
+              }
+            ]
+          }
+        ],
+        "episodes": true
+      }
+    },
+    {
+      "name": "a collection the host cannot list says to choose a stream in Providers",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "90-1",
+          "intent": "COLLECTION"
+        },
+        "episodesListed": false,
+        "chosen": [],
+        "live": null,
+        "availability": "unknown"
+      },
+      "expected": {
+        "lines": [
+          {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Collection · choose a stream in Providers"
+              }
+            ]
+          }
+        ],
+        "episodes": false
+      }
+    },
+    {
+      "name": "a collection without episode choice says to choose a stream in Providers",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "category",
+          "identity": "509658",
+          "intent": "COLLECTION"
+        },
+        "episodesListed": true,
+        "chosen": [],
+        "live": null,
+        "availability": "unknown"
+      },
+      "expected": {
+        "lines": [
+          {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Collection · choose a stream in Providers"
+              }
+            ]
+          }
+        ],
+        "episodes": false
+      }
+    },
+    {
+      "name": "a channel's live status replaces its saved availability",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "broadcaster",
+          "identity": "98765",
+          "intent": "CHANNEL"
+        },
+        "episodesListed": true,
+        "chosen": [],
+        "live": "checking",
+        "availability": "offline"
+      },
+      "expected": {
+        "lines": [
+          {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "checking…"
+              }
+            ]
+          }
+        ],
+        "episodes": false
+      }
+    },
+    {
+      "name": "a stream's known saved availability",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "episode",
+          "identity": "90-1_s1_p1",
+          "intent": "VIDEO"
+        },
+        "episodesListed": true,
+        "chosen": [],
+        "live": null,
+        "availability": "expired"
+      },
+      "expected": {
+        "lines": [
+          {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "expired"
+              }
+            ]
+          }
+        ],
+        "episodes": false
+      }
+    },
+    {
+      "name": "an unknown availability shows nothing",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "channel",
+          "identity": "abema-news",
+          "intent": "CHANNEL"
+        },
+        "episodesListed": true,
+        "chosen": [],
+        "live": null,
+        "availability": "unknown"
+      },
+      "expected": {
+        "lines": [],
+        "episodes": false
+      }
+    }
+  ]
+}

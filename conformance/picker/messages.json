@@ -1,0 +1,139 @@
+{
+  "function": "picker_messages",
+  "description": "The picker's messages below its actions (Android's PrototypeActivity.showPicker): the saved setup's message in place of the playback message, then the A/B choices' message; an empty one is left out.",
+  "cases": [
+    {
+      "name": "nothing to say",
+      "input": {
+        "setup": null,
+        "playback": null,
+        "choices": null
+      },
+      "expected": []
+    },
+    {
+      "name": "the playback message",
+      "input": {
+        "setup": null,
+        "playback": "Checking provider connections…",
+        "choices": null
+      },
+      "expected": [
+        {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Checking provider connections…"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "the setup's message replaces the playback message",
+      "input": {
+        "setup": "Setup message",
+        "playback": "Playback message",
+        "choices": null
+      },
+      "expected": [
+        {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Setup message"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "the choices' message follows",
+      "input": {
+        "setup": null,
+        "playback": "Playback message",
+        "choices": "Choices message"
+      },
+      "expected": [
+        {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Playback message"
+            }
+          ]
+        },
+        {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Choices message"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "the choices' message follows the setup's",
+      "input": {
+        "setup": "Setup message",
+        "playback": "Playback message",
+        "choices": "Choices message"
+      },
+      "expected": [
+        {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Setup message"
+            }
+          ]
+        },
+        {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Choices message"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an empty playback message is left out",
+      "input": {
+        "setup": null,
+        "playback": "",
+        "choices": "Choices message"
+      },
+      "expected": [
+        {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Choices message"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an empty setup message does not hide the playback message",
+      "input": {
+        "setup": "",
+        "playback": "Playback message",
+        "choices": ""
+      },
+      "expected": [
+        {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Playback message"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

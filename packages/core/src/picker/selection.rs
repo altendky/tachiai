@@ -72,6 +72,39 @@ pub fn picker_playback_kind(playback: PickerPlayback) -> PlaybackKind {
     playback.kind()
 }
 
+/// The provider a playback path plays through, as its service's provider id
+/// (`abema`, `twitch`): hosts map a feed to their service by it.
+#[export]
+pub fn picker_playback_provider(playback: PickerPlayback) -> String {
+    playback.provider().to_owned()
+}
+
+/// The playback path of a feed playing `resource`, or `None` when no feed
+/// could: as [`picker_playback`], and for an episode chosen under
+/// `collection`, only an ABEMA episode or broadcast under a collection that
+/// lists episodes ([`picker_collection_episodes`]). Hosts check a feed they
+/// rebuild (a saved selection, a recovery checkpoint) by it.
+#[export]
+pub fn picker_feed_playback(
+    resource: CatalogResourceKey,
+    collection: Option<CatalogResourceKey>,
+) -> Option<PickerPlayback> {
+    let playback = picker_playback(resource)?;
+    match collection {
+        None => Some(playback),
+        Some(collection) => (episode_playback(playback) && picker_collection_episodes(collection))
+            .then_some(playback),
+    }
+}
+
+/// Whether a collection's chosen child plays: an ABEMA episode or broadcast.
+fn episode_playback(playback: PickerPlayback) -> bool {
+    matches!(
+        playback,
+        PickerPlayback::AbemaEpisode | PickerPlayback::AbemaSlot
+    )
+}
+
 /// One playable feed.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -255,11 +288,9 @@ fn feed(
             .episode
             .as_ref()
             .filter(|episode| episode.collection == *resource)
-            .and_then(|episode| match picker_playback(episode.episode.clone()) {
-                Some(playback @ (PickerPlayback::AbemaEpisode | PickerPlayback::AbemaSlot)) => {
-                    Some((episode, playback))
-                }
-                _ => None,
+            .and_then(|episode| {
+                let playback = picker_playback(episode.episode.clone())?;
+                episode_playback(playback).then_some((episode, playback))
             })
             .ok_or(Failure::EpisodeRequired)?;
         if playback == PickerPlayback::AbemaSlot && !capabilities.abema_slots {

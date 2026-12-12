@@ -11,6 +11,7 @@ import { serveProviderFrame, type ProviderFrameService } from './provider-frame-
 import { mediaRequestTiming } from './media-request-timer';
 import { DASH_ADMISSION_NAMES, dashAdmission } from './abema-dash-policy';
 import { mediaRetry } from './media-retry';
+import { playerBufferPolicy } from './player-buffer';
 
 for (const name of ['log', 'debug', 'info', 'warn', 'error', 'assert'] as const) console[name] = () => {};
 const nativeFetch = fetch.bind(window), base = import.meta.env.BASE_URL;
@@ -97,8 +98,8 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
     used = true;
     try {
       const input: unknown = parse(wire);
-      if (!exact(input, app ? ['source', 'packet', 'remainingMs', 'requestMs', 'media', 'admission', 'retry', 'scope'] :
-          ['source', 'packet', 'remainingMs', 'requestMs', 'media', 'admission', 'retry']) ||
+      if (!exact(input, app ? ['source', 'packet', 'remainingMs', 'requestMs', 'media', 'admission', 'retry', 'buffer', 'scope'] :
+          ['source', 'packet', 'remainingMs', 'requestMs', 'media', 'admission', 'retry', 'buffer']) ||
         !exact(input.media, ['headersMs', 'stallMs', 'responseBytes', 'manifestBytes']) &&
         !exact(input.media, ['headersMs', 'stallMs', 'responseBytes', 'manifestBytes', 'callMs', 'setupMs']) ||
         !exact(input.admission, [...DASH_ADMISSION_NAMES]) ||
@@ -114,6 +115,8 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
       const admission = dashAdmission(input.admission as Parameters<typeof dashAdmission>[0]);
       // The shared core's retry rule for a failed media request, as the app projected it (#1279).
       const retry = mediaRetry(input.retry);
+      // The shared core's buffer policy, as the app read it (#1497).
+      const buffer = playerBufferPolicy(input.buffer);
       // The app sends the time left; this document's own clock sets the deadline.
       input.packet.deadlineMs = performance.now() + (input.remainingMs as number);
       const scope = app ? abemaAppScope(input.scope) : undefined;
@@ -151,7 +154,7 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
           } };
       } else options = app ? await loadAbemaAppOpaqueRuntime(current, lifetime.signal) : await runtime(current);
       if (!current()) return 'cancelled';
-      owner = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { ...options, requestMs, media, admission, retry, ...(scope ? { scope } : {}) });
+      owner = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { ...options, requestMs, media, admission, retry, buffer, ...(scope ? { scope } : {}) });
       session = owner.providerViewer(scope ? { id: scope.sourceId, kind: 'provider' } : { id: ABEMA_SOURCE_ID, kind: 'provider-diagnostic' }, input.packet, notify);
       const result = await session.load();
       if (!current()) return 'cancelled'; notify(); return result;

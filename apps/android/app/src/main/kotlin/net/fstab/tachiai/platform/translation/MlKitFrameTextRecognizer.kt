@@ -14,6 +14,10 @@ import net.fstab.tachiai.presentation.FrameTextBlock
 import net.fstab.tachiai.presentation.FrameTextElement
 import net.fstab.tachiai.presentation.FrameTextLine
 import net.fstab.tachiai.presentation.ViewerRect
+import net.fstab.tachiai.core.frameTextBlock
+import net.fstab.tachiai.presentation.android
+import net.fstab.tachiai.presentation.core
+import net.fstab.tachiai.presentation.toCore
 
 // On-device text recognition for the video picture (#664), with ML Kit's
 // bundled Japanese model (it also reads Latin text). Frames and recognized text
@@ -37,8 +41,8 @@ internal class MlKitFrameTextRecognizer(context: Context) : AutoCloseable {
     fun recognize(frame: Bitmap): List<FrameTextBlock> = read(frame).textBlocks.mapNotNull { block ->
         val box = block.boundingBox ?: return@mapNotNull null
         val lines = block.lines.mapNotNull { line -> lineOf(line) { it } }
-        if (lines.isEmpty()) return@mapNotNull null
-        FrameTextBlock(block.lines.joinToString("\n") { it.text }, box.toViewer { it }, lines.sumOf { it.box.height } / lines.size, lines)
+        // The core assembles the block's text and line height (#1496).
+        frameTextBlock(block.lines.map { it.text }, box.toViewer { it }.toCore(), lines.map { it.core() })?.android()
     }
 
     /** Lines in [frame], each box mapped by [map] (for example from a crop back to sample pixels). */

@@ -15,15 +15,19 @@ import net.fstab.tachiai.core.TwitchAccountNotice
 import net.fstab.tachiai.core.TwitchAccountState
 import net.fstab.tachiai.core.TwitchAccountStatus
 import net.fstab.tachiai.core.TwitchAuthFailure
+import net.fstab.tachiai.core.TwitchSignInFailure
+import net.fstab.tachiai.core.TwitchSignInProgress
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.twitchAccountNoticeText
 import net.fstab.tachiai.core.twitchAccountShowsFailure
 import net.fstab.tachiai.core.twitchAccountStatus
 import net.fstab.tachiai.core.twitchAccountStatusText
+import net.fstab.tachiai.core.twitchAdmissionDeadlineMs
 import net.fstab.tachiai.core.twitchAuthFailureText
 import net.fstab.tachiai.core.twitchForgetNotice
 import net.fstab.tachiai.core.twitchForgetNoticeText
 import net.fstab.tachiai.core.twitchSignInFailureText
+import net.fstab.tachiai.core.twitchSignInShowsActivation
 import net.fstab.tachiai.provider.twitch.*
 import net.fstab.tachiai.platform.diagnostics.*
 
@@ -51,7 +55,8 @@ internal data class TwitchCatalogConnectionState(
     val name: String? = null, val routeTitle: String? = null,
     val ready: Boolean = false, val hasSavedGrant: Boolean = false, val canForget: Boolean = false,
     val status: String = twitchAccountStatusText(TwitchAccountStatus.READING).render(), val operation: TwitchCatalogConnectionOperation? = null,
-    val phase: DeviceAuthPhase? = null, val activation: DeviceActivation? = null, val message: String? = null,
+    // The sign-in's progress (the shared core's, #1244), kept until the next Connect.
+    val progress: TwitchSignInProgress? = null, val activation: DeviceActivation? = null, val message: String? = null,
 ) { val busy get() = operation != null }
 
 // Accepted Forget survives a closing controller and gates a recreated activity
@@ -133,8 +138,9 @@ internal class TwitchCatalogConnectionController(
         val signal = pendingMaintenance.getAndSet(null)
         if (signal == null) { adoptingMaintenance.set(false); return }
         val token = signal.revision
-        fun inBudget(): Boolean = signal.began >= 0 && signal.began <= Long.MAX_VALUE - 30_000 &&
-            clockMs().let { it >= signal.began && it < signal.began + 30_000 }
+        // The shared core's admission window from the signal (#1491).
+        val admission = twitchAdmissionDeadlineMs(signal.began)
+        fun inBudget(): Boolean = admission != null && clockMs().let { it >= signal.began && it < admission }
         fun unavailable() {
             if (current(token) && foreground.isForeground && !state.value.busy) summary(
                 TwitchCatalogSessionSummary(TwitchCatalogSessionState.TEMPORARY_FAILURE, TwitchCatalogAuthFailure.NETWORK), token)
@@ -240,9 +246,8 @@ internal class TwitchCatalogConnectionController(
         val request = binding.transport { current(token) && foreground.isForeground }
         active.set(request)
         val result = try { requestTwitchCatalogAuthorization(request, foreground, clockMs, waitMs,
-            onPhase = { phase -> if (current(token)) publish { it.copy(phase = phase,
-                activation = if (phase == DeviceAuthPhase.VALIDATING ||
-                    (phase.terminal && phase != DeviceAuthPhase.BROWSER_UNAVAILABLE)) null else it.activation) } },
+            onProgress = { progress -> if (current(token)) publish { it.copy(progress = progress,
+                activation = if (twitchSignInShowsActivation(progress)) it.activation else null) } },
             onActivation = { activation -> if (current(token)) publish { it.copy(activation = activation) } },
             onResponseShape = { shape ->
                 debugLog(diagnosticMessage(DiagnosticTag.TWITCH_ACCOUNT, DiagnosticKey.ENDPOINT to shape.endpoint,
@@ -265,11 +270,12 @@ internal class TwitchCatalogConnectionController(
         } else if (result is TwitchCatalogAuthorizationResult.Failed) {
             diagnostics.report(FailureStage.CATALOG_AUTH_REQUEST)
             if (current(token)) {
-                debugLog(diagnosticMessage(DiagnosticTag.TWITCH_ACCOUNT, DiagnosticKey.PHASE to result.phase,
-                    DiagnosticKey.FAILURE to (result.failure?.name ?: "NONE")))
-                publish { it.copy(phase = result.phase,
-                    message = twitchSignInFailure(result.phase, result.failure)?.let { twitchSignInFailureText(it).render() }
-                        ?: catalogFailedPhaseMessage(result.phase)) }
+                debugLog(diagnosticMessage(DiagnosticTag.TWITCH_ACCOUNT, DiagnosticKey.PHASE to signInEnd(result.failure),
+                    DiagnosticKey.FAILURE to ((result.failure as? TwitchSignInFailure.Auth)?.failure?.name ?: "NONE")))
+                publish { it.copy(progress = result.failure?.let { failure -> TwitchSignInProgress.Failed(failure) }
+                        ?: TwitchSignInProgress.Cancelled,
+                    message = (result.failure?.let(::twitchSignInFailureText)
+                        ?: twitchAccountNoticeText(TwitchAccountNotice.CONNECTION_CANCELLED)).render()) }
             }
         }
     }
@@ -282,7 +288,7 @@ internal class TwitchCatalogConnectionController(
     private fun start(kind: TwitchCatalogConnectionOperation, work: suspend (Long) -> Unit) {
         if (closed || !owner.routeUsable || !foreground.isForeground || state.value.busy || TwitchCatalogConnectionWrites.isFailed(owner.instanceId)) return
         val token = revision.incrementAndGet()
-        publish { it.copy(operation = kind, phase = if (kind == TwitchCatalogConnectionOperation.CONNECT) null else it.phase,
+        publish { it.copy(operation = kind, progress = if (kind == TwitchCatalogConnectionOperation.CONNECT) null else it.progress,
             activation = null, message = null) }
         operation = scope.launch(io) {
             try {
@@ -331,13 +337,13 @@ internal class TwitchCatalogConnectionController(
             runCatching { transport.close() }.onFailure { diagnostics.report(FailureStage.CATALOG_AUTH_CLEANUP, it) }
         }
     }
-    fun cancel(phase: DeviceAuthPhase = DeviceAuthPhase.CANCELLED) {
+    fun cancel() {
         cancelOperation()
-        publish { it.copy(operation = null, phase = phase, activation = null) }
+        publish { it.copy(operation = null, progress = TwitchSignInProgress.Cancelled, activation = null) }
     }
     fun browserUnavailable() {
         publish { if (it.operation == TwitchCatalogConnectionOperation.CONNECT && it.activation != null)
-            it.copy(phase = DeviceAuthPhase.BROWSER_UNAVAILABLE) else it }
+            it.copy(progress = TwitchSignInProgress.BrowserUnavailable) else it }
     }
     override fun close() {
         if (closed) return
@@ -357,6 +363,11 @@ internal class TwitchCatalogConnectionController(
 private fun catalogFailureMessage(failure: TwitchCatalogAuthFailure): String =
     twitchAuthFailureText(TwitchAuthFailure.valueOf(failure.name)).render()
 
-// A sign-in that ended without one of the core's failures (#1240).
-private fun catalogFailedPhaseMessage(phase: DeviceAuthPhase): String = twitchAccountNoticeText(
-    if (phase == DeviceAuthPhase.CANCELLED) TwitchAccountNotice.CONNECTION_CANCELLED else TwitchAccountNotice.NOT_ACCEPTED).render()
+// How a sign-in ended, for diagnostics: its failure's kind, without values.
+private fun signInEnd(failure: TwitchSignInFailure?): String = when (failure) {
+    null -> "CANCELLED"
+    TwitchSignInFailure.Denied -> "DENIED"
+    TwitchSignInFailure.ActivationExpired -> "EXPIRED"
+    TwitchSignInFailure.InvalidCode -> "INVALID_CODE"
+    is TwitchSignInFailure.Auth -> "AUTH"
+}

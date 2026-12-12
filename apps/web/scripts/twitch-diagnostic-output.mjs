@@ -5,7 +5,7 @@ const reasons = new Set(['cancelled', 'deadline']);
 const checkpoints = new Set(['sdk', 'request-filter', 'plugin-admission', 'fetch-admission', 'fetch',
   'response', 'body', 'complete', 'load-timeout']);
 const refusals = new Set(['policy', 'fetch-rejected', 'fetch-timeout', 'fetch-aborted', 'http-status',
-  'body-read', 'body-limit', 'processing', 'sdk', 'load-timeout']);
+  'body-read', 'body-limit', 'playlist-unsupported', 'encryption-unsupported', 'processing', 'sdk', 'load-timeout']);
 const kinds = new Set(['manifest', 'segment', 'other']), methods = new Set(['GET', 'HEAD', 'OTHER']);
 const liveReasons = new Set(['NONE', 'UNAUTHORIZED', 'UNAUTHORIZED_ENTITLEMENTS', 'GEOBLOCKED',
   'CHANNEL_RESTRICTED_BANNED_USER', 'absent', 'other']);

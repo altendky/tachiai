@@ -91,7 +91,7 @@ internal object AbemaAccountAccessIpc {
         began >= 0 && now >= began && ((request.continuousPlayback && request.playback && acquired) || now < request.deadline)
 
     fun operationDeadline(request: Request, began: Long, acquired: Boolean, limitMs: Long): Long? {
-        if (began < 0 || limitMs !in 1L..30000L || began > Long.MAX_VALUE - limitMs) return null
+        if (began < 0 || limitMs !in 1L..ABEMA_ACCOUNT_LIMITS.checkMs || began > Long.MAX_VALUE - limitMs) return null
         val bounded = began + limitMs
         return (if (request.continuousPlayback && request.playback && acquired) bounded else minOf(request.deadline, bounded))
             .takeIf { it > began }
@@ -335,7 +335,7 @@ class AbemaAccountAccessService : Service() {
             if (acquireStarted || !current() || !busy.compareAndSet(false, true)) { end(seq); return }
             acquireStarted = true
             val began = SystemClock.elapsedRealtime()
-            val deadline = AbemaAccountAccessIpc.operationDeadline(request, began, acquired = false, limitMs = 30000)
+            val deadline = AbemaAccountAccessIpc.operationDeadline(request, began, acquired = false, limitMs = ABEMA_ACCOUNT_LIMITS.checkMs)
                 ?: run { busy.set(false); end(seq); return }
             worker {
                 var result = AbemaAccountAccessIpc.Result(AbemaAccountAccessIpc.Status.FAILURE, failure = AbemaAccountFailure.CANCELLED)

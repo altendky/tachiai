@@ -37,7 +37,7 @@ const LIVE_REASONS = closed<TwitchLiveReason>()(['NONE', 'UNAUTHORIZED', 'UNAUTH
 const CHECKPOINTS = closed<MediaCheckpoint>()(['sdk', 'request-filter', 'plugin-admission', 'fetch-admission', 'fetch', 'response',
   'body', 'complete', 'load-timeout']);
 const REFUSALS = closed<MediaRefusal>()(['policy', 'fetch-rejected', 'fetch-timeout', 'fetch-aborted', 'http-status', 'body-read',
-  'body-limit', 'processing', 'sdk', 'load-timeout']);
+  'body-limit', 'playlist-unsupported', 'encryption-unsupported', 'processing', 'sdk', 'load-timeout']);
 const REQUEST_KINDS = closed<NonNullable<TwitchMediaDiagnostic['requestKind']>>()(['manifest', 'segment', 'other']);
 const METHODS = closed<NonNullable<TwitchMediaDiagnostic['method']>>()(['GET', 'HEAD', 'OTHER']);
 const PROVIDER_STARTUP_FAILURES = closed<ProviderStartupFailure>()(['transport', 'configurationUnavailable', 'choiceRequired',

@@ -1,6 +1,6 @@
 {
   "function": "abema_approval_profiles_decode",
-  "description": "Reads Android's moved-instances record (no_backup/abema-approval-profiles-v1.bin, #1467). Inputs are as the JDK's DataOutputStream writes them; an empty document is the state before the record existed.",
+  "description": "Reads Android's approval profile record (no_backup/abema-approval-profiles-v1.bin; #1467, #1483). Inputs are as the JDK's DataOutputStream writes them; an empty document is the state before the record existed, and version 1 places every instance in slot 0.",
   "cases": [
     {
       "name": "an absent record, the format before #1467: nothing moved",
@@ -14,7 +14,7 @@
       }
     },
     {
-      "name": "an empty record",
+      "name": "an empty version 1 record",
       "input": {
         "document": {
           "hex": "0000000100000000"
@@ -25,7 +25,7 @@
       }
     },
     {
-      "name": "two moved instances, in order",
+      "name": "version 1 (#1467, one approval process): every instance is at home in slot 0",
       "input": {
         "document": {
           "hex": "0000000100000002002430623566396430652d376133632d346435652d386636612d316232633364346535663630002430303030303030302d303030302d343030302d383030302d303030303030303030303032"
@@ -33,8 +33,45 @@
       },
       "expected": {
         "ok": [
-          "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
-          "00000000-0000-4000-8000-000000000002"
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 0
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "an empty record",
+      "input": {
+        "document": {
+          "hex": "0000000200000000"
+        }
+      },
+      "expected": {
+        "ok": []
+      }
+    },
+    {
+      "name": "two homes, in order",
+      "input": {
+        "document": {
+          "hex": "0000000200000002002430623566396430652d376133632d346435652d386636612d31623263336434653566363000000002002430303030303030302d303030302d343030302d383030302d30303030303030303030303200000000"
+        }
+      },
+      "expected": {
+        "ok": [
+          {
+            "instance": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+            "slot": 2
+          },
+          {
+            "instance": "00000000-0000-4000-8000-000000000002",
+            "slot": 0
+          }
         ]
       }
     },
@@ -42,7 +79,7 @@
       "name": "another version",
       "input": {
         "document": {
-          "hex": "0000000200000001002430623566396430652d376133632d346435652d386636612d316232633364346535663630"
+          "hex": "0000000300000001002430623566396430652d376133632d346435652d386636612d316232633364346535663630"
         }
       },
       "expected": {
@@ -55,7 +92,20 @@
       "name": "a truncated entry",
       "input": {
         "document": {
-          "hex": "0000000100000001002430623566396430652d376133632d346435652d386636612d3162326333643465356636"
+          "hex": "0000000200000001002430623566396430652d376133632d346435652d386636612d316232633364346535663630000000"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "a version 1 entry labelled version 2 lacks its slot",
+      "input": {
+        "document": {
+          "hex": "0000000200000001002430623566396430652d376133632d346435652d386636612d316232633364346535663630"
         }
       },
       "expected": {
@@ -68,7 +118,7 @@
       "name": "trailing bytes",
       "input": {
         "document": {
-          "hex": "0000000100000001002430623566396430652d376133632d346435652d386636612d31623263336434653566363000"
+          "hex": "0000000200000001002430623566396430652d376133632d346435652d386636612d3162326333643465356636300000000000"
         }
       },
       "expected": {
@@ -81,7 +131,7 @@
       "name": "a count larger than its entries",
       "input": {
         "document": {
-          "hex": "0000000100000002002430623566396430652d376133632d346435652d386636612d316232633364346535663630"
+          "hex": "0000000200000002002430623566396430652d376133632d346435652d386636612d31623263336434653566363000000000"
         }
       },
       "expected": {
@@ -94,7 +144,7 @@
       "name": "a negative count",
       "input": {
         "document": {
-          "hex": "00000001ffffffff"
+          "hex": "00000002ffffffff"
         }
       },
       "expected": {
@@ -107,7 +157,7 @@
       "name": "more than sixteen entries",
       "input": {
         "document": {
-          "hex": "0000000100000011"
+          "hex": "0000000200000011"
         }
       },
       "expected": {
@@ -120,7 +170,7 @@
       "name": "an uppercase identity",
       "input": {
         "document": {
-          "hex": "0000000100000001002430423546394430452d374133432d344435452d384636412d314232433344344535463630"
+          "hex": "0000000200000001002430423546394430452d374133432d344435452d384636412d31423243334434453546363000000000"
         }
       },
       "expected": {
@@ -133,7 +183,7 @@
       "name": "a profile name instead of an identity",
       "input": {
         "document": {
-          "hex": "0000000100000001002a6162656d612d30623566396430652d376133632d346435652d386636612d316232633364346535663630"
+          "hex": "0000000200000001002a6162656d612d30623566396430652d376133632d346435652d386636612d31623263336434653566363000000000"
         }
       },
       "expected": {
@@ -146,7 +196,33 @@
       "name": "a repeated entry",
       "input": {
         "document": {
-          "hex": "0000000100000002002430623566396430652d376133632d346435652d386636612d316232633364346535663630002430623566396430652d376133632d346435652d386636612d316232633364346535663630"
+          "hex": "0000000200000002002430623566396430652d376133632d346435652d386636612d31623263336434653566363000000000002430623566396430652d376133632d346435652d386636612d31623263336434653566363000000001"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "a slot past the limit",
+      "input": {
+        "document": {
+          "hex": "0000000200000001002430623566396430652d376133632d346435652d386636612d31623263336434653566363000000008"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "a negative slot",
+      "input": {
+        "document": {
+          "hex": "0000000200000001002430623566396430652d376133632d346435652d386636612d316232633364346535663630ffffffff"
         }
       },
       "expected": {

@@ -345,7 +345,18 @@ chosen episode and the Episodes subtitle, and `provider_inline_name` joins a
 provider instance's display names on one line (#1496). After a user's own
 Stop that cleaned up, `playback_stopped_text` gives no picker line (#1496).
 Text only Android shows (screen sharing setup, the developer menu's Android
-version notice) is `android_text`. `route_display_name` names a
+version notice) is `android_text`. The former built-in streams' titles are
+the core's too (#1496): `configured_stream_display_title` shows a saved
+built-in stream's short title, and `catalog_title_is_tachiai` says which
+catalog titles are Tachiai's own and never translated (an ABEMA link's
+placeholder, which the host passes from the model's `abema_link_title`,
+Twitch's unavailable and unchecked titles, and the built-in titles). The
+model gives a service's title (`service_title`), its default instances
+(`provider_registry_uncommitted_default`) and whether an instance is its
+service's original one under its default name, which the picker's Assign
+does not name (`provider_is_service_default`). The web keeps its default
+instances and service titles as a copy for a setup that could not be read
+before the model loaded. `route_display_name` names a
 configured route for the route engine: the System network's name, or the
 saved route's own ("Saved route" where the web or desktop cannot read it). The pair offset reasons the hosts
 gave as text (returned to live, waiting to restore after recovery, resumed from
@@ -606,7 +617,7 @@ and follow `NativePlaybackDiagnosticsTest`'s sequences step by step.
 | Liveness | `NativePlaybackLivenessState`, `NativePlaybackLivenessSample`, `NativePlaybackLivenessTracker`, `NativePlaybackLivenessObservation`, `native_playback_liveness_tracker`, `native_playback_liveness_observe` | `NativePlaybackLivenessTracker` keeps the core's tracker and passes each `NativePlaybackDiagnosticSnapshot`'s scalars; the state and observation are aliases |
 | Ages | `native_diagnostic_age` | `nativeDiagnosticAge` |
 | Decoder counters | `NativeVideoCounterState`, `NativeVideoDiagnosticCounters`, `native_video_counter_state`, `native_video_counters_observe` | `NativeVideoCounterTracker` compares decoder identities and passes whether it is the same decoder |
-| Clear Key exchange (#1373) | `clear_key_request` (a challenge's closed shape and whether it names the manifest's key IDs), `reveal_clear_key_license` (the standard licence of a helper's answer, in memory, for the same fresh CDM) | `ClearKeyRequestProbe.kt` (`clearKeyRequestMetadata`, `standardClearKeyLicense`), used by `OpaqueClearKeyExchange.kt`, `OneShotOpaquePlaybackLicense.kt` and `CachedPrototypeAbemaSession.kt`; `native-bootstrap.js` and `isolate-exchange.js` keep their minimum normalization, which Kotlin checks with the core. The browser's provider frame checks the challenge and normalizes the licence with tested copies (`abema-clear-key.ts`, used by `abema-cdm-owner.ts`) |
+| Clear Key exchange (#1373) | `clear_key_limits` (the challenge and answer size bounds, #1497), `clear_key_request` (a challenge's closed shape and whether it names the manifest's key IDs), `reveal_clear_key_license` (the standard licence of a helper's answer, in memory, for the same fresh CDM) | `ClearKeyRequestProbe.kt` (`clearKeyRequestMetadata`, `standardClearKeyLicense`), used by `OpaqueClearKeyExchange.kt`, `OneShotOpaquePlaybackLicense.kt` and `CachedPrototypeAbemaSession.kt`; `native-bootstrap.js` and `isolate-exchange.js` keep their minimum normalization, which Kotlin checks with the core. The browser's provider frame checks the challenge and normalizes the licence with tested copies (`abema-clear-key.ts`, whose size bounds a test checks against the core's, used by `abema-cdm-owner.ts` and `abema-protected-dash-policy.ts`) |
 
 ### Live rewind and player tuning
 
@@ -617,7 +628,8 @@ and the logs. The HLS recorder's state crosses into the core on each refresh
 and comes back with the rewritten playlist. The host resolves segment
 references the way its own player does, because the cache is keyed by the
 URLs that player requests. Only Android has a native player and a rewind
-buffer; the web and desktop players use neither.
+buffer; the web and desktop players use neither, but
+follow its buffer policy and playlist admission.
 
 | Area | Exports | Android adapter |
 | --- | --- | --- |
@@ -625,6 +637,8 @@ buffer; the web and desktop players use neither.
 | Rewind buffer | `live_cache_limits`, `live_cache_rendition`, `live_recorded_format`, `live_recorded_rendition_pinned`, `live_cache_record_due_ms`, `live_cache_horizon_ms`, `live_cache_byte_evictions` | `NativeLiveSegmentCache.kt`, `NativeRecordedRenditionSelection.kt` |
 | Live DASH retention | `dash_retention_limits`, `dash_live_window_extension_ms`, `dash_timeline_retention`, `dash_retained_periods`, `dash_periods_out_of_sync`, `dash_segment_window`, `dash_segment_range` | `BoundedDashManifestParser.kt` (Media3's parser, segment index and URL templates stay) |
 | Player tuning | `native_player_tuning` (buffer durations, the live target range and catch-up speeds, the rewritten playlist cap, the DRM keepalive, playback budgets and the media setup limit), `quality_track_of_format`, `quality_format_limits`, `quality_codec_of_codecs` (a codecs string, for the web's players, #1495) | `BoundedNativePlayer.kt`, `BoundedNativeDashPlayer.kt`, `NativePlaybackBudget.kt`, `BoundedMediaDataSource.kt`, `NativePlayerQuality.kt` |
+| Buffering (#1497) | `player_buffer_policy` (media kept ahead, to start and after a rebuffer; `native_player_tuning`'s buffer durations come from it) | `NativePlaybackBudget.kt` through `native_player_tuning`; the web Twitch player and the ABEMA provider frame's player (`player-buffer.ts`, the frame receiving the policy from the app) |
+| Playlist admission (#1497) | `hls_playlist_admission` (a playlist starts `#EXTM3U` and asks for no key but `METHOD=NONE`) | `BoundedNativePlayer.kt`'s playlist parser and `NativePlaybackBudget.kt` (`unencryptedHls`); the web Twitch transport (`twitch-shaka-transport.ts`), which fails the feed with unsupported media as Android does |
 
 ## Failure journal
 
@@ -811,7 +825,8 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | Startup stops (R2) | `route_startup_terminal_phase`, `route_startup_stop_replaces` | `ProviderRouteStartup`'s stops after the engine dropped its scope |
 | Shared effective route (R5) | `shared_route_compatible` | `effectiveRoutePlan`, `planProviderInstanceRoutes`, `compatibleAbemaInstanceRoutes` |
 | Engine sharing | `route_engine_lease`, `route_engine_timings`, `route_configuration_names` | `RouteEngineOwner`; a playing viewer's settings check |
-| A lease's own requests | `route_open_url_valid`, `route_open_allowed`, `route_purpose_isolated` | `RouteSession.open`, `RoutedHttpsConnection` |
+| A lease's own requests | `route_open_url_valid`, `route_open_allowed`, `route_purpose_isolated`, `route_purpose_progressing` | `RouteSession.open`, `RoutedHttpsConnection` |
+| Route refusal lines (#1500) | `route_refusal_line` | `RouteRefusalLog`; desktop writes no refusal lines |
 
 ### Engine
 
@@ -1493,7 +1508,7 @@ ported from Android's selection with its tests turned into vectors under
 | --- | --- | --- | --- |
 | Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) | `pickerAssign`, `pickerAssignEpisode`, `pickerSetupRead`, `pickerApply` |
 | Former built-in entries | `configured_legacy_id`, `picker_legacy_twitch_live` | Not yet (`configuredLegacyId`, `legacyTwitchLiveSource`) | The model's web setup migration |
-| Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerCollectionEpisodes` |
+| Playable identities | `picker_playback`, `picker_playback_kind` (live or replay, #1497), `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerPlaybackKind` (replay positions and recovery's live flag), `pickerCollectionEpisodes` |
 | Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
 | Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
@@ -1626,6 +1641,7 @@ turned into vectors under `conformance/accounts`:
 | Twitch sign-in steps (#1372) | `twitch_sign_in_apply` (`TwitchSignInState`, `TwitchSignInEvent`, `TwitchSignInAction`): when to request, poll, pause and validate, and how each answer continues or ends the sign-in | `requestTwitchCatalogAuthorization`; the web's Connect and poll (`twitch-app-account.ts`), paused by `app-accounts.ts` |
 | Twitch sign-in failure (#1240) | `TwitchSignInFailure`, `twitch_device_code_failure`, `twitch_device_poll_failure`, `twitch_sign_in_outcome_text`, `twitch_sign_in_failure_text`, `twitch_auth_failure_text` | `requestTwitchCatalogAuthorization`, `TwitchCatalogConnectionController`, `TwitchCatalogConnectionScreen`; the web's Connect and poll (`twitch-app-account.ts`) and their two lines (`app-accounts.ts`) |
 | Twitch account section (#1244) | `TwitchAccountState`, `TwitchAccountStatus`, `twitch_account_status`, `twitch_account_shows_failure`, `twitch_account_status_text`, `TwitchSignInProgress`, `twitch_sign_in_progress_text`, `TwitchAccountNotice`, `twitch_account_notice_text` | `TwitchCatalogConnectionController`, `TwitchCatalogConnectionScreen`, `TwitchCatalogSettings`; the web's account model (`twitch-app-account.ts`) and section (`app-accounts.ts`, `app-main.ts`) |
+| Twitch account actions, activation and preparation (#1491) | `twitch_account_controls` (`TwitchAccountOperation`: which actions are enabled), `twitch_sign_in_shows_activation` (whether a Connect's activation stays shown at its progress), `twitch_activation_qr` (the QR code's quiet zone and error correction), `twitch_oauth_reads_body` (only a 200 or 400 OAuth answer's body is read; another reaches the sign-in by status alone), `twitch_account_preparation_step` (the playback preparation step a saved account's state ends in) | `TwitchCatalogConnectionScreen`, `TwitchCatalogConnectionController`, `TwitchActivationQrCode`, `TwitchCatalogAuthTransport`, `CatalogTwitchPreparation`; the web's section (`app-accounts.ts`, `app-main.ts`), OAuth requests (`twitch-app-account.ts`) and account feed reasons (`twitch-feed-failure.ts`) |
 | Twitch Forget notice | `TwitchForgetNotice`, `twitch_forget_notice`, `twitch_forget_notice_text` | `TwitchCatalogConnectionController.forget`, `TwitchCatalogSettings.retryLocalForget`; the web's unconfirmed-revocation status (`app-accounts.ts`) |
 
 - **ABEMA renewal.** A plan's first attempt is due 15 minutes before natural
@@ -1718,16 +1734,18 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch Helix pages | `twitch_helix_following`, `twitch_helix_search`, `twitch_helix_users`, `twitch_helix_streams`, `twitch_helix_videos`, `twitch_helix_limits` | `TwitchCatalogMetadata.kt` | `twitch-app-catalog.ts` |
 | Twitch schedule | `twitch_helix_schedule_start` | `TwitchCatalogMetadata.kt` | not read yet |
 | Twitch rate limits | `twitch_helix_retry_at_ms` | `TwitchHelixHttpTransport` | `twitch-app-catalog.ts` |
+| Catalog retry gate (#1492) | `catalog_retry_gate_deadline`, `catalog_retry_gate_blocks` | `TwitchBroadcasterRetryGate` | `twitch-app-source.ts` (per account) |
+| Twitch list access failure (#1492) | `twitch_catalog_account_failure` | `TwitchProviderCatalog.kt` (`accessFailure`) | none: the web's account refuses a request by its own reasons |
 | Twitch catalog requests | `twitch_helix_url`, `twitch_helix_operation`, `twitch_helix_url_valid`, `twitch_helix_status_plan`, `twitch_helix_cursor_step`, `twitch_live_ids_step`, `twitch_live_batches`, `twitch_helix_exact_user`, `twitch_helix_exact_video`, `twitch_helix_videos_owned`, `twitch_helix_live_check` | `TwitchHelixTransport.kt`, `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts`, `twitch-app-account.ts` (the guard) |
 | Catalog search and rate limits | `catalog_search_query`, `catalog_retry_at_ms` | `TwitchProviderCatalog.kt`, `AbemaChannelCatalog.kt` | `twitch-app-catalog.ts`, `abema-app-catalog.ts` |
 | Provider redirects (#1237) | `provider_http_redirect` | `refuseProviderRedirect` in every native provider transport (`BoundedMediaDataSource`, `AccessProbeHttp`, the Twitch and ABEMA HTTP transports, `boundedHttpsGet`): a redirect fails as a request without an answer | Fetch's `redirect: 'error'`, which fails the same redirects; desktop `net.request` treats Electron's `redirect` event as an error |
 | Twitch Following listing | `twitch_following_start`, `twitch_following_step`, `twitch_following_order` | `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
 | Twitch Continue watching | `twitch_continue_watching`, `twitch_continue_watching_request`, `twitch_continue_watching_limits` | `TwitchContinueWatchingProjection.kt`, `TwitchContinueWatchingTransport.kt` | not read yet |
 | Twitch media playback (#1372) | `twitch_media_admitted`, `twitch_low_latency_playlist`, `twitch_live_target_offset_ms`, `twitch_manifest_rejection` | `TwitchNativePlayback.kt` (`allowedTwitchMediaUri`, `parseTwitchManifestRejection`), `TwitchLowLatencyPlaylist.kt` | `twitch-proof.ts` (`allowedTwitchMedia`, used by the app's Twitch player and the diagnostics); desktop `policy.ts` (`twitchMediaRule`, asking as a replay because the request layer cannot tell the kind). The low-latency rewrite and target offset are Android's only |
-| Twitch source preparation (#1372) | `twitch_api_request_admitted`, `twitch_source_phase`, `twitch_live_identity_confirmation`, `twitch_live_permission_codes` | `TwitchProviderCatalog.kt` (`confirm`: another user is a missing broadcaster). Android sends its authorization and GraphQL requests through its own fixed transports, numbers its preparation by its own phases and does not report the permission | `twitch-transport.ts` (`admittedTwitchApi`, used by the account and the diagnostics), `twitch-app-source.ts` |
+| Twitch source preparation (#1372) | `twitch_api_request_admitted`, `twitch_source_phase`, `twitch_live_identity_confirmation`, `twitch_live_permission_codes`, `twitch_not_live_reason` and `twitch_playback_access_limits` (#1492) | `TwitchProviderCatalog.kt` (`confirm`: another user is a missing broadcaster). Android sends its authorization and GraphQL requests through its own fixed transports, numbers its preparation by its own phases and does not report the permission | `twitch-transport.ts` (`admittedTwitchApi`, used by the account and the diagnostics), `twitch-app-source.ts` |
 | Shaka player failures (#1372) | `shaka_player_failure` | none: Android maps Media3's codes (`NativePlayerFailure.kt`) | `twitch-feed-failure.ts` (`twitchPlayerFailure`) |
 | Twitch public IDs and logins (#1372) | `twitch_public_id_valid`, `twitch_public_login_valid` | `TwitchCatalogPublicInput.kt` (`validTwitchCatalogId`, `validTwitchCatalogLogin`) | `twitch-app-catalog.ts`, `twitch-provider-player.ts` |
-| Twitch seek previews (#673) | `twitch_seek_previews_request`, `twitch_seek_previews_url`, `twitch_storyboard`, `twitch_storyboard_sprite_allowed`, `ScrubSheetGeometry` | `TwitchSeekPreviews.kt` | not read yet |
+| Twitch seek previews (#673) | `twitch_seek_previews_request`, `twitch_seek_previews_url`, `twitch_storyboard`, `twitch_storyboard_sprite_allowed`, `ScrubSheetGeometry`, `twitch_seek_preview_limits` (#1492) | `TwitchSeekPreviews.kt` | not read yet |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
 | ABEMA Schedule and Search paging | `abema_schedule_page`, `abema_search_request`, `abema_search_step` | `AbemaScheduleCatalog.kt`, `AbemaSearchCatalog.kt` | `abema-app-discovery.ts` |
@@ -1768,6 +1786,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA source bindings | `abema_source_binding_uri`, `abema_slot_binding_mode`, `abema_slot_binding_uri`, `abema_playback_window` | `AbemaEpisodeSourceBinding.kt`, `AbemaChannelSourceBinding.kt`, `AbemaSlotSourceBinding.kt`, `AbemaPlaybackAvailability.kt` | not used |
 | ABEMA requests (#1300) | `abema_request_url`, `abema_request_operation`, `abema_request_url_valid` (with the guest's profile and playback's media token, #1373, in Android's `AbemaMetadataRuntimePolicy.kt` form, and the account's email registration and the device authorization and token, #1374) | the runtimes' admission policies (`AbemaMetadataRuntimePolicy.kt`, `AbemaNativeBootstrapPolicy.kt`) and request builders (`AbemaSeriesTransport.kt`, `AbemaSlotTransport.kt`, `AbemaSearchTransport.kt`, `AbemaChannelHttpTransport.kt`); `AbemaMetadataRuntimeCoordinator.kt` asks `metadata-runtime.js` to fetch the URLs they build, including playback's media token from the page's language and time zone (#1374); `AbemaBootstrapDriver.kt` hands `native-bootstrap.js` each URL it fetches (#1374) | `abema-app-guest.ts`, `abema-app-series.ts`, `abema-app-catalog.ts`; desktop main's CORS rules (`policy.ts`); the desktop account's profile and email requests (`abema-account-policy.ts`, #1374) |
 | ABEMA series (#1300) | `abema_series_structure`, `abema_series_sections`, `abema_series_contents` | `AbemaMetadataRuntimeCoordinator.kt` (series chain), `AbemaMetadataReads.kt` (`abemaSeriesPage`) | `abema-app-series.ts` |
+| ABEMA listings (#1493) | `abema_series_limits`, `abema_series_parent`, `abema_series_request`, `abema_series_answers`, `abema_series_step` (which parents list episodes, the page a listing reads, rows already shown dropped and the continuation), `abema_replay_length_runs_start`, `abema_replay_length_runs_apply` (a listing page's replay-length runs), `abema_search_intent` (what a search hit is listed as), `abema_lookup_route` (where Add by link goes), `abema_response_bytes` (how much of each answer is read), `abema_replay_length_manifest_any`; `stream_list_record_replay_lengths` in the model | `AbemaSeriesChildrenCatalog.kt`, `AbemaSeriesTransport.kt`, `AbemaSearchTransport.kt`, `AbemaLocalImportCatalog.kt`, `AbemaMetadataRuntimeCoordinator.kt`, `ConfiguredSourceStore.kt` | `abema-app-series.ts`, `abema-app-discovery.ts`, `abema-app-guest.ts`, `app-accounts.ts`, `app-config.ts`; desktop main's replay-length manifest rule (`policy.ts`) |
 | ABEMA program and slot titles (#1300) | `abema_program_title`, `abema_slot_title` | `AbemaMetadataReads.kt` (`abemaEpisodeRead`, `abemaSlotRead`) | not used |
 | ABEMA guest sources (#1300) | `abema_live_channel`, `abema_region`, `abema_slot_plan`, `abema_replay_eligibility` | `AbemaBootstrapDriver.kt` through the bootstrap reads below (the same rules) | `abema-app-live.ts`, `abema-app-replay.ts` |
 | ABEMA live playlists (#1374) | `abema_live_playlist_usable` (the selector's chosen channel or slot playlist, as the bootstrap reads check it) | `AbemaBootstrapDriver.kt` through the bootstrap reads (the same rule) | `abema-app-live.ts` (`validateAbemaAppLiveSelection`) |
@@ -2184,17 +2203,23 @@ with their tests turned into vectors under `conformance/provider`:
   remembered, each result remembered for a minute (a temporary failure with
   confirmed cleanup for 10 seconds), and a monotonic clock that goes
   backwards refuses everything after. The host passes the profile's key:
-  Android passes one shared key, its one approval process holding one
+  Android passes the approval slot its browser runs in
+  (`abema_approval_slot_key`, #1483), each slot's process holding one
   browser at a time because WebView's proxy override is process-wide, and
-  desktop the instance. Each renewal is known to the core only by a number
+  desktop the instance. Android also passes the renewal's route identity
+  (#1483): renewals over one route take turns whatever their profile, since
+  the main process holds one route engine per conflict identity. Each renewal is known to the core only by a number
   the host assigns; its one-shot ticket, scope and account projection stay
-  in the host. Which Android WebView profile an approval browser uses is the
-  core's too (#1467): an instance's own profile, `abema-<instanceId>`, for
-  every interactive sign-in where the WebView supports profiles, and for its
-  renewals once a saved sign-in moved it there; otherwise the shared one. So
-  are the steps when an instance is deleted (its own profile deleted, the
+  in the host. Which Android WebView profile an approval browser uses, and
+  in which slot, is the core's too (#1467, #1483): an instance's own
+  profile, `abema-<instanceId>`, for every interactive sign-in where the
+  WebView supports profiles, and for its renewals once a saved sign-in moved
+  it there, in its home slot (a moving sign-in picks the slot home to the
+  fewest instances); otherwise the shared one, in slot 0. So are the steps
+  when an instance is deleted (its own profile deleted from every slot, the
   shared one cleared once no remaining instance uses it) and the document
-  recording moved instances.
+  recording each moved instance's home (version 1, from one approval
+  process, reads as slot 0).
 - **ABEMA account texts.** The account section's one-line status, help and
   sign-in line, the readiness notices every Android screen shows and the
   approval browser's lines are Android's English, written once.
@@ -2258,11 +2283,11 @@ sends them. Text recognition, translation and their models stay native.
 
 | Area | Exports | Android adapter |
 | --- | --- | --- |
-| A name's printed reading (#664) | `japanese_kana_only`, `japanese_short_kanji_only`, `japanese_kanji_only`, `romanize_kana` | `JapaneseReading.kt` |
+| A name's printed reading (#664) | `japanese_kana_only`, `japanese_short_kanji_only`, `japanese_kanji_only`, `romanize_kana`, `frame_text_romanizes` (romanized unless the target is Japanese, #1496) | `JapaneseReading.kt`, `FrameTextOverlay.kt` |
 | Pairing readings with names (#664) | `frame_text_names_start`, `frame_text_names_pair`, `frame_text_name_tuning` | `JapaneseReading.kt` |
 | Translate text in video (#664) | `frame_text_notice_text`, `frame_text_tuning`, `frame_text_enabled`, `frame_text_run`, `frame_text_main_feed` | `FrameTextTranslation.kt`, `NativePairViewer.kt` |
 | Sample and chip geometry (#664) | `frame_text_sample_size`, `frame_text_detail_size`, `frame_text_view_box`, `frame_text_clear_area`, `frame_text_chip_place`, `frame_text_chip_text_px`, `frame_text_detail_crop`, `frame_text_detail_box` | `FrameTextTranslation.kt`, `FrameTextOverlay.kt` |
-| Stable text (#664) | `frame_text_unchanged`, `frame_text_normalized`, `frame_text_same_box`, `frame_text_boxes_overlap`, `frame_text_stability_start`, `frame_text_stability_update`, `frame_text_stability_clear` | `FrameTextTranslation.kt` |
+| Stable text (#664) | `frame_text_block` (a block's text and line height from the recognizer's lines, #1496), `frame_text_unchanged`, `frame_text_normalized`, `frame_text_same_box`, `frame_text_boxes_overlap`, `frame_text_stability_start`, `frame_text_stability_update`, `frame_text_stability_clear` | `MlKitFrameTextRecognizer.kt`, `FrameTextTranslation.kt` |
 | Translating provider text (#643, #765) | `translation_source_languages`, `translation_source_language_valid`, `translation_source_language_label`, `translation_limits`, `translation_wanted`, `translation_target_language`, `translation_source`, `translation_keeps_original`, `translation_model_retry_due`, `translation_availability`, `translation_settings_text` | `ProviderTextTranslation.kt`, `ProviderTextTranslationSettings.kt`, `MlKitTextTranslationEngine.kt` |
 | Picture jumps (#723) | `frame_text_position_check`, `frame_text_stream_position_ms`, `frame_text_discontinuity_action`, `frame_text_discontinuity_resets` | `FrameTextTranslation.kt` |
 

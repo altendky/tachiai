@@ -344,8 +344,8 @@ internal class AbemaAccountAccessOwner(
     private fun acquireOnce(attachment: Attachment, began: Long, deadline: Long,
         renewed: () -> Unit = {}): AbemaAccountAccessResult {
         val entered = elapsedMs()
-        if (began < 0 || began > Long.MAX_VALUE - 30_000 || entered < began || deadline <= entered ||
-            deadline > began + 30_000) return AbemaAccountAccessResult.Failed(AbemaAccountFailure.TIME_LIMIT_REACHED)
+        if (began < 0 || began > Long.MAX_VALUE - ABEMA_ACCOUNT_LIMITS.checkMs || entered < began || deadline <= entered ||
+            deadline > began + ABEMA_ACCOUNT_LIMITS.checkMs) return AbemaAccountAccessResult.Failed(AbemaAccountFailure.TIME_LIMIT_REACHED)
         fun boundedResult(value: Proof): AbemaAccountAccessResult {
             val result = result(value, attachment)
             val now = elapsedMs()

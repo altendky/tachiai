@@ -49,7 +49,8 @@ import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.PrototypeSlot
 import net.fstab.tachiai.presentation.ProviderInstance
 import net.fstab.tachiai.presentation.defaultProviderInstances
-import net.fstab.tachiai.presentation.defaultProviderInstanceId
+import net.fstab.tachiai.model.providerIsServiceDefault
+import net.fstab.tachiai.presentation.model
 import net.fstab.tachiai.presentation.ConfiguredFeedChoice
 import net.fstab.tachiai.presentation.ConfiguredFeedAssignments
 import net.fstab.tachiai.presentation.ConfiguredSource
@@ -298,7 +299,7 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                             for (slot in PrototypeSlot.entries) {
                                 val checked = (if (slot == PrototypeSlot.A) assignments.a else assignments.b) == feedChoice
                                 val assignmentModifier = Modifier.width(if (television) 72.dp else 48.dp).height(48.dp).semantics {
-                                    contentDescription = if (instance.id == defaultProviderInstanceId(service) && instance.customName == null)
+                                    contentDescription = if (providerIsServiceDefault(instance.id, service.model(), instance.customName))
                                         PickerLine.Assign(shownTitle, slot.name).render()
                                     else PickerLine.AssignUsing(shownTitle, providerName, slot.name).render()
                                     if (television) selected = checked

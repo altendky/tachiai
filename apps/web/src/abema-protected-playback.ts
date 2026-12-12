@@ -2,6 +2,7 @@ import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { SHAKA_MEDIA_RETRY, type MediaRequestTiming } from './media-request-timer';
 import { guardedDashFactory, type AbemaBoundary, type AbemaMediaOutcome, type DashAdmission } from './abema-dash-policy';
 import type { MediaRetryTable } from './media-retry';
+import { applyBufferPolicy, type PlayerBufferPolicy } from './player-buffer';
 import { AbemaProtectedDashPolicy, sameAbemaScope, type AbemaLicenseOutcome, type AbemaProtectedBinding } from './abema-protected-dash-policy';
 import { AbemaCdmOwner } from './abema-cdm-owner';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
@@ -28,6 +29,8 @@ export type AbemaProtectedPlaybackOptions = {
   admission: DashAdmission;
   // The shared core's retry rule for a failed media request, sent by the app (#1279).
   retry?: MediaRetryTable;
+  // The shared core's buffer policy, sent by the app (#1497).
+  buffer?: PlayerBufferPolicy;
   fixture?: { manifest: string; licenseUri: string; media: (uri: string) => boolean };
   scope?: Readonly<AbemaAppScope>;
 };
@@ -153,6 +156,8 @@ export class AbemaProtectedPlayback {
         streaming: { retryParameters: SHAKA_MEDIA_RETRY, segmentPrefetchLimit: 0, preferNativeHls: false, preferNativeDash: false,
           useNativeHlsForFairPlay: false, fallbackToNativeHlsOnMseError: false, allowMediaSourceRecoveries: false, maxDisabledTime: 0,
           failureCallback: (_error: unknown) => { if (!this.ended) { try { policy.fail('RESOURCE'); } catch {} void this.close(); } } } });
+      // The core's buffer policy, as Android's player buffers (#1497).
+      if (this.options.buffer && !applyBufferPolicy(player, this.options.buffer)) throw new Error();
       player.getNetworkingEngine()!.registerRequestFilter(async (type, request, context) => { await policy.admitPlayback(type, request, context); });
       player.getNetworkingEngine()!.registerResponseFilter((type, response) => { policy.filterResponse(type, response); });
       await player.attach(video); this.active();

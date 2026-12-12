@@ -70,6 +70,32 @@ test('a Twitch live source whose confirmation finds another user is a missing br
   expect(result).toEqual({ stage: 'identity', phase: 'confirm', reason: 'media-not-found' });
 });
 
+// Android's TwitchBroadcasterRetryGate: a rate-limited identity request holds
+// the account's next one until the shared core's deadline, without asking
+// Twitch (#1492).
+test('a rate-limited Twitch live identity holds the account\'s next preparation without a request', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { prepareTwitchAppSource } = await import('/harness/src/twitch-app-source.ts');
+    const calls: string[] = [];
+    const account = { request: async (raw: string) => {
+      calls.push(new URL(raw).pathname);
+      return new Response('{}', { status: 429, headers: { 'Ratelimit-Reset': String(Math.floor(Date.now() / 1000) + 600) } });
+    } };
+    const prepare = async () => {
+      try { await prepareTwitchAppSource(account, { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, new AbortController().signal); return 'prepared'; }
+      catch (error) { const { stage, reason } = (error as { failure: { stage: string; reason: string } }).failure; return { stage, reason, calls: calls.length }; }
+    };
+    const first = await prepare(), second = await prepare();
+    const other = await prepareTwitchAppSource({ request: async () => { calls.push('other'); throw Error('Offline'); } },
+      { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, new AbortController().signal).catch(() => 'refused');
+    return { first, second, other, calls };
+  });
+  expect(result.first).toEqual({ stage: 'identity', reason: 'catalog-rate-limited', calls: 1 });
+  expect(result.second).toEqual(result.first);
+  // Another account is not held.
+  expect(result.other).toBe('refused'); expect(result.calls).toEqual(['/helix/users', 'other']);
+});
+
 test('a Twitch live check reports live or not live for the picker (#1223)', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { prepareTwitchAppSource } = await import('/harness/src/twitch-app-source.ts');
@@ -152,7 +178,9 @@ async function injectAccounts(page: import('@playwright/test').Page) {
     const accounts = { sync() {}, subscribe(changed) { listeners.add(changed); return () => listeners.delete(changed); },
       observe(provider) { return provider.service === 'twitch' ? { status: challenge ? 'Waiting for Twitch approval.' : 'Connected · owned', connected: !challenge,
         saved: true, busy: false, canForget: true, canCancel: challenge,
-        ...(challenge ? { challenge: { code: 'OWNEDCODE', url: 'https://www.twitch.tv/activate?public=true&device-code=OWNEDCODE' } } : {}) } : undefined; },
+        controls: { connect: !challenge, validate: !challenge, forget: true, cancel: challenge },
+        ...(challenge ? { challenge: { code: 'OWNEDCODE', url: 'https://www.twitch.tv/activate?public=true&device-code=OWNEDCODE',
+          qr: { margin: 4, errorCorrection: 'M' } } } : {}) } : undefined; },
       async connect() { challenge = true; for (const cb of listeners) cb(); }, async validate() {}, cancel() {}, async forget() {},
       async lookup() { return entry; }, async refresh() { return entry; },
       async browse(provider, query, cursor, signal) {
@@ -250,6 +278,8 @@ test('activation keeps QR, explicit provider link and code, without persisting t
   await expect(page.getByText('Your activation code: OWNEDCODE', { exact: true })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Twitch activation QR code', exact: true })).toBeVisible();
   expect(await page.getByRole('img', { name: 'Twitch activation QR code', exact: true }).evaluate(canvas => (canvas as HTMLCanvasElement).width)).toBe(256);
+  // Android's line above the QR code (#1491).
+  await expect(page.getByText('Scan with another device to open Twitch activation. If Twitch asks for a code, enter the code below.', { exact: true })).toBeVisible();
   const config = await page.evaluate(async () => { const { AppConfigStore } = await import('/harness/src/app-config.ts'); return new AppConfigStore().read(); });
   expect(JSON.stringify(config)).not.toContain('OWNEDCODE');
 });

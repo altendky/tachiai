@@ -1,0 +1,96 @@
+{
+  "function": "hls_playlist_admission",
+  "description": "Whether a player may parse an HLS playlist: it starts with #EXTM3U and asks for no key but METHOD=NONE (Android's BoundedNativePlayer playlist parser and NativePlaybackBudgetTest; the web Twitch transport, #1497).",
+  "cases": [
+    {
+      "name": "a plain media playlist",
+      "input": {"text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:5,\nsegment.ts"},
+      "expected": "accepted"
+    },
+    {
+      "name": "a master playlist",
+      "input": {"text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nvariant.m3u8\n"},
+      "expected": "accepted"
+    },
+    {
+      "name": "an explicit METHOD=NONE key",
+      "input": {"text": "#EXTM3U\n#EXT-X-KEY:METHOD=NONE\nsegment.ts"},
+      "expected": "accepted"
+    },
+    {
+      "name": "METHOD=NONE with spaces around the attributes, trimmed as Kotlin's trim",
+      "input": {"text": "#EXTM3U\n#EXT-X-KEY: METHOD=NONE \nsegment.ts"},
+      "expected": "accepted"
+    },
+    {
+      "name": "CR LF and CR line ends",
+      "input": {"text": "#EXTM3U\r\n#EXT-X-KEY:METHOD=NONE\r#EXTINF:5,\r\nsegment.ts"},
+      "expected": "accepted"
+    },
+    {
+      "name": "a first line that only starts with #EXTM3U",
+      "input": {"text": "#EXTM3U-extra\n#EXTINF:5,\nsegment.ts"},
+      "expected": "accepted"
+    },
+    {
+      "name": "not a playlist",
+      "input": {"text": "not a playlist"},
+      "expected": "notPlaylist"
+    },
+    {
+      "name": "an empty answer",
+      "input": {"text": ""},
+      "expected": "notPlaylist"
+    },
+    {
+      "name": "a byte-order mark before #EXTM3U",
+      "input": {"text": "﻿#EXTM3U\n#EXTINF:5,\nsegment.ts"},
+      "expected": "notPlaylist"
+    },
+    {
+      "name": "leading white space before #EXTM3U",
+      "input": {"text": " #EXTM3U\n#EXTINF:5,\nsegment.ts"},
+      "expected": "notPlaylist"
+    },
+    {
+      "name": "an encrypted playlist that does not start with #EXTM3U is not a playlist",
+      "input": {"text": "#EXT-X-KEY:METHOD=AES-128,URI=\"key\"\n#EXTM3U"},
+      "expected": "notPlaylist"
+    },
+    {
+      "name": "an AES-128 key",
+      "input": {"text": "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key\""},
+      "expected": "encrypted"
+    },
+    {
+      "name": "a SAMPLE-AES key",
+      "input": {"text": "#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"key\""},
+      "expected": "encrypted"
+    },
+    {
+      "name": "any session key, even METHOD=NONE",
+      "input": {"text": "#EXTM3U\n#EXT-X-SESSION-KEY:METHOD=NONE"},
+      "expected": "encrypted"
+    },
+    {
+      "name": "a key line with surrounding spaces",
+      "input": {"text": "#EXTM3U\n  #EXT-X-KEY:METHOD=AES-128,URI=\"key\"  "},
+      "expected": "encrypted"
+    },
+    {
+      "name": "a session key line after a tab",
+      "input": {"text": "#EXTM3U\n\t#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES"},
+      "expected": "encrypted"
+    },
+    {
+      "name": "METHOD=NONE with other attributes",
+      "input": {"text": "#EXTM3U\n#EXT-X-KEY:METHOD=NONE,URI=\"unexpected\""},
+      "expected": "encrypted"
+    },
+    {
+      "name": "a key after a CR line end",
+      "input": {"text": "#EXTM3U\r#EXT-X-KEY:METHOD=AES-128,URI=\"key\""},
+      "expected": "encrypted"
+    }
+  ]
+}

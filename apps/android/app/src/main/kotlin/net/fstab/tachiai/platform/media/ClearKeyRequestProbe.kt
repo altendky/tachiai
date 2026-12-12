@@ -5,6 +5,7 @@ import java.util.UUID
 import net.fstab.tachiai.core.ClearKeyKidMatch
 import net.fstab.tachiai.core.ClearKeyRequestShape
 import net.fstab.tachiai.core.ClearKeySessionType
+import net.fstab.tachiai.core.clearKeyLimits
 import net.fstab.tachiai.core.clearKeyRequest
 import net.fstab.tachiai.core.revealClearKeyLicense
 
@@ -30,6 +31,10 @@ internal data class RequestMetadata(
     val destination: RequestDestination = RequestDestination.EMPTY,
 )
 internal data class RequestProbeResult(val outcome: RequestProbeOutcome, val metadata: RequestMetadata? = null)
+
+// The shared core's Clear Key size bounds (#1497): a challenge, and a helper's
+// answer or the licence a CDM receives.
+internal val CLEAR_KEY_LIMITS = clearKeyLimits()
 
 // The shared core's Clear Key challenge rule (#1373): only the small,
 // standard request grammar is recognized. Nonstandard payloads remain OTHER;

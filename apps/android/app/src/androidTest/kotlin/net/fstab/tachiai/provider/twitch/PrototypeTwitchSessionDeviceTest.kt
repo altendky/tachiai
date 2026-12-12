@@ -38,7 +38,7 @@ class PrototypeTwitchSessionDeviceTest {
             override fun canContinue() = false
             override fun checkStored(force: Boolean) = false
             override fun resolve(replay: Boolean, resource: String,
-                onStatus: (String, Int) -> Unit): TwitchPlaybackSource {
+                onStep: (net.fstab.tachiai.core.TwitchPreparationStep?, Int) -> Unit): TwitchPlaybackSource {
                 try {
                     entered.countDown()
                     holding.await()
@@ -85,7 +85,7 @@ class PrototypeTwitchSessionDeviceTest {
             override fun canContinue() = false
             override fun checkStored(force: Boolean) = false
             override fun resolve(replay: Boolean, resource: String,
-                onStatus: (String, Int) -> Unit): TwitchPlaybackSource = error("Must not prepare")
+                onStep: (net.fstab.tachiai.core.TwitchPreparationStep?, Int) -> Unit): TwitchPlaybackSource = error("Must not prepare")
             override fun close() {
                 check(Looper.myLooper() != Looper.getMainLooper())
                 throw IOException("Fixture cancellation failed")

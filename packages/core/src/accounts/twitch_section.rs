@@ -6,7 +6,8 @@
 
 use crate::export;
 
-use super::TwitchSignInFailure;
+use super::{TwitchAuthFailure, TwitchSignInFailure};
+use crate::TwitchPreparationStep;
 
 /// The saved Twitch account as the section reads it (Android's
 /// `TwitchCatalogSessionState`).
@@ -126,4 +127,123 @@ pub enum TwitchAccountNotice {
     CheckFailed,
     /// The saved provider instance or route changed or could not be read.
     OwnerChanged,
+}
+
+/// The account section's operation in progress (Android's
+/// `TwitchCatalogConnectionOperation`).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchAccountOperation {
+    /// Reading the saved account without a request.
+    Read,
+    /// A Connect or Reconnect: its device code, activation, polls and the new
+    /// token's validation.
+    Connect,
+    /// Validating the saved account.
+    Validate,
+    Forget,
+}
+
+/// Which of the section's actions are enabled.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TwitchAccountControls {
+    /// Connect, or Reconnect when an account is saved.
+    pub connect: bool,
+    pub validate: bool,
+    pub forget: bool,
+    pub cancel: bool,
+}
+
+/// The section's enabled actions (Android's `TwitchCatalogConnectionScreen`):
+/// Connect while `ready` and idle, Validate also only with a saved account,
+/// Forget whenever `can_forget` unless Forget is running, and Cancel during a
+/// Connect or a validation. `ready`: the route is usable, the app is in the
+/// foreground and the saved account can be read and changed; `can_forget`:
+/// an account is saved or the local record is uncertain. A host may also
+/// disable every action while its own page is busy.
+#[export]
+pub fn twitch_account_controls(
+    ready: bool,
+    saved: bool,
+    can_forget: bool,
+    operation: Option<TwitchAccountOperation>,
+) -> TwitchAccountControls {
+    use TwitchAccountOperation as O;
+    let idle = operation.is_none();
+    TwitchAccountControls {
+        connect: ready && idle,
+        validate: ready && saved && idle,
+        forget: can_forget && operation != Some(O::Forget),
+        cancel: matches!(operation, Some(O::Connect | O::Validate)),
+    }
+}
+
+/// Whether a Connect's activation (its QR code, user code and Open action)
+/// stays shown at the sign-in's `progress` (Android's
+/// `TwitchCatalogConnectionController`): before any progress, while the
+/// sign-in waits for approval, and when the browser could not open it; not
+/// once the new token is being validated or the sign-in has ended.
+#[export]
+pub fn twitch_sign_in_shows_activation(progress: Option<TwitchSignInProgress>) -> bool {
+    use TwitchSignInProgress as P;
+    match progress {
+        None => true,
+        Some(P::Ready | P::Requesting | P::Waiting | P::Paused | P::BrowserUnavailable) => true,
+        Some(P::Validating | P::Succeeded | P::Cancelled | P::Failed { .. }) => false,
+    }
+}
+
+/// A QR code's error correction level.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum QrErrorCorrection {
+    L,
+    M,
+    Q,
+    H,
+}
+
+/// How the activation link is encoded as a QR code.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TwitchActivationQr {
+    /// The quiet zone around the code, in modules.
+    pub margin: i64,
+    pub error_correction: QrErrorCorrection,
+}
+
+/// The activation QR code's encoding (Android's `TwitchActivationQrCode`):
+/// a four-module quiet zone and error correction M.
+#[export]
+pub fn twitch_activation_qr() -> TwitchActivationQr {
+    TwitchActivationQr {
+        margin: 4,
+        error_correction: QrErrorCorrection::M,
+    }
+}
+
+/// The playback preparation step a saved account's state ends in (Android's
+/// `CatalogTwitchPreparation`): none saved is a missing login, an unreadable
+/// one unavailable, one Twitch expired, replaced or paused an expired login,
+/// another that needs reconnecting a rejected one, a temporary failure a
+/// network failure, and a validated one its validation. `None` for an
+/// account not yet validated: its validation decides.
+#[export]
+pub fn twitch_account_preparation_step(
+    state: TwitchAccountState,
+    failure: Option<TwitchAuthFailure>,
+) -> Option<TwitchPreparationStep> {
+    use TwitchAccountState as A;
+    use TwitchPreparationStep as S;
+    Some(match state {
+        A::Missing => S::LoginMissing,
+        A::StorageFailure => S::LoginUnavailable,
+        A::ReconnectRequired if failure == Some(TwitchAuthFailure::Expired) => S::LoginExpired,
+        A::ReconnectRequired => S::LoginRejected,
+        A::Superseded | A::Paused => S::LoginExpired,
+        A::TemporaryFailure => S::NetworkFailed,
+        A::Connected => S::Validate,
+        A::Unverified => return None,
+    })
 }

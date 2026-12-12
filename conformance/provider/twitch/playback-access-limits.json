@@ -1,0 +1,13 @@
+{
+  "function": "twitch_playback_access_limits",
+  "description": "Playback access answer limits.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "answerBytes": 16384
+      }
+    }
+  ]
+}

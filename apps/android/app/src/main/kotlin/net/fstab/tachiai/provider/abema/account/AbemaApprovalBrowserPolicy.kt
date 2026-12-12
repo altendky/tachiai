@@ -18,6 +18,9 @@ internal class AbemaApprovalBrowserRequest(
     val automaticReturn: Boolean = false,
     // The instance's own WebView profile (#1467); otherwise the shared one.
     val ownProfile: Boolean = false,
+    // The approval slot (#1483) whose process runs the browser. The shared
+    // profile lives only in slot 0.
+    val slot: Int = 0,
 ) {
     init {
         require(validProviderInstanceId(instanceId))
@@ -27,6 +30,7 @@ internal class AbemaApprovalBrowserRequest(
         require(emailNonce == null || emailNonce.matches(Regex("[0-9a-f]{32}")) && verificationUri == "https://abema.tv/account")
         require(!resetBrowserSession || emailNonce != null)
         require(!automaticReturn || emailNonce != null && !resetBrowserSession)
+        require(AbemaApprovalSlots.valid(slot) && (ownProfile || slot == 0))
     }
 
     fun current(nowElapsedMs: Long) = nowElapsedMs >= 0 && nowElapsedMs < deadlineElapsedMs

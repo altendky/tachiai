@@ -28,7 +28,7 @@ class TwitchCatalogDeviceFlowTest {
         var onPoll: () -> Unit = {}
         var onValidation: () -> Unit = {}
         val waits = mutableListOf<Long>()
-        val phases = mutableListOf<DeviceAuthPhase>()
+        val phases = mutableListOf<TwitchSignInProgress>()
         override fun device(): DeviceAuthResponse { devices++; onDevice(); return device }
         override fun poll(deviceCode: String): DeviceAuthResponse {
             assertEquals("fixture-code", deviceCode); polls++; onPoll(); return replies.removeAt(0)
@@ -42,12 +42,9 @@ class TwitchCatalogDeviceFlowTest {
             requestTwitchCatalogAuthorization(this, foreground, { now }, { waits += it; now += it }, { phases += it })
     }
 
-    private fun assertFailed(result: TwitchCatalogAuthorizationResult, phase: DeviceAuthPhase,
-        failure: TwitchCatalogAuthFailure? = null) {
+    private fun assertFailed(result: TwitchCatalogAuthorizationResult, failure: TwitchSignInFailure?) {
         assertTrue(result is TwitchCatalogAuthorizationResult.Failed)
-        result as TwitchCatalogAuthorizationResult.Failed
-        assertEquals(phase, result.phase)
-        assertEquals(failure, result.failure)
+        assertEquals(failure, (result as TwitchCatalogAuthorizationResult.Failed).failure)
     }
 
     @Test fun ApprovalUsesBothRequestStartDeadlinesAndNeverExposesCredentialsThroughPhase() = runBlocking {
@@ -56,14 +53,14 @@ class TwitchCatalogDeviceFlowTest {
         fixture.onValidation = { fixture.now += 2000 }
         var activation: DeviceActivation? = null
         val result = requestTwitchCatalogAuthorization(fixture, clockMs = { fixture.now },
-            waitMs = { fixture.waits += it; fixture.now += it }, onPhase = { fixture.phases += it }, onActivation = { activation = it })
+            waitMs = { fixture.waits += it; fixture.now += it }, onProgress = { fixture.phases += it }, onActivation = { activation = it })
         assertTrue(result is TwitchCatalogAuthorizationResult.Approved)
         result as TwitchCatalogAuthorizationResult.Approved
         assertEquals(107_000L, result.deadlineMs)
         assertEquals(7000L, result.validatedAtMs)
         assertEquals("123456", result.validation.userId)
         assertEquals("ABCD1234", activation!!.userCode)
-        assertEquals(listOf(DeviceAuthPhase.REQUESTING, DeviceAuthPhase.WAITING, DeviceAuthPhase.VALIDATING, DeviceAuthPhase.SUCCEEDED), fixture.phases)
+        assertEquals(listOf(TwitchSignInProgress.Requesting, TwitchSignInProgress.Waiting, TwitchSignInProgress.Validating, TwitchSignInProgress.Succeeded), fixture.phases)
         assertEquals(1, fixture.polls)
         assertTrue(fixture.closed)
         assertFalse(result.toString().contains("fixture"))
@@ -96,12 +93,12 @@ class TwitchCatalogDeviceFlowTest {
 
     @Test fun omittedTokenStillRejectsOtherMalformedFieldsBeforeAnyValidation() = runBlocking {
         val invalid = listOf(
-            mapOf<String, Any?>("expires_in" to null) to DeviceAuthPhase.INVALID_RESPONSE,
-            mapOf<String, Any?>("expires_in" to -1) to DeviceAuthPhase.INVALID_RESPONSE,
-            mapOf<String, Any?>("expires_in" to 1.5) to DeviceAuthPhase.INVALID_RESPONSE,
-            mapOf<String, Any?>("scope" to emptyList<String>()) to DeviceAuthPhase.SCOPE_MISMATCH,
-            mapOf<String, Any?>("refresh_token" to null) to DeviceAuthPhase.INVALID_RESPONSE,
-            mapOf<String, Any?>("access_token" to "private\ninvalid") to DeviceAuthPhase.INVALID_RESPONSE,
+            mapOf<String, Any?>("expires_in" to null) to TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE),
+            mapOf<String, Any?>("expires_in" to -1) to TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE),
+            mapOf<String, Any?>("expires_in" to 1.5) to TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE),
+            mapOf<String, Any?>("scope" to emptyList<String>()) to TwitchSignInFailure.Auth(TwitchAuthFailure.SCOPE_MISMATCH),
+            mapOf<String, Any?>("refresh_token" to null) to TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE),
+            mapOf<String, Any?>("access_token" to "private\ninvalid") to TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE),
         )
         invalid.forEach { (overrides, phase) ->
             val fixture = Fixture()
@@ -109,7 +106,7 @@ class TwitchCatalogDeviceFlowTest {
                 (catalogTokenResponse().fields - "expires_in") + overrides)
             val result = fixture.run()
             assertTrue(result is TwitchCatalogAuthorizationResult.Failed)
-            assertEquals(phase, (result as TwitchCatalogAuthorizationResult.Failed).phase)
+            assertEquals(phase, (result as TwitchCatalogAuthorizationResult.Failed).failure)
             assertEquals(0, fixture.validations); assertEquals(1, fixture.polls); assertTrue(fixture.closed)
         }
     }
@@ -136,7 +133,7 @@ class TwitchCatalogDeviceFlowTest {
                 assertEquals(100_000L, store.read()!!.credentials!!.expiresInMs)
                 assertEquals(2, writes)
             } else {
-                assertFailed(result, DeviceAuthPhase.INVALID_RESPONSE, TwitchCatalogAuthFailure.INVALID_RESPONSE)
+                assertFailed(result, TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE))
                 assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, session.validate().summary.state)
                 assertEquals(TwitchCatalogGrantState.RECONNECT, store.read()!!.state)
                 assertNull(store.read()!!.credentials); assertEquals(1, writes)
@@ -151,7 +148,7 @@ class TwitchCatalogDeviceFlowTest {
             fixture.replies.clear(); fixture.replies += DeviceAuthResponse(200, catalogTokenResponse().fields - "expires_in")
             if (delayToken) fixture.onPoll = { fixture.now += TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS }
             else fixture.onValidation = { fixture.now += TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS }
-            assertFailed(fixture.run(), DeviceAuthPhase.EXPIRED)
+            assertFailed(fixture.run(), TwitchSignInFailure.ActivationExpired)
             assertEquals(if (delayToken) 0 else 1, fixture.validations)
             assertEquals(1, fixture.polls); assertTrue(fixture.closed)
         }
@@ -164,13 +161,13 @@ class TwitchCatalogDeviceFlowTest {
         val paused = CompletableDeferred<Unit>()
         val worker = async {
             requestTwitchCatalogAuthorization(fixture, foreground, { fixture.now }, { fixture.now += it },
-                { if (it == DeviceAuthPhase.PAUSED) paused.complete(Unit) })
+                { if (it == TwitchSignInProgress.Paused) paused.complete(Unit) })
         }
         withTimeout(2000) { paused.await() }
         assertEquals(1, fixture.polls); assertEquals(0, fixture.validations)
         fixture.now += TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS
         foreground.setForeground(true)
-        assertFailed(withTimeout(2000) { worker.await() }, DeviceAuthPhase.EXPIRED)
+        assertFailed(withTimeout(2000) { worker.await() }, TwitchSignInFailure.ActivationExpired)
         assertEquals(1, fixture.polls); assertEquals(0, fixture.validations); assertTrue(fixture.closed)
     }
 
@@ -179,10 +176,10 @@ class TwitchCatalogDeviceFlowTest {
             DeviceAuthResponse(200, catalogValidationResponse().fields - "expires_in")).forEach { validation ->
             val fixture = Fixture(); fixture.validation = validation
             fixture.replies.clear(); fixture.replies += DeviceAuthResponse(200, catalogTokenResponse().fields - "expires_in")
-            val expected = DeviceAuthPhase.INVALID_RESPONSE
+            val expected = TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE)
             val result = fixture.run()
             assertTrue(result is TwitchCatalogAuthorizationResult.Failed)
-            assertEquals(expected, (result as TwitchCatalogAuthorizationResult.Failed).phase)
+            assertEquals(expected, (result as TwitchCatalogAuthorizationResult.Failed).failure)
             assertEquals(1, fixture.polls); assertEquals(1, fixture.validations); assertTrue(fixture.closed)
         }
     }
@@ -221,7 +218,7 @@ class TwitchCatalogDeviceFlowTest {
             validation = catalogValidationResponse(mapOf("expires_in" to 0))
             onValidation = { now += TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS }
         }
-        assertFailed(fixture.run(), DeviceAuthPhase.EXPIRED)
+        assertFailed(fixture.run(), TwitchSignInFailure.ActivationExpired)
         assertEquals(1, fixture.polls); assertEquals(1, fixture.validations)
     }
 
@@ -232,13 +229,13 @@ class TwitchCatalogDeviceFlowTest {
         val worker = async {
             requestTwitchCatalogAuthorization(fixture, foreground, { fixture.now },
                 { fixture.now += it; foreground.setForeground(false) },
-                { if (it == DeviceAuthPhase.PAUSED) paused.complete(Unit) })
+                { if (it == TwitchSignInProgress.Paused) paused.complete(Unit) })
         }
         withTimeout(2000) { paused.await() }
         assertEquals(0, fixture.polls)
         fixture.now = 61_000
         foreground.setForeground(true)
-        assertFailed(withTimeout(2000) { worker.await() }, DeviceAuthPhase.EXPIRED)
+        assertFailed(withTimeout(2000) { worker.await() }, TwitchSignInFailure.ActivationExpired)
         assertEquals(1, fixture.devices)
         assertEquals(0, fixture.validations)
         assertTrue(fixture.closed)
@@ -253,7 +250,7 @@ class TwitchCatalogDeviceFlowTest {
         }
         val worker = async {
             requestTwitchCatalogAuthorization(fixture, foreground, { fixture.now }, { fixture.now += it },
-                { if (it == DeviceAuthPhase.PAUSED) paused.complete(Unit) })
+                { if (it == TwitchSignInProgress.Paused) paused.complete(Unit) })
         }
         withTimeout(2000) { paused.await() }
         assertEquals(1, fixture.polls)
@@ -278,13 +275,13 @@ class TwitchCatalogDeviceFlowTest {
 
     @Test fun ChallengeLatencyAndValidationLatencyCannotExtendExpiry() = runBlocking {
         val delayedChallenge = Fixture().apply { onDevice = { now = 61_000 } }
-        assertFailed(delayedChallenge.run(), DeviceAuthPhase.EXPIRED)
+        assertFailed(delayedChallenge.run(), TwitchSignInFailure.ActivationExpired)
         assertEquals(0, delayedChallenge.polls)
         val delayedPoll = Fixture().apply { onPoll = { now = 61_000 } }
-        assertFailed(delayedPoll.run(), DeviceAuthPhase.EXPIRED)
+        assertFailed(delayedPoll.run(), TwitchSignInFailure.ActivationExpired)
         assertEquals(0, delayedPoll.validations)
         val delayedValidation = Fixture().apply { onValidation = { now += 120_000 } }
-        assertFailed(delayedValidation.run(), DeviceAuthPhase.EXPIRED)
+        assertFailed(delayedValidation.run(), TwitchSignInFailure.ActivationExpired)
         listOf(delayedChallenge, delayedPoll, delayedValidation).forEach { assertTrue(it.closed) }
     }
 
@@ -292,36 +289,36 @@ class TwitchCatalogDeviceFlowTest {
         val foreign = Fixture().apply {
             device = DeviceAuthResponse(200, device.fields + ("verification_uri" to "https://private.example.test/activate"))
         }
-        assertFailed(foreign.run(), DeviceAuthPhase.INVALID_RESPONSE, TwitchCatalogAuthFailure.INVALID_RESPONSE)
+        assertFailed(foreign.run(), TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE))
         assertEquals(0, foreign.polls)
         val conflicting = Fixture().apply {
             replies.clear(); replies += DeviceAuthResponse(400, mapOf("error" to "access_denied", "message" to "authorization_pending"))
         }
-        assertFailed(conflicting.run(), DeviceAuthPhase.INVALID_RESPONSE, TwitchCatalogAuthFailure.INVALID_RESPONSE)
+        assertFailed(conflicting.run(), TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE))
         val unknown = Fixture().apply {
             replies.clear(); replies += DeviceAuthResponse(400, mapOf("error" to "private unknown error", "message" to "authorization_pending"))
         }
         val result = unknown.run()
-        assertFailed(result, DeviceAuthPhase.REJECTED, TwitchCatalogAuthFailure.REJECTED)
+        assertFailed(result, TwitchSignInFailure.Auth(TwitchAuthFailure.REJECTED))
         assertFalse(result.toString().contains("private"))
     }
 
     @Test fun DeclinedExpiredAndRejectedScopesNeverReachApproval() = runBlocking {
-        listOf("access_denied" to DeviceAuthPhase.DENIED, "expired_token" to DeviceAuthPhase.EXPIRED,
-            "invalid device code" to DeviceAuthPhase.INVALID_CODE).forEach { (message, phase) ->
+        listOf("access_denied" to TwitchSignInFailure.Denied, "expired_token" to TwitchSignInFailure.ActivationExpired,
+            "invalid device code" to TwitchSignInFailure.InvalidCode).forEach { (message, phase) ->
             val fixture = Fixture().apply { replies.clear(); replies += DeviceAuthResponse(400, mapOf("message" to message)) }
             assertFailed(fixture.run(), phase)
             assertEquals(0, fixture.validations)
             assertTrue(fixture.closed)
         }
         val wrongScope = Fixture().apply { validation = catalogValidationResponse(mapOf("scopes" to listOf("user:read:email"))) }
-        assertFailed(wrongScope.run(), DeviceAuthPhase.SCOPE_MISMATCH, TwitchCatalogAuthFailure.SCOPE_MISMATCH)
+        assertFailed(wrongScope.run(), TwitchSignInFailure.Auth(TwitchAuthFailure.SCOPE_MISMATCH))
     }
 
     @Test fun NetworkFailuresAreBoundedAndCancellationStillPropagatesAfterClosing() = runBlocking {
         val broken = Fixture().apply { onPoll = { throw IOException("private credential text") } }
         val result = broken.run()
-        assertFailed(result, DeviceAuthPhase.NETWORK_ERROR, TwitchCatalogAuthFailure.NETWORK)
+        assertFailed(result, TwitchSignInFailure.Auth(TwitchAuthFailure.NETWORK))
         assertFalse(result.toString().contains("private"))
         assertTrue(broken.closed)
         val cancelled = Fixture().apply { onPoll = { throw CancellationException() } }
@@ -329,29 +326,8 @@ class TwitchCatalogDeviceFlowTest {
         catch (_: CancellationException) { assertTrue(cancelled.closed) }
     }
 
-    // #1240: a failed sign-in is the shared core's failure, whose two lines
-    // both platforms show.
-    @Test fun `failed phases are the core's sign-in failures`() {
-        fun auth(failure: TwitchAuthFailure) = TwitchSignInFailure.Auth(failure)
-        assertEquals(auth(TwitchAuthFailure.NETWORK), twitchSignInFailure(DeviceAuthPhase.NETWORK_ERROR, TwitchCatalogAuthFailure.NETWORK))
-        assertEquals(auth(TwitchAuthFailure.REJECTED), twitchSignInFailure(DeviceAuthPhase.REJECTED, TwitchCatalogAuthFailure.REJECTED))
-        assertEquals(auth(TwitchAuthFailure.USER_MISMATCH),
-            twitchSignInFailure(DeviceAuthPhase.CLIENT_MISMATCH, TwitchCatalogAuthFailure.USER_MISMATCH))
-        assertEquals(auth(TwitchAuthFailure.EXPIRED), twitchSignInFailure(DeviceAuthPhase.EXPIRED, TwitchCatalogAuthFailure.EXPIRED))
-        assertEquals(TwitchSignInFailure.ActivationExpired, twitchSignInFailure(DeviceAuthPhase.EXPIRED, null))
-        assertEquals(TwitchSignInFailure.Denied, twitchSignInFailure(DeviceAuthPhase.DENIED, null))
-        assertEquals(TwitchSignInFailure.InvalidCode, twitchSignInFailure(DeviceAuthPhase.INVALID_CODE, null))
-        for (phase in listOf(DeviceAuthPhase.CANCELLED, DeviceAuthPhase.BROWSER_UNAVAILABLE, DeviceAuthPhase.WAITING, DeviceAuthPhase.SUCCEEDED))
-            assertNull(phase.name, twitchSignInFailure(phase, null))
-    }
-
     // #1244: the account section's state and progress lines are the core's.
-    @Test fun `every session state and phase has the core's line`() {
+    @Test fun `every session state has the core's line`() {
         TwitchCatalogSessionState.entries.forEach { TwitchAccountState.valueOf(it.name) }
-        assertEquals(TwitchSignInProgress.Cancelled, twitchSignInProgress(DeviceAuthPhase.CANCELLED))
-        assertEquals(TwitchSignInProgress.Failed(TwitchSignInFailure.Denied), twitchSignInProgress(DeviceAuthPhase.DENIED))
-        assertEquals(TwitchSignInProgress.Failed(TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE)),
-            twitchSignInProgress(DeviceAuthPhase.INVALID_CLIENT_ID))
-        DeviceAuthPhase.entries.forEach { twitchSignInProgress(it) }
     }
 }

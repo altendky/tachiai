@@ -10,7 +10,8 @@ internal object AbemaEpisodeMetadataIpc {
     const val CANCEL = 2
     const val PULSE = 3
     const val RESULT = 4
-    const val OPERATION_MS = 45_000L
+    // One run's budget, the shared core's (#991).
+    val OPERATION_MS = ABEMA_METADATA_RUN_MS
     const val CLEANUP_MS = 20_000L
     const val PULSE_MS = 200L
     const val LEASE_MS = 1_000L

@@ -1,6 +1,7 @@
 package net.fstab.tachiai.provider.abema.account
 
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.core.AbemaApprovalProfileChoice
 import net.fstab.tachiai.core.DiagnosticKey
 import android.app.Service
 import android.content.Context
@@ -104,15 +105,26 @@ internal class AbemaRenewalScope private constructor(private val routePool: Stri
     override fun toString() = "AbemaRenewalScope(redacted)"
 }
 
+// The renewal's route as readiness compares it (#1483): its conflict identity,
+// for which the main process holds one route engine, else its configuration.
+// The system route has none. Both are non-secret digests kept in RAM only.
+internal fun abemaRenewalRoute(owner: AbemaCatalogRouteOwner): String? = owner.profile?.let { profile ->
+    net.fstab.tachiai.platform.network.routeConflictKey(profile)?.let { "conflict:$it" }
+        ?: "configuration:${net.fstab.tachiai.platform.network.routeConfigurationKey(profile)}"
+}
+
 internal object AndroidAbemaRenewalReadiness {
     class Work(val binding: AbemaAccountConnectionBinding, val owner: AbemaCatalogRouteOwner,
         val expected: AbemaAccountSnapshot, val beganWall: Long, val deadline: Long,
-        val network: AbemaRenewalNetwork? = null) {
+        val network: AbemaRenewalNetwork? = null,
+        // Captured once (#1483): its slot keys the readiness work and runs the browser.
+        val profile: AbemaApprovalProfileChoice = ABEMA_SHARED_APPROVAL_PROFILE) {
         init { require(network == null || network.deadlineElapsedMs == deadline) }
         override fun toString() = "AbemaRenewalWork(redacted)"
     }
     private val coordinator = AbemaRenewalReadinessCoordinator<Work>(SystemClock::elapsedRealtime,
-        { UUID.randomUUID().toString().replace("-", "") })
+        { UUID.randomUUID().toString().replace("-", "") }, keyOf = { AbemaApprovalSlots.key(it.profile.slot.toInt()) },
+        routeOf = { abemaRenewalRoute(it.owner) })
     private val main = Handler(Looper.getMainLooper())
     // Application-owned operations survive individual readiness Service/Activity
     // observers. Unconfirmed cleanup keeps the actual operation and reservation.
@@ -241,7 +253,9 @@ internal object AndroidAbemaRenewalReadiness {
             // retryable foreground result relaunches this scope only after
             // this fresh owner capture and its confirmed cleanup.
             retries.reserve(instance, AbemaRenewalScope.of(owner, snapshot),
-                Work(binding, owner, snapshot, wall, deadline, capturedNetwork), deadline, admitted,
+                Work(binding, owner, snapshot, wall, deadline, capturedNetwork,
+                    runCatching { binding.approvalProfile(interactive = false) }.getOrDefault(ABEMA_SHARED_APPROVAL_PROFILE)),
+                deadline, admitted,
                 construct = { ticket, work, completed -> createOperation(context.applicationContext, ticket, work, completed) },
                 notify = notify, retry = network == null)
         } catch (error: AbemaAccountException) {
@@ -307,7 +321,7 @@ internal object AndroidAbemaRenewalReadiness {
                 beforeApproval = { id, deadline, gate ->
                     net.fstab.tachiai.platform.network.ProviderStartupScopeCleanup.awaitReady(id, deadline, gate)
                 }, completed = done,
-                completionUnavailable = done)
+                completionUnavailable = done, approvalProfile = work.profile)
         } catch (error: Throwable) { release(); throw error }
     }
 }

@@ -68,7 +68,7 @@ export async function pairFixture(page: Page, options: {
       } });
     const fire = async (index: number, destination?: string) => {
       const original = globalThis.fetch;
-      globalThis.fetch = (async () => { mediaFetches++; return new Response('owned synthetic bytes'); }) as typeof fetch;
+      globalThis.fetch = (async () => { mediaFetches++; return new Response('#EXTM3U\n# owned synthetic bytes'); }) as typeof fetch;
       try {
         const player = players[index], uri = destination ?? player.loaded;
         const request = shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());

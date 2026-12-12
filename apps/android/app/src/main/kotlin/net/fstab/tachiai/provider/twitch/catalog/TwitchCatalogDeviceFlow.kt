@@ -23,81 +23,17 @@ internal sealed interface TwitchCatalogAuthorizationResult {
         val providerDeadlineMs: Long? = deadlineMs.takeIf { it != Long.MAX_VALUE }) : TwitchCatalogAuthorizationResult {
         override fun toString() = "TwitchCatalogAuthorizationResult.Approved(redacted)"
     }
-    data class Failed(val phase: DeviceAuthPhase, val failure: TwitchCatalogAuthFailure? = null) : TwitchCatalogAuthorizationResult
+    // How the sign-in ended without a grant: the shared core's failure (#1240), or `null` when cancelled.
+    data class Failed(val failure: TwitchSignInFailure?) : TwitchCatalogAuthorizationResult
 }
 
 private val catalogPollWait: suspend (Long) -> Unit = { delay(it) }
-
-// The phase a sign-in authorization failure ends in.
-private fun authFailurePhase(failure: TwitchCatalogAuthFailure) = when (failure) {
-    TwitchCatalogAuthFailure.CLIENT_MISMATCH, TwitchCatalogAuthFailure.USER_MISMATCH -> DeviceAuthPhase.CLIENT_MISMATCH
-    TwitchCatalogAuthFailure.SCOPE_MISMATCH -> DeviceAuthPhase.SCOPE_MISMATCH
-    TwitchCatalogAuthFailure.EXPIRED -> DeviceAuthPhase.EXPIRED
-    TwitchCatalogAuthFailure.REJECTED -> DeviceAuthPhase.REJECTED
-    TwitchCatalogAuthFailure.NETWORK -> DeviceAuthPhase.NETWORK_ERROR
-    TwitchCatalogAuthFailure.INVALID_RESPONSE -> DeviceAuthPhase.INVALID_RESPONSE
-}
-
-// The shared core's sign-in failure (#1240) for a failed phase and its
-// authorization failure: what both platforms show for it.
-internal fun twitchSignInFailure(phase: DeviceAuthPhase, failure: TwitchCatalogAuthFailure?): TwitchSignInFailure? {
-    fun auth(value: TwitchAuthFailure) = TwitchSignInFailure.Auth(value)
-    failure?.let { return auth(TwitchAuthFailure.valueOf(it.name)) }
-    return when (phase) {
-        DeviceAuthPhase.DENIED -> TwitchSignInFailure.Denied
-        DeviceAuthPhase.EXPIRED -> TwitchSignInFailure.ActivationExpired
-        DeviceAuthPhase.INVALID_CODE -> TwitchSignInFailure.InvalidCode
-        DeviceAuthPhase.NETWORK_ERROR -> auth(TwitchAuthFailure.NETWORK)
-        DeviceAuthPhase.CLIENT_MISMATCH -> auth(TwitchAuthFailure.CLIENT_MISMATCH)
-        DeviceAuthPhase.SCOPE_MISMATCH -> auth(TwitchAuthFailure.SCOPE_MISMATCH)
-        DeviceAuthPhase.INVALID_RESPONSE, DeviceAuthPhase.INVALID_CLIENT_ID -> auth(TwitchAuthFailure.INVALID_RESPONSE)
-        DeviceAuthPhase.REJECTED -> auth(TwitchAuthFailure.REJECTED)
-        else -> null
-    }
-}
-
-// The shared core's progress line for a phase (#1244).
-internal fun twitchSignInProgress(phase: DeviceAuthPhase): TwitchSignInProgress =
-    twitchSignInFailure(phase, null)?.let { TwitchSignInProgress.Failed(it) } ?: when (phase) {
-        DeviceAuthPhase.READY -> TwitchSignInProgress.Ready
-        DeviceAuthPhase.REQUESTING -> TwitchSignInProgress.Requesting
-        DeviceAuthPhase.WAITING -> TwitchSignInProgress.Waiting
-        DeviceAuthPhase.PAUSED -> TwitchSignInProgress.Paused
-        DeviceAuthPhase.VALIDATING -> TwitchSignInProgress.Validating
-        DeviceAuthPhase.SUCCEEDED -> TwitchSignInProgress.Succeeded
-        DeviceAuthPhase.CANCELLED -> TwitchSignInProgress.Cancelled
-        DeviceAuthPhase.BROWSER_UNAVAILABLE -> TwitchSignInProgress.BrowserUnavailable
-        else -> TwitchSignInProgress.Failed(TwitchSignInFailure.Auth(TwitchAuthFailure.REJECTED))
-    }
-
-// The result a sign-in failure ends in, and its phase; `null` is a cancelled sign-in.
-private fun signInFailed(failure: TwitchSignInFailure?) = when (failure) {
-    null -> TwitchCatalogAuthorizationResult.Failed(DeviceAuthPhase.CANCELLED)
-    TwitchSignInFailure.Denied -> TwitchCatalogAuthorizationResult.Failed(DeviceAuthPhase.DENIED)
-    TwitchSignInFailure.ActivationExpired -> TwitchCatalogAuthorizationResult.Failed(DeviceAuthPhase.EXPIRED)
-    TwitchSignInFailure.InvalidCode -> TwitchCatalogAuthorizationResult.Failed(DeviceAuthPhase.INVALID_CODE)
-    is TwitchSignInFailure.Auth -> TwitchCatalogAuthFailure.valueOf(failure.failure.name)
-        .let { TwitchCatalogAuthorizationResult.Failed(authFailurePhase(it), it) }
-}
-
-// The phase a progress line the core published shows.
-private fun deviceAuthPhase(progress: TwitchSignInProgress) = when (progress) {
-    TwitchSignInProgress.Ready -> DeviceAuthPhase.READY
-    TwitchSignInProgress.Requesting -> DeviceAuthPhase.REQUESTING
-    TwitchSignInProgress.Waiting -> DeviceAuthPhase.WAITING
-    TwitchSignInProgress.Paused -> DeviceAuthPhase.PAUSED
-    TwitchSignInProgress.Validating -> DeviceAuthPhase.VALIDATING
-    TwitchSignInProgress.Succeeded -> DeviceAuthPhase.SUCCEEDED
-    TwitchSignInProgress.Cancelled -> DeviceAuthPhase.CANCELLED
-    TwitchSignInProgress.BrowserUnavailable -> DeviceAuthPhase.BROWSER_UNAVAILABLE
-    is TwitchSignInProgress.Failed -> signInFailed(progress.failure).phase
-}
 
 // A request's answer, or `null` with whether a pause held it.
 private inline fun answer(request: () -> DeviceAuthResponse): Pair<DeviceAuthResponse?, Boolean> =
     try { request() to false } catch (error: IOException) { null to (error is DeviceRequestPaused) }
 
-// Worker-only result: only phase and allowlisted activation instructions may enter UI.
+// Worker-only result: only progress and allowlisted activation instructions may enter UI.
 // The transport belongs to this attempt and is always closed, including cancellation.
 // The shared core's sign-in (#1372) decides each step: when to ask, poll,
 // pause and validate, and what each answer means. The device code and tokens
@@ -107,7 +43,7 @@ internal suspend fun requestTwitchCatalogAuthorization(
     foreground: DeviceAuthorizationForeground = DeviceAuthorizationForeground(),
     clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
     waitMs: suspend (Long) -> Unit = catalogPollWait,
-    onPhase: suspend (DeviceAuthPhase) -> Unit = {},
+    onProgress: suspend (TwitchSignInProgress) -> Unit = {},
     onActivation: suspend (DeviceActivation) -> Unit = {},
     onResponseShape: suspend (TwitchCatalogAuthResponseShape) -> Unit = {},
     // The access token a poll was issued, before it is validated: a caller
@@ -121,12 +57,12 @@ internal suspend fun requestTwitchCatalogAuthorization(
         val applied = twitchSignInApply(state, listOf(event))
         state = applied.state
         val outcome = applied.outcomes.single()
-        outcome.progress.forEach { onPhase(deviceAuthPhase(it)) }
+        outcome.progress.forEach { onProgress(it) }
         return outcome.action
     }
     suspend fun failed(failure: TwitchSignInFailure): TwitchCatalogAuthorizationResult {
         apply(TwitchSignInEvent.Failed(failure))
-        return signInFailed(failure)
+        return TwitchCatalogAuthorizationResult.Failed(failure)
     }
     try {
         var challenge: DeviceChallenge? = null
@@ -194,7 +130,7 @@ internal suspend fun requestTwitchCatalogAuthorization(
                     return TwitchCatalogAuthorizationResult.Approved(checkNotNull(token).validatedCredentials(accepted),
                         accepted, step.providerDeadlineMs ?: Long.MAX_VALUE, step.validatedAtMs, step.providerDeadlineMs)
                 }
-                is TwitchSignInAction.Ended -> return signInFailed(step.failure)
+                is TwitchSignInAction.Ended -> return TwitchCatalogAuthorizationResult.Failed(step.failure)
                 TwitchSignInAction.None -> error("The sign-in stopped")
             }
         }

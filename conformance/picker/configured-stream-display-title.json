@@ -1,0 +1,97 @@
+{
+  "function": "configured_stream_display_title",
+  "description": "A configured stream's shown title: a former built-in stream that still has its built-in title shows its short title (Android's configuredSourceDisplayTitle, #1496).",
+  "cases": [
+    {
+      "name": "ABEMA live with its built-in title",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "channel",
+          "identity": "abema-news",
+          "intent": "CHANNEL"
+        },
+        "title": "ABEMA · News · Live"
+      },
+      "expected": "News · Live"
+    },
+    {
+      "name": "ABEMA replay with its built-in title",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "episode",
+          "identity": "394-72_s10_p8529",
+          "intent": "VIDEO"
+        },
+        "title": "ABEMA · Sumo · Replay"
+      },
+      "expected": "Sumo · Replay"
+    },
+    {
+      "name": "Twitch live with its built-in title",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "channel",
+          "identity": "izgonnabemei",
+          "intent": "CHANNEL"
+        },
+        "title": "Twitch · Izgonnabemei · Live"
+      },
+      "expected": "Izgonnabemei · Live"
+    },
+    {
+      "name": "Twitch replay with its built-in title",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "video",
+          "identity": "2080217716",
+          "intent": "VIDEO"
+        },
+        "title": "Twitch · Rocket League · Replay"
+      },
+      "expected": "Rocket League · Replay"
+    },
+    {
+      "name": "a built-in stream retitled by its provider",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "channel",
+          "identity": "abema-news",
+          "intent": "CHANNEL"
+        },
+        "title": "ABEMA News"
+      },
+      "expected": "ABEMA News"
+    },
+    {
+      "name": "a built-in title on another resource",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "channel",
+          "identity": "abema-anime",
+          "intent": "CHANNEL"
+        },
+        "title": "ABEMA · News · Live"
+      },
+      "expected": "ABEMA · News · Live"
+    },
+    {
+      "name": "the same identity under another provider",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "channel",
+          "identity": "abema-news",
+          "intent": "CHANNEL"
+        },
+        "title": "ABEMA · News · Live"
+      },
+      "expected": "ABEMA · News · Live"
+    }
+  ]
+}

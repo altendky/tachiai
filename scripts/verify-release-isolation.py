@@ -23,6 +23,7 @@ REQUIRED_COMPONENTS = {
         ".feature.connections.ConnectionProfilesActivity",
         ".feature.connections.AbemaAccountConnectionActivity",
         ".feature.connections.AbemaApprovalBrowserActivity",
+        ".feature.connections.AbemaApprovalBrowserActivity1",
         ".feature.connections.AbemaShareActivity",
         ".feature.connections.TwitchCatalogConnectionActivity",
         ".feature.licenses.OpenSourceLicensesActivity",
@@ -33,10 +34,16 @@ REQUIRED_COMPONENTS = {
         ".provider.abema.account.AbemaAccountReadinessService",
         ".provider.abema.account.AbemaRenewalJobService",
         ".provider.abema.account.AbemaRenewalBrowserService",
+        ".provider.abema.account.AbemaRenewalBrowserService1",
         ".provider.abema.account.AbemaAccountBootstrapService",
         ".provider.abema.account.AbemaEmailGrantHandoffService",
         ".provider.abema.account.AbemaAccountAccessService",
     },
+}
+# Each approval slot's renewal browser (#1483), private in its own process.
+RENEWAL_BROWSER_SERVICES = {
+    ".provider.abema.account.AbemaRenewalBrowserService": ":abema_approval_browser",
+    ".provider.abema.account.AbemaRenewalBrowserService1": ":abema_approval_browser_1",
 }
 # ML Kit initializes only on first use, and its FIREBASE_ML_SDK diagnostics have
 # no datatransport backend to be stored for or uploaded to (#643, #751).
@@ -132,15 +139,16 @@ def verify(manifest, asset_paths, source_manifests, application_id):
             nodes = present.get((kind, qualified(name, application_id)), [])
             if len(nodes) != 1 or nodes[0].get(ANDROID + "enabled") not in (None, "true"):
                 raise IsolationFailure("PRIMARY_COMPONENT")
-    browser = present[("service", application_id + ".provider.abema.account.AbemaRenewalBrowserService")][0]
     job = present[("service", application_id + ".provider.abema.account.AbemaRenewalJobService")][0]
     if job.get(ANDROID + "exported") != "true" or job.get(ANDROID + "permission") != "android.permission.BIND_JOB_SERVICE" or \
             job.get(ANDROID + "process") not in (None, application_id) or job.find("intent-filter") is not None or \
             job.get(ANDROID + "directBootAware") not in (None, "false"):
         raise IsolationFailure("RENEWAL_JOB_SERVICE")
-    if browser.get(ANDROID + "exported") != "false" or browser.get(ANDROID + "process") != ":abema_approval_browser" or \
-            browser.find("intent-filter") is not None:
-        raise IsolationFailure("RENEWAL_BROWSER_SERVICE")
+    for name, process in RENEWAL_BROWSER_SERVICES.items():
+        browser = present[("service", qualified(name, application_id))][0]
+        if browser.get(ANDROID + "exported") != "false" or browser.get(ANDROID + "process") != process or \
+                browser.find("intent-filter") is not None:
+            raise IsolationFailure("RENEWAL_BROWSER_SERVICE")
     main = present[("activity", application_id + ".MainActivity")][0]
     launcher_categories = set()
     for intent in main.findall("intent-filter"):
@@ -185,8 +193,8 @@ def primary_content():
                 '<category android:name="android.intent.category.LAUNCHER" />'
                 '<category android:name="android.intent.category.LEANBACK_LAUNCHER" /></intent-filter>')
     def component(kind, name):
-        attributes = ('android:exported="false" android:process=":abema_approval_browser"'
-                      if name == ".provider.abema.account.AbemaRenewalBrowserService" else 'android:exported="true"')
+        attributes = (f'android:exported="false" android:process="{RENEWAL_BROWSER_SERVICES[name]}"'
+                      if name in RENEWAL_BROWSER_SERVICES else 'android:exported="true"')
         if name == ".provider.abema.account.AbemaRenewalJobService":
             attributes += ' android:permission="android.permission.BIND_JOB_SERVICE"'
         return f'<{kind} android:name="{name}" {attributes}>' + (launcher if name == ".MainActivity" else "") + f'</{kind}>'
@@ -256,12 +264,15 @@ class IsolationTests(unittest.TestCase):
                     self.check(ET.tostring(tree))
 
     def test_renewal_browser_requires_private_original_process_without_intent_filter(self):
-        for field, value in (("exported", "true"), ("exported", None), ("process", None),
-                             ("process", ":other_browser"), ("intent-filter", "added")):
-            with self.subTest(field=field, value=value):
+        cases = [(name, field, value) for name in RENEWAL_BROWSER_SERVICES
+                 for field, value in (("exported", "true"), ("exported", None), ("process", None),
+                                      ("process", ":other_browser"), ("intent-filter", "added"))]
+        # A slot's service in another slot's process (#1483).
+        cases.append((".provider.abema.account.AbemaRenewalBrowserService1", "process", ":abema_approval_browser"))
+        for name, field, value in cases:
+            with self.subTest(name=name, field=field, value=value):
                 tree = manifest_tree(fixture())
-                browser = next(node for node in tree.find("application")
-                               if node.get(ANDROID + "name") == ".provider.abema.account.AbemaRenewalBrowserService")
+                browser = next(node for node in tree.find("application") if node.get(ANDROID + "name") == name)
                 if field == "intent-filter":
                     ET.SubElement(browser, "intent-filter")
                 elif value is None:

@@ -1,42 +1,27 @@
 package net.fstab.tachiai.platform.network
 
-import java.util.Locale
-import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.RouteConnectAnswer
+import net.fstab.tachiai.core.RouteRefusalLine
+import net.fstab.tachiai.core.RouteRefusalReport
 import net.fstab.tachiai.core.routeConnectAnswer
-import net.fstab.tachiai.core.routeHostClass
-import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
+import net.fstab.tachiai.core.routeRefusalLine as coreRouteRefusalLine
 import net.fstab.tachiai.platform.diagnostics.logTag
 
-// Closed reasons the route bridge reports when it refuses a connection.
-// AUTH_CHALLENGE is the 407 to a CONNECT without credentials, which WebView
-// answers as an ordinary proxy challenge; it is logged at info level only.
-internal enum class RouteRefusalReason { NOT_ALLOWED, BAD_PORT, MALFORMED, AUTH, CAPACITY, AUTH_CHALLENGE, UNKNOWN }
+// One line per route refusal, or per periodic summary of identical repeats:
+// the shared core's route_refusal_line (#1500). The bridge passes only a
+// validated host name or IP literal and port; the core checks the host again
+// so no path, query, header or credential can reach the log, and names only
+// its closed class (#1342). AUTH_CHALLENGE, the 407 to a CONNECT without
+// credentials that WebView answers as an ordinary proxy challenge, is
+// information; every other refusal is a warning.
+internal fun routeRefusal(process: String, purpose: RoutePurpose?, reason: String, host: String,
+    port: Long, count: Long, collapsed: Boolean): RouteRefusalLine =
+    coreRouteRefusalLine(RouteRefusalReport(process, purpose, reason, host, port, count, collapsed))
 
-private val refusalHost = Regex("[a-z0-9.:-]{1,253}")
-
-private fun routeRefusalReason(reason: String) =
-    RouteRefusalReason.entries.firstOrNull { it.name == reason } ?: RouteRefusalReason.UNKNOWN
-
-// One warning per route refusal, or per periodic summary of identical repeats.
-// The bridge passes only a validated host name or IP literal and port; this
-// check again so no path, query, header or credential can reach the log. The
-// line names the host's closed class from the shared core, never the host
-// (#1342): ABEMA_PROVIDER, ABEMA_CDN, TWITCH_PROVIDER, TWITCH_CDN or OTHER.
-// The core's diagnostic line writes it (#1320); a missing or invalid host or
-// port is left out.
 internal fun routeRefusalLine(process: String, purpose: RoutePurpose?, reason: String, host: String,
-    port: Long, count: Long, collapsed: Boolean): String {
-    val safeReason = routeRefusalReason(reason)
-    val hostClass = host.takeIf { refusalHost.matches(it) }?.let { routeHostClass(it) }
-    val event = if (safeReason == RouteRefusalReason.AUTH_CHALLENGE) "ROUTE_CHALLENGED" else "ROUTE_REFUSED"
-    return diagnosticEventMessage(DiagnosticTag.ROUTE_ENGINE, event,
-        DiagnosticKey.PROCESS to process.uppercase(Locale.ROOT), DiagnosticKey.PURPOSE to (purpose?.name ?: "UNSPECIFIED"),
-        DiagnosticKey.REASON to safeReason, DiagnosticKey.HOST_CLASS to hostClass,
-        DiagnosticKey.PORT to port.takeIf { it in 1..65535 }, DiagnosticKey.COUNT to count.coerceAtLeast(1),
-        DiagnosticKey.COLLAPSED to collapsed.takeIf { it })
-}
+    port: Long, count: Long, collapsed: Boolean): String =
+    routeRefusal(process, purpose, reason, host, port, count, collapsed).line
 
 // Receives the Go bridge's refusal callbacks for one route. A logging failure
 // must never propagate back into the bridge.
@@ -47,8 +32,8 @@ internal class RouteRefusalLog(private val purpose: RoutePurpose?,
 ) : routebridge.RefusalListener {
     override fun refused(reason: String, host: String, port: Long, count: Long, collapsed: Boolean) {
         try {
-            val line = routeRefusalLine(process(), purpose, reason, host, port, count, collapsed)
-            if (routeRefusalReason(reason) == RouteRefusalReason.AUTH_CHALLENGE) info(line) else warn(line)
+            val refusal = routeRefusal(process(), purpose, reason, host, port, count, collapsed)
+            if (refusal.warning) warn(refusal.line) else info(refusal.line)
         } catch (_: Throwable) { }
     }
     override fun toString() = "RouteRefusalLog(secrets hidden)"

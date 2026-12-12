@@ -132,10 +132,9 @@ internal fun legacyPrototypeSource(source: ConfiguredSource): PrototypeSource? =
     source.entry.resource == prototypeCatalogResource(it)
 }
 
-internal fun configuredSourceDisplayTitle(source: ConfiguredSource): String {
-    val legacy = legacyPrototypeSource(source)
-    return if (legacy != null && source.entry.title == legacy.title) legacy.optionTitle else source.entry.title
-}
+// The core's rule (#1496): a former built-in stream keeps its short title.
+internal fun configuredSourceDisplayTitle(source: ConfiguredSource): String =
+    net.fstab.tachiai.core.configuredStreamDisplayTitle(source.entry.resource.coreKey(), source.entry.title)
 
 // The core's saved feed choice: v2, or a former built-in source's choice.
 internal fun encodeConfiguredFeedChoice(choice: ConfiguredFeedChoice?): String? =

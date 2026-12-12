@@ -16,6 +16,7 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.catalogRetryAtMs
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.catalog.*
 
@@ -173,7 +174,8 @@ internal class AndroidAbemaEpisodeMetadataClient private constructor(
             return when (result.outcome) {
                 "OK" -> CatalogResult.Value(CatalogEntry(resource, checkNotNull(result.title)))
                 "NOT_FOUND" -> CatalogResult.Failure(CatalogFailure.NOT_FOUND)
-                "RATE_LIMITED" -> CatalogResult.Failure(CatalogFailure.RATE_LIMITED, System.currentTimeMillis() + 60_000)
+                // ABEMA states no retry time here: the shared core's fallback (#991).
+                "RATE_LIMITED" -> CatalogResult.Failure(CatalogFailure.RATE_LIMITED, catalogRetryAtMs(null, System.currentTimeMillis()))
                 "NOT_VERIFIED" -> CatalogResult.Failure(CatalogFailure.NOT_VERIFIED)
                 else -> CatalogResult.Failure(CatalogFailure.TEMPORARY)
             }

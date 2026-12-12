@@ -38,14 +38,41 @@ pub struct NativePlayerTuning {
     pub media_setup_ms: i64,
 }
 
+/// How much media every player keeps buffered (#1497): Android's load
+/// control, which web and desktop players follow.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PlayerBufferPolicy {
+    /// Media kept buffered ahead of the playhead, loading continuously.
+    pub ahead_ms: i32,
+    /// Media buffered before playback first starts.
+    pub start_ms: i32,
+    /// Media buffered before playback resumes after it ran out (a
+    /// rebuffer). A player with one goal for both (Shaka's
+    /// `rebufferingGoal`) uses `start_ms` until playback has first started,
+    /// then this.
+    pub rebuffer_ms: i32,
+}
+
+/// How much media every player keeps buffered.
+#[export]
+pub fn player_buffer_policy() -> PlayerBufferPolicy {
+    PlayerBufferPolicy {
+        ahead_ms: 30_000,
+        start_ms: 1_000,
+        rebuffer_ms: 2_000,
+    }
+}
+
 /// A native player's fixed tuning.
 #[export]
 pub fn native_player_tuning() -> NativePlayerTuning {
+    let buffer = player_buffer_policy();
     NativePlayerTuning {
-        buffer_min_ms: 30_000,
-        buffer_max_ms: 30_000,
-        buffer_for_playback_ms: 1_000,
-        buffer_for_playback_after_rebuffer_ms: 2_000,
+        buffer_min_ms: buffer.ahead_ms,
+        buffer_max_ms: buffer.ahead_ms,
+        buffer_for_playback_ms: buffer.start_ms,
+        buffer_for_playback_after_rebuffer_ms: buffer.rebuffer_ms,
         live_target_offset_min_ms: 1_000,
         live_target_offset_max_ms: 60_000,
         live_min_playback_speed: 0.97,

@@ -1,0 +1,102 @@
+{
+  "function": "twitch_oauth_reads_body",
+  "description": "Whether a host reads an OAuth answer's body (#1491; Android's TwitchCatalogAuthTransport): only a 200 or 400 answer of the device, token or validate endpoint. Other answers reach the sign-in and validation without fields; a revocation's body is never read.",
+  "cases": [
+    {
+      "name": "token 200",
+      "input": {
+        "endpoint": "token",
+        "status": 200
+      },
+      "expected": true
+    },
+    {
+      "name": "token 400",
+      "input": {
+        "endpoint": "token",
+        "status": 400
+      },
+      "expected": true
+    },
+    {
+      "name": "token 401",
+      "input": {
+        "endpoint": "token",
+        "status": 401
+      },
+      "expected": false
+    },
+    {
+      "name": "token 429",
+      "input": {
+        "endpoint": "token",
+        "status": 429
+      },
+      "expected": false
+    },
+    {
+      "name": "token 500",
+      "input": {
+        "endpoint": "token",
+        "status": 500
+      },
+      "expected": false
+    },
+    {
+      "name": "token redirect",
+      "input": {
+        "endpoint": "token",
+        "status": 302
+      },
+      "expected": false
+    },
+    {
+      "name": "device 200",
+      "input": {
+        "endpoint": "device",
+        "status": 200
+      },
+      "expected": true
+    },
+    {
+      "name": "device 503",
+      "input": {
+        "endpoint": "device",
+        "status": 503
+      },
+      "expected": false
+    },
+    {
+      "name": "validate 400",
+      "input": {
+        "endpoint": "validate",
+        "status": 400
+      },
+      "expected": true
+    },
+    {
+      "name": "validate 401",
+      "input": {
+        "endpoint": "validate",
+        "status": 401
+      },
+      "expected": false
+    },
+    {
+      "name": "revoke 200",
+      "input": {
+        "endpoint": "revoke",
+        "status": 200
+      },
+      "expected": false
+    },
+    {
+      "name": "revoke 400",
+      "input": {
+        "endpoint": "revoke",
+        "status": 400
+      },
+      "expected": false
+    }
+  ]
+}

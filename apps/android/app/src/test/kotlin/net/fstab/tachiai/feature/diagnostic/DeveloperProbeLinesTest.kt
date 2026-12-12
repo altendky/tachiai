@@ -5,7 +5,6 @@ import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
 import net.fstab.tachiai.platform.media.NativeMediaEvent
-import net.fstab.tachiai.platform.media.NativePairOutcome
 import net.fstab.tachiai.platform.media.NativeSeekOutcome
 import net.fstab.tachiai.platform.media.NativeTimingSnapshot
 import net.fstab.tachiai.platform.net.AccessProbeEndpoint
@@ -37,7 +36,7 @@ class DeveloperProbeLinesTest {
         val values: List<Enum<*>> = listOf(
             NativeAccessCase.entries, AccessProbeEndpoint.entries, AccessProbeOutcome.entries,
             TwitchPreparationStep.entries, DeviceLifetimeShape.entries,
-            DeviceAuthEndpoint.entries, DeviceRequestStage.entries, DeviceNetworkFailure.entries, Lifecycle.Event.entries, NativeMediaEvent.entries, NativePairOutcome.entries,
+            DeviceAuthEndpoint.entries, DeviceRequestStage.entries, DeviceNetworkFailure.entries, Lifecycle.Event.entries, NativeMediaEvent.entries,
             NativeSeekOutcome.entries, TwitchManifestRejection.entries, DebugLaunchSource.entries, DebugLaunchRoute.entries,
             PopupEventKind.entries, PopupDestinationClass.entries, ResourceEventKind.entries, BrowserResourceCategory.entries,
             AbemaPreparationPhase.entries, AbemaPublicBundleAsset.entries, FrameTextDiscontinuityAction.entries,

@@ -408,6 +408,20 @@ export class TwitchAppAccount {
       this.invalidate('stale'); this.operation?.abort.abort(); this.state = 'failed'; this.publish(); failure('stale');
     }
   }
+  // The viewer's periodic authorization re-check (Android's
+  // checkAuthorization, #1543): the saved grant is read again, as a store
+  // notification reads it. A replaced record invalidates the account and an
+  // unreadable one fails it, either retiring its feeds. A write or refresh of
+  // this account under way is checked when it ends. Answers whether the
+  // account is still current.
+  async checkStored(): Promise<boolean> {
+    if (!this.current()) return false;
+    if (!this.writes && !this.refreshWaits) {
+      try { await this.verifyRevision(); }
+      catch (error) { if (!(error instanceof AccountFailure)) this.invalidate('storage-failed'); }
+    }
+    return this.current();
+  }
   // Decision Q4: Twitch is asked to revoke the access token a transition left
   // awaiting revocation, then the record is written without it whether or not
   // Twitch confirmed. A record changed meanwhile keeps a token another

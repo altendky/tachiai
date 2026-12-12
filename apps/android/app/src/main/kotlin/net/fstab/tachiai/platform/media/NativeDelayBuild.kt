@@ -1,10 +1,7 @@
 package net.fstab.tachiai.platform.media
 
 import net.fstab.tachiai.core.DelayBuildPlan
-import net.fstab.tachiai.core.delayBuildNeedMs
-import net.fstab.tachiai.core.delayBuildPlan
 import net.fstab.tachiai.core.delayBuildRecordedMs
-import net.fstab.tachiai.core.delayBuildRemainingMs
 import net.fstab.tachiai.core.delayBuildPaneText
 import net.fstab.tachiai.core.ViewerStatus
 import net.fstab.tachiai.core.render
@@ -39,46 +36,17 @@ internal data class NativeDelayBuildPlan(val outcome: NativeDelayBuildOutcome, v
     val movementMs: Long = 0, val deltaMs: Long = 0)
 
 // Whether a relative request that found no full step can be built by holding
-// the feed that moves back. Positive delta = A later relative to B, so B is
-// held; negative, A is held. Only a live feed can be held to build a delay:
-// a replay has its whole history already.
-internal fun nativeDelayBuildPlan(a: NativeTimingSnapshot?, b: NativeTimingSnapshot?, deltaMs: Long): NativeDelayBuildPlan =
-    delayBuildPlan(a?.core(), b?.core(), deltaMs).native()
-
+// the feed that moves back (the core's delay_build_plan). Positive delta = A
+// later relative to B, so B is held; negative, A is held. Only a live feed can
+// be held to build a delay: a replay has its whole history already.
 internal fun DelayBuildPlan.native() =
     NativeDelayBuildPlan(NativeDelayBuildOutcome.valueOf(outcome.name), side?.native(), movementMs, deltaMs)
 
-// A held frame stays this far inside the oldest point of its window. The
-// oldest part of a window can still be the provider's own segments, which
-// slide away unless the recorder caches each before it leaves; the recorder
-// starts up to 30 s (or half the window) ahead. At startup a frame held only
-// 5 s (the skip margin) inside was overtaken within a second on the emulator,
-// so a held frame keeps the rewind buffer's own 30 s margin (#707).
-internal val DELAY_BUILD_HOLD_MARGIN_MS: Long = timingConstants().delayBuildHoldMarginMs
-
-// If the window slides past the held frame anyway, the frame moves back
-// inside, which only lengthens the build, up to this many times.
-internal val DELAY_BUILD_REANCHOR_LIMIT: Int = timingConstants().delayBuildReanchorLimit.toInt()
-
 // How far back the feed to delay moves at once, using the history it already
-// has: back to DELAY_BUILD_HOLD_MARGIN_MS inside its oldest point, and never
-// the whole movement (that would be an ordinary shift).
+// has: back to the core's delay-build hold margin inside its oldest point, and
+// never the whole movement (that would be an ordinary shift).
 internal fun nativeDelayBuildRecordedMs(positionMs: Long?, movementMs: Long): Long =
     delayBuildRecordedMs(positionMs, movementMs)
-
-// How much further back the held feed still has to go, from the live
-// snapshots: the requested movement less how far the other feed has played on
-// relative to the held one since the build began (a jump back into recorded
-// history counts as built). Negative once past the target, as after a Timing
-// step that reduced the build.
-internal fun nativeDelayBuildNeedMs(movementMs: Long, peerAdvanceMs: Long, heldAdvanceMs: Long): Long =
-    delayBuildNeedMs(movementMs, peerAdvanceMs, heldAdvanceMs)
-
-// The countdown: what is still needed, never below zero. It falls by about a
-// second per second while the other feed plays and pauses while that feed
-// buffers.
-internal fun nativeDelayBuildRemainingMs(movementMs: Long, peerAdvanceMs: Long, heldAdvanceMs: Long): Long =
-    delayBuildRemainingMs(movementMs, peerAdvanceMs, heldAdvanceMs)
 
 // A Timing step while a delay builds (user, 2026-11-25).
 internal enum class NativeDelayBuildAdjustment { ADDED, REDUCED, DELAY_LIMITED, UNAVAILABLE, NOT_BUILDING }

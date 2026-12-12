@@ -38,7 +38,6 @@ import net.fstab.tachiai.core.dashPeriodKey
 import net.fstab.tachiai.core.dashPeriodsOutOfSync
 import net.fstab.tachiai.core.dashRepresentationBaseUrlsAllowed
 import net.fstab.tachiai.core.dashRetainedPeriods
-import net.fstab.tachiai.core.dashRetentionLimits
 import net.fstab.tachiai.core.dashSegmentRange
 import net.fstab.tachiai.core.dashSegmentWindow
 import net.fstab.tachiai.core.dashTimelineElement
@@ -46,10 +45,7 @@ import net.fstab.tachiai.core.dashTimelineRetention
 
 internal enum class DashManifestPolicyEvent { DECLARED_PATHS, REFUSED }
 
-// #568/#618: the manifest window reaches this far beyond the rewind buffer's
-// span, so a retained segment straddling the eviction horizon stays inside it.
 // The retention rules here are the shared core's (#1375, dash_*).
-internal val RETAINED_WINDOW_SLACK_MS: Long = dashRetentionLimits().retainedWindowSlackMs
 internal enum class DashManifestPolicyStage {
     INPUT, PREFLIGHT, ATTRIBUTES, SDK_PARSE, MODEL_COUNTS, REPRESENTATIONS, SEGMENT_INDEX, SEGMENT_RANGE, RANGED_URI, MODEL_POLICY, PUBLISH,
 }

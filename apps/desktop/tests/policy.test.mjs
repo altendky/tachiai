@@ -3,9 +3,9 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-  abemaMediaRule, APP_ENTRY, APP_ORIGIN, admitCors as admitWith, admitTwitchMedia, contentType, corsUrlPatterns,
-  externalOpenAllowed, frameNavigationAllowed, isAppUrl, isTwitchMediaUrl, permissionAllowed, providerFrameOf, providerFrameOrigin,
-  resolveAppAsset, withAllowedOrigin, providerCorsRules, withoutOrigin,
+  abemaMediaRule, APP_ENTRY, APP_ORIGIN, admitCors as admitWith, contentType, corsUrlPatterns,
+  externalOpenAllowed, frameNavigationAllowed, isAppUrl, permissionAllowed, providerFrameOf, providerFrameOrigin,
+  resolveAppAsset, withAllowedOrigin, providerCorsRules, twitchMediaRule, withoutOrigin,
 } from '../dist/policy.js';
 import { loadCore } from '../dist/core.js';
 
@@ -13,6 +13,13 @@ import { loadCore } from '../dist/core.js';
 const CORE = loadCore();
 const PROVIDER_CORS_RULES = providerCorsRules(CORE);
 const admitCors = value => admitWith(value, PROVIDER_CORS_RULES);
+// The Twitch media rule alone, as admitCors applies it: an admitted fetch,
+// and a URL a GET from the app may fetch.
+const admitTwitchMedia = request => {
+  const admission = admitWith(request, [twitchMediaRule(CORE)]);
+  return admission !== undefined && !admission.preflight;
+};
+const isTwitchMediaUrl = url => admitTwitchMedia({ url, method: 'GET', resourceType: 'xhr', requestHeaders: { Origin: APP_ORIGIN } });
 // Playback's media token, naming the pinned provider app version (#1373).
 const { appVersion } = JSON.parse(await readFile(new URL('../../../providers/abema/bundles.json', import.meta.url), 'utf8'));
 const mediaToken = 'https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo' +
@@ -72,23 +79,23 @@ test('the app origin is exact', () => {
 test('Twitch media hosts are exact suffix matches on default-port https', () => {
   for (const url of ['https://usher.ttvnw.net/api/x.m3u8', 'https://video-edge-1.abc.ttvnw.net/v1/segment/1.ts',
     'https://ttvnw.net/x', 'https://static.twitchcdn.net/x', 'https://dgeft87wbj63p.cloudfront.net/x/index-dvr.m3u8'])
-    assert.ok(isTwitchMediaUrl(CORE, url), url);
+    assert.ok(isTwitchMediaUrl(url), url);
   for (const url of ['http://usher.ttvnw.net/x', 'https://usher.ttvnw.net:8443/x', 'https://evilttvnw.net/x',
     'https://ttvnw.net.evil.example/x', 'https://u:p@usher.ttvnw.net/x', 'https://usher.ttvnw.net/x#y',
     'https://other.cloudfront.net/x', 'https://gql.twitch.tv/gql', 'https://api.twitch.tv/helix/streams'])
-    assert.ok(!isTwitchMediaUrl(CORE, url), url);
+    assert.ok(!isTwitchMediaUrl(url), url);
 });
 
 test('only GET/HEAD fetches from the app with one exact Origin are admitted', () => {
   const base = { url: 'https://usher.ttvnw.net/api/x.m3u8', method: 'GET', resourceType: 'xhr', requestHeaders: { Origin: APP_ORIGIN } };
-  assert.ok(admitTwitchMedia(CORE, base));
-  assert.ok(admitTwitchMedia(CORE, { ...base, method: 'HEAD', requestHeaders: { origin: APP_ORIGIN } }));
-  assert.ok(!admitTwitchMedia(CORE, { ...base, method: 'POST' }));
-  assert.ok(!admitTwitchMedia(CORE, { ...base, resourceType: 'media' }));
-  assert.ok(!admitTwitchMedia(CORE, { ...base, requestHeaders: {} }));
-  assert.ok(!admitTwitchMedia(CORE, { ...base, requestHeaders: { Origin: 'https://evil.example' } }));
-  assert.ok(!admitTwitchMedia(CORE, { ...base, requestHeaders: { Origin: APP_ORIGIN, origin: APP_ORIGIN } }));
-  assert.ok(!admitTwitchMedia(CORE, { ...base, url: 'https://gql.twitch.tv/gql' }));
+  assert.ok(admitTwitchMedia(base));
+  assert.ok(admitTwitchMedia({ ...base, method: 'HEAD', requestHeaders: { origin: APP_ORIGIN } }));
+  assert.ok(!admitTwitchMedia({ ...base, method: 'POST' }));
+  assert.ok(!admitTwitchMedia({ ...base, resourceType: 'media' }));
+  assert.ok(!admitTwitchMedia({ ...base, requestHeaders: {} }));
+  assert.ok(!admitTwitchMedia({ ...base, requestHeaders: { Origin: 'https://evil.example' } }));
+  assert.ok(!admitTwitchMedia({ ...base, requestHeaders: { Origin: APP_ORIGIN, origin: APP_ORIGIN } }));
+  assert.ok(!admitTwitchMedia({ ...base, url: 'https://gql.twitch.tv/gql' }));
 });
 
 test('header edits remove Origin and replace every CORS response header with exact grants', () => {

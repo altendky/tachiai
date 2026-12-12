@@ -1,10 +1,8 @@
 package net.fstab.tachiai.platform.network
 
 import net.fstab.tachiai.core.DiagnosticTag
-import net.fstab.tachiai.core.RouteConnectAnswer
 import net.fstab.tachiai.core.RouteRefusalLine
 import net.fstab.tachiai.core.RouteRefusalReport
-import net.fstab.tachiai.core.routeConnectAnswer
 import net.fstab.tachiai.core.routeRefusalLine as coreRouteRefusalLine
 import net.fstab.tachiai.platform.diagnostics.logTag
 
@@ -38,14 +36,3 @@ internal class RouteRefusalLog(private val purpose: RoutePurpose?,
     }
     override fun toString() = "RouteRefusalLog(secrets hidden)"
 }
-
-// Our own loopback route answered CONNECT with 400 (malformed) or 403 (host
-// or port refused); the bridge logs the cause. The shared core's rule.
-internal fun isRouteConnectRefusal(error: Throwable): Boolean =
-    routeConnectStatus(error)?.let(::routeConnectAnswer) == RouteConnectAnswer.REFUSED
-
-// Our own loopback route answered CONNECT with 502: the route's dial toward
-// the provider host failed (a dead or refusing proxy, VPN or network), before
-// any provider answer (#271). The shared core's rule.
-internal fun isRouteConnectUnavailable(error: Throwable): Boolean =
-    routeConnectStatus(error)?.let(::routeConnectAnswer) == RouteConnectAnswer.UNAVAILABLE

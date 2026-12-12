@@ -1,7 +1,5 @@
 package net.fstab.tachiai.platform.network
 
-import java.io.InputStream
-import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import net.fstab.tachiai.model.OpenConnectRouteParts
 import net.fstab.tachiai.model.ParsedRoute
@@ -85,17 +83,6 @@ internal class ConnectionImportFailure(val category: Category, message: String =
 }
 
 internal fun failConnectionImport(category: ConnectionImportFailure.Category): Nothing = throw ConnectionImportFailure(category)
-
-internal fun readConnectionImport(input: InputStream): ByteArray {
-    val output = ByteArrayOutputStream()
-    val buffer = ByteArray(1024)
-    while (true) {
-        val count = input.read(buffer)
-        if (count < 0) return output.toByteArray()
-        if (output.size() + count > CONNECTION_IMPORT_LIMIT) failConnectionImport(ConnectionImportFailure.Category.SIZE)
-        output.write(buffer, 0, count)
-    }
-}
 
 internal fun parseConnectionProfile(bytes: ByteArray): ConnectionProfile = routeProtocols.admit(bytes)
 

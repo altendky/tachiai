@@ -33,9 +33,6 @@ internal class AndroidPrivateSecretStore private constructor(context: Context, b
             check(!keys.containsAlias(alias))
         }
 
-        fun twitchProviderInstance(context: Context, id: String): AndroidPrivateSecretStore {
-            return AndroidPrivateSecretStore(context, twitchProviderInstanceBindingName(id))
-        }
         fun configuredProviderInstance(context: Context, id: String): AndroidPrivateSecretStore {
             return AndroidPrivateSecretStore(context, configuredProviderInstanceBindingName(id))
         }

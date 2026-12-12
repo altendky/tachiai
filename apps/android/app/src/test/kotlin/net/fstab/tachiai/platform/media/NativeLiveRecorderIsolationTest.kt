@@ -106,7 +106,7 @@ class NativeLiveRecorderIsolationTest {
                 1, index * 5_000_000L, base + index * 5_000L, base + (index + 1) * 5_000L, false)
         }
         cache.publish(window(0, 11), 60_000)
-        cache.notePlayerRequest(URI("https://cdn.example/p1/v1/8.m4s"))
+        cache.lease(URI("https://cdn.example/p1/v1/8.m4s"), player = true)?.close()
         cache.publish(window(0, 11), 60_000)
         assertTrue(executor.queue.isNotEmpty())
         // The queue falls behind while the provider's window moves on: the

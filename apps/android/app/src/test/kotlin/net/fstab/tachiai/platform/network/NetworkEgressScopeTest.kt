@@ -185,7 +185,7 @@ class NetworkEgressScopeTest {
     @Test fun duplicateDescriptorCleanupFailureIsSticky() {
         lateinit var owner: NetworkEgressScope
         owner = scope(bind = {
-            owner.markBindingCleanupUnconfirmed()
+            owner.reportCleanupUnconfirmed()
             throw IOException("private descriptor error")
         })
         assertThrows(IOException::class.java) { owner.bindSocket(4) }

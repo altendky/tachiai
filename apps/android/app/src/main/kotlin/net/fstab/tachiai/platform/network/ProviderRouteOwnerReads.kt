@@ -92,12 +92,3 @@ internal class ProviderRouteOwnerReads(
 
     override fun toString() = "ProviderRouteOwnerReads(redacted)"
 }
-
-// Whether the stores still resolve to exactly this captured pool (#752). Only
-// a matching read is kept as a verdict; a mismatch or failed read is not.
-internal fun providerRoutePoolCurrent(reads: ProviderRouteOwnerReads, pool: ProviderRoutePoolSnapshot): Boolean {
-    val instance = pool.configuredInstance
-    return reads.current(pool.proof) { instances, profiles ->
-        captureProviderRoutePool(instance.id, instance.service, instances, profiles).proof.takeIf { it == pool.proof }
-    } != null
-}

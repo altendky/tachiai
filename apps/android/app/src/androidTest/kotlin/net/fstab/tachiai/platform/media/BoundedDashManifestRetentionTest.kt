@@ -7,6 +7,7 @@ import java.net.URI
 import java.time.Instant
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.core.dashRetentionLimits
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,7 +58,7 @@ class BoundedDashManifestRetentionTest {
             wallMs = { nowMs }, liveCache = cache)
         val uri = Uri.parse(manifest.toString())
         parser.parse(uri, mpd(40).byteInputStream())
-        cache.notePlayerRequest(segment("high", 40))
+        cache.lease(segment("high", 40), player = true)?.close()
         cachedSeconds.forEach { cache.put(segment("high", it), byteArrayOf(1)) }
         nowMs += 10_000
         parser.parse(uri, mpd(50).byteInputStream())
@@ -67,7 +68,7 @@ class BoundedDashManifestRetentionTest {
         val refreshed = parser.parse(uri, mpd(55).byteInputStream())
         val index = checkNotNull(refreshed.getPeriod(0).adaptationSets.single().representations.first().index)
         // #618: the window reaches the rewind buffer's span plus slack.
-        assertEquals(liveRewindSpanMs(60_000, behindLiveMs) + RETAINED_WINDOW_SLACK_MS, refreshed.timeShiftBufferDepthMs)
+        assertEquals(liveRewindSpanMs(60_000, behindLiveMs) + dashRetentionLimits().retainedWindowSlackMs, refreshed.timeShiftBufferDepthMs)
         return index.getTimeUs(index.firstSegmentNum) to policy
     }
 

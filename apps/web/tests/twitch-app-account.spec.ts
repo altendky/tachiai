@@ -1493,3 +1493,26 @@ test('the desktop app\'s store keeps the account behaviour: connect, restore, re
   expect(result).toEqual({ connected: 'SYNTHETIC_ACCESS', restored: 'connected', status: 200, refreshed: 'SYNTHETIC_RENEWED', marker: false, refresh: 1,
     forgotten: 'revoked', saved: null, revoked: ['SYNTHETIC_RENEWED'], legacy: [] });
 });
+
+test('the viewer\'s periodic re-check reads the saved grant again, as Android\'s checkAuthorization does', async ({ page }) => {
+  // The desktop stand-in sends no change notifications, so only the re-check
+  // can notice a record replaced elsewhere.
+  await fixture(page, { desktopStore: true }); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, unchanged = await f.account.checkStored(), before = f.invalidations;
+    const saved = await f.store.read(f.id); await f.store.replace(f.id, saved.revision, saved.document);
+    const notified = f.account.current(), replaced = await f.account.checkStored();
+    return { unchanged, before, notified, replaced, after: f.invalidations, reason: f.account.observe().reason, again: await f.account.checkStored() };
+  });
+  expect(result).toEqual({ unchanged: true, before: 0, notified: true, replaced: false, after: 1, reason: 'stale', again: false });
+});
+
+test('an unreadable saved grant on the viewer\'s re-check invalidates the account', async ({ page }) => {
+  await fixture(page, { desktopStore: true }); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest;
+    f.store.read = async () => { throw Error('Twitch account storage unavailable'); };
+    return { checked: await f.account.checkStored(), invalidations: f.invalidations, reason: f.account.observe().reason };
+  });
+  expect(result).toEqual({ checked: false, invalidations: 1, reason: 'storage-failed' });
+});

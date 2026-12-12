@@ -21,8 +21,9 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
     import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
     import { AppConfigStore } from '/harness/src/app-config.ts';
     const calls = window.ownedNormalPlayback = { requests: [], retained: 0, released: 0, invalidations: new Set(), owners: new Map() };
-    const createAccount = () => { const owner = { valid: true, invalidations: new Set() }; return { owner,
+    const createAccount = () => { const owner = { valid: true, invalidations: new Set(), checks: [] }; return { owner,
       current: () => owner.valid, onInvalidated(cb) { calls.invalidations.add(cb); owner.invalidations.add(cb); return () => { calls.invalidations.delete(cb); owner.invalidations.delete(cb); }; },
+      async checkStored() { owner.checks.push(performance.now()); return owner.valid; },
       async request(raw) {
         const url = new URL(raw); calls.requests.push(url.pathname);
         if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
@@ -48,6 +49,14 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
   await page.locator('#audio').click();
   await page.locator('#mute-B').click();
   expect(await page.locator('video').evaluateAll(videos => videos.map(video => (video as HTMLVideoElement).muted))).toEqual([false, true]);
+  // Android's authorization re-check (#1543): the playing feeds' account
+  // reads its saved grant again at the core's interval.
+  const { authorizationPollMs } = await page.evaluate(async () => {
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); return core.playbackLimits();
+  });
+  await expect.poll(() => page.evaluate(() => [...(window as any).ownedNormalPlayback.owners.values()][0].owner.checks.length), { timeout: 15000 }).toBeGreaterThan(1);
+  const checks: number[] = await page.evaluate(() => [...(window as any).ownedNormalPlayback.owners.values()][0].owner.checks);
+  for (let index = 1; index < checks.length; index++) expect(checks[index] - checks[index - 1]).toBeGreaterThanOrEqual(authorizationPollMs - 50);
   await page.locator('#stop').click(); await page.locator('#confirm-stop').click();
   await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('video')).toHaveCount(0); await expect(page.locator('#watch')).toBeEnabled();
   expect(await page.evaluate(() => { const value = (window as any).ownedNormalPlayback; return { retained: value.retained, released: value.released, invalidations: value.invalidations.size, requests: value.requests.sort() }; }))

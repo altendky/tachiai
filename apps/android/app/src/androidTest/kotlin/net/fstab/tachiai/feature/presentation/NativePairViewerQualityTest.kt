@@ -21,6 +21,8 @@ import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import net.fstab.tachiai.core.QualityMessage
+import net.fstab.tachiai.core.qualityTrackText
+import net.fstab.tachiai.core.render
 import net.fstab.tachiai.platform.media.*
 import net.fstab.tachiai.presentation.*
 import org.junit.Assert.*
@@ -84,7 +86,7 @@ class NativePairViewerQualityTest {
                 assertEquals(manual, a.preferences.video); assertEquals(NativeQualityRequest.auto, b.preferences.video)
                 assertEquals(0, writes)
                 val text = descendants(viewer).filterIsInstance<TextView>().joinToString("\n") { it.text }
-                assertTrue(text.contains("requested: ${manual.title}")); assertTrue(text.contains("Actual Video: ${actual.summary()}"))
+                assertTrue(text.contains("requested: ${manual.title}")); assertTrue(text.contains("Actual Video: ${qualityTrackText(actual.toCore()).render()}"))
                 control(viewer, "Save A · Sumo video preference").performClick()
                 assertEquals(1, writes); assertEquals(manual, b.preferences.video)
             }

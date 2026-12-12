@@ -30,7 +30,6 @@ import net.fstab.tachiai.core.qualityDetails
 import net.fstab.tachiai.core.qualityDetailsText
 import net.fstab.tachiai.core.qualityResolve
 import net.fstab.tachiai.core.qualityTrackOfFormat
-import net.fstab.tachiai.core.qualityTrackText
 import net.fstab.tachiai.core.render
 
 // Each player owns its measurements, including when two feeds use distinct
@@ -184,9 +183,7 @@ internal data class NativeQualityTrack(
     val kind: NativeQualityKind, val codec: NativeQualityCodec, val bitrateBps: Int?,
     val width: Int? = null, val height: Int? = null,
     val channelCount: Int? = null, val sampleRateHz: Int? = null,
-) {
-    fun summary(): String = qualityTrackText(toCore()).render()
-}
+)
 internal data class NativeQualityOption(val track: NativeQualityTrack, val supported: Boolean, val selected: Boolean)
 internal data class NativeBandwidthSample(val elapsedMs: Int, val bytes: Long, val estimateBps: Long)
 internal data class NativeQualitySnapshot(
@@ -195,9 +192,6 @@ internal data class NativeQualitySnapshot(
     val available: List<NativeQualityOption>, val availableCount: Int,
     val controls: Map<NativeQualityKind, NativeQualityControl> = emptyMap(),
 ) {
-    fun summary(): String = "Video: ${video?.summary() ?: "unavailable"}; audio: ${audio?.summary() ?: "unavailable"}\n" +
-        "Bandwidth estimate: ${bandwidthEstimateBps / 1000} kb/s (${if (sample == null) "initial/reset" else "samples observed"})."
-
     // The same description as closed diagnostic fields (#1320): one line per
     // track, its kind, codec name and numbers, then the bandwidth estimate.
     // An unavailable track is its kind with available=false.

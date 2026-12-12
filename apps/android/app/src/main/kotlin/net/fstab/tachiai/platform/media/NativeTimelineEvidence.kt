@@ -1,6 +1,5 @@
 package net.fstab.tachiai.platform.media
 
-import net.fstab.tachiai.core.compareTimelineEvidence
 import net.fstab.tachiai.core.timingConstants
 
 // The shared core's bound (#1377).
@@ -39,15 +38,11 @@ internal sealed interface NativeTimelineEvidence {
         override fun toString() = "NativeTimelineEvidence.Replay(redacted)"
     }
 }
-internal enum class NativeTimelineConsistency { CONSISTENT, CHANGED, UNKNOWN }
-
 // CONSISTENT means "seems consistent", not a verified stream/content version.
 // The caller must separately bind the exact configured public resource. No
 // overlap is unknown, even if independent UTC timestamps appear continuous.
-// The rule is the shared core's (#991).
-internal fun compareNativeTimelineEvidence(saved: NativeTimelineEvidence?,
-    current: NativeTimelineEvidence?): NativeTimelineConsistency =
-    NativeTimelineConsistency.valueOf(compareTimelineEvidence(saved?.core(), current?.core()).name)
+// The rule is the shared core's (#991, compare_timeline_evidence).
+internal enum class NativeTimelineConsistency { CONSISTENT, CHANGED, UNKNOWN }
 
 internal fun nativeHlsTimelineSample(sequence: Long, playlistStartTimeUs: Long, relativeStartTimeUs: Long,
     durationUs: Long, discontinuitySequence: Long, relativeDiscontinuity: Long): NativeHlsTimelineSample? = try {

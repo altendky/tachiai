@@ -3,11 +3,16 @@ package net.fstab.tachiai.platform.media
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
+import net.fstab.tachiai.core.qualityTrackText
+import net.fstab.tachiai.core.render
 import org.junit.Assert.*
 import org.junit.Test
 
 @UnstableApi
 class NativeQualityDiagnosticsTest {
+    // Status's first line: the tracks being played.
+    private fun NativeQualitySnapshot.actual() = details().lineSequence().first()
+
     @Test fun numericVideoAndAudioDetailsNeverExposeFormatIdentityOrMetadata() {
         val format = Format.Builder().setId("secret-format-id").setLabel("secret-label")
             .setSampleMimeType("video/avc").setWidth(1280).setHeight(720)
@@ -33,14 +38,14 @@ class NativeQualityDiagnosticsTest {
         assertNull(video.width); assertNull(video.height); assertNull(video.bitrateBps)
         val audio = nativeQualityTrack(format, C.TRACK_TYPE_AUDIO)
         assertNull(audio.channelCount); assertNull(audio.sampleRateHz)
-        assertFalse(audio.summary().contains("secret"))
+        assertFalse(qualityTrackText(audio.toCore()).render().contains("secret"))
     }
 
     @Test fun initialEstimateAndUnavailableTracksAreNotPresentedAsMeasurements() {
         val snapshot = NativeQualitySnapshot(null, null, 1_000_000, null, emptyList(), 0)
-        assertTrue(snapshot.summary().contains("initial/reset"))
-        assertTrue(snapshot.summary().contains("Video: unavailable; audio: unavailable"))
-        assertFalse(snapshot.summary().contains("samples observed"))
+        assertTrue(snapshot.details().contains("initial/reset"))
+        assertEquals("Video: unavailable; audio: unavailable", snapshot.actual())
+        assertFalse(snapshot.details().contains("samples observed"))
     }
 
     @Test fun availableSelectionsAreDistinctFromConsumedFormatAndOverflowIsExplicit() {
@@ -48,8 +53,8 @@ class NativeQualityDiagnosticsTest {
         val eligible = NativeQualityTrack(NativeQualityKind.VIDEO, NativeQualityCodec.AVC, 2000000, 1280, 720)
         val snapshot = NativeQualitySnapshot(decoded, null, 1_000_000, null,
             listOf(NativeQualityOption(eligible, true, true)), 3)
-        assertTrue(snapshot.summary().contains("640×360"))
-        assertFalse(snapshot.summary().contains("1280×720"))
+        assertTrue(snapshot.actual().contains("640×360"))
+        assertFalse(snapshot.actual().contains("1280×720"))
         assertTrue(snapshot.details().contains("1280×720"))
         assertTrue(snapshot.details().contains("eligible/selected"))
         assertTrue(snapshot.details().contains("+2 omitted"))
@@ -60,8 +65,8 @@ class NativeQualityDiagnosticsTest {
         val actual = NativeQualityTrack(NativeQualityKind.VIDEO, NativeQualityCodec.AVC, 500_000, 640, 360)
         val snapshot = NativeQualitySnapshot(actual, null, 1_000_000, null, emptyList(), 0,
             mapOf(NativeQualityKind.VIDEO to NativeQualityControl(requested, NativeQualityOutcome.UNAVAILABLE, emptyList())))
-        assertTrue(snapshot.summary().contains("640×360"))
-        assertFalse(snapshot.summary().contains("1280×720"))
+        assertTrue(snapshot.actual().contains("640×360"))
+        assertFalse(snapshot.actual().contains("1280×720"))
         assertTrue(snapshot.details().contains("VIDEO requested: 1280×720"))
         assertTrue(snapshot.details().contains("unavailable or ambiguous; Auto until available"))
         assertFalse(snapshot.details().contains("TrackGroup")); assertFalse(snapshot.details().contains("Format("))

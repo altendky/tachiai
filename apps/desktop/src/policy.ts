@@ -280,16 +280,6 @@ export function admitCors(request: ProviderRequest, rules: readonly CorsRule[], 
     ...(rule.exposed?.length ? { exposed: rule.exposed } : {}), ...granted(rule) } : undefined;
 }
 
-export function admitTwitchMedia(core: TwitchMediaCore, request: ProviderRequest, origin = APP_ORIGIN): boolean {
-  const admission = admitCors(request, [twitchMediaRule(core)], origin);
-  return admission !== undefined && !admission.preflight;
-}
-
-export function isTwitchMediaUrl(core: TwitchMediaCore, value: string): boolean {
-  const url = providerUrl(value);
-  return url !== undefined && twitchMediaRule(core).matches(url);
-}
-
 export const corsUrlPatterns = (rules: readonly CorsRule[]) => [...new Set(rules.flatMap(rule => rule.patterns))];
 
 export function withoutOrigin(headers: Record<string, string>): Record<string, string> {

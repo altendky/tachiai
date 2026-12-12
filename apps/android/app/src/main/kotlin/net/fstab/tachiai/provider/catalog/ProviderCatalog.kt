@@ -5,6 +5,8 @@ import net.fstab.tachiai.core.catalogDuration
 import net.fstab.tachiai.core.catalogDurationText
 import net.fstab.tachiai.core.catalogLimits
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.model.isResourceIdentity
+import net.fstab.tachiai.model.isResourceKind
 import net.fstab.tachiai.presentation.MAX_SCHEDULED_START_EPOCH_MS
 import net.fstab.tachiai.presentation.MODEL_LIMITS
 import net.fstab.tachiai.presentation.ProviderId
@@ -24,10 +26,11 @@ internal data class CatalogResource(
     val identity: String,
     val intent: CatalogIntent,
 ) {
+    // The model's provider ID, kind and identity checks (#1500).
     init {
-        require(providerId.value.matches(Regex("[a-z][a-z0-9_-]{0,31}")))
-        require(kind.matches(Regex("[a-z][a-z0-9_-]{0,31}")))
-        require(identity.matches(Regex("[A-Za-z0-9][A-Za-z0-9._/-]{0,255}")))
+        require(isResourceKind(providerId.value))
+        require(isResourceKind(kind))
+        require(isResourceIdentity(identity))
     }
 }
 
@@ -77,7 +80,7 @@ internal data class CatalogChildrenCapability(
     val headingPrefix: String,
 ) {
     init {
-        require(kind.matches(Regex("[a-z][a-z0-9_-]{0,31}")))
+        require(isResourceKind(kind))
         require(intent in setOf(CatalogIntent.CHANNEL, CatalogIntent.COLLECTION))
         for (label in listOf(actionLabel, headingPrefix)) require(validModelText(label, MODEL_LIMITS.maxCatalogLabel))
     }

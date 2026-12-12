@@ -1269,10 +1269,18 @@ Android caches four files under its cache directory and hands them to its
 WebView host; desktop adds the `dash.js` player bundle, caches under the
 profile directory and serves the verified files and capability manifest at
 `abema-app-runtime/`, where only `tachiai://abema` gets them as script. Activation and provider links open in
-the default browser. Pages get no Node access; the app's own top frame gets
-one narrow preload for saved routes and update checks. For the Status panel's
-**Copy** button ([#908](https://github.com/altendky/tachiai/issues/908)), the app
-origin alone may write to the clipboard; it cannot read it, and provider frames
+the default browser when the core's `external_open_allowed` allows them
+([#1500](https://github.com/altendky/tachiai/issues/1500)); it reads the link
+as a WHATWG `URL` does and allows only Twitch's and ABEMA's page hosts and the
+route setup pages' hosts. Android opens its links with intents. Pages get no Node access; the app's own top frame gets
+one narrow preload for saved routes and update checks. Provider frames get
+browser permissions by Android's rule, the core's `browser_permission_granted`
+(#1500): protected media (Electron's `mediaKeySystem`) only, for a provider
+frame's origin, and only when it is all that is asked. The app's own page keeps
+its own grants, which involve no provider: fullscreen, media keys and, for the
+Status panel's **Copy** button
+([#908](https://github.com/altendky/tachiai/issues/908)), clipboard writes. The
+app origin alone may write to the clipboard; it cannot read it, and provider frames
 get neither. Android copies through its `ClipboardManager`.
 The Open-source licenses screen reads the web build's notices from
 `licenses/index.json`, which the web build generates. Desktop adds the
@@ -1410,7 +1418,11 @@ bootstrap address, certificates and key from the model's parts of the parsed
 route rather than reparsing the text. The Go route transports, on Android and
 in the desktop sidecar, likewise take the model's canonical values for a saved
 route (`reveal_route_transport`, #1499) and no longer parse WireGuard, SOCKS5,
-HTTP CONNECT or OpenConnect text themselves. Android parses public links with the
+HTTP CONNECT or OpenConnect text themselves. Their timeouts and connection
+limits are the core's `route_transport_limits`: the desktop passes them to its
+route-sidecar and route-dispatcher in the configuration line and waits on
+those processes with them, while Android's Go bridge runs with the same values
+as its defaults, which its tests pin to the core's vector. Android parses public links with the
 same model too; like the page, it refuses a string that is not well-formed
 UTF-16 before it reaches the binding, and its Kotlin link parsers are gone. It
 therefore now follows the decided rules

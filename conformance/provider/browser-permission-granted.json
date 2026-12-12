@@ -1,0 +1,85 @@
+{
+  "function": "browser_permission_granted",
+  "description": "Whether provider content gets what it asked for (Android's MediaPermissionPolicy, #1500): protected media only, only for an origin the provider's adapter allows, and only when it is the sole resource requested.",
+  "cases": [
+    {
+      "name": "a lone protected-media request from an allowed origin",
+      "input": {
+        "requested": [
+          "protectedMedia"
+        ],
+        "originAllowed": true
+      },
+      "expected": true
+    },
+    {
+      "name": "an origin the adapter does not allow",
+      "input": {
+        "requested": [
+          "protectedMedia"
+        ],
+        "originAllowed": false
+      },
+      "expected": false
+    },
+    {
+      "name": "protected media with another resource",
+      "input": {
+        "requested": [
+          "protectedMedia",
+          "other"
+        ],
+        "originAllowed": true
+      },
+      "expected": false
+    },
+    {
+      "name": "another resource with protected media",
+      "input": {
+        "requested": [
+          "other",
+          "protectedMedia"
+        ],
+        "originAllowed": true
+      },
+      "expected": false
+    },
+    {
+      "name": "protected media asked twice",
+      "input": {
+        "requested": [
+          "protectedMedia",
+          "protectedMedia"
+        ],
+        "originAllowed": true
+      },
+      "expected": false
+    },
+    {
+      "name": "only another resource",
+      "input": {
+        "requested": [
+          "other"
+        ],
+        "originAllowed": true
+      },
+      "expected": false
+    },
+    {
+      "name": "nothing",
+      "input": {
+        "requested": [],
+        "originAllowed": true
+      },
+      "expected": false
+    },
+    {
+      "name": "nothing from a refused origin",
+      "input": {
+        "requested": [],
+        "originAllowed": false
+      },
+      "expected": false
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.feature.connections.LegacySetups
 import net.fstab.tachiai.feature.connections.ProviderInstanceRegistrySnapshot
 import net.fstab.tachiai.feature.connections.ProviderInstanceStore
+import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 import net.fstab.tachiai.platform.diagnostics.OperationStats
 import net.fstab.tachiai.platform.storage.PrivateSecretRevision
 import net.fstab.tachiai.platform.storage.StoreLockStats
@@ -30,7 +31,7 @@ internal class ProviderRouteOwnerReads(
     companion object {
         // Bounds how long a verdict stands without decrypting, for a store
         // whose key became unusable while its record stayed byte-identical.
-        const val VERDICT_MAX_AGE_MS = 30_000L
+        val VERDICT_MAX_AGE_MS = NATIVE_HOST_LIMITS.routeOwnerVerdictMs
         // Process-wide hit/full counts, drained with the store lock costs.
         private val stats = OperationStats(DiagnosticKey.ROUTE_OWNER, "VERDICT_STATS")
         private fun statsNow() = System.nanoTime() / 1_000_000

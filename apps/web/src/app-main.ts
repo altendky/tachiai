@@ -15,6 +15,8 @@ import { AppRouteSettings } from './app-route-settings';
 import { appForeground, onAppForeground } from './app-lifecycle';
 import type { AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
+import { canonicalUuid } from './app-model';
+import { loadedAppModel } from './app-model-loader';
 import type { AppShellLine, DesktopUpdateLine, LicenseFile, LicensesLine, PickerDestination, PickerLine, PickerLiveLookup, RouteStartupStatus, SettingsLine, StreamAvailability, WatchBackground, WatchLine,
   WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
@@ -69,7 +71,7 @@ const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, clas
 const button = (title: string, action: () => void, label = title, className?: string) => {
   const value = node('button', title, className); value.type = 'button'; value.setAttribute('aria-label', label); value.onclick = action; return value;
 };
-const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+const uuid = (value: string) => canonicalUuid(loadedAppModel(), value);
 // The core's name for a screen the picker goes to (watch_navigation).
 const pickerDestination = (screen: Screen): PickerDestination =>
   screen === 'sources' ? 'streams' : screen.startsWith('episodes/') ? 'episodes' : screen === 'routes' ? 'routes'

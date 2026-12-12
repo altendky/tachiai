@@ -5,6 +5,7 @@ import android.util.Log
 import net.fstab.tachiai.BuildConfig
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
 import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.provider.BrowserResourceCategory
@@ -40,7 +41,7 @@ internal class BrowserResourceDiagnostics(
 ) {
     private val enabled = enabled && debug
     private val openedAt = if (this.enabled) clock() else 0L
-    private val budget = NativeDiagnosticBudget<Triple<ResourceEventKind, BrowserResourceCategory, Int?>>(16)
+    private val budget = NativeDiagnosticBudget<Triple<ResourceEventKind, BrowserResourceCategory, Int?>>(NATIVE_HOST_LIMITS.browserResourceEvents)
     private var closed = false
 
     // shouldInterceptRequest runs off the UI thread; synchronize both the budget

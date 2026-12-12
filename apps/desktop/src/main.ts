@@ -13,7 +13,7 @@ import {
 import { applicationMenuTemplate, devToolsShortcut } from './app-menu.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
 import type { DesktopStartupFailure, Text } from '../../../build/core/node/tachiai_core_web.js';
-import { coreDirectory, loadCore, loadModel, type TachiaiModel } from './core.js';
+import { coreDirectory, loadCore, loadModel, useModelDirectory, type TachiaiCore, type TachiaiModel } from './core.js';
 import { DIAGNOSTIC_LOG_DIRECTORY, DiagnosticLog, installDiagnosticIpc } from './diagnostic-log.js';
 import { inspectionPort } from './inspection.js';
 import { installKeepAwakeIpc, KeepAwake } from './keep-awake-ipc.js';
@@ -89,10 +89,10 @@ app.enableSandbox();
 // Routed requests must use their route's TCP proxy: QUIC would bypass it.
 app.commandLine.appendSwitch('disable-quic');
 
-function hardenSession(target: Session): void {
+function hardenSession(target: Session, core: TachiaiCore): void {
   target.setPermissionRequestHandler((contents, permission, callback, details) =>
-    callback(permissionAllowed(permission, details.requestingUrl ?? contents?.getURL())));
-  target.setPermissionCheckHandler((_contents, permission, requestingOrigin) => permissionAllowed(permission, requestingOrigin));
+    callback(permissionAllowed(core, permission, details.requestingUrl ?? contents?.getURL())));
+  target.setPermissionCheckHandler((_contents, permission, requestingOrigin) => permissionAllowed(core, permission, requestingOrigin));
   target.on('will-download', event => event.preventDefault());
 }
 
@@ -107,7 +107,7 @@ function hardenContents(contents: WebContents): void {
   // WebRTC may not send UDP outside the proxy.
   contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   contents.setWindowOpenHandler(({ url }) => {
-    if (externalOpenAllowed(url)) void shell.openExternal(url);
+    if (externalOpenAllowed(loadCore(coreDirectory(app.isPackaged)), url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
 }
@@ -202,6 +202,8 @@ if (!app.requestSingleInstanceLock()) {
     // The route engine, ABEMA renewal's rules, the provider request rules and
     // the startup dialogs' text run on the shared core's Node build.
     const core = loadCore(coreDirectory(app.isPackaged));
+    // Ids are checked with the packaged model (canonicalId).
+    useModelDirectory(coreDirectory(app.isPackaged));
     const literal = (text: Text) => text.parts.map(part => part.kind === 'literal' ? part.text : '').join('');
     // The window's and dialogs' title, the picker's (#1496).
     const appName = literal(core.pickerText({ kind: 'tachiai' }));
@@ -221,9 +223,9 @@ if (!app.requestSingleInstanceLock()) {
     // No menu bar on Linux and Windows; macOS keeps its standard app menu (app-menu.ts).
     const menu = applicationMenuTemplate(process.platform);
     Menu.setApplicationMenu(menu ? Menu.buildFromTemplate(menu) : null);
-    hardenSession(session.defaultSession);
+    hardenSession(session.defaultSession, core);
     const appSession = session.fromPartition(APP_PARTITION);
-    hardenSession(appSession);
+    hardenSession(appSession, core);
     let abemaRuntime: AbemaRuntimeStore | undefined;
     // The desktop's own notices for the Open-source licenses screen (#879).
     // Unpackaged runs have none unless a test supplies a fixture.

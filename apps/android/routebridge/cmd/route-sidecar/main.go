@@ -22,12 +22,15 @@ import (
 	"net.fstab.tachiai/routebridge"
 	"net.fstab.tachiai/routebridge/internal/routeowner"
 	"net.fstab.tachiai/routebridge/internal/routetransport"
+	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
 var credential = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
 // Transport is the model's transport values for the route
-// (reveal_route_transport), carried as a JSON object.
+// (reveal_route_transport), carried as a JSON object. Limits is the core's
+// route_transport_limits, which the desktop passes; without it the process
+// runs with the bridge's defaults, the same values.
 type configuration struct {
 	Kind         string
 	Transport    string
@@ -35,10 +38,24 @@ type configuration struct {
 	Password     string
 	Realm        string
 	AllowedHosts string
+	Limits       transportlimits.Limits
+}
+
+// nativeStartup is set in builds whose routes have a native preparation.
+var nativeStartup bool
+
+// RouteBounds is the route's startup, a native route's allowing for its
+// preparation, and its cleanup.
+func (config configuration) RouteBounds() (time.Duration, time.Duration) {
+	startup := config.Limits.StartupMs
+	if nativeStartup {
+		startup = config.Limits.NativeStartupMs
+	}
+	return transportlimits.Duration(startup), transportlimits.Duration(config.Limits.CleanupMs)
 }
 
 func decodeConfiguration(raw []byte) (configuration, bool) {
-	var config configuration
+	config := configuration{Limits: transportlimits.Default}
 	if len(raw) == 0 || len(raw) > routeowner.MaximumLine || !utf8.Valid(raw) {
 		return config, false
 	}
@@ -65,6 +82,17 @@ func decodeConfiguration(raw []byte) (configuration, bool) {
 			}
 			config.Transport = string(transport)
 			continue
+		case "limits":
+			var limits json.RawMessage
+			if decoder.Decode(&limits) != nil {
+				return configuration{}, false
+			}
+			decoded, err := transportlimits.Decode(limits)
+			if err != nil {
+				return configuration{}, false
+			}
+			config.Limits = decoded
+			continue
 		case "username":
 			target = &config.Username
 		case "password":
@@ -84,7 +112,11 @@ func decodeConfiguration(raw []byte) (configuration, bool) {
 		return configuration{}, false
 	}
 	var extra any
-	if decoder.Decode(&extra) != io.EOF || len(seen) != 6 || constructors[config.Kind] == nil ||
+	required := 6
+	if seen["limits"] {
+		required++
+	}
+	if decoder.Decode(&extra) != io.EOF || len(seen) != required || constructors[config.Kind] == nil ||
 		len(config.Transport) > routetransport.Limit ||
 		len(config.AllowedHosts) == 0 || len(config.AllowedHosts) > 4096 ||
 		strings.ContainsRune(config.Transport, utf8.RuneError) || strings.ContainsRune(config.AllowedHosts, utf8.RuneError) ||
@@ -131,6 +163,8 @@ func makeRoute(ctx context.Context, config configuration) (routeowner.Route, err
 	if !ok {
 		return nil, os.ErrInvalid
 	}
+	// One route a process: its limits apply to everything the route builds.
+	transportlimits.Set(config.Limits)
 	route, err := build(ctx, config.Transport, config.Username, config.Password, config.Realm, config.AllowedHosts)
 	if route == nil {
 		// Never return a typed nil inside the interface.
@@ -144,8 +178,11 @@ func decode(raw []byte) (configuration, time.Duration, bool) {
 	return config, 0, ok
 }
 
-// Native builds raise Startup above their 30 s preparation bound.
-var limits = routeowner.Bounds{Input: 5 * time.Second, Startup: 20 * time.Second, Cleanup: 5 * time.Second}
+// The input bound applies before the configuration, and with it the limits,
+// is read; the configuration's own bounds then apply (RouteBounds).
+var limits = routeowner.Bounds{Input: transportlimits.Duration(transportlimits.Default.InputMs),
+	Startup: transportlimits.Duration(transportlimits.Default.StartupMs),
+	Cleanup: transportlimits.Duration(transportlimits.Default.CleanupMs)}
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--kinds" {

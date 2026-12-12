@@ -1,7 +1,9 @@
 package net.fstab.tachiai.presentation
 
 import java.util.Collections
-import java.util.Locale
+import net.fstab.tachiai.core.FeedPlaybackKind
+import net.fstab.tachiai.core.configuredFeedSourceName
+import net.fstab.tachiai.model.serviceFromToken
 import net.fstab.tachiai.provider.abema.supportedConfiguredAbemaEpisode
 import net.fstab.tachiai.provider.abema.supportedConfiguredAbemaChannel
 import net.fstab.tachiai.provider.abema.supportedConfiguredAbemaSlot
@@ -27,7 +29,7 @@ internal data class ConfiguredPlaybackFeed(
         require(collection == null || service == PrototypeService.ABEMA && kind == PrototypePlaybackKind.REPLAY &&
             (supportedConfiguredAbemaEpisode(resource) || supportedConfiguredAbemaSlot(resource)) &&
             net.fstab.tachiai.provider.abema.supportedConfiguredAbemaCollection(collection))
-        require(resource.providerId.value == service.name.lowercase(Locale.ROOT))
+        require(serviceFromToken(resource.providerId.value) == service.model())
         require(service == PrototypeService.ABEMA &&
             (kind == PrototypePlaybackKind.REPLAY &&
                 (supportedConfiguredAbemaEpisode(resource) || supportedConfiguredAbemaSlot(resource)) ||
@@ -38,16 +40,13 @@ internal data class ConfiguredPlaybackFeed(
     }
 
     val instanceId: String get() = choice.instanceId
-    val diagnosticName: String get() = when {
-        service == PrototypeService.ABEMA && resource.kind == "slot" -> "ABEMA_CONFIGURED_SLOT"
-        service == PrototypeService.ABEMA -> if (kind == PrototypePlaybackKind.LIVE) "ABEMA_CONFIGURED_CHANNEL" else "ABEMA_CONFIGURED_EPISODE"
-        kind == PrototypePlaybackKind.LIVE -> "TWITCH_CONFIGURED_BROADCASTER"
-        else -> "TWITCH_CONFIGURED_VIDEO"
-    }
+    // The core's name for this feed's events (configured_feed_source_name).
+    val diagnosticName: String get() = configuredFeedSourceName(service.toCore(),
+        if (kind == PrototypePlaybackKind.LIVE) FeedPlaybackKind.LIVE else FeedPlaybackKind.REPLAY, resource.kind)
 
     fun resolve(instances: List<ProviderInstance>): ProviderInstance? =
         instances.singleOrNull { it.id == instanceId }?.takeIf { it.service == service &&
-            resource.providerId.value == it.service.name.lowercase(Locale.ROOT) }
+            serviceFromToken(resource.providerId.value) == it.service.model() }
 }
 
 internal data class ConfiguredPlaybackSelection(val a: ConfiguredPlaybackFeed?, val b: ConfiguredPlaybackFeed?) {

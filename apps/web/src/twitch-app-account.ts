@@ -4,7 +4,7 @@ import { TwitchAppAccountStore, validTwitchAppInstance, type TwitchAppAccountSto
   type TwitchAppStoredDocument } from './twitch-app-account-store';
 import { clearedTwitchAppDocument, twitchAppDocumentText, TwitchAppRecordUnreadable } from './twitch-app-grant';
 import { withHandle, type TachiaiModel } from './app-model';
-import { loadAppModel } from './app-model-loader';
+import { loadAppModel, loadedAppModel } from './app-model-loader';
 import { diagnostic } from './diagnostics';
 import type { TwitchCodeField, TwitchNumberField, TwitchOauthEndpoint, TwitchSignInFailure,
   TwitchAccountState, TwitchAuthFailure, TwitchForgetNotice, TwitchSignInProgress, TwitchSignInAction, TwitchSignInEvent,
@@ -262,7 +262,9 @@ export class TwitchAppAccount {
   private readonly resumed = new Set<() => void>();
 
   constructor(readonly instanceId: string, dependencies: TwitchAppAccountDependencies = {}) {
-    if (!validTwitchAppInstance(instanceId)) throw new AccountFailure('storage-failed');
+    // The model checks the id; the app's entry loads it before any account.
+    const given = dependencies.model, checking = given && !(given instanceof Promise) ? given : loadedAppModel();
+    if (!validTwitchAppInstance(checking, instanceId)) throw new AccountFailure('storage-failed');
     this.store = dependencies.store ?? new TwitchAppAccountStore();
     this.fetcher = dependencies.fetch ?? createClosedBrowserFetch(admittedTwitchAppApi);
     this.now = dependencies.now ?? (() => Math.floor(performance.now())); this.wall = dependencies.wallNow ?? (() => Date.now());

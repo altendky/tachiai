@@ -5,12 +5,12 @@
 // beside it. It imports only app-model.ts, so the desktop main process can
 // compile it without the browser code; the model module is passed in.
 
-import { wellFormed, type TachiaiModel } from './app-model.js';
+import { canonicalUuid, wellFormed, type TachiaiModel, type UuidModel } from './app-model.js';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export const validTwitchAppInstance = (value: unknown): value is string => typeof value === 'string' &&
-  UUID.test(value) && value !== '00000000-0000-0000-0000-000000000001';
-export const validTwitchAppRevision = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
+// Ids are the model's canonical UUIDs; nothing is one without the model.
+export const validTwitchAppInstance = (model: UuidModel | undefined, value: unknown): value is string =>
+  canonicalUuid(model, value) && value !== '00000000-0000-0000-0000-000000000001';
+export const validTwitchAppRevision = (model: UuidModel | undefined, value: unknown): value is string => canonicalUuid(model, value);
 export const accountRecord = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object' &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value)) && Reflect.ownKeys(value).every(key => typeof key === 'string') &&
   Reflect.ownKeys(value).sort().join(',') === [...keys].sort().join(',') &&
@@ -27,8 +27,8 @@ export const TWITCH_APP_DOCUMENT_LIMIT = 16384;
 // windows). Never include it in app configuration, UI summaries,
 // diagnostics or URLs.
 export interface TwitchAppStoredDocument { revision: string; document: string }
-export function validTwitchAppStoredDocument(value: unknown): value is TwitchAppStoredDocument {
-  return accountRecord(value, ['revision', 'document']) && validTwitchAppRevision(value.revision) && typeof value.document === 'string' &&
+export function validTwitchAppStoredDocument(model: UuidModel | undefined, value: unknown): value is TwitchAppStoredDocument {
+  return accountRecord(value, ['revision', 'document']) && validTwitchAppRevision(model, value.revision) && typeof value.document === 'string' &&
     value.document.length <= TWITCH_APP_DOCUMENT_LIMIT && wellFormed(value.document);
 }
 const text = (bytes: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -44,7 +44,7 @@ export function twitchAppDocumentText(record: TwitchGrantRecord, model: Pick<Tac
 // A document the model reads for this instance, in its canonical form. A
 // record of another client or a newer version is kept as it is (#991 Q9).
 export function checkedTwitchAppDocument(model: TachiaiModel, document: unknown, instanceId: string): string {
-  if (typeof document !== 'string' || document.length > TWITCH_APP_DOCUMENT_LIMIT || !wellFormed(document) || !validTwitchAppInstance(instanceId))
+  if (typeof document !== 'string' || document.length > TWITCH_APP_DOCUMENT_LIMIT || !wellFormed(document) || !validTwitchAppInstance(model, instanceId))
     throw storageError();
   let canonical: string;
   try { canonical = twitchAppDocumentText(model.twitchGrantFromStorageBytes(new TextEncoder().encode(document), instanceId), model); }
@@ -55,7 +55,7 @@ export function checkedTwitchAppDocument(model: TachiaiModel, document: unknown,
 // A record the former web store wrote ({schema: 1, instanceId, revision,
 // grant}), migrated by the model; a record it refuses throws and is kept.
 export function migratedTwitchAppDocument(model: TachiaiModel, former: unknown, instanceId: string): string {
-  if (!validTwitchAppInstance(instanceId)) throw storageError();
+  if (!validTwitchAppInstance(model, instanceId)) throw storageError();
   let encoded: Uint8Array;
   try { encoded = new TextEncoder().encode(JSON.stringify(former)); } catch { throw storageError(); }
   try { return twitchAppDocumentText(model.migrateFromWebTwitchGrant(encoded, instanceId, crypto.randomUUID()), model); }
@@ -63,9 +63,9 @@ export function migratedTwitchAppDocument(model: TachiaiModel, former: unknown, 
 }
 // A former record with no grant: what Forget writes in a tab still running
 // the former code.
-export const formerTwitchAppForget = (value: unknown, instanceId: string): boolean =>
+export const formerTwitchAppForget = (model: UuidModel | undefined, value: unknown, instanceId: string): boolean =>
   accountRecord(value, ['schema', 'instanceId', 'revision', 'grant']) && value.schema === 1 && value.instanceId === instanceId &&
-  validTwitchAppRevision(value.revision) && value.grant === null;
+  validTwitchAppRevision(model, value.revision) && value.grant === null;
 // The cleared record Forget writes, with a new generation.
 export const clearedTwitchAppDocument = (model: TachiaiModel, instanceId: string): string =>
   twitchAppDocumentText(model.twitchGrantCleared(instanceId, crypto.randomUUID()), model);

@@ -5,6 +5,7 @@ import net.fstab.tachiai.core.DiagnosticField
 import net.fstab.tachiai.core.DiagnosticKey
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 
 internal enum class FailureJournalLoss { QUEUE_FULL, STORAGE }
 
@@ -20,9 +21,9 @@ internal class FailureJournalWriter(
     private val write: (List<FailureObservation>) -> Unit,
     private val lost: (FailureJournalLoss) -> Unit = {},
     private val log: (List<DiagnosticField>) -> Unit = {},
-    private val capacity: Int = 256,
-    private val maxBatch: Int = 32,
-    private val idleMs: Long = 5_000,
+    private val capacity: Int = NATIVE_HOST_LIMITS.failureJournalQueue,
+    private val maxBatch: Int = NATIVE_HOST_LIMITS.failureJournalBatch,
+    private val idleMs: Long = NATIVE_HOST_LIMITS.failureJournalIdleMs,
     private val start: (Runnable) -> Thread = { Thread(it, "TachiaiFailureJournal").apply { isDaemon = true } },
 ) {
     private class Entry(val value: FailureObservation, val queuedAtMs: Long)

@@ -13,6 +13,7 @@
 mod abema;
 mod browser;
 mod catalog;
+mod external;
 pub(crate) mod json;
 mod redirect;
 mod route_hosts;
@@ -27,6 +28,7 @@ mod xml;
 pub use abema::*;
 pub use browser::*;
 pub use catalog::*;
+pub use external::*;
 pub use redirect::*;
 pub use route_hosts::*;
 pub use scrub::*;

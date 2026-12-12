@@ -1318,12 +1318,28 @@ runs and whether the session plans its startup restore or, after a feed
 retry once both feeds play, its restart. A host without an advertisement
 signal reports none, one without building delay never waits for both feeds
 to play first, and one without timeline evidence passes no correction to the
-session. The web's `PairOffsetRun` keeps its restore opt-out in the core's
-retry intent (`viewer_retry_intent_apply`), as Android's
-`ViewerRetryIntentPolicy` does, and gives it the same inputs: an automatic
-retry restores the offset only if it was applied when the feed first failed
-(Android's `automaticPairRestoreWanted`), which Play, Pause, a timing change
-or the Offset toggle clears and a manual retry sets.
+session. Each viewer run's flags around its session are the core's too
+(#1557): `pair_offset_run_apply` keeps loading, the superseded startup
+restore, the lost baseline, a restore waiting for both feeds to play and the
+incident's restore, and returns the session, estimate and retry intent calls
+each event makes. `pair_offset_run_readback` gives the Timing readback.
+Android's `PairOffsetRun` and the web's `PairOffsetRun` keep the restore
+opt-out in the core's retry intent (`viewer_retry_intent_apply`), as
+Android's `ViewerRetryIntentPolicy` does, with the same inputs. An automatic
+retry restores the offset only if it was applied when the feed first failed.
+Cancelled retry bursts (`feed_retry_burst_cancelled`) clear that, and a
+manual retry sets it.
+
+A feed's preparation is the core's `feed_prepare_step` on Android's viewer
+tick. It covers:
+
+- the resume rule: only a replay slot whose player shows a replay resumes,
+  `feed_prepare_resumes`;
+- the live window wait and its `LIVE_POSITION_FAILED` deadline;
+- the seek checks.
+
+The web opens and resumes its feeds asynchronously and applies the same
+resume rule and live window check.
 
 The Mark vectors (`conformance/timing/mark`) are not recordings: their
 inputs are those of Android's `NativeMarkedAlignmentPlannerTest` and

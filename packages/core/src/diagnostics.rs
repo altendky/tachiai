@@ -1629,6 +1629,18 @@ pub fn diagnostic_page_tags() -> Vec<DiagnosticTag> {
     ]
 }
 
+/// The fastest playback rate a diagnostic line records.
+const MAX_DIAGNOSTIC_SPEED: f64 = 8.0;
+
+/// A player's playback rate in parts per million for a diagnostic line
+/// (#1557, Android's viewer): a finite rate above 0 and at most 8, rounded;
+/// `None` for any other rate.
+#[export]
+pub fn diagnostic_speed_ppm(rate: f64) -> Option<i64> {
+    (rate.is_finite() && rate > 0.0 && rate <= MAX_DIAGNOSTIC_SPEED)
+        .then(|| (rate * 1_000_000.0).round() as i64)
+}
+
 fn push_fields(line: &mut String, fields: &[DiagnosticField]) {
     for field in fields.iter().take(MAX_FIELDS) {
         line.push(' ');

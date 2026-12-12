@@ -274,6 +274,7 @@ functions! {
     diagnostic_event_line(tag, event, fields);
     diagnostic_page_tags();
     diagnostic_line(tag, fields);
+    diagnostic_speed_ppm(rate);
     operation_stats_limits();
     operation_stats_name_valid(kind, name);
     operation_stats_drain(window, now_ms, force);
@@ -319,6 +320,11 @@ functions! {
     feed_auto_recovery_apply(state, events);
     feed_configuration_change(change);
     feed_ended_reason(player_ended, playing_ad, kind);
+    feed_prepare_resumes(replay_slot, sample);
+    feed_prepare_seek_failure(step, outcome, target_ms);
+    feed_prepare_step(input);
+    feed_session_event_failure(event);
+    feed_waiting_lookup(waiting, provider);
     feed_failure_is_valid(failure);
     feed_failure_latch_apply(state, events);
     feed_failure_message(failure, viewer, checked_at_epoch_ms);
@@ -612,6 +618,9 @@ functions! {
     pair_offset_restore_delta_ms(saved_a, saved_b, a, b);
     pair_offset_restores_after_resume(resumed, feeds);
     pair_offset_restore_step(input);
+    pair_offset_run_apply(state, events);
+    pair_offset_run_readback(state, session, owner, bound, timeline);
+    pair_offset_run_start(pair);
     pair_offset_resume_baseline_ms(resumed, a, b);
     pair_offset_retry_apply(state, events);
     pair_offset_session_apply(state, events);

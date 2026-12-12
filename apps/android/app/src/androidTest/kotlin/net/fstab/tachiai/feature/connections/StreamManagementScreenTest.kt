@@ -87,8 +87,6 @@ class StreamManagementScreenTest {
         var state by mutableStateOf(StreamManagementState(instance, configured = emptyList(),
             capabilities = CatalogCapabilities(browse = CatalogAccess.AVAILABLE, search = CatalogAccess.AVAILABLE,
                 lookup = CatalogAccess.AVAILABLE, children = CatalogAccess.AVAILABLE,
-                childrenTitle = if (service == PrototypeService.TWITCH) "Videos" else "Items",
-                childrenHeadingPrefix = if (service == PrototypeService.TWITCH) "Videos from" else "Items under",
                 childCapabilities = listOf(
                     CatalogChildrenCapability("channel", CatalogIntent.CHANNEL, CatalogAccess.AVAILABLE,
                         if (service == PrototypeService.TWITCH) "Browse videos" else "Browse programs",

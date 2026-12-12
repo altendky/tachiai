@@ -98,9 +98,6 @@ class AbemaMetadataRuntimeDeviceTest {
     @Test fun actualOwnedJavaScriptValidatesAndDiscardsOnlySyntheticDeviceChallengeWithNetworkingBlocked() {
         ownedRuntime("VERIFY_DEVICE_AUTHORIZATION", "CHALLENGE_VALIDATED_AND_DISCARDED", 3)
     }
-    @Test fun actualOwnedJavaScriptPreparesOnlyPrivateBoundAccountChallengeWithNetworkingBlocked() {
-        ownedRuntime("PREPARE_ACCOUNT_LINK", "ACCOUNT_LINK_READY", 3)
-    }
     @Test fun actualOwnedJavaScriptPreparesOnlyPrivateGuestProfileValidationContextWithNetworkingBlocked() {
         ownedRuntime("PREPARE_ACCOUNT_VALIDATION", "ACCOUNT_VALIDATION_READY", 2)
     }
@@ -266,13 +263,12 @@ class AbemaMetadataRuntimeDeviceTest {
                 }
                 urls.map(::read)
             }
-            var challenge: net.fstab.tachiai.provider.abema.account.AbemaAccountChallenge? = null
             var tokenCategory: String? = null
-            if (operation in setOf("VERIFY_PROFILE", "VERIFY_DEVICE_AUTHORIZATION", "OBSERVE_DEVICE_TOKEN", "PREPARE_ACCOUNT_LINK",
+            if (operation in setOf("VERIFY_PROFILE", "VERIFY_DEVICE_AUTHORIZATION", "OBSERVE_DEVICE_TOKEN",
                     "PREPARE_ACCOUNT_VALIDATION")) {
                 val profile = abemaGuestProfileRead(read(AbemaMetadataRuntimePolicy.profileUrl(guest.userId)))
                 assertEquals(guest.userId, profile)
-                if (operation in setOf("VERIFY_DEVICE_AUTHORIZATION", "OBSERVE_DEVICE_TOKEN", "PREPARE_ACCOUNT_LINK")) {
+                if (operation in setOf("VERIFY_DEVICE_AUTHORIZATION", "OBSERVE_DEVICE_TOKEN")) {
                     val body = checkNotNull(evaluate("window.__tachiaiGuest_$nonce.challengeBody(${JSONObject.quote(guest.userId)})"))
                     assertTrue(abemaChallengeBodyRead(body, guest.userId))
                     val device = checkNotNull(abemaDeviceChallengeRead(answer("challenge()").second))
@@ -282,14 +278,9 @@ class AbemaMetadataRuntimeDeviceTest {
                         val tokenBody = checkNotNull(evaluate("window.__tachiaiGuest_$nonce.tokenBody(" +
                             "${JSONObject.quote(device.deviceCode)}, ${device.expiresIn})"))
                         assertTrue(net.fstab.tachiai.provider.abema.account.validAbemaTokenBody(tokenBody, guest.userId, device.deviceCode))
-                        if (operation == "PREPARE_ACCOUNT_LINK") challenge = net.fstab.tachiai.provider.abema.account.abemaAccountChallenge(
-                            guest.userId, guest.bearer, guest.userId, device.deviceCode, tokenBody, device.verificationUri,
-                            device.expiresIn, 1000, 1001)
-                        else {
-                            val (reply, text) = answer("deviceToken()")
-                            tokenCategory = abemaDeviceTokenRead(reply.getString("http"), reply.optString("schema").ifEmpty { null }, text)
-                            assertFalse(reply.toString().contains("PRIVATE"))
-                        }
+                        val (reply, text) = answer("deviceToken()")
+                        tokenCategory = abemaDeviceTokenRead(reply.getString("http"), reply.optString("schema").ifEmpty { null }, text)
+                        assertFalse(reply.toString().contains("PRIVATE"))
                     }
                 }
             }
@@ -298,12 +289,6 @@ class AbemaMetadataRuntimeDeviceTest {
             assertEquals(expected, status?.optString("state")); assertEquals("NONE", status?.optString("failure"))
             assertEquals(2, status?.length())
             assertFalse(status.toString().contains("PRIVATE")); assertFalse(status.toString().contains("FIXTURE"))
-            if (operation == "PREPARE_ACCOUNT_LINK") {
-                val link = checkNotNull(challenge)
-                assertEquals("FIXTURE_USER", link.guestId); assertEquals(link.guestId, link.clientId)
-                assertEquals("PRIVATE_DEVICE_CODE", link.deviceCode); assertEquals(301_000L, link.deadlineElapsedMs)
-                assertFalse(link.toString().contains("PRIVATE"))
-            }
             if (operation == "PREPARE_ACCOUNT_VALIDATION") {
                 val context = net.fstab.tachiai.provider.abema.account.abemaAccountValidationContext(guest.userId, guest.bearer, 46000, 1001)
                 assertEquals("FIXTURE_USER", context.guestId); assertEquals("FIXTURE_ACCESS", context.guestBearer)
@@ -360,18 +345,17 @@ class AbemaMetadataRuntimeDeviceTest {
                   JSON.parse(requests[3].options.body).device_type===3})""")!!
             val observed = JSONObject(publicShape)
             assertEquals(count, observed.getInt("count")); assertTrue(observed.getBoolean("omit"))
-            assertEquals(operation in setOf("VERIFY_PROFILE", "VERIFY_DEVICE_AUTHORIZATION", "OBSERVE_DEVICE_TOKEN", "PREPARE_ACCOUNT_LINK", "PREPARE_ACCOUNT_VALIDATION"), observed.getBoolean("profile"))
+            assertEquals(operation in setOf("VERIFY_PROFILE", "VERIFY_DEVICE_AUTHORIZATION", "OBSERVE_DEVICE_TOKEN", "PREPARE_ACCOUNT_VALIDATION"), observed.getBoolean("profile"))
             assertEquals(operation in setOf("VERIFY_EPISODE", "FETCH_EPISODE"), observed.getBoolean("episode"))
             assertEquals(operation == "FETCH_SERIES", observed.getBoolean("series"))
             assertEquals(operation == "FETCH_SLOT", observed.getBoolean("slot"))
             assertEquals(operation == "FETCH_SCHEDULE", observed.getBoolean("schedule"))
             assertEquals(operation == "FETCH_SEARCH", observed.getBoolean("search"))
-            assertEquals(operation in setOf("VERIFY_DEVICE_AUTHORIZATION", "OBSERVE_DEVICE_TOKEN", "PREPARE_ACCOUNT_LINK"), observed.getBoolean("challenge"))
+            assertEquals(operation in setOf("VERIFY_DEVICE_AUTHORIZATION", "OBSERVE_DEVICE_TOKEN"), observed.getBoolean("challenge"))
             assertEquals(operation == "OBSERVE_DEVICE_TOKEN", observed.getBoolean("token"))
             assertEquals("[\"status\",\"stop\",\"guest\",\"bind\"" + when (operation) {
                 "GUEST_ONLY" -> ""
                 "VERIFY_DEVICE_AUTHORIZATION" -> ",\"fetch\",\"challengeBody\",\"challenge\""
-                "PREPARE_ACCOUNT_LINK" -> ",\"fetch\",\"challengeBody\",\"challenge\",\"tokenBody\""
                 "OBSERVE_DEVICE_TOKEN" -> ",\"fetch\",\"challengeBody\",\"challenge\",\"tokenBody\",\"deviceToken\""
                 else -> ",\"fetch\""
             } + ",\"reply\",\"body\",\"release\",\"complete\"]", observed.getJSONArray("names").toString())

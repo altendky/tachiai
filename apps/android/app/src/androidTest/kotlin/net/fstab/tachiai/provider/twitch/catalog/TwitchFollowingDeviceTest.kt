@@ -17,6 +17,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.TwitchFollowingAnswer
 import net.fstab.tachiai.feature.connections.legacyProviderSettings
 import net.fstab.tachiai.feature.connections.providerInstanceStore
 import net.fstab.tachiai.platform.network.connectionProfileStore
@@ -292,7 +293,7 @@ class TwitchFollowingDeviceTest {
                         try {
                             if (request.operation == TwitchHelixOperation.FOLLOWED) {
                                 stage = ProbeStage.FOLLOWING_PARSE
-                                val page = parseTwitchFollowing(response)
+                                val page = (twitchFollowingPage(response) as TwitchFollowingAnswer.Followed).page
                                 followedCount = (if (followedCount < 0) 0 else followedCount) + page.items.size
                                 admitted(page.items.size <= PAGE_LIMIT && page.items.map { it.id }.distinct().size == page.items.size,
                                     ProbeFailure.FOLLOWING_SHAPE)

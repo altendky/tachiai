@@ -415,6 +415,11 @@ adb shell am start -n net.fstab.tachiai/.MainActivity \
   --es net.fstab.tachiai.extra.TWITCH_CHANNEL bobross
 ```
 
+The `TWITCH_SIGN_IN` session probe, its `TWITCH_WEB_MODE` comparisons and its
+packaged session page were retired in
+[#1502](https://github.com/altendky/tachiai/issues/1502); this launch no longer
+exists, and the observations below remain as historical evidence.
+
 The next device comparison is user-confirmed login and original seek-bar
 availability, backward/forward and pause retention through Twitch's own
 controls, then the same checks in the embed. Compare Low Latency on and off

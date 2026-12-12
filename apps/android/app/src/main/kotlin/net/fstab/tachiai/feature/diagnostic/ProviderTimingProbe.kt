@@ -38,8 +38,6 @@ internal class ProviderTimingAdapter(
     val provider: String,
     val kind: String,
     private val resource: String,
-    private val allowsExternalNavigation: Boolean = true,
-    private val suppressScriptDialogsAndConsole: Boolean = false,
 ) : ProviderAdapter {
     private val selected: URI
     init {
@@ -59,12 +57,8 @@ internal class ProviderTimingAdapter(
     override val id = ProviderId("provider-timing-probe")
     override val displayName = "$provider $kind timing probe"
     override fun browserRequest(resource: ResourceLocator): BrowserRequest =
-        if (provider == "abema") BrowserRequest(selected.toString(), browserIdentity = BrowserIdentity.DESKTOP_CHROME,
-            allowsExternalNavigation = allowsExternalNavigation,
-            suppressScriptDialogsAndConsole = suppressScriptDialogsAndConsole)
-        else BrowserRequest(selected.toString(), isPackagedAsset = true, acceptsThirdPartyCookies = true,
-            allowsExternalNavigation = allowsExternalNavigation,
-            suppressScriptDialogsAndConsole = suppressScriptDialogsAndConsole)
+        if (provider == "abema") BrowserRequest(selected.toString(), browserIdentity = BrowserIdentity.DESKTOP_CHROME)
+        else BrowserRequest(selected.toString(), isPackagedAsset = true, acceptsThirdPartyCookies = true)
 
     override fun isTopLevelNavigationAllowed(uri: URI): Boolean =
         if (provider == "abema")

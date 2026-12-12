@@ -18,7 +18,7 @@ class AbemaGuestDeviceAuthorizationPolicyTest {
             assertFalse(AbemaMetadataRuntimePolicy.allows(challenge, false, method, operation))
         assertFalse(AbemaMetadataRuntimePolicy.allows(challenge, true, "POST", operation))
         for (other in AbemaMetadataRuntimeOperation.entries.filter { it !in setOf(operation,
-            AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK) }) {
+            AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN) }) {
             val id = if (other == AbemaMetadataRuntimeOperation.FETCH_EPISODE) "fixture-episode" else null
             val series = if (other == AbemaMetadataRuntimeOperation.FETCH_SERIES) AbemaSeriesPageRequest("fixture-series") else null
             val slot = if (other == AbemaMetadataRuntimeOperation.FETCH_SLOT) AbemaSlotRequest("fixture-channel", "fixture-slot") else null
@@ -45,22 +45,8 @@ class AbemaGuestDeviceAuthorizationPolicyTest {
         assertFalse(csp.contains("/device/token")); assertFalse(csp.contains("/accessToken")); assertFalse(csp.contains("/video/"))
     }
 
-    @Test fun explicitAccountLinkAdmitsOneMatchedChallengeWithoutTokenPollingOrOtherGuestExpansion() {
-        val linking = AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK
-        val admission = AbemaMetadataRequestAdmission(linking)
+    @Test fun guestAndEpisodeOperationsAdmitNoChallengeOrToken() {
         val token = URI(AbemaMetadataRuntimePolicy.DEVICE_TOKEN)
-        assertFalse(admission.admit(challenge, false, "POST"))
-        assertTrue(admission.admit(guest, false, "POST"))
-        assertFalse(admission.admit(challenge, false, "POST"))
-        assertTrue(admission.admit(profile, false, "OPTIONS", preflight))
-        assertFalse(admission.admit(URI("${AbemaMetadataRuntimePolicy.PROFILE_ORIGIN}/v1/users/OTHER"), false, "GET"))
-        assertTrue(admission.admit(profile, false, "GET"))
-        assertTrue(admission.admit(challenge, false, "POST"))
-        assertFalse(admission.admit(challenge, false, "POST"))
-        assertFalse(admission.admit(token, false, "POST"))
-        assertFalse(AbemaMetadataRuntimePolicy.allows(token, false, "POST", linking))
-        assertTrue(AbemaMetadataRuntimePolicy.contentSecurityPolicy(linking).contains(AbemaMetadataRuntimePolicy.CHALLENGE))
-        assertFalse(AbemaMetadataRuntimePolicy.contentSecurityPolicy(linking).contains(AbemaMetadataRuntimePolicy.DEVICE_TOKEN))
         for (existing in listOf(AbemaMetadataRuntimeOperation.GUEST_ONLY, AbemaMetadataRuntimeOperation.VERIFY_PROFILE,
             AbemaMetadataRuntimeOperation.VERIFY_EPISODE, AbemaMetadataRuntimeOperation.FETCH_EPISODE)) {
             val id = if (existing == AbemaMetadataRuntimeOperation.FETCH_EPISODE) "fixture-episode" else null

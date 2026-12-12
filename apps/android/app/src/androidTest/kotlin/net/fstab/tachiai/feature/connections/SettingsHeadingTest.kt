@@ -60,7 +60,7 @@ class SettingsHeadingTest {
     @Test fun providersReproductionKeepsHelpWithTitleAndBackUsesOriginalDestination() {
         var backs = 0
         compose.setContent { TachiaiPrototypeTheme {
-            ProviderInstancesScreen(defaultProviderInstances(), emptyList(), false, null, {}, { _, _, _ -> }, { backs++ })
+            ProviderInstancesScreen(defaultProviderInstances(), false, null, {}, { backs++ }, {})
         } }
         val title = compose.onNodeWithText("Providers").fetchSemanticsNode().boundsInRoot
         val info = compose.onNodeWithContentDescription("Info about Providers").fetchSemanticsNode().boundsInRoot

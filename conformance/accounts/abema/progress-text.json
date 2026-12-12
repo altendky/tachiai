@@ -68,20 +68,6 @@
       }
     },
     {
-      "name": "approval ready",
-      "input": {
-        "progress": "approvalReady"
-      },
-      "expected": {
-        "parts": [
-          {
-            "kind": "literal",
-            "text": "Ready to open ABEMA approval."
-          }
-        ]
-      }
-    },
-    {
       "name": "waiting approval",
       "input": {
         "progress": "waitingApproval"
@@ -96,20 +82,6 @@
       }
     },
     {
-      "name": "polling",
-      "input": {
-        "progress": "polling"
-      },
-      "expected": {
-        "parts": [
-          {
-            "kind": "literal",
-            "text": "Checking approval…"
-          }
-        ]
-      }
-    },
-    {
       "name": "forgetting",
       "input": {
         "progress": "forgetting"
@@ -119,34 +91,6 @@
           {
             "kind": "literal",
             "text": "Forgetting ABEMA account…"
-          }
-        ]
-      }
-    },
-    {
-      "name": "enforcement proven",
-      "input": {
-        "progress": "enforcementProven"
-      },
-      "expected": {
-        "parts": [
-          {
-            "kind": "literal",
-            "text": "ABEMA authorization check passed."
-          }
-        ]
-      }
-    },
-    {
-      "name": "enforcement not proven",
-      "input": {
-        "progress": "enforcementNotProven"
-      },
-      "expected": {
-        "parts": [
-          {
-            "kind": "literal",
-            "text": "ABEMA authorization could not be confirmed."
           }
         ]
       }

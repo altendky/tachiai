@@ -15,12 +15,15 @@ class ConfiguredRecoveryCheckpointTest {
     private val staleInstance = "abcdef12-1234-1234-1234-123456789abc"
     private val choice = ConfiguredFeedChoice(staleItem, staleInstance)
     private val assignments = ConfiguredFeedAssignments(choice, choice)
-    private val legacy = PrototypeFeedAssignments(
-        PrototypeFeedChoice(PrototypeSource.TWITCH_REPLAY, staleInstance),
-        PrototypeFeedChoice(PrototypeSource.ABEMA_REPLAY, defaultProviderInstanceId(PrototypeService.ABEMA)),
-    )
+    private val legacyA = PrototypeFeedChoice(PrototypeSource.TWITCH_REPLAY, staleInstance)
+    private val legacyB = PrototypeFeedChoice(PrototypeSource.ABEMA_REPLAY, defaultProviderInstanceId(PrototypeService.ABEMA))
     private fun file(directory: File, cached: Boolean = true) = File(directory, ConfiguredRecoveryCheckpoint.fileName(cached))
-    private fun legacyFile(directory: File, cached: Boolean = true) = File(directory, PrototypeRecoveryCheckpoint.fileName(cached))
+    // The v1 prototype checkpoint shared this file name.
+    private fun legacyFile(directory: File, cached: Boolean = true) = file(directory, cached)
+    // A v1 prototype checkpoint, as that version wrote it.
+    private fun writeLegacy(directory: File, cached: Boolean = true) = legacyFile(directory, cached).writeText(
+        "tachiai-prototype-recovery-v1\nPRESENT\t${if (cached) "CACHED" else "HISTORICAL"}\n" +
+            "A\tCHOICE\t${encodePrototypeFeedChoice(legacyA)}\nB\tCHOICE\t${encodePrototypeFeedChoice(legacyB)}\n")
 
     @Test fun `absent checkpoint remains distinct from an explicitly unassigned draft`() {
         val directory = temporary.newFolder()
@@ -60,8 +63,8 @@ class ConfiguredRecoveryCheckpointTest {
     @Test fun `legacy checkpoint migrates to deterministic item identities and retains instance identities`() {
         for (cached in listOf(true, false)) {
             val directory = temporary.newFolder()
-            PrototypeRecoveryCheckpoint(directory, cached).write(legacy)
-            val expected = ConfiguredFeedAssignments(configuredChoice(checkNotNull(legacy.a)), configuredChoice(checkNotNull(legacy.b)))
+            writeLegacy(directory, cached)
+            val expected = ConfiguredFeedAssignments(configuredChoice(legacyA), configuredChoice(legacyB))
             assertEquals(ConfiguredRecoveryCheckpoint.Result.Restored(expected), ConfiguredRecoveryCheckpoint(directory, cached).consume())
             assertEquals(staleInstance, expected.a?.instanceId)
             assertEquals(configuredLegacyId(staleInstance, PrototypeSource.TWITCH_REPLAY), expected.a?.itemId)
@@ -73,13 +76,12 @@ class ConfiguredRecoveryCheckpointTest {
 
     @Test fun `new unassigned draft replaces legacy choices without resurrection`() {
         val directory = temporary.newFolder()
-        PrototypeRecoveryCheckpoint(directory, true).write(legacy)
+        writeLegacy(directory)
         val checkpoint = ConfiguredRecoveryCheckpoint(directory, true)
         checkpoint.write(ConfiguredFeedAssignments(null, null))
-        assertEquals(legacyFile(directory), file(directory))
         assertEquals(ConfiguredRecoveryCheckpoint.Result.Restored(ConfiguredFeedAssignments(null, null)), checkpoint.consume())
         assertEquals(ConfiguredRecoveryCheckpoint.Result.Absent, checkpoint.consume())
-        assertEquals(PrototypeRecoveryCheckpoint.Result.Absent, PrototypeRecoveryCheckpoint(directory, true).consume())
+        assertFalse(legacyFile(directory).exists())
     }
 
     @Test fun `invalid legacy checkpoint is preserved and does not become defaults`() {
@@ -144,7 +146,7 @@ class ConfiguredRecoveryCheckpointTest {
 
     @Test fun `symlink checkpoint or directory never touches existing legacy data or target`() {
         val directory = temporary.newFolder()
-        PrototypeRecoveryCheckpoint(directory, true).write(legacy)
+        writeLegacy(directory)
         val legacyBytes = legacyFile(directory).readBytes()
         val target = File(directory, "untouched")
         Files.move(file(directory).toPath(), target.toPath())

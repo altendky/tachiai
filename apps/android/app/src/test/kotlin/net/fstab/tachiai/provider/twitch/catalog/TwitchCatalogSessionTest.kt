@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.provider.twitch.DeviceAuthResponse
 import net.fstab.tachiai.provider.twitch.SMART_TV_TWITCH_CLIENT_ID
+import net.fstab.tachiai.provider.twitch.TWITCH_ACCOUNT_POLICY
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -459,11 +460,11 @@ class TwitchCatalogSessionTest {
             val fixture = Fixture(); fixture.connect(1000); val session = fixture.session()
             fixture.clock.advance(1000)
             fixture.requests.refresh = {
-                if (delayRefresh) fixture.clock.advance(TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS)
+                if (delayRefresh) fixture.clock.advance(TWITCH_ACCOUNT_POLICY.acceptanceMs)
                 DeviceAuthResponse(200, token().fields - "expires_in")
             }
             fixture.requests.validate = {
-                if (!delayRefresh) fixture.clock.advance(TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS)
+                if (!delayRefresh) fixture.clock.advance(TWITCH_ACCOUNT_POLICY.acceptanceMs)
                 validation()
             }
             val result = session.validate()
@@ -859,7 +860,7 @@ class TwitchCatalogSessionTest {
         fixture.requests.validate = { validation(seconds = 0) }
         val session = fixture.session(); val old = session.validate().lease!!
         fixture.requests.refresh = {
-            fixture.clock.advance(TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS)
+            fixture.clock.advance(TWITCH_ACCOUNT_POLICY.acceptanceMs)
             DeviceAuthResponse(200, token().fields - "expires_in")
         }
         val expired = session.onUnauthorized(old)

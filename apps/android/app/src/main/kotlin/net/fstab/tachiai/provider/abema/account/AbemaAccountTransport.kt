@@ -32,7 +32,6 @@ internal interface AbemaAccountTransport : AutoCloseable {
     fun profile(id: String, bearer: String): AbemaAccountProfileResult
     fun subscriptionProfile(id: String, bearer: String): AbemaSubscriptionProfileResult = AbemaSubscriptionProfileResult.Inconclusive
     fun emailRegistration(id: String, bearer: String): AbemaAccountEmailResult = AbemaAccountEmailResult.INCONCLUSIVE
-    fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult
     fun cancelActiveRequest()
 }
 
@@ -146,7 +145,7 @@ internal class AbemaAccountHttpTransport(
         if (handle != null && handle.retainedOnce.compareAndSet(false, true)) retained.add(handle)
     }
     private class Reply(val status: Int, val body: String?) { override fun toString() = "AbemaAccountReply(redacted)" }
-    private fun request(url: URL, bearer: String, body: String? = null, deadline: Long? = null): Reply {
+    private fun request(url: URL, bearer: String): Reply {
         val revision = synchronized(lock) {
             if (closed || poisoned || busy) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
             busy = true; this.revision
@@ -157,8 +156,6 @@ internal class AbemaAccountHttpTransport(
             if (!synchronized(lock) { !closed && !poisoned && this.revision == revision } || !canRequest())
                 throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
             val now = elapsedMs()
-            if (deadline != null && now >= deadline)
-                throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
             if (began < 0 || now < began || now - began >= ABEMA_ACCOUNT_LIMITS.requestMs)
                 throw AbemaAccountException(AbemaAccountFailure.TIME_LIMIT_REACHED)
         }
@@ -174,26 +171,18 @@ internal class AbemaAccountHttpTransport(
             if (connection.url.toExternalForm() != url.toExternalForm()) accountRefused()
             connection.instanceFollowRedirects = false; connection.useCaches = false
             connection.connectTimeout = 10_000; connection.readTimeout = 10_000
-            connection.requestMethod = if (body == null) "GET" else "POST"
+            connection.requestMethod = "GET"
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Authorization", "Bearer $bearer")
-            if (body != null) {
-                val bytes = body.toByteArray(Charsets.UTF_8)
-                if (bytes.size > ABEMA_ACCOUNT_BYTES.requestBytes) accountRefused()
-                connection.doOutput = true; connection.setFixedLengthStreamingMode(bytes.size)
-                connection.setRequestProperty("Content-Type", "application/json")
-                try { connection.outputStream.use { checkCurrent(); it.write(bytes); checkCurrent() } }
-                finally { bytes.fill(0) }
-            }
             checkCurrent(); val status = connection.responseCode; refuseProviderRedirect(connection, status); checkCurrent()
             if (connection.url.toExternalForm() != url.toExternalForm()) accountRefused()
             // Unknown success/refusal/redirect never opens a response body.
-            if (status != 200 && !(body != null && status == 400)) return Reply(status, null)
+            if (status != 200) return Reply(status, null)
             val type = connection.contentType ?: accountRefused()
             if (!abemaAccountContentType(type)) accountRefused()
             val length = connection.contentLengthLong
             if (length > ABEMA_ACCOUNT_BYTES.responseBytes) accountRefused()
-            input = if (status == 400) connection.errorStream ?: accountRefused() else connection.inputStream
+            input = connection.inputStream
             handle.own(input)
             val bytes = ByteArrayOutputStream()
             val buffer = ByteArray(4096)
@@ -240,12 +229,6 @@ internal class AbemaAccountHttpTransport(
         if (!accountId(id)) accountRefused()
         val result = request(URL(abemaUrl(AbemaRequest.Email(id))), bearer)
         return abemaAccountEmailResult(result.status, result.body)
-    }
-    override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult {
-        if (!validAbemaTokenBody(challenge.tokenBody, challenge.clientId, challenge.deviceCode)) accountRefused()
-        val result = request(URL(abemaUrl(AbemaRequest.DeviceToken)), challenge.guestBearer,
-            challenge.tokenBody, challenge.deadlineElapsedMs)
-        return parseAbemaAccountToken(result.status, result.body, challenge.guestId, wallMs())
     }
     override fun cancelActiveRequest() {
         val pending = synchronized(lock) { revision++; active }

@@ -68,7 +68,6 @@ class AbemaAccountAccessOwnerTest {
                     override fun emailRegistration(id: String, bearer: String): AbemaAccountEmailResult {
                         assertTrue(gate()); emails.incrementAndGet(); return email
                     }
-                    override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult = error("NO TOKEN EXCHANGE")
                     override fun cancelActiveRequest() { cancels.incrementAndGet() }
                     override fun close() { closes.incrementAndGet(); closeAction(); if (closeThrows) error("PRIVATE CLOSE ERROR") }
                 } }, { cleanupAction(); cleanup }, mark = { marks += diagnosticMessage(DiagnosticTag.ABEMA_ACCOUNT, it) }, routeRefusal = { routeRefusal },

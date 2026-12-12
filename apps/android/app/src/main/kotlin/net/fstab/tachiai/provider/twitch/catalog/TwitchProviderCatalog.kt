@@ -134,7 +134,6 @@ internal class TwitchProviderCatalog(
             collections = listOf(TWITCH_CATALOG_LABELS.collection("following", access),
                 TWITCH_CATALOG_LABELS.collection("history", CatalogAccess.NOT_VERIFIED)),
             browseTitle = TWITCH_CATALOG_LABELS.browseTitle, initialCollectionId = TWITCH_CATALOG_LABELS.initialCollection,
-            childrenTitle = "Videos", childrenHeadingPrefix = "Videos from",
             childCapabilities = listOf(TWITCH_CATALOG_LABELS.children("broadcaster", access)))
     }
 

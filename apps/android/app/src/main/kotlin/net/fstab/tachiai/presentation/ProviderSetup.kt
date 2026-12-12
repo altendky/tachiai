@@ -37,9 +37,3 @@ internal fun legacyProviderSetups(streams: Map<PrototypeSource, SourceSetup>): M
         if (settings.isEmpty()) ProviderSetup(SourceRouteChoice.system)
         else ProviderSetup(if (routes.size == 1 && !overrides) routes.single() else null, routes)
     }
-
-internal fun unsupportedProviderRoutes(selection: PrototypeSelection, providers: Map<PrototypeService, ProviderSetup>): List<PrototypeSlot> =
-    PrototypeSlot.entries.filter { slot ->
-        val stream = if (slot == PrototypeSlot.A) selection.a else selection.b
-        checkNotNull(providers[stream.service]).route?.mode != SourceRouteMode.SYSTEM
-    }

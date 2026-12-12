@@ -9,5 +9,5 @@ import net.fstab.tachiai.core.abemaSourceBindingUri
 internal fun parseAbemaEpisodeSourceBinding(text: String?, expectedId: String): URI? = runCatching {
     if (!validAbemaEpisodeIdentity(expectedId)) return null
     val uri = URI(abemaSourceBindingUri(text, AbemaSourceOwner.EPISODE, expectedId) ?: return null)
-    uri.takeIf { abemaReplaySelectedSourcePolicy(it, AbemaReplayCdnScope.APPROVED_PROTOTYPE, expectedId) == AbemaReplayUriPolicy.ALLOWED }
+    uri.takeIf { abemaReplaySelectedSourcePolicy(it, expectedId) == AbemaReplayUriPolicy.ALLOWED }
 }.getOrNull()

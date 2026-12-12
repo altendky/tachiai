@@ -24,11 +24,6 @@ internal object AbemaCdnApprovalPolicy {
     private val approvedExact = emptySet<String>()
     private val rejectedExact = emptySet<String>()
 
-    fun approvedHost(host: String?): Boolean {
-        if (host == null) return false
-        return "https://$host" !in rejectedExact && (abemaCdnHost(host) || "https://$host" in approvedExact)
-    }
-
     // Sanitize immediately. Never retain path/query/fragment/userinfo, even in
     // memory queues or hashes. Unsafe/ambiguous authorities cannot be reviewed.
     fun review(uri: URI, stage: AbemaCdnStage, nowMs: Long): AbemaCdnReviewRecord? {

@@ -2,15 +2,14 @@ package net.fstab.tachiai.platform.media
 
 import java.io.IOException
 import java.net.URI
-import net.fstab.tachiai.provider.abema.AbemaNewsMediaUriPolicy
-import net.fstab.tachiai.provider.abema.abemaNewsCdnUriPolicy
+import net.fstab.tachiai.provider.abema.allowsAbemaDeclaredMedia
 import org.junit.Assert.*
 import org.junit.Test
 
 class DeclaredDashMediaPolicyTest {
     private val manifest = URI("https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd")
     private fun media(name: String) = URI("https://linear-abematv.akamaized.net/declared/news/$name")
-    private fun policy() = DeclaredDashMediaPolicy(manifest) { abemaNewsCdnUriPolicy(it) == AbemaNewsMediaUriPolicy.ALLOWED }
+    private fun policy() = DeclaredDashMediaPolicy(manifest) { allowsAbemaDeclaredMedia(it, manifest) }
 
     @Test fun admitsExactDeclaredFilesOutsideGuessedRootButNotNeighbours() {
         val policy = policy()

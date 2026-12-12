@@ -22,8 +22,6 @@ import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.catalog.*
 import org.json.JSONObject
 import org.json.JSONTokener
-import net.fstab.tachiai.provider.abema.account.AbemaAccountChallenge
-import net.fstab.tachiai.provider.abema.account.abemaAccountChallenge
 import net.fstab.tachiai.provider.abema.account.AbemaAccountValidationContext
 import net.fstab.tachiai.provider.abema.account.abemaAccountValidationContext
 import net.fstab.tachiai.provider.abema.account.validAbemaTokenBody
@@ -55,15 +53,14 @@ internal class AbemaMetadataRuntimeRequest(
         require(operation == AbemaMetadataRuntimeOperation.FETCH_SCHEDULE || scheduleRequest.channelId == null)
         require(if (operation == AbemaMetadataRuntimeOperation.FETCH_SEARCH) searchRequest != null && expectedOwnerProof != null else searchRequest == null)
         require(if (operation == AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS) replayRequest != null && expectedOwnerProof != null else replayRequest == null)
-        require(operation !in setOf(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK,
-            AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION) || expectedOwnerProof != null)
+        require(operation != AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION || expectedOwnerProof != null)
     }
     val policyEpisodeId get() = episodeId ?: AbemaMetadataRuntimePolicy.EPISODE_ID
     override fun toString() = "AbemaMetadataRuntimeRequest(redacted)"
 }
 
 internal class AbemaMetadataRuntimeResult(val category: String, val entry: CatalogEntry? = null,
-    val accountChallenge: AbemaAccountChallenge? = null, val accountValidation: AbemaAccountValidationContext? = null,
+    val accountValidation: AbemaAccountValidationContext? = null,
     val seriesPage: AbemaSeriesPage? = null, val scheduleSnapshot: AbemaScheduleSnapshot? = null, val searchReply: AbemaSearchReply? = null,
     val replayLengths: AbemaReplayLengths? = null) {
     override fun toString() = "AbemaMetadataRuntimeResult(status only)"
@@ -155,7 +152,6 @@ internal class AbemaMetadataRuntimeCoordinator(
         @Volatile var view: AbemaMetadataRuntimeView? = null
         var fetching = false
         var entry: CatalogEntry? = null
-        var accountChallenge: AbemaAccountChallenge? = null
         var accountValidation: AbemaAccountValidationContext? = null
         var seriesPage: AbemaSeriesPage? = null
         var scheduleSnapshot: AbemaScheduleSnapshot? = null
@@ -361,13 +357,12 @@ internal class AbemaMetadataRuntimeCoordinator(
         }
     }
 
-    // The device authorization: the page builds each request body from
-    // ABEMA's model for the profile matched to this guest, the core checks it
-    // before the page sends it, and the core reads the challenge. Only the
-    // observation sends the token request.
+    // The device authorization, a developer observation: the page builds each
+    // request body from ABEMA's model for the profile matched to this guest,
+    // the core checks it before the page sends it, and the core reads the
+    // challenge. Only the token observation sends the token request.
     private fun deviceAuthorization(active: Attempt, view: AbemaMetadataRuntimeView, guest: AbemaGuestIdentity, clientId: String) {
         val operation = active.request.operation
-        val observe = operation == AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN
         view.challengeBody(clientId) { raw ->
             if (!live(active, view)) return@challengeBody
             val body = string(raw, BODY_RAW) ?: return@challengeBody poll(active)
@@ -382,15 +377,8 @@ internal class AbemaMetadataRuntimeCoordinator(
                             if (!live(active, view)) return@tokenBody
                             val tokenBody = string(rawToken, BODY_RAW) ?: return@tokenBody poll(active)
                             parse(active, view, tokenBody, { validAbemaTokenBody(it, clientId, challenge.deviceCode) }) { validToken ->
-                                if (validToken != true) return@parse stop(active, if (observe) "GUEST_TOKEN_POLICY" else "GUEST_CHALLENGE_POLICY")
-                                if (observe) observeToken(active, view)
-                                else complete(active, view, "ACCOUNT_LINK_READY", "GUEST_CHALLENGE_RESPONSE") {
-                                    active.accountChallenge = runCatching {
-                                        abemaAccountChallenge(guest.userId, guest.bearer, clientId, challenge.deviceCode, tokenBody,
-                                            challenge.verificationUri, challenge.expiresIn, active.beganElapsedMs, clockMs())
-                                    }.getOrNull()
-                                    active.accountChallenge != null
-                                }
+                                if (validToken != true) return@parse stop(active, "GUEST_TOKEN_POLICY")
+                                observeToken(active, view)
                             }
                         }
                     }
@@ -672,7 +660,6 @@ internal class AbemaMetadataRuntimeCoordinator(
         active.scheduleSnapshot = null
         active.seriesPage = null
         active.entry = null
-        active.accountChallenge = null
         active.accountValidation = null
         active.retained.set(true); retainedAttempt = active
     }
@@ -692,15 +679,12 @@ internal class AbemaMetadataRuntimeCoordinator(
             active.searchReply = null
             active.scheduleSnapshot = null
             active.seriesPage = null
-            val challenge = active.accountChallenge?.takeIf { outcome == "ACCOUNT_LINK_READY" && clockMs() < it.deadlineElapsedMs }
             val validation = active.accountValidation?.takeIf { outcome == "ACCOUNT_VALIDATION_READY" &&
                 clockMs() >= active.beganElapsedMs && clockMs() < it.deadlineElapsedMs }
             active.entry = null
-            active.accountChallenge = null
             active.accountValidation = null
-            val missingPrivateResult = outcome == "ACCOUNT_LINK_READY" && challenge == null ||
-                outcome == "ACCOUNT_VALIDATION_READY" && validation == null
-            active.completed(AbemaMetadataRuntimeResult(if (missingPrivateResult) "CANCELLED" else outcome, entry, challenge, validation, seriesPage, scheduleSnapshot, searchReply,
+            val missingPrivateResult = outcome == "ACCOUNT_VALIDATION_READY" && validation == null
+            active.completed(AbemaMetadataRuntimeResult(if (missingPrivateResult) "CANCELLED" else outcome, entry, validation, seriesPage, scheduleSnapshot, searchReply,
                 replayLengths))
         }
     }

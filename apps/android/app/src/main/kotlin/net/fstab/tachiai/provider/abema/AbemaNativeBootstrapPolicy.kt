@@ -37,12 +37,10 @@ internal object AbemaNativeBootstrapPolicy {
     fun refusalCategory(uri: URI?, mainFrame: Boolean, method: String): String =
         abemaBootstrapRefusalCategory(uri?.toString(), mainFrame, method).name
 
-    // The unchanged legacy source selector's channel manifest. The shared core
-    // holds the rule (#991); the historical default stays on the exact News CDN.
-    fun allowsNewsSource(uri: URI, approvedPrototype: Boolean = false, channelId: String = "abema-news",
-        modernChannelContext: Boolean = false): Boolean =
-        (approvedPrototype || uri.host == "linear-abematv.akamaized.net") &&
-            abemaMediaSourceVerdict(uri.toString(), AbemaMediaSource.Channel(channelId, modernChannelContext), null) ==
+    // The unchanged legacy source selector's channel manifest, on the approved
+    // CDN family. The shared core holds the rule (#991).
+    fun allowsNewsSource(uri: URI, channelId: String, modernChannelContext: Boolean = false): Boolean =
+        abemaMediaSourceVerdict(uri.toString(), AbemaMediaSource.Channel(channelId, modernChannelContext), null) ==
             AbemaMediaUrlVerdict.ALLOWED
 
     fun allows(uri: URI, mainFrame: Boolean, method: String, episodeId: String? = null, channelId: String? = null,

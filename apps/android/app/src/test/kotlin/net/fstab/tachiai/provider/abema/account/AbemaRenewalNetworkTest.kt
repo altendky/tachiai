@@ -81,17 +81,13 @@ class AbemaRenewalNetworkTest {
         now = 10_000; assertFalse(coordinator.current(ticket))
     }
 
-    @Test fun boundBindingPropagatesItsFactoryAndRefusesUnboundBootstrapWithoutStartingWork() {
+    @Test fun boundBindingPropagatesItsFactoryWithoutStartingWork() {
         val id = UUID.randomUUID().toString()
         val context = FixtureContext(temporary.newFolder())
         val owner = AbemaCatalogRouteOwner(ProviderInstance(id, PrototypeService.ABEMA, "Fixture"), null)
         var allocated = 0
         val factory: () -> RouteNetworkEgress = { allocated++; Egress() }
         val binding = androidAbemaAccountConnectionBinding(context, id, renewalEgressFactory = factory)
-        val refused = assertThrows(AbemaAccountException::class.java) {
-            binding.bootstrap(owner, { error("No request may start") }, { error("No browser may start") })
-        }
-        assertEquals(AbemaAccountFailure.REFUSED, refused.category)
         val transport = binding.transport(owner) { error("No HTTP request may start") } as OwnedAbemaAccountTransport
         val field = OwnedAbemaAccountTransport::class.java.getDeclaredField("networkEgressFactory").apply { isAccessible = true }
         assertSame(factory, field.get(transport)); assertEquals(0, allocated)

@@ -48,7 +48,6 @@ internal class AbemaSeriesChildrenCatalog(
         val access = if (transportFactory != null && current(local)) CatalogAccess.AVAILABLE else CatalogAccess.NOT_VERIFIED
         return base.copy(children = if (current(local) && (transportFactory != null || base.children == CatalogAccess.AVAILABLE))
             CatalogAccess.AVAILABLE else CatalogAccess.NOT_VERIFIED,
-            childrenTitle = "Browse", childrenHeadingPrefix = "From",
             childCapabilities = base.childCapabilities.filterNot { it.kind in setOf("series", "season") && it.intent == CatalogIntent.COLLECTION }
                 .map { if (base.children == CatalogAccess.AVAILABLE) it else it.copy(access = base.children) } +
                 listOf("series", "season").map { ABEMA_CATALOG_LABELS.children(it, access) })

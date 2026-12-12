@@ -224,7 +224,7 @@ class IsolationTests(unittest.TestCase):
                self.sources, "net.fstab.tachiai")
 
     def test_primary_product_and_existing_guarded_twitch_assets_pass(self):
-        self.check(assets=REQUIRED_ASSETS | {"twitch/session.js", "diagnostics/timing-tools.js"})
+        self.check(assets=REQUIRED_ASSETS | {"twitch/timing.js", "diagnostics/timing-tools.js"})
         self.check(fixture(primary_content().replace('".MainActivity"', '"net.fstab.tachiai.MainActivity"')))
 
     def test_source_removal_does_not_forbid_release_main(self):

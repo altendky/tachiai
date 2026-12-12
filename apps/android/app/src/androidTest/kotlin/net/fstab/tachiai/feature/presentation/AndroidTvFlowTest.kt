@@ -270,9 +270,8 @@ class AndroidTvFlowTest {
                 }
                 TachiaiPrototypeTheme {
                     when (page) {
-                        "providers" -> ProviderInstancesScreen(listOf(instance), emptyList(), false, null,
+                        "providers" -> ProviderInstancesScreen(listOf(instance), false, null,
                             onRoutes = { error("The local fixture does not import routes") },
-                            onSave = { _, _, _ -> error("The local fixture does not persist settings") },
                             onBack = { page = "picker" }, onOpenProvider = { page = "discovery" },
                             onRemove = { error("The local fixture does not delete its provider") })
                         "discovery" -> StreamManagementScreen(StreamManagementState(instance, configured = configured,

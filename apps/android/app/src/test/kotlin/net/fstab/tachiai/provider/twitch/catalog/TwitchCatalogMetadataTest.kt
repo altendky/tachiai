@@ -1,6 +1,7 @@
 package net.fstab.tachiai.provider.twitch.catalog
 
 import java.time.Instant
+import net.fstab.tachiai.core.TwitchFollowingAnswer
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -13,8 +14,8 @@ class TwitchCatalogMetadataTest {
     private fun video(id: String = "456") = mapOf("id" to id, "user_id" to "123", "title" to "Day one", "type" to "archive")
 
     @Test fun CorePagesBecomeCatalogModels() {
-        val following = parseTwitchFollowing(response(mapOf("broadcaster_id" to "123", "broadcaster_login" to "sumo",
-            "broadcaster_name" to "Sumo"), pagination = mapOf("cursor" to "fixture-cursor/&+=?")))
+        val following = (twitchFollowingPage(response(mapOf("broadcaster_id" to "123", "broadcaster_login" to "sumo",
+            "broadcaster_name" to "Sumo"), pagination = mapOf("cursor" to "fixture-cursor/&+=?"))) as TwitchFollowingAnswer.Followed).page
         val broadcaster = following.items.single()
         assertEquals("123", broadcaster.id); assertEquals("sumo", broadcaster.login); assertEquals("Sumo", broadcaster.name)
         assertNull(broadcaster.live); assertEquals("fixture-cursor/&+=?", following.nextCursor)

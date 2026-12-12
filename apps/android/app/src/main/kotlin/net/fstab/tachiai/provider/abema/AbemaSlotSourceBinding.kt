@@ -22,7 +22,7 @@ internal fun parseAbemaSlotPlaybackBinding(text: String?, expectedChannelId: Str
     val chase = mode == AbemaSlotBindingMode.CHASE
     val linear = mode == AbemaSlotBindingMode.LINEAR
     val uri = URI(selected).takeIf {
-        if (linear) it.port == -1 && AbemaNativeBootstrapPolicy.allowsNewsSource(it, approvedPrototype = true,
+        if (linear) it.port == -1 && AbemaNativeBootstrapPolicy.allowsNewsSource(it,
             channelId = expectedChannelId, modernChannelContext = modernChannelContext)
         else allowsAbemaSlotSource(it, expectedChannelId, expectedSlotId)
     } ?: return null

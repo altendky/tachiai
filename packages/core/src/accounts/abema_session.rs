@@ -393,12 +393,8 @@ pub enum AbemaAccountProgress {
     Checking,
     /// A check found the saved grant expired and waits for its renewal.
     Renewing,
-    ApprovalReady,
     WaitingApproval,
-    Polling,
     Forgetting,
-    EnforcementProven,
-    EnforcementNotProven,
 }
 
 /// The account's one-line status beside its actions.
@@ -431,10 +427,10 @@ pub fn abema_account_compact(
         _ if !ready && progress != P::Reading => C::Unavailable,
         P::Reading => C::Reading,
         P::Preparing => C::OpeningSignIn,
-        P::Checking | P::Polling => C::Checking,
+        P::Checking => C::Checking,
         P::Renewing => C::Renewing,
         P::Forgetting => C::Forgetting,
-        P::WaitingApproval | P::ApprovalReady => C::SignInInProgress,
+        P::WaitingApproval => C::SignInInProgress,
         _ if busy => C::Working,
         _ => C::Status { status },
     }

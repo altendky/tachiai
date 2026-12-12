@@ -42,8 +42,6 @@ class AbemaCollectionAccountBindingTest {
         val profileCancels = AtomicInteger()
         val collectionCloses = AtomicInteger()
         val collectionCancels = AtomicInteger()
-        val forbiddenConnection = AtomicInteger()
-        val forbiddenToken = AtomicInteger()
         val profileCalls = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
         val emailCalls = AtomicInteger()
         val collectionCalls = Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
@@ -77,9 +75,6 @@ class AbemaCollectionAccountBindingTest {
                         override fun emailRegistration(id: String, bearer: String): AbemaAccountEmailResult {
                             assertTrue(gate()); emailCalls.incrementAndGet(); order.add("email"); return emailHook()
                         }
-                        override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult {
-                            forbiddenToken.incrementAndGet(); throw AssertionError("No token request from browsing")
-                        }
                         override fun cancelActiveRequest() { profileCancels.incrementAndGet() }
                         override fun close() { profileCloses.incrementAndGet(); order.add("profile-close"); profileCloseHook() }
                     }.also(resources::add)
@@ -92,7 +87,6 @@ class AbemaCollectionAccountBindingTest {
                 prepareValidationFactory = { gate, cheap ->
                     assertTrue(gate()); assertTrue(cheap()); bootstrapCount.incrementAndGet()
                     object : AbemaAccountBootstrap {
-                        override fun prepare(): AbemaAccountChallenge? { forbiddenConnection.incrementAndGet(); throw AssertionError("No connection from browsing") }
                         override fun prepareValidation(): AbemaAccountValidationContext? { order.add("guest-profile"); return bootstrapHook() }
                         override fun cancel() { bootstrapCancels.incrementAndGet(); bootstrapCancelHook() }
                         override fun close() { bootstrapCloses.incrementAndGet(); order.add("bootstrap-close"); bootstrapCloseHook() }
@@ -105,9 +99,6 @@ class AbemaCollectionAccountBindingTest {
                             assertNotEquals("tachiai-invalid-bearer", bearer)
                             assertTrue(gate()); profileCalls.add(id to bearer); order.add("profile")
                             return profileHook(id, bearer)
-                        }
-                        override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult {
-                            forbiddenToken.incrementAndGet(); throw AssertionError("No token request from browsing")
                         }
                         override fun cancelActiveRequest() { profileCancels.incrementAndGet() }
                         override fun close() { profileCloses.incrementAndGet(); order.add("profile-close"); profileCloseHook() }
@@ -138,7 +129,6 @@ class AbemaCollectionAccountBindingTest {
         fun assertNoNetwork() {
             assertEquals(0, bootstrapCount.get()); assertTrue(profileCalls.isEmpty()); assertTrue(collectionCalls.isEmpty())
         }
-        fun assertNoConnection() { assertEquals(0, forbiddenConnection.get()); assertEquals(0, forbiddenToken.get()) }
         companion object {
             fun entry(kind: String = "episode", identity: String = "fixture-episode", intent: CatalogIntent = CatalogIntent.VIDEO,
                 provider: String = "abema", title: String = "Fixture item", availability: CatalogAvailability = CatalogAvailability.UNKNOWN,
@@ -169,7 +159,7 @@ class AbemaCollectionAccountBindingTest {
         val transport = lease.createTransport { true }
         assertEquals(f.page, transport.fetch(null)); transport.close()
         assertEquals(1, f.collectionCalls.size); assertArrayEquals(before, f.bytes()); assertEquals(revision, f.store.revision())
-        f.assertNoConnection(); f.binding.close(); assertFalse(lease.current())
+        f.binding.close(); assertFalse(lease.current())
     }
     @Test fun sharedMyListAndHistoryReuseOneAccountValidationButKeepTheirOwnProofAndPrivateSeeds() {
         val lists = Fixture(sharedAccess = true)
@@ -196,7 +186,7 @@ class AbemaCollectionAccountBindingTest {
             }
             val expected = when (failure) { 0 -> CatalogAccess.AUTHORIZATION_REQUIRED; 2 -> CatalogAccess.RECONNECT_REQUIRED; else -> CatalogAccess.NOT_VERIFIED }
             assertEquals(expected, f.binding.access()); assertNull(f.binding.lease())
-            assertEquals(0, f.bootstrapCount.get()); assertTrue(f.collectionCalls.isEmpty()); f.assertNoConnection(); f.binding.close()
+            assertEquals(0, f.bootstrapCount.get()); assertTrue(f.collectionCalls.isEmpty()); f.binding.close()
         }
     }
     @Test fun sharedCollectionRefusalDoesNotRevokeAnotherCollectionOrChangeProtectedAuthorization() {
@@ -244,7 +234,7 @@ class AbemaCollectionAccountBindingTest {
         assertEquals(CatalogAccess.NOT_VERIFIED, corrupt.binding.access()); assertNull(corrupt.binding.lease()); corrupt.assertNoNetwork()
         val expired = Fixture(); expired.wall.set(expired.grant.expiresAtMs)
         assertEquals(CatalogAccess.RECONNECT_REQUIRED, expired.binding.access()); assertNull(expired.binding.lease()); expired.assertNoNetwork()
-        for (fixture in listOf(missing, corrupt, expired)) { fixture.binding.close(); fixture.assertNoConnection() }
+        for (fixture in listOf(missing, corrupt, expired)) { fixture.binding.close() }
     }
 
     @Test fun matchingProfilesAndActualCollectionAccessPrecedeAvailabilityWithoutDiagnosticRequestsOrProtectedWrites() {
@@ -256,7 +246,7 @@ class AbemaCollectionAccountBindingTest {
         repeat(3) { assertEquals(CatalogAccess.AVAILABLE, f.binding.access()); assertTrue(f.binding.lease()!!.current()) }
         assertEquals(1, f.bootstrapCount.get()); assertEquals(2, f.profileCalls.size); assertEquals(1, f.collectionCalls.size)
         assertArrayEquals(original, f.bytes()); assertEquals(revision, f.store.revision()); assertEquals(0, f.poison.get())
-        f.assertNoConnection(); f.binding.close()
+        f.binding.close()
     }
 
     @Test fun positiveProfileAloneCannotAuthorizeMyListAndRefusalsPreserveTheGrant() {
@@ -281,7 +271,7 @@ class AbemaCollectionAccountBindingTest {
                 else -> AbemaAccountProfileResult.Identity(id)
             } }
             assertEquals(CatalogAccess.NOT_VERIFIED, f.binding.access()); assertNull(f.binding.lease())
-            assertTrue(f.collectionCalls.isEmpty()); f.assertNoConnection(); f.binding.close()
+            assertTrue(f.collectionCalls.isEmpty()); f.binding.close()
         }
     }
 
@@ -308,7 +298,7 @@ class AbemaCollectionAccountBindingTest {
         f.collectionHook = { _, _ -> AbemaMyListResponse(200, AbemaMyListPage(entries)) }
         assertEquals(CatalogAccess.AVAILABLE, f.binding.access())
         assertEquals(entries, f.binding.lease()!!.createTransport { true }.fetchMyList(null).page!!.entries)
-        f.assertNoConnection(); f.binding.close()
+        f.binding.close()
     }
 
     @Test fun successfulFirstPageIsConsumedOnceAndLaterProviderCursorPassesThroughUnchanged() {
@@ -591,7 +581,7 @@ class AbemaCollectionAccountBindingTest {
         val third = lease.createTransport { true }; third.fetch("private/history-next"); third.close()
         assertEquals(listOf(null, null, "private/history-next"), f.collectionCalls.map { it.second })
         assertArrayEquals(original, f.bytes()); assertEquals(revision, f.store.revision())
-        assertEquals(3, f.collectionCloses.get()); f.assertNoConnection(); f.binding.close()
+        assertEquals(3, f.collectionCloses.get()); f.binding.close()
     }
 
     @Test fun historyCannotAdoptMyListTransportProofPageOrUnsupportedCollectionKinds() {

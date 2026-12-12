@@ -124,7 +124,7 @@ class AbemaConfiguredEpisodeSourceDeviceTest {
                     assertEquals(source.toURL(), requested); connection
                 })
             try {
-                val resolved = resolveAbemaReplayNativeSource(source, requests, AbemaReplayCdnScope.APPROVED_PROTOTYPE, id)
+                val resolved = resolveAbemaReplayNativeSource(source, requests, id)
                 assertEquals(id, resolved.episodeId); assertEquals(source, resolved.uri); assertEquals(listOf(kid), resolved.kids)
                 assertTrue(connection.closed)
                 assertFalse(resolved.toString().contains("synthetic"))
@@ -139,18 +139,15 @@ class AbemaConfiguredEpisodeSourceDeviceTest {
         val requests = BoundedMediaRequests(NativePlaybackBudget(60_000, { true }), { true }, { _, _ -> }, { active },
             openConnection = { opened++; Connection(it, mpd.toByteArray()) { active = false } })
         try {
-            assertThrows(IOException::class.java) { resolveAbemaReplayNativeSource(uri("other"), requests,
-                AbemaReplayCdnScope.APPROVED_PROTOTYPE, id) }
+            assertThrows(IOException::class.java) { resolveAbemaReplayNativeSource(uri("other"), requests, id) }
             assertEquals(0, opened)
-            assertThrows(IOException::class.java) { resolveAbemaReplayNativeSource(source, requests,
-                AbemaReplayCdnScope.APPROVED_PROTOTYPE, id) }
+            assertThrows(IOException::class.java) { resolveAbemaReplayNativeSource(source, requests, id) }
             assertEquals(1, opened)
         } finally { requests.close() }
         val bad = Connection(source.toURL(), byteArrayOf(0xc3.toByte(), 0x28))
         val invalid = BoundedMediaRequests(NativePlaybackBudget(60_000, { true }), { true }, { _, _ -> }, { true }, openConnection = { bad })
         try {
-            assertThrows(IOException::class.java) { resolveAbemaReplayNativeSource(source, invalid,
-                AbemaReplayCdnScope.APPROVED_PROTOTYPE, id) }
+            assertThrows(IOException::class.java) { resolveAbemaReplayNativeSource(source, invalid, id) }
             assertTrue(bad.closed)
         } finally { invalid.close() }
     }

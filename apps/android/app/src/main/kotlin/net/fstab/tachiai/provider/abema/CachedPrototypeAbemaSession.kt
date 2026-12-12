@@ -958,10 +958,10 @@ internal class CachedPrototypeAbemaSession(
             onInitializationDiagnostic = initialization)
         if (slotResource != null) return resolveAbemaSlotNativeSource(uri, requests, slotChannelId, slotId,
             onSlotSourceDiagnostic)
-        if (replay) return resolveAbemaReplayNativeSource(uri, requests, AbemaReplayCdnScope.APPROVED_PROTOTYPE, episodeId)
+        if (replay) return resolveAbemaReplayNativeSource(uri, requests, episodeId)
         if (channelResource != null) return resolveAbemaChannelNativeSource(uri, requests, channelId, initialManifest,
             modernChannelContext = observeModernChannelContext, onInitializationDiagnostic = initialization)
-        check(AbemaNativeBootstrapPolicy.allowsNewsSource(uri, approvedPrototype = true, channelId = channelId))
+        check(AbemaNativeBootstrapPolicy.allowsNewsSource(uri, channelId = channelId))
         val source = requests.create(C.DATA_TYPE_MANIFEST)
         return try {
             source.openUri(uri)
@@ -1103,12 +1103,12 @@ internal class CachedPrototypeAbemaSession(
                         projection?.opt("availability") as? String, it,
                         requireExpiry = replay && slotBinding?.linear != true, wallMs = System.currentTimeMillis()) }
                     val allowed = uri != null && availability != null && if (slotBinding?.linear == true)
-                        AbemaNativeBootstrapPolicy.allowsNewsSource(uri, approvedPrototype = true, channelId = slotChannelId,
+                        AbemaNativeBootstrapPolicy.allowsNewsSource(uri, channelId = slotChannelId,
                             modernChannelContext = modernChannelPreparation)
                     else if (slotResource != null) allowsAbemaSlotSource(uri, slotChannelId, slotId)
                     else if (replay)
-                        abemaReplaySelectedSourcePolicy(uri, AbemaReplayCdnScope.APPROVED_PROTOTYPE, episodeId) == AbemaReplayUriPolicy.ALLOWED
-                    else AbemaNativeBootstrapPolicy.allowsNewsSource(uri, approvedPrototype = true, channelId = channelId,
+                        abemaReplaySelectedSourcePolicy(uri, episodeId) == AbemaReplayUriPolicy.ALLOWED
+                    else AbemaNativeBootstrapPolicy.allowsNewsSource(uri, channelId = channelId,
                         modernChannelContext = observeModernChannelContext)
                     if (allowed && slotBinding != null) {
                         if ((slotBinding.chase && accountStatus != AbemaAccountAccessIpc.Status.ACCOUNT) ||
@@ -1121,7 +1121,7 @@ internal class CachedPrototypeAbemaSession(
                     record(DiagnosticKey.SOURCE to if (allowed) "ALLOWED" else "REFUSED")
                     if (!allowed && uri != null) remember(PrototypeFeedFailure(PrototypeFailureReason.MEDIA_BLOCKED))
                     if (!allowed && replay && slotResource == null) {
-                        val category = uri?.let { abemaReplaySelectedSourcePolicy(it, AbemaReplayCdnScope.APPROVED_PROTOTYPE).name } ?: "INVALID_URI"
+                        val category = uri?.let { abemaReplaySelectedSourcePolicy(it, episodeId).name } ?: "INVALID_URI"
                         val shape = when {
                             uri == null -> "INVALID_URI"
                             uri.toString().length > 2048 -> "TOO_LONG"

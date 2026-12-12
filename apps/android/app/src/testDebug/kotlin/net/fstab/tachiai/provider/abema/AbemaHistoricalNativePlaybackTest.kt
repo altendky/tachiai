@@ -4,7 +4,7 @@ import java.net.URI
 import org.junit.Assert.*
 import org.junit.Test
 
-class AbemaNewsNativePlaybackTest {
+class AbemaHistoricalNativePlaybackTest {
     private val source = "https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd"
     private fun metadata(uri: String = source) =
         "{\"channels\":[{\"id\":\"abema-news\",\"playback\":{\"dash\":\"$uri\"}}]}"
@@ -51,5 +51,22 @@ class AbemaNewsNativePlaybackTest {
             assertEquals(reason, abemaNewsMediaUriPolicy(URI(uri)))
             assertEquals(reason == AbemaNewsMediaUriPolicy.ALLOWED, allowedAbemaNewsMediaUri(URI(uri)))
         }
+        assertEquals(AbemaNewsMediaUriPolicy.QUERY, abemaNewsCdnUriPolicy(URI("https://linear-abematv.akamaized.net/manifest.mpd?fixture=1")))
+        // The exact historical host only, not the approved CDN family.
+        assertEquals(AbemaNewsMediaUriPolicy.AUTHORITY,
+            abemaNewsMediaUriPolicy(URI(source.replace("linear-abematv", "other-abematv"))))
+    }
+
+    @Test fun historicalReplayStaysOnItsExactHostAndEpisode() {
+        val route = "/program/$HISTORICAL_ABEMA_REPLAY_EPISODE/manifest.mpd?t=synthetic&enc=clear"
+        val historical = URI("https://ds-vod-abematv.akamaized.net$route")
+        val broadened = URI("https://vod-abematv.akamaized.net$route")
+        assertEquals(AbemaReplayUriPolicy.ALLOWED, historicalAbemaReplaySourcePolicy(historical))
+        assertEquals(AbemaReplayUriPolicy.AUTHORITY, historicalAbemaReplaySourcePolicy(broadened))
+        assertEquals(AbemaReplayUriPolicy.ALLOWED, abemaReplaySelectedSourcePolicy(broadened, HISTORICAL_ABEMA_REPLAY_EPISODE))
+        assertEquals(AbemaReplayUriPolicy.SOURCE_ROUTE,
+            historicalAbemaReplaySourcePolicy(URI(historical.toString().replace(HISTORICAL_ABEMA_REPLAY_EPISODE, "other-program"))))
+        assertEquals(AbemaReplayUriPolicy.USER_INFO,
+            historicalAbemaReplaySourcePolicy(URI(historical.toString().replace("https://", "https://user@"))))
     }
 }

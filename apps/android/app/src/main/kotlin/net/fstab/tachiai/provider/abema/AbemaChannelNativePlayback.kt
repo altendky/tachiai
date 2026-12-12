@@ -28,7 +28,7 @@ internal fun resolveAbemaChannelNativeSource(uri: URI, requests: BoundedMediaReq
     onInitializationDiagnostic: (AbemaInitializationDiagnostic) -> Unit = {}): AbemaChannelNativeSource {
     if (allowModernPlayback && !modernChannelContext ||
         modernChannelContext && onInitialManifest == null && !allowModernPlayback ||
-        !AbemaNativeBootstrapPolicy.allowsNewsSource(uri, approvedPrototype = true, channelId = channelId,
+        !AbemaNativeBootstrapPolicy.allowsNewsSource(uri, channelId = channelId,
             modernChannelContext = modernChannelContext))
         throw IOException("Channel source refused")
     val source = requests.create(C.DATA_TYPE_MANIFEST)

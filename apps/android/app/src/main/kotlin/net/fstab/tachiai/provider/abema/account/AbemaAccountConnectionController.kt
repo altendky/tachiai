@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import net.fstab.tachiai.core.AbemaAccountAction
 import net.fstab.tachiai.core.AbemaAccountActivity
-import net.fstab.tachiai.core.AbemaAccountCheck
 import net.fstab.tachiai.core.AbemaAccountStart
 import net.fstab.tachiai.core.AbemaApprovalProfileChoice
 import net.fstab.tachiai.core.AbemaAccountForegroundAction
@@ -42,7 +41,6 @@ internal interface AbemaAccountConnectionBinding {
     // captured pool. True while the settings still configure the owner's route
     // (same choice and configuration); sameOwner where nothing follows.
     fun keepsRoute(owner: AbemaCatalogRouteOwner): Boolean = sameOwner(owner)
-    fun bootstrap(owner: AbemaCatalogRouteOwner, gate: () -> Boolean, foreground: () -> Boolean): AbemaAccountBootstrap
     fun transport(owner: AbemaCatalogRouteOwner, gate: () -> Boolean): AbemaAccountTransport
     fun accepted() {}
     fun forgotten() {}
@@ -54,10 +52,10 @@ internal interface AbemaAccountConnectionBinding {
     // saved, so its renewals use that profile there from now on.
     fun approvalProfileMoved(slot: Int) {}
 }
-internal enum class AbemaAccountProgress { IDLE, READING, PREPARING, CHECKING, APPROVAL_READY, WAITING_APPROVAL, POLLING, FORGETTING, ENFORCEMENT_PROVEN, ENFORCEMENT_NOT_PROVEN }
+internal enum class AbemaAccountProgress { IDLE, READING, PREPARING, CHECKING, WAITING_APPROVAL, FORGETTING }
 internal data class AbemaAccountConnectionState(val status: AbemaAccountStatus = AbemaAccountStatus.MISSING,
     val progress: AbemaAccountProgress = AbemaAccountProgress.READING, val busy: Boolean = false,
-    val canApprove: Boolean = false, val canContinue: Boolean = false)
+    val canContinue: Boolean = false)
 
 // StateFlow contains finite public categories only. Approved identity, browser
 // destination and grants remain private and are never restored after death.
@@ -79,17 +77,10 @@ internal class AbemaAccountConnectionController(
     private var busy = false
     private val forgetting = AtomicBoolean()
     private val transport = AtomicReference<AbemaAccountTransport?>()
-    private val bootstrap = AtomicReference<AbemaAccountBootstrap?>()
     private class SharedAccess(val attachment: AbemaAccountAccessOwner.Attachment) {
         @Volatile var lease: AbemaAccountAccessLease? = null
     }
     private val sharedAccess = AtomicReference<SharedAccess?>()
-    private class Link(val challenge: AbemaAccountChallenge, val owner: AbemaCatalogRouteOwner,
-        val storeRevision: Long) {
-        var handedOff = false; var polls = 0; var pollingBegan: Long? = null; var nextPollAt = 0L
-        override fun toString() = "AbemaAccountConnectionLink(redacted)"
-    }
-    @Volatile private var link: Link? = null
     private class EmailLink(val owner: AbemaCatalogRouteOwner, val nonce: String,
         val deadline: Long, val storeRevision: Long, val renewal: Renewal? = null,
         val profile: AbemaApprovalProfileChoice = ABEMA_SHARED_APPROVAL_PROFILE) {
@@ -120,11 +111,6 @@ internal class AbemaAccountConnectionController(
     @Volatile private var capturedOwner: AbemaCatalogRouteOwner? = null
     private val mutable = MutableStateFlow(AbemaAccountConnectionState())
     val state: StateFlow<AbemaAccountConnectionState> = mutable
-    private fun pollDeadline(prepared: Link): Long {
-        val began = prepared.pollingBegan ?: return prepared.challenge.deadlineElapsedMs
-        val bounded = if (began > Long.MAX_VALUE - 300000) Long.MAX_VALUE else began + 300000
-        return minOf(prepared.challenge.deadlineElapsedMs, bounded)
-    }
     // The connected grant's expiry this section reads its status again at,
     // so it shows Reconnect needed then rather than at its next change (#1245).
     private val watchedExpiry = AtomicLong(Long.MIN_VALUE)
@@ -141,16 +127,14 @@ internal class AbemaAccountConnectionController(
         val status = session.status()
         watchExpiry(status)
         mutable.value = AbemaAccountConnectionState(status, progress, busy || forgetting.get(),
-            !busy && foreground && link?.let { !it.handedOff && elapsedMs() < it.challenge.deadlineElapsedMs } == true,
             // Finish connection for an email sign-in: the core's rule (#1249).
             emailLink?.let { it.handedOff && abemaSignInOffersFinish(it.candidate != null, busy, foreground,
-                elapsedMs() < it.deadline) } == true ||
-                !busy && foreground && link?.let { it.handedOff && elapsedMs() >= it.nextPollAt && elapsedMs() < pollDeadline(it) } == true)
+                elapsedMs() < it.deadline) } == true)
     }
     private fun current(run: Long) = synchronized(lock) { !closed && foreground && revision == run }
     private fun same(run: Long, owner: AbemaCatalogRouteOwner) = current(run) && binding.sameOwner(owner) && current(run)
     // What the section is doing, for the shared core's start rule (#1374).
-    private fun activity() = AbemaAccountActivity(closed, foreground, busy, forgetting.get(), link != null, emailLink != null,
+    private fun activity() = AbemaAccountActivity(closed, foreground, busy, forgetting.get(), deviceLink = false, emailLink != null,
         emailLink?.renewal != null, automaticRenewal != null)
     private fun run(progress: AbemaAccountProgress, kind: AbemaAccountAction, action: (Long) -> Unit) { runAction(progress, kind, action) }
     private fun runAction(progress: AbemaAccountProgress, kind: AbemaAccountAction, action: (Long) -> Unit): Boolean {
@@ -167,13 +151,13 @@ internal class AbemaAccountConnectionController(
                     AbemaAccountFailure.CLEANUP_FAILED -> FailureStage.CATALOG_AUTH_CLEANUP
                     else -> FailureStage.CATALOG_AUTH_REQUEST
                 })
-                if (current(run)) { detachAccess(run); link = null
+                if (current(run)) { detachAccess(run)
                     val result = renewalFailure(error.category)
                     if (!clearEmailLink(result = result)) automaticRenewal?.let { completeRenewal(it, result) }
                     session.failed(error.category)
                 }
             }
-            catch (_: Exception) { diagnostics.report(FailureStage.CATALOG_AUTH_REQUEST); if (current(run)) { detachAccess(run); link = null
+            catch (_: Exception) { diagnostics.report(FailureStage.CATALOG_AUTH_REQUEST); if (current(run)) { detachAccess(run)
                 if (!clearEmailLink(result = AbemaAutomaticRenewalResult.TEMPORARY_FAILURE))
                     automaticRenewal?.let { completeRenewal(it, AbemaAutomaticRenewalResult.TEMPORARY_FAILURE) }
                 session.failed(AbemaAccountFailure.TEMPORARY)
@@ -416,12 +400,6 @@ internal class AbemaAccountConnectionController(
             runCatching { renewal.completed(value) }
         }
     }
-    private fun prepare(run: Long, owner: AbemaCatalogRouteOwner): AbemaAccountChallenge {
-        val prepared = binding.bootstrap(owner, { same(run, owner) }, { current(run) })
-        bootstrap.set(prepared)
-        try { return prepared.prepare() ?: throw AbemaAccountException(AbemaAccountFailure.NOT_VERIFIED) }
-        finally { try { prepared.close() } finally { bootstrap.compareAndSet(prepared, null) } }
-    }
     private fun <T> request(run: Long, owner: AbemaCatalogRouteOwner, deadline: Long? = null,
         additionalGate: () -> Boolean = { true }, checkOperationTime: () -> Unit = {}, action: (AbemaAccountTransport) -> T): T {
         fun allowed(): Boolean {
@@ -444,109 +422,6 @@ internal class AbemaAccountConnectionController(
             requireAllowed()
             return result
         } finally { try { active.close() } finally { transport.compareAndSet(active, null) } }
-    }
-    private fun enforcement(run: Long, owner: AbemaCatalogRouteOwner, challenge: AbemaAccountChallenge,
-        deadline: Long = challenge.deadlineElapsedMs): Boolean {
-        if (elapsedMs() >= deadline) return false
-        val positive = request(run, owner, deadline) { it.profile(challenge.guestId, challenge.guestBearer) }
-        if (positive.check(challenge.guestId) != AbemaAccountCheck.VERIFIED) return false
-        // Deliberately invalid public sentinel, never a saved/account token.
-        val negative = request(run, owner, deadline) { it.profile(challenge.guestId, "tachiai-invalid-bearer") }
-        return negative === AbemaAccountProfileResult.Rejected && same(run, owner) && elapsedMs() < deadline
-    }
-    // Explicit opt-in instrumentation only; never a prerequisite for setup or reuse.
-    fun checkEnforcement() = run(AbemaAccountProgress.CHECKING, AbemaAccountAction.DEVICE_LINK) { run ->
-        val owner = binding.owner(); val challenge = prepare(run, owner)
-        val proven = enforcement(run, owner, challenge)
-        post { if (current(run)) { busy = false; publish(if (proven) AbemaAccountProgress.ENFORCEMENT_PROVEN else AbemaAccountProgress.ENFORCEMENT_NOT_PROVEN) } }
-    }
-    fun connect() {
-        run(AbemaAccountProgress.PREPARING, AbemaAccountAction.DEVICE_LINK) { run ->
-            detachAccess(run)
-            val owner = binding.owner(); val storeRevision = binding.store.revision()
-            val challenge = prepare(run, owner)
-            if (!same(run, owner)) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
-            post { if (current(run)) {
-                capturedOwner = owner
-                link = Link(challenge, owner, storeRevision)
-                busy = false; publish(AbemaAccountProgress.APPROVAL_READY)
-            } }
-        }
-    }
-    // URI crosses only this explicit protected Activity callback. Foreground
-    // loss retains the challenge but cancels all active requests and leases.
-    fun handoff(launch: (String) -> Boolean) = handoffBrowser { launch(it.verificationUri) }
-    fun handoffBrowser(launch: (AbemaApprovalBrowserRequest) -> Boolean) {
-        val prepared = synchronized(lock) { link?.takeIf { !busy && foreground && !closed && !it.handedOff && elapsedMs() < it.challenge.deadlineElapsedMs } } ?: return
-        run(AbemaAccountProgress.CHECKING, AbemaAccountAction.DEVICE_LINK) { run ->
-            if (elapsedMs() >= prepared.challenge.deadlineElapsedMs) throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
-            if (!same(run, prepared.owner)) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
-            if (elapsedMs() >= prepared.challenge.deadlineElapsedMs) throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
-            post { if (current(run) && link === prepared) {
-                if (elapsedMs() >= prepared.challenge.deadlineElapsedMs) {
-                    link = null; busy = false
-                    mutable.value = AbemaAccountConnectionState(AbemaAccountStatus.RECONNECT_REQUIRED, AbemaAccountProgress.IDLE)
-                    return@post
-                }
-                prepared.handedOff = true; busy = false; publish(AbemaAccountProgress.WAITING_APPROVAL)
-                if (elapsedMs() >= prepared.challenge.deadlineElapsedMs) {
-                    link = null; prepared.handedOff = false
-                    mutable.value = AbemaAccountConnectionState(AbemaAccountStatus.RECONNECT_REQUIRED, AbemaAccountProgress.IDLE)
-                    return@post
-                }
-                if (!current(run) || link !== prepared) return@post
-                val request = AbemaApprovalBrowserRequest(prepared.owner.instance.id, prepared.owner.proof(),
-                    prepared.challenge.verificationUri, prepared.challenge.deadlineElapsedMs)
-                if (!launch(request)) { prepared.handedOff = false; publish(AbemaAccountProgress.APPROVAL_READY) }
-            } }
-        }
-    }
-    fun continueApproval() {
-        val prepared = synchronized(lock) { link?.takeIf { it.handedOff } } ?: return
-        run(AbemaAccountProgress.POLLING, AbemaAccountAction.DEVICE_LINK) { run ->
-            val now = elapsedMs()
-            if (now < prepared.nextPollAt) return@run
-            val began = prepared.pollingBegan ?: now.also { prepared.pollingBegan = it }
-            val deadline = pollDeadline(prepared)
-            if (link !== prepared || now < began || now >= deadline || prepared.polls >= 60)
-                throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
-            prepared.polls++
-            when (val result = request(run, prepared.owner, deadline) { it.token(prepared.challenge) }) {
-                AbemaAccountTokenResult.Pending -> {
-                    prepared.nextPollAt = elapsedMs() + 5000
-                    post { if (current(run) && link === prepared) {
-                    if (elapsedMs() >= deadline) {
-                        link = null; busy = false
-                        mutable.value = AbemaAccountConnectionState(AbemaAccountStatus.RECONNECT_REQUIRED, AbemaAccountProgress.IDLE)
-                        return@post
-                    }
-                    busy = false; publish(AbemaAccountProgress.WAITING_APPROVAL)
-                    delay(5000) { if (current(run) && link === prepared) {
-                        if (elapsedMs() >= deadline) {
-                            link = null
-                            mutable.value = AbemaAccountConnectionState(AbemaAccountStatus.RECONNECT_REQUIRED, AbemaAccountProgress.IDLE)
-                        } else continueApproval()
-                    } }
-                    } }
-                }
-                is AbemaAccountTokenResult.Granted -> {
-                    if (result.grant.userId == prepared.challenge.guestId) throw AbemaAccountException(AbemaAccountFailure.REFUSED)
-                    request(run, prepared.owner, deadline) { it.profile(result.grant.userId, result.grant.bearer) }
-                        .check(result.grant.userId, prepared.challenge.guestId).requireVerified(inconclusiveTemporary = false)
-                    if (elapsedMs() >= deadline) throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
-                    if (!session.acceptReplacement(result.grant, result.grant.userId, prepared.storeRevision,
-                            canCommitLocally = { current(run) && binding.routeCurrent && elapsedMs() < deadline }) {
-                            same(run, prepared.owner) && elapsedMs() < deadline })
-                        throw AbemaAccountException(if (elapsedMs() >= deadline) AbemaAccountFailure.EXPIRED else AbemaAccountFailure.STORAGE_FAILED)
-                    runCatching(binding::accepted)
-                    post { if (current(run) && link === prepared) link = null }
-                }
-                is AbemaAccountTokenResult.Failed -> {
-                    post { if (current(run) && link === prepared) link = null }
-                    throw AbemaAccountException(result.category)
-                }
-            }
-        }
     }
     fun revalidate() {
         if (!maintenanceAllowed()) return
@@ -673,12 +548,8 @@ internal class AbemaAccountConnectionController(
         if (value && current(run)) {
             // The shared core's rule for a section back in the foreground (#1245).
             val action = abemaAccountForegroundAction(emailLink?.browserReturned == true,
-                link != null || emailLink != null || automaticRenewal != null, forgetting.get())
+                emailLink != null || automaticRenewal != null, forgetting.get())
             if (action == AbemaAccountForegroundAction.FINISH_SIGN_IN) finishEmailConnection()
-            val prepared = link
-            if (prepared != null && prepared.nextPollAt > elapsedMs()) {
-                delay(prepared.nextPollAt - elapsedMs()) { if (current(run) && link === prepared) publish() }
-            }
             if (action == AbemaAccountForegroundAction.CHECK && current(run) && maintenanceAllowed()) load()
         }
     }
@@ -689,22 +560,20 @@ internal class AbemaAccountConnectionController(
         }
         prior?.attachment?.close()
     }
-    private class Cancellation(val bootstrap: AbemaAccountBootstrap?, val transport: AbemaAccountTransport?, val email: EmailLink?,
+    private class Cancellation(val transport: AbemaAccountTransport?, val email: EmailLink?,
         val access: SharedAccess?, val renewal: Renewal?)
     private fun revokeAction(retainHandoff: Boolean): Cancellation = synchronized(lock) {
         revision++; busy = false
-        if (!retainHandoff || link?.handedOff != true) link = null
         val removedEmail = emailLink?.takeUnless { retainHandoff && it.handedOff && (it.renewal == null || !it.validating) }
             ?.also { emailLink = null }
         val removedRenewal = automaticRenewal?.takeUnless { retainHandoff && emailLink?.renewal === it && emailLink?.handedOff == true }
             ?.also { automaticRenewal = null }
-        Cancellation(bootstrap.get(), transport.get(), removedEmail, sharedAccess.getAndSet(null), removedRenewal)
+        Cancellation(transport.get(), removedEmail, sharedAccess.getAndSet(null), removedRenewal)
     }
     private fun cancelResources(pending: Cancellation) {
         pending.access?.attachment?.close()
         pending.email?.let { emailInbox?.unregister(it.nonce); it.candidate = null }
         pending.renewal?.let { completeRenewal(it, AbemaAutomaticRenewalResult.CANCELLED) }
-        pending.bootstrap?.cancel()
         pending.transport?.let { active -> cancellation.execute { runCatching { active.cancelActiveRequest() } } }
     }
     private fun cancel(retainHandoff: Boolean) = cancelResources(revokeAction(retainHandoff))

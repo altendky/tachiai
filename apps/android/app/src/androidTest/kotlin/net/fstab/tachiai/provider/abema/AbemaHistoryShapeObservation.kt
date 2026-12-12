@@ -55,7 +55,6 @@ internal class AbemaHistoryShapeObservation(context: Context, instanceId: String
                 { gate() && currentOwner() }, foreground)
             val receipt = proof(actual)
             object : AbemaAccountBootstrap by actual {
-                override fun prepare(): AbemaAccountChallenge? = refuse()
                 override fun close() = receipt.close()
             }
         },
@@ -64,7 +63,6 @@ internal class AbemaHistoryShapeObservation(context: Context, instanceId: String
             val receipt = proof(actual)
             object : AbemaAccountTransport by actual {
                 override fun emailRegistration(id: String, bearer: String): AbemaAccountEmailResult = refuse()
-                override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult = refuse()
                 override fun close() = receipt.close()
             }
         },

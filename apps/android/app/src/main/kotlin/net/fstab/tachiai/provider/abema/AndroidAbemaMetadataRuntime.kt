@@ -193,7 +193,6 @@ internal class AndroidAbemaMetadataEnvironment(private val context: Context) : A
                 RouteSession.createAbemaGuestProfile(saved.profile, prepared.preparing)
             AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION -> RouteSession.createAbemaGuestDeviceAuthorization(saved.profile, prepared.preparing)
             AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN -> RouteSession.createAbemaGuestDeviceTokenObservation(saved.profile, prepared.preparing)
-            AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK -> RouteSession.createAbemaAccountBootstrap(saved.profile, prepared.preparing)
             AbemaMetadataRuntimeOperation.VERIFY_EPISODE, AbemaMetadataRuntimeOperation.FETCH_EPISODE ->
                 RouteSession.createAbemaGuestEpisode(saved.profile, prepared.preparing)
             AbemaMetadataRuntimeOperation.FETCH_SERIES -> RouteSession.createAbemaGuestSeries(saved.profile, prepared.preparing)

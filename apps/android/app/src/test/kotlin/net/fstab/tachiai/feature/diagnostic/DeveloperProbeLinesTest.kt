@@ -25,7 +25,6 @@ import net.fstab.tachiai.core.TwitchPreparationStep
 import net.fstab.tachiai.provider.twitch.DeviceLifetimeShape
 import net.fstab.tachiai.provider.twitch.DeviceNetworkFailure
 import net.fstab.tachiai.provider.twitch.DeviceRequestStage
-import net.fstab.tachiai.provider.twitch.TwitchAuthorizationProfile
 import net.fstab.tachiai.core.TwitchManifestRejection
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -36,7 +35,7 @@ class DeveloperProbeLinesTest {
     @Test fun `every closed value these lines log passes the core unredacted`() {
         val values: List<Enum<*>> = listOf(
             NativeAccessCase.entries, AccessProbeEndpoint.entries, AccessProbeOutcome.entries,
-            TwitchAuthorizationProfile.entries, TwitchPreparationStep.entries, DeviceLifetimeShape.entries,
+            TwitchPreparationStep.entries, DeviceLifetimeShape.entries,
             DeviceAuthEndpoint.entries, DeviceRequestStage.entries, DeviceNetworkFailure.entries, Lifecycle.Event.entries, NativeMediaEvent.entries,
             NativeSeekOutcome.entries, TwitchManifestRejection.entries, DebugLaunchSource.entries, DebugLaunchRoute.entries,
             PopupEventKind.entries, PopupDestinationClass.entries, ResourceEventKind.entries, BrowserResourceCategory.entries,

@@ -7,7 +7,7 @@ import net.fstab.tachiai.platform.media.PrototypeFeedSession
 import net.fstab.tachiai.presentation.ConfiguredSource
 import net.fstab.tachiai.presentation.PrototypeSource
 import net.fstab.tachiai.presentation.ProviderInstance
-import net.fstab.tachiai.presentation.configuredLegacyId
+import net.fstab.tachiai.core.configuredLegacyId
 import net.fstab.tachiai.presentation.prototypeCatalogResource
 import net.fstab.tachiai.provider.abema.PrototypeAbemaSession
 import net.fstab.tachiai.provider.catalog.CatalogEntry
@@ -22,7 +22,7 @@ class FullPagePrototypeActivity : PrototypeActivity() {
     // debug comparison lists them instead of configured ABEMA items.
     internal override fun comparisonAbemaSources(instance: ProviderInstance): List<ConfiguredSource> =
         listOf(PrototypeSource.ABEMA_LIVE, PrototypeSource.ABEMA_REPLAY).map {
-            ConfiguredSource(configuredLegacyId(instance.id, it), instance.id, CatalogEntry(prototypeCatalogResource(it), it.title))
+            ConfiguredSource(configuredLegacyId(instance.id, it.name), instance.id, CatalogEntry(prototypeCatalogResource(it), it.title))
         }
 
     internal override fun comparisonAbemaSession(resource: CatalogResource, replay: Boolean, active: () -> Boolean,

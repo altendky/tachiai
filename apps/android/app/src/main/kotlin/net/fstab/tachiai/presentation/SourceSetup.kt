@@ -46,10 +46,3 @@ internal data class SourceSetup(
 internal fun validSourceSetupName(name: String) = validModelText(name, MODEL_LIMITS.maxProviderName)
 
 internal fun defaultSourceSetups() = PrototypeSource.entries.associateWith { SourceSetup(it.title) }
-
-// Until a backend exists, selecting a saved connection must never fall back to system routing.
-internal fun unsupportedSourceRoutes(selection: PrototypeSelection, setups: Map<PrototypeSource, SourceSetup>): List<PrototypeSlot> =
-    PrototypeSlot.entries.filter { slot ->
-        val source = if (slot == PrototypeSlot.A) selection.a else selection.b
-        checkNotNull(setups[source]).route(slot).mode != SourceRouteMode.SYSTEM
-    }

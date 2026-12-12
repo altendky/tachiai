@@ -68,7 +68,6 @@ class AbemaAccountHttpTransportTest {
     private fun transport(connection: Connection, gate: () -> Boolean = { true }, elapsed: () -> Long = { 1000 }) =
         AbemaAccountHttpTransport({ connection }, gate, elapsed, { 1000000 })
     private val profile = URL("https://api.p-c3-e.abema-tv.com/v1/users/guest")
-    private val token = URL("https://abema.tv/api/auth/oauth/device/token")
     private val email = URL("https://api.p-c3-e.abema-tv.com/v1/users/guest/email")
     @Test fun subscriptionProfileMakesOneUnchangedProfileGetAndCleansBeforeMatchingTypedResult() {
         val c = Connection(profile, bytes = """{"profile":{"userId":"guest"},"userSubscriptions":[{"expire":2000,"viewingAuthorities":[{"isPremium":true}],"featureAuthorities":[{"id":"fixture-authority","type":2}]}]}""".toByteArray())
@@ -158,7 +157,6 @@ class AbemaAccountHttpTransportTest {
     @Test fun unrelatedTransportFixturesDefaultToInconclusiveWithoutAnotherOperation() {
         val fixture = object : AbemaAccountTransport {
             override fun profile(id: String, bearer: String): AbemaAccountProfileResult = error("No operation")
-            override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult = error("No operation")
             override fun cancelActiveRequest() = Unit
             override fun close() = Unit
         }
@@ -209,20 +207,6 @@ class AbemaAccountHttpTransportTest {
             assertEquals(0, c.opened); assertEquals(1, c.disconnected)
         }
     }
-    @Test fun onlyToken400ReadsStrictPendingBodyAndWritesExactCapturedDto() {
-        val c = Connection(token, 400, "{\"code\":16,\"message\":\"PRIVATE_PROVIDER_TEXT\"}".toByteArray())
-        val challenge = fixtureAccountChallenge()
-        assertSame(AbemaAccountTokenResult.Pending, transport(c).token(challenge))
-        assertEquals(challenge.tokenBody, c.sent.toString("UTF-8")); assertEquals("POST", c.requestMethod)
-        assertEquals("Bearer guest-bearer", c.getRequestProperty("Authorization")); assertEquals(1, c.disconnected)
-    }
-    @Test fun unsupportedSuccessRefusalAndRedirectNeverReadTokenBody() {
-        for (status in listOf(201, 204, 302, 401, 403, 429, 500)) {
-            val c = Connection(token, status)
-            assertTrue(transport(c).token(fixtureAccountChallenge()) is AbemaAccountTokenResult.Failed)
-            assertEquals(0, c.opened); assertEquals(1, c.disconnected)
-        }
-    }
     @Test fun strictUtf8MediaTypeByteBoundsAndOwnerLossDuringReadRefuseClosed() {
         for (bad in 0..3) {
             val c = Connection(profile); var allowed = true
@@ -240,10 +224,7 @@ class AbemaAccountHttpTransportTest {
             assertEquals(1, c.disconnected)
         }
     }
-    @Test fun originalOperationBudgetAndChallengeExpiryApplyBeforeDispatch() {
-        val c = Connection(token); val t = transport(c, elapsed = { 300000 })
-        try { t.token(fixtureAccountChallenge()); fail() } catch (error: AbemaAccountException) { assertEquals(AbemaAccountFailure.EXPIRED, error.category) }
-        assertEquals(0, c.opened); assertEquals(0, c.disconnected)
+    @Test fun originalOperationBudgetAppliesBeforeDispatch() {
         val slow = Connection(profile); var elapsed = 1000L; slow.responseHook = { elapsed += 15000 }
         try { transport(slow, elapsed = { elapsed }).profile("guest", "guest-bearer"); fail() }
         catch (error: AbemaAccountException) { assertEquals(AbemaAccountFailure.TIME_LIMIT_REACHED, error.category) }

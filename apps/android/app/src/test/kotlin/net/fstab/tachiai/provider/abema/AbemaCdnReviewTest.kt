@@ -15,8 +15,8 @@ import org.junit.rules.TemporaryFolder
 
 class AbemaCdnReviewTest {
     @get:Rule val temporary = TemporaryFolder()
-    private val scope = AbemaReplayCdnScope.APPROVED_PROTOTYPE
-    private val route = "/program/394-72_s10_p8529/manifest.mpd"
+    private val episode = "394-72_s10_p8529"
+    private val route = "/program/$episode/manifest.mpd"
     private val selection = "?t=synthetic&enc=clear"
     private fun review(host: String = "ds-vod-abematv.akamaized.net", time: Long = 123,
         stage: AbemaCdnStage = AbemaCdnStage.SELECTED_MANIFEST) = checkNotNull(
@@ -31,9 +31,8 @@ class AbemaCdnReviewTest {
         for (host in listOf("ds-vod-abematv.akamaized.net", "vod-abematv.akamaized.net",
             "linear-abematv.akamaized.net", "a-abematv.akamaized.net",
             "a".repeat(55) + "-abematv.akamaized.net")) {
-            assertTrue(host, AbemaCdnApprovalPolicy.approvedHost(host))
             assertEquals(AbemaReplayUriPolicy.ALLOWED,
-                abemaReplaySelectedSourcePolicy(URI("https://$host$route$selection"), scope))
+                abemaReplaySelectedSourcePolicy(URI("https://$host$route$selection"), episode))
             val observed = review(host)
             assertEquals(AbemaCdnDecision.APPROVED, observed.decision)
             assertEquals(AbemaCdnRule.ABEMATV_AKAMAI_FAMILY, observed.rule)
@@ -43,19 +42,14 @@ class AbemaCdnReviewTest {
             "prefix.vod-abematv.akamaized.net", "vod-abematv.attacker.akamaized.net",
             "vod-abematv.akamaized.net.", "a".repeat(56) + "-abematv.akamaized.net",
             "vod_abematv.akamaized.net", "other.akamaized.net", "VOD-ABEMATV.AKAMAIZED.NET", "Vod-abematv.akamaized.net")) {
-            assertFalse(host, AbemaCdnApprovalPolicy.approvedHost(host))
             assertEquals(AbemaReplayUriPolicy.AUTHORITY,
-                abemaReplaySelectedSourcePolicy(URI("https://$host$route$selection"), scope))
+                abemaReplaySelectedSourcePolicy(URI("https://$host$route$selection"), episode))
         }
-        assertFalse(AbemaCdnApprovalPolicy.approvedHost(null))
     }
 
-    @Test fun `historical default stays exact and prototype keeps route and URI guards`() {
-        val historical = URI("https://ds-vod-abematv.akamaized.net$route$selection")
+    @Test fun `approved family keeps route and URI guards`() {
         val broadened = URI("https://vod-abematv.akamaized.net$route$selection")
-        assertEquals(AbemaReplayUriPolicy.ALLOWED, abemaReplaySelectedSourcePolicy(historical))
-        assertEquals(AbemaReplayUriPolicy.AUTHORITY, abemaReplaySelectedSourcePolicy(broadened))
-        assertEquals(AbemaReplayUriPolicy.ALLOWED, abemaReplaySelectedSourcePolicy(broadened, scope))
+        assertEquals(AbemaReplayUriPolicy.ALLOWED, abemaReplaySelectedSourcePolicy(broadened, episode))
         for ((candidate, expected) in listOf(
             "http://vod-abematv.akamaized.net$route$selection" to AbemaReplayUriPolicy.AUTHORITY,
             "https://vod-abematv.akamaized.net:444$route$selection" to AbemaReplayUriPolicy.AUTHORITY,
@@ -69,7 +63,7 @@ class AbemaCdnReviewTest {
             "$broadened&dtid=synthetic" to AbemaReplayUriPolicy.QUERY_SIZE,
             broadened.toString().replace("394-72_s10_p8529", "other-program") to AbemaReplayUriPolicy.SOURCE_ROUTE,
             broadened.toString().replace("manifest.mpd", "segment.m4s") to AbemaReplayUriPolicy.SOURCE_ROUTE,
-        )) assertEquals(expected, abemaReplaySelectedSourcePolicy(URI(candidate), scope))
+        )) assertEquals(expected, abemaReplaySelectedSourcePolicy(URI(candidate), episode))
         assertTrue(allowsAbemaDeclaredMedia(URI("https://vod-abematv.akamaized.net/declared/segment.m4s"), broadened))
         assertFalse(allowsAbemaDeclaredMedia(URI("https://ds-vod-abematv.akamaized.net/declared/segment.m4s"), broadened))
         assertFalse(allowsAbemaDeclaredMedia(URI("https://vod-abematv.akamaized.net/declared/segment.m4s?x=1"), broadened))
@@ -94,15 +88,13 @@ class AbemaCdnReviewTest {
         }
     }
 
-    @Test fun `cached News family scope is opt in and retains its channel route`() {
-        val bare = URI("https://other-abematv.akamaized.net/channel/abema-news/manifest.mpd")
-        val selected = URI("$bare?t=fixture&enc=clear&dt=pc_chrome&ut=1")
-        assertEquals(AbemaNewsMediaUriPolicy.AUTHORITY, abemaNewsMediaUriPolicy(bare))
-        assertEquals(AbemaNewsMediaUriPolicy.ALLOWED, abemaNewsMediaUriPolicy(bare, approvedPrototype = true))
-        assertFalse(AbemaNativeBootstrapPolicy.allowsNewsSource(selected))
-        assertTrue(AbemaNativeBootstrapPolicy.allowsNewsSource(selected, approvedPrototype = true))
+    @Test fun `cached channel source uses the family and retains its channel route`() {
+        val selected = URI("https://other-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=fixture&enc=clear&dt=pc_chrome&ut=1")
+        assertTrue(AbemaNativeBootstrapPolicy.allowsNewsSource(selected, "abema-news"))
         assertFalse(AbemaNativeBootstrapPolicy.allowsNewsSource(
-            URI(selected.toString().replace("abema-news", "other-channel")), approvedPrototype = true))
+            URI(selected.toString().replace("abema-news", "other-channel")), "abema-news"))
+        assertFalse(AbemaNativeBootstrapPolicy.allowsNewsSource(
+            URI(selected.toString().replace("other-abematv.akamaized.net", "other.akamaized.net")), "abema-news"))
     }
 
     @Test fun `unknown origins remain pending even when journal claims approval`() {
@@ -113,10 +105,9 @@ class AbemaCdnReviewTest {
         AbemaCdnReviewJournal(file).record(value.copy(decision = AbemaCdnDecision.APPROVED,
             rule = AbemaCdnRule.APPROVED_EXACT))
         assertEquals(AbemaCdnDecision.APPROVED, records(file).single().decision)
-        assertFalse(AbemaCdnApprovalPolicy.approvedHost("unreviewed.example"))
         assertEquals(AbemaCdnDecision.PENDING, review("unreviewed.example").decision)
         assertEquals(AbemaReplayUriPolicy.AUTHORITY,
-            abemaReplaySelectedSourcePolicy(URI("https://unreviewed.example$route$selection"), scope))
+            abemaReplaySelectedSourcePolicy(URI("https://unreviewed.example$route$selection"), episode))
     }
 
     @Test fun `codec round trips bounded unique records and rejects malformed data`() {

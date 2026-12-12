@@ -29,7 +29,7 @@ class AbemaConfiguredChannelBindingTest {
     @Test fun exactChannelProjectionRootAndLicenseAdmitTwoIdsWithoutUnrelatedApis() {
         for (id in listOf("fixture-one", "fixture-two")) {
             assertEquals(URI(source(id)), parseAbemaChannelSourceBinding(binding(id), id))
-            assertTrue(AbemaNativeBootstrapPolicy.allowsNewsSource(URI(source(id)), true, id))
+            assertTrue(AbemaNativeBootstrapPolicy.allowsNewsSource(URI(source(id)), id))
             assertTrue(AbemaNativeBootstrapPolicy.allows(URI("https://api.abema.io/v1/channels"), false, "GET", channelId = id))
             assertTrue(AbemaNativeBootstrapPolicy.allows(URI("https://license.p-c3-e.abema-tv.com/abematv-dash?t=fixture&ct=channel&cid=$id"), false, "POST", channelId = id))
             assertFalse(AbemaNativeBootstrapPolicy.contentSecurityPolicy(channelId = id).contains("/playbackResources/"))

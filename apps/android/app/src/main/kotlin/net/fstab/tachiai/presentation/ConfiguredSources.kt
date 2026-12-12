@@ -1,6 +1,5 @@
 package net.fstab.tachiai.presentation
 
-import java.util.UUID
 import net.fstab.tachiai.core.PickerChoice
 import net.fstab.tachiai.core.pickerChoiceDecode
 import net.fstab.tachiai.core.pickerChoiceEncode
@@ -95,37 +94,12 @@ internal data class ConfiguredFeedAssignments(val a: ConfiguredFeedChoice?, val 
     fun resolvedIn(sources: List<ConfiguredSource>): ConfiguredFeedAssignments = pickerApply(pickerSetupRead(sources))
 }
 
-internal fun configuredLegacyId(instanceId: String, source: PrototypeSource): String {
-    require(validProviderInstanceId(instanceId))
-    return UUID.nameUUIDFromBytes("tachiai:configured:v1:$instanceId:${source.name}".toByteArray(Charsets.US_ASCII)).toString()
-}
-
 internal fun prototypeCatalogResource(source: PrototypeSource): CatalogResource = when (source) {
     PrototypeSource.ABEMA_LIVE -> CatalogResource(ProviderId("abema"), "channel", "abema-news", CatalogIntent.CHANNEL)
     PrototypeSource.ABEMA_REPLAY -> CatalogResource(ProviderId("abema"), "episode", "394-72_s10_p8529", CatalogIntent.VIDEO)
     else -> CatalogResource(ProviderId("twitch"), if (source.kind == PrototypePlaybackKind.LIVE) "channel" else "video",
         checkNotNull(source.resourceId), if (source.kind == PrototypePlaybackKind.LIVE) CatalogIntent.CHANNEL else CatalogIntent.VIDEO)
 }
-
-// Former built-in projection, kept only for fixtures until plumbing cleanup.
-// Product reads never seed it: an instance without a saved list has no items.
-internal fun legacyConfiguredSources(instance: ProviderInstance, setups: Map<PrototypeSource, SourceSetup>,
-    qualities: Map<PrototypeSource, NativeQualityPreferences>): List<ConfiguredSource> =
-    PrototypeSource.entries.filter { it.service == instance.service }.map { source ->
-        ConfiguredSource(configuredLegacyId(instance.id, source), instance.id,
-            CatalogEntry(prototypeCatalogResource(source), checkNotNull(setups[source]).name),
-            qualities[source] ?: NativeQualityPreferences())
-    }
-
-// Saved built-in Twitch live entries name a login, not the catalog broadcaster
-// identity configured playback requires, so they cannot play and are dropped.
-internal fun legacyTwitchLiveSource(source: ConfiguredSource): Boolean = PrototypeSource.entries.any {
-    it.service == PrototypeService.TWITCH && it.kind == PrototypePlaybackKind.LIVE &&
-        source.id == configuredLegacyId(source.instanceId, it) && source.entry.resource == prototypeCatalogResource(it)
-}
-
-internal fun configuredChoice(choice: PrototypeFeedChoice) =
-    ConfiguredFeedChoice(configuredLegacyId(choice.instanceId, choice.source), choice.instanceId)
 
 // Display only: saved built-in items keep their short historical titles.
 internal fun legacyPrototypeSource(source: ConfiguredSource): PrototypeSource? = PrototypeSource.entries.singleOrNull {

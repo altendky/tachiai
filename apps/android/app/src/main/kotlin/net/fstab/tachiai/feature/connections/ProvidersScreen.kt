@@ -1,6 +1,5 @@
 package net.fstab.tachiai.feature.connections
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -15,7 +14,6 @@ import net.fstab.tachiai.feature.presentation.RemoteTextButton as TextButton
 import net.fstab.tachiai.feature.presentation.RemoteOutlinedButton as OutlinedButton
 import net.fstab.tachiai.feature.presentation.RemoteIconButton as IconButton
 import net.fstab.tachiai.feature.presentation.RemoteDropdownMenuItem as DropdownMenuItem
-import net.fstab.tachiai.feature.presentation.RemoteRadioButton as RadioButton
 import net.fstab.tachiai.feature.presentation.tvFocusGroup
 import net.fstab.tachiai.feature.presentation.tvFocusIndicator
 import androidx.compose.runtime.*
@@ -48,86 +46,60 @@ import net.fstab.tachiai.platform.network.ConnectionSummary
 import net.fstab.tachiai.presentation.*
 
 @Composable
-internal fun ProvidersScreen(settings: Map<PrototypeService, ProviderSetup>, profiles: List<ConnectionSummary>, busy: Boolean,
-    message: String?, onRoutes: () -> Unit, onSave: (PrototypeService, SourceRouteChoice) -> Unit, onBack: () -> Unit,
-    twitchLogin: @Composable () -> Unit = {}) {
-    ProviderInstancesScreen(defaultProviderInstances(settings), profiles, busy, message, onRoutes,
-        { id, _, route -> onSave(settings.keys.single { defaultProviderInstanceId(it) == id }, route) },
-        onBack, twitchLogin = { twitchLogin() })
-}
-
-@Composable
-internal fun ProviderInstancesScreen(instances: List<ProviderInstance>, profiles: List<ConnectionSummary>, busy: Boolean,
-    message: String?, onRoutes: () -> Unit, onSave: (String, String?, SourceRouteChoice) -> Unit, onBack: () -> Unit,
-    onCreate: ((PrototypeService) -> Unit)? = null, twitchLogin: @Composable (String) -> Unit = {},
-    onManageStreams: ((String) -> Unit)? = null, onCatalogConnection: ((String) -> Unit)? = null,
-    onOpenProvider: ((String) -> Unit)? = null, onReorder: ((List<String>) -> Job?)? = null,
+internal fun ProviderInstancesScreen(instances: List<ProviderInstance>, busy: Boolean,
+    message: String?, onRoutes: () -> Unit, onBack: () -> Unit, onOpenProvider: (String) -> Unit,
+    onCreate: ((PrototypeService) -> Unit)? = null, onReorder: ((List<String>) -> Job?)? = null,
     onRemove: ((String) -> Unit)? = null) {
-    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val ids = instances.map { it.id }
     val latestIds by rememberUpdatedState(ids)
-    val canDrag by rememberUpdatedState(!busy && editing == null && onReorder != null && ids.size > 1)
+    val canDrag by rememberUpdatedState(!busy && onReorder != null && ids.size > 1)
     val reorder by rememberUpdatedState(onReorder)
     val drag = remember(list, density.density) {
         ConfiguredStreamDrag(list, scope, { latestIds }, { canDrag }, { reorder?.invoke(it) },
             with(density) { 64.dp.toPx() }, with(density) { 720.dp.toPx() }, keyPrefix = "provider:")
     }
     DisposableEffect(drag) { onDispose { drag.cancel() } }
-    LaunchedEffect(ids, busy, editing) { drag.cancelGestureIfStale() }
+    LaunchedEffect(ids, busy) { drag.cancelGestureIfStale() }
     val displayed = drag.order?.takeIf { it.size == ids.size && it.toSet() == ids.toSet() }
         ?.map { id -> instances.single { it.id == id } } ?: instances
     val actionsEnabled = !busy && !drag.busy
-    BackHandler(enabled = editing != null && !busy) { editing = null }
     LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().tvFocusGroup(!busy, ids).testTag("Providers list").onGloballyPositioned { drag.viewport = it },
         state = list, contentPadding = PaddingValues(16.dp)) {
         item(key = "heading") {
-        SettingsPageHeader(SettingsLine.Providers.render(), if (editing == null) onBack else ({ editing = null }),
-            backDescription = (if (editing == null) SettingsLine.BackToStreams else SettingsLine.BackToProviders).render(),
+        SettingsPageHeader(SettingsLine.Providers.render(), onBack,
+            backDescription = SettingsLine.BackToStreams.render(),
             help = SettingsLine.ProvidersHelp.render(),
             backEnabled = !busy)
         Spacer(Modifier.height(12.dp))
         }
         message?.let { item(key = "message") { Text(it) } }
-        val instance = instances.singleOrNull { it.id == editing }
-        if (instance == null) {
-            if (editing != null) item { Text(SettingsLine.ProviderUnavailable.render()) }
-            if (instances.isEmpty()) item { Text(SettingsLine.NoProviders.render(), Modifier.padding(vertical = 12.dp)) }
-            items(displayed, key = { "provider:${it.id}" }) { entry ->
-                val index = displayed.indexOf(entry)
-                fun move(delta: Int) {
-                    val from = latestIds.indexOf(entry.id)
-                    val to = from + delta
-                    if (actionsEnabled && from in latestIds.indices && to in latestIds.indices)
-                        reorder?.invoke(latestIds.toMutableList().apply { add(to, removeAt(from)) })
-                }
-                ProviderInstanceRow(entry, index, displayed.size, drag, canDrag, actionsEnabled,
-                    onOpen = { onOpenProvider?.invoke(entry.id) ?: run { editing = entry.id } },
-                    onMove = ::move, onRemove = onRemove?.let { { removing = entry.id } })
+        if (instances.isEmpty()) item { Text(SettingsLine.NoProviders.render(), Modifier.padding(vertical = 12.dp)) }
+        items(displayed, key = { "provider:${it.id}" }) { entry ->
+            val index = displayed.indexOf(entry)
+            fun move(delta: Int) {
+                val from = latestIds.indexOf(entry.id)
+                val to = from + delta
+                if (actionsEnabled && from in latestIds.indices && to in latestIds.indices)
+                    reorder?.invoke(latestIds.toMutableList().apply { add(to, removeAt(from)) })
             }
-            onCreate?.let { create -> PrototypeService.entries.forEach { service ->
-                item(key = "create:${service.name}") {
-                Button(onClick = { create(service) }, enabled = actionsEnabled && instances.size < MAX_PROVIDER_INSTANCES,
-                    modifier = Modifier.padding(top = 12.dp)) {
-                    Text(SettingsLine.AddInstance(service.title).render())
-                }
-                }
-            } }
-            item(key = "routes") {
-                Button(onClick = onRoutes, enabled = actionsEnabled, modifier = Modifier.padding(top = 12.dp)) { Text(SettingsLine.RoutesImportSetup.render()) }
-            }
-        } else item(key = "editor:${instance.id}") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ProviderRouteEditor(instance, instances, profiles, busy, onRoutes,
-                { name, route -> onSave(instance.id, name, route) }, { editing = null }, { twitchLogin(instance.id) })
-            onManageStreams?.let { manage -> Button(onClick = { manage(instance.id) }, enabled = !busy) { Text("Manage streams") } }
-            if (instance.service in setOf(PrototypeService.TWITCH, PrototypeService.ABEMA)) onCatalogConnection?.let { connect ->
-                Button(onClick = { connect(instance.id) }, enabled = !busy) { Text((if (instance.service == PrototypeService.TWITCH) SettingsLine.TwitchAccount else SettingsLine.AbemaAccount).render()) }
+            ProviderInstanceRow(entry, index, displayed.size, drag, canDrag, actionsEnabled,
+                onOpen = { onOpenProvider(entry.id) },
+                onMove = ::move, onRemove = onRemove?.let { { removing = entry.id } })
+        }
+        onCreate?.let { create -> PrototypeService.entries.forEach { service ->
+            item(key = "create:${service.name}") {
+            Button(onClick = { create(service) }, enabled = actionsEnabled && instances.size < MAX_PROVIDER_INSTANCES,
+                modifier = Modifier.padding(top = 12.dp)) {
+                Text(SettingsLine.AddInstance(service.title).render())
             }
             }
+        } }
+        item(key = "routes") {
+            Button(onClick = onRoutes, enabled = actionsEnabled, modifier = Modifier.padding(top = 12.dp)) { Text(SettingsLine.RoutesImportSetup.render()) }
         }
     }
     instances.singleOrNull { it.id == removing }?.let { entry ->
@@ -339,42 +311,6 @@ internal fun ProviderRoutePoolSettings(instance: ProviderInstance, profiles: Lis
 }
 
 @Composable
-private fun ProviderRouteEditor(instance: ProviderInstance, instances: List<ProviderInstance>, profiles: List<ConnectionSummary>, busy: Boolean,
-    onRoutes: () -> Unit, onSave: (String?, SourceRouteChoice) -> Unit, onBack: () -> Unit, twitchLogin: @Composable () -> Unit) {
-    val initial = instance.setup
-    var customName by rememberSaveable { mutableStateOf(instance.customName.orEmpty()) }
-    val draft = providerNameDraft(instance, instances, customName)
-    val name = draft.customName
-    val validName = draft.valid
-    var selectedMode by rememberSaveable { mutableStateOf(initial.route?.mode?.name) }
-    var selectedId by rememberSaveable { mutableStateOf(initial.route?.connectionId) }
-    var selectedName by rememberSaveable { mutableStateOf(initial.route?.connectionName) }
-    val selected = selectedMode?.let { SourceRouteChoice(SourceRouteMode.valueOf(it), selectedId, selectedName) }
-    ProviderSettingsFields(instance, profiles, customName, selected, validName,
-        { value ->
-            customName = value
-            val candidate = providerNameDraft(instance, instances, value)
-            if (candidate.valid) selected?.let { onSave(candidate.customName, it) }
-        },
-        { route ->
-            selectedMode = route.mode.name; selectedId = route.connectionId; selectedName = route.connectionName
-            onSave(if (validName) name else instance.customName, route)
-        }, onRoutes, !busy)
-    if (instance.service == PrototypeService.TWITCH) twitchLogin()
-}
-
-@Composable
-internal fun ProviderSettingsFields(instance: ProviderInstance, profiles: List<ConnectionSummary>, nameDraft: String,
-    selectedRoute: SourceRouteChoice?, validName: Boolean, onNameChanged: (String) -> Unit,
-    onRouteChanged: (SourceRouteChoice) -> Unit, onRoutes: () -> Unit, enabled: Boolean = true) {
-    SettingsSection("General")
-    OutlinedTextField(nameDraft, onNameChanged, enabled = enabled, singleLine = true,
-        label = { Text("Provider instance name") }, placeholder = { Text(instance.defaultName) }, isError = !validName)
-    if (!validName) Text(SettingsLine.NameInvalid.render())
-    ProviderConnectionSettings(instance, profiles, selectedRoute, onRouteChanged, onRoutes, enabled, compact = false)
-}
-
-@Composable
 internal fun ProviderDetailHeading(instance: ProviderInstance, nameDraft: String, validName: Boolean,
     onNameChanged: (String) -> Unit, onBack: () -> Unit, enabled: Boolean = true,
     saving: Boolean = false, error: String? = null) {
@@ -403,53 +339,4 @@ internal fun ProviderDetailHeading(instance: ProviderInstance, nameDraft: String
                     else -> SettingsLine.ChangesSaveAutomatically.render()
                 }) })
         }, confirmButton = { TextButton(onClick = { editing = false }) { Text(SettingsLine.Done.render()) } })
-}
-
-@Composable
-internal fun ProviderConnectionSettings(instance: ProviderInstance, profiles: List<ConnectionSummary>,
-    selectedRoute: SourceRouteChoice?, onRouteChanged: (SourceRouteChoice) -> Unit,
-    onRoutes: () -> Unit, enabled: Boolean = true, compact: Boolean = true) {
-    val provider = instance.service
-    SettingsSection("Connection", "This route is used for this provider instance’s streams and account requests. System network includes any external VPN. Saved routes never silently fall back to System network. Simultaneous ABEMA feeds currently share one WebView route.")
-    val choices = listOf(SourceRouteChoice.system) + profiles.map { SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION, it.id, it.name) }
-    val choice = choices.firstOrNull { routeKey(it) == selectedRoute?.let(::routeKey) }
-    if (selectedRoute == null) {
-        Text("Choose a route to resolve earlier settings.")
-        instance.setup.previousRoutes.forEach { Text("Earlier route: ${it.title}") }
-    }
-    if (selectedRoute != null && choice == null) Text("Selected saved route is unavailable. Choose a replacement; no system fallback occurs.")
-    if (compact) {
-        var expanded by remember { mutableStateOf(false) }
-        Box {
-            OutlinedButton(onClick = { expanded = true }, enabled = enabled,
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Choose ${provider.title} route" },
-                shape = MaterialTheme.shapes.small) {
-                Text(choice?.title ?: selectedRoute?.title ?: "Choose route", Modifier.weight(1f))
-                Icon(painterResource(R.drawable.settings_expand), contentDescription = null)
-            }
-            DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
-                choices.forEach { route ->
-                    DropdownMenuItem(text = { Text(route.title) }, leadingIcon = {
-                        RadioButton(selected = choice == route, onClick = null)
-                    }, onClick = {
-                        expanded = false; onRouteChanged(route)
-                    }, modifier = Modifier.semantics { selected = choice == route
-                        contentDescription = "${provider.title} route: ${route.title}" })
-                }
-                HorizontalDivider()
-                DropdownMenuItem(text = { Text("Add route · setup / import") }, onClick = {
-                    expanded = false; onRoutes()
-                })
-            }
-        }
-    } else {
-    choices.forEach { route ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(choice == route, { onRouteChanged(route) }, enabled = enabled,
-                modifier = Modifier.semantics { contentDescription = "${provider.title} route: ${route.title}" })
-            Text(route.title)
-        }
-    }
-    TextButton(onClick = onRoutes, enabled = enabled) { Text("Add route · setup / import") }
-    }
 }

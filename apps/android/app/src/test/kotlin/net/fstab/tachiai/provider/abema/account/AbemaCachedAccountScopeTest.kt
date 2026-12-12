@@ -82,7 +82,6 @@ class AbemaCachedAccountScopeTest {
                     return AbemaAccountProfileResult.Identity("intended-account")
                 }
                 override fun emailRegistration(id: String, bearer: String) = AbemaAccountEmailResult.REGISTERED
-                override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult = error("NO TOKEN EXCHANGE")
                 override fun cancelActiveRequest() {}
                 override fun close() {}
             } }, { true })

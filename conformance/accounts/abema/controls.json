@@ -302,56 +302,10 @@
       }
     },
     {
-      "name": "missing, approvalReady",
-      "input": {
-        "status": "missing",
-        "progress": "approvalReady",
-        "busy": false,
-        "ready": true,
-        "enabled": true,
-        "pending": false,
-        "pendingElapsedMs": 0
-      },
-      "expected": {
-        "showCancel": false,
-        "mainLine": {
-          "kind": "connectByEmail"
-        },
-        "mainEnabled": true,
-        "menuEnabled": true,
-        "actionsEnabled": true,
-        "forgetEnabled": true,
-        "pendingRevealMs": null
-      }
-    },
-    {
       "name": "missing, waitingApproval",
       "input": {
         "status": "missing",
         "progress": "waitingApproval",
-        "busy": false,
-        "ready": true,
-        "enabled": true,
-        "pending": false,
-        "pendingElapsedMs": 0
-      },
-      "expected": {
-        "showCancel": false,
-        "mainLine": {
-          "kind": "connectByEmail"
-        },
-        "mainEnabled": true,
-        "menuEnabled": true,
-        "actionsEnabled": true,
-        "forgetEnabled": true,
-        "pendingRevealMs": null
-      }
-    },
-    {
-      "name": "missing, polling",
-      "input": {
-        "status": "missing",
-        "progress": "polling",
         "busy": false,
         "ready": true,
         "enabled": true,
@@ -390,52 +344,6 @@
         "menuEnabled": true,
         "actionsEnabled": true,
         "forgetEnabled": false,
-        "pendingRevealMs": null
-      }
-    },
-    {
-      "name": "missing, enforcementProven",
-      "input": {
-        "status": "missing",
-        "progress": "enforcementProven",
-        "busy": false,
-        "ready": true,
-        "enabled": true,
-        "pending": false,
-        "pendingElapsedMs": 0
-      },
-      "expected": {
-        "showCancel": false,
-        "mainLine": {
-          "kind": "connectByEmail"
-        },
-        "mainEnabled": true,
-        "menuEnabled": true,
-        "actionsEnabled": true,
-        "forgetEnabled": true,
-        "pendingRevealMs": null
-      }
-    },
-    {
-      "name": "missing, enforcementNotProven",
-      "input": {
-        "status": "missing",
-        "progress": "enforcementNotProven",
-        "busy": false,
-        "ready": true,
-        "enabled": true,
-        "pending": false,
-        "pendingElapsedMs": 0
-      },
-      "expected": {
-        "showCancel": false,
-        "mainLine": {
-          "kind": "connectByEmail"
-        },
-        "mainEnabled": true,
-        "menuEnabled": true,
-        "actionsEnabled": true,
-        "forgetEnabled": true,
         "pendingRevealMs": null
       }
     },

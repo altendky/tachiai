@@ -82,6 +82,13 @@ Pixel 6. The normal two-feed spike therefore uses Twitch's original top-level
 mobile player without extracting its stream. A minimal controlled public HTTPS
 page remains a future embed comparison if the packaged origin is the cause.
 
+The Twitch browser path described in the next paragraphs (the `TWITCH_CHANNEL`,
+`TWITCH_ONLY`, `TWITCH_FULL_SITE` and `TWITCH_SECONDARY_CHANNEL` extras, the
+packaged embed player and the combined ABEMA and Twitch default) was retired in
+[#1502](https://github.com/altendky/tachiai/issues/1502); it was reachable only
+from debug launch extras. These notes remain as historical evidence. The
+ABEMA-only diagnostic below remains.
+
 Debug builds accept a validated Twitch channel override through the
 `net.fstab.tachiai.extra.TWITCH_CHANNEL` activity string extra. This exists to
 repeat embed tests with a channel confirmed live at the time of observation;
@@ -777,6 +784,10 @@ Native-app follow-up on the same device and network:
   in the repository.
 
 ### Independent composite controls — implementation follow-up, 2026-10-03
+
+This debug-only probe and its packaged composite page were retired in
+[#1502](https://github.com/altendky/tachiai/issues/1502); the notes below are
+historical evidence.
 
 The debug-only `net.fstab.tachiai.extra.SINGLE_WEB_CONTENTS_PROBE` now exposes
 separate native Play, Pause, Mute, Sound, and volume-step controls for ABEMA and

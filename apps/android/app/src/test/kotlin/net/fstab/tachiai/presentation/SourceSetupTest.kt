@@ -8,7 +8,6 @@ class SourceSetupTest {
 
     @Test fun absentPreferencesUseSystemNetworkNotAnAssumedVpnExit() {
         assertEquals(PrototypeSource.entries.toSet(), defaultSourceSetups().keys)
-        assertTrue(unsupportedSourceRoutes(PrototypeSelection(), defaultSourceSetups()).isEmpty())
         assertEquals("System network", SourceRouteChoice.system.title)
     }
 
@@ -16,9 +15,6 @@ class SourceSetupTest {
         val setup = SourceSetup("Sumo", japan, feedA = SourceRouteChoice.system)
         assertEquals(SourceRouteChoice.system, setup.route(PrototypeSlot.A))
         assertEquals(japan, setup.route(PrototypeSlot.B))
-        val selection = PrototypeSelection(PrototypeSource.ABEMA_REPLAY, PrototypeSource.ABEMA_REPLAY)
-        val preferences = defaultSourceSetups() + (PrototypeSource.ABEMA_REPLAY to setup)
-        assertEquals(listOf(PrototypeSlot.B), unsupportedSourceRoutes(selection, preferences))
     }
 
     @Test fun defaultsApplyWithoutOverwritingExplicitFeedOverrides() {
@@ -30,7 +26,6 @@ class SourceSetupTest {
     }
 
     @Test fun unresolvedOrMalformedPreferencesCannotFallBackToSystem() {
-        assertThrows(IllegalStateException::class.java) { unsupportedSourceRoutes(PrototypeSelection(), emptyMap()) }
         assertThrows(IllegalArgumentException::class.java) { SourceSetup("News", SourceRouteChoice.inherit) }
         assertThrows(IllegalArgumentException::class.java) { SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION, "not-an-id", "Japan") }
         assertThrows(IllegalArgumentException::class.java) { SourceRouteChoice(SourceRouteMode.SYSTEM, japan.connectionId, "Japan") }

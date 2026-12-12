@@ -784,7 +784,6 @@ class AbemaAccountProfileObservationGuardDeviceTest {
                 connection.disconnect()
                 return AbemaAccountProfileResult.Identity(parseAbemaAccountProfile(forwarded.toString("UTF-8")))
             }
-            override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult = throw IllegalStateException("synthetic")
             override fun cancelActiveRequest() = Unit
             override fun close() = Unit
         } }, { true }, { fail("Synthetic cleanup must be confirmed") }, { WALL })

@@ -146,8 +146,8 @@ class TwitchCatalogDeviceFlowTest {
         listOf(true, false).forEach { delayToken ->
             val fixture = Fixture()
             fixture.replies.clear(); fixture.replies += DeviceAuthResponse(200, catalogTokenResponse().fields - "expires_in")
-            if (delayToken) fixture.onPoll = { fixture.now += TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS }
-            else fixture.onValidation = { fixture.now += TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS }
+            if (delayToken) fixture.onPoll = { fixture.now += TWITCH_ACCOUNT_POLICY.acceptanceMs }
+            else fixture.onValidation = { fixture.now += TWITCH_ACCOUNT_POLICY.acceptanceMs }
             assertFailed(fixture.run(), TwitchSignInFailure.ActivationExpired)
             assertEquals(if (delayToken) 0 else 1, fixture.validations)
             assertEquals(1, fixture.polls); assertTrue(fixture.closed)
@@ -165,7 +165,7 @@ class TwitchCatalogDeviceFlowTest {
         }
         withTimeout(2000) { paused.await() }
         assertEquals(1, fixture.polls); assertEquals(0, fixture.validations)
-        fixture.now += TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS
+        fixture.now += TWITCH_ACCOUNT_POLICY.acceptanceMs
         foreground.setForeground(true)
         assertFailed(withTimeout(2000) { worker.await() }, TwitchSignInFailure.ActivationExpired)
         assertEquals(1, fixture.polls); assertEquals(0, fixture.validations); assertTrue(fixture.closed)
@@ -216,7 +216,7 @@ class TwitchCatalogDeviceFlowTest {
     @Test fun knownTokenAlsoCannotAcceptZeroValidationAfterThirtySecondBudget() = runBlocking {
         val fixture = Fixture().apply {
             validation = catalogValidationResponse(mapOf("expires_in" to 0))
-            onValidation = { now += TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS }
+            onValidation = { now += TWITCH_ACCOUNT_POLICY.acceptanceMs }
         }
         assertFailed(fixture.run(), TwitchSignInFailure.ActivationExpired)
         assertEquals(1, fixture.polls); assertEquals(1, fixture.validations)

@@ -97,10 +97,6 @@
             android:theme="@style/Theme.Tachiai.Prototype"
             android:exported="false" />
         <activity
-            android:name=".feature.connections.SourceSetupActivity"
-            android:theme="@style/Theme.Tachiai.Prototype"
-            android:exported="false" />
-        <activity
             android:name=".feature.connections.ConnectionProfilesActivity"
             android:theme="@style/Theme.Tachiai.Prototype"
             android:launchMode="singleTask"

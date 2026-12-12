@@ -67,7 +67,7 @@ internal fun resolveTwitchPlayback(http: AccessProbeHttp, kind: TwitchAccessCase
     try {
         return http.exchange(
             AccessProbeEndpoint.TWITCH_ACCESS, URI(request.url),
-            request.body.toByteArray(), token, TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL.clientId,
+            request.body.toByteArray(), token, SMART_TV_TWITCH_CLIENT_ID,
             inspectTwitchErrors = true, blankTwitchClientHeader = true,
         ) { status, body ->
             answered = true
@@ -81,9 +81,6 @@ internal fun resolveTwitchPlayback(http: AccessProbeHttp, kind: TwitchAccessCase
     }
 }
 
-// The one replay distribution the core admits for a replay (observed in the
-// accepted replay master on Pixel 6, 2026-10-06).
-internal const val OBSERVED_TWITCH_REPLAY_CDN = "dgeft87wbj63p.cloudfront.net"
 // The shared core's media admission (#1372): the ttvnw.net and twitchcdn.net
 // families over https without user information, fragment or a port but 443,
 // and the observed replay CDN only for a replay. Text the core cannot read

@@ -73,59 +73,13 @@ class ProviderDetailScreenTest {
         compose.onNodeWithText("Changes could not be saved. Retry. Close to retry.").assertExists()
     }
 
-    @Test fun routeMenuSelectsExplicitlyAndImportDoesNotChangeRoute() {
-        var route by mutableStateOf<SourceRouteChoice?>(SourceRouteChoice.system)
-        var saves = 0; var imports = 0
-        compose.setContent { TachiaiPrototypeTheme {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                ProviderConnectionSettings(instance, listOf(profile), route, { route = it; saves++ }, { imports++ })
-            }
-        } }
-        compose.runOnIdle { assertEquals(0, saves) }
-        compose.onNodeWithContentDescription("Choose ABEMA route").performClick()
-        compose.onNodeWithContentDescription("ABEMA route: System network").assertIsSelected()
-        compose.onNodeWithContentDescription("ABEMA route: Japan route").performClick()
-        compose.runOnIdle { assertEquals(savedRoute, route); assertEquals(1, saves) }
-        compose.onNodeWithContentDescription("Choose ABEMA route").performClick()
-        compose.onNodeWithContentDescription("ABEMA route: Japan route").assertIsSelected()
-        compose.onNodeWithText("Add route · setup / import").performClick()
-        compose.runOnIdle { assertEquals(1, imports); assertEquals(savedRoute, route); assertEquals(1, saves) }
-    }
-
-    @Test fun missingRouteKeepsReferenceAndNeverSelectsSystem() {
-        var route by mutableStateOf<SourceRouteChoice?>(savedRoute)
-        var profiles by mutableStateOf(listOf(profile.copy(name = "Renamed Japan route")))
-        var saves = 0
-        compose.setContent { TachiaiPrototypeTheme {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                ProviderConnectionSettings(instance, profiles, route, { route = it; saves++ }, {})
-            }
-        } }
-        compose.onNodeWithText("Renamed Japan route").assertExists()
-        compose.runOnIdle { profiles = emptyList() }
-        compose.onNodeWithText("Japan route").assertExists()
-        compose.onNodeWithText("Selected saved route is unavailable. Choose a replacement; no system fallback occurs.").assertExists()
-        compose.onNodeWithContentDescription("Choose ABEMA route").performClick()
-        compose.onNodeWithContentDescription("ABEMA route: System network").assertIsNotSelected()
-        compose.runOnIdle { assertEquals(savedRoute, route); assertEquals(0, saves) }
-    }
-
-    @Test fun unresolvedRouteAndDisabledControlsCannotWriteOrImport() {
-        var enabled by mutableStateOf(false)
+    @Test fun disabledNameEditorCannotWrite() {
         var writes = 0
         compose.setContent { TachiaiPrototypeTheme {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                ProviderDetailHeading(instance, "", true, { writes++ }, {}, enabled = enabled)
-                ProviderConnectionSettings(instance, listOf(profile), null, { writes++ }, { writes++ }, enabled = enabled)
-            }
+            ProviderDetailHeading(instance, "", true, { writes++ }, {}, enabled = false)
         } }
-        compose.onNodeWithText("Choose a route to resolve earlier settings.").assertExists()
         compose.onNodeWithContentDescription("Edit provider name").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Choose ABEMA route").assertIsNotEnabled()
-        compose.runOnIdle { assertEquals(0, writes); enabled = true }
-        compose.onNodeWithContentDescription("Choose ABEMA route").performClick()
-        compose.onNodeWithContentDescription("ABEMA route: System network").assertIsNotSelected().performClick()
-        compose.runOnIdle { assertEquals(1, writes) }
+        compose.runOnIdle { assertEquals(0, writes) }
     }
 
     @Test fun poolAddsExplicitChoicesExcludesDuplicatesAndImportsWithoutChangingSelection() {

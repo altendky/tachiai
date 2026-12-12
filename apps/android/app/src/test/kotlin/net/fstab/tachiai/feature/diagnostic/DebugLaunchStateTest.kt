@@ -63,8 +63,8 @@ class DebugLaunchStateTest {
     @Test
     fun `launch marker contains only closed enum fields and a local revision`() {
         val messages = mutableListOf<String>()
-        logDebugLaunch(DebugLaunchSource.NEW_INTENT, DebugLaunchRoute.TWITCH_SESSION, 1, debug = true, sink = messages::add)
+        logDebugLaunch(DebugLaunchSource.NEW_INTENT, DebugLaunchRoute.NATIVE_ACCESS, 1, debug = true, sink = messages::add)
         logDebugLaunch(DebugLaunchSource.CREATE, DebugLaunchRoute.OTHER, 0, debug = true, sink = messages::add)
-        assertEquals(listOf("source=NEW_INTENT screen=TWITCH_SESSION revision=1", "source=CREATE screen=OTHER revision=0"), messages)
+        assertEquals(listOf("source=NEW_INTENT screen=NATIVE_ACCESS revision=1", "source=CREATE screen=OTHER revision=0"), messages)
     }
 }

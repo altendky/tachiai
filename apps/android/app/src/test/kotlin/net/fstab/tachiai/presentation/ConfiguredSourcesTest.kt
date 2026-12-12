@@ -9,8 +9,6 @@ class ConfiguredSourcesTest {
     private val secondInstance = "12345678-1234-1234-1234-123456789abc"
     private val arbitraryItem = "12345678-1234-1234-1234-123456789abd"
     private val source = PrototypeSource.TWITCH_LIVE
-    private val video = NativeQualityRequest(NativeQualityTrack(NativeQualityKind.VIDEO,
-        NativeQualityCodec.AVC, 2_000_000, 1280, 720))
 
     private fun sources(instance: ProviderInstance = defaultProviderInstances().first { it.service == PrototypeService.TWITCH }) =
         legacyConfiguredSources(instance, defaultSourceSetups(), emptyMap())
@@ -23,29 +21,6 @@ class ConfiguredSourcesTest {
         assertEquals(custom.entry.title, configuredSourceDisplayTitle(custom))
         val unknown = item.copy(entry = item.entry.copy(resource = item.entry.resource.copy(identity = "another-channel")))
         assertEquals(source.title, configuredSourceDisplayTitle(unknown))
-    }
-
-    @Test fun legacyProjectionIsDeterministicAndSeparatesAccountsWhileRetainingNamesAndQuality() {
-        val first = defaultProviderInstances().first { it.service == PrototypeService.TWITCH }
-        val second = ProviderInstance(secondInstance, PrototypeService.TWITCH, "Second account")
-        val setups = defaultSourceSetups().toMutableMap().apply { this[source] = SourceSetup("My chosen channel") }
-        val qualities = mutableMapOf(source to NativeQualityPreferences(video = video))
-        val firstItems = legacyConfiguredSources(first, setups, qualities)
-        val secondItems = legacyConfiguredSources(second, setups, qualities)
-        assertEquals(firstItems, legacyConfiguredSources(first, setups, qualities))
-        assertEquals(firstItems.map { it.entry.resource }, secondItems.map { it.entry.resource })
-        assertTrue(firstItems.map { it.id }.intersect(secondItems.map { it.id }.toSet()).isEmpty())
-        val selected = firstItems.single { legacyPrototypeSource(it) == source }
-        val secondSelected = secondItems.single { legacyPrototypeSource(it) == source }
-        assertEquals("My chosen channel", selected.entry.title)
-        assertEquals(video, selected.quality.video)
-        qualities[source] = NativeQualityPreferences()
-        setups[source] = SourceSetup("Changed legacy metadata")
-        assertEquals("My chosen channel", selected.entry.title)
-        assertEquals(video, selected.quality.video)
-        assertEquals(video, secondSelected.quality.video)
-        val edited = selected.copy(quality = NativeQualityPreferences())
-        assertNotEquals(edited.quality, secondSelected.quality)
     }
 
     @Test fun projectionIncludesOnlyItsProviderAndDoesNotRewriteSourceMetadata() {

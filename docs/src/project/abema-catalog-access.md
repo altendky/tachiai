@@ -613,7 +613,8 @@ the provider page. Other System route purposes retain their direct behavior.
 The native email operation has an original ten-minute deadline, with provider
 code expiry independently enforced by ABEMA. No invalid-credential rejection
 probe or native guest/device challenge is part of normal email setup. The old
-profile-enforcement experiment remains opt-in instrumentation only.
+profile-enforcement experiment and the unused device-link flow were removed
+([#1502](https://github.com/altendky/tachiai/issues/1502)).
 
 Accepted grants retain the per-instance AndroidKeyStore AES-GCM binding and
 no-backup atomic file. Native renewal is unverified and requires reconnection;
@@ -629,7 +630,7 @@ The account controller automatically validates an eligible saved grant after
 loading and on a genuine return to the foreground. Both identity and registered
 email are checked through the freshly captured selected owner; loading a saved
 record alone is not Connected. Repeated foreground notifications and overlapping
-manual actions do not start duplicate work. Pending email/QR approval, browser
+manual actions do not start duplicate work. Pending email approval, browser
 handoff and Forget retain their own lifecycle and controls. Manual validation
 remains available for bounded recovery.
 

@@ -1,7 +1,7 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.DelayBuildEnd
 import net.fstab.tachiai.core.DelayBuildPlan
-import net.fstab.tachiai.core.delayBuildRecordedMs
 import net.fstab.tachiai.core.delayBuildPaneText
 import net.fstab.tachiai.core.ViewerStatus
 import net.fstab.tachiai.core.render
@@ -42,12 +42,6 @@ internal data class NativeDelayBuildPlan(val outcome: NativeDelayBuildOutcome, v
 internal fun DelayBuildPlan.native() =
     NativeDelayBuildPlan(NativeDelayBuildOutcome.valueOf(outcome.name), side?.native(), movementMs, deltaMs)
 
-// How far back the feed to delay moves at once, using the history it already
-// has: back to the core's delay-build hold margin inside its oldest point, and
-// never the whole movement (that would be an ordinary shift).
-internal fun nativeDelayBuildRecordedMs(positionMs: Long?, movementMs: Long): Long =
-    delayBuildRecordedMs(positionMs, movementMs)
-
 // A Timing step while a delay builds (user, 2026-11-25).
 internal enum class NativeDelayBuildAdjustment { ADDED, REDUCED, DELAY_LIMITED, UNAVAILABLE, NOT_BUILDING }
 
@@ -71,6 +65,8 @@ internal data class NativeDelayBuildEnd(val side: NativeMixedSide, val completed
     val canceled: Boolean, val status: ViewerStatus) {
     val message: String get() = viewerStatusText(status).render()
 }
+
+internal fun DelayBuildEnd.native() = NativeDelayBuildEnd(side.native(), completed, restored, canceled, status)
 
 // "Building delay… 1:30", whole seconds rounded up so it reaches 0:00 only
 // as the feed resumes (the shared core's wording).

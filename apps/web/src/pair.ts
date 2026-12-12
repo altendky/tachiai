@@ -3,16 +3,16 @@ import { copyRequest, requestValid, type QualityKind, type QualityRequest } from
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
 import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import { feedFailure, reportedObservation, type FeedFailure } from './feed-failure';
-import type { FeedRetryBurstAction, FeedRetryOrigin, FeedRetryPlan, FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, PairOffsetBaselineDrop, SkipHoldRefusal,
+import type { FeedRetryBurstAction, FeedRetryOrigin, FeedRetryPlan, FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, PairOffsetBaselineDrop, FeedSide, SkipHoldRefusal,
   ViewerNavigation, ViewerStatus, ViewerTransportBar, ViewerTransportMode } from '../../../build/core/web/tachiai_core_web.js';
 import { PairOffsetDeviationGuard, PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
 import { renderText } from './core-text';
-import { markStatus } from './viewer-status';
+import { markStatus, pauseStatus } from './viewer-status';
 import type { ReplayPositionStore, StoredReplayPosition } from './replay-position-record';
 import type { EventMarkNotice, EventMarksEvent, EventMarksOutcome, EventMarksState, FeedSample, LiveCatchUpEvent, LiveCatchUpUpdate, MarkAlignment, PairMoveEvent,
   PairMoveKind, PairMoveState, PairSkipPlan, PlaybackItem, PairOffsetCommandOrigin, PlaybackKind, ReplayPositionSaverState, ReplayResumeLoadState, SeekOutcome, SeekPlan,
-  OldestResumePlan, PlayPlan, TimingSettlement, SeekReply, TimingSample, TimingStepEvent, TimingStepResult, TimingStepState, TransactionResumeEvent,
+  PlayEvent, PlayUpdate, TimingSettlement, SeekReply, TimingSample, TimingStepEvent, TimingStepResult, TimingStepState, TransactionResumeEvent,
   TransactionResumeStart, TransportCheck } from '../../../build/core/web/tachiai_core_web.js';
 
 export type Side = 'A' | 'B';
@@ -773,105 +773,128 @@ export class PairFixture {
     const run = ++this.playGeneration, generation = this.generation;
     this.pendingPlay = run;
     this.publish();
-    const players = SIDES.map((side) => ({ side, player: this.slots[side].current }))
-      .filter((entry) => only.includes(entry.side) && entry.player?.observe().state === 'ready');
     this.playStatusLeft = undefined;
-    const scope = this.core.viewerTransportOffer(this.observe().transportMode).scope;
-    // Play's checks are the shared core's (#1377), as Android's: every feed
-    // the transport controls must be ready, so a pair does not play one feed
-    // while the other is still moving to its position; #618: a live feed
-    // paused past its oldest recorded point resumes there. A paused browser
-    // element may hold back buffering until it plays, so a feed counts as
-    // ready for Play unless it is seeking (Media3's paused player keeps
-    // buffering and is ready).
-    let plan: PlayPlan;
-    try {
-      const samples = this.samples(players.map(({ side }) => side));
-      for (const { side, player } of players) {
-        const sample = samples[side];
-        if (sample) samples[side] = { ...sample, ready: player?.observe().seeking !== true };
-      }
-      plan = this.core.playPlan(feedSamples(samples), true);
-    } catch { plan = { kind: 'notReady' }; }
-    if (plan.kind === 'noFeeds' || plan.kind === 'notReady') {
-      this.pendingPlay = undefined; this.status = 'unavailable';
-      this.reconcileBlockedPlay();
-      this.publish();
-      return 'unavailable';
+    let update: PlayUpdate;
+    // Play runs again for the feeds left once stale ones are retired.
+    do {
+      const players = only.filter(side => this.attached(side)).map(side => ({ side, player: this.slots[side].current! }));
+      const step = await this.runPlay(players, only, () => generation === this.generation && run === this.playGeneration);
+      if (step === 'superseded') return 'cancelled';
+      if (step === 'ended') return this.playEnded('unavailable');
+      update = step;
+    } while (update.action.kind === 'restart');
+    const { state, action } = update;
+    if (action.kind === 'finish' && action.played) return this.playEnded('completed');
+    if (update.status?.kind === 'notReadyForPlay' || update.status?.kind === 'noPlayableFeeds' && !state.stale.length) {
+      // Android's refused Play clears its intent; a feed still preparing keeps it.
+      if (update.status.kind === 'notReadyForPlay' && !SIDES.some(side => this.preparing[side] !== undefined)) this.desiredPlaying = false;
+      return this.playEnded('unavailable');
     }
-    const oldest = plan.kind === 'resumeOldest' ? plan.plan : undefined;
-    if (oldest && !this.resumeFromOldest(oldest, players.length > 1)) {
-      this.playStatusLeft = { kind: 'oldestResumeRefused', scope, held: this.hold() };
-      this.pendingPlay = undefined; this.status = 'failed';
-      this.publish();
-      return 'failed';
-    }
-    // Android's live window check: a live feed still outside its window
-    // that the oldest-point resume could not repair fails as
-    // LIVE_WINDOW_EXPIRED, and any other feed plays on alone (onStaleLive).
-    let playing = players;
-    if (plan.kind === 'stale') {
-      const sides = plan.sides.map(webSide);
-      const stale = players.filter(({ side }) => sides.includes(side));
-      if (stale.length) {
-        for (const { side, player } of stale) {
-          this.liveWindowExpired[side] = true; this.results[side] = 'failed';
-          try { player!.pause(); } catch {}
-        }
-        playing = players.filter(entry => !stale.includes(entry));
-        if (!playing.length) {
-          this.hold(); this.pendingPlay = undefined; this.status = 'failed';
-          this.publish();
-          this.playStatusLeft = this.core.viewerTransportModeStatus(this.observe().transportMode, false);
-          return 'failed';
-        }
-        this.publish();
-      }
-    }
-    // Android's play admission: a feed its provider no longer admits is not
-    // played, and the pair pauses.
-    if (!this.admits(playing.map(({ player }) => player))) {
-      this.hold(); this.playStatusLeft = { kind: 'playDenied', scope };
-      this.pendingPlay = undefined; this.status = 'failed';
-      this.publish();
-      return 'failed';
-    }
-    const outcomes = await Promise.all(playing.map(async ({ side, player }) => {
-      const outcome = await player!.play();
-      if (generation !== this.generation || run !== this.playGeneration || this.slots[side].current !== player) return 'cancelled';
-      this.results[side] = outcome;
-      return outcome;
-    }));
-    if (generation !== this.generation || run !== this.playGeneration) return 'cancelled';
-    this.pendingPlay = undefined;
-    this.status = outcomes.includes('completed') ? 'completed' : outcomes.includes('blocked') ? 'blocked' : 'unavailable';
-    if (oldest && this.status === 'completed') this.playStatusLeft = { kind: 'oldestResumed', notice: this.core.oldestResumeNotice(oldest, scope === 'pair') };
+    this.desiredPlaying = false;
+    return this.playEnded(state.refusal === 'refused' && SIDES.some(side => this.results[side] === 'blocked') ? 'blocked' : 'failed');
+  }
+
+  private playEnded(result: CommandResult): CommandResult {
+    this.pendingPlay = undefined; this.status = result;
     this.reconcileBlockedPlay();
     this.publish();
-    return this.status;
+    return result;
   }
 
-  // The Status line the latest Play left when it resumed a feed at its
-  // oldest recorded point, or could not (#618), or was not admitted, as
-  // Android's Play.
-  get lastPlayStatus(): ViewerStatus | undefined { return this.playStatusLeft; }
-
-  // Android's Play on a live feed that fell past its oldest recorded point
-  // while paused: the core plans where each feed resumes, keeping a pair's
-  // offset when both can move together, and each is sought there before it
-  // plays. A seek refused or not to its exact target refuses the Play. A
-  // feed resumed alone drops the pair's offset (#618).
-  private resumeFromOldest(plan: OldestResumePlan, paired: boolean): boolean {
-    if (paired && !plan.keepsOffset) { this.adjustmentValid = false; this.offsetRun?.resumedFromOldest(); }
-    for (const target of plan.targets) {
-      const sought = this.seekFeed(webSide(target.side), target.targetMs);
-      if (sought.kind !== 'sought' || sought.outcome !== 'requested' || sought.targetMs !== target.targetMs) {
-        if (paired) this.adjustmentValid = false;
-        return false;
+  // Carries out Play's steps, the shared core's as Android's (playNext,
+  // #1558), until it is over or starts again: "superseded" once a newer command
+  // took over while the players answered, "ended" when no feed was left to
+  // play by then. Everything before they are asked to play runs at once,
+  // inside the user's gesture.
+  private async runPlay(players: { side: Side; player: PlayerSession }[], only: readonly Side[],
+    current: () => boolean): Promise<PlayUpdate | 'superseded' | 'ended'> {
+    const mode = this.observe().transportMode;
+    const find = (side: FeedSide) => players.find(entry => entry.side === webSide(side))?.player;
+    const admitted = () => this.admits(players.map(({ player }) => player));
+    const pause = () => {
+      const held = this.hold();
+      this.playStatusLeft = pauseStatus(this.core, held, mode);
+      return held;
+    };
+    let update = this.core.playNext(null, { kind: 'start', mode, admitted: admitted(), busy: false, checkLiveWindow: true, isolates: true });
+    for (;;) {
+      const { state, action } = update;
+      if (update.adjustmentValid !== null) {
+        this.adjustmentValid = update.adjustmentValid;
+        // A feed resumed alone drops the pair's offset (#618).
+        if (action.kind === 'seek') this.offsetRun?.resumedFromOldest();
       }
+      if (update.status) this.playStatusLeft = update.status;
+      let event: PlayEvent;
+      switch (action.kind) {
+        case 'cancelPending': event = { kind: 'canceled', held: pause() }; break;
+        case 'read': event = { kind: 'read', feeds: this.playSamples(players) }; break;
+        case 'admit': {
+          const stale = state.step === 'isolateAdmitting' ? state.stale[state.done] : undefined;
+          event = { kind: 'admitted', current: true, admitted: stale === undefined ? admitted() : this.admits([find(stale)]) };
+          break;
+        }
+        case 'seek': {
+          const sought = this.seekFeed(webSide(action.side), action.targetMs);
+          event = { kind: 'sought', outcome: sought.kind === 'sought' ? sought.outcome : 'unavailable',
+            targetMs: sought.kind === 'sought' ? sought.targetMs : null, current: true, admitted: admitted() };
+          break;
+        }
+        // The feed fails as Android's LIVE_WINDOW_EXPIRED and stops playing.
+        case 'isolate': {
+          const side = webSide(action.side);
+          this.liveWindowExpired[side] = true; this.results[side] = 'failed';
+          try { find(action.side)?.pause(); } catch {}
+          this.publish();
+          event = { kind: 'isolated', isolated: true, remaining: only.some(other => this.attached(other)) };
+          break;
+        }
+        // A browser has no audio focus to request.
+        case 'focus': event = { kind: 'focused', granted: true }; break;
+        case 'play': {
+          const played = await this.playFeeds(players, current);
+          if (played === 'superseded' || played === 'ended') return played;
+          event = { kind: 'played', accepted: played === 'accepted' };
+          break;
+        }
+        case 'pause': event = { kind: 'paused', held: pause() }; break;
+        case 'restart': case 'finish': return update;
+      }
+      update = this.core.playNext(state, event);
     }
-    return true;
   }
+
+  // Asks every feed to play at once: whether all accepted, as soon as one
+  // refuses. A feed that failed or was replaced meanwhile did not refuse.
+  private async playFeeds(players: { side: Side; player: PlayerSession }[], current: () => boolean):
+    Promise<'accepted' | 'refused' | 'superseded' | 'ended'> {
+    let completed = false;
+    const accepted = await Promise.all(players.map(async ({ side, player }) => {
+      const outcome = await player.play();
+      if (!current() || this.slots[side].current !== player || outcome === 'cancelled') return;
+      const refused = outcome !== 'completed' && player.observe().state === 'ready';
+      // A refused feed stays prepared, as Android's.
+      if (!refused || outcome === 'blocked') this.results[side] = outcome;
+      if (outcome === 'completed') completed = true;
+      if (refused) throw new Error('Play refused.');
+    })).then(() => true, () => false);
+    return !current() ? 'superseded' : !accepted ? 'refused' : completed ? 'accepted' : 'ended';
+  }
+
+  // Both feeds as Play's checks read them. A paused browser element may hold
+  // back buffering until it plays, so a feed counts as ready for Play unless
+  // it is seeking (Media3's paused player keeps buffering and is ready).
+  private playSamples(players: readonly { side: Side; player: PlayerSession }[]): FeedSample[] {
+    const samples = this.samples(players.map(({ side }) => side));
+    for (const { side, player } of players) {
+      const sample = samples[side];
+      if (sample) samples[side] = { ...sample, ready: !player.observe().seeking };
+    }
+    return feedSamples(samples);
+  }
+
+  // The Status line the latest Play left, as Android's Play.
+  get lastPlayStatus(): ViewerStatus | undefined { return this.playStatusLeft; }
 
   pause(): boolean {
     this.cancelBursts({ kind: 'pause' });
@@ -1362,7 +1385,7 @@ export class PairFixture {
 
   private sample(side: Side): TimingSample | null {
     const player = this.slots[side].current;
-    return timingSample(player, mediaReady(player));
+    return timingSample(this.core, player, mediaReady(player));
   }
   private listed(): Side[] { return SIDES.filter(side => this.selected[side] !== undefined); }
   private samples(sides: readonly Side[] = this.listed()): Record<Side, TimingSample | null> {

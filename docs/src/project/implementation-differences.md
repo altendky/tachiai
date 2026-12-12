@@ -180,7 +180,9 @@ differ:
   the grant's deadline, the desktop provider runtime whether its owned session
   is current and its runtime admitted, and the app's routed feeds also whether
   the route engine's run still leases the feed without a failure. Owned media
-  is always admitted. Play asks too, as Android's play admission does.
+  is always admitted. Play (the core's `play_next`, #1558) asks as it begins,
+  before it retires a stale feed and right before the players. A browser has
+  no audio focus, so the web answers that step at once.
 - **Play's live window.** Both ask the core's `outside_live_window` after the
   oldest-point resume. Android's presentation owner fails each such feed
   through `failFeed`; the web's `pair.ts` marks the feed's attempt failed with

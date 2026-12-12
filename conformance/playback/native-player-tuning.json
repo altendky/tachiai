@@ -18,7 +18,8 @@
         "drmSessionKeepaliveMs": 300000,
         "budgetDefaultMs": 120000,
         "budgetMaxMs": 300000,
-        "mediaSetupMs": 30000
+        "mediaSetupMs": 30000,
+        "tickMs": 250
       }
     }
   ]

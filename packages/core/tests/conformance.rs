@@ -580,6 +580,7 @@ functions! {
     delay_build_anchor(held, peer);
     delay_build_countdown(remaining_ms);
     delay_build_pane_text(remaining_ms);
+    delay_build_next(state, event);
     delay_build_need_ms(movement_ms, peer_advance_ms, held_advance_ms);
     delay_build_plan(a, b, delta_ms);
     delay_build_poll(input);
@@ -588,6 +589,7 @@ functions! {
     delay_build_recorded_ms(position_ms, movement_ms);
     delay_build_remaining_ms(movement_ms, peer_advance_ms, held_advance_ms);
     delay_build_restore_shift_ms(anchor, held, peer);
+    delay_build_restored_view(state, feeds);
     delay_build_resumed(held, resume_clock_ms);
     event_mark_notice(marked_a, marked_b, busy, offset_ms, alignment);
     event_marks_apply(state, events);
@@ -639,7 +641,9 @@ functions! {
     pair_offset_session_view(state);
     pair_offset_timeline_check(saved, a, b, a_timeline, b_timeline);
     pair_skip_plan(feeds, delta_ms);
+    play_next(state, event);
     play_plan(feeds, check_live_window);
+    playback_speed(rate);
     playback_clock(ms, total_ms);
     relative_nudge_plan(a, b, delta_ms);
     remembered_replay_position_ms(sample);
@@ -667,6 +671,7 @@ functions! {
     start_over_notice(plan, target_ms, duration_ms, pair);
     target_settled(sample, target_clock_ms, live_clock, tolerance_ms);
     timing_constants();
+    timing_settlement(last, delta_ms);
     timing_target_problem(sample, target_clock_ms, live_clock, tolerance_ms, allow_buffered_expired);
     transaction_resume_next(state, event);
     transport_position(position_ms, span_ms, live);

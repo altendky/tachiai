@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {
+      "expected": "normal",
+      "input": {
+        "rate": 1.0
+      },
+      "name": "normal speed"
+    },
+    {
+      "expected": "changed",
+      "input": {
+        "rate": 1.03
+      },
+      "name": "live catch-up faster"
+    },
+    {
+      "expected": "changed",
+      "input": {
+        "rate": 0.97
+      },
+      "name": "live catch-up slower"
+    },
+    {
+      "expected": "changed",
+      "input": {
+        "rate": 0.5
+      },
+      "name": "half speed"
+    },
+    {
+      "expected": "stopped",
+      "input": {
+        "rate": 0.0
+      },
+      "name": "stopped"
+    },
+    {
+      "expected": "stopped",
+      "input": {
+        "rate": -1.5
+      },
+      "name": "a negative rate is stopped"
+    }
+  ],
+  "description": "A player's playback rate as the core's category (#1558), Android's NativeTimingSnapshot.core.",
+  "function": "playback_speed"
+}

@@ -19,7 +19,7 @@ class Socks5RouteProtocolTest {
     @Test fun canonicalIdentityNormalizesHostPortPathAndCredentialEncodingWithoutLeakingSecrets() {
         val first = parse("socks5://%75ser:p%40ss%2bword@PROXY.example.test:01080/")
         val second = parse("socks5://user:p%40ss%2Bword@proxy.example.test:1080")
-        assertSame(ConnectionKind.SOCKS5, first.kind)
+        assertSame(Socks5RouteProtocol.kind, first.kind)
         assertSame(Socks5RouteProtocol, first.protocol)
         assertEquals("proxy.example.test:1080", first.endpoint)
         assertEquals("socks5://user:p%40ss%2Bword@proxy.example.test:1080", first.configuration)
@@ -83,7 +83,7 @@ class Socks5RouteProtocolTest {
         val http = store.add("HTTP", parse("http://proxy.example.test:3128")).last()
         val profile = parse("socks5://fixture:private-password@proxy.example.test:1080")
         val saved = store.add("SOCKS", profile).last()
-        assertSame(ConnectionKind.SOCKS5, saved.kind)
+        assertSame(Socks5RouteProtocol.kind, saved.kind)
         assertEquals("proxy.example.test:1080", saved.endpoint)
         assertFalse(saved.toString().contains("private-password"))
         val encrypted = checkNotNull(envelope).copyOf()

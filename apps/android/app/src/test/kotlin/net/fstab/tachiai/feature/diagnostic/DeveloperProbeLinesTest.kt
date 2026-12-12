@@ -10,13 +10,9 @@ import net.fstab.tachiai.platform.media.NativeTimingSnapshot
 import net.fstab.tachiai.platform.net.AccessProbeEndpoint
 import net.fstab.tachiai.platform.net.AccessProbeOutcome
 import net.fstab.tachiai.platform.net.AccessProbeResult
-import net.fstab.tachiai.platform.web.PopupDestinationClass
-import net.fstab.tachiai.platform.web.PopupEventKind
-import net.fstab.tachiai.platform.web.ResourceEventKind
 import net.fstab.tachiai.presentation.FrameTextDiscontinuityAction
 import net.fstab.tachiai.presentation.FrameTextResetCause
 import net.fstab.tachiai.presentation.FrameTextRun
-import net.fstab.tachiai.provider.BrowserResourceCategory
 import net.fstab.tachiai.provider.abema.AbemaPreparationPhase
 import net.fstab.tachiai.provider.abema.AbemaPublicBundleAsset
 import net.fstab.tachiai.provider.abema.account.AbemaSessionEnd
@@ -38,7 +34,6 @@ class DeveloperProbeLinesTest {
             TwitchPreparationStep.entries, DeviceLifetimeShape.entries,
             DeviceAuthEndpoint.entries, DeviceRequestStage.entries, DeviceNetworkFailure.entries, Lifecycle.Event.entries, NativeMediaEvent.entries,
             NativeSeekOutcome.entries, TwitchManifestRejection.entries, DebugLaunchSource.entries, DebugLaunchRoute.entries,
-            PopupEventKind.entries, PopupDestinationClass.entries, ResourceEventKind.entries, BrowserResourceCategory.entries,
             AbemaPreparationPhase.entries, AbemaPublicBundleAsset.entries, FrameTextDiscontinuityAction.entries,
             FrameTextResetCause.entries, FrameTextRun.entries, AbemaSessionEnd.entries,
         ).flatten()

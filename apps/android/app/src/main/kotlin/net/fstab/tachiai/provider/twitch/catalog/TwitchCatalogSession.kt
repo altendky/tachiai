@@ -20,7 +20,6 @@ import net.fstab.tachiai.core.twitchValidationStatus
 import net.fstab.tachiai.platform.network.providerTransportEvidence
 import net.fstab.tachiai.provider.twitch.TWITCH_ACCOUNT_POLICY
 
-internal val TWITCH_CATALOG_VALIDATION_INTERVAL_MS = TWITCH_ACCOUNT_POLICY.validationIntervalMs
 
 // How long a validation started at startedMs keeps the grant fresh: an hour, or
 // the provider's deadline if sooner (the shared core's rule, #991). Past the

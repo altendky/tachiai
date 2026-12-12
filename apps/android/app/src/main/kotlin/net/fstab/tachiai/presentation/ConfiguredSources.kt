@@ -56,11 +56,10 @@ internal data class ConfiguredEpisodeChoice(val collection: CatalogResource, val
     fun encode(): String = encodeAndroidEpisodeChoice(modelChoice())
 
     companion object {
-        const val MAX_ENCODED = 1024
         // A listed child that can be chosen, or null for one that cannot.
         fun of(collection: CatalogResource, entry: CatalogEntry): ConfiguredEpisodeChoice? =
             runCatching { ConfiguredEpisodeChoice(collection, entry.resource, entry.title) }.getOrNull()
-        // The model decodes and checks the string, at most MAX_ENCODED units.
+        // The model decodes and checks the string, at most 1024 UTF-16 units.
         fun decode(encoded: String?): ConfiguredEpisodeChoice? {
             if (encoded == null || !wellFormedUtf16(encoded)) return null
             val choice = decodeAndroidEpisodeChoice(encoded) ?: return null
@@ -99,11 +98,6 @@ internal fun prototypeCatalogResource(source: PrototypeSource): CatalogResource 
     PrototypeSource.ABEMA_REPLAY -> CatalogResource(ProviderId("abema"), "episode", "394-72_s10_p8529", CatalogIntent.VIDEO)
     else -> CatalogResource(ProviderId("twitch"), if (source.kind == PrototypePlaybackKind.LIVE) "channel" else "video",
         checkNotNull(source.resourceId), if (source.kind == PrototypePlaybackKind.LIVE) CatalogIntent.CHANNEL else CatalogIntent.VIDEO)
-}
-
-// Display only: saved built-in items keep their short historical titles.
-internal fun legacyPrototypeSource(source: ConfiguredSource): PrototypeSource? = PrototypeSource.entries.singleOrNull {
-    source.entry.resource == prototypeCatalogResource(it)
 }
 
 // The core's rule (#1496): a former built-in stream keeps its short title.

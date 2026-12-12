@@ -20,7 +20,6 @@ internal class TwitchBroadcasterRetryGate(private val wallMs: () -> Long = Syste
         if (!catalogRetryGateBlocks(deadline, wallMs())) { deadlines.remove(instanceId); return null }
         return deadline
     }
-    fun isBlocked(instanceId: String): Boolean = retryAt(instanceId) != null
     @Synchronized internal fun observe(instanceId: String, result: CatalogResult<*>) {
         if (result !is CatalogResult.Failure || result.reason != CatalogFailure.RATE_LIMITED) return
         val now = wallMs()

@@ -75,7 +75,7 @@ class OpenSourceLicensesTest {
         assertTrue(groups.getValue("licenses").contains("zxing/LICENSE"))
         assertTrue(groups.getValue("tachiai-core-licenses").contains("jna/JNA-LICENSE.txt"))
         // Generated only by the core build; when present, its Tachiai copies are what the screen opens.
-        if (File(generated, TACHIAI_LICENSE_DIRECTORY).isDirectory)
+        if (TACHIAI_LICENSES.all { File(generated, it.path.substringBeforeLast('/')).isDirectory })
             TACHIAI_LICENSES.forEach { assertTrue(it.path, File(generated, it.path).isFile) }
     }
 }

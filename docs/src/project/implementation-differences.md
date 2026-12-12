@@ -327,9 +327,7 @@ Android's own surfaces take their English from the core too
 setup and the developer menu's Android version notice (`android_text`), and
 the ABEMA share flow (`settings_text`). A few developer-only lines stay
 native: the provider browser pane's failure details (`BrowserPane.kt`, shown
-inside the core's `browser_pane_status_text`), the restricted sign-in popup's
-labels (`res/values/strings.xml`, `RestrictedBrowserPopupHost.kt`), and a
-connection import's message for a file source it cannot read (`SOURCE` in
+inside the core's `browser_pane_status_text`) and a connection import's message for a file source it cannot read (`SOURCE` in
 `ConnectionProfile.kt`, kept native by the model,
 `packages/model/src/route/messages.rs`). No other platform has these
 surfaces.

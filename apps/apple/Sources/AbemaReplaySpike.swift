@@ -22,8 +22,16 @@
 // provider's builders and the core leave it; AVFoundation fetches the key
 // itself and nothing here reads, fetches or logs it.
 //
-// Logs and the screen carry closed phases, categories and counts only: no
-// URLs, tokens, keys or answers.
+// A second AVPlayer plays beside it (`-tachiaiSpikeSecond twitch|test|none`,
+// a live Twitch channel through the core by default, `-tachiaiSpikeChannel`),
+// and a timed script (`-tachiaiSpikeScript 0` turns it off) changes volumes,
+// seeks and pauses each, counted from the first one's playback.
+// `-tachiaiSpikeWide 1` gives the replay the full width. `-tachiaiSpikeFirst
+// test` plays a public stream in the replay's place and asks ABEMA nothing.
+//
+// Logs, the screen and the notes file in the app's own container carry closed
+// phases, categories, counts, times and sizes only: no URLs, tokens, keys or
+// answers.
 
 #if os(iOS) && DEBUG
 @preconcurrency import AVFoundation
@@ -38,6 +46,13 @@ private func replayLog(_ message: String) {
 struct AbemaReplayConfiguration {
     let episodeId: String
     let deliveries: [AbemaReplayDelivery]
+    /// The second player: `twitch`, `test` or `none`.
+    let second: String
+    let channel: String
+    let script: Bool
+    let wide: Bool
+    /// A public stream in the replay's place; nothing is asked of ABEMA.
+    let rehearsal: Bool
 
     static func fromLaunchArguments() -> AbemaReplayConfiguration {
         let defaults = UserDefaults.standard
@@ -45,7 +60,12 @@ struct AbemaReplayConfiguration {
             ? [.dashCustomClearKey] : [.hlsCustomRawKey]
         return AbemaReplayConfiguration(
             episodeId: defaults.string(forKey: "tachiaiSpikeEpisode") ?? "",
-            deliveries: deliveries
+            deliveries: deliveries,
+            second: defaults.string(forKey: "tachiaiSpikeSecond") ?? "twitch",
+            channel: defaults.string(forKey: "tachiaiSpikeChannel") ?? "midnightsumo",
+            script: defaults.string(forKey: "tachiaiSpikeScript") != "0",
+            wide: defaults.string(forKey: "tachiaiSpikeWide") == "1",
+            rehearsal: defaults.string(forKey: "tachiaiSpikeFirst") == "test"
         )
     }
 
@@ -68,11 +88,15 @@ private struct ReplayStop: Error {
 @MainActor
 final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     @Published private(set) var lines: [String] = ["starting"]
-    @Published private(set) var playback: [String] = []
+    @Published private(set) var playback: [String] = ["no item", "no item"]
+    @Published var gains: [Float] = [1, 0.3] {
+        didSet { applyGains() }
+    }
     @Published private(set) var header = "starting"
 
     let configuration: AbemaReplayConfiguration
-    let player = AVPlayer()
+    /// The replay, then the second player.
+    let players = [AVPlayer(), AVPlayer()]
     let web: WKWebView
     private var started = false
     private var startedAt = Date()
@@ -82,6 +106,16 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
     private var stopped = false
     private var loop: Task<Void, Never>?
     private var lastLogged = -10
+    private var watches = [PlayerWatch(), PlayerWatch()]
+    private var layers: [AVPlayerLayer?] = [nil, nil]
+    private var poller: Task<Void, Never>?
+    private var counters: [Task<Void, Never>] = []
+    private var observers: [any NSObjectProtocol] = []
+    private var scriptStart: Date?
+    private var nextStep = 0
+    private var mark: (at: Date, positions: [Double])?
+    private var backgroundAt: Date?
+    private var notesFile: FileHandle?
 
     init(configuration: AbemaReplayConfiguration) {
         self.configuration = configuration
@@ -109,12 +143,22 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
         } catch {
             note("audio session error \((error as NSError).code)")
         }
+        openNotes()
+        observe()
+        applyGains()
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 self?.tick()
                 try? await Task.sleep(for: .seconds(1))
             }
         }
+        poller = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.poll()
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        Task { await self.startSecond() }
         Task { await self.run() }
     }
 
@@ -123,13 +167,33 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
     }
 
     private func note(_ line: String) {
-        lines.append("t=\(elapsed()) \(line)")
+        let timed = "t=\(elapsed()) \(line)"
+        lines.append(timed)
         replayLog(line)
+        keep(timed)
+    }
+
+    /// The same closed notes in a file of the app's own container, replaced
+    /// at each launch: a long run's notes do not fit the screen.
+    private func openNotes() {
+        guard let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let file = folder.appendingPathComponent("spike-notes.txt")
+        guard (try? Data().write(to: file)) != nil else { return }
+        notesFile = try? FileHandle(forWritingTo: file)
+    }
+
+    private func keep(_ line: String) {
+        try? notesFile?.write(contentsOf: Data((line + "\n").utf8))
     }
 
     // MARK: Run
 
     private func run() async {
+        if configuration.rehearsal {
+            note("rehearsal: a public stream in the replay's place; nothing asked of ABEMA")
+            give(0, SpikeSource.muxTest, live: false)
+            return
+        }
         let episodeId = configuration.episodeId
         guard abemaIdentityValid(kind: .episode, id: episodeId) else {
             note("no valid -tachiaiSpikeEpisode; nothing requested")
@@ -157,19 +221,29 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
     private func preparePage(episodeId: String) async throws -> Page {
         let limits = abemaPublicBundleLimits()
         var verified: [String: Data] = [:]
-        for pin in abemaPublicBundles() where ["application", "support", "legacy", "utilities"].contains(pin.role) {
-            let fetched = await SpikeBundles.fetch(
-                url: pin.url,
-                size: Int(pin.size),
-                sha256: pin.sha256,
-                maximumBytes: Int(limits.maximumBytes),
-                totalMs: Int(limits.totalMs),
-                readMs: Int(limits.readMs)
-            )
-            note("bundle \(pin.role): \(fetched.result)")
-            guard let bytes = fetched.bytes else { throw ReplayStop(phase: "BUNDLES", failure: "UNVERIFIED") }
-            verified[pin.role] = bytes
+        let pins = abemaPublicBundles().filter { ["application", "support", "legacy", "utilities"].contains($0.role) }
+            .map { (role: $0.role, url: $0.url, size: Int($0.size), sha256: $0.sha256) }
+        let maximumBytes = Int(limits.maximumBytes)
+        let totalMs = Int(limits.totalMs)
+        let readMs = Int(limits.readMs)
+        // All four at once; stage B's first build took them one by one.
+        let begun = Date()
+        await withTaskGroup(of: (String, SpikeBundles.Fetched).self) { group in
+            for pin in pins {
+                group.addTask {
+                    (pin.role, await SpikeBundles.fetch(
+                        url: pin.url, size: pin.size, sha256: pin.sha256,
+                        maximumBytes: maximumBytes, totalMs: totalMs, readMs: readMs
+                    ))
+                }
+            }
+            for await (role, fetched) in group {
+                note("bundle \(role): \(fetched.result)")
+                verified[role] = fetched.bytes
+            }
         }
+        note("bundles together: \(Self.seconds(since: begun)) s")
+        guard verified.count == 4 else { throw ReplayStop(phase: "BUNDLES", failure: "UNVERIFIED") }
         guard let html = Self.resource("native-bootstrap", "html"),
               let control = Self.resource("native-bootstrap", "js"),
               let initialize = Self.resource("native-bootstrap-initialize", "js"),
@@ -429,9 +503,7 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
         guard let media = URL(string: uri), media.absoluteString == uri else {
             throw ReplayStop(phase: "SOURCE", failure: "URL_NOT_STABLE")
         }
-        let item = AVPlayerItem(url: media)
-        player.replaceCurrentItem(with: item)
-        player.play()
+        give(0, media, live: false)
         note("AVPlayer given the provider's URL unchanged")
     }
 
@@ -532,26 +604,357 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
         nil
     }
 
+    // MARK: Players
+
+    private struct PlayerWatch {
+        var given: Date?
+        var live = false
+        /// Whether the spike wants it playing.
+        var wanted = false
+        var framed = false
+        var variantsAsked = false
+        var failed = false
+        var control = ""
+        var size = CGSize.zero
+        var kbps = 0.0
+        var stalls = 0
+        /// A seek the player has not resumed from yet.
+        var seek: (begun: Date, note: String, landed: Double?)?
+        /// AVFoundation's own request events, by class; never their contents.
+        var requests: [String: Int] = [:]
+    }
+
+    static let names = ["ABEMA", "second"]
+
+    private static func seconds(since date: Date) -> String {
+        String(format: "%.1f", Date().timeIntervalSince(date))
+    }
+
+    private func position(_ index: Int) -> Double {
+        let seconds = players[index].currentTime().seconds
+        return seconds.isFinite ? seconds : 0
+    }
+
+    private func window(_ index: Int) -> CMTimeRange? {
+        players[index].currentItem?.seekableTimeRanges.last?.timeRangeValue
+    }
+
+    private func applyGains() {
+        for index in players.indices { players[index].volume = gains[index] }
+    }
+
+    func attach(_ index: Int, _ layer: AVPlayerLayer) {
+        layers[index] = layer
+    }
+
+    private func give(_ index: Int, _ media: URL, live: Bool) {
+        let item = AVPlayerItem(url: media)
+        if live {
+            // The core's live target offset, as the players spike uses it.
+            item.configuredTimeOffsetFromLive = CMTime(value: twitchLiveTargetOffsetMs(), timescale: 1000)
+            item.automaticallyPreservesTimeOffsetFromLive = true
+        }
+        var watch = PlayerWatch()
+        watch.given = Date()
+        watch.live = live
+        watch.wanted = true
+        watches[index] = watch
+        players[index].replaceCurrentItem(with: item)
+        players[index].play()
+        if #available(iOS 18.0, *) { countRequests(index, item) }
+    }
+
+    private func startSecond() async {
+        switch configuration.second {
+        case "none":
+            return
+        case "test":
+            note("second: Apple's public test stream")
+            give(1, SpikeSource.appleBipbop, live: false)
+        default:
+            let media = await SpikeTwitch.resolve(channel: configuration.channel) { [weak self] phase in
+                self?.note("second: Twitch \(phase)")
+            }
+            guard let media else { return }
+            give(1, media, live: true)
+        }
+    }
+
+    @available(iOS 18.0, *)
+    private func countRequests(_ index: Int, _ item: AVPlayerItem) {
+        count(index, item, AVMetricHLSPlaylistRequestEvent.self, "playlist")
+        count(index, item, AVMetricHLSMediaSegmentRequestEvent.self, "segment")
+        count(index, item, AVMetricContentKeyRequestEvent.self, "key")
+        count(index, item, AVMetricPlayerItemVariantSwitchEvent.self, "switch")
+    }
+
+    /// Counts the events only; nothing of an event is read.
+    @available(iOS 18.0, *)
+    private func count<Event: AVMetricEvent>(_ index: Int, _ item: AVPlayerItem, _ type: Event.Type, _ name: String) {
+        counters.append(Task { [weak self] in
+            do {
+                for try await _ in item.metrics(forType: type) {
+                    self?.watches[index].requests[name, default: 0] += 1
+                }
+            } catch {
+                self?.note("\(Self.names[index]) \(name) count ended")
+            }
+        })
+    }
+
+    func togglePlay(_ index: Int) {
+        watches[index].wanted ? pause(index) : resume(index)
+    }
+
+    private func pause(_ index: Int) {
+        watches[index].wanted = false
+        players[index].pause()
+    }
+
+    private func resume(_ index: Int) {
+        watches[index].wanted = true
+        watches[index].seek = (Date(), "resume", position(index))
+        players[index].play()
+    }
+
+    func seek(_ index: Int, by offset: Double) {
+        seek(index, to: position(index) + offset, "\(offset < 0 ? "back" : "forward") \(Int(abs(offset))) s")
+    }
+
+    private func seek(_ index: Int, to requested: Double, _ name: String) {
+        guard let range = window(index) else {
+            note("\(Self.names[index]) \(name): nothing seekable")
+            return
+        }
+        let target = min(max(requested, range.start.seconds), max(range.start.seconds, range.end.seconds - 1))
+        let begun = Date()
+        watches[index].seek = (begun, name, nil)
+        note("\(Self.names[index]) \(name): \(Int(position(index))) to \(Int(target))")
+        let tolerance = CMTime(seconds: 1, preferredTimescale: 1000)
+        Task { [weak self] in
+            guard let self else { return }
+            let finished = await self.players[index].seek(
+                to: CMTime(seconds: target, preferredTimescale: 1000), toleranceBefore: tolerance, toleranceAfter: tolerance
+            )
+            // A later seek replaces this one.
+            guard self.watches[index].seek?.begun == begun else { return }
+            self.watches[index].seek?.landed = self.position(index)
+            self.note("\(Self.names[index]) \(name): done \(finished) in \(Self.seconds(since: begun)) s at \(Int(self.position(index)))")
+        }
+    }
+
+    private func toLive(_ index: Int) {
+        guard let range = window(index) else { return }
+        let offset = watches[index].live ? Double(twitchLiveTargetOffsetMs()) / 1000 : 30
+        seek(index, to: range.end.seconds - offset, watches[index].live ? "to live" : "to the end less 30 s")
+    }
+
+    /// Seconds after the first player starts, and what happens then.
+    private static let steps: [(at: Double, name: String)] = [
+        (10, "volume ABEMA 1 second 0"),
+        (22, "volume ABEMA 0 second 1"),
+        (34, "volume both 0.5"),
+        (46, "ABEMA forward 30 s"),
+        (60, "ABEMA back 30 s"),
+        (74, "ABEMA to 600 s"),
+        (90, "ABEMA to the end less 30 s"),
+        (105, "ABEMA to 120 s"),
+        (120, "ABEMA pause for 60 s"),
+        (180, "ABEMA resume"),
+        (195, "second back 30 s"),
+        (210, "second to live"),
+        (225, "second pause"),
+        (240, "second resume"),
+        (255, "volume ABEMA 1 second 0.3; script done"),
+    ]
+
+    private func runSteps() {
+        guard configuration.script, let scriptStart, backgroundAt == nil, nextStep < Self.steps.count,
+              Date().timeIntervalSince(scriptStart) >= Self.steps[nextStep].at
+        else { return }
+        // How far each moved since the last step: whether one disturbed the other.
+        let positions = players.indices.map { position($0) }
+        if let mark {
+            let moved = players.indices.map { "\(Self.names[$0]) \(String(format: "%+.1f", positions[$0] - mark.positions[$0]))" }
+            note("moved in \(Self.seconds(since: mark.at)) s: \(moved.joined(separator: ", "))")
+        }
+        mark = (Date(), positions)
+        let step = nextStep
+        nextStep += 1
+        note("STEP \(Self.steps[step].name)")
+        switch step {
+        case 0: gains = [1, 0]
+        case 1: gains = [0, 1]
+        case 2: gains = [0.5, 0.5]
+        case 3: seek(0, by: 30)
+        case 4: seek(0, by: -30)
+        case 5: seek(0, to: 600, "to 600 s")
+        case 6: toLive(0)
+        case 7: seek(0, to: 120, "to 120 s")
+        case 8: pause(0)
+        case 9: resume(0)
+        case 10: seek(1, by: -30)
+        case 11: toLive(1)
+        case 12: pause(1)
+        case 13: resume(1)
+        default: gains = [1, 0.3]
+        }
+    }
+
+    /// Ten times a second: first frames, state changes and resumed seeks.
+    private func poll() {
+        for index in players.indices {
+            guard let item = players[index].currentItem, let given = watches[index].given else { continue }
+            let name = Self.names[index]
+            if !watches[index].framed, layers[index]?.isReadyForDisplay == true {
+                watches[index].framed = true
+                note("\(name) first frame \(Self.seconds(since: given)) s after its URL, \(Self.seconds(since: startedAt)) s after launch")
+            }
+            let control = Self.control(players[index])
+            if control != watches[index].control {
+                watches[index].control = control
+                note("\(name) \(control) at \(String(format: "%.1f", position(index)))")
+                if index == 0, control == "playing", scriptStart == nil { scriptStart = Date() }
+            }
+            if let seek = watches[index].seek, let landed = seek.landed, control == "playing", position(index) > landed + 0.1 {
+                watches[index].seek = nil
+                note("\(name) \(seek.note): moving again after \(Self.seconds(since: seek.begun)) s")
+            }
+            if item.status == .readyToPlay, !watches[index].variantsAsked {
+                watches[index].variantsAsked = true
+                noteVariants(index, item)
+            }
+            if item.status == .failed, !watches[index].failed {
+                watches[index].failed = true
+                let failure = item.error as NSError?
+                note("\(name) FAILED \(failure?.domain ?? "-") \(failure?.code ?? 0)")
+            }
+            let stalls = item.accessLog()?.events.reduce(0) { $0 + max(0, $1.numberOfStalls) } ?? 0
+            if stalls != watches[index].stalls {
+                watches[index].stalls = stalls
+                note("\(name) stalls now \(stalls)")
+            }
+            let size = item.presentationSize
+            let kbps = item.accessLog()?.events.last?.indicatedBitrate ?? 0
+            if size != watches[index].size || (kbps > 0 && kbps != watches[index].kbps) {
+                watches[index].size = size
+                if kbps > 0 { watches[index].kbps = kbps }
+                let observed = item.accessLog()?.events.last?.observedBitrate ?? 0
+                note("\(name) quality \(Int(size.width))x\(Int(size.height)) \(Self.kbps(kbps)) kbps, measured \(Self.kbps(observed)), at \(Int(position(index)))")
+            }
+        }
+    }
+
+    /// The qualities the asset offers, from AVFoundation: sizes and rates only.
+    private func noteVariants(_ index: Int, _ item: AVPlayerItem) {
+        guard let asset = item.asset as? AVURLAsset else { return }
+        Task { [weak self] in
+            do {
+                let variants = try await asset.load(.variants)
+                let offered = variants.map { variant -> (rate: Double, text: String) in
+                    let rate = variant.peakBitRate ?? variant.averageBitRate ?? 0
+                    let size = variant.videoAttributes?.presentationSize ?? .zero
+                    return (rate, "\(size == .zero ? "no size" : "\(Int(size.width))x\(Int(size.height))")@\(Self.kbps(rate))")
+                }.sorted { $0.rate < $1.rate }
+                self?.note("\(Self.names[index]) offers \(variants.count) variants: \(offered.map(\.text).joined(separator: " "))")
+            } catch {
+                self?.note("\(Self.names[index]) variants unavailable \((error as NSError).code)")
+            }
+        }
+        let surface = layers[index].map { layer in
+            "\(Int(layer.bounds.width * layer.contentsScale))x\(Int(layer.bounds.height * layer.contentsScale))"
+        } ?? "-"
+        let limit = item.preferredMaximumResolution
+        note("\(Self.names[index]) view \(surface) px, rate limit \(Self.kbps(item.preferredPeakBitRate)), size limit \(Int(limit.width))x\(Int(limit.height)), starts on first variant \(item.startsOnFirstEligibleVariant)")
+    }
+
+    private static func kbps(_ rate: Double) -> String {
+        rate.isFinite && rate > 0 ? String(format: "%.0f", rate / 1000) : "-"
+    }
+
+    private static func control(_ player: AVPlayer) -> String {
+        switch player.timeControlStatus {
+        case .playing: return "playing"
+        case .paused: return "paused"
+        case .waitingToPlayAtSpecifiedRate:
+            return "waiting(\((player.reasonForWaitingToPlay?.rawValue ?? "-").replacingOccurrences(of: "AVPlayerWaiting", with: "")))"
+        @unknown default: return "?"
+        }
+    }
+
+    // MARK: Background, interruptions and the end
+
+    private func observe() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { () -> Void in self?.wentToBackground() }
+        })
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { () -> Void in self?.becameActive() }
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) ?? UInt.max
+            MainActor.assumeIsolated { () -> Void in self?.note("audio interruption \(type == 1 ? "began" : "ended")") }
+        })
+        observers.append(center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { () -> Void in self?.note("an item played to its end") }
+        })
+    }
+
+    private func summary() -> String {
+        players.indices.filter { watches[$0].given != nil }
+            .map { "\(Self.names[$0]) \(Self.control(players[$0])) at \(Int(position($0)))" }
+            .joined(separator: ", ")
+    }
+
+    private func wentToBackground() {
+        backgroundAt = Date()
+        note("BACKGROUND: \(summary())")
+    }
+
+    private func becameActive() {
+        guard let since = backgroundAt else { return }
+        note("RETURNED after \(Self.seconds(since: since)) s: \(summary())")
+        Task { [weak self] in
+            // Whether either resumes by itself, then whether play() does it.
+            try? await Task.sleep(for: .seconds(3))
+            guard let self else { return }
+            self.note("3 s later: \(self.summary())")
+            for index in self.players.indices where self.watches[index].wanted && self.players[index].timeControlStatus == .paused {
+                self.note("\(Self.names[index]) asked to play again")
+                self.resume(index)
+            }
+            self.backgroundAt = nil
+        }
+    }
+
     // MARK: Status
 
     private func tick() {
         let now = elapsed()
-        header = "t=\(now)s episode set, deliveries \(configuration.pageDeliveries), navigation refused \(navigationRefused)"
-        guard let item = player.currentItem else { return }
+        let replay = configuration.rehearsal ? "rehearsal" :
+            abemaIdentityValid(kind: .episode, id: configuration.episodeId) ? "episode given" : "no valid episode"
+        header = "t=\(now)s \(replay), deliveries \(configuration.pageDeliveries), navigation refused \(navigationRefused)"
+        runSteps()
+        for index in players.indices { playback[index] = describe(index) }
+        if now - lastLogged >= 10 {
+            lastLogged = now
+            for index in players.indices where watches[index].given != nil {
+                let line = "t=\(now) = " + playback[index].replacingOccurrences(of: "\n", with: " | ")
+                replayLog(line)
+                keep(line)
+            }
+        }
+    }
+
+    private func describe(_ index: Int) -> String {
+        guard let item = players[index].currentItem else { return "\(Self.names[index]) no item" }
         let status: String
         switch item.status {
         case .readyToPlay: status = "ready"
         case .failed: status = "failed"
         case .unknown: status = "unknown"
         @unknown default: status = "?"
-        }
-        let control: String
-        switch player.timeControlStatus {
-        case .playing: control = "playing"
-        case .paused: control = "paused"
-        case .waitingToPlayAtSpecifiedRate:
-            control = "waiting(\((player.reasonForWaitingToPlay?.rawValue ?? "-").replacingOccurrences(of: "AVPlayerWaiting", with: "")))"
-        @unknown default: control = "?"
         }
         var audio = 0
         var video = 0
@@ -568,22 +971,28 @@ final class AbemaReplayModel: NSObject, ObservableObject, WKNavigationDelegate, 
         } else if let last = item.errorLog()?.events.last {
             error = "log \(item.errorLog()?.events.count ?? 0), last \(last.errorDomain) \(last.errorStatusCode)"
         }
-        let access = item.accessLog()?.events.last
-        let indicated = access.map { String(format: "%.0f", $0.indicatedBitrate / 1000) } ?? "-"
+        // AVPlayer's own access log, summed over its entries.
+        var media = 0
+        var bytes: Int64 = 0
+        var overdue = 0
+        for event in item.accessLog()?.events ?? [] {
+            media += max(0, event.numberOfMediaRequests)
+            bytes += max(0, event.numberOfBytesTransferred)
+            overdue += max(0, event.downloadOverdue)
+        }
+        let last = item.accessLog()?.events.last
         let size = item.presentationSize
-        var window = "-"
-        if let range = item.seekableTimeRanges.last?.timeRangeValue {
-            window = String(format: "%.0f-%.0f", range.start.seconds, range.end.seconds)
+        var seekable = "-"
+        if let range = window(index) {
+            seekable = String(format: "%.0f-%.0f", range.start.seconds, range.end.seconds)
         }
-        playback = [
-            "AVPlayer \(status) \(control) t \(String(format: "%.1f", player.currentTime().seconds)) seekable \(window)",
-            "\(Int(size.width))x\(Int(size.height)) tracks a \(audio) v \(video) kbps \(indicated) "
-                + "stalls \(access.map { String($0.numberOfStalls) } ?? "-") error \(error)",
-        ]
-        if now - lastLogged >= 10 {
-            lastLogged = now
-            playback.forEach { replayLog("t=\(now) \($0)") }
-        }
+        let requests = watches[index].requests.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: " ")
+        return [
+            "\(Self.names[index]) \(status) \(Self.control(players[index])) t \(String(format: "%.1f", position(index))) seekable \(seekable) vol \(String(format: "%.1f", gains[index]))",
+            "\(Int(size.width))x\(Int(size.height)) a \(audio) v \(video) kbps \(Self.kbps(last?.indicatedBitrate ?? 0))/\(Self.kbps(last?.observedBitrate ?? 0)) stalls \(watches[index].stalls)",
+            "media requests \(media) MB \(String(format: "%.1f", Double(bytes) / 1_000_000)) overdue \(overdue); events \(requests.isEmpty ? "-" : requests)",
+            "error \(error)",
+        ].joined(separator: "\n")
     }
 }
 
@@ -598,12 +1007,14 @@ private final class ReplayPlayerView: UIView {
 
 private struct ReplayPlayerSurface: UIViewRepresentable {
     let player: AVPlayer
+    let attach: (AVPlayerLayer) -> Void
 
     func makeUIView(context: Context) -> ReplayPlayerView {
         let view = ReplayPlayerView()
         view.backgroundColor = .black
         view.playerLayer.videoGravity = .resizeAspect
         view.playerLayer.player = player
+        attach(view.playerLayer)
         return view
     }
 
@@ -626,31 +1037,72 @@ struct AbemaReplayView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            SwiftUI.Text("ABEMA replay #1563 stage B (developer only)")
-                .font(.caption.bold())
-                .accessibilityIdentifier("abema-replay")
-            SwiftUI.Text(model.header)
-                .font(.system(size: 9, design: .monospaced))
-            HStack(spacing: 4) {
-                ReplayPlayerSurface(player: model.player)
-                    .frame(maxWidth: .infinity)
-                // The bootstrap page: it shows only its own text.
-                ReplayPageSurface(web: model.web)
-                    .frame(width: 90)
-                    .opacity(0.5)
+        GeometryReader { space in
+            // Landscape puts the notes beside the players, so none is cut off.
+            let landscape = space.size.width > space.size.height
+            let layout = landscape
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: 6))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+            let width = landscape ? space.size.width * 0.5 : space.size.width
+            let height = model.configuration.wide ? width * 9 / 16 : landscape ? 120 : 150
+            layout {
+                VStack(alignment: .leading, spacing: 3) {
+                    surface(0).frame(width: width, height: height)
+                    if model.configuration.second != "none" {
+                        surface(1).frame(width: width, height: landscape ? 100 : 120)
+                    }
+                    ForEach(0..<(model.configuration.second == "none" ? 1 : 2), id: \.self) { index in
+                        controls(index)
+                    }
+                }
+                .frame(width: width)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading) {
+                            SwiftUI.Text("ABEMA replay #1563 stage B (developer only)")
+                                .font(.caption.bold())
+                                .accessibilityIdentifier("abema-replay")
+                            text(model.header, 8.5)
+                        }
+                        Spacer(minLength: 0)
+                        // The bootstrap page: it shows only its own text.
+                        ReplayPageSurface(web: model.web)
+                            .frame(width: 40, height: 30)
+                            .opacity(0.5)
+                    }
+                    text(model.playback.joined(separator: "\n"), 8.5)
+                    // The newest notes at the bottom, the oldest clipped.
+                    text(model.lines.suffix(40).joined(separator: "\n"), 8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .clipped()
+                }
             }
-            .frame(height: 160)
-            SwiftUI.Text(model.playback.joined(separator: "\n"))
-                .font(.system(size: 9, design: .monospaced))
-            SwiftUI.Text(model.lines.suffix(24).joined(separator: "\n"))
-                .font(.system(size: 8.5, design: .monospaced))
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
         }
         .padding(.horizontal, 4)
         .preferredColorScheme(.dark)
         .onAppear { model.start() }
+    }
+
+    private func text(_ value: String, _ size: CGFloat) -> some View {
+        SwiftUI.Text(value)
+            .font(.system(size: size, design: .monospaced))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func surface(_ index: Int) -> some View {
+        ReplayPlayerSurface(player: model.players[index]) { model.attach(index, $0) }
+    }
+
+    private func controls(_ index: Int) -> some View {
+        HStack(spacing: 8) {
+            SwiftUI.Text(AbemaReplayModel.names[index])
+            Slider(value: $model.gains[index], in: 0...1)
+            Button("-30") { model.seek(index, by: -30) }
+            Button("+30") { model.seek(index, by: 30) }
+            Button("play/pause") { model.togglePlay(index) }
+        }
+        .font(.caption2)
+        .frame(height: 24)
     }
 }
 #endif

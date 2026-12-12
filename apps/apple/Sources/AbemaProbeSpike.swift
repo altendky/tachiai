@@ -347,6 +347,7 @@ enum SpikeBundles {
         let started = Date()
         do {
             let (stream, response) = try await session.bytes(for: request, delegate: SpikeBundleNoRedirect())
+            let answeredMs = Int(Date().timeIntervalSince(started) * 1000)
             guard let http = response as? HTTPURLResponse, http.url == target else {
                 return Fetched(bytes: nil, result: "POLICY_REFUSED")
             }
@@ -377,7 +378,7 @@ enum SpikeBundles {
             let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
             guard digest == sha256 else { return Fetched(bytes: nil, result: "PIN_REFUSED") }
             let ms = Int(Date().timeIntervalSince(started) * 1000)
-            return Fetched(bytes: bytes, result: "OK verified \(ms) ms")
+            return Fetched(bytes: bytes, result: "OK verified \(ms) ms (answered \(answeredMs))")
         } catch let failure as URLError {
             return Fetched(bytes: nil, result: failure.code == .timedOut ? "TIME_LIMIT_REACHED" : "NETWORK_FAILED \(failure.code.rawValue)")
         } catch {

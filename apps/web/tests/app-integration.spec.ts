@@ -70,6 +70,45 @@ test('a Twitch live source whose confirmation finds another user is a missing br
   expect(result).toEqual({ stage: 'identity', phase: 'confirm', reason: 'media-not-found' });
 });
 
+// Android's TwitchContinueWatchingCatalog (#1501): Twitch must refuse the
+// shared core's sentinel, then answer the account's token; that answer is the
+// first page. Any other answer leaves the tab not verified. The capabilities
+// wait for the proof (no access yet), and a failed proof runs again at the
+// next capability read, not at each access.
+test('Twitch Continue watching is available only after its proof, whose answer is the first page', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { TwitchAppContinueWatching } = await import('/harness/src/twitch-app-continue.ts');
+    const edge = (id: string) => ({ history: { position: 10, updatedAt: Date.now() }, node: { id, title: 'Video ' + id, lengthSeconds: 100, owner: { id: '42', login: 'fixture_channel' } } });
+    const body = JSON.stringify({ data: { currentUser: { id: '9000', viewedVideos: { edges: [edge('1'), edge('2')] } } } });
+    const run = async (sentinelStatus: number) => {
+      const calls: string[] = []; let changes = 0;
+      const account = { userId: () => '9000', request: async (url: string, options: { body: string; continueWatching: string }) => {
+        calls.push(new URL(url).hostname + ' ' + options.continueWatching + ' ' + JSON.parse(options.body).operationName);
+        return options.continueWatching === 'sentinel' ? new Response('{}', { status: sentinelStatus }) : new Response(body, { status: 200 });
+      } };
+      const shelf = new TwitchAppContinueWatching(account, () => { changes++; });
+      const before = shelf.access();
+      await new Promise(resolve => setTimeout(resolve, 200));
+      const after = shelf.access();
+      const pages = after === 'AVAILABLE' ? [await shelf.browse(new AbortController().signal), await shelf.browse(new AbortController().signal)] : [];
+      const requested = calls.length; shelf.access(); shelf.access();
+      const repeated = calls.length - requested; shelf.read();
+      const reading = shelf.access(); await new Promise(resolve => setTimeout(resolve, 200));
+      return { before, after, changes, repeated, reread: [reading, shelf.access(), calls.length - requested], calls: calls.slice(0, requested), pages: pages.map(page => page.entries.map(entry => `${entry.resource.kind}:${entry.resource.identity} ${entry.title} ${entry.availability} ${entry.durationSeconds}`)) };
+    };
+    return { proven: await run(401), forbidden: await run(403), answered: await run(200) };
+  });
+  const shelf = ['video:1 Video 1 UNKNOWN 100', 'video:2 Video 2 UNKNOWN 100'];
+  // A proof that holds is kept at the next capability read.
+  expect(result.proven).toEqual({ before: undefined, after: 'AVAILABLE', changes: 1, pages: [shelf, shelf], repeated: 0, reread: ['AVAILABLE', 'AVAILABLE', 0],
+    calls: ['gql.twitch.tv sentinel FollowedStreamsContinueWatching', 'gql.twitch.tv token FollowedStreamsContinueWatching', 'gql.twitch.tv token FollowedStreamsContinueWatching'] });
+  expect(result.forbidden.after).toBe('AVAILABLE');
+  // A sentinel Twitch answered proves nothing; the account's token is not sent.
+  // It runs again at the next capability read, which waits for it.
+  expect(result.answered).toEqual({ before: undefined, after: 'NOT_VERIFIED', changes: 2, pages: [], repeated: 0, reread: [undefined, 'NOT_VERIFIED', 1],
+    calls: ['gql.twitch.tv sentinel FollowedStreamsContinueWatching'] });
+});
+
 // Android's TwitchBroadcasterRetryGate: a rate-limited identity request holds
 // the account's next one until the shared core's deadline, without asking
 // Twitch (#1492).
@@ -152,6 +191,7 @@ test('Twitch resource parsing and explicit live refusal never dispatch an altern
 // Preferences are part of each configured stream in the setup bundle (#991).
 test('normal stream quality defaults bind instance and item and survive reload', async ({ page }) => {
   const saved = await page.evaluate(async () => {
+    await (await import('/harness/src/app-model-loader.ts')).loadAppModel();
     const { AppConfigStore } = await import('/harness/src/app-config.ts'), { AppQualityStore } = await import('/harness/src/app-quality-store.ts');
     const config = await new AppConfigStore().change(edit => edit.addStream('00000000-0000-0000-0000-000000000001',
       { title: 'Owned episode', resource: { kind: 'episode', identity: '394-72_s10_p9999', intent: 'VIDEO' }, availability: 'UNKNOWN' }));
@@ -162,6 +202,7 @@ test('normal stream quality defaults bind instance and item and survive reload',
   });
   await page.reload();
   const loaded = await page.evaluate(async ids => {
+    await (await import('/harness/src/app-model-loader.ts')).loadAppModel();
     const { AppQualityStore } = await import('/harness/src/app-quality-store.ts'); const store = new AppQualityStore(ids);
     const value = await store.read(); await store.close(); return value;
   }, [saved.first, saved.second]);

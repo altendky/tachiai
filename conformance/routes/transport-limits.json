@@ -1,0 +1,29 @@
+{
+  "function": "route_transport_limits",
+  "description": "The route processes' own limits (#1499): the Go route bridge on Android and the desktop's route-sidecar and route-dispatcher, which receive them in their configuration, and the desktop's waits on those processes (route-process.ts).",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "inputMs": 5000,
+        "startupMs": 20000,
+        "nativeStartupMs": 35000,
+        "nativePreparationMs": 30000,
+        "cleanupMs": 5000,
+        "dispatcherStartupMs": 5000,
+        "headerMs": 15000,
+        "dialMs": 30000,
+        "endpointDnsMs": 15000,
+        "tunnelIdleMs": 300000,
+        "routeConnections": 16,
+        "dispatcherConnections": 64,
+        "dispatcherPending": 16,
+        "dispatcherPendingMs": 5000,
+        "readyMs": 40000,
+        "applyMs": 5000,
+        "stopMs": 7000
+      }
+    }
+  ]
+}

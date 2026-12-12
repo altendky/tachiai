@@ -949,6 +949,18 @@ debug SDK and its existing no-log boundary. Parent/global console functions are
 not replaced. Owned tests demonstrate the original HLS playlist-URL sink and its
 absence in the generated SDK with the same sentinel input.
 
+### Twitch Continue watching on web and desktop
+
+Web and desktop list Twitch's Continue watching tab as Android does
+([#1501](https://github.com/altendky/tachiai/issues/1501)). Its label, collection
+ID, sentinel proof, thirty-second bound, request and answer are the shared
+core's ([shared core](shared-rust-core.md)). As on Android, Find streams' tabs
+wait for the proof when it loads an instance, and a proof that failed runs again
+at the next load. Behind the scenes, the requests go through the account's own
+GraphQL request with the account's client ID. Android's per-instance admission
+poisoning and cleanup receipts have no web counterpart: a page cannot leave an
+HTTP request it no longer owns.
+
 ### ABEMA media URL rules on web and desktop
 
 The web app checks ABEMA's selected manifests, licenses and declared media
@@ -961,7 +973,9 @@ The desktop matches route hosts with the core's tables; Android's Go route
 bridge keeps its own matcher, tested against the same vectors. Desktop main's
 CORS rules admit the player frame's media by the core's CDN family and its
 license by the core's license rule, bound to the content the URL names
-([#1373](https://github.com/altendky/tachiai/issues/1373)), and the guest's
+([#1373](https://github.com/altendky/tachiai/issues/1373)), which the core
+reads from the URL's `ct` and `cid`
+([#1494](https://github.com/altendky/tachiai/issues/1494)), and the guest's
 profile and media token by the core's request grammar, in Android's form.
 
 The app page's guest also builds its ABEMA requests and reads the program,
@@ -1071,8 +1085,8 @@ exist only in Android's mechanisms:
   - A table that isn't acknowledged in time leaves the dispatcher untrusted,
     as a refused one does.
 
-  A saved route's sidecar start keeps its own 40 s bound, above the route
-  bridge's 35 s startup bound. That start is Android's route session start,
+  A saved route's sidecar start waits the core's 40 s ready bound
+  (`route_transport_limits`), above the route bridge's 35 s startup bound. That start is Android's route session start,
   not the install. The browser runs only the System network, so it installs
   no route.
 - **First live position.** Android's Media3 player seeks a live feed to its
@@ -1297,10 +1311,18 @@ Android caches four files under its cache directory and hands them to its
 WebView host; desktop adds the `dash.js` player bundle, caches under the
 profile directory and serves the verified files and capability manifest at
 `abema-app-runtime/`, where only `tachiai://abema` gets them as script. Activation and provider links open in
-the default browser. Pages get no Node access; the app's own top frame gets
-one narrow preload for saved routes and update checks. For the Status panel's
-**Copy** button ([#908](https://github.com/altendky/tachiai/issues/908)), the app
-origin alone may write to the clipboard; it cannot read it, and provider frames
+the default browser when the core's `external_open_allowed` allows them
+([#1500](https://github.com/altendky/tachiai/issues/1500)); it reads the link
+as a WHATWG `URL` does and allows only Twitch's and ABEMA's page hosts and the
+route setup pages' hosts. Android opens its links with intents. Pages get no Node access; the app's own top frame gets
+one narrow preload for saved routes and update checks. Provider frames get
+browser permissions by Android's rule, the core's `browser_permission_granted`
+(#1500): protected media (Electron's `mediaKeySystem`) only, for a provider
+frame's origin, and only when it is all that is asked. The app's own page keeps
+its own grants, which involve no provider: fullscreen, media keys and, for the
+Status panel's **Copy** button
+([#908](https://github.com/altendky/tachiai/issues/908)), clipboard writes. The
+app origin alone may write to the clipboard; it cannot read it, and provider frames
 get neither. Android copies through its `ClipboardManager`.
 The Open-source licenses screen reads the web build's notices from
 `licenses/index.json`, which the web build generates. Desktop adds the
@@ -1438,7 +1460,14 @@ bootstrap address, certificates and key from the model's parts of the parsed
 route rather than reparsing the text. The Go route transports, on Android and
 in the desktop sidecar, likewise take the model's canonical values for a saved
 route (`reveal_route_transport`, #1499) and no longer parse WireGuard, SOCKS5,
-HTTP CONNECT or OpenConnect text themselves. Android parses public links with the
+HTTP CONNECT or OpenConnect text themselves. Their timeouts and connection
+limits are the core's `route_transport_limits`: the desktop passes them to its
+route-sidecar and route-dispatcher in the configuration line and waits on
+those processes with them (except a route table's acknowledgement, which has
+the route install bound; see
+[Viewer time bounds on web and desktop](#viewer-time-bounds-on-web-and-desktop)),
+while Android's Go bridge runs with the same values
+as its defaults, which its tests pin to the core's vector. Android parses public links with the
 same model too; like the page, it refuses a string that is not well-formed
 UTF-16 before it reaches the binding, and its Kotlin link parsers are gone. It
 therefore now follows the decided rules
@@ -1491,7 +1520,12 @@ shared core's rules (`collection_episodes_apply`) and show its footer
 the core's series rules (`abema_series_request`, `abema_series_step`,
 [#1493](https://github.com/altendky/tachiai/issues/1493)), and a rate limit
 ABEMA states no time for retries after the core's fallback
-(`catalog_retry_at_ms`) on both. A chosen episode is saved in
+(`catalog_retry_at_ms`) on both. Each page, schedule or search read and
+replay-length run must finish within the core's metadata run time
+(`abema_request_limits().metadata_run_ms`, 45 s) of its start on both, or it
+fails as temporary and a late answer is dropped: Android's metadata runtime
+deadline, and on the web the guest's lifetime
+([#1494](https://github.com/altendky/tachiai/issues/1494)). A chosen episode is saved in
 the public setup's A/B choice as an optional `episode` (collection and child
 identities and the title); a choice without one keeps its two-field form.
 

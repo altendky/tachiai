@@ -1,0 +1,16 @@
+{
+  "function": "viewer_mix_default",
+  "description": "The mix a viewer starts with (#1500): half the overall volume, centred, nothing muted.",
+  "cases": [
+    {
+      "name": "default",
+      "input": {},
+      "expected": {
+        "overall": 50,
+        "balance": 50,
+        "muteA": false,
+        "muteB": false
+      }
+    }
+  ]
+}

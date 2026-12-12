@@ -1,0 +1,325 @@
+{
+  "function": "abema_public_bundle_response",
+  "description": "Whether a public bundle's response headers admit reading its body (Android's AbemaPublicBundleHttp; the desktop's downloadPinned): a 200 with a JavaScript content type and a declared length within the limit that, unless the body is encoded, is the pinned size.",
+  "cases": [
+    {
+      "name": "a JavaScript answer without a length",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": null,
+        "contentEncoding": null
+      },
+      "expected": "accepted"
+    },
+    {
+      "name": "text/javascript",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "text/javascript",
+        "contentLength": null,
+        "contentEncoding": null
+      },
+      "expected": "accepted"
+    },
+    {
+      "name": "application/x-javascript",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/x-javascript",
+        "contentLength": null,
+        "contentEncoding": null
+      },
+      "expected": "accepted"
+    },
+    {
+      "name": "with a charset",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript; charset=utf-8",
+        "contentLength": null,
+        "contentEncoding": null
+      },
+      "expected": "accepted"
+    },
+    {
+      "name": "in capitals, padded",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "  Text/JavaScript ;charset=UTF-8",
+        "contentLength": null,
+        "contentEncoding": null
+      },
+      "expected": "accepted"
+    },
+    {
+      "name": "no content type",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": null,
+        "contentLength": null,
+        "contentEncoding": null
+      },
+      "expected": "typeRefused"
+    },
+    {
+      "name": "JSON",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/json",
+        "contentLength": null,
+        "contentEncoding": null
+      },
+      "expected": "typeRefused"
+    },
+    {
+      "name": "HTML",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "text/html",
+        "contentLength": null,
+        "contentEncoding": null
+      },
+      "expected": "typeRefused"
+    },
+    {
+      "name": "an empty content type",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "",
+        "contentLength": null,
+        "contentEncoding": null
+      },
+      "expected": "typeRefused"
+    },
+    {
+      "name": "ECMAScript",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/ecmascript",
+        "contentLength": null,
+        "contentEncoding": null
+      },
+      "expected": "typeRefused"
+    },
+    {
+      "name": "a 404",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 404,
+        "contentType": "application/javascript",
+        "contentLength": null,
+        "contentEncoding": null
+      },
+      "expected": "statusRefused"
+    },
+    {
+      "name": "a 302",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 302,
+        "contentType": "application/javascript",
+        "contentLength": null,
+        "contentEncoding": null
+      },
+      "expected": "statusRefused"
+    },
+    {
+      "name": "a 206",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 206,
+        "contentType": "application/javascript",
+        "contentLength": null,
+        "contentEncoding": null
+      },
+      "expected": "statusRefused"
+    },
+    {
+      "name": "a 500 that is not JavaScript",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 500,
+        "contentType": "text/html",
+        "contentLength": null,
+        "contentEncoding": null
+      },
+      "expected": "statusRefused"
+    },
+    {
+      "name": "the pinned length",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": 1000,
+        "contentEncoding": null
+      },
+      "expected": "accepted"
+    },
+    {
+      "name": "a shorter length",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": 999,
+        "contentEncoding": null
+      },
+      "expected": "sizeRefused"
+    },
+    {
+      "name": "a longer length",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": 1001,
+        "contentEncoding": null
+      },
+      "expected": "sizeRefused"
+    },
+    {
+      "name": "a zero length",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": 0,
+        "contentEncoding": null
+      },
+      "expected": "sizeRefused"
+    },
+    {
+      "name": "an unreadable length",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": -1,
+        "contentEncoding": null
+      },
+      "expected": "sizeRefused"
+    },
+    {
+      "name": "gzip, its encoded length",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": 400,
+        "contentEncoding": "gzip"
+      },
+      "expected": "accepted"
+    },
+    {
+      "name": "br, its encoded length",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": 400,
+        "contentEncoding": "br"
+      },
+      "expected": "accepted"
+    },
+    {
+      "name": "gzip in capitals",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": 400,
+        "contentEncoding": " GZIP "
+      },
+      "expected": "accepted"
+    },
+    {
+      "name": "identity, another length",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": 400,
+        "contentEncoding": "identity"
+      },
+      "expected": "sizeRefused"
+    },
+    {
+      "name": "identity in capitals, the pinned length",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": 1000,
+        "contentEncoding": "Identity"
+      },
+      "expected": "accepted"
+    },
+    {
+      "name": "an empty encoding, another length",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": 400,
+        "contentEncoding": ""
+      },
+      "expected": "sizeRefused"
+    },
+    {
+      "name": "gzip without a length",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": null,
+        "contentEncoding": "gzip"
+      },
+      "expected": "accepted"
+    },
+    {
+      "name": "gzip over the limit",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": 2097153,
+        "contentEncoding": "gzip"
+      },
+      "expected": "sizeRefused"
+    },
+    {
+      "name": "gzip at the limit",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": 2097152,
+        "contentEncoding": "gzip"
+      },
+      "expected": "accepted"
+    },
+    {
+      "name": "over the limit",
+      "input": {
+        "expectedBytes": 1000,
+        "status": 200,
+        "contentType": "application/javascript",
+        "contentLength": 2097153,
+        "contentEncoding": null
+      },
+      "expected": "sizeRefused"
+    }
+  ]
+}

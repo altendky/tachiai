@@ -26,3 +26,13 @@ export function loadCore(directory = coreDirectory(false)): TachiaiCore {
 export function loadModel(directory = coreDirectory(false)): TachiaiModel {
   return createRequire(import.meta.url)(join(directory, 'tachiai_model_web.js')) as TachiaiModel;
 }
+
+// The model for checks anywhere in main, loaded on first use from the
+// directory main.ts names (the repository build until then, as in tests).
+let modelDirectory: string | undefined, checkModel: TachiaiModel | undefined;
+export function useModelDirectory(directory: string): void { modelDirectory = directory; }
+// Whether `value` is the model's canonical lowercase UUID (is_canonical_uuid,
+// #1500): a provider instance, route, revision or token id.
+export const checkingModel = (): TachiaiModel => (checkModel ??= loadModel(modelDirectory));
+export const canonicalId = (value: unknown): value is string =>
+  typeof value === 'string' && checkingModel().isCanonicalUuid(value);

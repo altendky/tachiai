@@ -19,7 +19,7 @@ const MAX_VERIFICATION_URI: usize = 2048;
 const MAX_TOKEN: usize = 2048;
 const DEVICE_CODE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 /// Twitch's activation page, without its query.
-const ACTIVATION_ORIGIN: &str = "https://www.twitch.tv";
+pub(crate) const ACTIVATION_ORIGIN: &str = "https://www.twitch.tv";
 const ACTIVATION_PATH: &str = "/activate";
 
 /// One of Twitch's OAuth endpoints.

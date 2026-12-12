@@ -8,6 +8,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_LIMITS
 
 // Closed RAM-only lease protocol between the playback process and the route
@@ -18,7 +19,7 @@ import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_LIMITS
 // which the owner uses only to start a job-bound device when none is held.
 internal object RouteLeaseIpc {
     const val OPEN = 1; const val CLOSE = 2; const val READY = 3; const val REVOKED = 4; const val CLOSED = 5
-    const val IPC_MS = 5000L
+    val IPC_MS = NATIVE_HOST_LIMITS.routeLeaseIpcMs
     // A renewal job's whole operation limit: the shared core's renewal limit.
     val JOB_MS = ABEMA_ACCOUNT_LIMITS.renewalMs
     class Open(val nonce: String, val digest: String, val purpose: RoutePurpose, val username: String,
@@ -115,7 +116,7 @@ internal class RouteLeaseGrant(
     private val now: () -> Long,
     // Inside the client's IPC_MS wait for CLOSED, so a slow but completed
     // close is still reported as confirmed (#275 stage 5).
-    private val closeMs: Long = RouteLeaseIpc.IPC_MS - 1000,
+    private val closeMs: Long = NATIVE_HOST_LIMITS.routeLeaseCloseMs,
     private val closed: (Boolean) -> Unit = {},
     // Closed reason for an unconfirmed close; never a host or credential.
     private val log: (RouteEngineEvent) -> Unit = {},

@@ -142,6 +142,82 @@ pub struct RouteDispatchLimits {
     pub read_evidence_kept: i32,
 }
 
+/// The route processes' own limits (#1499): the Go route bridge on Android
+/// and the desktop's route-sidecar and route-dispatcher, which receive them
+/// in their configuration line, and the desktop's waits on those processes.
+/// Android's bridge runs with the same values, which its tests pin to these.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RouteTransportLimits {
+    /// How long a route process waits for its configuration line.
+    pub input_ms: i64,
+    /// A route's startup, from its configuration to ready.
+    pub startup_ms: i64,
+    /// A native (OpenVPN or OpenConnect) route's startup, which allows for its
+    /// preparation.
+    pub native_startup_ms: i64,
+    /// A native route's own preparation.
+    pub native_preparation_ms: i64,
+    /// A route process's cleanup after it stops.
+    pub cleanup_ms: i64,
+    /// The dispatcher's startup.
+    pub dispatcher_startup_ms: i64,
+    /// How long a client connection may take to send its request headers.
+    pub header_ms: i64,
+    /// One upstream connection's dial, and a forwarded request's send.
+    pub dial_ms: i64,
+    /// A WireGuard endpoint name's lookup.
+    pub endpoint_dns_ms: i64,
+    /// How long a tunnel lasts with no progress in either direction.
+    pub tunnel_idle_ms: i64,
+    /// A route's concurrent client connections.
+    pub route_connections: i64,
+    /// The dispatcher's concurrent authenticated client connections.
+    pub dispatcher_connections: i64,
+    /// The dispatcher's connections still sending their request headers.
+    pub dispatcher_pending: i64,
+    /// How long one of those may take.
+    pub dispatcher_pending_ms: i64,
+    /// The desktop's wait for a route process to report ready: above the
+    /// native startup.
+    pub ready_ms: i64,
+    /// The desktop's wait for an update's acknowledgement, and for a route
+    /// process's list of kinds.
+    pub apply_ms: i64,
+    /// The desktop's wait for a stopped route process to exit before it
+    /// kills it: above the cleanup.
+    pub stop_ms: i64,
+}
+
+/// The route processes' limits: 5 s for input, 20 s to start a route (35 s
+/// for a native route, whose preparation has 30 s), 5 s to clean up, 5 s to
+/// start the dispatcher, 15 s for request headers, 30 s to dial, 15 s for a
+/// WireGuard endpoint lookup, 5 min of tunnel idleness, 16 connections a
+/// route and 64 for the dispatcher with 16 pending for 5 s; the desktop waits
+/// 40 s for ready, 5 s for an acknowledgement and 7 s for an exit.
+#[export]
+pub fn route_transport_limits() -> RouteTransportLimits {
+    RouteTransportLimits {
+        input_ms: 5_000,
+        startup_ms: 20_000,
+        native_startup_ms: 35_000,
+        native_preparation_ms: 30_000,
+        cleanup_ms: 5_000,
+        dispatcher_startup_ms: 5_000,
+        header_ms: 15_000,
+        dial_ms: 30_000,
+        endpoint_dns_ms: 15_000,
+        tunnel_idle_ms: 300_000,
+        route_connections: 16,
+        dispatcher_connections: 64,
+        dispatcher_pending: 16,
+        dispatcher_pending_ms: 5_000,
+        ready_ms: 40_000,
+        apply_ms: 5_000,
+        stop_ms: 7_000,
+    }
+}
+
 /// The desktop route dispatcher's limits: 3 restarts, a 15 s probe, 60 s of
 /// evidence, and a 500 ms wait for a read's error among the last 16.
 #[export]

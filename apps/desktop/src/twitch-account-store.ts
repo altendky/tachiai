@@ -43,11 +43,11 @@ export class TwitchAccountStore {
     return next;
   }
   private file(instanceId: string): string {
-    if (!validTwitchAppInstance(instanceId)) throw new Refused();
+    if (!validTwitchAppInstance(this.model(), instanceId)) throw new Refused();
     return join(this.directory, `${instanceId}.bin`);
   }
   private formerFile(instanceId: string): string {
-    if (!validTwitchAppInstance(instanceId)) throw new Refused();
+    if (!validTwitchAppInstance(this.model(), instanceId)) throw new Refused();
     return join(this.formerDirectory, `${instanceId}.bin`);
   }
   // A file's decrypted JSON, or undefined when there is none. Unreadable: the
@@ -68,7 +68,7 @@ export class TwitchAccountStore {
     const value = await this.load(this.file(instanceId), TWITCH_ACCOUNT_PLAINTEXT_LIMIT);
     if (value === undefined) return undefined;
     try {
-      if (!validTwitchAppStoredDocument(value)) throw Error('Invalid');
+      if (!validTwitchAppStoredDocument(this.model(), value)) throw Error('Invalid');
       return { revision: value.revision, document: checkedTwitchAppDocument(this.model(), value.document, instanceId) };
     } catch { throw new Unreadable(); }
   }
@@ -84,7 +84,7 @@ export class TwitchAccountStore {
     if (stored) {
       // An unreadable former file beside the document is deleted; a failed read is not.
       const value = await this.load(former, FORMER_LIMIT).catch(error => { if (error instanceof Unreadable) return undefined; throw error; });
-      if (value !== undefined && formerTwitchAppForget(value, instanceId)) {
+      if (value !== undefined && formerTwitchAppForget(this.model(), value, instanceId)) {
         const cleared = await this.write(instanceId, clearedTwitchAppDocument(this.model(), instanceId));
         await rm(former, { force: true });
         return cleared;
@@ -133,7 +133,7 @@ export class TwitchAccountStore {
   // model must accept the document for this instance.
   replace(instanceId: string, expectedRevision: string | null, document: string): Promise<TwitchAccountResult<TwitchAppStoredDocument | null>> {
     return this.run(async () => {
-      if (expectedRevision !== null && !validTwitchAppRevision(expectedRevision)) throw new Refused();
+      if (expectedRevision !== null && !validTwitchAppRevision(this.model(), expectedRevision)) throw new Refused();
       checkedTwitchAppDocument(this.model(), document, instanceId);
       const previous = await this.readNow(instanceId);
       if ((previous?.revision ?? null) !== expectedRevision) return null;
@@ -161,7 +161,7 @@ export class TwitchAccountStore {
       let formerValue: unknown;
       try { formerValue = await this.load(former, FORMER_LIMIT); }
       catch (error) { if (!(error instanceof Unreadable)) throw error; unknown = true; }
-      if (formerValue !== undefined && !formerTwitchAppForget(formerValue, instanceId) && !stored) {
+      if (formerValue !== undefined && !formerTwitchAppForget(this.model(), formerValue, instanceId) && !stored) {
         try { previous = { revision: randomUUID(), document: migratedTwitchAppDocument(this.model(), formerValue, instanceId) }; }
         catch { unknown = true; }
       }

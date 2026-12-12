@@ -24,12 +24,22 @@ import (
 
 	"net.fstab.tachiai/routebridge/internal/dispatch"
 	"net.fstab.tachiai/routebridge/internal/routeowner"
+	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
+// Limits is the core's route_transport_limits, which the desktop passes;
+// without it the dispatcher runs with the bridge's defaults, the same values.
 type configuration struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-	Realm    string `json:"realm"`
+	Username string          `json:"username"`
+	Password string          `json:"password"`
+	Realm    string          `json:"realm"`
+	Limits   json.RawMessage `json:"limits,omitempty"`
+	limits   transportlimits.Limits
+}
+
+// RouteBounds is the dispatcher's startup and its cleanup.
+func (config configuration) RouteBounds() (time.Duration, time.Duration) {
+	return transportlimits.Duration(config.limits.DispatcherStartupMs), transportlimits.Duration(config.limits.CleanupMs)
 }
 
 type entry struct {
@@ -64,10 +74,23 @@ func decode(raw []byte) (configuration, time.Duration, bool) {
 	if !strict(raw, &config) {
 		return configuration{}, 0, false
 	}
+	config.limits = transportlimits.Default
+	if config.Limits != nil {
+		limits, err := transportlimits.Decode(config.Limits)
+		if err != nil {
+			return configuration{}, 0, false
+		}
+		config.limits = limits
+	}
 	return config, 0, true
 }
 
 func makeRoute(config configuration) (routeowner.Route, error) {
+	transportlimits.Set(config.limits)
+	dispatch.MaxConnections = int(config.limits.DispatcherConnections)
+	dispatch.MaxPending = int(config.limits.DispatcherPending)
+	dispatch.PendingTimeout = transportlimits.Duration(config.limits.DispatcherPendingMs)
+	dispatch.TunnelIdleTimeout = transportlimits.Duration(config.limits.TunnelIdleMs)
 	dispatcher, err := dispatch.New(config.Username, config.Password, config.Realm)
 	if dispatcher == nil {
 		return nil, err
@@ -95,7 +118,11 @@ func update(route routeowner.Route, line []byte) (routeowner.Record, bool) {
 	return routeowner.Record{Phase: "applied", Revision: *value.Revision}, true
 }
 
-var limits = routeowner.Bounds{Input: 5 * time.Second, Startup: 5 * time.Second, Cleanup: 5 * time.Second}
+// The input bound applies before the configuration is read; its own bounds
+// then apply (RouteBounds).
+var limits = routeowner.Bounds{Input: transportlimits.Duration(transportlimits.Default.InputMs),
+	Startup: transportlimits.Duration(transportlimits.Default.DispatcherStartupMs),
+	Cleanup: transportlimits.Duration(transportlimits.Default.CleanupMs)}
 
 func main() {
 	if len(os.Args) != 1 {

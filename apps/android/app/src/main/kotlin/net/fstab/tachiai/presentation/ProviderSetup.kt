@@ -3,7 +3,9 @@ package net.fstab.tachiai.presentation
 import net.fstab.tachiai.core.SettingsLine
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.settingsText
+import net.fstab.tachiai.feature.connections.model
 import net.fstab.tachiai.model.modelLimits
+import net.fstab.tachiai.model.routePoolProblem
 
 // The model's routes per provider instance, the web app's limit too.
 internal val MAX_PROVIDER_ROUTES: Int = modelLimits().maxProviderRoutes.toInt()
@@ -18,9 +20,9 @@ internal data class ProviderSetup(
     val routes get() = listOfNotNull(route) + fallbackRoutes
     init {
         require(route != null || fallbackRoutes.isEmpty())
-        require(routes.size <= MAX_PROVIDER_ROUTES)
         require(routes.none { it.mode == SourceRouteMode.SOURCE_DEFAULT })
-        require(routes.distinctBy { it.mode to it.connectionId }.size == routes.size)
+        // The model's route pool rule: its size and no route twice.
+        require(routePoolProblem(routes.map { it.model() }) == null)
     }
     val title get() = route?.title ?: settingsText(SettingsLine.RouteChoiceRequired).render()
 }

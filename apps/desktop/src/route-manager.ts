@@ -4,7 +4,7 @@ import type { AppRouteKind } from '#shared/app-route-profile';
 import { ROUTE_SWITCH_TAG, diagnosticFields, routeDiagnosticFields, routeProgressFields, type DiagnosticField, type DiagnosticTag, type RouteSwitchCore } from '#shared/diagnostic-fields';
 import { PER_SERVICE, RouteEngineHost, RouteRuns, type RouteCore, type RunEvent, type RunSink } from '#shared/route-engine-host';
 import type {
-  ConfiguredRoute, FailureRoute, InstanceRoutes, RouteChoice, RouteConfigurationNames, RouteDispatchLimits, RouteSidecarRecord, RouteEffect, RouteFeedSlot, RouteFeedTransport, RoutePool, RouteSettings,
+  ConfiguredRoute, FailureRoute, InstanceRoutes, RouteChoice, RouteConfigurationNames, RouteDispatchLimits, RouteTransportLimits, RouteSidecarRecord, RouteEffect, RouteFeedSlot, RouteFeedTransport, RoutePool, RouteSettings,
   CleanupRecoveryPolicy, PlaybackLimits, RouteAnswer, RouteEngineState, RouteEvent, RouteQuery, RouteStartupLimits, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, RunScope, ScopeOutcome,
 } from '../../../build/core/node/tachiai_core_web.js';
 import type { RouteResult, SavedRoute } from './route-store.js';
@@ -37,6 +37,7 @@ export interface RouteManagerCore extends RouteCore, RouteHostCore, RouteSwitchC
   playbackLimits(): PlaybackLimits;
   routeStartupLimits(): RouteStartupLimits;
   routeDispatchLimits(): RouteDispatchLimits;
+  routeTransportLimits(): RouteTransportLimits;
   routeStartupStatusFinal(status: RouteStartupStatus): boolean;
   routeDisplayName(choice: RouteChoice, savedName: string | null): string;
   routeSidecarRecord(line: string): RouteSidecarRecord | null;
@@ -140,6 +141,8 @@ export class RouteManager {
   private readonly listeners = new Set<() => void>();
   private restarts = 0;
   private readonly limits: RouteDispatchLimits;
+  // The route processes' own limits and the waits on them (route_transport_limits).
+  private readonly transportLimits: RouteTransportLimits;
   // The System network's and a missing saved route's configurations (the
   // shared core's route_configuration_names).
   private readonly configurations: RouteConfigurationNames;
@@ -175,6 +178,7 @@ export class RouteManager {
     // switches and route processes, by ordinal and kind, never by name.
     private readonly diagnostic: (tag: DiagnosticTag, fields: DiagnosticField[]) => void = () => {}) {
     this.limits = core.routeDispatchLimits();
+    this.transportLimits = core.routeTransportLimits();
     this.configurations = core.routeConfigurationNames();
     this.host = new RouteEngineHost(core, PER_SERVICE, effect => this.effect(effect), () => this.drained());
     this.runs = new RouteRuns(() => this.host, core, service => this.latestEvidence(service),
@@ -213,7 +217,7 @@ export class RouteManager {
   // Before any page loads: the dispatcher, refusing every provider until the
   // page reports its routes.
   async open(): Promise<void> {
-    const [pure, native] = await Promise.all([routeKinds(this.paths.sidecar()), routeKinds(this.paths.nativeSidecar?.())]);
+    const [pure, native] = await Promise.all([routeKinds(this.paths.sidecar(), this.transportLimits), routeKinds(this.paths.nativeSidecar?.(), this.transportLimits)]);
     this.native = native.filter(kind => !pure.includes(kind));
     this.offered = [...pure, ...this.native];
     await this.serial(() => this.startDispatcher());
@@ -385,7 +389,7 @@ export class RouteManager {
     // route the model will not run fails as the sidecar's refusal did.
     const values = transport.values === null ? undefined : JSON.parse(transport.values) as object;
     process = values && await RouteProcess.start(path, { kind: transport.kind, transport: values, ...credentials,
-      allowedHosts: ROUTE_PROVIDERS.map(provider => routeAllowedHosts(provider, this.hosts)).join(',') }, () => this.sidecarEnded(transport, process),
+      allowedHosts: ROUTE_PROVIDERS.map(provider => routeAllowedHosts(provider, this.hosts)).join(',') }, this.transportLimits, () => this.sidecarEnded(transport, process),
       this.sidecarRecord);
     if (!process || process.exited || this.closing || this.transports.get(transport.key) !== transport) {
       this.log(diagnosticFields([['process', 'SIDECAR'], ['kind', transport.kind], ['event', process ? 'STOPPED' : 'START_FAILED']]));
@@ -530,7 +534,7 @@ export class RouteManager {
     if (this.closing || this.dispatcher) return !!this.dispatcher;
     const credentials = freshCredentials();
     let started: RouteProcess | undefined;
-    started = await RouteProcess.start(this.paths.dispatcher(), credentials, () => this.dispatcherEnded(started), this.sidecarRecord);
+    started = await RouteProcess.start(this.paths.dispatcher(), credentials, this.transportLimits, () => this.dispatcherEnded(started), this.sidecarRecord);
     const dispatcherEvent = (event: string) => this.log(diagnosticFields([['process', 'DISPATCHER'], ['event', event]]));
     if (!started || this.closing || !await this.pushTable(started)) {
       dispatcherEvent(started ? 'TABLE_FAILED' : 'START_FAILED'); await started?.stop(); await this.unproxied(); return false;

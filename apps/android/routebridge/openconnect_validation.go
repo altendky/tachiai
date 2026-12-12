@@ -20,8 +20,9 @@ import (
 	"net/netip"
 	"sync"
 	"sync/atomic"
-	"time"
 	"unsafe"
+
+	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
 // Native linkage is enabled by the Android build helper's explicit tag.
@@ -150,7 +151,7 @@ func newOpenConnectPacketTunnel(ctx context.Context, profile openConnectProfile)
 		}
 		total += len(value)
 	}
-	preparation, cancelPreparation := context.WithTimeout(ctx, 30*time.Second)
+	preparation, cancelPreparation := context.WithTimeout(ctx, transportlimits.Duration(transportlimits.Current().NativePreparationMs))
 	defer cancelPreparation()
 	var nativeProfile C.struct_toc_profile
 	fields := []*C.struct_toc_bytes{&nativeProfile.endpoint, &nativeProfile.ca_pem, &nativeProfile.client_pem, &nativeProfile.key_pem}

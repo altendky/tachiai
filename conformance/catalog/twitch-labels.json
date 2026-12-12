@@ -3,7 +3,7 @@
   "description": "Twitch's Find streams tabs and child lists, as Android's TwitchProviderCatalog names them.",
   "cases": [
     {
-      "name": "Live channels, then Following, shown first, and History; a broadcaster lists its videos",
+      "name": "Live channels, then Following, shown first, History and Continue watching; a broadcaster lists its videos",
       "input": {},
       "expected": {
         "browseTitle": "Live channels",
@@ -15,6 +15,10 @@
           {
             "id": "history",
             "title": "History"
+          },
+          {
+            "id": "continue_watching",
+            "title": "Continue watching"
           }
         ],
         "initialCollection": "following",

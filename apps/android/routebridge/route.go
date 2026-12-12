@@ -18,14 +18,25 @@ import (
 	"time"
 
 	"net.fstab.tachiai/routebridge/internal/hostmatch"
+	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
 const headerLimit = 8192
-const maxConnections = 16
 
-// tunnelIdleTimeout closes an established tunnel only after neither direction
-// has made progress for this long. Tests shorten it.
-var tunnelIdleTimeout = 5 * time.Minute
+// maxConnections bounds a route's concurrent client connections.
+func maxConnections() int { return int(transportlimits.Current().RouteConnections) }
+
+// tunnelIdleTimeout, when set, overrides the limits' tunnel idleness: an
+// established tunnel closes only after neither direction has made progress
+// for this long. Tests shorten it.
+var tunnelIdleTimeout time.Duration
+
+func tunnelIdle() time.Duration {
+	if tunnelIdleTimeout > 0 {
+		return tunnelIdleTimeout
+	}
+	return transportlimits.Duration(transportlimits.Current().TunnelIdleMs)
+}
 
 var hostPattern = hostmatch.Pattern
 var localCredentialPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
@@ -95,7 +106,7 @@ func newRouteWithCleanup(username, password, realm, allowedHosts string, dial di
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &Route{listener: listener, ctx: ctx, cancel: cancel, dial: dial, allowed: hosts,
 		auth: "Basic " + base64.StdEncoding.EncodeToString([]byte(username+":"+password)), realm: realm,
-		cleanup: cleanup, sockets: make(map[net.Conn]struct{}), slots: make(chan struct{}, maxConnections)}
+		cleanup: cleanup, sockets: make(map[net.Conn]struct{}), slots: make(chan struct{}, maxConnections())}
 	r.workers.Add(1)
 	go r.accept()
 	return r, nil
@@ -196,7 +207,7 @@ func readHeaders(reader *bufio.Reader) (*http.Request, error) {
 }
 
 func (r *Route) serve(client net.Conn) {
-	client.SetDeadline(time.Now().Add(15 * time.Second))
+	client.SetDeadline(time.Now().Add(transportlimits.Duration(transportlimits.Current().HeaderMs)))
 	reader := bufio.NewReaderSize(client, headerLimit+1)
 	// A socket closed or idle before its first byte asked for nothing.
 	if _, err := reader.Peek(1); err != nil {
@@ -237,7 +248,7 @@ func (r *Route) serve(client net.Conn) {
 		io.WriteString(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(r.ctx, transportlimits.Duration(transportlimits.Current().DialMs))
 	defer cancel()
 	upstream, err := r.dial(ctx, net.JoinHostPort(host, port))
 	if err != nil {
@@ -254,7 +265,7 @@ func (r *Route) serve(client net.Conn) {
 	// Bound idle/abandoned sockets independently from the presentation lifecycle.
 	// Progress in either direction extends both deadlines, so a long download
 	// with a quiet request direction stays open while a stalled tunnel closes.
-	idle := newIdleTunnel(client, upstream, tunnelIdleTimeout)
+	idle := newIdleTunnel(client, upstream, tunnelIdle())
 	done := make(chan struct{})
 	go func() {
 		io.Copy(progressWriter{upstream, idle}, reader)

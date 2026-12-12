@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"net.fstab.tachiai/routebridge/internal/routeowner"
+	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
 const (
@@ -62,6 +63,44 @@ func TestConfigurationAcceptsOnlyTheKindsThisBuildRuns(t *testing.T) {
 	} {
 		if _, ok := decodeConfiguration([]byte(raw)); ok {
 			t.Fatal("Invalid configuration accepted")
+		}
+	}
+}
+
+// The desktop passes the core's route_transport_limits; they are checked
+// and bound the route, and a configuration without them runs with the same
+// defaults.
+func TestConfigurationCarriesTheCoresLimits(t *testing.T) {
+	valid := line("socks5", privateTransport)
+	if value, ok := decodeConfiguration([]byte(valid)); !ok || value.Limits != transportlimits.Default {
+		t.Fatal("A configuration without limits must run with the defaults")
+	}
+	changed := transportlimits.Default
+	changed.StartupMs, changed.NativeStartupMs, changed.CleanupMs = 1234, 45678, 2345
+	limits, _ := json.Marshal(changed)
+	with := strings.TrimSuffix(valid, "}") + `,"limits":` + string(limits) + `}`
+	value, ok := decodeConfiguration([]byte(with))
+	if !ok || value.Limits != changed {
+		t.Fatal("Valid limits refused")
+	}
+	startup, cleanup := value.RouteBounds()
+	want := 1234 * time.Millisecond
+	if nativeStartup {
+		want = 45678 * time.Millisecond
+	}
+	if startup != want || cleanup != 2345*time.Millisecond {
+		t.Fatalf("Bounds %v %v", startup, cleanup)
+	}
+	for _, raw := range []string{
+		strings.TrimSuffix(valid, "}") + `,"limits":{}}`,
+		strings.TrimSuffix(valid, "}") + `,"limits":null}`,
+		strings.TrimSuffix(valid, "}") + `,"limits":"x"}`,
+		strings.Replace(with, `"dialMs":30000`, `"dialMs":0`, 1),
+		strings.Replace(with, `"stopMs":7000`, `"stopMs":7000,"extra":1`, 1),
+		strings.TrimSuffix(with, "}") + `,"limits":` + string(limits) + `}`,
+	} {
+		if _, ok := decodeConfiguration([]byte(raw)); ok {
+			t.Fatal("Invalid limits accepted")
 		}
 	}
 }

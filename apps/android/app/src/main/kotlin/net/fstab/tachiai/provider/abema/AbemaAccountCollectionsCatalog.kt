@@ -3,6 +3,8 @@ package net.fstab.tachiai.provider.abema
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.AbemaCollectionResponse
+import net.fstab.tachiai.core.abemaCollectionResponse
 import net.fstab.tachiai.core.catalogRetryAtMs
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.validProviderInstanceId
@@ -117,10 +119,11 @@ internal class AbemaAccountCollectionsCatalog(
                 val response = request(local, lease, providerNext)
                 requireCurrent(local, lease)
                 if (response.kind != kind) throw Abort(CatalogFailure.TEMPORARY)
-                when (response.status) {
-                    200 -> {
+                // The shared core reads the status and checks the page (#1494).
+                when (abemaCollectionResponse(response.status)) {
+                    AbemaCollectionResponse.PAGE -> {
                         val page = response.page ?: throw Abort(CatalogFailure.TEMPORARY)
-                        if (page.kind != kind || page.entries.any { !validEntry(it, kind) } || page.entries.map { it.resource }.distinct().size != page.entries.size)
+                        if (page.kind != kind || !validAbemaCollectionPage(kind, page.entries))
                             throw Abort(CatalogFailure.TEMPORARY)
                         val next = page.providerNext?.let { UUID.randomUUID().toString() }
                         synchronized(state) {
@@ -134,9 +137,9 @@ internal class AbemaAccountCollectionsCatalog(
                         requireCurrent(local, lease)
                         CatalogResult.Value(CatalogPage(page.entries, next))
                     }
-                    401, 403 -> { clear(); CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED) }
-                    429 -> CatalogResult.Failure(CatalogFailure.RATE_LIMITED, boundedRetry(response.retryAtEpochMs))
-                    else -> CatalogResult.Failure(CatalogFailure.TEMPORARY)
+                    AbemaCollectionResponse.ACCESS_REQUIRED -> { clear(); CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED) }
+                    AbemaCollectionResponse.RATE_LIMITED -> CatalogResult.Failure(CatalogFailure.RATE_LIMITED, boundedRetry(response.retryAtEpochMs))
+                    AbemaCollectionResponse.TEMPORARY -> CatalogResult.Failure(CatalogFailure.TEMPORARY)
                 }
             } catch (error: Abort) {
                 if (error.failure == CatalogFailure.ACCESS_REQUIRED) clear()
@@ -179,19 +182,6 @@ internal class AbemaAccountCollectionsCatalog(
         }
     }
 
-    private fun validEntry(entry: CatalogEntry, kind: AbemaCollectionKind): Boolean {
-        val resource = entry.resource
-        if (resource.providerId != providerId || entry.availability != CatalogAvailability.UNKNOWN ||
-            entry.scheduledStartEpochMs != null || !safeMyListTitle(entry.title) || entry.title != entry.title.trim()) return false
-        val id = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
-        return when (resource.kind) {
-            "episode" -> resource.intent == CatalogIntent.VIDEO && resource.identity.matches(id)
-            "series", "slot_group" -> kind == AbemaCollectionKind.MY_LIST && resource.intent == CatalogIntent.COLLECTION && resource.identity.matches(id)
-            "live_event" -> resource.intent == CatalogIntent.BROADCAST && resource.identity.matches(id)
-            "slot" -> resource.intent == CatalogIntent.BROADCAST && resource.identity.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}/[A-Za-z0-9][A-Za-z0-9_-]{0,63}"))
-            else -> false
-        }
-    }
     // The shared core's bound on a provider retry time (#991).
     private fun boundedRetry(supplied: Long?): Long = catalogRetryAtMs(supplied, wallMs())
 

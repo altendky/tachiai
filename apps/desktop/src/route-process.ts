@@ -1,8 +1,8 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import type { AppRouteKind } from '#shared/app-route-profile';
-import { ROUTE_CREDENTIAL, ROUTE_KINDS } from './policy.js';
+import { APP_ROUTE_KINDS, type AppRouteKind } from '#shared/app-route-profile';
+import { ROUTE_CREDENTIAL } from './policy.js';
 import type { RouteSidecarRecord } from '../../../build/core/node/tachiai_core_web.js';
 
 // Above the native sidecar's 35 s startup bound (OpenVPN and OpenConnect).
@@ -44,8 +44,8 @@ export function parseRouteKinds(text: string): AppRouteKind[] {
     const value = JSON.parse(text) as unknown;
     if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).join(',') !== 'kinds') return [];
     const kinds = (value as { kinds: unknown }).kinds;
-    if (!Array.isArray(kinds) || kinds.length > ROUTE_KINDS.length || new Set(kinds).size !== kinds.length ||
-      !kinds.every(kind => (ROUTE_KINDS as readonly unknown[]).includes(kind))) return [];
+    if (!Array.isArray(kinds) || kinds.length > APP_ROUTE_KINDS.length || new Set(kinds).size !== kinds.length ||
+      !kinds.every(kind => (APP_ROUTE_KINDS as readonly unknown[]).includes(kind))) return [];
     return kinds as AppRouteKind[];
   } catch { return []; }
 }

@@ -1435,7 +1435,10 @@ Android imports and restores routes with the same model through its Kotlin
 bindings; its Kotlin route parsers are gone. Each Android route kind keeps
 only its native backend start, and an OpenConnect backend takes its server,
 bootstrap address, certificates and key from the model's parts of the parsed
-route rather than reparsing the text. Android parses public links with the
+route rather than reparsing the text. The Go route transports, on Android and
+in the desktop sidecar, likewise take the model's canonical values for a saved
+route (`reveal_route_transport`, #1499) and no longer parse WireGuard, SOCKS5,
+HTTP CONNECT or OpenConnect text themselves. Android parses public links with the
 same model too; like the page, it refuses a string that is not well-formed
 UTF-16 before it reaches the binding, and its Kotlin link parsers are gone. It
 therefore now follows the decided rules

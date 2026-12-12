@@ -13,7 +13,7 @@ internal object WireGuardRouteProtocol : RouteProtocol {
     // Every lease of this key pair in the process shares one device.
     internal fun leaseLocally(profile: ConnectionProfile, security: RouteProxySecurity): RouteBackend =
         RouteEngineOwner.shared.lease(routeConfigurationKey(profile), checkNotNull(routeConflictKey(profile)), security) {
-            NativeRouteEngine(Routebridge.newWireGuardEngine(profile.configuration))
+            NativeRouteEngine(Routebridge.newWireGuardEngine(profile.transport()))
         }
 
     // Renewal-job leases (#275 stage 5) come from the same owner. The job's
@@ -24,7 +24,7 @@ internal object WireGuardRouteProtocol : RouteProtocol {
     internal fun leaseLocallyForJob(profile: ConnectionProfile, security: RouteProxySecurity, job: RouteJobNetwork): RouteBackend =
         RouteEngineOwner.shared.leaseForJob(routeConfigurationKey(profile), checkNotNull(routeConflictKey(profile)), security) {
             val egress = job.egress()
-            try { NativeRouteEngine(Routebridge.newWireGuardBoundEngine(profile.configuration, egress)) }
+            try { NativeRouteEngine(Routebridge.newWireGuardBoundEngine(profile.transport(), egress)) }
             catch (error: Throwable) {
                 // The native start cancelled this scope; anything it could not
                 // confirm keeps the identity blocked.

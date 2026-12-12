@@ -121,6 +121,7 @@ import net.fstab.tachiai.core.viewerInteraction
 import net.fstab.tachiai.core.pairAdjustment
 import net.fstab.tachiai.core.pairAdjustmentText
 import net.fstab.tachiai.core.ViewerFeedText
+import net.fstab.tachiai.core.ViewerControlWord
 import net.fstab.tachiai.core.ViewerLine
 import net.fstab.tachiai.core.PairOffsetToggle
 import net.fstab.tachiai.core.pairOffsetToggleText
@@ -131,6 +132,7 @@ import net.fstab.tachiai.core.skipFlashText
 import net.fstab.tachiai.core.transportPosition
 import net.fstab.tachiai.core.viewerStatusDetailsText
 import net.fstab.tachiai.core.viewerStatusLineText
+import net.fstab.tachiai.core.viewerControlWordText
 import net.fstab.tachiai.core.viewerText
 import net.fstab.tachiai.core.viewerPanelSpace
 import net.fstab.tachiai.presentation.ViewerHiddenKey
@@ -330,7 +332,7 @@ internal class NativePairViewer(
             .withEndAction { statusNotice.visibility = GONE }
     }
     private var plan: ViewerOverlayPlan? = null
-    private val play = button("Play") {
+    private val play = button(viewerControlWordText(ViewerControlWord.PLAY).render()) {
         pendingMarkAlignment = null
         transportNext(ViewerTransportEvent.Reset)
         if (requestedPlaying || playbackBusy()) onPause() else onPlay()
@@ -373,7 +375,7 @@ internal class NativePairViewer(
         visibility = GONE
     }
     private val markButtons = NativeMixedSide.entries.map { side ->
-        button("Mark", "mark:${side.name}") { markEvent(side) }.apply {
+        button(viewerControlWordText(ViewerControlWord.MARK).render(), "mark:${side.name}") { markEvent(side) }.apply {
             id = View.generateViewId()
             contentDescription = say(ViewerLine.MarkDescription(label(side)))
         }

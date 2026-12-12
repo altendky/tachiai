@@ -21,10 +21,13 @@ const (
 	username = "fixture_username_1234"
 	password = "PRIVATE_password_1234"
 	realm    = "fixture_realm_1234"
+	// Never echoed: outputs are checked for "PRIVATE".
+	privateTransport = `{"value":"PRIVATE_TRANSPORT"}`
 )
 
-func line(kind, profile string) string {
-	raw, _ := json.Marshal(map[string]string{"kind": kind, "profile": profile, "username": username,
+// line is one configuration line; transport is the model's transport object.
+func line(kind, transport string) string {
+	raw, _ := json.Marshal(map[string]any{"kind": kind, "transport": json.RawMessage(transport), "username": username,
 		"password": password, "realm": realm, "allowedHosts": "owned.test"})
 	return string(raw)
 }
@@ -35,26 +38,27 @@ func TestConfigurationAcceptsOnlyTheKindsThisBuildRuns(t *testing.T) {
 		kinds = append(kinds, "openvpn", "openconnect")
 	}
 	for _, kind := range kinds {
-		if value, ok := decodeConfiguration([]byte(line(kind, "PRIVATE_PROFILE"))); !ok || value.Kind != kind {
+		if value, ok := decodeConfiguration([]byte(line(kind, privateTransport))); !ok || value.Kind != kind {
 			t.Fatal("Valid configuration refused: " + kind)
 		}
 	}
 	if !nativeBuild {
 		for _, kind := range []string{"openvpn", "openconnect"} {
-			if _, ok := decodeConfiguration([]byte(line(kind, "PRIVATE_PROFILE"))); ok {
+			if _, ok := decodeConfiguration([]byte(line(kind, privateTransport))); ok {
 				t.Fatal("Native kind accepted without a native build: " + kind)
 			}
 		}
 	}
-	valid := line("socks5", "PRIVATE_PROFILE")
+	valid := line("socks5", privateTransport)
 	for _, raw := range []string{
-		"", "null", "{}", line("telnet", "PRIVATE_PROFILE"), line("", "PRIVATE_PROFILE"),
-		line("socks5", ""), line("socks5", strings.Repeat("p", 8193)), valid + valid,
+		"", "null", "{}", line("telnet", privateTransport), line("", privateTransport),
+		strings.Replace(valid, privateTransport, `""`, 1), strings.Replace(valid, privateTransport, `"PRIVATE"`, 1),
+		strings.Replace(valid, privateTransport, `{"p":"`+strings.Repeat("p", 17408)+`"}`, 1), valid + valid,
 		strings.TrimSuffix(valid, "}") + `,"kind":"wireguard"}`,
 		strings.TrimSuffix(valid, "}") + `,"leaseSeconds":900}`,
 		strings.Replace(valid, username, "short", 1),
 		strings.Replace(valid, `"owned.test"`, `""`, 1),
-		strings.Replace(valid, "PRIVATE_PROFILE", "\xff", 1),
+		strings.Replace(valid, "PRIVATE_TRANSPORT", "\xff", 1),
 	} {
 		if _, ok := decodeConfiguration([]byte(raw)); ok {
 			t.Fatal("Invalid configuration accepted")
@@ -155,7 +159,7 @@ func (r *fixedRoute) Close() error { close(r.closed); return nil }
 func TestRouteHasNoLeaseAndClosesOnlyForItsOwner(t *testing.T) {
 	for _, owner := range []string{"STOP", "EOF"} {
 		route := &fixedRoute{closed: make(chan struct{})}
-		run := start(t, line("socks5", "PRIVATE_PROFILE"), func(context.Context, configuration) (routeowner.Route, error) { return route, nil })
+		run := start(t, line("socks5", privateTransport), func(context.Context, configuration) (routeowner.Route, error) { return route, nil })
 		select {
 		case <-route.closed:
 			t.Fatal("Route closed without its owner")
@@ -197,7 +201,8 @@ func upstream(t *testing.T) string {
 			}()
 		}
 	}()
-	return "http://" + listener.Addr().String()
+	host, port, _ := net.SplitHostPort(listener.Addr().String())
+	return `{"host":"` + host + `","port":` + port + `,"authorization":null}`
 }
 
 func connect(t *testing.T, port int, target string, authorized bool) (net.Conn, int) {

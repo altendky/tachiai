@@ -11,9 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -333,29 +331,13 @@ func newSystem(username, password, realm, allowedHosts string, dial dialFunc) (*
 }
 
 // NewHttpProxy opens an authenticated local bridge to one remote HTTP CONNECT
-// proxy. URI user-info is sent only to the proxy, never the tunneled origin.
-func NewHttpProxy(config, username, password, realm, allowedHosts string) (*Route, error) {
-	if len(config) > headerLimit {
+// proxy. Its credentials are sent only to the proxy, never the tunneled
+// origin. transport is the model's HTTP CONNECT transport values.
+func NewHttpProxy(transport, username, password, realm, allowedHosts string) (*Route, error) {
+	endpoint, remoteAuth, err := httpProxyValues(transport)
+	if err != nil {
 		return nil, errConfig
 	}
-	proxy, err := url.Parse(config)
-	if err != nil || proxy.Scheme != "http" || proxy.Hostname() == "" || proxy.RawQuery != "" || proxy.Fragment != "" || (proxy.Path != "" && proxy.Path != "/") {
-		return nil, errConfig
-	}
-	port, err := strconv.Atoi(proxy.Port())
-	if err != nil || port < 1 || port > 65535 {
-		return nil, errConfig
-	}
-	remoteAuth := ""
-	if proxy.User != nil {
-		secret, ok := proxy.User.Password()
-		user := proxy.User.Username()
-		if !ok || user == "" || strings.ContainsAny(user+secret, "\r\n\x00") || strings.Contains(user, ":") {
-			return nil, errConfig
-		}
-		remoteAuth = "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+secret))
-	}
-	endpoint := net.JoinHostPort(proxy.Hostname(), proxy.Port())
 	return newRoute(username, password, realm, allowedHosts, func(ctx context.Context, target string) (net.Conn, error) {
 		connection, err := (&net.Dialer{}).DialContext(ctx, "tcp", endpoint)
 		if err != nil {

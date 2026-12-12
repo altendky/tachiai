@@ -16,6 +16,7 @@ import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLSocketFactory
 import net.fstab.tachiai.core.RoutedCallPhase
+import net.fstab.tachiai.core.RoutedFailureCategory
 import net.fstab.tachiai.core.RoutedFailureInput
 import net.fstab.tachiai.core.TransportExceptionKind
 import net.fstab.tachiai.core.routedConnectionLimits
@@ -40,13 +41,9 @@ internal val ROUTED_REQUEST_LIMITS = routedRequestLimits()
 // its body and the wait to close its response.
 private val CONNECTION_LIMITS = routedConnectionLimits()
 
-internal enum class RoutedHttpsFailureCategory {
-    TLS_HANDSHAKE, TLS_PEER, TLS_OTHER, SOCKET_TIMEOUT, DNS, CONNECT, PROTOCOL, INTERRUPTED_IO, IO, OTHER,
-    ROUTE_REFUSED,
-}
-internal enum class RoutedHttpsCallPhase {
-    NOT_STARTED, CALL, DNS, CONNECT, TLS, REQUEST_HEADERS, REQUEST_HEADERS_COMPLETE, REQUEST_BODY, RESPONSE_HEADERS, RESPONSE_BODY,
-}
+// The shared core's failure categories and call phases.
+internal typealias RoutedHttpsFailureCategory = RoutedFailureCategory
+internal typealias RoutedHttpsCallPhase = RoutedCallPhase
 internal data class RoutedHttpsFailureDiagnostic(val category: RoutedHttpsFailureCategory,
     val phase: RoutedHttpsCallPhase, val proxyPresent: Boolean, val localCancellationRequested: Boolean,
     val phaseAvailable: Boolean, val routeInactiveObserved: Boolean = false)
@@ -279,14 +276,14 @@ internal class RoutedHttpsConnection(
         // made progress; our owned stream knows a read was entered even when
         // that first read times out.
         val classified = routedRequestFailure(RoutedFailureInput(
-            TransportExceptionKind.valueOf(providerTransportExceptionKind(error).name),
+            providerTransportExceptionKind(error),
             (error as? ProviderTransportFailureCarrier)?.transportFailure?.toCore(), routeConnectStatus(error),
             localCancellation, routeActivity, setupExpired, usingProxy(), phaseAvailable.get(),
-            RoutedCallPhase.valueOf(callPhase.name), bodyReadStarted.get()))
+            callPhase, bodyReadStarted.get()))
         val evidence = classified.record.toEvidence()
         val observers = synchronized(lock) { failureObserver to additionalFailureObserver }
         if (observers.first == null && observers.second == null) return evidence
-        val snapshot = RoutedHttpsFailureDiagnostic(RoutedHttpsFailureCategory.valueOf(classified.category.name), callPhase,
+        val snapshot = RoutedHttpsFailureDiagnostic(classified.category, callPhase,
             usingProxy(), localCancellation, phaseAvailable.get(), classified.routeInactiveObserved)
         if (firstDiagnostic.compareAndSet(null, snapshot)) {
             try { observers.first?.invoke(snapshot) } catch (_: Throwable) { }

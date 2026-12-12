@@ -1,8 +1,9 @@
 package net.fstab.tachiai.platform.network
 
-import java.util.UUID
 import java.io.File
+import java.util.UUID
 import net.fstab.tachiai.model.RouteInventory
+import net.fstab.tachiai.model.isCanonicalUuid
 import net.fstab.tachiai.model.migrateFromAndroidRouteInventory
 import net.fstab.tachiai.model.routeInventoryAdd
 import net.fstab.tachiai.model.routeInventoryEmpty
@@ -87,7 +88,7 @@ internal class ConnectionProfileStore(private val secrets: PrivateSecretStore, p
     // One protected read captures all requested profiles. An absent ID is a
     // missing candidate; an unreadable/corrupt record fails the whole snapshot.
     fun snapshot(ids: Set<String>): Map<String, ConnectionProfile> {
-        require(ids.size <= MAX_PROVIDER_ROUTES && ids.all { UUID.fromString(it).toString() == it })
+        require(ids.size <= MAX_PROVIDER_ROUTES && ids.all { isCanonicalUuid(it) })
         if (ids.isEmpty()) return emptyMap()
         return readOutsideLock { entries -> entries.filter { it.id in ids }.associate { it.id to it.profile } }.first
     }
@@ -98,7 +99,7 @@ internal class ConnectionProfileStore(private val secrets: PrivateSecretStore, p
 
     // snapshot(ids) with the revision of exactly the record it decoded.
     fun snapshotRevisioned(ids: Set<String>): Pair<Map<String, ConnectionProfile>, PrivateSecretRevision?> {
-        require(ids.size <= MAX_PROVIDER_ROUTES && ids.all { UUID.fromString(it).toString() == it })
+        require(ids.size <= MAX_PROVIDER_ROUTES && ids.all { isCanonicalUuid(it) })
         if (ids.isEmpty()) return emptyMap<String, ConnectionProfile>() to null
         return readOutsideLock { entries -> entries.filter { it.id in ids }.associate { it.id to it.profile } }
     }

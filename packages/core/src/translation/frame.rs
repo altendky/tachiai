@@ -666,6 +666,33 @@ pub struct FrameTextBlock {
     pub reading: Option<String>,
 }
 
+/// A recognized block from the recognizer's output (#1496): `texts` is every
+/// line's text, joined by newlines, and `lines` the lines with boxes, whose
+/// integer mean height is the block's line height. `None` without such a line.
+#[export]
+pub fn frame_text_block(
+    texts: Vec<String>,
+    bounds: ViewerRect,
+    lines: Vec<FrameTextLine>,
+) -> Option<FrameTextBlock> {
+    let count = i64::try_from(lines.len()).ok().filter(|count| *count > 0)?;
+    let total: i64 = lines.iter().map(|line| i64::from(line.bounds.height)).sum();
+    Some(FrameTextBlock {
+        text: texts.join("\n"),
+        bounds,
+        line_height: i32::try_from(total / count).ok()?,
+        lines,
+        reading: None,
+    })
+}
+
+/// Whether a name's printed reading is romanized: unless the translation
+/// target, the device's language, is Japanese (#1496).
+#[export]
+pub fn frame_text_romanizes(target_language: Option<String>) -> bool {
+    target_language.as_deref() != Some("ja")
+}
+
 /// A recognized line and its elements (words or characters), in
 /// sampled-frame pixels.
 #[export]

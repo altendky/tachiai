@@ -18,7 +18,6 @@ import net.fstab.tachiai.core.RunScope
 import net.fstab.tachiai.platform.network.RouteCaller
 import net.fstab.tachiai.platform.network.RouteEffectOwner
 import net.fstab.tachiai.platform.network.RouteOwnershipEngine
-import net.fstab.tachiai.platform.network.ProviderStartupFailure
 import net.fstab.tachiai.platform.network.ProviderStartupRejection
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
 import net.fstab.tachiai.presentation.toPrototype
@@ -175,7 +174,7 @@ internal fun ViewerRouteRun.ownerCheck(slot: Int, instanceId: String, choice: Ro
 internal fun FeedFailure.toPrototype(startup: ProviderStartupRejection? = null): PrototypeFeedFailure =
     PrototypeFeedFailure(reason, httpStatus, player?.code, transientPreparation, scheduledStartEpochMs,
         routes.map { it.toPrototype() }, this.startup?.let { reason ->
-            startup?.takeIf { it.reason.name == reason.name } ?: ProviderStartupRejection(ProviderStartupFailure.valueOf(reason.name))
+            startup?.takeIf { it.reason == reason } ?: ProviderStartupRejection(reason)
         })
 
 // The engine's status line and pane for a feed, in the core's English.

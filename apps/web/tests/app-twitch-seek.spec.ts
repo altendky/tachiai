@@ -141,7 +141,9 @@ test('a Twitch video resumes its remembered position; Start over forgets it', as
   await watch(page, VOD, true);
   await expect(notice(page)).toHaveText('Resumed at 0:30. Start over is in ⋯ More.');
   expect((await observe(page)).feeds.A.positionMs).toBeGreaterThanOrEqual(29900);
-  // Pause writes the position at once.
+  // Pause writes a changed position at once. The player starts once the
+  // core's start buffer is in (#1497), so the position moves first.
+  await expect.poll(async () => (await observe(page)).feeds.A.positionMs).toBeGreaterThan(30000);
   await shownControls(page); await page.locator('#transport').click();
   await expect.poll(() => page.evaluate(() => (window as any).twitchSeek.calls.filter(([name]: [string]) => name === 'record')
     .flatMap(([, values]: [string, { item: string; positionMs: number }[]]) => values.filter(value => value.positionMs >= 29900).map(value => value.item))))

@@ -104,13 +104,13 @@ internal fun routesExhaustedFeed(configured: List<SourceRouteChoice>) = Prototyp
 // login or provider refusal keeps its own message rather than naming a route
 // (user decision 2026-12-02).
 internal fun providerStartupFailureReason(service: PrototypeService, startup: ProviderStartupRejection): PrototypeFailureReason? =
-    coreProviderStartupFailureReason(service.toCore(), startup.reason.toCore())
+    coreProviderStartupFailureReason(service.toCore(), startup.reason)
 
 // A feed whose provider startup selected no route: its refusal's own message,
 // or its named route when the route failed. Either keeps the closed rejection.
 internal fun providerStartupFeedFailure(service: PrototypeService, startup: ProviderStartupRejection?,
     route: SourceRouteChoice?): PrototypeFeedFailure {
-    val failure = coreProviderStartupFeedFailure(service.toCore(), startup?.reason?.toCore(),
+    val failure = coreProviderStartupFeedFailure(service.toCore(), startup?.reason,
         route?.let(PrototypeFailureRoute::of)?.toCore())
     return PrototypeFeedFailure(failure.reason, routes = failure.routes.map { it.toPrototype() }, startup = startup)
 }

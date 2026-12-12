@@ -1,4 +1,4 @@
-import type { MediaResponseAdmission, MediaResponseCheck } from '../../../build/core/web/tachiai_core_web.js';
+import type { HlsPlaylistAdmission, MediaResponseAdmission, MediaResponseCheck } from '../../../build/core/web/tachiai_core_web.js';
 
 // The shared core's retry rule for a failed media request (#1279), as
 // Android's players apply it. A page with the core asks the core itself
@@ -22,18 +22,21 @@ export type MediaRetryTable = Readonly<Record<MediaRetryRequest, MediaRetryRule>
 
 // The core's rules for one provider media request, for a page that has the
 // core: the wait before trying a failed attempt again, or undefined to give
-// up (#1279), and whether a response is read (#1381), as on Android.
+// up (#1279), whether a response is read (#1381), and whether an HLS
+// playlist may be parsed (#1497), as on Android.
 export interface MediaRules {
   retryDelayMs(request: MediaRetryRequest, outcome: MediaAttemptOutcome, failedAttempts: number): number | undefined;
   admission(check: MediaResponseCheck): MediaResponseAdmission;
+  playlist(text: string): HlsPlaylistAdmission;
 }
 type RulesCore = {
   mediaRetryDelayMs(request: MediaRetryRequest, outcome: MediaAttemptOutcome, failedAttempts: number): number | null | undefined;
   mediaResponseAdmission(check: MediaResponseCheck): MediaResponseAdmission;
+  hlsPlaylistAdmission(text: string): HlsPlaylistAdmission;
 };
 export function mediaRules(core: RulesCore): MediaRules {
   return { retryDelayMs: (request, outcome, failedAttempts) => core.mediaRetryDelayMs(request, outcome, failedAttempts) ?? undefined,
-    admission: check => core.mediaResponseAdmission(check) };
+    admission: check => core.mediaResponseAdmission(check), playlist: text => core.hlsPlaylistAdmission(text) };
 }
 
 type CoreRule = { outcomes: readonly string[]; statuses: readonly { from: number; to: number }[]; delaysMs: readonly number[] };

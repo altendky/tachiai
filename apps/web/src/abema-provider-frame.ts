@@ -259,12 +259,13 @@ export class AbemaProviderFrame implements PlayerSession {
         // The frame has no core, so it receives the core's limit for one
         // request, which its license request uses as Android's helper does (#1258),
         // its media request limits, as Android's player (#1263), and its
-        // limits on what one manifest may declare, as Android's (#1276), and
-        // its retry rule for a failed media request (#1279).
+        // limits on what one manifest may declare, as Android's (#1276), its
+        // retry rule for a failed media request (#1279) and its buffer
+        // policy (#1497).
         const wire = JSON.stringify({ source: this.source, packet: timeless, remainingMs: remaining,
           requestMs: this.core.abemaRequestLimits().requestMs, media: coreMediaTiming(this.core, this.routed() === true),
           admission: { ...this.core.dashAdmissionLimits(), ...this.core.dashManifestLimits() }, retry: mediaRetryTable(this.core),
-          ...(this.scope ? { scope: this.scope } : {}) });
+          buffer: this.core.playerBufferPolicy(), ...(this.scope ? { scope: this.scope } : {}) });
         if (wire.length > 32768) throw refused();
         this.initialized = true;
         const result = await this.wait(port.call('initialize', wire));

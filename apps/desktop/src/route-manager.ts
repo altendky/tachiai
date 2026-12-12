@@ -57,6 +57,8 @@ export interface RoutePaths { dispatcher(): string | undefined; sidecar(): strin
 // the walks' attempts.
 interface Transport {
   key: string; kind: AppRouteKind; configuration: string;
+  // The model's transport values for the sidecar; null where it refuses them.
+  values: string | null;
   state: 'starting' | 'ready' | 'failed'; process?: RouteProcess; credentials?: ProxyCredentials;
   held: boolean; attempts: number; started: Promise<boolean>;
   // A playback run held it (StartRoute); its stop holds Watch back.
@@ -361,7 +363,7 @@ export class RouteManager {
     if (current && current.state !== 'failed') return current;
     const entry = [...this.saved.values()].find(value => value.key === key);
     if (!entry || !this.offered.includes(entry.kind) || this.closing) return undefined;
-    const transport: Transport = { key, kind: entry.kind, configuration: entry.configuration, state: 'starting',
+    const transport: Transport = { key, kind: entry.kind, configuration: entry.configuration, values: entry.transport, state: 'starting',
       // Attempts still running count against the failed transport they used;
       // a playback route stays playback's when its failed sidecar is replaced.
       held: current?.held ?? false, playback: current?.playback, attempts: 0, started: Promise.resolve(false) };
@@ -379,8 +381,10 @@ export class RouteManager {
     const path = this.native.includes(transport.kind) ? this.paths.nativeSidecar?.() : this.paths.sidecar();
     // One saved route may carry both providers: its sidecar admits both
     // providers' hosts, and the dispatcher sends it only the hosts of the
-    // providers it carries.
-    process = await RouteProcess.start(path, { kind: transport.kind, profile: transport.configuration, ...credentials,
+    // providers it carries. The sidecar reads only the model's values; a
+    // route the model will not run fails as the sidecar's refusal did.
+    const values = transport.values === null ? undefined : JSON.parse(transport.values) as object;
+    process = values && await RouteProcess.start(path, { kind: transport.kind, transport: values, ...credentials,
       allowedHosts: ROUTE_PROVIDERS.map(provider => routeAllowedHosts(provider, this.hosts)).join(',') }, () => this.sidecarEnded(transport, process),
       this.sidecarRecord);
     if (!process || process.exited || this.closing || this.transports.get(transport.key) !== transport) {

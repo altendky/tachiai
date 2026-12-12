@@ -1,0 +1,249 @@
+{
+  "function": "reveal_route_transport",
+  "description": "HTTP CONNECT transport values: the proxy host (IP literals canonical, names lowercased), its port, and its credentials percent-decoded as a Basic `Proxy-Authorization` value. Credentials that cannot form one (a colon in the decoded user name, CR, LF or NUL) are refused when used.",
+  "cases": [
+    {
+      "name": "without credentials",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "http://proxy.example.test:3128"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "ok": "{\"host\":\"proxy.example.test\",\"port\":3128,\"authorization\":null}"
+      }
+    },
+    {
+      "name": "percent-encoded credentials",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "http://us%65r:CANARY%3Apass@PROXY.Example.test:03128/"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "ok": "{\"host\":\"proxy.example.test\",\"port\":3128,\"authorization\":\"Basic dXNlcjpDQU5BUlk6cGFzcw==\"}"
+      }
+    },
+    {
+      "name": "a non-ASCII password and an empty one",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "http://user:pässCANARY@[2001:DB8::1]:8080"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "ok": "{\"host\":\"2001:db8::1\",\"port\":8080,\"authorization\":\"Basic dXNlcjpww6Rzc0NBTkFSWQ==\"}"
+      }
+    },
+    {
+      "name": "an empty password",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "http://user:@192.0.2.1:8080"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "ok": "{\"host\":\"192.0.2.1\",\"port\":8080,\"authorization\":\"Basic dXNlcjo=\"}"
+      }
+    },
+    {
+      "name": "a colon in the decoded user name",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "http://a%3Ab:CANARY@proxy.example.test:3128"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "category": "value",
+          "detail": "general",
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a line break in the password",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "http://user:CANARY%0D%0AX:y@proxy.example.test:3128"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "category": "value",
+          "detail": "general",
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a NUL in the user name",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "http://us%00er:CANARY@proxy.example.test:3128"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "category": "value",
+          "detail": "general",
+          "kind": "refused"
+        }
+      }
+    }
+  ]
+}

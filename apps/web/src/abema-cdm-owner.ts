@@ -1,5 +1,5 @@
 import type shaka from 'shaka-player/dist/shaka-player.compiled.debug';
-import { clearKeyKid, clearKeyLicense, clearKeyRequest } from './abema-clear-key';
+import { CLEAR_KEY_REQUEST_BYTES, CLEAR_KEY_RESPONSE_BYTES, clearKeyKid, clearKeyLicense, clearKeyRequest } from './abema-clear-key';
 
 type Hook = { target: object; name: string; before?: PropertyDescriptor; installed: unknown };
 const closedError = () => new Error('Protected CDM refused');
@@ -89,7 +89,7 @@ export class AbemaCdmOwner {
           try {
             owner.active();
             if (event.target !== session || !event.isTrusted || event.messageType !== 'license-request' ||
-              owner.counts.messages || !owner.generated || !(event.message instanceof ArrayBuffer) || !event.message.byteLength || event.message.byteLength > 16384) owner.refuse();
+              owner.counts.messages || !owner.generated || !(event.message instanceof ArrayBuffer) || !event.message.byteLength || event.message.byteLength > CLEAR_KEY_REQUEST_BYTES) owner.refuse();
             const original = new Uint8Array(event.message);
             // The shared core's Clear Key challenge rule, as Android's (#1373):
             // the standard request naming exactly the manifest's key IDs. The
@@ -167,7 +167,7 @@ export class AbemaCdmOwner {
   // licence reaches the same fresh CDM.
   expectResponse(data: ArrayBuffer): ArrayBuffer {
     this.active();
-    if (this.counts.initialRequests !== 1 || this.counts.responses || !(data instanceof ArrayBuffer) || !data.byteLength || data.byteLength > 65536) this.refuse();
+    if (this.counts.initialRequests !== 1 || this.counts.responses || !(data instanceof ArrayBuffer) || !data.byteLength || data.byteLength > CLEAR_KEY_RESPONSE_BYTES) this.refuse();
     const kids = (this.kids ?? []).map(clearKeyKid);
     const licence = kids.every(kid => kid !== undefined) ? clearKeyLicense(new Uint8Array(data), kids as string[]) : undefined;
     if (!licence) return this.refuse();

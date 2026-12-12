@@ -58,7 +58,7 @@ internal val SYSTEM_ROUTE_CONFIGURATION: String = ROUTE_CONFIGURATION_NAMES.syst
 internal fun ProviderTransportEvidence.toRouteCore() = RouteTransportEvidence(TransportFailure.valueOf(failure.name),
     TransportPhase.valueOf(phase.name), localCancellationRequested)
 
-internal fun ProviderStartupRejection.toCore() = StartupRejection(reason.toCore(), transport?.toRouteCore())
+internal fun ProviderStartupRejection.toCore() = StartupRejection(reason, transport?.toRouteCore())
 
 // A failed startup read's rejection, by the shared core's rule
 // (provider_startup_rejection); the rejection keeps the read's evidence when
@@ -67,7 +67,7 @@ internal fun providerStartupRejection(transport: ProviderTransportEvidence?, fai
     httpStatusSeen: Boolean, cleanupConfirmed: Boolean = true): ProviderStartupRejection {
     val rejection = net.fstab.tachiai.core.providerStartupRejection(
         StartupRead(transport?.toRouteCore(), failure, httpStatusSeen, cleanupConfirmed))
-    return ProviderStartupRejection(ProviderStartupFailure.valueOf(rejection.reason.name),
+    return ProviderStartupRejection(rejection.reason,
         transport.takeIf { rejection.transport != null })
 }
 
@@ -77,5 +77,5 @@ internal fun FailureRoute?.label(): String = when (this) {
     is FailureRoute.Imported -> title
 }
 
-internal fun ProviderStartupProgress.toCore() = RouteStartupProgress(RouteStartupPhase.valueOf(phase.name), ordinal, count,
-    route, failure?.toCore(), exhausted)
+internal fun ProviderStartupProgress.toCore() = RouteStartupProgress(phase, ordinal, count,
+    route, failure, exhausted)

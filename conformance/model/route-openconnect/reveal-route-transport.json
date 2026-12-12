@@ -1,0 +1,39 @@
+{
+  "function": "reveal_route_transport",
+  "description": "OpenConnect transport values: the canonical server, bootstrap address and the CA, certificate and key PEM blocks.",
+  "cases": [
+    {
+      "name": "fixture",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "ok": "{\"server\":\"https://vpn.example.test:443/\",\"bootstrap\":\"192.0.2.10\",\"ca\":\"-----BEGIN CERTIFICATE-----\\nc3ludGhldGljLWNh\\n-----END CERTIFICATE-----\\n\",\"cert\":\"-----BEGIN CERTIFICATE-----\\nc3ludGhldGljLWNlcnQ=\\n-----END CERTIFICATE-----\\n\",\"key\":\"-----BEGIN PRIVATE KEY-----\\nCANARYc3ludGhldGljLWtleQ==\\n-----END PRIVATE KEY-----\\n\"}"
+      }
+    }
+  ]
+}

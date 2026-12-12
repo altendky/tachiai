@@ -230,10 +230,13 @@ functions! {
     dash_segment_window(input);
     dash_segment_range(input);
     native_player_tuning();
+    player_buffer_policy();
+    hls_playlist_admission(text);
     quality_track_of_format(format);
     native_diagnostic_age(now, began);
     native_video_counter_state();
     native_video_counters_observe(state, same_decoder, rendered, dropped, now);
+    clear_key_limits();
     clear_key_request(body, expected_kids);
     reveal_clear_key_license(answer, request);
     feed_airing_apply(state, events);
@@ -425,6 +428,8 @@ functions! {
     route_open_url_valid(url);
     route_open_allowed(purpose, url);
     route_purpose_isolated(purpose);
+    route_purpose_progressing(purpose);
+    route_refusal_line(report);
     startup_rejection_retryable(rejection);
     twitch_catalog_feed_failure_reason(failure, transport);
     // Picker (#991 phase 3).
@@ -432,6 +437,11 @@ functions! {
     picker_text(line);
     provider_inline_name(primary, provider);
     android_text(line);
+    configured_stream_display_title(resource, title);
+    catalog_title_is_tachiai(resource, title, link_title);
+    frame_text_block(texts, bounds, lines);
+    frame_text_romanizes(target_language);
+    viewer_control_word_text(word);
     picker_legacy_twitch_live(instance, stream, resource);
     configured_legacy_id(instance_id, source);
     picker_choice_encode(choice);
@@ -440,6 +450,7 @@ functions! {
     picker_legacy_choice_decode(encoded);
     picker_collection_episodes(resource);
     picker_playback(resource);
+    picker_playback_kind(playback);
     picker_selection(assignments, streams, instances, capabilities);
     picker_status(failure, setup_loaded, setup_ready, playback_available);
     picker_live_apply(state, events);

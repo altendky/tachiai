@@ -1,0 +1,11 @@
+{
+  "function": "twitch_gql_url",
+  "description": "Twitch's GraphQL endpoint.",
+  "cases": [
+    {
+      "name": "url",
+      "input": {},
+      "expected": "https://gql.twitch.tv/gql"
+    }
+  ]
+}

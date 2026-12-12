@@ -949,6 +949,18 @@ debug SDK and its existing no-log boundary. Parent/global console functions are
 not replaced. Owned tests demonstrate the original HLS playlist-URL sink and its
 absence in the generated SDK with the same sentinel input.
 
+### Twitch Continue watching on web and desktop
+
+Web and desktop list Twitch's Continue watching tab as Android does
+([#1501](https://github.com/altendky/tachiai/issues/1501)). Its label, collection
+ID, sentinel proof, thirty-second bound, request and answer are the shared
+core's ([shared core](shared-rust-core.md)). As on Android, Find streams' tabs
+wait for the proof when it loads an instance, and a proof that failed runs again
+at the next load. Behind the scenes, the requests go through the account's own
+GraphQL request with the account's client ID. Android's per-instance admission
+poisoning and cleanup receipts have no web counterpart: a page cannot leave an
+HTTP request it no longer owns.
+
 ### ABEMA media URL rules on web and desktop
 
 The web app checks ABEMA's selected manifests, licenses and declared media

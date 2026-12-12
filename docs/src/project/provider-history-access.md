@@ -429,6 +429,22 @@ empty-list behavior, Add/selected-video playback, refresh/revocation, imported
 routes or physical-device/TV acceptance. Those broader requirements remain under
 issues #102 and #99.
 
+### Continue Watching on web and desktop — 2026-12-10
+
+On 2026-12-10 the user decided that web and desktop gain Continue watching,
+following Android
+([#1501](https://github.com/altendky/tachiai/issues/1501)). It is no longer
+only a debug Android catalog feature. The tab's label, collection ID, the
+sentinel proof (`tachiai-invalid-bearer` must get HTTP 401 or 403, then the
+account's token HTTP 200), the thirty-second bound, the fixed request, the
+answer's limits and its projection are the shared core's, on every platform.
+The core's GraphQL request budget is now thirty seconds for every platform's
+GraphQL requests. Web and desktop send the requests through the account's
+GraphQL request, with the account's client ID and no cookies. They keep only
+each video's ID, title and length, in memory. Differences in how the proof
+runs are recorded in the
+[implementation difference ledger](implementation-differences.md#twitch-continue-watching-on-web-and-desktop).
+
 ## User-approved meaning and access — 2026-10-10
 
 The requested feature shows **provider-owned viewing history inside Tachiai**

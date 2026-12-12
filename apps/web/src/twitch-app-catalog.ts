@@ -3,11 +3,14 @@ import { loadAppModel } from './app-model-loader';
 import { twitchPublicInput } from './app-public-links';
 import { AppCatalogError } from './app-services';
 import { wellFormed } from './app-model';
-import type { CatalogPageFailure, TwitchFollowingAnswer, TwitchHelixBroadcaster, TwitchHelixQuery, TwitchHelixVideo } from '../../../build/core/web/tachiai_core_web.js';
+import type { CatalogPageFailure, TwitchAccountState, TwitchFollowingAnswer, TwitchHelixBroadcaster, TwitchHelixQuery, TwitchHelixVideo } from '../../../build/core/web/tachiai_core_web.js';
+import { twitchAppAccountFailureReason } from './twitch-app-account';
 import type { AppCatalogFailure } from './app-services';
 
 export interface TwitchAccountRequests {
   request(url: string, options?: { method?: 'GET' | 'POST'; body?: string; signal?: AbortSignal }): Promise<Response>;
+  // The account's state, when the requests are an account's own.
+  accountState?(): TwitchAccountState;
 }
 type Entry = Omit<AppStream, 'id'>;
 export type TwitchAppQuery = { collection: 'live' | 'following' } | { search: string } | { parent: AppResource };
@@ -37,7 +40,7 @@ export type TwitchHelixCore = Pick<Core, 'catalogSearchQuery' | 'twitchFollowing
   'twitchHelixExactUser' | 'twitchHelixExactVideo' | 'twitchHelixFollowing' | 'twitchHelixLimits' | 'twitchHelixLiveCheck' | 'twitchHelixOperation' | 'twitchHelixRetryAtMs' | 'twitchHelixSearch' |
   'twitchHelixStatusPlan' | 'twitchHelixStreams' | 'twitchHelixUrl' | 'twitchHelixUsers' | 'twitchHelixVideos' | 'twitchHelixVideosOwned' | 'twitchLiveIdsStep' |
   'twitchPlaybackAccessAnswer' | 'twitchPlaybackAccessRequest' | 'revealTwitchPlaybackUri' |
-  'providerMediaFailureReason' | 'twitchAccountPreparationStep' | 'twitchCatalogFeedFailureReason' | 'twitchPreparationFailureReason' | 'twitchPublicIdValid' | 'twitchPublicLoginValid' |
+  'providerMediaFailureReason' | 'twitchAccountPreparationStep' | 'twitchCatalogFeedFailureReason' | 'twitchCatalogAccountFailure' | 'twitchPreparationFailureReason' | 'twitchPublicIdValid' | 'twitchPublicLoginValid' |
   'twitchSourcePhase' | 'twitchLiveIdentityConfirmation' | 'twitchLivePermissionCodes' | 'twitchUnavailableTitle'>;
 let loadingCore: Promise<TwitchHelixCore> | undefined;
 export function loadTwitchHelixCore(): Promise<TwitchHelixCore> {
@@ -107,7 +110,18 @@ export class TwitchAppCatalog {
     const core = await loadTwitchHelixCore(), url = core.twitchHelixUrl(query), operation = core.twitchHelixOperation(query);
     if (url === null) throw new AppCatalogError('INVALID_INPUT');
     for (let retriedService = false; ; retriedService = true) {
-      const response = await this.account.request(url, { signal });
+      let response: Response;
+      try { response = await this.account.request(url, { signal }); }
+      catch (error) {
+        // An account that could not be used fails the list by the state its
+        // check left, as Android's catalog does (#1492): a missing,
+        // replaced or reconnect-required account needs access, an
+        // unverified one is not verified, anything else is temporary. A
+        // cancelled request stays cancelled.
+        const reason = twitchAppAccountFailureReason(error);
+        if (!this.account.accountState || reason === undefined || reason === 'cancelled') throw error;
+        throw new AppCatalogError(appFailure(core.twitchCatalogAccountFailure(this.account.accountState())));
+      }
       const retryAt = response.status === 429 ? core.twitchHelixRetryAtMs(response.headers.get('Ratelimit-Reset'), Date.now()) : null;
       const plan = core.twitchHelixStatusPlan(operation, response.status, retryAt, { refreshed: true, retriedService }, Date.now());
       if (plan.kind === 'read') {

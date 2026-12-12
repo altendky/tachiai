@@ -1,0 +1,16 @@
+{
+  "function": "twitch_catalog_denied_labels",
+  "description": "Twitch's Find streams tabs while the instance is not Tachiai's to read, as Android's TwitchLocalVideoImportCatalog shows them (#1492).",
+  "cases": [
+    {
+      "name": "one tab titled All, with no Following, History or child lists",
+      "input": {},
+      "expected": {
+        "browseTitle": "All",
+        "collections": [],
+        "initialCollection": null,
+        "children": []
+      }
+    }
+  ]
+}

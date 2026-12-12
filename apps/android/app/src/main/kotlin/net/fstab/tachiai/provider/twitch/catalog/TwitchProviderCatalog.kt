@@ -84,6 +84,7 @@ internal class TwitchProviderCatalog(
     private companion object {
         val MAX_CURSOR_HANDLES = twitchHelixLimits().maxContinuations
         val MAX_LIVE_HANDLES = twitchHelixLimits().maxLiveIdentities
+        val MAX_LIVE_IDS = twitchHelixLimits().maxIds
     }
 
     private fun available(): Boolean = !closed && try { canPublish() } catch (_: Exception) { false }
@@ -387,7 +388,7 @@ internal class TwitchProviderCatalog(
     // The picker's live status (#1223): one live read of up to 100
     // broadcasters, following its pages as Refresh's check does.
     override fun liveIds(ids: List<String>): CatalogResult<Set<String>> {
-        if (ids.isEmpty() || ids.size > 100 || ids.any { !validTwitchCatalogId(it) }) return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
+        if (ids.isEmpty() || ids.size > MAX_LIVE_IDS || ids.any { !validTwitchCatalogId(it) }) return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
         return operation { context -> liveIds(context, ids.distinct()) }
     }
     override fun liveLogin(login: String): CatalogResult<String?> {

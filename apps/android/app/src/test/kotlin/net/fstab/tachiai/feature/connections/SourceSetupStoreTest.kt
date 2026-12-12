@@ -40,34 +40,34 @@ class SourceSetupStoreTest {
         }
     }.toByteArray()
 
-    @Test fun saveReloadAndUnrelatedSourcesKeepStablePreferences() {
+    @Test fun storedRecordReadsThroughTheModel() {
         val memory = MemorySecrets()
         val store = SourceSetupStore(memory)
         val system = store.read()
+        assertEquals(defaultSourceSetups(), system)
         val route = SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION, "12345678-1234-1234-1234-123456789abc", "Proton Japan")
         val setup = SourceSetup("Sumo replay", route, feedB = SourceRouteChoice.system)
-        assertEquals(setup, store.save(PrototypeSource.ABEMA_REPLAY, setup)[PrototypeSource.ABEMA_REPLAY])
+        memory.bytes = encodeSourceSetups(system + (PrototypeSource.ABEMA_REPLAY to setup))
         val restored = SourceSetupStore(memory).read()
         assertEquals(setup, restored[PrototypeSource.ABEMA_REPLAY])
         assertEquals(system[PrototypeSource.TWITCH_LIVE], restored[PrototypeSource.TWITCH_LIVE])
         assertEquals(SourceRouteChoice.system, restored[PrototypeSource.ABEMA_REPLAY]!!.route(PrototypeSlot.B))
-        assertFalse(String(memory.bytes!!).contains("PrivateKey"))
+        assertEquals(0, memory.writes)
     }
 
     @Test fun corruptionDoesNotBecomeSystemRoutingOrGetOverwritten() {
         val memory = MemorySecrets().apply { bytes = byteArrayOf(1, 2, 3) }
         val store = SourceSetupStore(memory)
         assertThrows(Exception::class.java) { store.read() }
-        assertThrows(Exception::class.java) { store.save(PrototypeSource.ABEMA_LIVE, SourceSetup("News")) }
+        assertThrows(Exception::class.java) { store.resetObsolete() }
         assertArrayEquals(byteArrayOf(1, 2, 3), memory.bytes)
     }
 
-    @Test fun validOriginalFourRecordsRequireResetAndNeverWriteOnReadOrSave() {
+    @Test fun validOriginalFourRecordsRequireResetAndNeverWriteOnRead() {
         listOf(record(), record(defaultMode = "SAVED_CONNECTION")).forEach { original ->
             val memory = MemorySecrets().apply { bytes = original.copyOf() }
             val store = SourceSetupStore(memory)
             assertThrows(ObsoleteSourceSetupException::class.java) { store.read() }
-            assertThrows(ObsoleteSourceSetupException::class.java) { store.save(PrototypeSource.ABEMA_LIVE, SourceSetup("News")) }
             assertArrayEquals(original, memory.bytes)
             assertEquals(0, memory.writes)
         }
@@ -106,7 +106,6 @@ class SourceSetupStoreTest {
             val failure = assertThrows(Exception::class.java) { store.read() }
             assertFalse(failure is ObsoleteSourceSetupException)
             assertThrows(Exception::class.java) { store.resetObsolete() }
-            assertThrows(Exception::class.java) { store.save(PrototypeSource.ABEMA_LIVE, SourceSetup("News")) }
             assertArrayEquals(original, memory.bytes)
             assertEquals(0, memory.writes)
         }
@@ -118,7 +117,7 @@ class SourceSetupStoreTest {
         assertThrows(IllegalStateException::class.java) { store.resetObsolete() }
         assertNull(memory.bytes)
         val custom = SourceSetup("Custom stream")
-        store.save(PrototypeSource.ABEMA_LIVE, custom)
+        memory.bytes = encodeSourceSetups(defaultSourceSetups() + (PrototypeSource.ABEMA_LIVE to custom))
         val original = memory.bytes!!.copyOf()
         assertThrows(IllegalStateException::class.java) { store.resetObsolete() }
         assertArrayEquals(original, memory.bytes)
@@ -141,16 +140,7 @@ class SourceSetupStoreTest {
         RandomAccessFile(file, "rw").use { handle -> handle.channel.tryLock().use { assertNotNull(it) } }
     }
 
-    @Test fun committedSaveReturnsPreferencesWithoutRereading() {
-        var written = false
-        val memory = object : PrivateSecretStore {
-            override fun read(): ByteArray? { check(!written); return null }
-            override fun write(plaintext: ByteArray) { written = true }
-        }
-        assertEquals("News", SourceSetupStore(memory).save(PrototypeSource.ABEMA_LIVE, SourceSetup("News"))[PrototypeSource.ABEMA_LIVE]!!.name)
-    }
-
-    @Test fun fileLockCoversReadsAndWritesAndIsReleasedOnFailure() {
+    @Test fun fileLockCoversReadsAndIsReleasedOnFailure() {
         val file = temporary.newFile("source-setup.lock")
         var fail = false
         val memory = object : PrivateSecretStore {
@@ -161,15 +151,10 @@ class SourceSetupStoreTest {
                 check(!fail)
                 return null
             }
-            override fun write(plaintext: ByteArray) {
-                RandomAccessFile(file, "rw").use { handle ->
-                    assertThrows(OverlappingFileLockException::class.java) { handle.channel.tryLock() }
-                }
-            }
+            override fun write(plaintext: ByteArray) = error("No write")
         }
         val store = SourceSetupStore(memory, file)
         store.read()
-        store.save(PrototypeSource.ABEMA_LIVE, SourceSetup("News"))
         fail = true
         assertThrows(IllegalStateException::class.java) { store.read() }
         RandomAccessFile(file, "rw").use { handle -> handle.channel.tryLock().use { assertNotNull(it) } }

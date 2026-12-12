@@ -17,7 +17,7 @@ import net.fstab.tachiai.model.streamListProblem
 import net.fstab.tachiai.model.streamListRecordReplayLengths
 import net.fstab.tachiai.model.streamListRefresh
 import net.fstab.tachiai.model.streamListRemove
-import net.fstab.tachiai.model.streamListReorder
+import net.fstab.tachiai.model.streamListReorderShown
 import net.fstab.tachiai.model.streamListSetQuality
 import net.fstab.tachiai.model.streamListToJson
 import net.fstab.tachiai.platform.media.*
@@ -91,11 +91,9 @@ internal class ConfiguredSourceStore(
     // A removed provider instance's whole list: the document and its legacy record.
     fun delete() = locked { slot.delete() }
 
-    // Names every stream this version shows; any it cannot show keep their places at the end.
+    // Names every stream this version shows; the model keeps any it cannot show at the end.
     fun reorder(ids: List<String>, legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = mutate(legacy) { list ->
-        val shown = list.shown().map { it.id }
-        check(ids.size == shown.size && ids.toSet() == shown.toSet())
-        streamListReorder(list, ids + list.streams.map { it.id }.filterNot { it in shown })
+        streamListReorderShown(list, ids)
     }
 
     fun move(id: String, delta: Int, legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = mutate(legacy) { list ->

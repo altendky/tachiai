@@ -222,6 +222,14 @@
   {
    "suites": "viewer-selection/viewer-selection-problem.json",
    "reason": "Selection checks: the web's setup calls the model for these (#991)."
+  },
+  {
+   "suites": "viewer-selection/viewer-selection-assign-both.json",
+   "reason": "Setting both slots and keeping unknown fields: the web's setup calls the model for it (#1556)."
+  },
+  {
+   "suites": "setup-bundle/",
+   "reason": "Bundle edits (stream lists in registry order, reorder and remove instances, resolve the selection): the web's setup calls the model for these (#1556)."
   }
  ]
 }

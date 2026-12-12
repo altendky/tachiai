@@ -272,6 +272,8 @@ functions! {
     catalog_access_failure(access);
     catalog_listing_access(capabilities_known, access);
     catalog_retry_action(state);
+    find_streams_start(setup);
+    find_streams_next(state, event);
     catalog_search_input(text);
     catalog_collection_id_valid(id);
     catalog_child_group_id_valid(id);

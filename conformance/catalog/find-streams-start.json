@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "calls": 0,
+        "capabilities": null,
+        "closed": false,
+        "contexts": 1,
+        "foreground": [],
+        "initialChosen": false,
+        "lastRefresh": null,
+        "lengths": {
+          "active": null,
+          "configured": [],
+          "listed": [],
+          "lookup": null,
+          "requests": [],
+          "run": 0,
+          "storeAgain": false,
+          "storing": false
+        },
+        "link": null,
+        "linkCall": null,
+        "linkRevision": 0,
+        "loading": false,
+        "mutation": 0,
+        "notice": null,
+        "parents": [],
+        "privacy": 1,
+        "read": null,
+        "roots": [],
+        "saving": false,
+        "setup": {
+          "allTab": "@all",
+          "context": 1,
+          "instance": "00000000-0000-4000-8000-000000000001",
+          "maxStreams": 2,
+          "privacy": 1,
+          "provider": "abema"
+        },
+        "shown": {
+          "backLabel": null,
+          "entries": [],
+          "failure": null,
+          "group": null,
+          "groups": [],
+          "heading": null,
+          "id": 1,
+          "lookup": null,
+          "nextCursor": null,
+          "pageFailure": null,
+          "query": {
+            "collection": null,
+            "group": null,
+            "newest": false,
+            "parent": null,
+            "search": null
+          },
+          "requested": null,
+          "title": null,
+          "truncated": false
+        },
+        "stale": [],
+        "streams": null,
+        "streamsUnreadable": false,
+        "tab": null,
+        "writing": null
+      },
+      "input": {
+        "setup": {
+          "allTab": "@all",
+          "context": 1,
+          "instance": "00000000-0000-4000-8000-000000000001",
+          "maxStreams": 2,
+          "privacy": 1,
+          "provider": "abema"
+        }
+      },
+      "name": "a new session"
+    }
+  ],
+  "description": "A new Find streams session (#1555): nothing read, the first privacy revision and listing context the host gave.",
+  "function": "find_streams_start"
+}

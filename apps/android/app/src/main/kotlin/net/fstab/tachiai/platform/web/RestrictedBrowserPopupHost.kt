@@ -25,6 +25,7 @@ import java.net.URI
 import java.util.concurrent.atomic.AtomicInteger
 import net.fstab.tachiai.BuildConfig
 import net.fstab.tachiai.R
+import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 import net.fstab.tachiai.provider.BrowserResourceCategory
 
 // No adapter scripts, bridge, asset loader, provider inspection, URL logging, or cookie
@@ -111,7 +112,7 @@ internal class RestrictedBrowserPopupHost {
             runCatching { URI(url) }.getOrNull(), hosts, alternateHosts,
         )
         browser.webViewClient = object : WebViewClient() {
-            private val reportedSubresourceFailures = NativeDiagnosticBudget<Pair<PopupEventKind, Int>>(8)
+            private val reportedSubresourceFailures = NativeDiagnosticBudget<Pair<PopupEventKind, Int>>(NATIVE_HOST_LIMITS.browserSubresourceFailures)
 
             private fun reportSubresourceFailure(kind: PopupEventKind, code: Int) {
                 if (terminal) return
@@ -204,7 +205,7 @@ internal class RestrictedBrowserPopupHost {
             }
         }
         browser.webChromeClient = object : WebChromeClient() {
-            private val reportedConsoleLevels = NativeDiagnosticBudget<android.webkit.ConsoleMessage.MessageLevel>(2)
+            private val reportedConsoleLevels = NativeDiagnosticBudget<android.webkit.ConsoleMessage.MessageLevel>(NATIVE_HOST_LIMITS.browserConsoleLevels)
             override fun onCloseWindow(view: WebView) { window.dismiss() }
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
                 if (!terminal) report(PopupEventKind.NESTED_WINDOW_DENIED)

@@ -28,7 +28,7 @@ const MAX_LIST_BYTES: usize = 4096;
 const MAX_LIST_ENTRIES: usize = 64;
 
 /// ABEMA's guest and account API hosts.
-const ABEMA_PAGE: &str = "abema.tv";
+pub(crate) const ABEMA_PAGE: &str = "abema.tv";
 const ABEMA_API: &str = "api.p-c3-e.abema-tv.com";
 const ABEMA_CHANNELS: &str = "api.abema.io";
 /// Native playback's union of reviewed hosts, ABEMA's then Twitch's. The

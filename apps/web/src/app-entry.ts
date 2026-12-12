@@ -9,8 +9,13 @@ import { desktopReplayPositions } from './app-replay-positions-desktop';
 import { BrowserReplayPositions } from './app-replay-position-store';
 import { desktopAbemaAccounts } from './app-abema-account-desktop';
 import { desktopTwitchAccounts } from './app-twitch-account-desktop';
-// The shared route engine: in desktop main, or on this page in a browser.
-const routes = desktopAppRoutes() ?? new PageAppRoutes();
-const accounts = new BrowserAppAccounts({ abema: desktopAbemaAccounts(), routes, twitch: desktopTwitchAccounts() });
-void bootApp(new BrowserAppPlayback(accounts, routes, desktopPairOffsets() ?? new BrowserPairOffsets(),
-  desktopReplayPositions() ?? new BrowserReplayPositions()), accounts, routes);
+import { loadAppModel } from './app-model-loader';
+// The model checks ids as they arrive (#1500), so it loads before anything
+// starts; if it cannot, those checks refuse and the setup read reports it.
+void loadAppModel().catch(() => {}).then(() => {
+  // The shared route engine: in desktop main, or on this page in a browser.
+  const routes = desktopAppRoutes() ?? new PageAppRoutes();
+  const accounts = new BrowserAppAccounts({ abema: desktopAbemaAccounts(), routes, twitch: desktopTwitchAccounts() });
+  void bootApp(new BrowserAppPlayback(accounts, routes, desktopPairOffsets() ?? new BrowserPairOffsets(),
+    desktopReplayPositions() ?? new BrowserReplayPositions()), accounts, routes);
+});

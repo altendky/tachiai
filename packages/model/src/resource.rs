@@ -230,3 +230,17 @@ pub fn playback_kind(resource: Resource) -> Option<PlaybackKind> {
 pub fn service_from_token(token: String) -> Option<Service> {
     Service::from_token(&token)
 }
+
+/// Whether `value` is a provider ID or resource kind,
+/// `[a-z][a-z0-9_-]{0,31}`, as the model checks them (#1500).
+#[export]
+pub fn is_resource_kind(value: String) -> bool {
+    is_kind(&value)
+}
+
+/// Whether `value` is a resource's public identity,
+/// `[A-Za-z0-9][A-Za-z0-9._/-]{0,255}`, as the model checks it (#1500).
+#[export]
+pub fn is_resource_identity(value: String) -> bool {
+    is_identity(&value)
+}

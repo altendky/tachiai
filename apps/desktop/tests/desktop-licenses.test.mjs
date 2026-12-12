@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { desktopLicenseFiles, packagedLicenseRoots, releaseNumber, serveDesktopLicenses } from '../dist/desktop-licenses.js';
+import { loadCore } from '../dist/core.js';
 
 const COMMIT = '0123456789abcdef0123456789abcdef01234567';
+const core = loadCore();
 
 const base = 'tachiai://app/harness/licenses/desktop/';
 const get = (url, method = 'GET') => serveDesktopLicenses(roots, new Request(url, { method }));
@@ -28,14 +30,19 @@ test.before(async () => {
 });
 test.after(() => rm(directory, { recursive: true, force: true }));
 
-test('the package names its commit only when source-commit holds one', async () => {
+// The page's core names a source only for a full hash (corresponding_source_url).
+test('the package names the commit source-commit holds, and only a full hash has a source', async () => {
   const other = await mkdtemp(join(tmpdir(), 'tachiai-commit-'));
   try {
     assert.equal(packagedLicenseRoots(other, '0.1.0', 'linux').commit, undefined);
-    await writeFile(join(other, 'source-commit'), 'not a commit\n');
+    await writeFile(join(other, 'source-commit'), '\n');
     assert.equal(packagedLicenseRoots(other, '0.1.0', 'linux').commit, undefined);
+    await writeFile(join(other, 'source-commit'), 'not a commit\n');
+    const refused = packagedLicenseRoots(other, '0.1.0', 'linux').commit;
+    assert.equal(core.correspondingSourceUrl(1316, refused), null);
     await writeFile(join(other, 'source-commit'), COMMIT + '\n');
     assert.equal(packagedLicenseRoots(other, '0.1.0', 'linux').commit, COMMIT);
+    assert.equal(core.correspondingSourceUrl(1316, COMMIT), `https://github.com/altendky/tachiai/tree/${COMMIT}`);
   } finally { await rm(other, { recursive: true, force: true }); }
 });
 

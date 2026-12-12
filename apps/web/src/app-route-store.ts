@@ -1,6 +1,6 @@
 import { admitAppRoute, appKind, appRouteFromParsed, failAppRoute, privateAppRouteConfiguration, validAppRouteName,
   type AppRouteImport, type AppRouteKind } from './app-route-profile';
-import { modelError, withHandle, type TachiaiModel } from './app-model';
+import { canonicalUuid, modelError, withHandle, type TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
 
 // publicKey: a non-secret key to match against the provider's list (WireGuard), or null.
@@ -10,7 +10,6 @@ interface Envelope { schema: 1; revision: string; iv: ArrayBuffer; ciphertext: A
 interface KeyEntry { schema: 1; id: string; key: CryptoKey }
 // `revision` names the stored inventory record (null while there is none).
 interface Snapshot { inventory: Inventory; revision: string | null; key?: KeyEntry }
-const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const exact = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object' &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value)) && Reflect.ownKeys(value).length === keys.length &&
   Reflect.ownKeys(value).every(key => typeof key === 'string' && keys.includes(key)) &&
@@ -29,14 +28,14 @@ async function using<H extends { free(): void }, T>(handle: H, work: (handle: H)
   try { return await work(handle); } finally { handle.free(); }
 }
 
-function keyEntry(value: unknown): KeyEntry {
-  if (!exact(value, ['schema', 'id', 'key']) || value.schema !== 1 || !uuid(value.id) || !(value.key instanceof CryptoKey) ||
+function keyEntry(model: TachiaiModel, value: unknown): KeyEntry {
+  if (!exact(value, ['schema', 'id', 'key']) || value.schema !== 1 || !canonicalUuid(model, value.id) || !(value.key instanceof CryptoKey) ||
     value.key.type !== 'secret' || value.key.extractable || value.key.algorithm.name !== 'AES-GCM' ||
     (value.key.algorithm as AesKeyAlgorithm).length !== 256 || [...value.key.usages].sort().join(',') !== 'decrypt,encrypt') storageError();
   return value as unknown as KeyEntry;
 }
-function envelope(value: unknown, limit: number): Envelope {
-  if (!exact(value, ['schema', 'revision', 'iv', 'ciphertext']) || value.schema !== 1 || !uuid(value.revision) ||
+function envelope(model: TachiaiModel, value: unknown, limit: number): Envelope {
+  if (!exact(value, ['schema', 'revision', 'iv', 'ciphertext']) || value.schema !== 1 || !canonicalUuid(model, value.revision) ||
     !(value.iv instanceof ArrayBuffer) || value.iv.byteLength !== 12 || !(value.ciphertext instanceof ArrayBuffer) ||
     value.ciphertext.byteLength < 16 || value.ciphertext.byteLength > limit + 16) storageError();
   return value as unknown as Envelope;
@@ -117,15 +116,15 @@ export class AppRouteStore {
   private async raw(): Promise<Raw> {
     if (this.closed) storageError();
     try {
-      const db = await this.database;
+      const model = await loadAppModel(), db = await this.database;
       return await new Promise((resolve, reject) => {
         const tx = db.transaction(['profiles', 'keys'], 'readonly'), profiles = tx.objectStore('profiles');
         const record = profiles.get(RECORD), former = profiles.get(FORMER), key = tx.objectStore('keys').get('origin-key');
         tx.onabort = tx.onerror = () => reject(new Error('Saved routes unavailable.'));
         tx.oncomplete = () => { try {
-          const saved = record.result === undefined ? undefined : envelope(record.result, DOCUMENT_LIMIT);
-          const old = saved || former.result === undefined ? undefined : envelope(former.result, FORMER_LIMIT);
-          const owner = key.result === undefined ? undefined : keyEntry(key.result);
+          const saved = record.result === undefined ? undefined : envelope(model, record.result, DOCUMENT_LIMIT);
+          const old = saved || former.result === undefined ? undefined : envelope(model, former.result, FORMER_LIMIT);
+          const owner = key.result === undefined ? undefined : keyEntry(model, key.result);
           if ((saved || old) && !owner) storageError(); resolve({ record: saved, former: old, key: owner });
         } catch { reject(new Error('Saved routes unavailable.')); } };
       });
@@ -165,7 +164,7 @@ export class AppRouteStore {
           try {
             // Another tab migrated, or the former record changed: read again.
             if (record.result !== undefined || former.result === undefined ||
-              envelope(former.result, FORMER_LIMIT).revision !== value.former!.revision || keyEntry(key.result).id !== value.key!.id) { tx.abort(); return; }
+              envelope(model, former.result, FORMER_LIMIT).revision !== value.former!.revision || keyEntry(model, key.result).id !== value.key!.id) { tx.abort(); return; }
             profiles.put(sealed, RECORD); profiles.delete(FORMER); wrote = true;
           } catch { tx.abort(); }
         };
@@ -179,6 +178,7 @@ export class AppRouteStore {
   }
   private async ensureKey(): Promise<KeyEntry> {
     try {
+      const model = await loadAppModel();
       const fresh: KeyEntry = { schema: 1, id: crypto.randomUUID(),
         key: await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']) };
       if (this.closed) storageError(); const db = await this.database;
@@ -187,7 +187,7 @@ export class AppRouteStore {
         const existing = keys.get('origin-key'), record = profiles.get(RECORD), former = profiles.get(FORMER); let chosen: KeyEntry;
         const ready = () => { if ([existing, record, former].some(request => request.readyState !== 'done')) return;
           try {
-            if (existing.result !== undefined) chosen = keyEntry(existing.result);
+            if (existing.result !== undefined) chosen = keyEntry(model, existing.result);
             else { if (record.result !== undefined || former.result !== undefined) storageError(); chosen = fresh; keys.put(fresh, 'origin-key'); }
           } catch { tx.abort(); }
         };
@@ -209,8 +209,8 @@ export class AppRouteStore {
         const actual = profiles.get(RECORD), actualKey = tx.objectStore('keys').get('origin-key');
         const ready = () => { if (actual.readyState !== 'done' || actualKey.readyState !== 'done') return;
           try {
-            const actualRevision = actual.result === undefined ? null : envelope(actual.result, DOCUMENT_LIMIT).revision;
-            if (actualRevision !== previous.revision || keyEntry(actualKey.result).id !== key.id) { conflict = true; tx.abort(); return; }
+            const actualRevision = actual.result === undefined ? null : envelope(model, actual.result, DOCUMENT_LIMIT).revision;
+            if (actualRevision !== previous.revision || keyEntry(model, actualKey.result).id !== key.id) { conflict = true; tx.abort(); return; }
             profiles.put(sealed, RECORD);
           } catch { tx.abort(); }
         };
@@ -225,13 +225,13 @@ export class AppRouteStore {
     const model = await loadAppModel(), snapshot = await this.read(model);
     return using(snapshot.inventory, async () => work(model, snapshot));
   }
-  // The model loads only when there is a saved route to read.
+  // The model checks the stored record's ids, so it loads before the read.
   async summaries(): Promise<AppRouteSummary[]> {
     const value = await this.raw(); if (!value.record && !value.former) return [];
     return this.withInventory((model, snapshot) => summaries(model, snapshot.inventory));
   }
   async selected(id: string): Promise<AppRouteImport> {
-    if (!uuid(id)) failAppRoute('MISSING');
+    if (!canonicalUuid(await loadAppModel(), id)) failAppRoute('MISSING');
     return this.withInventory((model, snapshot) => {
       let route: ReturnType<TachiaiModel['routeInventoryRoute']>;
       try { route = model.routeInventoryRoute(snapshot.inventory, id); } catch { failAppRoute('MISSING'); }
@@ -254,7 +254,7 @@ export class AppRouteStore {
     });
   }
   async remove(id: string): Promise<AppRouteSummary[]> {
-    if (!uuid(id)) failAppRoute('MISSING');
+    if (!canonicalUuid(await loadAppModel(), id)) failAppRoute('MISSING');
     return this.withInventory((model, previous) => {
       let updated: Inventory;
       try { updated = model.routeInventoryRemove(previous.inventory, id); } catch { failAppRoute('MISSING'); }

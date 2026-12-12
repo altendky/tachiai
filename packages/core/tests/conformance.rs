@@ -216,6 +216,9 @@ functions! {
     hls_recorder_rewrite(input);
     hls_recorder_report_due(previous, refresh, now_ms, last_logged_ms);
     live_cache_limits();
+    dash_period_id(id);
+    dash_period_key(id, start_ms);
+    native_host_limits();
     live_cache_rendition(candidates, refreshed, active);
     live_recorded_format(formats, recorded);
     live_recorded_rendition_pinned(provider_window_ms, behind_live_ms);
@@ -398,6 +401,7 @@ functions! {
     route_startup_status(progress);
     route_startup_status_final(status);
     route_setup_url(service);
+    external_open_allowed(url);
     route_sidecar_record(line);
     route_dispatch_limits();
     route_transport_limits();
@@ -453,6 +457,7 @@ functions! {
     playback_stopped_text(notice, cleanup_failed);
     viewer_stop_notice(stop, playback_retiring);
     viewer_diagnostic_line(diagnostic);
+    configured_feed_source_name(provider, kind, resource_kind);
     viewer_route_switch_fields(diagnostic, slots);
     configured_stream_removed(instance_id, stream_id, instances);
     watch_background(phase);
@@ -599,6 +604,7 @@ functions! {
     browser_command_poll();
     browser_user_agent(identity, default_user_agent);
     browser_popup_can_open(has_hosts, user_gesture, already_open);
+    browser_permission_granted(requested, origin_allowed);
     browser_popup_start(state, address);
     abema_account_status_text(status);
     abema_account_wall_usable(accepted_wall_ms, expires_wall_ms, last_wall_ms, now_wall_ms);
@@ -902,6 +908,7 @@ functions! {
     pair_offset_readback_view(readback);
     viewer_mix_valid(mix);
     viewer_mix_gains(mix, paired);
+    viewer_mix_default();
     viewer_mix_nudge(mix, delta);
     two_feed_bounds(input);
     viewer_panel_space(panel);

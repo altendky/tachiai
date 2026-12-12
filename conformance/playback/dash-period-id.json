@@ -1,0 +1,34 @@
+{
+  "function": "dash_period_id",
+  "description": "A DASH period's own ID as the rewind buffer keys it (#1500): 1 to 256 UTF-16 code units, or none.",
+  "cases": [
+    {
+      "name": "kept",
+      "input": {
+        "id": "p1"
+      },
+      "expected": "p1"
+    },
+    {
+      "name": "empty",
+      "input": {
+        "id": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "none",
+      "input": {
+        "id": null
+      },
+      "expected": null
+    },
+    {
+      "name": "257 code units",
+      "input": {
+        "id": "ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+      },
+      "expected": null
+    }
+  ]
+}

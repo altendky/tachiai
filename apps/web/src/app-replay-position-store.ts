@@ -1,5 +1,5 @@
 import { parseReplayPositionItems, parseReplayPositions, type ReplayPositionStore, type StoredReplayPosition } from './replay-position-record';
-import type { TachiaiModel } from './app-model';
+import { canonicalUuid, type TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
 
 interface Envelope { schema: 1; revision: string; iv: ArrayBuffer; ciphertext: ArrayBuffer }
@@ -17,7 +17,6 @@ const LABEL = 'tachiai-replay-positions-model-v1', FORMER_LABEL = 'tachiai-repla
 // The model's largest replay-position document; the former record had the same bound.
 const LIMIT = 32 * 1024;
 
-const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const exact = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object' &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value)) && Reflect.ownKeys(value).length === keys.length &&
   Reflect.ownKeys(value).every(key => typeof key === 'string' && keys.includes(key)) &&
@@ -26,20 +25,20 @@ const unavailable = (): never => { throw new Error('Replay positions unavailable
 const encode = (value: string) => new TextEncoder().encode(value);
 const aad = (label: string, revision: string) => encode(label + ':' + location.origin + ':' + revision);
 
-function keyEntry(value: unknown): KeyEntry {
-  if (!exact(value, ['schema', 'id', 'key']) || value.schema !== 1 || !uuid(value.id) || !(value.key instanceof CryptoKey) ||
+function keyEntry(model: TachiaiModel, value: unknown): KeyEntry {
+  if (!exact(value, ['schema', 'id', 'key']) || value.schema !== 1 || !canonicalUuid(model, value.id) || !(value.key instanceof CryptoKey) ||
     value.key.type !== 'secret' || value.key.extractable || value.key.algorithm.name !== 'AES-GCM' ||
     (value.key.algorithm as AesKeyAlgorithm).length !== 256 || [...value.key.usages].sort().join(',') !== 'decrypt,encrypt') unavailable();
   return value as unknown as KeyEntry;
 }
-function envelope(value: unknown): Envelope {
-  if (!exact(value, ['schema', 'revision', 'iv', 'ciphertext']) || value.schema !== 1 || !uuid(value.revision) ||
+function envelope(model: TachiaiModel, value: unknown): Envelope {
+  if (!exact(value, ['schema', 'revision', 'iv', 'ciphertext']) || value.schema !== 1 || !canonicalUuid(model, value.revision) ||
     !(value.iv instanceof ArrayBuffer) || value.iv.byteLength !== 12 || !(value.ciphertext instanceof ArrayBuffer) ||
     value.ciphertext.byteLength < 16 || value.ciphertext.byteLength > LIMIT + 16) unavailable();
   return value as unknown as Envelope;
 }
-const revisionOf = (value: unknown): string | null => { if (value === undefined) return null; try { return envelope(value).revision; } catch { return ''; } };
-const keyIdOf = (value: unknown): string | null => { if (value === undefined) return null; try { return keyEntry(value).id; } catch { return ''; } };
+const revisionOf = (model: TachiaiModel, value: unknown): string | null => { if (value === undefined) return null; try { return envelope(model, value).revision; } catch { return ''; } };
+const keyIdOf = (model: TachiaiModel, value: unknown): string | null => { if (value === undefined) return null; try { return keyEntry(model, value).id; } catch { return ''; } };
 
 // The browser app's remembered replay positions (#655 part 2), as Android's
 // ReplayPositionStore and the desktop app's: one record of at most 200 items,
@@ -99,7 +98,7 @@ export class BrowserReplayPositions implements ReplayPositionStore {
   // migrate reads as empty, as before, and the next save replaces it.
   private async snapshot(model: TachiaiModel): Promise<Snapshot> {
     const value = await this.raw();
-    const revision = revisionOf(value.record), former = revisionOf(value.former), keyId = keyIdOf(value.key);
+    const revision = revisionOf(model, value.record), former = revisionOf(model, value.former), keyId = keyIdOf(model, value.key);
     const key = keyId ? value.key as KeyEntry : undefined, empty: Snapshot = { positions: EMPTY(), revision, former, keyId, key };
     if (!key) return empty;
     if (revision) {
@@ -140,8 +139,8 @@ export class BrowserReplayPositions implements ReplayPositionStore {
         const actual = records.get(RECORD), actualFormer = records.get(FORMER), actualKey = keys.get('origin-key');
         const ready = () => { if ([actual, actualFormer, actualKey].some(request => request.readyState !== 'done')) return;
           try {
-            if (revisionOf(actual.result) !== previous.revision || revisionOf(actualFormer.result) !== previous.former ||
-              keyIdOf(actualKey.result) !== previous.keyId) { tx.abort(); return; }
+            if (revisionOf(model, actual.result) !== previous.revision || revisionOf(model, actualFormer.result) !== previous.former ||
+              keyIdOf(model, actualKey.result) !== previous.keyId) { tx.abort(); return; }
             if (fresh) keys.put(owner, 'origin-key');
             records.put({ schema: 1, revision, iv: iv.buffer, ciphertext }, RECORD);
             if (previous.former !== null) records.delete(FORMER);

@@ -1,0 +1,97 @@
+{
+  "function": "is_resource_identity",
+  "description": "A resource's public identity, [A-Za-z0-9][A-Za-z0-9._/-]{0,255} (#1500).",
+  "cases": [
+    {
+      "name": "simple",
+      "input": {
+        "value": "abc123"
+      },
+      "expected": true
+    },
+    {
+      "name": "slot pair",
+      "input": {
+        "value": "channel-1/slot_2.x"
+      },
+      "expected": true
+    },
+    {
+      "name": "one character",
+      "input": {
+        "value": "A"
+      },
+      "expected": true
+    },
+    {
+      "name": "256 characters",
+      "input": {
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": true
+    },
+    {
+      "name": "257 characters",
+      "input": {
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "value": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "leading dot",
+      "input": {
+        "value": ".abc"
+      },
+      "expected": false
+    },
+    {
+      "name": "leading slash",
+      "input": {
+        "value": "/abc"
+      },
+      "expected": false
+    },
+    {
+      "name": "leading hyphen",
+      "input": {
+        "value": "-abc"
+      },
+      "expected": false
+    },
+    {
+      "name": "space",
+      "input": {
+        "value": "ab c"
+      },
+      "expected": false
+    },
+    {
+      "name": "colon",
+      "input": {
+        "value": "ab:c"
+      },
+      "expected": false
+    },
+    {
+      "name": "percent",
+      "input": {
+        "value": "ab%20c"
+      },
+      "expected": false
+    },
+    {
+      "name": "non-ASCII",
+      "input": {
+        "value": "abé"
+      },
+      "expected": false
+    }
+  ]
+}

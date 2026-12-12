@@ -3,7 +3,8 @@ import { loadAppModel } from './app-model-loader';
 import { twitchPublicInput } from './app-public-links';
 import { AppCatalogError } from './app-services';
 import { wellFormed } from './app-model';
-import type { CatalogPageFailure, TwitchAccountState, TwitchFollowingAnswer, TwitchHelixBroadcaster, TwitchHelixQuery, TwitchHelixVideo } from '../../../build/core/web/tachiai_core_web.js';
+import type { CatalogPageFailure, TwitchAccountState, TwitchContinuation, TwitchFollowingAnswer, TwitchHelixBroadcaster, TwitchHelixQuery,
+  TwitchHelixVideo } from '../../../build/core/web/tachiai_core_web.js';
 import { twitchAppAccountFailureReason } from './twitch-app-account';
 import type { AppCatalogFailure } from './app-services';
 
@@ -13,7 +14,7 @@ export interface TwitchAccountRequests {
   accountState?(): TwitchAccountState;
 }
 type Entry = Omit<AppStream, 'id'>;
-export type TwitchAppQuery = { collection: 'live' | 'following' } | { search: string } | { parent: AppResource };
+export type TwitchAppQuery = { collection: 'live' | 'following' | 'history' } | { search: string } | { parent: AppResource };
 export interface TwitchAppPage { entries: Entry[]; cursor?: string }
 const refused = () => Error('Twitch resource unavailable.');
 // Why a live channel has no playable stream, as Android's catalog begin():
@@ -41,7 +42,8 @@ export type TwitchHelixCore = Pick<Core, 'catalogSearchQuery' | 'twitchFollowing
   'twitchHelixStatusPlan' | 'twitchHelixStreams' | 'twitchHelixUrl' | 'twitchHelixUsers' | 'twitchHelixVideos' | 'twitchHelixVideosOwned' | 'twitchLiveIdsStep' |
   'twitchPlaybackAccessAnswer' | 'twitchPlaybackAccessRequest' | 'revealTwitchPlaybackUri' |
   'providerMediaFailureReason' | 'twitchAccountPreparationStep' | 'twitchCatalogFeedFailureReason' | 'twitchCatalogAccountFailure' | 'twitchPreparationFailureReason' | 'twitchPublicIdValid' | 'twitchPublicLoginValid' |
-  'twitchSourcePhase' | 'twitchLiveIdentityConfirmation' | 'twitchLivePermissionCodes' | 'twitchUnavailableTitle'>;
+  'twitchSourcePhase' | 'twitchLiveIdentityConfirmation' | 'twitchLivePermissionCodes' | 'twitchUnavailableTitle' |
+  'twitchCatalogScope' | 'twitchContinuationIssue' | 'twitchContinuationTake' | 'twitchListingDistinct' | 'twitchSearchAvailability'>;
 let loadingCore: Promise<TwitchHelixCore> | undefined;
 export function loadTwitchHelixCore(): Promise<TwitchHelixCore> {
   const loading = loadingCore ??= (async () => {
@@ -84,12 +86,14 @@ const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, r
   signal?.addEventListener('abort', abort, { once: true });
 });
 
-// A listing's continuations, as Android's catalog keeps them: each cursor
-// once, for the listing that received it, with the keys of the cursors
-// before it. At most the shared core's number are kept per account; losing
-// access forgets them.
-interface Continuation { scope: string; visited: string[] }
-const continuations = new WeakMap<TwitchAccountRequests, Map<string, Continuation>>();
+// A listing's continuations, as Android's catalog keeps them: each behind a
+// random handle, used once by the listing that received it, with the keys of
+// the cursors before it. The shared core keeps them and forgets the oldest
+// past its limit (#1552). They are kept per account, so the core's owner is
+// empty; losing access forgets them.
+const continuations = new WeakMap<TwitchAccountRequests, TwitchContinuation[]>();
+const NO_OWNER = '';
+const twitchKey = (resource: AppResource) => ({ provider: 'twitch', kind: resource.kind, identity: resource.identity, intent: resource.intent });
 
 const channelEntry = (broadcaster: TwitchHelixBroadcaster, availability: Entry['availability']): Entry =>
   ({ resource: { kind: 'broadcaster', identity: broadcaster.id, intent: 'CHANNEL' }, title: broadcaster.name, availability });
@@ -98,11 +102,6 @@ const videoEntry = (video: TwitchHelixVideo): Entry => ({ resource: { kind: 'vid
 
 export class TwitchAppCatalog {
   constructor(private readonly account: TwitchAccountRequests) {}
-  private continuations(): Map<string, Continuation> {
-    let kept = continuations.get(this.account);
-    if (!kept) continuations.set(this.account, kept = new Map());
-    return kept;
-  }
   // One request and what its status means, decided by the core. The account
   // refreshes the grant on a 401 and repeats the request once, so a 401 here
   // follows that refresh. The body is read for status 200 only.
@@ -132,7 +131,7 @@ export class TwitchAppCatalog {
       await response.body?.cancel();
       if (plan.kind === 'retry') { await wait(plan.afterMs, signal); continue; }
       const failure = plan.kind === 'failed' ? appFailure(plan.failure) : 'ACCESS_REQUIRED';
-      if (failure === 'ACCESS_REQUIRED') this.continuations().clear();
+      if (failure === 'ACCESS_REQUIRED') continuations.delete(this.account);
       throw new AppCatalogError(failure, plan.kind === 'failed' ? plan.retryAtMs ?? undefined : undefined);
     }
   }
@@ -205,54 +204,62 @@ export class TwitchAppCatalog {
     }
   }
   async browse(query: TwitchAppQuery, ownUserId: string | undefined, cursor?: string, signal?: AbortSignal): Promise<TwitchAppPage> {
-    if ('collection' in query && query.collection === 'following') {
+    const core = await loadTwitchHelixCore();
+    // The listing a query asks for is the shared core's rule (#1552), as on
+    // Android, whose live listing is the query with no collection.
+    const scope = core.twitchCatalogScope('collection' in query && query.collection !== 'live' ? query.collection : null,
+      'search' in query ? query.search : null, 'parent' in query ? twitchKey(query.parent) : null);
+    if (scope.kind === 'invalid') throw new AppCatalogError('INVALID_INPUT');
+    if (scope.kind === 'unsupported') throw new AppCatalogError('UNSUPPORTED');
+    if (scope.kind === 'notVerified') throw new AppCatalogError('NOT_VERIFIED');
+    if (scope.kind === 'following') {
       if (ownUserId === undefined) throw refused();
       // No Following continuation exists.
       if (cursor !== undefined) throw new AppCatalogError('INVALID_INPUT');
       return { entries: await this.following(ownUserId, signal) };
     }
-    const core = await loadTwitchHelixCore(), kept = this.continuations(), after = cursor ?? null;
+    // A continuation is used once, by the listing that received it.
+    let previous: TwitchContinuation | undefined;
+    if (cursor !== undefined) {
+      const taken = core.twitchContinuationTake(continuations.get(this.account) ?? [], cursor, scope, NO_OWNER);
+      if (taken.kind === 'refused') throw new AppCatalogError('INVALID_INPUT');
+      continuations.set(this.account, taken.continuations); previous = taken.continuation;
+    }
+    const after = previous?.cursor ?? null;
     let request: TwitchHelixQuery;
     let read: (status: number, body: string) => Promise<HelixPage<Entry>>;
     const channel = channelEntry;
-    // Android's availability: a live listing is Live, a search row says
-    // whether it is live, and a listed video is Available with its length.
-    if ('search' in query) {
-      const search = core.catalogSearchQuery(query.search);
-      if (search === null) throw new AppCatalogError('INVALID_INPUT');
-      request = { kind: 'search', query: search, after };
+    // Android's availability: a live listing is Live, a search row's is the
+    // core's, and a listed video is Available with its length.
+    if (scope.kind === 'search') {
+      request = { kind: 'search', query: scope.query, after };
       read = async (status, body) => { const page = parsed(() => core.twitchHelixSearch(status, body));
-        return { items: page.items.map(item => channel(item, item.live ? 'LIVE' : 'OFFLINE')), nextCursor: page.nextCursor }; };
-    } else if ('parent' in query) {
-      const parent = query.parent;
-      if (parent.kind !== 'broadcaster' || parent.intent !== 'CHANNEL' || !id(core, parent.identity)) throw new AppCatalogError('UNSUPPORTED');
-      request = { kind: 'videos', broadcasterId: parent.identity, after };
+        return { items: page.items.map(item => channel(item, core.twitchSearchAvailability(item.live).toUpperCase() as Entry['availability'])),
+          nextCursor: page.nextCursor }; };
+    } else if (scope.kind === 'videos') {
+      const broadcasterId = scope.broadcasterId;
+      request = { kind: 'videos', broadcasterId, after };
       read = async (status, body) => { const page = parsed(() => core.twitchHelixVideos(status, body));
-        if (!core.twitchHelixVideosOwned(page, parent.identity)) throw new AppCatalogError('TEMPORARY');
+        if (!core.twitchHelixVideosOwned(page, broadcasterId)) throw new AppCatalogError('TEMPORARY');
         return { items: page.items.map(videoEntry), nextCursor: page.nextCursor }; };
-    } else if (query.collection === 'live') {
+    } else {
       request = { kind: 'streams', userIds: [], after };
       read = async (status, body) => { const page = parsed(() => core.twitchHelixStreams(status, body));
         return { items: page.items.map(stream => channel(stream.broadcaster, 'LIVE')), nextCursor: page.nextCursor }; };
-    } else throw new AppCatalogError('INVALID_INPUT');
-    // A continuation is used once, by the listing that received it.
-    const scope = JSON.stringify({ ...request, after: null }), previous = cursor === undefined ? undefined : kept.get(cursor);
-    if (cursor !== undefined) { kept.delete(cursor); if (previous?.scope !== scope) throw new AppCatalogError('INVALID_INPUT'); }
+    }
     const { status, body } = await this.read(request, signal);
     const page = await read(status, body);
     // Android's continuation rule: no cursor twice in one listing, at most 256 pages.
     const step = core.twitchHelixCursorStep(previous?.visited ?? [], page.nextCursor);
     if (step.kind === 'refused') throw new AppCatalogError('TEMPORARY');
-    const next = step.kind === 'next' ? page.nextCursor ?? undefined : undefined;
-    if (step.kind === 'next' && next !== undefined) {
-      kept.delete(next); kept.set(next, { scope, visited: step.visited });
-      const maximum = core.twitchHelixLimits().maxContinuations;
-      for (const oldest of kept.keys()) { if (kept.size <= maximum) break; kept.delete(oldest); }
+    let next: string | undefined;
+    if (step.kind === 'next' && page.nextCursor !== null) {
+      next = crypto.randomUUID();
+      continuations.set(this.account, core.twitchContinuationIssue(continuations.get(this.account) ?? [],
+        { handle: next, scope, owner: NO_OWNER, cursor: page.nextCursor, visited: step.visited }));
     }
-    // A repeated row is listed once, as on Android.
-    const identities = new Set<string>();
-    const entries = page.items.filter(entry => { const key = entry.resource.kind + ':' + entry.resource.identity;
-      if (identities.has(key)) return false; identities.add(key); return true; });
+    // A repeated row is listed once, by the shared core's key, as on Android.
+    const entries = core.twitchListingDistinct(page.items.map(entry => twitchKey(entry.resource))).map(index => page.items[index]);
     return { entries, ...(next !== undefined ? { cursor: next } : {}) };
   }
   // The same resource's title, availability and length. One Twitch no longer

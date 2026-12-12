@@ -20,31 +20,32 @@ const storageError = () => Error('Twitch account storage unavailable');
 // (#991 Q9), and replaced only by Connect or Forget.
 export class TwitchAppRecordUnreadable extends Error { constructor() { super('Twitch account record unreadable'); } }
 
-// The largest document: a record holds at most three 2 KiB tokens and small fields.
-export const TWITCH_APP_DOCUMENT_LIMIT = 16384;
+// The largest document, the model's (document_byte_limits).
+type LimitModel = Pick<TachiaiModel, 'documentByteLimits'>;
+export const twitchAppDocumentLimit = (model: LimitModel): number => model.documentByteLimits().twitchGrant;
 // Private provider record: the model's document text and the store's write
 // revision, which changes on every write (compare-and-set across tabs and
 // windows). Never include it in app configuration, UI summaries,
 // diagnostics or URLs.
 export interface TwitchAppStoredDocument { revision: string; document: string }
-export function validTwitchAppStoredDocument(model: UuidModel | undefined, value: unknown): value is TwitchAppStoredDocument {
+export function validTwitchAppStoredDocument(model: (UuidModel & LimitModel) | undefined, value: unknown): value is TwitchAppStoredDocument {
   return accountRecord(value, ['revision', 'document']) && validTwitchAppRevision(model, value.revision) && typeof value.document === 'string' &&
-    value.document.length <= TWITCH_APP_DOCUMENT_LIMIT && wellFormed(value.document);
+    !!model && value.document.length <= twitchAppDocumentLimit(model) && wellFormed(value.document);
 }
 const text = (bytes: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 // The model's document text for a record handle, which it frees.
 type TwitchGrantRecord = Parameters<TachiaiModel['twitchGrantToStorageBytes']>[0];
-export function twitchAppDocumentText(record: TwitchGrantRecord, model: Pick<TachiaiModel, 'twitchGrantToStorageBytes'>): string {
+export function twitchAppDocumentText(record: TwitchGrantRecord, model: Pick<TachiaiModel, 'twitchGrantToStorageBytes'> & LimitModel): string {
   try {
     const value = text(model.twitchGrantToStorageBytes(record));
-    if (new TextEncoder().encode(value).length > TWITCH_APP_DOCUMENT_LIMIT) throw storageError();
+    if (new TextEncoder().encode(value).length > twitchAppDocumentLimit(model)) throw storageError();
     return value;
   } finally { record.free(); }
 }
 // A document the model reads for this instance, in its canonical form. A
 // record of another client or a newer version is kept as it is (#991 Q9).
 export function checkedTwitchAppDocument(model: TachiaiModel, document: unknown, instanceId: string): string {
-  if (typeof document !== 'string' || document.length > TWITCH_APP_DOCUMENT_LIMIT || !wellFormed(document) || !validTwitchAppInstance(model, instanceId))
+  if (typeof document !== 'string' || document.length > twitchAppDocumentLimit(model) || !wellFormed(document) || !validTwitchAppInstance(model, instanceId))
     throw storageError();
   let canonical: string;
   try { canonical = twitchAppDocumentText(model.twitchGrantFromStorageBytes(new TextEncoder().encode(document), instanceId), model); }

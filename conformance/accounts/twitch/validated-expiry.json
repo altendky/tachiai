@@ -1,0 +1,46 @@
+{
+  "function": "twitch_validated_expiry",
+  "description": "The provider-stated expiry a validation leaves before a grant is saved: sign-in, refresh and a saved grant's validation (TwitchCatalogSession.accept, validateInternal, refreshed; the web's checkToken and acceptedExpiry).",
+  "cases": [
+    {
+      "name": "no stated expiry lasts until Twitch rejects it",
+      "input": {"tokenDeadlineMs":null,"validationStartedMs":1000,"validationLifetimeMs":null,"nowMs":2000,"nowWallMs":50000},
+      "expected": {"kind":"current","providerDeadlineMs":null,"providerExpiresAtWallMs":null,"freshUntilMs":3601000}
+    },
+    {
+      "name": "the validation's lifetime from its start, on the wall clock",
+      "input": {"tokenDeadlineMs":null,"validationStartedMs":1000,"validationLifetimeMs":60000,"nowMs":2000,"nowWallMs":50000},
+      "expected": {"kind":"current","providerDeadlineMs":61000,"providerExpiresAtWallMs":109000,"freshUntilMs":61000}
+    },
+    {
+      "name": "the token's expiry when sooner",
+      "input": {"tokenDeadlineMs":31000,"validationStartedMs":1000,"validationLifetimeMs":60000,"nowMs":2000,"nowWallMs":2000},
+      "expected": {"kind":"current","providerDeadlineMs":31000,"providerExpiresAtWallMs":31000,"freshUntilMs":31000}
+    },
+    {
+      "name": "the validation's when sooner",
+      "input": {"tokenDeadlineMs":14400000,"validationStartedMs":1000,"validationLifetimeMs":60000,"nowMs":2000,"nowWallMs":2000},
+      "expected": {"kind":"current","providerDeadlineMs":61000,"providerExpiresAtWallMs":61000,"freshUntilMs":61000}
+    },
+    {
+      "name": "a long lifetime is fresh for the validation interval",
+      "input": {"tokenDeadlineMs":null,"validationStartedMs":1000,"validationLifetimeMs":14400000,"nowMs":2000,"nowWallMs":2000},
+      "expected": {"kind":"current","providerDeadlineMs":14401000,"providerExpiresAtWallMs":14401000,"freshUntilMs":3601000}
+    },
+    {
+      "name": "the token's expiry alone",
+      "input": {"tokenDeadlineMs":31000,"validationStartedMs":1000,"validationLifetimeMs":null,"nowMs":2000,"nowWallMs":2000},
+      "expected": {"kind":"current","providerDeadlineMs":31000,"providerExpiresAtWallMs":31000,"freshUntilMs":31000}
+    },
+    {
+      "name": "expired at the deadline",
+      "input": {"tokenDeadlineMs":31000,"validationStartedMs":1000,"validationLifetimeMs":60000,"nowMs":31000,"nowWallMs":31000},
+      "expected": {"kind":"expired"}
+    },
+    {
+      "name": "expired past the validation's deadline",
+      "input": {"tokenDeadlineMs":null,"validationStartedMs":1000,"validationLifetimeMs":1000,"nowMs":5000,"nowWallMs":5000},
+      "expected": {"kind":"expired"}
+    }
+  ]
+}

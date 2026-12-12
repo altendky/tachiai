@@ -1,0 +1,46 @@
+{
+  "function": "reveal_twitch_gql_headers",
+  "description": "A GraphQL request's headers: playback access (AccessProbeHttp with blankTwitchClientHeader), seek previews (twitchScrubPreviewSource) and Continue watching (TwitchContinueWatchingHttpTransport); the web's TwitchAppAccount.request.",
+  "cases": [
+    {
+      "name": "playback access",
+      "input": {"request":"playbackAccess","accessToken":"fixture-access"},
+      "expected": [
+        {"name":"Accept","value":"application/json"},
+        {"name":"Content-Type","value":"application/json"},
+        {"name":"Client-ID","value":""},
+        {"name":"Authorization","value":"OAuth fixture-access"}
+      ]
+    },
+    {
+      "name": "seek previews, without a token",
+      "input": {"request":"seekPreviews","accessToken":null},
+      "expected": [
+        {"name":"Accept","value":"application/json"},
+        {"name":"Content-Type","value":"application/json"},
+        {"name":"Client-ID","value":"ue6666qo983tsx6so1t0vnawi233wa"}
+      ]
+    },
+    {
+      "name": "Continue watching",
+      "input": {"request":"continueWatching","accessToken":"fixture-access"},
+      "expected": [
+        {"name":"Accept","value":"application/json"},
+        {"name":"Content-Type","value":"application/json; charset=UTF-8"},
+        {"name":"Client-ID","value":"ue6666qo983tsx6so1t0vnawi233wa"},
+        {"name":"Authorization","value":"OAuth fixture-access"}
+      ]
+    },
+    {
+      "name": "Continue watching's proof with the sentinel token",
+      "input": {"request":"continueWatching","accessToken":"tachiai-invalid-bearer"},
+      "expected": [
+        {"name":"Accept","value":"application/json"},
+        {"name":"Content-Type","value":"application/json; charset=UTF-8"},
+        {"name":"Client-ID","value":"ue6666qo983tsx6so1t0vnawi233wa"},
+        {"name":"Authorization","value":"OAuth tachiai-invalid-bearer"}
+      ]
+    },
+    {"name": "an invalid token", "input": {"request":"playbackAccess","accessToken":"fixture access"}, "expected": null}
+  ]
+}

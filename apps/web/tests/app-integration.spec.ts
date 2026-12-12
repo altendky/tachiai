@@ -80,11 +80,12 @@ test('Twitch Continue watching is available only after its proof, whose answer i
     const { TwitchAppContinueWatching } = await import('/harness/src/twitch-app-continue.ts');
     const edge = (id: string) => ({ history: { position: 10, updatedAt: Date.now() }, node: { id, title: 'Video ' + id, lengthSeconds: 100, owner: { id: '42', login: 'fixture_channel' } } });
     const body = JSON.stringify({ data: { currentUser: { id: '9000', viewedVideos: { edges: [edge('1'), edge('2')] } } } });
-    const run = async (sentinelStatus: number) => {
+    const run = async (sentinelStatus: number, contentType = 'application/json') => {
       const calls: string[] = []; let changes = 0;
       const account = { userId: () => '9000', request: async (url: string, options: { body: string; continueWatching: string }) => {
         calls.push(new URL(url).hostname + ' ' + options.continueWatching + ' ' + JSON.parse(options.body).operationName);
-        return options.continueWatching === 'sentinel' ? new Response('{}', { status: sentinelStatus }) : new Response(body, { status: 200 });
+        return options.continueWatching === 'sentinel' ? new Response('{}', { status: sentinelStatus }) :
+          new Response(body, { status: 200, headers: { 'Content-Type': contentType } });
       } };
       const shelf = new TwitchAppContinueWatching(account, () => { changes++; });
       const before = shelf.access();
@@ -96,7 +97,8 @@ test('Twitch Continue watching is available only after its proof, whose answer i
       const reading = shelf.access(); await new Promise(resolve => setTimeout(resolve, 200));
       return { before, after, changes, repeated, reread: [reading, shelf.access(), calls.length - requested], calls: calls.slice(0, requested), pages: pages.map(page => page.entries.map(entry => `${entry.resource.kind}:${entry.resource.identity} ${entry.title} ${entry.availability} ${entry.durationSeconds}`)) };
     };
-    return { proven: await run(401), forbidden: await run(403), answered: await run(200) };
+    // An answer that is not JSON is refused, as on Android (#1552).
+    return { proven: await run(401), forbidden: await run(403), answered: await run(200), text: await run(401, 'text/plain;charset=UTF-8') };
   });
   const shelf = ['video:1 Video 1 UNKNOWN 100', 'video:2 Video 2 UNKNOWN 100'];
   // A proof that holds is kept at the next capability read.
@@ -107,6 +109,8 @@ test('Twitch Continue watching is available only after its proof, whose answer i
   // It runs again at the next capability read, which waits for it.
   expect(result.answered).toEqual({ before: undefined, after: 'NOT_VERIFIED', changes: 2, pages: [], repeated: 0, reread: [undefined, 'NOT_VERIFIED', 1],
     calls: ['gql.twitch.tv sentinel FollowedStreamsContinueWatching'] });
+  expect(result.text.after).toBe('NOT_VERIFIED');
+  expect(result.text.calls).toEqual(['gql.twitch.tv sentinel FollowedStreamsContinueWatching', 'gql.twitch.tv token FollowedStreamsContinueWatching']);
 });
 
 // Android's TwitchBroadcasterRetryGate: a rate-limited identity request holds

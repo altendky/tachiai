@@ -1,5 +1,5 @@
 import type { IpcMain, WebContents } from 'electron';
-import { TWITCH_APP_DOCUMENT_LIMIT, validTwitchAppInstance, validTwitchAppRevision } from '#shared/twitch-app-grant';
+import { twitchAppDocumentLimit, validTwitchAppInstance, validTwitchAppRevision } from '#shared/twitch-app-grant';
 import { checkingModel } from './core.js';
 import { isAppUrl } from './policy.js';
 import { fromAppFrame } from './route-ipc.js';
@@ -37,7 +37,7 @@ export function installTwitchAccountIpc(ipc: IpcMain, appWindows: ReadonlySet<We
     });
   handle(TWITCH_ACCOUNT_CHANNELS.read, args => args.length === 1, ([id]) => store.read(id));
   handle(TWITCH_ACCOUNT_CHANNELS.replace, args => args.length === 3 && (args[1] === null || validTwitchAppRevision(checkingModel(), args[1])) &&
-    typeof args[2] === 'string' && args[2].length <= TWITCH_APP_DOCUMENT_LIMIT, ([id, revision, document]) => store.replace(id, revision, document), true);
+    typeof args[2] === 'string' && args[2].length <= twitchAppDocumentLimit(checkingModel()), ([id, revision, document]) => store.replace(id, revision, document), true);
   handle(TWITCH_ACCOUNT_CHANNELS.clear, args => args.length === 1, ([id]) => store.clear(id), true);
   handle(TWITCH_ACCOUNT_CHANNELS.migrate, args => args.length === 2 && formerSize(args[1]),
     ([id, record]) => store.migrate(id, record), true);

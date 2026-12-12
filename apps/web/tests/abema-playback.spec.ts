@@ -768,12 +768,15 @@ test('template/BaseURL resolution is admitted only after the SDK publishes exact
         try { await policy.admit(1, { method: 'GET', body: null, uris: [uri + '-sibling'], headers: {} } as any, { stream, type: 1 } as any); } catch {}
         sibling = policy.boundary;
       } catch (error) { errorCode = typeof (error as any)?.code === 'number' ? (error as any).code : -1; }
-      cases.push({ exact, boundary: policy.boundary, sibling, errorCode }); await parser.stop();
+      cases.push({ exact, boundary: policy.boundary, sibling, errorCode, approval: policy.mediaApprovalNeeded() }); await parser.stop();
     }
     return cases;
   });
-  expect(result).toEqual([{ exact: true, boundary: 'UNDECLARED', sibling: 'UNDECLARED', errorCode: 0 },
-    { exact: false, boundary: 'RESOURCE', sibling: 'NONE', errorCode: -1 }, { exact: false, boundary: 'RESOURCE', sibling: 'NONE', errorCode: -1 }]);
+  // Only the foreign origin is pending the core's CDN review (#1553); a
+  // family file refused for its query is not.
+  expect(result).toEqual([{ exact: true, boundary: 'UNDECLARED', sibling: 'UNDECLARED', errorCode: 0, approval: false },
+    { exact: false, boundary: 'RESOURCE', sibling: 'NONE', errorCode: -1, approval: true },
+    { exact: false, boundary: 'RESOURCE', sibling: 'NONE', errorCode: -1, approval: false }]);
 });
 
 test('concurrent cleanup waits for retirement; failed retirement and cancellation cannot admit replacement', async ({ page }) => {

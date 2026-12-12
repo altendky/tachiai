@@ -1,0 +1,31 @@
+{
+  "function": "twitch_refresh_acceptance",
+  "description": "A refreshed token's deadlines: its stated expiry from its request, and the refresh's acceptance budget or that expiry if sooner (TwitchCatalogSession.refreshed).",
+  "cases": [
+    {
+      "name": "a token lifetime longer than the budget",
+      "input": {"beganMs":1000,"requestedMs":2000,"tokenLifetimeMs":14400000},
+      "expected": {"tokenDeadlineMs":14402000,"acceptanceDeadlineMs":31000}
+    },
+    {
+      "name": "a token expiring within the budget",
+      "input": {"beganMs":1000,"requestedMs":2000,"tokenLifetimeMs":1000},
+      "expected": {"tokenDeadlineMs":3000,"acceptanceDeadlineMs":3000}
+    },
+    {
+      "name": "no stated lifetime is bounded by the budget alone",
+      "input": {"beganMs":1000,"requestedMs":2000,"tokenLifetimeMs":null},
+      "expected": {"tokenDeadlineMs":null,"acceptanceDeadlineMs":31000}
+    },
+    {
+      "name": "the budget starts when the refresh began, not at its request",
+      "input": {"beganMs":0,"requestedMs":29000,"tokenLifetimeMs":60000},
+      "expected": {"tokenDeadlineMs":89000,"acceptanceDeadlineMs":30000}
+    },
+    {
+      "name": "a negative start has no budget",
+      "input": {"beganMs":-1,"requestedMs":0,"tokenLifetimeMs":null},
+      "expected": null
+    }
+  ]
+}

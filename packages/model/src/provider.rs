@@ -285,6 +285,36 @@ pub struct ProviderRemoval {
     pub records: Vec<InstanceRecord>,
 }
 
+/// The full order for a reorder of the shown items: `order` must name every
+/// shown ID (`ids` marks which are shown) exactly once; the hidden IDs follow
+/// in their current order.
+pub(crate) fn shown_order(
+    ids: &[(&str, bool)],
+    order: &[String],
+) -> Result<Vec<String>, ModelError> {
+    let shown = ids.iter().filter(|(_, shown)| *shown).count();
+    if order.len() != shown {
+        return Err(ModelError::new("order", Reason::NotFound));
+    }
+    for (position, id) in order.iter().enumerate() {
+        if order[..position].contains(id) {
+            return Err(ModelError::new(index("order", position), Reason::Duplicate));
+        }
+        if !ids.iter().any(|(item, shown)| *shown && item == id) {
+            return Err(ModelError::new(index("order", position), Reason::NotFound));
+        }
+    }
+    Ok(order
+        .iter()
+        .cloned()
+        .chain(
+            ids.iter()
+                .filter(|(_, shown)| !*shown)
+                .map(|(id, _)| (*id).to_owned()),
+        )
+        .collect())
+}
+
 fn same_name(first: &str, second: &str) -> bool {
     first.to_lowercase() == second.to_lowercase()
 }
@@ -577,6 +607,23 @@ impl ProviderRegistry {
         .checked()
     }
 
+    /// Reorders the instances this version shows (a supported service) to
+    /// `order`, which names each exactly once; any it cannot show keep their
+    /// places, in order, at the end.
+    pub fn reorder_shown(&self, order: &[String]) -> Result<Self, ModelError> {
+        let ids: Vec<(&str, bool)> = self
+            .instances
+            .iter()
+            .map(|instance| {
+                (
+                    instance.id.as_str(),
+                    !matches!(instance.service, Service::Unsupported { .. }),
+                )
+            })
+            .collect();
+        self.reorder(&shown_order(&ids, order)?)
+    }
+
     /// The body without an envelope (also used inside the setup bundle).
     pub fn body(&self, writer: ObjectWriter, path: &str) -> Result<ObjectWriter, ModelError> {
         let instances = self
@@ -720,6 +767,17 @@ pub fn provider_registry_reorder(
     order: Vec<String>,
 ) -> Result<ProviderRegistry, RecordError> {
     Ok(registry.reorder(&order)?)
+}
+
+/// Reorders the instances this version shows to `order`, which names each
+/// exactly once; instances of a service it does not offer keep their places,
+/// in order, at the end (the setup screens' reorder).
+#[export]
+pub fn provider_registry_reorder_shown(
+    registry: ProviderRegistry,
+    order: Vec<String>,
+) -> Result<ProviderRegistry, RecordError> {
+    Ok(registry.reorder_shown(&order)?)
 }
 
 /// Why a route pool is invalid, or `None`.

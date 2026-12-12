@@ -992,7 +992,22 @@ wait for the proof when it loads an instance, and a proof that failed runs again
 at the next load. Behind the scenes, the requests go through the account's own
 GraphQL request with the account's client ID. Android's per-instance admission
 poisoning and cleanup receipts have no web counterpart: a page cannot leave an
-HTTP request it no longer owns.
+HTTP request it no longer owns. The order of the proof's requests, the answer's
+content type and the failure mapping are the core's too
+([#1552](https://github.com/altendky/tachiai/issues/1552)). A browser reports
+the declared length of the encoded body rather than of the body it decodes,
+and its own transport already refuses a body of another length, so the web
+passes no declared length to the core's answer rule.
+
+### Twitch listing continuations on web and desktop
+
+Web and desktop scope, hand out and take Twitch listing continuations by the
+shared core's rules, as Android does
+([#1552](https://github.com/altendky/tachiai/issues/1552)): a random handle in
+place of Twitch's cursor, used once by the listing that received it, with the
+oldest forgotten past the core's limit. Behind the scenes, Android binds each
+continuation to its instance and grant generation. The web keeps them per
+account and forgets them when access is lost, so it passes no owner.
 
 ### ABEMA media URL rules on web and desktop
 
@@ -1037,6 +1052,18 @@ seconds after the packet's clock sample, and the license URL expanded from
 the gateway's template. Android's native host selects and plays in one
 process and has no such hand-off; these checks do not change which replays
 play.
+
+The provider frame also reviews the origin of each declared file it refuses
+with its copy of the core's CDN review, as Android's `reviewCdn` does
+([#1553](https://github.com/altendky/tachiai/issues/1553)): an origin outside
+the approved family is pending approval, and the feed fails as Android's
+MEDIA_APPROVAL_REQUIRED, whatever else failed. Two mechanisms differ without
+changing what the viewer shows. Android also reviews the selected manifest,
+but only after its source binding accepted it on the approved family, so that
+review never pends; the web refuses a source outside the family in the same
+place, before any review. Android records each review in its app-private
+`abema-cdn-review.tsv` journal for a developer audit; the web and desktop
+keep no journal.
 
 ### ABEMA DASH manifest model on web
 
@@ -1618,7 +1645,14 @@ browser send it over the route with its headers reduced to the same `Accept`
 and Origin, refuses the same redirects and CORS grants, and drops its cookies.
 ABEMA's file inputs still open the system file chooser on desktop, because
 Electron offers no way to refuse them without injecting script; Android
-answers the chooser with no file. The window's session uses the app session's route
+answers the chooser with no file. Both follow the core's approval policy for
+**Sign in again**'s reset, which fails the sign-in when it has not finished
+within its deadline, and check the sign-in's attempt at the policy's owner
+interval; desktop also ends a sign-in as soon as its route is replaced, from
+its route events ([#1553](https://github.com/altendky/tachiai/issues/1553)).
+Android's route preparation wait and lease cleanup margins have no desktop
+counterpart, as the window does not lease a route.
+The window's session uses the app session's route
 dispatcher rather than a per-window route, so ABEMA's routed hosts include the
 sign-in pages' (`auth.abema.tv` and `*.abema-tv.com`). Saved grants are
 the shared model's ABEMA grant record

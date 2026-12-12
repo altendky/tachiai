@@ -1,0 +1,17 @@
+{
+  "function": "twitch_listing_distinct",
+  "description": "Which of a page's rows are listed (TwitchProviderCatalog.page; the web's TwitchAppCatalog.browse): each entry key once, its first row.",
+  "cases": [
+    {"name": "no rows", "input": {"keys": []}, "expected": []},
+    {
+      "name": "a repeated row is listed once",
+      "input": {"keys": [
+        {"provider": "twitch", "kind": "broadcaster", "identity": "1", "intent": "CHANNEL"},
+        {"provider": "twitch", "kind": "broadcaster", "identity": "2", "intent": "CHANNEL"},
+        {"provider": "twitch", "kind": "broadcaster", "identity": "1", "intent": "CHANNEL"},
+        {"provider": "twitch", "kind": "video", "identity": "1", "intent": "VIDEO"}
+      ]},
+      "expected": [0, 1, 3]
+    }
+  ]
+}

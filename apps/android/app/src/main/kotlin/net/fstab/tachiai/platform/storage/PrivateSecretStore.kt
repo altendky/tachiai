@@ -5,11 +5,19 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import net.fstab.tachiai.model.DocumentByteLimits
+import net.fstab.tachiai.model.documentByteLimits
 
 internal const val PRIVATE_SECRET_LIMIT = 8192
-// Shared-model document slots (#991): the model enforces each document's own
-// byte limit (at most 1 MiB, its setup bundle's); the container only bounds it.
-internal const val MODEL_DOCUMENT_LIMIT = 1024 * 1024
+// Shared-model document slots (#991): each slot bounds its record by its own
+// document's byte limit, the model's (document_byte_limits), which the model
+// also enforces.
+internal val MODEL_DOCUMENT_LIMITS: DocumentByteLimits = documentByteLimits()
+// The largest model document (its setup bundle's), for checks across slots.
+internal val MODEL_DOCUMENT_LIMIT: Int = with(MODEL_DOCUMENT_LIMITS) {
+    listOf(providerRegistry, streamList, viewerSelection, textSettings, pairOffsets, replayPositions, routeInventory,
+        abemaGrant, twitchGrant, setupBundle).max().toInt()
+}
 private const val ENVELOPE_HEADER = 13 // Version plus 12-byte random GCM IV.
 
 internal interface PrivateSecretStore {

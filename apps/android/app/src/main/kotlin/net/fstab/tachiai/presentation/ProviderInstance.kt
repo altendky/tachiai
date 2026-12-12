@@ -39,17 +39,3 @@ internal fun defaultProviderInstances(setups: Map<PrototypeService, ProviderSetu
     legacyProviderSetups(defaultSourceSetups())): List<ProviderInstance> =
     providerRegistryUncommittedDefault().instances.mapNotNull { it.android() }
         .map { it.copy(setup = checkNotNull(setups[it.service])) }
-
-internal data class PrototypeFeedChoice(val source: PrototypeSource, val instanceId: String) {
-    init { require(validProviderInstanceId(instanceId)) }
-    fun resolve(instances: List<ProviderInstance>): ProviderInstance? =
-        instances.singleOrNull { it.id == instanceId && it.service == source.service }
-}
-
-// WebView's ABEMA proxy override is process-wide, even for independent provider instances.
-internal fun compatibleAbemaInstanceRoutes(feeds: List<PrototypeFeedChoice>, canonicalRoutes: Map<String, String>): Boolean {
-    val ids = feeds.filter { it.source.service == PrototypeService.ABEMA }.map { it.instanceId }.distinct()
-    // The shared core's rule (R5): a single instance's missing route remains
-    // an ordinary per-feed route failure.
-    return net.fstab.tachiai.core.sharedRouteCompatible(ids.map { canonicalRoutes[it] })
-}

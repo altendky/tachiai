@@ -24,6 +24,11 @@ internal fun legacyConfiguredSources(instance: ProviderInstance, setups: Map<Pro
 internal fun legacyTwitchLiveSource(source: ConfiguredSource): Boolean =
     pickerLegacyTwitchLive(source.instanceId, source.id, source.entry.resource.coreKey())
 
+// A former built-in stream bound to a provider instance.
+internal data class PrototypeFeedChoice(val source: PrototypeSource, val instanceId: String) {
+    init { require(validProviderInstanceId(instanceId)) }
+}
+
 internal fun configuredChoice(choice: PrototypeFeedChoice) =
     ConfiguredFeedChoice(configuredLegacyId(choice.instanceId, choice.source), choice.instanceId)
 

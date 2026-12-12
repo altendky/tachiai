@@ -35,7 +35,6 @@ internal data class PrototypeSelection(
     init { require(validProviderInstanceId(aInstanceId) && validProviderInstanceId(bInstanceId)) }
     // Duplicate source choices are intentional: each slot owns a separate host.
     val sources get() = listOf(a, b)
-    val feeds get() = listOf(PrototypeFeedChoice(a, aInstanceId), PrototypeFeedChoice(b, bInstanceId))
 }
 
 internal enum class PrototypeSlot { A, B }

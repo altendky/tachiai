@@ -832,7 +832,7 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | A routed request's own rules | `routed_connection_limits`, `routed_timeout_ms`, `routed_request_header_valid`, `routed_request_method` | `RoutedHttpsConnection` |
 | Route host allowlists | `route_purpose_hosts`, `route_provider_hosts`, `route_host_list_valid`, `route_host_match` | `RoutePurpose.allowedHosts`; the Go route bridge keeps its own matcher (`internal/hostmatch`), tested against the same vectors in `conformance/routes` |
 | Startup stops (R2) | `route_startup_terminal_phase`, `route_startup_stop_replaces` | `ProviderRouteStartup`'s stops after the engine dropped its scope |
-| Shared effective route (R5) | `shared_route_compatible` | `effectiveRoutePlan`, `compatibleAbemaInstanceRoutes` |
+| Shared effective route (R5) | `shared_route_compatible` | `effectiveRoutePlan` |
 | Engine sharing | `route_engine_lease`, `route_engine_timings`, `route_configuration_names` | `RouteEngineOwner`; a playing viewer's settings check |
 | A lease's own requests | `route_open_url_valid`, `route_open_allowed`, `route_purpose_isolated`, `route_purpose_progressing` | `RouteSession.open`, `RoutedHttpsConnection` |
 | Route refusal lines (#1500) | `route_refusal_line` | `RouteRefusalLog`; desktop writes no refusal lines |

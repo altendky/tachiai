@@ -10,11 +10,7 @@ class ProviderInstanceTest {
         assertEquals(defaultProviderInstanceId(PrototypeService.ABEMA), initial.aInstanceId)
         assertEquals(defaultProviderInstanceId(PrototypeService.TWITCH), initial.bInstanceId)
     }
-    @Test fun missingOrWrongTypeInstanceCannotFallBackToTheDefault() {
-        val stale = PrototypeFeedChoice(PrototypeSource.TWITCH_LIVE, other.id)
-        val wrongType = stale.copy(instanceId = defaultProviderInstanceId(PrototypeService.ABEMA))
-        assertNull(stale.resolve(defaultProviderInstances()))
-        assertNull(wrongType.resolve(defaultProviderInstances() + other))
+    @Test fun instanceIdsMustBeCanonicalAndKeepReservedServices() {
         assertThrows(IllegalArgumentException::class.java) { other.copy(id = "../grant") }
         assertThrows(IllegalArgumentException::class.java) { other.copy(id = defaultProviderInstanceId(PrototypeService.ABEMA)) }
     }

@@ -223,6 +223,7 @@ final class RouteSpikeModel: ObservableObject {
     private var started = false
     private let startedAt = Date()
     private var directInterruptions = 0
+    private var returns = 0
     private var observers: [any NSObjectProtocol] = []
 
     init(configuration: RouteSpikeConfiguration) {
@@ -452,9 +453,7 @@ final class RouteSpikeModel: ObservableObject {
         do {
             let lease = try await SpikeLease.open(peer)
             peer.peer.reset()
-            let proxied = URLSessionConfiguration.ephemeral
-            proxied.proxyConfigurations = [lease.proxy]
-            let session = URLSession(configuration: proxied)
+            let session = self.session(lease)
             note("\(name): URLSession with proxy, redirected fetch: \(await fetch(session)); peer saw \(peer.report())")
             peer.peer.reset()
             note("\(name): URLSession without proxy: \(await fetch(URLSession(configuration: .ephemeral))); peer saw \(peer.report())")
@@ -494,34 +493,70 @@ final class RouteSpikeModel: ObservableObject {
 
     /// Keeps both kinds of routed player running on one route and logs the
     /// state every few seconds, so the app can be sent away and brought back.
+    /// After a return it first records what survived, then brings the peer back
+    /// (its sockets live in this app too, unlike a real one), and only then
+    /// starts a new route.
     private func hold(_ peer: SpikePeer) async {
         begin("hold")
         do {
-            let lease = try await SpikeLease.open(peer)
+            var lease = try await SpikeLease.open(peer)
             let view = makeWeb(lease)
             guard await loadPage(view) else {
                 note("hold: page did not load")
                 return
             }
-            _ = await script(view, "return start(source)", ["source": RouteSpikeSource.absolute])
-            guard let gateway = SpikeGateway(lease, mapURIs: false), let url = gateway.local(RouteSpikeSource.relative) else {
-                throw RouteSpikeFailure(stage: "gateway")
+            var gateway: SpikeGateway?
+            func play() async {
+                _ = await script(view, "return start(source)", ["source": RouteSpikeSource.absolute])
+                gateway = SpikeGateway(lease, mapURIs: false)
+                routed.volume = 0
+                if let url = gateway?.local(RouteSpikeSource.relative) {
+                    routed.replaceCurrentItem(with: AVPlayerItem(url: url))
+                    routed.play()
+                }
             }
-            routed.volume = 0
-            routed.replaceCurrentItem(with: AVPlayerItem(url: url))
-            routed.play()
-            let proxied = URLSessionConfiguration.ephemeral
-            proxied.proxyConfigurations = [lease.proxy]
-            let session = URLSession(configuration: proxied)
-            while !Task.isCancelled {
+            func record(_ stage: String) async -> Bool {
                 let state = await webState(view)
-                let ping = await fetch(session)
-                note("hold: web \(state.line) | gateway \(playerLine(routed)) | route \(ping) | peer \(peer.report())", keep: 8)
+                let ping = await fetch(session(lease))
+                note("hold \(stage): web \(state.line) | gateway \(playerLine(routed)) | direct \(directLine()) | route \(ping) | peer \(peer.report())")
+                peer.peer.reset()
+                return ping.hasPrefix("http 200")
+            }
+            await play()
+            var seen = returns
+            while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
+                guard returns != seen else {
+                    _ = await record("steady")
+                    continue
+                }
+                seen = returns
+                var survived = await record("after return, +5 s")
+                if !survived {
+                    note("hold: peer rebound \(await peer.setUp(false)) \(await peer.setUp(true))")
+                    try? await Task.sleep(for: .seconds(8))
+                    survived = await record("same route, peer back")
+                }
+                if !survived {
+                    let closed = await lease.close()
+                    gateway?.gateway.close()
+                    lease = try await SpikeLease.open(peer)
+                    view.configuration.websiteDataStore.proxyConfigurations = [lease.proxy]
+                    note("hold: old route closed \(closed), new route started")
+                    await play()
+                    try? await Task.sleep(for: .seconds(12))
+                    _ = await record("new route")
+                }
             }
         } catch {
             note("hold: failed at \((error as? RouteSpikeFailure)?.stage ?? "unexpected")")
         }
+    }
+
+    private func session(_ lease: SpikeLease) -> URLSession {
+        let proxied = URLSessionConfiguration.ephemeral
+        proxied.proxyConfigurations = [lease.proxy]
+        return URLSession(configuration: proxied)
     }
 
     // MARK: The web pane
@@ -665,7 +700,7 @@ final class RouteSpikeModel: ObservableObject {
         ]
         for (name, label) in lifecycle {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { () -> Void in self?.note("app \(label)") }
+                MainActor.assumeIsolated { () -> Void in self?.lifecycleChanged(label) }
             })
         }
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] _ in
@@ -675,6 +710,14 @@ final class RouteSpikeModel: ObservableObject {
             // The public stream is a replay; loop pane B.
             MainActor.assumeIsolated { () -> Void in self?.loopDirect() }
         })
+    }
+
+    private func lifecycleChanged(_ label: String) {
+        note("app \(label)")
+        if label == "foreground" {
+            returns += 1
+            direct.play()
+        }
     }
 
     private func loopDirect() {
@@ -691,10 +734,10 @@ final class RouteSpikeModel: ObservableObject {
         note("== \(name)")
     }
 
-    private func note(_ text: String, keep: Int = 60) {
+    private func note(_ text: String) {
         routeLog("t=\(elapsed()) \(text)")
         results.append("\(elapsed())s \(text)")
-        if results.count > keep { results.removeFirst(results.count - keep) }
+        if results.count > 80 { results.removeFirst() }
     }
 }
 

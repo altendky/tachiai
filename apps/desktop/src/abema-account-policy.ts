@@ -66,7 +66,6 @@ export function abemaGrantDeviceId(core: AbemaAccountCore, grant: AbemaAccountGr
 }
 
 export const ABEMA_SERVICE_ORIGIN = 'https://api.p-c3-e.abema-tv.com';
-export const ABEMA_ACCOUNT_START = 'https://abema.tv/account';
 // The account's profile and email registration, in the core's request grammar (#1374).
 export const abemaProfileUrl = (core: AbemaAccountCore, userId: string) => core.abemaRequestUrl({ kind: 'profile', userId }) ?? refused();
 export const abemaEmailUrl = (core: AbemaAccountCore, userId: string) => core.abemaRequestUrl({ kind: 'email', userId }) ?? refused();

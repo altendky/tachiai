@@ -7,6 +7,7 @@
 //! monotonic milliseconds. Arithmetic wraps like Android's `Long`, except
 //! where a rule says otherwise.
 
+use crate::AbemaAccountCheck;
 use crate::AbemaAccountFailure;
 use crate::AbemaReadinessStatus;
 use crate::export;
@@ -505,6 +506,73 @@ pub fn abema_renewal_failure_result(failure: AbemaAccountFailure) -> AbemaRenewa
             AbemaRenewalResult::InteractionRequired
         }
         F::Temporary | F::CleanupFailed => AbemaRenewalResult::TemporaryFailure,
+    }
+}
+
+/// One step of verifying an automatic renewal's candidate grant, in order.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaRenewalCandidateStep {
+    /// The renewal browser closed, with a candidate grant or without.
+    Delivered { present: bool },
+    /// Whether the candidate's bearer decodes to its stated expiry.
+    Decoded { consistent: bool },
+    /// The candidate's profile check.
+    Profile { check: AbemaAccountCheck },
+    /// The candidate's email registration check.
+    Email { check: AbemaAccountCheck },
+    /// Whether the candidate is the saved account's user, still `eligible`
+    /// (the renewal current and the candidate before its own expiry), and
+    /// expires later than the saved grant (`extends`).
+    Adoption {
+        same_user: bool,
+        eligible: bool,
+        extends: bool,
+    },
+    /// An account step failed.
+    Failed { failure: AbemaAccountFailure },
+}
+
+/// How a candidate step ends the renewal, or `None` to go on (after
+/// [`AbemaRenewalCandidateStep::Adoption`], to replace the saved grant).
+/// No candidate, a failed profile or email check, a renewal no longer
+/// eligible and a candidate that does not extend the saved grant fail
+/// temporarily; one that does not decode as stated is cancelled. A different
+/// registered account needs the user to choose it while still eligible, and
+/// is cancelled otherwise. A failed account step is a storage failure or a
+/// cancellation as it was, and temporary otherwise (Android's
+/// `AbemaAccountRenewalOperation`).
+#[export]
+pub fn abema_renewal_candidate_verdict(
+    step: AbemaRenewalCandidateStep,
+) -> Option<AbemaRenewalResult> {
+    use AbemaRenewalCandidateStep as S;
+    use AbemaRenewalResult as R;
+    match step {
+        S::Delivered { present: false } => Some(R::TemporaryFailure),
+        S::Decoded { consistent: false } => Some(R::Cancelled),
+        S::Profile { check } | S::Email { check } if check != AbemaAccountCheck::Verified => {
+            Some(R::TemporaryFailure)
+        }
+        S::Adoption {
+            same_user: false,
+            eligible,
+            ..
+        } => Some(if eligible {
+            R::InteractionRequired
+        } else {
+            R::Cancelled
+        }),
+        S::Adoption {
+            eligible: false, ..
+        }
+        | S::Adoption { extends: false, .. } => Some(R::TemporaryFailure),
+        S::Failed { failure } => Some(match failure {
+            AbemaAccountFailure::StorageFailed => R::StorageFailure,
+            AbemaAccountFailure::Cancelled => R::Cancelled,
+            _ => R::TemporaryFailure,
+        }),
+        _ => None,
     }
 }
 

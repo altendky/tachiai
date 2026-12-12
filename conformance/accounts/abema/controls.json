@@ -1,0 +1,788 @@
+{
+  "function": "abema_account_controls",
+  "description": "The account section's controls (Android's AbemaAccountConnectionScreen): Cancel after half a second pending, otherwise Open account or Connect by email, and which controls are enabled.",
+  "cases": [
+    {
+      "name": "idle, missing",
+      "input": {
+        "status": "missing",
+        "progress": "idle",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "idle, unverified",
+      "input": {
+        "status": "unverified",
+        "progress": "idle",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "idle, paused",
+      "input": {
+        "status": "paused",
+        "progress": "idle",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "idle, connected",
+      "input": {
+        "status": "connected",
+        "progress": "idle",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "idle, reconnectRequired",
+      "input": {
+        "status": "reconnectRequired",
+        "progress": "idle",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "idle, notVerified",
+      "input": {
+        "status": "notVerified",
+        "progress": "idle",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "idle, temporary",
+      "input": {
+        "status": "temporary",
+        "progress": "idle",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "idle, storageFailed",
+      "input": {
+        "status": "storageFailed",
+        "progress": "idle",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "missing, idle",
+      "input": {
+        "status": "missing",
+        "progress": "idle",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "missing, reading",
+      "input": {
+        "status": "missing",
+        "progress": "reading",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": false,
+        "menuEnabled": true,
+        "actionsEnabled": false,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "missing, preparing",
+      "input": {
+        "status": "missing",
+        "progress": "preparing",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "missing, checking",
+      "input": {
+        "status": "missing",
+        "progress": "checking",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "missing, renewing",
+      "input": {
+        "status": "missing",
+        "progress": "renewing",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "missing, approvalReady",
+      "input": {
+        "status": "missing",
+        "progress": "approvalReady",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "missing, waitingApproval",
+      "input": {
+        "status": "missing",
+        "progress": "waitingApproval",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "missing, polling",
+      "input": {
+        "status": "missing",
+        "progress": "polling",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "missing, forgetting",
+      "input": {
+        "status": "missing",
+        "progress": "forgetting",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": false,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "missing, enforcementProven",
+      "input": {
+        "status": "missing",
+        "progress": "enforcementProven",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "missing, enforcementNotProven",
+      "input": {
+        "status": "missing",
+        "progress": "enforcementNotProven",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "busy",
+      "input": {
+        "status": "connected",
+        "progress": "idle",
+        "busy": true,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "mainEnabled": false,
+        "menuEnabled": true,
+        "actionsEnabled": false,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "not ready",
+      "input": {
+        "status": "connected",
+        "progress": "idle",
+        "busy": false,
+        "ready": false,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "mainEnabled": false,
+        "menuEnabled": false,
+        "actionsEnabled": false,
+        "forgetEnabled": false,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "not enabled",
+      "input": {
+        "status": "missing",
+        "progress": "idle",
+        "busy": false,
+        "ready": true,
+        "enabled": false,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": false,
+        "menuEnabled": false,
+        "actionsEnabled": false,
+        "forgetEnabled": false,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "not ready, forgetting",
+      "input": {
+        "status": "connected",
+        "progress": "forgetting",
+        "busy": false,
+        "ready": false,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "mainEnabled": false,
+        "menuEnabled": false,
+        "actionsEnabled": false,
+        "forgetEnabled": false,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "pending just now",
+      "input": {
+        "status": "missing",
+        "progress": "preparing",
+        "busy": true,
+        "ready": true,
+        "enabled": true,
+        "pending": true,
+        "pendingElapsedMs": 0
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": false,
+        "menuEnabled": true,
+        "actionsEnabled": false,
+        "forgetEnabled": true,
+        "pendingRevealMs": 500
+      }
+    },
+    {
+      "name": "pending 200 ms",
+      "input": {
+        "status": "missing",
+        "progress": "waitingApproval",
+        "busy": true,
+        "ready": true,
+        "enabled": true,
+        "pending": true,
+        "pendingElapsedMs": 200
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": false,
+        "menuEnabled": true,
+        "actionsEnabled": false,
+        "forgetEnabled": true,
+        "pendingRevealMs": 300
+      }
+    },
+    {
+      "name": "pending 499 ms",
+      "input": {
+        "status": "missing",
+        "progress": "waitingApproval",
+        "busy": true,
+        "ready": true,
+        "enabled": true,
+        "pending": true,
+        "pendingElapsedMs": 499
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": false,
+        "menuEnabled": true,
+        "actionsEnabled": false,
+        "forgetEnabled": true,
+        "pendingRevealMs": 1
+      }
+    },
+    {
+      "name": "pending half a second",
+      "input": {
+        "status": "missing",
+        "progress": "waitingApproval",
+        "busy": true,
+        "ready": true,
+        "enabled": true,
+        "pending": true,
+        "pendingElapsedMs": 500
+      },
+      "expected": {
+        "showCancel": true,
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": false,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "pending longer, connected",
+      "input": {
+        "status": "connected",
+        "progress": "waitingApproval",
+        "busy": true,
+        "ready": true,
+        "enabled": true,
+        "pending": true,
+        "pendingElapsedMs": 60000
+      },
+      "expected": {
+        "showCancel": true,
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": false,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "pending, forgetting",
+      "input": {
+        "status": "connected",
+        "progress": "forgetting",
+        "busy": true,
+        "ready": true,
+        "enabled": true,
+        "pending": true,
+        "pendingElapsedMs": 1000
+      },
+      "expected": {
+        "showCancel": true,
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "mainEnabled": false,
+        "menuEnabled": true,
+        "actionsEnabled": false,
+        "forgetEnabled": false,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "pending, not ready",
+      "input": {
+        "status": "missing",
+        "progress": "waitingApproval",
+        "busy": true,
+        "ready": false,
+        "enabled": true,
+        "pending": true,
+        "pendingElapsedMs": 1000
+      },
+      "expected": {
+        "showCancel": true,
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "mainEnabled": false,
+        "menuEnabled": false,
+        "actionsEnabled": false,
+        "forgetEnabled": false,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "pending, not enabled",
+      "input": {
+        "status": "missing",
+        "progress": "waitingApproval",
+        "busy": true,
+        "ready": true,
+        "enabled": false,
+        "pending": true,
+        "pendingElapsedMs": 1000
+      },
+      "expected": {
+        "showCancel": true,
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "mainEnabled": false,
+        "menuEnabled": false,
+        "actionsEnabled": false,
+        "forgetEnabled": false,
+        "pendingRevealMs": null
+      }
+    },
+    {
+      "name": "pending idle and not busy",
+      "input": {
+        "status": "missing",
+        "progress": "idle",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": true,
+        "pendingElapsedMs": 100
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": false,
+        "menuEnabled": true,
+        "actionsEnabled": false,
+        "forgetEnabled": true,
+        "pendingRevealMs": 400
+      }
+    },
+    {
+      "name": "a clock before the pending start",
+      "input": {
+        "status": "missing",
+        "progress": "idle",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": true,
+        "pendingElapsedMs": -20
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainEnabled": false,
+        "menuEnabled": true,
+        "actionsEnabled": false,
+        "forgetEnabled": true,
+        "pendingRevealMs": 500
+      }
+    },
+    {
+      "name": "elapsed without pending",
+      "input": {
+        "status": "connected",
+        "progress": "idle",
+        "busy": false,
+        "ready": true,
+        "enabled": true,
+        "pending": false,
+        "pendingElapsedMs": 900
+      },
+      "expected": {
+        "showCancel": false,
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "mainEnabled": true,
+        "menuEnabled": true,
+        "actionsEnabled": true,
+        "forgetEnabled": true,
+        "pendingRevealMs": null
+      }
+    }
+  ]
+}

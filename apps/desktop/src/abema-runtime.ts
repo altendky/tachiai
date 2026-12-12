@@ -16,7 +16,7 @@ import type { ProxyLogin } from './route-manager.js';
 
 export interface RuntimePin { name: string; url: string; size: number; sha256: string }
 
-export type RuntimeCore = Pick<TachiaiCore, 'abemaPublicBundles' | 'abemaPublicBundleLimits'>;
+export type RuntimeCore = Pick<TachiaiCore, 'abemaPublicBundles' | 'abemaPublicBundleLimits' | 'abemaPublicBundleResponse'>;
 
 // The web build's core then eme bundles, in the order the prepare script
 // publishes them: the shared core's pins (#1374), which it reads from
@@ -33,7 +33,6 @@ export const RUNTIME_MANIFEST = 'manifest.json';
 // authorization or license data.
 export const RUNTIME_CACHE = 'abema-public-bundles';
 const SHA256 = /^[0-9a-f]{64}$/;
-const JAVASCRIPT_TYPES = ['application/javascript', 'text/javascript', 'application/x-javascript'];
 
 // Byte for byte the prepare script's manifest.
 export const runtimeManifest = (pins: readonly RuntimePin[]) =>
@@ -82,7 +81,7 @@ export function abemaRuntimeLimits(core: RuntimeCore): RuntimeLimits {
 // One pinned file, streamed with a size bound and verified. `admitted` is
 // asked before the request and between chunks, so a route that stops being
 // ready ends the download.
-export async function downloadPinned(pin: RuntimePin, fetch: RuntimeFetch, admitted: (url: string) => boolean,
+export async function downloadPinned(core: RuntimeCore, pin: RuntimePin, fetch: RuntimeFetch, admitted: (url: string) => boolean,
   pins: readonly RuntimePin[], limits: RuntimeLimits): Promise<Buffer> {
   if (!runtimeUrlAllowed(pin.url, pins) || !admitted(pin.url)) throw refused();
   const life = new AbortController();
@@ -94,12 +93,13 @@ export async function downloadPinned(pin: RuntimePin, fetch: RuntimeFetch, admit
     touch();
     const response = await fetch(pin.url, life.signal);
     active();
-    if (response.status !== 200 || response.url !== pin.url) throw refused();
-    const type = response.headers['content-type']?.split(';')[0].trim().toLowerCase();
-    if (!type || !JAVASCRIPT_TYPES.includes(type)) throw refused();
-    // A declared length must be the pinned one, unless it counts encoded bytes.
-    const encoding = response.headers['content-encoding']?.trim().toLowerCase(), declared = response.headers['content-length'];
-    if (declared !== undefined && (!encoding || encoding === 'identity') && Number(declared) !== pin.size) throw refused();
+    if (response.url !== pin.url) throw refused();
+    // The core's header rule (#1494): a 200 of JavaScript whose declared
+    // length is the pinned one, unless it counts encoded bytes. A length that
+    // is not a number is never the pinned one.
+    const declared = response.headers['content-length'], declaredLength = declared === undefined ? null : Number(declared);
+    if (core.abemaPublicBundleResponse(pin.size, response.status, response.headers['content-type'] ?? null,
+      declaredLength === null ? null : Number.isSafeInteger(declaredLength) ? declaredLength : -1, response.headers['content-encoding'] ?? null) !== 'accepted') throw refused();
     const chunks: Uint8Array[] = [];
     let length = 0;
     for await (const chunk of response.body) {
@@ -163,7 +163,9 @@ export interface RuntimeStoreOptions {
   fetch?: RuntimeFetch;
   // Whether ABEMA's route admits this URL now.
   admitted: (url: string) => boolean;
-  // The pins and limits (abemaRuntimePins and abemaRuntimeLimits).
+  // The core, whose rules a download's response meets, and the pins and
+  // limits (abemaRuntimePins and abemaRuntimeLimits).
+  core: RuntimeCore;
   pins: readonly RuntimePin[];
   limits: RuntimeLimits;
   // How long a fetch waits for ABEMA's route to be ready (the core's route
@@ -229,7 +231,7 @@ export class AbemaRuntimeStore {
     const { fetch, admitted } = this.options;
     if (!fetch) throw refused();
     await this.routeReady(pin.url);
-    const bytes = await downloadPinned(pin, fetch, admitted, this.pins, this.options.limits);
+    const bytes = await downloadPinned(this.options.core, pin, fetch, admitted, this.pins, this.options.limits);
     // Written beside the cache under a fresh name, flushed, then renamed into
     // place; the committed file is read back and verified again.
     const file = join(directory, `${pin.sha256}.js`), temporary = join(directory, `.${randomBytes(12).toString('hex')}.tmp`);

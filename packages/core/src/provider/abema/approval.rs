@@ -27,6 +27,7 @@ const GATEWAY_HOST: &str = "gateway.p-c2-x.abema-tv.com";
 /// ABEMA's account page, the only origin its email request may carry.
 const PAGE_ORIGIN: &str = "https://abema.tv";
 const REGION_ORIGINS: [&str; 2] = [PAGE_ORIGIN, "https://auth.abema.tv"];
+const START_URL: &str = "https://abema.tv/account";
 const EMAIL_PREFIX: &str = "https://api.p-c3-e.abema-tv.com/v1/users/";
 const EMAIL_SUFFIX: &str = "/email";
 /// Android's limit for an automatic renewal's page that starts but never
@@ -39,6 +40,8 @@ const REGION_CHECK_MS: i64 = 15_000;
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AbemaApprovalPolicy {
+    /// The account page a sign-in or an automatic renewal opens first.
+    pub start_url: String,
     /// Hosts its top-level pages may show.
     pub navigation_hosts: Vec<String>,
     /// The two CDN hosts whose `/region` resource the browser fetches itself.
@@ -72,6 +75,7 @@ pub fn abema_approval_policy() -> AbemaApprovalPolicy {
     route_hosts.push(format!("*{PROVIDER_SUFFIX}"));
     route_hosts.extend(strings(&REGION_HOSTS));
     AbemaApprovalPolicy {
+        start_url: START_URL.to_owned(),
         navigation_hosts: strings(&NAVIGATION_HOSTS),
         region_hosts: strings(&REGION_HOSTS),
         region_urls: REGION_HOSTS

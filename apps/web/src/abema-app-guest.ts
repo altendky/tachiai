@@ -153,7 +153,7 @@ export class AbemaAppGuest {
     this.timer = setTimeout(() => this.expire(), budget); options.signal.addEventListener('abort', this.externalAbort, { once: true });
   }
   // The core's ABEMA failure table, once it has loaded.
-  private failures?: Pick<AbemaProviderCore, 'abemaBootstrapFeedFailure'>;
+  private failures?: Pick<AbemaProviderCore, 'abemaBootstrapFeedFailure' | 'feedFailureLimits'>;
   static async prepare(options: AbemaAppGuestOptions): Promise<AbemaAppGuest> {
     const owner = new AbemaAppGuest(options);
     try { owner.failures = await loadAbemaProviderCore(); await owner.prepare(); owner.active(); return owner; }
@@ -179,7 +179,7 @@ export class AbemaAppGuest {
     const value: PlaybackFailure = { stage, ...(phase ? { phase } : {}), ...(workerStage ? { workerStage } : {}),
       ...(status === undefined ? {} : { httpStatus: status }),
       ...(reason ? { reason } : {}), ...(start !== undefined ? { scheduledStartMs: start } : {}) };
-    return new PlaybackFailureError('ABEMA preparation unavailable.', value);
+    return new PlaybackFailureError('ABEMA preparation unavailable.', value, this.failures);
   }
   private active(): void {
     const clock = performance.now(), wall = Date.now();

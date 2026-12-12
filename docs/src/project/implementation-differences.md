@@ -992,7 +992,22 @@ wait for the proof when it loads an instance, and a proof that failed runs again
 at the next load. Behind the scenes, the requests go through the account's own
 GraphQL request with the account's client ID. Android's per-instance admission
 poisoning and cleanup receipts have no web counterpart: a page cannot leave an
-HTTP request it no longer owns.
+HTTP request it no longer owns. The order of the proof's requests, the answer's
+content type and the failure mapping are the core's too
+([#1552](https://github.com/altendky/tachiai/issues/1552)). A browser reports
+the declared length of the encoded body rather than of the body it decodes,
+and its own transport already refuses a body of another length, so the web
+passes no declared length to the core's answer rule.
+
+### Twitch listing continuations on web and desktop
+
+Web and desktop scope, hand out and take Twitch listing continuations by the
+shared core's rules, as Android does
+([#1552](https://github.com/altendky/tachiai/issues/1552)): a random handle in
+place of Twitch's cursor, used once by the listing that received it, with the
+oldest forgotten past the core's limit. Behind the scenes, Android binds each
+continuation to its instance and grant generation. The web keeps them per
+account and forgets them when access is lost, so it passes no owner.
 
 ### ABEMA media URL rules on web and desktop
 
@@ -1802,21 +1817,23 @@ disables Android's jobs and timer; a check still renews. After natural expiry
 the plan retries only a failure with transport evidence that ABEMA was
 unavailable; Android classifies its route transport's evidence, while desktop
 counts a renewal's profile or email request over the route failing before
-ABEMA answered, and has no evidence when the hidden browser fails. A job that
-finds another caller's renewal in flight, or one that just ended, adopts its
-result as its own attempt; Android's job runs on its own `Network` and joins
-only a renewal in flight. A renewal uses ABEMA's single app route
+ABEMA answered, and has no evidence when the hidden browser fails. As on
+Android (#1553), a job joins only another caller's renewal still in flight
+for the same grant and route, adopting the result it publishes; a remembered
+result, or another renewal holding the profile, defers the plan. A renewal
+uses ABEMA's single app route
 rather than a captured job `Network`, so the timer and the job wait, 30
 seconds at a time, while a sign-in holds the browser, the page has not
 reported its routes or ABEMA instances ask for different ones; Android's job
 waits for its network constraint instead. Desktop's renewal admission is
-the core's readiness memo keyed per instance, as Android's coordinator uses
-it: it joins a renewal in flight for the same grant and route, replays a
-remembered result for the cooldown, lets the retry loop relaunch a temporary
-failure, and waits while another renewal still holds the instance's profile,
-on Electron's monotonic clock (`performance.now()`). A job that finds the
-profile held waits 30 seconds without spending its attempt, as for a
-sign-in. Closing an Electron window is synchronous in main, so every
+the core's (`abema_renewal_admission_apply`, #1553) keyed per instance, as
+Android's coordinator and retry loop use it: it decides the saved grant's
+facts in Android's order, joins a renewal in flight for the same grant and
+route, replays a remembered result for the cooldown, lets the retry loop
+relaunch a temporary failure, and waits while another renewal still holds
+the instance's profile, on Electron's monotonic clock (`performance.now()`).
+Desktop has no tentative publication for an observer to join and no
+quarantined instance. Closing an Electron window is synchronous in main, so every
 desktop renewal's cleanup is confirmed: Android's unconfirmed-cleanup result
 and its closed-constant diagnostics are not ported, and desktop logs nothing
 about a renewal. As Android's session does (also from the core), desktop

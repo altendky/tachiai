@@ -1584,6 +1584,36 @@ const MAX_NAME_LENGTH: usize = 40;
 const MAX_NAME_WORDS: usize = 6;
 const MAX_WORD_LENGTH: usize = 20;
 const MAX_NAME_DIGITS: usize = 4;
+/// The longest name a host passes on from a source it does not trust: a
+/// kebab-case name reads shorter as camelCase, and a line writes names over
+/// [`MAX_NAME_LENGTH`] `REDACTED`.
+const MAX_NAME_INPUT: usize = 64;
+/// The longest key a host passes on from a source it does not trust; longer
+/// than every key's name.
+const MAX_KEY_INPUT: usize = 32;
+
+/// What a host takes from a source it does not trust (the desktop app's
+/// page) before the core checks it again: at most `fields` fields, each key
+/// at most `key_length` and each name at most `name_length` UTF-16 code
+/// units.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DiagnosticLimits {
+    pub fields: i32,
+    pub key_length: i32,
+    pub name_length: i32,
+}
+
+/// What a host takes from a source it does not trust; a line writes at most
+/// `fields` fields.
+#[export]
+pub fn diagnostic_limits() -> DiagnosticLimits {
+    DiagnosticLimits {
+        fields: MAX_FIELDS as i32,
+        key_length: MAX_KEY_INPUT as i32,
+        name_length: MAX_NAME_INPUT as i32,
+    }
+}
 
 /// The line for an event: `tag key=value …`, every value checked against its
 /// key and anything else written `REDACTED`. At most 16 fields are written.

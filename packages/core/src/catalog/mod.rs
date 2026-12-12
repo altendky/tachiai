@@ -7,6 +7,10 @@
 //! entries are shown, when results are truncated, which continuations are
 //! refused, when a failure clears the listing, how deep child lists stack
 //! and which tab listings are kept, and when the next page is read.
+//!
+//! The Find streams session ([`find_streams_next`], #1555) composes these
+//! rules and keeps the entries and navigation itself, so its hosts only read,
+//! write and render.
 
 mod duration;
 mod episodes;
@@ -16,6 +20,7 @@ mod labels;
 mod navigation;
 mod page;
 mod replay_length;
+mod session;
 mod startup;
 
 pub use duration::*;
@@ -26,6 +31,7 @@ pub use labels::*;
 pub use navigation::*;
 pub use page::*;
 pub use replay_length::*;
+pub use session::*;
 pub use startup::*;
 
 use crate::export;

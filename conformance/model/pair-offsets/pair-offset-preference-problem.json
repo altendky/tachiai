@@ -1,0 +1,524 @@
+{
+  "function": "pair_offset_preference_problem",
+  "description": "Why a pair-offset preference a host did not make cannot be saved: the offset within a day either way, timestamps and residuals in range, at most 8 HLS samples in increasing sequence with positive durations, safe sums.",
+  "cases": [
+    {
+      "name": "no correspondence",
+      "input": {
+        "preference": {
+          "offsetMs": 26400,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a day ahead",
+      "input": {
+        "preference": {
+          "offsetMs": 86400000,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a day behind",
+      "input": {
+        "preference": {
+          "offsetMs": -86400000,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "beyond a day",
+      "input": {
+        "preference": {
+          "offsetMs": 86400001,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "path": "offsetMs",
+        "reason": {
+          "kind": "outOfRange"
+        }
+      }
+    },
+    {
+      "name": "beyond a day behind",
+      "input": {
+        "preference": {
+          "offsetMs": -86400001,
+          "enabled": false,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "path": "offsetMs",
+        "reason": {
+          "kind": "outOfRange"
+        }
+      }
+    },
+    {
+      "name": "a full correspondence",
+      "input": {
+        "preference": {
+          "offsetMs": 1000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 5000,
+            "bMs": 4000,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1700000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 1,
+                  "startTimeMs": 0,
+                  "durationMs": 6000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 6000,
+                  "durationMs": 6000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "residualMs": -500
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a replay timeline",
+      "input": {
+        "preference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 0,
+            "bMs": 0,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": {
+              "kind": "replay",
+              "durationMs": 1
+            },
+            "bTimeline": null,
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative timestamp",
+      "input": {
+        "preference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": {
+            "aMs": -1,
+            "bMs": 0,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": null,
+            "bTimeline": null,
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "path": "correspondence.aMs",
+        "reason": {
+          "kind": "outOfRange"
+        }
+      }
+    },
+    {
+      "name": "a residual beyond a day",
+      "input": {
+        "preference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 0,
+            "bMs": 0,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": null,
+            "bTimeline": null,
+            "residualMs": 86400001
+          }
+        }
+      },
+      "expected": {
+        "path": "correspondence.residualMs",
+        "reason": {
+          "kind": "outOfRange"
+        }
+      }
+    },
+    {
+      "name": "a replay of no length",
+      "input": {
+        "preference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 0,
+            "bMs": 0,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": null,
+            "bTimeline": {
+              "kind": "replay",
+              "durationMs": 0
+            },
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "path": "correspondence.bTimeline.durationMs",
+        "reason": {
+          "kind": "outOfRange"
+        }
+      }
+    },
+    {
+      "name": "a dash timeline past the largest time",
+      "input": {
+        "preference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 0,
+            "bMs": 0,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 9007199254740991,
+              "periodStartMs": 1
+            },
+            "bTimeline": null,
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "path": "correspondence.aTimeline.periodStartMs",
+        "reason": {
+          "kind": "outOfRange"
+        }
+      }
+    },
+    {
+      "name": "eight samples",
+      "input": {
+        "preference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 0,
+            "bMs": 0,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 0,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 10,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 20,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 30,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 4,
+                  "startTimeMs": 40,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 5,
+                  "startTimeMs": 50,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 6,
+                  "startTimeMs": 60,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 7,
+                  "startTimeMs": 70,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": null,
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "nine samples",
+      "input": {
+        "preference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 0,
+            "bMs": 0,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 0,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 10,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 20,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 30,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 4,
+                  "startTimeMs": 40,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 5,
+                  "startTimeMs": 50,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 6,
+                  "startTimeMs": 60,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 7,
+                  "startTimeMs": 70,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 8,
+                  "startTimeMs": 80,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": null,
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "path": "correspondence.aTimeline.samples",
+        "reason": {
+          "kind": "tooMany",
+          "max": 8
+        }
+      }
+    },
+    {
+      "name": "no samples",
+      "input": {
+        "preference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 0,
+            "bMs": 0,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": []
+            },
+            "bTimeline": null,
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "path": "correspondence.aTimeline.samples",
+        "reason": {
+          "kind": "empty"
+        }
+      }
+    },
+    {
+      "name": "samples out of sequence",
+      "input": {
+        "preference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 0,
+            "bMs": 0,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 2,
+                  "startTimeMs": 0,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 10,
+                  "durationMs": 10,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": null,
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "path": "correspondence.aTimeline.samples[1].sequence",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "a sample of no length",
+      "input": {
+        "preference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 0,
+            "bMs": 0,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": null,
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 0,
+                  "durationMs": 0,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "path": "correspondence.bTimeline.samples[0].durationMs",
+        "reason": {
+          "kind": "outOfRange"
+        }
+      }
+    },
+    {
+      "name": "a sample past the largest time",
+      "input": {
+        "preference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 0,
+            "bMs": 0,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": null,
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 9007199254740991,
+                  "durationMs": 1,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "path": "correspondence.bTimeline.samples[0].durationMs",
+        "reason": {
+          "kind": "outOfRange"
+        }
+      }
+    }
+  ]
+}

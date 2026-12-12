@@ -9,10 +9,10 @@ import { AbemaRenewalLedger, renewalPlanPending, type AbemaRenewalLedgerStorage 
 import type { TachiaiCore } from './core.js';
 import { diagnosticFields, type DiagnosticEntries, type DiagnosticField, type DiagnosticTag } from '#shared/diagnostic-fields';
 import type {
-  AbemaGrantGeneration, AbemaRenewalCompletion, AbemaRenewalPolicy, AbemaRenewalRetryEvent, AbemaRenewalRetryOutcome, AbemaRenewalRetryState,
-  AbemaRenewalOutcome, AbemaRenewalResult as CoreRenewalResult, AbemaRenewalTimerResult, AbemaAccountStatus as CoreAccountStatus,
-  AbemaAccountFailure as CoreAccountFailure, AbemaReadinessConfig, AbemaAccountGrantTimes, AbemaAccountSessionEvent, AbemaAccountSessionState,
-  AbemaReadinessStatus, AbemaReadinessAnswer, AbemaReadinessEvent, AbemaReadinessMemo, AbemaAccountAction, AbemaAccountActivity,
+  AbemaGrantGeneration, AbemaRenewalPolicy, AbemaRenewalAdmissionAnswer, AbemaRenewalAdmissionConfig, AbemaRenewalAdmissionEvent,
+  AbemaRenewalAdmissionState, AbemaRenewalOutcome, AbemaRenewalResult as CoreRenewalResult, AbemaRenewalTimerResult, AbemaAccountStatus as CoreAccountStatus,
+  AbemaAccountFailure as CoreAccountFailure, AbemaAccountGrantTimes, AbemaAccountSessionEvent, AbemaAccountSessionState,
+  AbemaReadinessStatus, AbemaAccountAction, AbemaAccountActivity,
   AbemaAccountProgress as CoreAccountProgress, AbemaCollectionState, AbemaRenewalCandidateStep, CatalogAccess,
 } from '../../../build/core/node/tachiai_core_web.js';
 import { abemaCollectionUrl, abemaMyListResponse, abemaMyListRetryAt, parseAbemaCollection, type AbemaCollectionKind, type AbemaMyListCore, type AbemaMyListEntry,
@@ -139,13 +139,13 @@ export interface AbemaAccountClock {
 // retry loop and the timer try again, and what a result means for the plan.
 // Only public scheduling metadata enters it, never a grant.
 export type AbemaRenewalCore = Pick<TachiaiCore, 'abemaJoinedRenewalOutcome' | 'abemaRenewalConsume' | 'abemaRenewalDefer' | 'abemaRenewalDueWallMs' |
-  'abemaRenewalLeadReached' | 'abemaRenewalLedgerLimits' | 'abemaRenewalPolicy' | 'abemaRenewalReconcile' | 'abemaRenewalRecovered' | 'abemaRenewalRetryApply' | 'abemaRenewalRetryReason' |
+  'abemaRenewalLeadReached' | 'abemaRenewalLedgerLimits' | 'abemaRenewalPolicy' | 'abemaRenewalReconcile' | 'abemaRenewalRecovered' | 'abemaRenewalRetryReason' |
   'abemaRenewalSettle' | 'abemaRenewalTimerRetries' | 'abemaRenewalTimerWaitMs' | 'abemaRenewalVerdict' | 'abemaRenewalReadinessStatus' | 'abemaRenewalRetired' |
-  'abemaRenewalCompletion' | 'abemaRenewalTimerResult' | AbemaSessionCoreFunction>;
+  'abemaRenewalTimerResult' | AbemaSessionCoreFunction>;
 // The core's account session (Android's AbemaAccountSession) and the
-// readiness memo (its AbemaRenewalReadinessCoordinator).
+// renewal admission (its AbemaRenewalReadinessCoordinator and retry loop).
 type AbemaSessionCoreFunction = 'abemaAccountSessionStart' | 'abemaAccountSessionStep' | 'abemaAccountLimits' | 'abemaAccountExpiryWaitMs' |
-  'abemaAccountWallUsable' | 'abemaReadinessConfig' | 'abemaReadinessApply' | 'abemaReadinessEvidence' | 'abemaAccountForegroundAction' | 'abemaAccountInForeground' |
+  'abemaAccountWallUsable' | 'abemaRenewalAdmissionConfig' | 'abemaRenewalAdmissionApply' | 'abemaAccountForegroundAction' | 'abemaAccountInForeground' |
   'abemaAccountActionStart' | 'abemaAccountActionEnd' |
   'abemaSignInReturn' | 'abemaSignInOffersFinish' | AbemaCollectionCoreFunction;
 // My List's and History's access and answers, and the renewal candidate's
@@ -184,8 +184,9 @@ const sameGeneration = (a: AbemaGrantGeneration, b: AbemaGrantGeneration) =>
 // The same saved grant: Android's renewal scope compares these fields, not object identity.
 const sameRecord = (a: StoredAbemaAccount | null | undefined, b: StoredAbemaAccount | null | undefined) => !!a && !!b &&
   a.userId === b.userId && a.bearer === b.bearer && a.expiresAtMs === b.expiresAtMs && a.acceptedAtMs === b.acceptedAtMs && a.generation === b.generation;
-type RetryScope = Omit<RetryLoop, 'state'>;
-const sameScope = (a: RetryScope, b: RetryScope) => sameRecord(a.record, b.record) && a.route === b.route && a.epoch === b.epoch;
+// An account scope a renewal renews: one saved grant on one route, until Forget.
+interface RenewalScope { record: StoredAbemaAccount; route: string; epoch: number }
+const sameScope = (a: RenewalScope, b: RenewalScope) => sameRecord(a.record, b.record) && a.route === b.route && a.epoch === b.epoch;
 // A readiness answer as the core's readiness status: a renewal's result as
 // Android's coordinator publishes it (the core's rule: a cancellation is a
 // temporary failure).
@@ -200,13 +201,6 @@ const readinessResults: Partial<Record<AbemaReadinessStatus, AbemaReadiness>> = 
 // A timer attempt's result as Android's AbemaRenewalTimerRun ends it (the core's rule).
 function timerResult(core: AbemaRenewalCore, result: AbemaReadiness, current: boolean): AbemaRenewalTimerResult {
   return core.abemaRenewalTimerResult(readinessOf(core, result), current);
-}
-// A joined or remembered renewal's result as Android's coordinator
-// publishes it (the core's rules): one its owner cancelled retired without a
-// result; another cancellation is remembered as a temporary failure.
-function completionOf(core: AbemaRenewalCore, result: AbemaReadiness, ownerCancelled: boolean): AbemaRenewalCompletion {
-  const retired = result !== 'READY' && result !== 'FAILURE' && core.abemaRenewalRetired(coreResults[result], true, ownerCancelled);
-  return core.abemaRenewalCompletion(readinessOf(core, result), retired);
 }
 // A saved grant's public times, for the core's session.
 const timesOf = (record: StoredAbemaAccount): AbemaAccountGrantTimes => ({ acceptedWallMs: record.acceptedAtMs, expiresWallMs: record.expiresAtMs });
@@ -260,15 +254,10 @@ interface Renewal {
   transport: boolean;
   promise: Promise<AbemaRenewalResult>;
 }
-// What the readiness memo's numbered work carries: its instance, the scope
-// it renews and, once launched, the renewal.
-interface Work { instance: string; scope: RetryScope; renewal?: Renewal }
-// The readiness retry loop for one saved grant on one route (Android's
-// AbemaRenewalRetryLoop scope).
-interface RetryLoop { record: StoredAbemaAccount; route: string; epoch: number; state: AbemaRenewalRetryState }
-// What a renewal request is answered with: a result, a wait for the retry
-// loop's backoff, or a renewal to join or launch.
-type Admission = { kind: 'result'; result: AbemaReadiness; remembered?: true } | { kind: 'wait' } |
+// What a renewal request is answered with: a result (`observed`: existing
+// work's remembered or refused result), a wait for the retry loop's backoff
+// or another renewal, or a renewal to join or launch.
+type Admission = { kind: 'result'; result: AbemaReadiness; observed?: true } | { kind: 'wait' } |
   { kind: 'join'; renewal: Renewal } | { kind: 'launch'; relaunch: boolean; work: number };
 // The pre-expiry timer's window for one grant generation (Android's AbemaRenewalTimer slot).
 interface TimerSlot { generation: AbemaGrantGeneration; fired: boolean; retries: number; handle?: unknown }
@@ -299,7 +288,6 @@ interface Entry {
   // My List and History requests run one at a time, in order.
   lists: Promise<unknown>;
   renewal?: Renewal;
-  retry?: RetryLoop;
   timer?: TimerSlot;
   // The timer's attempt is running.
   timing: boolean;
@@ -313,18 +301,21 @@ export class AbemaAccounts {
   private readonly core: AbemaRenewalCore & AbemaMyListCore & AbemaAccountCore;
   private readonly myListResponse: ReturnType<typeof abemaMyListResponse>;
   private readonly policy: AbemaRenewalPolicy;
-  private readonly readiness: AbemaReadinessConfig;
-  // The core's readiness memo (Android's AbemaRenewalReadinessCoordinator):
-  // one renewal at a time per sign-in profile, and each result remembered
-  // for a cooldown. Desktop's sign-in profiles are per instance, so the
-  // instance is the profile's key, and no route is passed: renewals over
-  // one route take turns only on Android (#1483), whose main process holds
-  // one route engine per conflict identity. The memo knows each renewal by a number;
-  // its scope and renewal are kept here under it, for as long as the memo
-  // lists it.
-  private memo: AbemaReadinessMemo | null = null;
-  private readonly works = new Map<number, Work>();
-  private nextWork = 0;
+  private readonly admissionConfig: AbemaRenewalAdmissionConfig;
+  // The core's renewal admission (#1553; Android's
+  // AbemaRenewalReadinessCoordinator and AbemaRenewalRetryLoop): one renewal
+  // at a time per sign-in profile, each result remembered for a cooldown,
+  // and each instance's foreground retries. Desktop's sign-in profiles are
+  // per instance, so the instance is the profile's key, and no route is
+  // passed: renewals over one route take turns only on Android (#1483),
+  // whose main process holds one route engine per conflict identity. The
+  // core knows each renewal by a number and each scope by an opaque id; the
+  // renewals and scopes are kept here under them, for as long as it names
+  // them.
+  private admission: AbemaRenewalAdmissionState | null = null;
+  private readonly renewals = new Map<number, Renewal>();
+  private readonly scopes: { scope: RenewalScope; id: string }[] = [];
+  private nextScope = 0;
   // The core's time limits (Android's): a sign-in, a renewal, a check, one
   // account request and one My List read, and how often a caller waiting for
   // the renewal retry loop's backoff looks again.
@@ -345,7 +336,7 @@ export class AbemaAccounts {
       now: () => Date.now(), elapsed: () => performance.now(), setTimeout: (run, ms) => setTimeout(run, ms),
       clearTimeout: handle => clearTimeout(handle as NodeJS.Timeout),
     }) {
-    this.core = renewal.core; this.policy = renewal.core.abemaRenewalPolicy(); this.readiness = renewal.core.abemaReadinessConfig();
+    this.core = renewal.core; this.policy = renewal.core.abemaRenewalPolicy(); this.admissionConfig = renewal.core.abemaRenewalAdmissionConfig();
     this.limits = renewal.core.abemaAccountLimits();
     this.myListResponse = abemaMyListResponse(renewal.core);
     this.ledger = new AbemaRenewalLedger(renewal.ledger, renewal.core);
@@ -594,130 +585,109 @@ export class AbemaAccounts {
       const result = await renewal.promise;
       if (result === 'SUCCESS' || !current()) return result;
       // A failure the loop does not retry is final.
-      if (!entry.retry?.state.reason) return result;
+      if (!this.admission?.retries.find(retry => retry.instance === entry.id)?.state.reason) return result;
     }
   }
 
-  // Android's coordinator, retry loop and owned admission, through the
-  // core's readiness memo: one renewal per saved grant and route, which
-  // every caller joins; a changed grant or route supersedes it, and one
-  // renewal at a time holds the instance's sign-in profile. A recent result
-  // for the same grant is replayed instead of starting again (a temporary
-  // failure for 10 seconds, unless the retry loop relaunches it; others for
-  // a minute). A sign-in in progress holds the browser, so no renewal
-  // starts. With `retry`, the readiness retry loop decides first: only a
-  // remembered temporary failure, or none, continues it. A `probe` launches
-  // nothing: it answers whether a renewal would start.
+  // Android's renewal admission, the core's (#1553): its coordinator, retry
+  // loop and owned admission in one state. One renewal per saved grant and
+  // route, which every caller joins; a changed grant or route supersedes it,
+  // and one renewal at a time holds the instance's sign-in profile. A recent
+  // result for the same grant is replayed instead of starting again (a
+  // temporary failure for 10 seconds, unless the retry loop relaunches it;
+  // others for a minute). The facts are decided in Android's order: nothing
+  // saved answers READY, a saved grant whose token no longer decodes to its
+  // saved expiry FAILURE, one before its renewal lead READY; then the retry
+  // loop (with `retry`), then the memo. A sign-in in progress holds the
+  // browser, so no renewal starts. A `probe` launches nothing: it answers
+  // whether a renewal would start. Desktop has no tentative publication to
+  // observe, and no poisoned instance: its hidden browser has closed when it
+  // answers.
   private admit(entry: Entry, leadMs: number, deadline: number, retry: boolean, probe = false): Admission {
     const record = entry.record, route = this.host.route(), now = this.clock.now();
     const existing = entry.renewal;
     if (existing && !existing.ended && !(sameRecord(existing.record, record) && existing.route === route && existing.epoch === entry.epoch))
       this.endRenewal(entry);
-    if (!record || entry.forgetting || !entry.loaded || !this.core.abemaRenewalLeadReached(record.expiresAtMs, now, leadMs)) return { kind: 'result', result: 'READY' };
-    const scope = { record, route, epoch: entry.epoch }, same = this.sameWorks(entry.id, scope);
-    let relaunch = false;
-    if (retry) {
-      const remembered = this.core.abemaReadinessEvidence(this.memo, entry.id, same).completion;
-      if (remembered === 'absent' || remembered === 'temporaryFailure') {
-        const decision = this.decide(entry, scope, deadline);
-        if (decision.kind === 'wait') return { kind: 'wait' };
-        if (decision.kind === 'stop') return { kind: 'result', result: 'TEMPORARY_FAILURE' };
-        relaunch = decision.kind === 'relaunch';
-      }
-    }
-    const elapsed = this.elapsed(), original = elapsed + Math.max(0, Math.min(deadline - now, Number.MAX_SAFE_INTEGER - elapsed));
-    if (relaunch) {
-      const answer = this.memoApply({ kind: 'relaunch', instance: entry.id, profile: entry.id, route: null, sameScope: same, nowMs: elapsed });
-      if (answer.kind !== 'proceed') return this.answered(entry, scope, answer);
-    }
-    const work = ++this.nextWork;
-    const answer = this.memoApply({ kind: 'check', instance: entry.id, profile: entry.id, route: null, sameScope: this.sameWorks(entry.id, scope), nowMs: elapsed,
-      originalDeadlineMs: original, work });
-    if (answer.kind !== 'decision' || answer.status !== 'launch') return this.answered(entry, scope, answer);
-    // Refused before it is claimed, no renewal failed.
-    const refuse = (result: AbemaReadiness): Admission => { this.memoApply({ kind: 'cancelUnclaimed', work }); return { kind: 'result', result }; };
-    if (entry.pending) return refuse('TEMPORARY_FAILURE');
+    const present = !!record && !entry.forgetting && entry.loaded;
     // A previously accepted record whose token still decodes to its saved expiry.
     let consistent = false;
-    try { consistent = now >= record.acceptedAtMs && decodedAbemaGrant(this.core, record.bearer, record.userId, record.acceptedAtMs).expiresAtMs === record.expiresAtMs; } catch {}
-    if (!consistent) return refuse('FAILURE');
-    if (probe) { this.memoApply({ kind: 'cancelUnclaimed', work }); return { kind: 'launch', relaunch, work }; }
-    this.works.set(work, { instance: entry.id, scope });
-    const claimed = this.memoApply({ kind: 'claim', work, nowMs: this.elapsed() });
-    if (claimed.kind !== 'holds' || !claimed.value) {
-      this.memoApply({ kind: 'finish', work, result: 'failure', cleanupConfirmed: true, nowMs: this.elapsed() });
-      return { kind: 'result', result: 'FAILURE' };
+    if (present) {
+      try { consistent = now >= record.acceptedAtMs && decodedAbemaGrant(this.core, record.bearer, record.userId, record.acceptedAtMs).expiresAtMs === record.expiresAtMs; } catch {}
     }
-    return { kind: 'launch', relaunch, work };
-  }
-  // The memo's answer for this scope: its renewal in flight is joined, a
-  // remembered result replayed; otherwise the caller waits.
-  private answered(entry: Entry, scope: RetryScope, answer: AbemaReadinessAnswer): Admission {
-    const status = answer.kind === 'decision' ? answer.status : 'failure';
-    const same = this.sameWorks(entry.id, scope);
-    if (status === 'wait') {
-      const renewal = same.map(work => this.works.get(work)?.renewal).find(renewal => renewal && !renewal.ended);
-      return renewal ? { kind: 'join', renewal } : { kind: 'wait' };
+    const elapsed = this.elapsed(), original = elapsed + Math.max(0, Math.min(deadline - now, Number.MAX_SAFE_INTEGER - elapsed));
+    const answer = this.admissionApply({ kind: 'reserve', instance: entry.id, profile: entry.id, route: null,
+      scope: record ? this.scopeId({ record, route, epoch: entry.epoch }) : '',
+      facts: { poisoned: false, ownerCurrent: true, recordCurrent: true, recordPresent: present, recordConsistent: consistent,
+        leadReached: present && this.core.abemaRenewalLeadReached(record.expiresAtMs, now, leadMs), snapshotMatches: true },
+      claimed: [], target: [], foreground: leadMs === 0, retry, probe, nowMs: elapsed, deadlineMs: original });
+    switch (answer.kind) {
+      case 'launch': {
+        const work = answer.work, relaunch = !!answer.relaunch;
+        if (probe) return { kind: 'launch', relaunch, work };
+        // Refused before it is claimed, no renewal failed.
+        if (entry.pending) { this.admissionApply({ kind: 'cancelUnclaimed', work }); return { kind: 'result', result: 'TEMPORARY_FAILURE' }; }
+        const claimed = this.admissionApply({ kind: 'claim', work, nowMs: this.elapsed() });
+        if (claimed.kind !== 'holds' || !claimed.value) {
+          this.admissionApply({ kind: 'finish', work, result: 'failure', cleanupConfirmed: true, nowMs: this.elapsed() });
+          return { kind: 'result', result: 'FAILURE' };
+        }
+        return { kind: 'launch', relaunch, work };
+      }
+      // The scope's renewal in flight is joined; otherwise the caller waits.
+      case 'wait': {
+        const renewal = answer.join === null || answer.join === undefined ? undefined : this.renewals.get(answer.join);
+        return renewal && !renewal.ended ? { kind: 'join', renewal } : { kind: 'wait' };
+      }
+      // A remembered or refused result of existing work.
+      case 'observed': return answer.status === 'wait' ? { kind: 'wait' } : { kind: 'result', result: readinessResults[answer.status] ?? 'FAILURE', observed: true };
+      case 'ready': return { kind: 'result', result: 'READY' };
+      case 'noWork': return { kind: 'result', result: readinessResults[answer.status] ?? 'FAILURE' };
+      default: return { kind: 'result', result: 'FAILURE' };
     }
-    const remembered = !this.memo?.refusedClock && !!this.memo?.entries.some(found => found.instance === entry.id && same.includes(found.work));
-    return { kind: 'result', result: readinessResults[status] ?? 'FAILURE', ...remembered ? { remembered: true as const } : {} };
   }
-  // The memo's numbers for an instance's work with this scope.
-  private sameWorks(instance: string, scope: RetryScope): number[] {
-    return [...this.works].filter(([, work]) => work.instance === instance && sameScope(work.scope, scope)).map(([number]) => number);
+  // The opaque id the core knows a scope by, while its works or retries name it.
+  private scopeId(scope: RenewalScope): string {
+    const known = this.scopes.find(found => sameScope(found.scope, scope));
+    if (known) return known.id;
+    const id = String(++this.nextScope);
+    this.scopes.push({ scope, id });
+    return id;
   }
-  // Applies one event to the readiness memo, forgetting the work it no longer lists.
-  private memoApply(event: AbemaReadinessEvent): AbemaReadinessAnswer {
-    const applied = this.core.abemaReadinessApply(this.readiness, this.memo, [event]);
-    this.memo = applied.memo;
-    const kept = new Set(applied.memo.entries.map(found => found.work));
-    for (const work of [...this.works.keys()]) if (!kept.has(work)) this.works.delete(work);
+  // Applies one event to the core's renewal admission, forgetting the
+  // renewals and scopes it no longer names.
+  private admissionApply(event: AbemaRenewalAdmissionEvent): AbemaRenewalAdmissionAnswer {
+    const applied = this.core.abemaRenewalAdmissionApply(this.admissionConfig, this.admission, [event]);
+    this.admission = applied.state;
+    const kept = new Set(applied.state.works.map(found => found.work));
+    for (const work of [...this.renewals.keys()]) if (!kept.has(work)) this.renewals.delete(work);
+    const named = new Set([...applied.state.works.map(found => found.scope), ...applied.state.retries.map(found => found.scope)]);
+    for (let index = this.scopes.length - 1; index >= 0; index--) if (!named.has(this.scopes[index].id)) this.scopes.splice(index, 1);
     return applied.answers[0];
   }
   private elapsed(): number { return Math.max(0, Math.floor(this.clock.elapsed?.() ?? this.clock.now())); }
-  // The retry loop's decision for a caller with this deadline; a loop for
-  // another grant or route answers ordinarily.
-  private decide(entry: Entry, scope: RetryScope, deadline: number): AbemaRenewalRetryOutcome {
-    const loop = entry.retry;
-    if (!loop || !sameScope(loop, scope)) return { kind: 'ordinary' };
-    // Only a remembered failure reads the clock.
-    const nowMs = loop.state.failedMs === null || loop.state.reason === null ? null : this.clock.now();
-    return this.retryEvent(entry, scope, { kind: 'decide', nowMs, deadlineMs: deadline });
-  }
-  // Applies one event to the instance's loop for `scope`, keeping or
-  // forgetting it as the core decides.
-  private retryEvent(entry: Entry, scope: RetryScope, event: AbemaRenewalRetryEvent): AbemaRenewalRetryOutcome {
-    const loop = entry.retry && sameScope(entry.retry, scope) ? entry.retry : undefined;
-    const applied = this.core.abemaRenewalRetryApply(this.policy.retry, loop?.state ?? null, [event]);
-    if (!applied.state) entry.retry = undefined;
-    else if (loop) loop.state = applied.state;
-    else entry.retry = { ...scope, state: applied.state };
-    return applied.outcomes[0];
-  }
   // Starts the renewal. A relaunch continues the retry loop; an ordinary
   // readiness launch starts a fresh loop for its own result; a job's launch
-  // leaves it. Every result is the loop's receipt before callers read it.
+  // leaves it. As on Android, every result is the loop's receipt before the
+  // memo publishes it, and one its owner cancelled is then retired.
   private launch(entry: Entry, deadline: number, work: number, loop?: 'relaunch' | 'ordinary'): Renewal {
     const record = entry.record!, route = this.host.route(), now = this.clock.now(), scope = { record, route, epoch: entry.epoch };
     const renewal: Renewal = { work, record, route, epoch: entry.epoch, abort: new AbortController(), ended: false, expired: false, transport: false,
       promise: Promise.resolve('CANCELLED') };
     entry.renewal = renewal;
-    const listed = this.works.get(work);
-    if (listed) listed.renewal = renewal;
-    if (loop === 'relaunch') this.retryEvent(entry, scope, { kind: 'launched' });
-    else if (loop === 'ordinary') entry.retry = undefined;
+    if (this.admission?.works.some(found => found.work === work)) this.renewals.set(work, renewal);
+    if (loop) this.admissionApply({ kind: 'started', instance: entry.id, scope: this.scopeId(scope), relaunch: loop === 'relaunch' });
     renewal.promise = this.runRenewal(entry, renewal, Math.min(now + this.limits.renewalMs, deadline)).then(result => {
       renewal.ended = true; this.log([['phase', 'RENEWAL'], ['outcome', result]]);
       if (entry.renewal === renewal) entry.renewal = undefined;
-      const ownerCancelled = renewal.abort.signal.aborted && !renewal.expired, success = result === 'SUCCESS';
-      // The memo remembers its result (a cancellation as a temporary
-      // failure); one its owner cancelled did not fail and is retired
-      // (Android's retireCancelled).
-      this.memoApply({ kind: 'finish', work, result: readinessOf(this.core, result), cleanupConfirmed: true, nowMs: this.elapsed() });
-      if (this.core.abemaRenewalRetired(coreResults[result], true, ownerCancelled)) this.memoApply({ kind: 'retireCancelled', work });
+      const ownerCancelled = renewal.abort.signal.aborted && !renewal.expired, success = result === 'SUCCESS', nowMs = this.elapsed();
       // The hidden browser has closed when it answers, so cleanup is confirmed.
-      this.retryEvent(entry, scope, { kind: 'completed', nowMs: this.clock.now(), success, reason: success ? null :
-        this.core.abemaRenewalRetryReason({ result: coreResults[result], cleanupConfirmed: true }, ownerCancelled, false, false) });
+      const outcome: AbemaRenewalOutcome = { result: coreResults[result], cleanupConfirmed: true };
+      this.admissionApply({ kind: 'completed', instance: entry.id, scope: this.scopeId(scope), nowMs, success,
+        reason: success ? null : this.core.abemaRenewalRetryReason(outcome, ownerCancelled, false, false) });
+      // The memo remembers its result (a cancellation as a temporary
+      // failure); one its owner cancelled did not fail and is retired.
+      this.admissionApply({ kind: 'finish', work, result: readinessOf(this.core, result), cleanupConfirmed: outcome.cleanupConfirmed, nowMs });
+      if (this.core.abemaRenewalRetired(outcome.result, outcome.cleanupConfirmed, ownerCancelled)) this.admissionApply({ kind: 'retireCancelled', work });
       this.publish();
       return result;
     });
@@ -914,32 +884,43 @@ export class AbemaAccounts {
     const epoch = entry.epoch, route = this.host.route(), deadline = now + this.limits.renewalMs;
     const current = () => this.automatic && this.entries.get(entry.id) === entry && entry.epoch === epoch && sameRecord(entry.record, record) &&
       this.host.route() === route;
-    let waiting = false;
     try {
       const admission = this.admit(entry, this.policy.leadMs, deadline, false, true);
-      // Another renewal holding the sign-in profile holds the job, as a sign-in does.
-      if (admission.kind === 'wait') { waiting = true; return; }
-      if (admission.kind === 'result' && !admission.remembered) {
-        // Not due after all; otherwise a refused renewal defers the plan, as on Android.
-        if (admission.kind === 'result' && admission.result !== 'READY')
-          await this.ledger.defer(entry.id, admission.result === 'STORAGE_FAILURE' ? 'deferredStorage' : 'deferredFailure');
+      if (admission.kind === 'result') {
+        // Not due after all (or nothing saved); a refusal, or another
+        // renewal's remembered result, defers the plan (Android's job).
+        if (admission.result !== 'READY' || admission.observed)
+          await this.ledger.defer(entry.id, !admission.observed && admission.result === 'STORAGE_FAILURE' ? 'deferredStorage' : 'deferredFailure');
         return;
+      }
+      // An observer never cancels foreign work. Only a renewal in flight for
+      // this exact scope is joined and counts as this job's attempt; other
+      // work holding the sign-in profile defers the plan (Android's job).
+      let joined: Renewal | undefined;
+      if (admission.kind !== 'launch') {
+        const scope = this.scopeId({ record, route, epoch });
+        const evidence = this.admissionApply({ kind: 'scopeEvidence', instance: entry.id, scope });
+        joined = admission.kind === 'join' && evidence.kind === 'evidence' && evidence.evidence.completion === 'pending' ? admission.renewal : undefined;
+        if (!joined) { await this.ledger.defer(entry.id, 'deferredFailure'); return; }
       }
       // The attempt is recorded before it starts.
       const attempt = await this.ledger.consume(entry.id, plan.generation, this.clock.now());
       if (!attempt) return;
-      const started = admission.kind !== 'launch' ? admission : current() && !this.held(entry) ? this.admit(entry, this.policy.leadMs, deadline, false) : undefined;
+      const started: Admission | undefined = joined ? { kind: 'join', renewal: joined } :
+        current() && !this.held(entry) ? this.admit(entry, this.policy.leadMs, deadline, false) : undefined;
       let outcome: AbemaRenewalOutcome = { result: 'cancelled', cleanupConfirmed: true }, transport = false, observed = true;
       if (started?.kind === 'launch') {
         const renewal = this.launch(entry, deadline, started.work), result = await renewal.promise;
         outcome = { result: coreResults[result], cleanupConfirmed: true }; transport = renewal.transport;
-      } else if (started?.kind === 'join' || started?.kind === 'result' && started.remembered) {
-        // Another caller's renewal, in flight or just ended (Android's job runs
-        // on its own network and is not answered by its replay), counts as
-        // this attempt; its result is adopted.
-        const renewal = started.kind === 'join' ? started.renewal : undefined, result = renewal ? await renewal.promise : (started as { result: AbemaReadiness }).result;
-        const joined = this.core.abemaJoinedRenewalOutcome(completionOf(this.core, result, !!renewal && renewal.abort.signal.aborted && !renewal.expired));
-        if (joined) { outcome = joined.outcome; transport = joined.diagnostic && !!renewal?.transport; }
+      } else if (started?.kind === 'join') {
+        // Another caller's renewal (Android's job runs on its own network and
+        // is not answered by its replay) counts as this attempt; the result
+        // it published is adopted, an unconfirmed cleanup included.
+        const renewal = started.renewal;
+        await renewal.promise;
+        const published = this.admissionApply({ kind: 'evidence', instance: entry.id, matching: [renewal.work] });
+        const adopted = this.core.abemaJoinedRenewalOutcome(published.kind === 'evidence' ? published.evidence.completion : null);
+        if (adopted) { outcome = adopted.outcome; transport = adopted.diagnostic && renewal.transport; }
       } else observed = false;
       // Anything else that changed while the attempt was recorded stops it.
       const verdict = this.core.abemaRenewalVerdict(outcome, observed && current(), transport);
@@ -947,10 +928,10 @@ export class AbemaAccounts {
     } catch { this.disable(); }
     finally {
       entry.jobRunning = false;
-      if (waiting && this.automatic && this.entries.get(entry.id) === entry) this.waitJob(entry, this.policy.timer.manualRecheckMs);
-      else this.armJob(entry);
+      this.armJob(entry);
     }
   }
+
 
   // At startup, every saved account's renewal plan, as Android reconciles its
   // timer and jobs with the saved grants. A plan whose instance has no saved

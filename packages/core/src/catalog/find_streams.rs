@@ -46,10 +46,11 @@ pub fn catalog_back_line(kind: CatalogListingKind, place: Option<String>) -> Set
 /// "Videos from", or "Items under", then the item's title.
 #[export]
 pub fn catalog_child_heading_text(heading_prefix: Option<String>, title: String) -> Text {
-    Text::from(format!(
-        "{} {title}",
-        heading_prefix.as_deref().unwrap_or("Items under")
-    ))
+    Text::from(child_heading(heading_prefix.as_deref(), &title))
+}
+
+pub(super) fn child_heading(heading_prefix: Option<&str>, title: &str) -> String {
+    format!("{} {title}", heading_prefix.unwrap_or("Items under"))
 }
 
 /// The retry Find streams' notice offers: Retry when the configured streams

@@ -1,0 +1,446 @@
+{
+  "function": "pair_offset_run_readback",
+  "description": "What the Timing panel's pair offset readback shows for a viewer run (#1557, Android's pairOffsetReadback): loading, an unreadable saved offset, waiting for both feeds, or the session's view, available only for the current pair, with the host's timeline check when the offset has marked timestamps.",
+  "cases": [
+    {
+      "name": "a loading saved offset is busy",
+      "input": {
+        "state": {
+          "loading": true,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "session": null,
+        "owner": false,
+        "bound": false,
+        "timeline": null
+      },
+      "expected": {
+        "savedOffsetMs": null,
+        "enabled": false,
+        "appliedOffsetMs": null,
+        "busy": true,
+        "available": false,
+        "offsetActive": null,
+        "hasCorrespondence": false,
+        "timeline": null,
+        "message": {
+          "kind": "loading"
+        }
+      }
+    },
+    {
+      "name": "an unreadable saved offset says so",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": true,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "session": null,
+        "owner": false,
+        "bound": false,
+        "timeline": null
+      },
+      "expected": {
+        "savedOffsetMs": null,
+        "enabled": false,
+        "appliedOffsetMs": null,
+        "busy": false,
+        "available": false,
+        "offsetActive": null,
+        "hasCorrespondence": false,
+        "timeline": null,
+        "message": {
+          "kind": "readFailed"
+        }
+      }
+    },
+    {
+      "name": "without a session it waits for both feeds",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "session": null,
+        "owner": false,
+        "bound": false,
+        "timeline": null
+      },
+      "expected": {
+        "savedOffsetMs": null,
+        "enabled": false,
+        "appliedOffsetMs": null,
+        "busy": false,
+        "available": false,
+        "offsetActive": null,
+        "hasCorrespondence": false,
+        "timeline": null,
+        "message": {
+          "kind": "waitingForFeeds"
+        }
+      }
+    },
+    {
+      "name": "a bound pair shows its session",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "session": {
+          "preference": {
+            "offsetMs": 2500,
+            "enabled": true,
+            "correspondence": null
+          },
+          "appliedOffsetMs": 2500,
+          "busy": false,
+          "available": true,
+          "saving": false,
+          "saved": true,
+          "message": null,
+          "enabledApplied": true
+        },
+        "owner": true,
+        "bound": true,
+        "timeline": null
+      },
+      "expected": {
+        "savedOffsetMs": 2500,
+        "enabled": true,
+        "appliedOffsetMs": 2500,
+        "busy": false,
+        "available": true,
+        "offsetActive": true,
+        "hasCorrespondence": false,
+        "timeline": null,
+        "message": null
+      }
+    },
+    {
+      "name": "a pair that is not the current one is unavailable",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "session": {
+          "preference": {
+            "offsetMs": 2500,
+            "enabled": true,
+            "correspondence": null
+          },
+          "appliedOffsetMs": 2500,
+          "busy": false,
+          "available": true,
+          "saving": false,
+          "saved": true,
+          "message": null,
+          "enabledApplied": true
+        },
+        "owner": true,
+        "bound": false,
+        "timeline": null
+      },
+      "expected": {
+        "savedOffsetMs": 2500,
+        "enabled": true,
+        "appliedOffsetMs": 2500,
+        "busy": false,
+        "available": false,
+        "offsetActive": true,
+        "hasCorrespondence": false,
+        "timeline": null,
+        "message": null
+      }
+    },
+    {
+      "name": "a session that holds no pair waits for both feeds",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "session": {
+          "preference": null,
+          "appliedOffsetMs": 0,
+          "busy": false,
+          "available": false,
+          "saving": false,
+          "saved": true,
+          "message": null,
+          "enabledApplied": false
+        },
+        "owner": false,
+        "bound": false,
+        "timeline": null
+      },
+      "expected": {
+        "savedOffsetMs": null,
+        "enabled": false,
+        "appliedOffsetMs": 0,
+        "busy": false,
+        "available": false,
+        "offsetActive": false,
+        "hasCorrespondence": false,
+        "timeline": null,
+        "message": {
+          "kind": "waitingForFeeds"
+        }
+      }
+    },
+    {
+      "name": "the session's line comes first",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "session": {
+          "preference": null,
+          "appliedOffsetMs": null,
+          "busy": false,
+          "available": false,
+          "saving": false,
+          "saved": true,
+          "message": {
+            "kind": "baselineChanged"
+          },
+          "enabledApplied": false
+        },
+        "owner": false,
+        "bound": false,
+        "timeline": null
+      },
+      "expected": {
+        "savedOffsetMs": null,
+        "enabled": false,
+        "appliedOffsetMs": null,
+        "busy": false,
+        "available": false,
+        "offsetActive": false,
+        "hasCorrespondence": false,
+        "timeline": null,
+        "message": {
+          "kind": "session",
+          "message": {
+            "kind": "baselineChanged"
+          }
+        }
+      }
+    },
+    {
+      "name": "a host reason stays the session's line",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "session": {
+          "preference": null,
+          "appliedOffsetMs": null,
+          "busy": false,
+          "available": false,
+          "saving": false,
+          "saved": true,
+          "message": {
+            "kind": "hostReason",
+            "id": 3
+          },
+          "enabledApplied": false
+        },
+        "owner": true,
+        "bound": false,
+        "timeline": null
+      },
+      "expected": {
+        "savedOffsetMs": null,
+        "enabled": false,
+        "appliedOffsetMs": null,
+        "busy": false,
+        "available": false,
+        "offsetActive": false,
+        "hasCorrespondence": false,
+        "timeline": null,
+        "message": {
+          "kind": "session",
+          "message": {
+            "kind": "hostReason",
+            "id": 3
+          }
+        }
+      }
+    },
+    {
+      "name": "marked timestamps carry the host's timeline check",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "session": {
+          "preference": {
+            "offsetMs": -1000,
+            "enabled": true,
+            "correspondence": {
+              "aMs": 1000,
+              "bMs": 2000,
+              "aLive": false,
+              "bLive": false,
+              "aTimeline": null,
+              "bTimeline": null,
+              "residualMs": 0
+            }
+          },
+          "appliedOffsetMs": -1000,
+          "busy": false,
+          "available": true,
+          "saving": false,
+          "saved": true,
+          "message": null,
+          "enabledApplied": true
+        },
+        "owner": true,
+        "bound": true,
+        "timeline": "changed"
+      },
+      "expected": {
+        "savedOffsetMs": -1000,
+        "enabled": true,
+        "appliedOffsetMs": -1000,
+        "busy": false,
+        "available": true,
+        "offsetActive": true,
+        "hasCorrespondence": true,
+        "timeline": "changed",
+        "message": null
+      }
+    },
+    {
+      "name": "a host without timeline evidence never verifies them",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "session": {
+          "preference": {
+            "offsetMs": -1000,
+            "enabled": true,
+            "correspondence": {
+              "aMs": 1000,
+              "bMs": 2000,
+              "aLive": false,
+              "bLive": false,
+              "aTimeline": null,
+              "bTimeline": null,
+              "residualMs": 0
+            }
+          },
+          "appliedOffsetMs": -1000,
+          "busy": true,
+          "available": true,
+          "saving": false,
+          "saved": true,
+          "message": null,
+          "enabledApplied": false
+        },
+        "owner": true,
+        "bound": true,
+        "timeline": null
+      },
+      "expected": {
+        "savedOffsetMs": -1000,
+        "enabled": true,
+        "appliedOffsetMs": -1000,
+        "busy": true,
+        "available": true,
+        "offsetActive": false,
+        "hasCorrespondence": true,
+        "timeline": "unknown",
+        "message": null
+      }
+    },
+    {
+      "name": "no marked timestamps, no timeline line",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "session": {
+          "preference": {
+            "offsetMs": 2500,
+            "enabled": true,
+            "correspondence": null
+          },
+          "appliedOffsetMs": 0,
+          "busy": false,
+          "available": true,
+          "saving": false,
+          "saved": true,
+          "message": null,
+          "enabledApplied": false
+        },
+        "owner": true,
+        "bound": true,
+        "timeline": "consistent"
+      },
+      "expected": {
+        "savedOffsetMs": 2500,
+        "enabled": true,
+        "appliedOffsetMs": 0,
+        "busy": false,
+        "available": true,
+        "offsetActive": false,
+        "hasCorrespondence": false,
+        "timeline": null,
+        "message": null
+      }
+    }
+  ]
+}

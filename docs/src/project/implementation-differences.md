@@ -1163,8 +1163,10 @@ Android's mechanisms:
   default position once the feed is ready. If no valid live position
   follows within 8 s (`live_catch_up_ms`), the feed fails with
   `LIVE_POSITION_FAILED`. Shaka loads a live stream at its default position
-  within the feed's preparation bound, so the web takes no separate seek and
-  has no such deadline.
+  when it opens, so the web takes no separate seek. Its deadline runs from
+  that open instead: a live feed whose position isn't inside its window
+  (`outside_live_window`) within the same 8 s fails with
+  `LIVE_POSITION_FAILED` (#1557).
 - **Original player pause.** Android pauses a provider's original player
   before native playback. If it hasn't paused within 3 s
   (`original_pause_ms`), the feed fails with `ORIGINAL_PLAYER_NOT_PAUSED`.

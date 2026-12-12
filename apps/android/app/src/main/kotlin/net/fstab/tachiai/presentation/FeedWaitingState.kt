@@ -6,7 +6,9 @@ import net.fstab.tachiai.core.FeedWaitingOutcome
 import net.fstab.tachiai.core.FeedWaitingSignal as CoreWaitingSignal
 import net.fstab.tachiai.core.feedFailureRateLimited
 import net.fstab.tachiai.core.feedFailureTransientWhileWaiting
+import net.fstab.tachiai.core.FeedProvider
 import net.fstab.tachiai.core.feedWaitingApply
+import net.fstab.tachiai.core.feedWaitingLookup
 import net.fstab.tachiai.core.feedWaitingSignal
 import net.fstab.tachiai.core.FeedWaitingKind as CoreWaitingKind
 import net.fstab.tachiai.core.FeedWaitingState as CoreWaitingState
@@ -73,6 +75,9 @@ internal class FeedWaitingState(private val jitter: () -> Long = { Random.nextLo
     val programStartEpochMs get() = state?.programStartEpochMs
     // A fresh waiting period may look up a schedule once; later checks don't.
     val startLookupNeeded get() = state?.startLookupNeeded == true
+    // Whether a feed check looks up the start, and whether it counts as
+    // looked up for the provider (the shared core's rule, #1557).
+    fun lookup(provider: FeedProvider) = feedWaitingLookup(state, provider)
     // An account failure during waiting sends the next check through the
     // provider's account readiness once (#587, decision 14).
     val accountRecheck get() = state?.accountRecheck == true

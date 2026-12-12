@@ -1,0 +1,1044 @@
+{
+  "function": "pair_offset_run_apply",
+  "description": "One viewer run's pair offset bookkeeping around its session (#1557, Android's PrototypeActivity): loading, the superseded startup restore, the lost baseline, a restore deferred until both feeds play, the incident's restore and the session calls each event brings, in order.",
+  "cases": [
+    {
+      "name": "a new run loads, then reads its saved offset",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "loaded",
+            "read": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "an unreadable saved offset is remembered",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "loaded",
+            "read": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": true,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "binding a fresh pair asks nothing of the session",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "bound",
+            "first": true,
+            "restores": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a replay resumed beside a live feed keeps its position over the saved offset",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "bound",
+            "first": true,
+            "restores": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": true,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": [
+              {
+                "kind": "intent",
+                "event": {
+                  "kind": "replayResumeKept"
+                }
+              },
+              {
+                "kind": "sessionSkipStartup"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "only the first binding can keep a resumed position",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "bound",
+            "first": false,
+            "restores": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a pair bound again after recovery waits to restore the previous offset",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": true,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "bound",
+            "first": false,
+            "restores": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": true,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": [
+              {
+                "kind": "sessionInvalidate",
+                "reason": {
+                  "kind": "restoreAfterRecovery"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a superseded restore stays superseded for a new pair",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": true,
+          "baselineLost": true,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "bound",
+            "first": false,
+            "restores": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": true,
+          "baselineLost": true,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": [
+              {
+                "kind": "sessionInvalidate",
+                "reason": {
+                  "kind": "restoreAfterRecovery"
+                }
+              },
+              {
+                "kind": "sessionSkipStartup"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "losing the pair loses its baseline",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "unbound"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": true,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": [
+              {
+                "kind": "sessionUnbind",
+                "reason": {
+                  "kind": "baselineChanged"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "an explicit action supersedes the automatic restore",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "skipStartup"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": true,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": [
+              {
+                "kind": "sessionSkipStartup"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a timing change or toggle supersedes the automatic restore; its own plan skips the session's startup",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": true
+        },
+        "events": [
+          {
+            "kind": "timingRequested"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": true,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": true
+        },
+        "outcomes": [
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a failure with the saved offset applied wants it restored",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "feedFailed",
+            "enabled": true,
+            "enabledApplied": true,
+            "buildingDelay": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": true
+        },
+        "outcomes": [
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a failure without the offset applied does not restore it",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "feedFailed",
+            "enabled": true,
+            "enabledApplied": false,
+            "buildingDelay": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": false
+        },
+        "outcomes": [
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a disabled saved offset is never restored",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": true,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "feedFailed",
+            "enabled": false,
+            "enabledApplied": true,
+            "buildingDelay": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": true,
+          "incidentRestore": false
+        },
+        "outcomes": [
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a restore still waiting for both feeds to play counts as wanted (#618)",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": true,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "feedFailed",
+            "enabled": true,
+            "enabledApplied": false,
+            "buildingDelay": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": true,
+          "incidentRestore": true
+        },
+        "outcomes": [
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a restore still building its delay counts as wanted (#618)",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "feedFailed",
+            "enabled": true,
+            "enabledApplied": false,
+            "buildingDelay": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": true
+        },
+        "outcomes": [
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "the incident is captured once: a second failure keeps the first answer",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "feedFailed",
+            "enabled": true,
+            "enabledApplied": true,
+            "buildingDelay": false
+          },
+          {
+            "kind": "baselineLost"
+          },
+          {
+            "kind": "feedFailed",
+            "enabled": true,
+            "enabledApplied": false,
+            "buildingDelay": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": true,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": true
+        },
+        "outcomes": [
+          {
+            "actions": []
+          },
+          {
+            "actions": [
+              {
+                "kind": "sessionInvalidate",
+                "reason": {
+                  "kind": "baselineUnavailable"
+                }
+              }
+            ]
+          },
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a failed feed leaves the applied offset unknown",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "baselineLost"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": true,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": [
+              {
+                "kind": "sessionInvalidate",
+                "reason": {
+                  "kind": "baselineUnavailable"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "cancelled retry bursts end the incident",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": true,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": true
+        },
+        "events": [
+          {
+            "kind": "burstsCancelled"
+          },
+          {
+            "kind": "feedFailed",
+            "enabled": true,
+            "enabledApplied": false,
+            "buildingDelay": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": true,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": false
+        },
+        "outcomes": [
+          {
+            "actions": []
+          },
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a retry takes its intent's skip, even clearing an earlier one",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": true,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": true
+        },
+        "events": [
+          {
+            "kind": "retryPlanned",
+            "decision": {
+              "restoreOffset": true,
+              "skipOffsetStartup": false,
+              "resumePlayback": true
+            },
+            "setsIncident": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": true
+        },
+        "outcomes": [
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a retry that ends the automatic attempts sets the incident's restore",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": true
+        },
+        "events": [
+          {
+            "kind": "retryPlanned",
+            "decision": {
+              "restoreOffset": false,
+              "skipOffsetStartup": true,
+              "resumePlayback": true
+            },
+            "setsIncident": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": true,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": false
+        },
+        "outcomes": [
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "back to live drops the applied offset for the run",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": true
+        },
+        "events": [
+          {
+            "kind": "baselineDropped",
+            "cause": "backToLive"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": true,
+          "baselineLost": true,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": true
+        },
+        "outcomes": [
+          {
+            "actions": [
+              {
+                "kind": "sessionSkipStartup"
+              },
+              {
+                "kind": "clearEstimate"
+              },
+              {
+                "kind": "intent",
+                "event": {
+                  "kind": "backToLiveDispatched"
+                }
+              },
+              {
+                "kind": "sessionInvalidate",
+                "reason": {
+                  "kind": "returnedToLive"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Live returning each feed to its own live point drops it as Back to live does",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "baselineDropped",
+            "cause": "live"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": true,
+          "baselineLost": true,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": [
+              {
+                "kind": "sessionSkipStartup"
+              },
+              {
+                "kind": "clearEstimate"
+              },
+              {
+                "kind": "intent",
+                "event": {
+                  "kind": "backToLiveDispatched"
+                }
+              },
+              {
+                "kind": "sessionInvalidate",
+                "reason": {
+                  "kind": "returnedToLive"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Start over moving only the replay drops it with an unknown baseline",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "baselineDropped",
+            "cause": "replayStartOver"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": true,
+          "baselineLost": true,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": [
+              {
+                "kind": "sessionSkipStartup"
+              },
+              {
+                "kind": "clearEstimate"
+              },
+              {
+                "kind": "intent",
+                "event": {
+                  "kind": "replayStartedOver"
+                }
+              },
+              {
+                "kind": "sessionInvalidate",
+                "reason": {
+                  "kind": "baselineUnavailable"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a feed resumed alone from its oldest point loses the baseline (#618)",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "resumedFromOldest"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": true,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": [
+              {
+                "kind": "sessionInvalidate",
+                "reason": {
+                  "kind": "resumedFromOldest"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a deferred startup restore waits for both feeds to play, until the next dispatch (#618)",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "dispatched",
+            "deferred": true
+          },
+          {
+            "kind": "dispatched",
+            "deferred": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": []
+          },
+          {
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a deferral stands until then",
+      "input": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": false,
+          "incidentRestore": null
+        },
+        "events": [
+          {
+            "kind": "dispatched",
+            "deferred": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "loading": false,
+          "readFailed": false,
+          "skipStartup": false,
+          "baselineLost": false,
+          "restoreAwaitsPlay": true,
+          "incidentRestore": null
+        },
+        "outcomes": [
+          {
+            "actions": []
+          }
+        ]
+      }
+    }
+  ]
+}

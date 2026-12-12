@@ -36,8 +36,17 @@ the app bundles the notices unchanged. Nothing is
 signed or installed on hardware.
 
 The iPhone job also uploads that build as an unsigned `.ipa`
-(`tachiai-ios-unsigned-<commit>`, kept 7 days) for sideloading (#1538). To
-install it on your own iPhone from Linux, re-sign it with your Apple ID in a
-sideload tool such as Impactor (Flathub `dev.khcrysalis.PlumeImpactor`), with
-the phone connected over USB, trusted and in Developer Mode. Enter the Apple ID
-in the tool yourself. A free Apple ID's install expires after 7 days.
+(`tachiai-ios-unsigned-<commit>`, kept 7 days) for sideloading (#1538). On
+Linux x86_64, mise provides Impactor's `plumesign`, which re-signs it with
+your Apple ID and installs it on an iPhone connected over USB, trusted and in
+Developer Mode:
+
+```sh
+plumesign account login --username <apple-id>   # once; you enter the password
+gh run download <run-id> --name tachiai-ios-unsigned-<commit>
+plumesign sign --package Tachiai-iOS-unsigned.ipa --apple-id --register-and-install
+```
+
+The login is saved under `~/.config/PlumeImpactor/`, so later builds install
+without it until Apple's session expires. A free Apple ID's install expires
+after 7 days; re-signing a newer build starts another 7.

@@ -8,12 +8,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.reflect.typeOf
 import net.fstab.tachiai.core.ConformanceVectors
+import net.fstab.tachiai.core.FailureRoute
 import net.fstab.tachiai.core.RouteEffect
 import net.fstab.tachiai.core.RouteEvent
 import net.fstab.tachiai.core.RoutePool
 import net.fstab.tachiai.core.RouteStep
 import net.fstab.tachiai.core.RouteStepResult
 import net.fstab.tachiai.core.RoutingCapabilities
+import net.fstab.tachiai.core.startupRejectionRetryable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -137,7 +139,7 @@ class RouteEngineDifferentialTest {
         check("transport-retryable.json", { evidence(it.getJSONObject("evidence")).retryableAvailability })
 
     @Test fun `startup rejection retryability matches Android`() =
-        check("startup-rejection-retryable.json", { rejection(it.getJSONObject("rejection")).retryable })
+        check("startup-rejection-retryable.json", { startupRejectionRetryable(rejection(it.getJSONObject("rejection")).toCore()) })
 
     @Test fun `route transport feed failures match Android`() = check("transport-feed-failure.json", { input ->
         routeTransportFailure(feedFailure(input.getJSONObject("failure")), feedTransport(input.nullable("transport") as JSONObject?))
@@ -212,6 +214,12 @@ class RouteEngineDifferentialTest {
         ))
 
     private fun title(route: Any?) = (route as? JSONObject)?.let { it.optString("title").ifEmpty { "System network" } }
+    // The route a progress names, as the vectors' title gives it.
+    private fun label(route: FailureRoute?) = when (route) {
+        null -> null
+        FailureRoute.SystemNetwork -> SourceRouteChoice.system.title
+        is FailureRoute.Imported -> route.title
+    }
 
     // The core's effects a startup harness can observe, flattened in order.
     private fun coreStartup(case: JSONObject): List<String> {
@@ -352,7 +360,7 @@ class RouteEngineDifferentialTest {
                         deadline = (event.nullable("deadlineMs") as Number?)?.toLong() ?: Math.addExact(now, 45_000L)
                         val skip = strings(event.getJSONArray("skip")).toSet()
                         scope = ProviderRouteStartup(pool!!, deadline, { now }, ::current, { progress ->
-                            lines += "progress ${progress.phase} ${progress.ordinal}/${progress.count} ${progress.label} " +
+                            lines += "progress ${progress.phase} ${progress.ordinal}/${progress.count} ${label(progress.route)} " +
                                 "${progress.failure} ${progress.exhausted}"
                         }, { _, action -> alarm = action; AutoCloseable { alarm = null } },
                             canPublishLocally = { !poisoned }, skipRouteIdentities = skip)

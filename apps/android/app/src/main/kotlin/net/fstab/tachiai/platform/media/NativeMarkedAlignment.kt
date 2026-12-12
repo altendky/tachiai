@@ -3,7 +3,6 @@ package net.fstab.tachiai.platform.media
 import net.fstab.tachiai.core.AlignmentTarget
 import net.fstab.tachiai.core.MarkedAlignmentPlan
 import net.fstab.tachiai.core.TimingSettlement
-import net.fstab.tachiai.core.markedAlignmentPlan
 
 // An observed completed timing transaction, separate from requested history.
 internal data class NativeTimingSettlement(val revision: Long, val deltaMs: Long)
@@ -18,12 +17,8 @@ internal data class NativePendingSeekDiagnostic(val side: NativeMixedSide, val t
     val state: Int?, val playing: Boolean?, val playWhenReady: Boolean?, val playingAd: Boolean?,
     val toleranceMs: Long, val elapsedMs: Long)
 
-// Mark-only exact alignment (#991: the rule is the shared core's). Each
-// target belongs to its own source clock. Ordinary relative nudges continue
-// to require a single complete movement.
-internal fun nativeMarkedAlignmentPlan(a: NativeTimingSnapshot?, b: NativeTimingSnapshot?, delta: Long): NativeAlignmentPlan =
-    markedAlignmentPlan(a?.core(), b?.core(), delta).native()
-
+// Mark-only exact alignment (#991: the rule is the shared core's,
+// marked_alignment_plan). Each target belongs to its own source clock.
 internal fun MarkedAlignmentPlan.native() = NativeAlignmentPlan(outcome.native(), targets.map {
     NativeAlignmentTarget(it.side.native(), it.movementMs, it.targetMs, it.targetClockMs, it.liveClock)
 }, availableMagnitudeMs, delayLimited)

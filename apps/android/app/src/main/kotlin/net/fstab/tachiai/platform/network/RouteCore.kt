@@ -71,11 +71,5 @@ internal fun providerStartupRejection(transport: ProviderTransportEvidence?, fai
         transport.takeIf { rejection.transport != null })
 }
 
-internal fun FailureRoute?.label(): String = when (this) {
-    null -> ""
-    FailureRoute.SystemNetwork -> SourceRouteChoice.system.title
-    is FailureRoute.Imported -> title
-}
-
 internal fun ProviderStartupProgress.toCore() = RouteStartupProgress(phase, ordinal, count,
     route, failure, exhausted)

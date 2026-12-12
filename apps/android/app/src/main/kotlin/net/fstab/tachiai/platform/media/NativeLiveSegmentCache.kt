@@ -123,10 +123,6 @@ internal class NativeLiveSegmentCache(
     // How much history to keep behind the newest declared media.
     fun retentionSpanMs(): Long = synchronized(lock) { liveRewindSpanMs(providerWindowMs, behindLiveMs) }
 
-    // How far beyond a provider window of this size the manifest may reach.
-    fun retentionBeyondWindowMs(windowMs: Long): Long =
-        liveRewindSpanMs(windowMs, behindLiveMs) - maxOf(0L, windowMs)
-
     // How far a live DASH manifest's window of this size is widened (the
     // core's dash_live_window_extension_ms): the retention beyond it and slack.
     fun windowExtensionMs(windowMs: Long): Long = dashLiveWindowExtensionMs(windowMs, behindLiveMs)
@@ -168,11 +164,7 @@ internal class NativeLiveSegmentCache(
         }
     }
 
-    fun notePlayerRequest(uri: URI) { synchronized(lock) { if (!closed) notePlayerLocked(uri) } }
-
     fun accepts(uri: URI): Boolean = synchronized(lock) { !closed && uri in declared }
-
-    fun cached(uri: URI): Boolean = synchronized(lock) { !closed && uri in bodies }
 
     // The declared URIs whose bodies are cached, as declared.
     fun cachedDeclared(): List<String> = synchronized(lock) {

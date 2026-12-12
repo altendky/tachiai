@@ -274,8 +274,6 @@ internal class NetworkEgressScope(
         reportCleanupUnconfirmed()
     }
 
-    fun markBindingCleanupUnconfirmed() = reportCleanupUnconfirmed()
-
     private fun checkActiveLocked() {
         if (!isActiveLocked()) throw refused()
     }

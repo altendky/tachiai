@@ -19,7 +19,6 @@ import net.fstab.tachiai.core.FailureRoute
 import net.fstab.tachiai.core.ProviderStartupFailure as CoreStartupFailure
 import net.fstab.tachiai.core.routeStartupStopReplaces
 import net.fstab.tachiai.core.routeStartupTerminalPhase
-import net.fstab.tachiai.core.startupRejectionRetryable
 import net.fstab.tachiai.presentation.MAX_PROVIDER_ROUTES
 import net.fstab.tachiai.presentation.PrototypeFailureRoute
 import net.fstab.tachiai.presentation.SourceRouteChoice
@@ -39,10 +38,7 @@ internal fun ProviderRoutePoolSnapshot.attemptedRoute(progress: ProviderStartupP
     (candidates.getOrNull(progress.ordinal - 1) ?: candidates.firstOrNull())?.choice
 
 internal data class ProviderStartupRejection(val reason: ProviderStartupFailure,
-    val transport: ProviderTransportEvidence? = null) {
-    // Whether a walk may try the next route: the shared core's rule (R3).
-    val retryable get() = startupRejectionRetryable(toCore())
-}
+    val transport: ProviderTransportEvidence? = null)
 
 // cancel only signals. Closing and joining resources belongs to the calling
 // worker. The receipt must remain false after any unconfirmed close attempt.
@@ -75,9 +71,7 @@ internal enum class ProviderStartupUncertainty { LEASE_CLEANUP, LEASE_CANCEL, AT
 // `route` is the route last tried, as the shared core names it: the System
 // network or the user's display name of a saved route.
 internal data class ProviderStartupProgress(val phase: ProviderStartupPhase, val ordinal: Int, val count: Int,
-    val route: FailureRoute? = null, val failure: ProviderStartupFailure? = null, val exhausted: Boolean = false) {
-    val label: String? get() = route?.label()
-}
+    val route: FailureRoute? = null, val failure: ProviderStartupFailure? = null, val exhausted: Boolean = false)
 
 internal class ProviderStartupAttemptContext internal constructor(
     val deadlineElapsedMs: Long,

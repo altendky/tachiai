@@ -367,8 +367,7 @@ export class PairFixture {
     const feedOverride = this.overrides[side][kind];
     return { streamDefault: copyRequest(streamDefault),
       feedOverride: feedOverride === undefined ? undefined : copyRequest(feedOverride),
-      effective: copyRequest(feedOverride === undefined ? streamDefault : feedOverride),
-      scope: feedOverride === undefined ? 'Stream default' : 'Feed override (this session)' };
+      effective: copyRequest(feedOverride === undefined ? streamDefault : feedOverride) };
   }
 
   private applyQuality(): void {

@@ -335,6 +335,8 @@ export class TwitchAppAccount {
   canRefresh(): boolean { return !this.current() && !this.disposed && this.lapsed && !!this.stored?.grant; }
   // A refresh must validate the same user, so a lapsed pair keeps its user.
   userId(): string | undefined { return this.current() || this.canRefresh() ? this.stored?.grant?.userId : undefined; }
+  // The saved account's state, as observe() gives it.
+  accountState(): TwitchAccountState { return this.observe().accountState; }
   observe(): TwitchAppAccountObservation {
     const connected = this.current(), grant = this.stored?.grant, challenge = this.challenge, signIn = this.signIn;
     return { state: this.state, connected, hasSavedGrant: held(this.stored), ...(connected && grant?.login ? { displayName: grant.login } : {}),

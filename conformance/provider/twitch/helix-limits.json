@@ -9,7 +9,8 @@
         "responseBytes": 131072,
         "maxRows": 100,
         "maxContinuations": 32,
-        "maxLiveIdentities": 32
+        "maxLiveIdentities": 32,
+        "maxIds": 100
       }
     }
   ]

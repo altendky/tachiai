@@ -56,6 +56,8 @@ class TwitchLocalVideoImportCatalogTest {
         assertEquals(CatalogAccess.NOT_VERIFIED, caps.lookup); assertEquals(CatalogAccess.NOT_VERIFIED, caps.children)
         assertEquals(CatalogAccess.NOT_VERIFIED, caps.refresh); assertEquals(CatalogAccess.NOT_VERIFIED, caps.playback)
         assertTrue(caps.collections.isEmpty()); assertNull(caps.initialCollectionId)
+        // The shared core's denied tab (#1492): one, titled "All", without child lists.
+        assertEquals("All", caps.browseTitle); assertTrue(caps.childCapabilities.isEmpty())
     }
 
     @Test fun decoratorRequiresATwitchProviderAndCanonicalInstanceIdentity() {

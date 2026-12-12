@@ -22,10 +22,14 @@ internal class TwitchLocalVideoImportCatalog(
     private var revision = 0L
     private var mode = LookupMode.UNCHECKED
 
+    // The shared core's denied tabs (#1492): one, titled "All".
     private fun deniedCapabilities() = CatalogCapabilities(
         browse = CatalogAccess.NOT_VERIFIED, search = CatalogAccess.NOT_VERIFIED,
         lookup = CatalogAccess.NOT_VERIFIED, children = CatalogAccess.NOT_VERIFIED,
         refresh = CatalogAccess.NOT_VERIFIED, playback = CatalogAccess.NOT_VERIFIED,
+        collections = TWITCH_CATALOG_DENIED_LABELS.collections.map { CatalogCollection(it.id, it.title, CatalogAccess.NOT_VERIFIED) },
+        browseTitle = TWITCH_CATALOG_DENIED_LABELS.browseTitle,
+        initialCollectionId = TWITCH_CATALOG_DENIED_LABELS.initialCollection,
     )
     private fun denied() = CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED)
 

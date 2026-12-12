@@ -543,6 +543,35 @@ test('validation reasons follow the core: mismatches are rejections, malformed a
   }
 });
 
+// Android's catalog (#1492): a list request whose account could not be used
+// fails by the state its check left, the shared core's
+// twitch_catalog_account_failure.
+test('a list request without a usable account fails by its state, as Android\'s catalog does', async ({ page }) => {
+  await fixture(page);
+  const browse = (peer = false) => page.evaluate(async peer => {
+    const f = (window as any).accountTest, { TwitchAppCatalog } = await import('/harness/src/twitch-app-catalog.ts');
+    const account = peer ? f.peers[f.peers.length - 1] : f.account;
+    try { await new TwitchAppCatalog(account).browse({ collection: 'live' }, undefined, undefined, new AbortController().signal); return 'listed'; }
+    catch (error) { return (error as { failure?: string }).failure ?? 'other'; }
+  }, peer);
+  // Nothing saved: access is required.
+  expect(await page.evaluate(() => (window as any).accountTest.account.restore())).toBe('disconnected');
+  expect(await browse()).toBe('ACCESS_REQUIRED');
+  // Saved but not yet checked: not verified.
+  await connect(page);
+  expect(await page.evaluate(async () => {
+    const f = (window as any).accountTest, peer = new (await import('/harness/src/twitch-app-account.ts')).TwitchAppAccount(f.id, f.options);
+    f.peers.push(peer); return peer.readLocal();
+  })).toBe('disconnected');
+  expect(await browse(true)).toBe('NOT_VERIFIED');
+  // Twitch could not be reached: temporary.
+  expect(await page.evaluate(async () => { const f = (window as any).accountTest; f.flags.validationStatus = 503; return f.account.check(); })).toBe('failed');
+  expect(await browse()).toBe('TEMPORARY');
+  // Twitch rejected the saved pair: it needs reconnecting.
+  expect(await page.evaluate(async () => { const f = (window as any).accountTest; f.flags.validationStatus = 400; return f.account.check(); })).toBe('failed');
+  expect(await browse()).toBe('ACCESS_REQUIRED');
+});
+
 // Android's preparation reads the saved login first: none is its missing
 // login (Connect), an unreadable one is unavailable, and a pair Twitch
 // rejected is a rejection (Reconnect). No request reaches Twitch.
@@ -866,6 +895,29 @@ test('a validation the app\'s departure stops is repeated with the granted token
     return { polled: await f.polling, polls: f.counts.token, validations: f.counts.validate, current: f.account.current() };
   });
   expect(result).toEqual({ polled: 'authorized', polls: 1, validations: 2, current: true });
+});
+
+// Android's TwitchLocalVideoImportCatalog (#1492): an instance that is not
+// the app's to read shows the shared core's denied tab, one titled "All",
+// with no Following, History or child lists.
+test('a Twitch instance that is no longer the app\'s shows the core\'s denied tab, as on Android', async ({ page }) => {
+  await fixture(page);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest, { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts'),
+      { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
+    await f.account.dispose();
+    f.manager = new BrowserAppAccounts({ createAccount: (id, store) => { const account = new TwitchAppAccount(id, { ...f.options, store }); f.peers.push(account); return account; } });
+    f.provider = { ...(await defaultAppConfig()).providers[1], id: f.id, routes: ['system'] }; f.manager.sync([f.provider]);
+  });
+  const tabs = () => page.evaluate(() => {
+    const f = (window as any).accountTest, caps = f.manager.catalog(f.provider);
+    return caps && { browse: caps.browse.title, collections: caps.collections.map((c: { title: string }) => c.title), initial: caps.initial, children: caps.children.length };
+  });
+  await expect.poll(tabs).toEqual({ browse: 'Live channels', collections: ['Following', 'History', 'Continue watching'], initial: 'following', children: 1 });
+  await page.evaluate(() => (window as any).accountTest.manager.sync([]));
+  expect(await tabs()).toEqual({ browse: 'All', collections: [], initial: 'live', children: 0 });
+  await page.evaluate(() => { const f = (window as any).accountTest; f.manager.sync([f.provider]); });
+  expect(await tabs()).toEqual({ browse: 'Live channels', collections: ['Following', 'History', 'Continue watching'], initial: 'following', children: 1 });
 });
 
 test('leaving the page pauses a pending sign-in instead of cancelling it', async ({ page }) => {

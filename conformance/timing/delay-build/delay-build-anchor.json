@@ -1,0 +1,316 @@
+{
+  "function": "delay_build_anchor",
+  "description": "Each feed's clock as a build begins, or none, so the build is refused (Android's startDelayBuild, #1495).",
+  "cases": [
+    {
+      "name": "a held live frame and a playing live peer",
+      "input": {
+        "held": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 960000,
+          "defaultPositionMs": 120000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "stopped"
+        },
+        "peer": {
+          "positionMs": 50000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1950000,
+          "defaultPositionMs": 120000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": {
+        "heldClockMs": 1000000,
+        "peerClockMs": 2000000,
+        "peerLive": true
+      }
+    },
+    {
+      "name": "a replay peer is read by its position",
+      "input": {
+        "held": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 960000,
+          "defaultPositionMs": 120000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "stopped"
+        },
+        "peer": {
+          "positionMs": 7000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": {
+        "heldClockMs": 1000000,
+        "peerClockMs": 7000,
+        "peerLive": false
+      }
+    },
+    {
+      "name": "a replay cannot be held",
+      "input": {
+        "held": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "stopped"
+        },
+        "peer": {
+          "positionMs": 50000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1950000,
+          "defaultPositionMs": 120000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a held feed without a content clock",
+      "input": {
+        "held": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": -1,
+          "defaultPositionMs": 120000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "stopped"
+        },
+        "peer": {
+          "positionMs": 50000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1950000,
+          "defaultPositionMs": 120000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "the peer is not requested playing",
+      "input": {
+        "held": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 960000,
+          "defaultPositionMs": 120000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "stopped"
+        },
+        "peer": {
+          "positionMs": 50000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1950000,
+          "defaultPositionMs": 120000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "stopped"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a replay peer without a position",
+      "input": {
+        "held": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 960000,
+          "defaultPositionMs": 120000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "stopped"
+        },
+        "peer": {
+          "positionMs": null,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "no held sample",
+      "input": {
+        "held": null,
+        "peer": {
+          "positionMs": 50000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1950000,
+          "defaultPositionMs": 120000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "no peer sample",
+      "input": {
+        "held": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 960000,
+          "defaultPositionMs": 120000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "stopped"
+        },
+        "peer": null
+      },
+      "expected": null
+    }
+  ]
+}

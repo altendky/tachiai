@@ -1,5 +1,5 @@
 import { Harness, type CommandResult, type Observation, type PlayerFactory, type PlayerSession, type RelativePlan, type Source, type TimingCore } from './player';
-import { copyRequest, validRequest, type QualityKind, type QualityRequest } from './quality';
+import { copyRequest, requestValid, type QualityKind, type QualityRequest } from './quality';
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
 import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import { feedFailure, reportedObservation, type FeedFailure } from './feed-failure';
@@ -53,7 +53,6 @@ export interface PairLifecycle {
   // and retries the feed itself. The feed's next attempt carries it.
   routeRetry?(sourceId: string): void;
 }
-export const TIMING_STEPS = [100, 250, 500, 1000, 5000] as const;
 // An automatic attempt a burst cancel can still end, and its failed feed's
 // state to restore then.
 interface AutomaticAttempt {
@@ -205,9 +204,10 @@ function untilMediaReady(player: PlayerSession, current: () => boolean, limitMs:
 
 // The shared core's bounds (#991), with TwoFeedViewerState's defaults;
 // geometry never changes ownership. The web has no floating-size menu
-// (UX-009), so the floating feed keeps the default Medium size.
+// (UX-009), so the floating feed keeps the default Medium size. An unknown
+// aspect ratio (0) is the core's 16:9.
 export function pairBounds(core: TimingCore, width: number, height: number, landscape: boolean, primary: Side,
-  floating: Position, aspectA = 16 / 9, aspectB = 16 / 9,
+  floating: Position, aspectA = 0, aspectB = 0,
   floatingRight = width, floatingBottom = height, floatingTop = 0): Record<Side, Rect> {
   // As Android, the core takes whole pixels.
   const px = (value: number) => Math.max(0, Math.round(value));
@@ -241,9 +241,10 @@ export class PairFixture {
   private playStatusLeft?: ViewerStatus;
   private stopping = false;
   private cleanupFailed = false;
-  private mix: Mix = { overall: 50, balance: 50, muteA: false, muteB: false };
+  // The core's opening mix and floating position (#1495), set by the constructor.
+  private mix: Mix;
   private primary: Side = 'A';
-  private floating: Position = { x: 1, y: 0 };
+  private floating: Position;
   private fitVideo = true;
   private adjustment = 0;
   private adjustmentValid = true;
@@ -334,6 +335,7 @@ export class PairFixture {
     private readonly offsets?: PairOffsets, private readonly replayPositions?: ReplayPositions) {
     if (sources.some(source => source.kind !== 'fixture') && (!store || !factory || !lifecycle))
       throw new Error('Provider presentation dependencies required.');
+    this.mix = core.viewerMixDefault(); this.floating = core.floatingDefault();
     this.store = store ?? new FixtureQualityStore(sources.map(source => source.id));
     this.sources = new Map(sources.map((source) => [source.id, source]));
     this.slots = {
@@ -380,7 +382,7 @@ export class PairFixture {
 
   setQualityOverride(side: Side, kind: QualityKind, request: QualityRequest | undefined): CommandResult {
     if (this.mode !== 'viewer' || this.timing || this.qualitySave || this.qualityStore !== 'ready') return 'unavailable';
-    if (request !== undefined && !validRequest(request, kind)) return 'invalid';
+    if (request !== undefined && !requestValid(this.core, request, kind)) return 'invalid';
     if (request === undefined) delete this.overrides[side][kind];
     else this.overrides[side][kind] = copyRequest(request);
     // As Android's, a new choice replaces the panel's message.
@@ -612,8 +614,8 @@ export class PairFixture {
     this.mode = 'viewer'; this.desiredPlaying = true; this.timing = undefined;
     this.overrides = { A: {}, B: {} };
     this.qualityApplication = { A: undefined, B: undefined };
-    this.mix = { overall: 50, balance: 50, muteA: false, muteB: false };
-    this.primary = 'A'; this.floating = { x: 1, y: 0 }; this.fitVideo = true;
+    this.mix = this.core.viewerMixDefault();
+    this.primary = 'A'; this.floating = this.core.floatingDefault(); this.fitVideo = true;
     this.adjustment = 0; this.adjustmentValid = true; this.timingSettlement = undefined;
     this.attempt = undefined; this.clearMarks(); this.markPlayers = undefined;
     this.offsetRun?.close(); this.offsetToken = undefined; this.offsetDeferredPlay = false;
@@ -707,13 +709,40 @@ export class PairFixture {
       if (outcome === 'completed' && this.desiredPlaying && this.offsetGatesJoin(side)) this.offsetDeferredPlay = true;
       else if (outcome === 'completed' && this.desiredPlaying) {
         const playRun = this.playGeneration;
-        // A retried feed rejoins a partner that plays on (Android's rejoin).
+        const mine = () => current() && this.slots[side].current === player;
+        // A retried feed rejoins a partner requested playing, as Android's
+        // rejoin (#737): the partner plays on untouched.
         const other = side === 'A' ? 'B' : 'A';
         const rejoin = this.retrying[side] && this.attached(other) && this.slots[other].current?.observe().paused === false;
-        outcome = await player.play();
-        if (!current() || this.slots[side].current !== player) return 'cancelled';
-        if (playRun !== this.playGeneration) return 'completed';
-        this.autoPlayed(outcome, rejoin);
+        let refused = false;
+        if (rejoin) {
+          // As Android's playReadyFeeds, it waits while that partner buffers
+          // (the core's rejoin_waits; a prepared web feed that is not playing
+          // is loading or seeking, #1495).
+          const waits = () => this.attached(other) && this.core.rejoinWaits(this.sample(other), true);
+          if (waits()) {
+            this.moveStatus({ kind: 'waitingToRejoin' });
+            do {
+              await new Promise(resolve => setTimeout(resolve, MOVE_POLL_MS));
+              if (!mine()) return 'cancelled';
+              if (playRun !== this.playGeneration) return 'completed';
+            } while (waits());
+          }
+          // Android plays only a prepared (ready) feed; then the core's
+          // rejoin_ready decides, as Android's rejoin, and a feed that may not
+          // rejoin stays paused while its partner plays on (#1495).
+          const media = await untilMediaReady(player, mine, this.core.playbackLimits().restoreReadyMs);
+          if (!mine()) return 'cancelled';
+          if (playRun !== this.playGeneration) return 'completed';
+          refused = media !== 'ready' || !this.core.rejoinReady(this.sample(side), this.sample(other));
+        }
+        if (refused) this.autoPlayed('failed');
+        else {
+          outcome = await player.play();
+          if (!mine()) return 'cancelled';
+          if (playRun !== this.playGeneration) return 'completed';
+          this.autoPlayed(outcome, rejoin);
+        }
       }
     }
     this.results[side] = outcome;
@@ -890,9 +919,11 @@ export class PairFixture {
     this.publish();
   }
 
+  // A position from the core's floating_from_drag or a test; the core's
+  // bounds keep it within 0 to 1, as Android's placeFloating.
   moveFloating(x: number, y: number): void {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    this.floating = { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+    this.floating = { x, y };
     this.publish();
   }
 
@@ -904,7 +935,7 @@ export class PairFixture {
 
   async advance(side: Side, stepMs: number): Promise<CommandResult> {
     if (this.qualitySave) return 'unavailable';
-    if (this.mode !== 'viewer' || this.timing || this.move || !TIMING_STEPS.some((value) => value === stepMs)) return 'unavailable';
+    if (this.mode !== 'viewer' || this.timing || this.move || !this.core.viewerTimingStepsMs().some((value) => value === stepMs)) return 'unavailable';
     // An Advance replaces the last Mark's alignment message.
     this.markMessage = null; ++this.markGeneration;
     // A settled Advance updates the pair's remembered offset (#897).
@@ -1810,9 +1841,10 @@ export class PairFixture {
     if (!current()) return 'cancelled';
     if (media !== 'ready') return 'failed';
     const value = player.observe(), duration = value.durationMs, position = value.positionMs;
-    if (duration === undefined || duration <= 0 || position === undefined) return 'unavailable';
     // A saved position beyond the item's length resumes just before its end.
-    const requested = Math.min(Math.max(target, 0), duration - 1), delta = BigInt(requested - position);
+    const requested = this.core.replayResumeSeekMs(target, duration ?? null);
+    if (requested === null || duration === undefined || position === undefined) return 'unavailable';
+    const delta = BigInt(requested - position);
     // Unsupported restoration starts the fresh feed without claiming to resume.
     if (requested !== position && player.relativePlan(delta).outcome === 'unsupported') return 'completed';
     if (fromSaved) this.resuming[side] = requested;

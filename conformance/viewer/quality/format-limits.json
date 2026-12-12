@@ -1,0 +1,17 @@
+{
+  "function": "quality_format_limits",
+  "description": "The largest values a player's track format may report and still be shown or requested (#1495).",
+  "cases": [
+    {
+      "name": "the limits",
+      "input": {},
+      "expected": {
+        "bitrateMaxBps": 2147483647,
+        "sizeMax": 16384,
+        "frameRateMax": 1000.0,
+        "channelsMax": 64,
+        "sampleRateMaxHz": 768000
+      }
+    }
+  ]
+}

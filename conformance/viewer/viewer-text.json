@@ -1463,6 +1463,42 @@
           }
         ]
       }
+    },
+    {
+      "name": "quality legend a video",
+      "input": {
+        "line": {
+          "kind": "qualityLegend",
+          "side": "a",
+          "media": "video"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "A · Video"
+          }
+        ]
+      }
+    },
+    {
+      "name": "quality legend b audio",
+      "input": {
+        "line": {
+          "kind": "qualityLegend",
+          "side": "b",
+          "media": "audio"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "B · Audio"
+          }
+        ]
+      }
     }
   ]
 }

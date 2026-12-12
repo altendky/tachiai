@@ -237,6 +237,8 @@ functions! {
     player_buffer_policy();
     hls_playlist_admission(text);
     quality_track_of_format(format);
+    quality_codec_of_codecs(kind, codecs);
+    quality_format_limits();
     native_diagnostic_age(now, began);
     native_video_counter_state();
     native_video_counters_observe(state, same_decoder, rendered, dropped, now);
@@ -478,9 +480,13 @@ functions! {
     can_continue_buffered(held_clock_ms, sample);
     compare_timeline_evidence(saved, current);
     configured_live_start_ms(duration_ms, default_position_ms, target_offset_ms);
+    delay_build_adjust(input);
+    delay_build_anchor(held, peer);
     delay_build_countdown(remaining_ms);
+    delay_build_pane_text(remaining_ms);
     delay_build_need_ms(movement_ms, peer_advance_ms, held_advance_ms);
     delay_build_plan(a, b, delta_ms);
+    delay_build_poll(input);
     delay_build_progress(anchor, movement_ms, held, peer);
     delay_build_reanchor_target_ms(duration_ms, reanchors);
     delay_build_recorded_ms(position_ms, movement_ms);
@@ -546,6 +552,9 @@ functions! {
     replay_resume_load_start(target_ms, started_at_ms);
     replay_resume_notice(resumed, pair);
     replay_resume_target_ms(retrying, retry_position_ms, saved_position_ms);
+    replay_resume_seek_ms(target_ms, duration_ms);
+    rejoin_ready(replacement, peer);
+    rejoin_waits(peer, peer_buffering);
     replay_start_plan(feeds);
     settle_expired(elapsed_ms);
     settle_tolerance_ms(movement_ms);
@@ -911,7 +920,12 @@ functions! {
     viewer_mix_gains(mix, paired);
     viewer_mix_default();
     viewer_mix_nudge(mix, delta);
+    viewer_mix_centre(mix);
     two_feed_bounds(input);
+    floating_default();
+    floating_from_drag(left, top, travel_x, travel_y);
+    feed_tap_action(landscape, paired, tapped_primary);
+    feed_drag_started(dx, dy, slop);
     viewer_panel_space(panel);
     viewer_side_sheet(width, landscape, panel_open, density);
     viewer_sheet_width(width, landscape, panel_open, density, horizontal_padding);
@@ -919,6 +933,7 @@ functions! {
     viewer_overlay_plan(input);
     viewer_pane_insets(pane, clear_top, clear_right, clear_bottom);
     viewer_notice_timing();
+    viewer_notice_place(stage_width, top_bar_height, density);
     scrub_preview_size(width, density, horizontal_padding, vertical_padding);
     scrub_preview_place(size, bar, row_top, thumb_x, density);
     viewer_notices_next(state, event);

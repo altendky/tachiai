@@ -467,6 +467,16 @@ test('swap, floating drag, viewport resize and the stacked layout retain both me
   const floating = (await page.evaluate(() => window.pair.observe())).floating;
   expect(floating.x).toBeCloseTo(0.2, 1);
   expect(floating.y).toBeCloseTo(0.7, 1);
+  // As Android, a move on the main pane drags nothing and still taps (#1495).
+  const shown = await page.locator('#top-bar').isVisible();
+  const main = (await page.locator('#pane-B').boundingBox())!;
+  const mainPoint = { x: main.x + main.width * 0.75, y: main.y + main.height / 2 };
+  await page.mouse.move(mainPoint.x, mainPoint.y);
+  await page.mouse.down();
+  await page.mouse.move(mainPoint.x + 40, mainPoint.y + 30, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => page.locator('#top-bar').isVisible()).toBe(!shown);
+  expect((await page.evaluate(() => window.pair.observe())).floating).toEqual(floating);
   await page.setViewportSize({ width: 430, height: 850 });
   // A tall window keeps the PiP layout (user decision, 2026-12-03); ⋯ stacks it.
   await expect.poll(async () => {

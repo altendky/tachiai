@@ -19,6 +19,7 @@ import { mediaGaveUpReason, type FeedObservation } from './feed-failure';
 import type { TwitchAppAccountReason } from './twitch-app-account';
 import type { TwitchSourcePhase } from './twitch-app-source';
 import { twitchAccountFeedReason, twitchPlayerFailure, twitchRequestReason } from './twitch-feed-failure';
+import { startingVolume } from './starting-volume';
 import { applyBufferPolicy } from './player-buffer';
 
 // Why an owner retired this feed without the feed itself failing first.
@@ -94,7 +95,7 @@ export class TwitchProviderPlayer implements PlayerSession {
     // The media surface is already owned before load; Stop must remove an
     // unused surface without creating an SDK player or requesting a source.
     if (!this.ownership.acquire()) throw refused();
-    this.surface.playsInline = true; this.surface.muted = true;
+    this.surface.playsInline = true; this.surface.muted = true; this.surface.volume = startingVolume(core);
     this.surface.setAttribute('aria-label', source.kind === 'provider' ? 'Twitch media' : 'Owned Twitch provider diagnostic media');
     for (const name of ['timeupdate', 'playing', 'pause', 'seeked', 'volumechange', 'resize'])
       this.surface.addEventListener(name, () => { if (this.state === 'ready' && this.current()) this.changed(); }, { signal: this.lifetime.signal });

@@ -1,0 +1,1765 @@
+{
+  "function": "delay_build_poll",
+  "description": "One look at a building delay: stop, wait, count down, move the held frame back inside its window, resume, or complete (Android's pollDelayBuild, #1495).",
+  "cases": [
+    {
+      "name": "the clock moved backward",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": -1,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "clockMovedBackward"
+        }
+      }
+    },
+    {
+      "name": "a resume that has not reached playback in time",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 9000,
+          "resuming": {
+            "clockMs": 1000001,
+            "startedMs": 1000
+          },
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "notResumed",
+          "side": "b"
+        }
+      }
+    },
+    {
+      "name": "a resume whose clock went backward",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 900,
+          "resuming": {
+            "clockMs": 1000001,
+            "startedMs": 1000
+          },
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "notResumed",
+          "side": "b"
+        }
+      }
+    },
+    {
+      "name": "a resume that reached playback",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 8999,
+          "resuming": {
+            "clockMs": 1000001,
+            "startedMs": 1000
+          },
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40001,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "complete"
+      }
+    },
+    {
+      "name": "a resume within its settle tolerance",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 2000,
+          "resuming": {
+            "clockMs": 1000101,
+            "startedMs": 1000
+          },
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40001,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "complete"
+      }
+    },
+    {
+      "name": "a resume still loading",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 2000,
+          "resuming": {
+            "clockMs": 1000001,
+            "startedMs": 1000
+          },
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "the peer stalled beyond the build and its slack",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 150000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "peerShort",
+          "side": "a"
+        }
+      }
+    },
+    {
+      "name": "just within the slack",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 149999,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "building",
+        "remainingMs": 90000
+      }
+    },
+    {
+      "name": "the held feed was played",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "heldChanged",
+          "side": "b"
+        }
+      }
+    },
+    {
+      "name": "the held feed was requested playing",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "heldChanged",
+          "side": "b"
+        }
+      }
+    },
+    {
+      "name": "the held feed became a replay",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "heldChanged",
+          "side": "b"
+        }
+      }
+    },
+    {
+      "name": "no held sample",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": null,
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "heldChanged",
+          "side": "b"
+        }
+      }
+    },
+    {
+      "name": "the peer was paused",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          }
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "peerStopped",
+          "side": "a"
+        }
+      }
+    },
+    {
+      "name": "the peer stopped being live",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "peerStopped",
+          "side": "a"
+        }
+      }
+    },
+    {
+      "name": "no peer sample",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": null
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "peerStopped",
+          "side": "a"
+        }
+      }
+    },
+    {
+      "name": "the held feed buffers after its jump back",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": false,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "the peer buffers",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": false,
+            "playRequested": true,
+            "playing": false,
+            "speed": "stopped"
+          }
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "the peer plays an advertisement",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": true,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "the window slid past the held frame",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": -500,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1000500,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "reanchor",
+        "targetMs": 30000
+      }
+    },
+    {
+      "name": "a short window moves the frame to its middle",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 2,
+          "held": {
+            "positionMs": -500,
+            "durationMs": 40000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1000500,
+            "defaultPositionMs": 40000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "reanchor",
+        "targetMs": 20000
+      }
+    },
+    {
+      "name": "the frame has moved back three times",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 3,
+          "held": {
+            "positionMs": -500,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1000500,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "historyRanOut",
+          "side": "b"
+        }
+      }
+    },
+    {
+      "name": "an unknown window cannot take the frame back",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": -500,
+            "durationMs": null,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1000500,
+            "defaultPositionMs": null,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "historyRanOut",
+          "side": "b"
+        }
+      }
+    },
+    {
+      "name": "the held window cannot seek",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": -500,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1000500,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": false,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "historyRanOut",
+          "side": "b"
+        }
+      }
+    },
+    {
+      "name": "the held clock can't be read",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": -1,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "the peer clock can't be read",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 50000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": -1,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "still building while the peer plays on",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 80000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "building",
+        "remainingMs": 60000
+      }
+    },
+    {
+      "name": "a replay peer's progress is its position",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 7000,
+            "peerLive": false
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 17000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "building",
+        "remainingMs": 80000
+      }
+    },
+    {
+      "name": "enough is built: resume a millisecond on",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 140000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "resume",
+        "targetMs": 40001,
+        "resumeClockMs": 1000001
+      }
+    },
+    {
+      "name": "built past the target: resume where it belongs",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 40000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 960000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 145000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "resume",
+        "targetMs": 45000,
+        "resumeClockMs": 1005000
+      }
+    },
+    {
+      "name": "the resume target left the window",
+      "input": {
+        "input": {
+          "side": "b",
+          "anchor": {
+            "heldClockMs": 1000000,
+            "peerClockMs": 2000000,
+            "peerLive": true
+          },
+          "movementMs": -90000,
+          "startedMs": 0,
+          "nowMs": 10000,
+          "resuming": null,
+          "reanchors": 0,
+          "held": {
+            "positionMs": 120000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 880000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "stopped"
+          },
+          "peer": {
+            "positionMs": 140000,
+            "durationMs": 120000,
+            "bufferedMs": null,
+            "liveOffsetMs": 10000,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": 1950000,
+            "defaultPositionMs": 120000,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": true,
+            "speed": "normal"
+          }
+        }
+      },
+      "expected": {
+        "kind": "stop",
+        "reason": {
+          "kind": "targetLeftWindow",
+          "side": "b"
+        }
+      }
+    }
+  ]
+}

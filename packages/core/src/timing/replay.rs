@@ -100,6 +100,15 @@ pub fn replay_resume_target_ms(
     }
 }
 
+/// Where a ready replay seeks to resume `target_ms`: within the item, and a
+/// position beyond its length just before its end. `None` while its length
+/// is unknown or not positive.
+#[export]
+pub fn replay_resume_seek_ms(target_ms: i64, duration_ms: Option<i64>) -> Option<i64> {
+    let duration = duration_ms.filter(|duration| *duration > 0)?;
+    Some(target_ms.clamp(0, duration - 1))
+}
+
 /// A ready replay's position outside an advertisement; nothing else is remembered.
 #[export]
 pub fn remembered_replay_position_ms(sample: Option<TimingSample>) -> Option<i64> {

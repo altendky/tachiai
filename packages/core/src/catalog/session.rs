@@ -23,6 +23,10 @@
 //! - `LookUpLengths` is answered at once, before any other event, with
 //!   [`FindStreamsEvent::KnownLengths`]: the lengths the host's replay-length
 //!   cache knows for those keys.
+//! - A host whose configured streams can change elsewhere, such as the web
+//!   app's provider screen, passes them with
+//!   [`FindStreamsEvent::StreamsChanged`]. Changed capabilities are read
+//!   again with [`FindStreamsEvent::Load`], as Android's controller does.
 
 use crate::{CatalogAccess, CatalogNotice, SettingsLine, StreamAvailability, export};
 
@@ -481,6 +485,11 @@ pub enum FindStreamsEvent {
     /// Saving lengths ended: the configured streams saved, or `None`.
     LengthsStored {
         saved: Option<Vec<FindStreamsStream>>,
+    },
+    /// The configured streams changed outside the session, such as on
+    /// another screen; ignored until the session has read them.
+    StreamsChanged {
+        streams: Vec<FindStreamsStream>,
     },
     Close,
 }
@@ -1704,6 +1713,15 @@ impl Session {
         }
     }
 
+    fn streams_changed(&mut self, streams: Vec<FindStreamsStream>) {
+        if self.s.closed || self.s.streams.is_none() {
+            return;
+        }
+        self.s.streams = Some(streams);
+        // A configured broadcast may still need its real length.
+        self.fetch_lengths();
+    }
+
     // User actions.
 
     fn load(&mut self) {
@@ -2309,6 +2327,7 @@ impl Session {
             FindStreamsEvent::KnownLengths { lengths } => self.known_lengths(&lengths),
             FindStreamsEvent::LengthsAnswered { run, answer } => self.lengths_answered(run, answer),
             FindStreamsEvent::LengthsStored { saved } => self.lengths_stored(saved),
+            FindStreamsEvent::StreamsChanged { streams } => self.streams_changed(streams),
             // A closed session changes no more.
             _ if closed => {}
             FindStreamsEvent::Load => self.load(),

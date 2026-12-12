@@ -244,6 +244,42 @@
       }
     },
     {
+      "name": "listPosition",
+      "input": {
+        "line": {
+          "kind": "listPosition",
+          "index": 0,
+          "count": 3
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "1 of 3"
+          }
+        ]
+      }
+    },
+    {
+      "name": "listPosition last",
+      "input": {
+        "line": {
+          "kind": "listPosition",
+          "index": 2,
+          "count": 3
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "3 of 3"
+          }
+        ]
+      }
+    },
+    {
       "name": "providers",
       "input": {
         "line": {
@@ -631,6 +667,42 @@
           {
             "kind": "literal",
             "text": "Reorder route: Home VPN"
+          }
+        ]
+      }
+    },
+    {
+      "name": "numberedRoute",
+      "input": {
+        "line": {
+          "kind": "numberedRoute",
+          "index": 0,
+          "route": "System network"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "1. System network"
+          }
+        ]
+      }
+    },
+    {
+      "name": "numberedRoute second",
+      "input": {
+        "line": {
+          "kind": "numberedRoute",
+          "index": 1,
+          "route": "Tokyo VPN"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "2. Tokyo VPN"
           }
         ]
       }
@@ -1626,6 +1698,23 @@
       }
     },
     {
+      "name": "manageStreamsTitle",
+      "input": {
+        "line": {
+          "kind": "manageStreamsTitle",
+          "provider": "ABEMA"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA · Manage streams"
+          }
+        ]
+      }
+    },
+    {
       "name": "readingConfiguredStreams",
       "input": {
         "line": {
@@ -1813,6 +1902,22 @@
           {
             "kind": "literal",
             "text": "Search results"
+          }
+        ]
+      }
+    },
+    {
+      "name": "browseAll",
+      "input": {
+        "line": {
+          "kind": "browseAll"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "All"
           }
         ]
       }

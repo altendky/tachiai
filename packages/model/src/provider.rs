@@ -322,6 +322,14 @@ pub fn provider_is_service_default(
         && provider_reserved_instance_id(service).is_some_and(|reserved| reserved == id)
 }
 
+/// Whether an instance ID may hold Twitch catalog state (its account and
+/// catalog connection): a canonical instance ID other than ABEMA's original
+/// instance, which is always ABEMA.
+#[export]
+pub fn provider_may_hold_twitch_catalog(id: String) -> bool {
+    is_uuid(&id) && id != ABEMA_PROVIDER_ID
+}
+
 /// A service's title, "ABEMA" or "Twitch"; `None` when unsupported (#1496).
 #[export]
 pub fn service_title(service: Service) -> Option<String> {

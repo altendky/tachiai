@@ -23,6 +23,7 @@ import net.fstab.tachiai.feature.presentation.RemoteButton as Button
 import net.fstab.tachiai.feature.presentation.RemoteTextButton as TextButton
 import net.fstab.tachiai.feature.presentation.tvFocusGroup
 import net.fstab.tachiai.model.isResourceKind
+import net.fstab.tachiai.model.providerMayHoldTwitchCatalog
 import net.fstab.tachiai.platform.diagnostics.*
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.presentation.*
@@ -463,8 +464,7 @@ class ManageStreamsActivity : ComponentActivity() {
                 if (!providerDetails) true else {
                     val readSafe = accountExitCheck?.invoke() != false
                     val pendingForget = withContext(Dispatchers.IO) {
-                        id != defaultProviderInstanceId(PrototypeService.ABEMA) &&
-                            hasPendingAndroidTwitchCatalogForget(applicationContext, id)
+                        providerMayHoldTwitchCatalog(id) && hasPendingAndroidTwitchCatalogForget(applicationContext, id)
                     }
                     readSafe && !pendingForget
                 }

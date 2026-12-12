@@ -15,7 +15,8 @@ export type CatalogCore = Pick<typeof import('../../../build/core/web/tachiai_co
   'catalogDurationText' | 'catalogFailureNotice' | 'catalogFailureText' | 'collectionEpisodesFailure' | 'collectionEpisodesFailureText' |
   'catalogAccessText' | 'catalogMetadataRefreshText' | 'catalogNoticeText' | 'catalogEntryDetailsText' | 'settingsText' |
   'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish' | 'replayLengthLimits' | 'twitchCatalogLabels' |
-  'catalogListingKind' | 'catalogBackLine' | 'catalogChildHeadingText' | 'catalogRetryLine' | 'twitchUncheckedVideoTitle'>;
+  'catalogListingKind' | 'catalogBackLine' | 'catalogChildHeadingText' | 'catalogRetryLine' | 'twitchUncheckedVideoTitle' |
+  'catalogAccessFailure' | 'catalogListingAccess' | 'catalogRetryAction' | 'catalogSearchInput'>;
 export type { CatalogPageFailure, CatalogPageState, CatalogPageTail };
 
 let loading: Promise<CatalogCore> | undefined;
@@ -47,6 +48,8 @@ export const catalogPageEvent = (provider: AppProvider, cursor: string | undefin
 export const resolveEntries = (sources: readonly CatalogEntrySource[], previous: readonly Entry[], page: readonly Entry[]) =>
   sources.map(source => source.kind === 'previous' ? previous[source.index] : page[source.index]);
 
+// The core's failure as discovery names it.
+const appFailure = (failure: CatalogPageFailure) => failure.replace(/[A-Z]/g, letter => '_' + letter).toUpperCase() as AppCatalogFailure;
 export const pageFailure = (failure: AppCatalogFailure) => failure.toLowerCase().replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase()) as CatalogPageFailure;
 // Whether a failed request clears discovery: lost access, or a refused
 // continuation of the shown listing (`cursor`). During a rebuild (`paging`
@@ -97,6 +100,18 @@ export const collectionEpisodesFailureMessage = (core: CatalogCore, failure: App
 // is checked: not verified for a list, none yet for Refresh metadata.
 const coreAccess = (access: Exclude<AppCatalogAccess, 'CHECKING'>) =>
   access.toLowerCase().replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase()) as Parameters<CatalogCore['catalogAccessText']>[0];
+// Find streams' refusal of a list before any request, the shared core's
+// (Android's StreamManagementController access and unavailable, #1555):
+// `access` is the list's access, undefined when the capabilities do not name
+// it (unsupported). Before the capabilities are known (`known` false, or the
+// list's access still CHECKING) every list is not verified. Undefined when
+// the list may be read.
+export function catalogRefusal(core: Pick<CatalogCore, 'catalogListingAccess' | 'catalogAccessFailure'>, known: boolean,
+  access: AppCatalogAccess | undefined): AppCatalogFailure | undefined {
+  const checked = known && access !== 'CHECKING';
+  const failure = core.catalogAccessFailure(core.catalogListingAccess(checked, checked && access ? coreAccess(access as Exclude<AppCatalogAccess, 'CHECKING'>) : null));
+  return failure == null ? undefined : appFailure(failure);
+}
 export const catalogAccessExplanation = (core: Pick<CatalogCore, 'catalogAccessText'>, access: AppCatalogAccess) =>
   renderText(core.catalogAccessText(coreAccess(access === 'CHECKING' ? 'NOT_VERIFIED' : access)));
 export function metadataRefreshExplanation(core: Pick<CatalogCore, 'catalogMetadataRefreshText'>, access: AppCatalogAccess): string | undefined {

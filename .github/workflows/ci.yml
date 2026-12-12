@@ -1391,6 +1391,28 @@ jobs:
           fi
           diff -r ../../build/core/apple/licenses/tachiai-core-licenses "$app/tachiai-core-licenses"
 
+      # The iPhone build, kept unsigned for sideloading: it is re-signed and
+      # installed off CI with the user's own Apple ID (#1538).
+      - name: Package the unsigned iPhone build
+        if: matrix.device == 'phone'
+        env:
+          SCHEME: ${{ matrix.scheme }}
+        run: |
+          app="$(find "$RUNNER_TEMP/apple-device-build/Build/Products" -maxdepth 2 -type d -name "$SCHEME.app")"
+          package="$RUNNER_TEMP/apple-ipa"
+          mkdir -p "$package/Payload"
+          ditto "$app" "$package/Payload/$SCHEME.app"
+          (cd "$package" && ditto -c -k --sequesterRsrc --keepParent Payload "$RUNNER_TEMP/$SCHEME-unsigned.ipa")
+
+      - name: Upload the unsigned iPhone build
+        if: matrix.device == 'phone'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tachiai-ios-unsigned-${{ github.sha }}
+          path: ${{ runner.temp }}/Tachiai-iOS-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload device test output
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

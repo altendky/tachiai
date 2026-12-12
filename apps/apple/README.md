@@ -34,3 +34,10 @@ device slices of its platform, runs the UI tests on an iPhone or Apple TV
 Simulator in dark mode and compiles an unsigned device build, checking that
 the app bundles the notices unchanged. Nothing is
 signed or installed on hardware.
+
+The iPhone job also uploads that build as an unsigned `.ipa`
+(`tachiai-ios-unsigned-<commit>`, kept 7 days) for sideloading (#1538). To
+install it on your own iPhone from Linux, re-sign it with your Apple ID in a
+sideload tool such as Impactor (Flathub `dev.khcrysalis.PlumeImpactor`), with
+the phone connected over USB, trusted and in Developer Mode. Enter the Apple ID
+in the tool yourself. A free Apple ID's install expires after 7 days.

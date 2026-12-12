@@ -1,0 +1,39 @@
+{
+  "function": "reveal_route_transport",
+  "description": "OpenVPN transport values: the canonical profile, which the native OpenVPN client reads.",
+  "cases": [
+    {
+      "name": "fixture",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "# Synthetic grammar fixture CANARY\nclient\ndev tun\nproto udp\nremote 192.0.2.10 1194\nnobind\nremote-cert-tls server\nverify-x509-name owned-vpn.example.test name\ntls-version-min 1.2\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "ok": "{\"profile\":\"client\\ndev tun\\nproto udp\\nremote 192.0.2.10 1194\\nremote-cert-tls server\\nverify-x509-name owned-vpn.example.test name\\ntls-version-min 1.2\\nnobind\\n<ca>\\n-----BEGIN CERTIFICATE-----\\nc3ludGhldGljLWNh\\n-----END CERTIFICATE-----\\n</ca>\\n<cert>\\n-----BEGIN CERTIFICATE-----\\nc3ludGhldGljLWNlcnQ=\\n-----END CERTIFICATE-----\\n</cert>\\n<key>\\n-----BEGIN PRIVATE KEY-----\\nCANARYc3ludGhldGljLWtleQ==\\n-----END PRIVATE KEY-----\\n</key>\"}"
+      }
+    }
+  ]
+}

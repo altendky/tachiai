@@ -238,7 +238,7 @@ func TestNetworkHttpAndSocksBindOnlyTheirOuterProxyAndPreserveBytes(t *testing.T
 			io.Copy(c, c)
 		}()
 		_, port, _ := net.SplitHostPort(listener.Addr().String())
-		r, err := NewHttpProxyBound("http://owned:secret@proxy.owned.test:"+port, localUser, localPassword, localRealm, "origin.invalid", b)
+		r, err := NewHttpProxyBound(httpTransport("proxy.owned.test:"+port, "owned:secret"), localUser, localPassword, localRealm, "origin.invalid", b)
 		if err != nil {
 			t.Fatal("Bound HTTP proxy creation failed")
 		}
@@ -287,7 +287,7 @@ func TestNetworkInvalidConstructorsRetireCapabilityWithoutExternalWork(t *testin
 			return NewSystemBound("short", localPassword, localRealm, "owned.test", b)
 		},
 		func(b NetworkBinding) (*Route, error) {
-			return NewHttpProxyBound("https://proxy.owned.test:443", localUser, localPassword, localRealm, "owned.test", b)
+			return NewHttpProxyBound("http://proxy.owned.test:443", localUser, localPassword, localRealm, "owned.test", b)
 		},
 		func(b NetworkBinding) (*Route, error) {
 			return NewSocks5Bound("invalid", localUser, localPassword, localRealm, "owned.test", b)

@@ -32,7 +32,11 @@ uv run apps/web/scripts/abema-route-comparison.py \
 ```
 
 The existing export is read once inside the consumer. Its contents are never
-copied into arguments, environment variables, logs or runtime files. Fresh local
+copied into arguments, environment variables, logs or runtime files. The shared
+model admits it and gives the runner its WireGuard transport values
+(`reveal_route_transport`, #1499) through `apps/web/scripts/route-transport.cjs`,
+over that helper's stdin; the Go runner has no WireGuard parser. The helper needs
+the Node model module that `bash scripts/build-web-core.sh` builds. Fresh local
 proxy credentials travel only over private process pipes. The profile is not
 imported into the app or retained in a new store. Do not run the same WireGuard
 peer concurrently on another device: its endpoint can roam between clients.

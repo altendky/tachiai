@@ -433,6 +433,7 @@ functions! {
     catalog_title_is_tachiai(resource, title, link_title);
     frame_text_block(texts, bounds, lines);
     frame_text_romanizes(target_language);
+    viewer_control_word_text(word);
     picker_legacy_twitch_live(instance, stream, resource);
     configured_legacy_id(instance_id, source);
     picker_choice_encode(choice);

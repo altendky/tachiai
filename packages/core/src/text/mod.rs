@@ -41,6 +41,7 @@ pub use app_shell::*;
 pub use catalog::*;
 pub use catalog_notices::*;
 pub(crate) use controls::*;
+pub use controls::{ViewerControlWord, viewer_control_word_text};
 pub use desktop::*;
 pub use feed::*;
 pub use licenses::*;

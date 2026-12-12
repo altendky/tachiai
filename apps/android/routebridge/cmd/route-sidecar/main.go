@@ -21,13 +21,16 @@ import (
 
 	"net.fstab.tachiai/routebridge"
 	"net.fstab.tachiai/routebridge/internal/routeowner"
+	"net.fstab.tachiai/routebridge/internal/routetransport"
 )
 
 var credential = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
+// Transport is the model's transport values for the route
+// (reveal_route_transport), carried as a JSON object.
 type configuration struct {
 	Kind         string
-	Profile      string
+	Transport    string
 	Username     string
 	Password     string
 	Realm        string
@@ -55,8 +58,13 @@ func decodeConfiguration(raw []byte) (configuration, bool) {
 		switch key {
 		case "kind":
 			target = &config.Kind
-		case "profile":
-			target = &config.Profile
+		case "transport":
+			var transport json.RawMessage
+			if decoder.Decode(&transport) != nil || !bytes.HasPrefix(transport, []byte("{")) {
+				return configuration{}, false
+			}
+			config.Transport = string(transport)
+			continue
 		case "username":
 			target = &config.Username
 		case "password":
@@ -77,9 +85,9 @@ func decodeConfiguration(raw []byte) (configuration, bool) {
 	}
 	var extra any
 	if decoder.Decode(&extra) != io.EOF || len(seen) != 6 || constructors[config.Kind] == nil ||
-		len(config.Profile) == 0 || len(config.Profile) > 8192 ||
+		len(config.Transport) > routetransport.Limit ||
 		len(config.AllowedHosts) == 0 || len(config.AllowedHosts) > 4096 ||
-		strings.ContainsRune(config.Profile, utf8.RuneError) || strings.ContainsRune(config.AllowedHosts, utf8.RuneError) ||
+		strings.ContainsRune(config.Transport, utf8.RuneError) || strings.ContainsRune(config.AllowedHosts, utf8.RuneError) ||
 		!credential.MatchString(config.Username) || !credential.MatchString(config.Password) ||
 		!credential.MatchString(config.Realm) {
 		return configuration{}, false
@@ -89,12 +97,12 @@ func decodeConfiguration(raw []byte) (configuration, bool) {
 
 // A constructor's context ends as soon as startup is abandoned, so native
 // preparation can stop early.
-type constructor func(ctx context.Context, profile, username, password, realm, allowedHosts string) (*routebridge.Route, error)
+type constructor func(ctx context.Context, transport, username, password, realm, allowedHosts string) (*routebridge.Route, error)
 
 // pureGo adapts a constructor that builds without waiting on the network.
-func pureGo(build func(profile, username, password, realm, allowedHosts string) (*routebridge.Route, error)) constructor {
-	return func(_ context.Context, profile, username, password, realm, allowedHosts string) (*routebridge.Route, error) {
-		return build(profile, username, password, realm, allowedHosts)
+func pureGo(build func(transport, username, password, realm, allowedHosts string) (*routebridge.Route, error)) constructor {
+	return func(_ context.Context, transport, username, password, realm, allowedHosts string) (*routebridge.Route, error) {
+		return build(transport, username, password, realm, allowedHosts)
 	}
 }
 
@@ -123,7 +131,7 @@ func makeRoute(ctx context.Context, config configuration) (routeowner.Route, err
 	if !ok {
 		return nil, os.ErrInvalid
 	}
-	route, err := build(ctx, config.Profile, config.Username, config.Password, config.Realm, config.AllowedHosts)
+	route, err := build(ctx, config.Transport, config.Username, config.Password, config.Realm, config.AllowedHosts)
 	if route == nil {
 		// Never return a typed nil inside the interface.
 		return nil, err

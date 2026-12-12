@@ -1,7 +1,7 @@
 //! The viewer controls' labels and states (#1304).
 
 use super::Text;
-use crate::ControlWords;
+use crate::{ControlWords, export};
 
 pub(crate) fn control_text(words: ControlWords) -> Text {
     let paired_layout = |landscape| {
@@ -43,5 +43,24 @@ pub(crate) fn control_text(words: ControlWords) -> Text {
         }
         ControlWords::Stop { paired } if paired => "Stop both",
         ControlWords::Stop { .. } => "Stop playback",
+    })
+}
+
+/// A viewer control's label the host shows before the core's first control
+/// plan arrives (#1496): Android's pair viewer builds its Play/Pause and
+/// Mark buttons with these, and every plan then replaces them.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ViewerControlWord {
+    Play,
+    Mark,
+}
+
+/// The control label's English, the same as the plan's.
+#[export]
+pub fn viewer_control_word_text(word: ViewerControlWord) -> Text {
+    control_text(match word {
+        ViewerControlWord::Play => ControlWords::Play,
+        ViewerControlWord::Mark => ControlWords::Mark,
     })
 }

@@ -903,17 +903,17 @@ test('a Twitch instance that is no longer the app\'s shows the core\'s denied ta
       { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
     await f.account.dispose();
     f.manager = new BrowserAppAccounts({ createAccount: (id, store) => { const account = new TwitchAppAccount(id, { ...f.options, store }); f.peers.push(account); return account; } });
-    f.provider = { ...defaultAppConfig().providers[1], id: f.id, routes: ['system'] }; f.manager.sync([f.provider]);
+    f.provider = { ...(await defaultAppConfig()).providers[1], id: f.id, routes: ['system'] }; f.manager.sync([f.provider]);
   });
   const tabs = () => page.evaluate(() => {
     const f = (window as any).accountTest, caps = f.manager.catalog(f.provider);
     return caps && { browse: caps.browse.title, collections: caps.collections.map((c: { title: string }) => c.title), initial: caps.initial, children: caps.children.length };
   });
-  await expect.poll(tabs).toEqual({ browse: 'Live channels', collections: ['Following', 'History'], initial: 'following', children: 1 });
+  await expect.poll(tabs).toEqual({ browse: 'Live channels', collections: ['Following', 'History', 'Continue watching'], initial: 'following', children: 1 });
   await page.evaluate(() => (window as any).accountTest.manager.sync([]));
   expect(await tabs()).toEqual({ browse: 'All', collections: [], initial: 'live', children: 0 });
   await page.evaluate(() => { const f = (window as any).accountTest; f.manager.sync([f.provider]); });
-  expect(await tabs()).toEqual({ browse: 'Live channels', collections: ['Following', 'History'], initial: 'following', children: 1 });
+  expect(await tabs()).toEqual({ browse: 'Live channels', collections: ['Following', 'History', 'Continue watching'], initial: 'following', children: 1 });
 });
 
 test('leaving the page pauses a pending sign-in instead of cancelling it', async ({ page }) => {

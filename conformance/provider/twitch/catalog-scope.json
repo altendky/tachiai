@@ -1,0 +1,23 @@
+{
+  "function": "twitch_catalog_scope",
+  "description": "The listing a Twitch catalog query asks for (TwitchProviderCatalog.browse and scope; the web's TwitchAppCatalog.browse).",
+  "cases": [
+    {"name": "no collection, search or parent is the live listing", "input": {"collection": null, "search": null, "parent": null}, "expected": {"kind": "live"}},
+    {"name": "following", "input": {"collection": "following", "search": null, "parent": null}, "expected": {"kind": "following"}},
+    {"name": "history is not verified", "input": {"collection": "history", "search": null, "parent": null}, "expected": {"kind": "notVerified"}},
+    {"name": "history is not verified before its search is read", "input": {"collection": "history", "search": "\u0000", "parent": null}, "expected": {"kind": "notVerified"}},
+    {"name": "another collection", "input": {"collection": "live", "search": null, "parent": null}, "expected": {"kind": "invalid"}},
+    {"name": "a search, trimmed", "input": {"collection": null, "search": "  sumo ", "parent": null}, "expected": {"kind": "search", "query": "sumo"}},
+    {"name": "a blank search", "input": {"collection": null, "search": "   ", "parent": null}, "expected": {"kind": "invalid"}},
+    {"name": "a search with a control character", "input": {"collection": null, "search": "su\u0007mo", "parent": null}, "expected": {"kind": "invalid"}},
+    {"name": "a search within a collection", "input": {"collection": "following", "search": "sumo", "parent": null}, "expected": {"kind": "invalid"}},
+    {"name": "a search within a parent", "input": {"collection": null, "search": "sumo", "parent": {"provider": "twitch", "kind": "broadcaster", "identity": "12345", "intent": "CHANNEL"}}, "expected": {"kind": "invalid"}},
+    {"name": "a collection within a parent", "input": {"collection": "following", "search": null, "parent": {"provider": "twitch", "kind": "broadcaster", "identity": "12345", "intent": "CHANNEL"}}, "expected": {"kind": "invalid"}},
+    {"name": "a broadcaster's videos", "input": {"collection": null, "search": null, "parent": {"provider": "twitch", "kind": "broadcaster", "identity": "12345", "intent": "CHANNEL"}}, "expected": {"kind": "videos", "broadcasterId": "12345"}},
+    {"name": "a channel parent", "input": {"collection": null, "search": null, "parent": {"provider": "twitch", "kind": "channel", "identity": "midnightsumo", "intent": "CHANNEL"}}, "expected": {"kind": "unsupported"}},
+    {"name": "a video parent", "input": {"collection": null, "search": null, "parent": {"provider": "twitch", "kind": "video", "identity": "12345", "intent": "VIDEO"}}, "expected": {"kind": "unsupported"}},
+    {"name": "a broadcaster with another intent", "input": {"collection": null, "search": null, "parent": {"provider": "twitch", "kind": "broadcaster", "identity": "12345", "intent": "VIDEO"}}, "expected": {"kind": "unsupported"}},
+    {"name": "a broadcaster with an invalid ID", "input": {"collection": null, "search": null, "parent": {"provider": "twitch", "kind": "broadcaster", "identity": "12/45", "intent": "CHANNEL"}}, "expected": {"kind": "unsupported"}},
+    {"name": "another provider's broadcaster", "input": {"collection": null, "search": null, "parent": {"provider": "abema", "kind": "broadcaster", "identity": "12345", "intent": "CHANNEL"}}, "expected": {"kind": "unsupported"}}
+  ]
+}

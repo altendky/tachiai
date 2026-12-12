@@ -22,7 +22,8 @@ test(`paired ${A} / ${B} decodes owned videos, retains identities, and revokes o
     if (url.href === 'https://id.twitch.tv/oauth2/device') {
       challenges++;
       await route.fulfill({json: {device_code: 'synthetic-device', user_code: 'TESTPAIR',
-        expires_in: 600, interval: 1, verification_uri: 'https://www.twitch.tv/activate'}});
+        // Twitch's own verification URI; the core's link adds the code (#1552).
+        expires_in: 600, interval: 1, verification_uri: 'https://www.twitch.tv/activate?public=true'}});
     } else if (url.href === 'https://id.twitch.tv/oauth2/token') {
       await route.fulfill({json: {access_token: 'synthetic-pair-grant', token_type: 'bearer', refresh_token: 'synthetic-unused-refresh', scope: [TWITCH_PROOF_SCOPE], expires_in: 3600}});
     } else if (url.href === 'https://id.twitch.tv/oauth2/validate') {

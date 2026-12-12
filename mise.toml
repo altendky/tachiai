@@ -22,6 +22,9 @@ uv = "0.13.14"
 # Impactor's CLI, plumesign: re-signs the unsigned iPhone build with your own
 # Apple ID and installs it over USB (#1538). Linux x86_64 only here.
 "github:CLARATION/Impactor" = { version = "2.7.3", bin = "plumesign", asset_pattern = "plumesign-linux-x86_64", os = ["linux/x64"] }
+# go-ios: mounts the developer disk image and runs a userspace tunnel (no root),
+# so iOS 17+ developer services such as screenshots work from Linux (#1551).
+"github:danielpaulus/go-ios" = { version = "1.3.2", bin = "ios", asset_pattern = "go-ios-linux.zip", os = ["linux/x64"] }
 
 [tasks.docs]
 description = "Build the project documentation"

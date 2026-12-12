@@ -8,7 +8,7 @@
 //! account, progress, viewed time, owner or URL.
 
 use super::{TwitchPlaybackKind, twitch_login_valid, twitch_playback_resource_valid};
-use crate::catalog::MAX_DURATION_SECONDS;
+use crate::catalog::{CatalogPageFailure, MAX_DURATION_SECONDS};
 use crate::export;
 use crate::provider::strict::{self, Bounds, Strict, StrictRefusal};
 use crate::provider::{text, time};
@@ -112,6 +112,89 @@ pub fn twitch_continue_watching_proof(step: TwitchContinueWatchingStep, status: 
     match step {
         TwitchContinueWatchingStep::Sentinel => matches!(status, 401 | 403),
         TwitchContinueWatchingStep::Token => status == 200,
+    }
+}
+
+/// Whether a Continue watching answer's body may be read, as Android's
+/// transport accepts it: a `Content-Type` of JSON whose only parameter, if
+/// any, is `charset=utf-8` (case and white space ignored, as Kotlin
+/// compares); a `declared_length` that is unknown (`None`) or above zero;
+/// and, once the body is read (`actual_length`), the declared length. A host
+/// that cannot know the length its body decodes to passes `None` for it.
+#[export]
+pub fn twitch_answer_accepted(
+    content_type: Option<String>,
+    declared_length: Option<i64>,
+    actual_length: Option<i64>,
+) -> bool {
+    let Some(content_type) = content_type else {
+        return false;
+    };
+    let lowered = content_type.to_lowercase();
+    let mut parts = lowered
+        .split(';')
+        .map(|part| part.trim_matches(text::kotlin_space));
+    if parts.next() != Some("application/json") || !parts.all(|part| part == "charset=utf-8") {
+        return false;
+    }
+    match declared_length {
+        None => true,
+        Some(length) => length > 0 && actual_length.is_none_or(|actual| actual == length),
+    }
+}
+
+/// What Continue watching does after a request's answer.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchContinueWatchingNext {
+    /// Send the next request with this token.
+    Send { step: TwitchContinueWatchingStep },
+    /// The answer is the shelf's page: read its body.
+    Read,
+    /// The shelf is not verified; the answer's body is not read.
+    Refused,
+}
+
+/// The first request of a Continue watching read: the sentinel's when the
+/// shelf's access must be `prove`d first (no proof holds), else the
+/// account's token.
+#[export]
+pub fn twitch_continue_watching_first(prove: bool) -> TwitchContinueWatchingStep {
+    if prove {
+        TwitchContinueWatchingStep::Sentinel
+    } else {
+        TwitchContinueWatchingStep::Token
+    }
+}
+
+/// What follows `status`, the answer to `step`'s request: after a refused
+/// sentinel, the account's token; after an answered token, its page.
+/// Anything else ([`twitch_continue_watching_proof`]) refuses the shelf.
+#[export]
+pub fn twitch_continue_watching_next(
+    step: TwitchContinueWatchingStep,
+    status: i32,
+) -> TwitchContinueWatchingNext {
+    if !twitch_continue_watching_proof(step, status) {
+        return TwitchContinueWatchingNext::Refused;
+    }
+    match step {
+        TwitchContinueWatchingStep::Sentinel => TwitchContinueWatchingNext::Send {
+            step: TwitchContinueWatchingStep::Token,
+        },
+        TwitchContinueWatchingStep::Token => TwitchContinueWatchingNext::Read,
+    }
+}
+
+/// How a failed Continue watching page fails its listing: temporary when the
+/// request failed before Twitch answered (`network_failed`), otherwise not
+/// verified. Either ends the proof.
+#[export]
+pub fn twitch_continue_watching_failure(network_failed: bool) -> CatalogPageFailure {
+    if network_failed {
+        CatalogPageFailure::Temporary
+    } else {
+        CatalogPageFailure::NotVerified
     }
 }
 

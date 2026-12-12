@@ -1,0 +1,13 @@
+{
+  "function": "twitch_continue_watching_next",
+  "description": "What Continue watching does after an answer (TwitchContinueWatchingCatalog.verified and browse; the web's TwitchAppContinueWatching.fetch): a refused sentinel leads to the account's token, an answered token to its page, anything else refuses the shelf.",
+  "cases": [
+    {"name": "sentinel refused with 401", "input": {"step": "sentinel", "status": 401}, "expected": {"kind": "send", "step": "token"}},
+    {"name": "sentinel refused with 403", "input": {"step": "sentinel", "status": 403}, "expected": {"kind": "send", "step": "token"}},
+    {"name": "sentinel answered", "input": {"step": "sentinel", "status": 200}, "expected": {"kind": "refused"}},
+    {"name": "sentinel unavailable", "input": {"step": "sentinel", "status": 503}, "expected": {"kind": "refused"}},
+    {"name": "token answered", "input": {"step": "token", "status": 200}, "expected": {"kind": "read"}},
+    {"name": "token refused", "input": {"step": "token", "status": 401}, "expected": {"kind": "refused"}},
+    {"name": "token rate limited", "input": {"step": "token", "status": 429}, "expected": {"kind": "refused"}}
+  ]
+}

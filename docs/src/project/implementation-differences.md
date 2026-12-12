@@ -993,7 +993,22 @@ wait for the proof when it loads an instance, and a proof that failed runs again
 at the next load. Behind the scenes, the requests go through the account's own
 GraphQL request with the account's client ID. Android's per-instance admission
 poisoning and cleanup receipts have no web counterpart: a page cannot leave an
-HTTP request it no longer owns.
+HTTP request it no longer owns. The order of the proof's requests, the answer's
+content type and the failure mapping are the core's too
+([#1552](https://github.com/altendky/tachiai/issues/1552)). A browser reports
+the declared length of the encoded body rather than of the body it decodes,
+and its own transport already refuses a body of another length, so the web
+passes no declared length to the core's answer rule.
+
+### Twitch listing continuations on web and desktop
+
+Web and desktop scope, hand out and take Twitch listing continuations by the
+shared core's rules, as Android does
+([#1552](https://github.com/altendky/tachiai/issues/1552)): a random handle in
+place of Twitch's cursor, used once by the listing that received it, with the
+oldest forgotten past the core's limit. Behind the scenes, Android binds each
+continuation to its instance and grant generation. The web keeps them per
+account and forgets them when access is lost, so it passes no owner.
 
 ### ABEMA media URL rules on web and desktop
 

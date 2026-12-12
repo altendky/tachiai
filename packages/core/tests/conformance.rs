@@ -929,6 +929,10 @@ functions! {
     twitch_continue_watching_limits();
     twitch_continue_watching_policy();
     twitch_continue_watching_proof(step, status);
+    twitch_continue_watching_first(prove);
+    twitch_continue_watching_next(step, status);
+    twitch_continue_watching_failure(network_failed);
+    twitch_answer_accepted(content_type, declared_length, actual_length);
     twitch_continue_watching_request();
     twitch_seek_previews_request(video_id);
     twitch_seek_previews_url(status, body, video_id);
@@ -960,6 +964,11 @@ functions! {
     catalog_search_query(search);
     provider_http_redirect(http_status, has_location);
     twitch_helix_cursor_step(visited, next);
+    twitch_catalog_scope(collection, search, parent);
+    twitch_continuation_issue(continuations, continuation);
+    twitch_continuation_take(continuations, handle, scope, owner);
+    twitch_listing_distinct(keys);
+    twitch_search_availability(live);
     twitch_helix_exact_user(page, key);
     twitch_helix_exact_video(page, id);
     twitch_helix_live_check(page, user_id, login);

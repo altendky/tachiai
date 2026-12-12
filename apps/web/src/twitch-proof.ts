@@ -179,7 +179,7 @@ export class TwitchProofSession {
     return response;
   }
 
-  async begin(manifestEndpoint: TwitchManifestEndpoint = 'v2'): Promise<{ userCode: string; expiresIn: number; interval: number }> {
+  async begin(manifestEndpoint: TwitchManifestEndpoint = 'v2'): Promise<{ userCode: string; link: string; expiresIn: number; interval: number }> {
     if (!['v2', 'unversioned-live'].includes(manifestEndpoint) || this.state !== 'new' || this.busy) throw refused();
     // One explicit diagnostic comparison, pinned before any provider request.
     // Repeated begin calls cannot replace an active session's endpoint.
@@ -197,7 +197,10 @@ export class TwitchProofSession {
       const timing = core.twitchDeviceChallenge(numberField(body, 'expires_in'), numberField(body, 'interval'));
       if (response.status !== 200 || !timing || typeof body.device_code !== 'string' || !core.twitchDeviceCodeValid(body.device_code) ||
           typeof body.user_code !== 'string' || !core.twitchUserCodeValid(body.user_code) ||
-          typeof body.verification_uri !== 'string' || !core.twitchActivationLink(body.verification_uri, body.user_code)) throw refused();
+          typeof body.verification_uri !== 'string') throw refused();
+      // The core's activation link from Twitch's verification URI (#1552).
+      const link = core.twitchActivationLink(body.verification_uri, body.user_code);
+      if (!link) throw refused();
       this.active();
       const deadline = core.twitchDeviceDeadlineMs(requested, timing.expiresMs);
       const first = deadline == null ? undefined : core.twitchDeviceWait(deadline, this.clock(), timing.intervalMs);
@@ -208,7 +211,7 @@ export class TwitchProofSession {
       this.challengeDeadline = deadline;
       this.nextPoll = this.now() + first.ms;
       this.state = 'challenge';
-      return { userCode: body.user_code, expiresIn: timing.expiresMs / 1000, interval: timing.intervalMs / 1000 };
+      return { userCode: body.user_code, link, expiresIn: timing.expiresMs / 1000, interval: timing.intervalMs / 1000 };
     } catch { this.cancel(); throw refused(); }
     finally { this.busy = false; }
   }

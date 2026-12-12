@@ -92,6 +92,9 @@ export class AbemaProviderFrame implements PlayerSession {
   private licenseOutcome: AbemaLicenseOutcome = { failure: 'NONE', http: 0 };
   // How the media request the frame first failed on ended, from its diagnostic (#1263).
   private mediaOutcome: AbemaMediaOutcome = { failure: 'NONE', http: 0 };
+  // Whether the frame refused a declared file whose origin is pending
+  // approval, from its diagnostic (#1553); once set it stays.
+  private mediaApproval = false;
 
   constructor(source: DiagnosticProviderSource | ConfiguredProviderSource, private readonly core: TimingCore, private readonly changed: () => void,
     private readonly fresh: (signal?: AbortSignal) => Promise<unknown>, options: { lifetimeMs?: number; ownedFixture?: true; scope?: AbemaAppScope;
@@ -166,6 +169,9 @@ export class AbemaProviderFrame implements PlayerSession {
   // request that failed or ran out of time without a usable answer, which is
   // Android's REQUEST_FAILED by the core's rule (#1263).
   private mediaFailure(): PlaybackFailure {
+    // Android's CDN review (#1553): an origin pending approval decides the
+    // feed's failure before anything else, as its fail() does.
+    if (this.mediaApproval) return { stage: 'media', phase: 'media', reason: 'media-approval-required' };
     const license = this.licenseOutcome;
     if (license.failure === 'NONE') {
       const media = this.mediaOutcome, status = media.failure === 'REFUSED' ? media.http : undefined;
@@ -307,7 +313,8 @@ export class AbemaProviderFrame implements PlayerSession {
   private readDiagnostic(wire: unknown) {
     if (typeof wire !== 'string' || wire.length > 1024) throw refused();
     const value = JSON.parse(wire);
-    if (!exact(value, ['sessionCreated', 'updateAccepted', 'sessionClosed', 'mediaKeysDetached', 'violation', 'license', 'media', 'decodedFrames', 'mediaAdvanceMs']) ||
+    if (!exact(value, ['sessionCreated', 'updateAccepted', 'sessionClosed', 'mediaKeysDetached', 'violation', 'license', 'media', 'mediaApproval',
+      'decodedFrames', 'mediaAdvanceMs']) || typeof value.mediaApproval !== 'boolean' || this.mediaApproval && !value.mediaApproval ||
       !exact(value.media, ['failure', 'http']) || !MEDIA_FAILURES.includes(value.media.failure as AbemaMediaFailure) ||
       !Number.isSafeInteger(value.media.http) || (value.media.failure === 'REFUSED' ?
         (value.media.http as number) < 100 || (value.media.http as number) > 599 || [200, 206].includes(value.media.http as number) : value.media.http !== 0) ||
@@ -320,7 +327,8 @@ export class AbemaProviderFrame implements PlayerSession {
       this.licenseOutcome.failure !== 'NONE' && (value.license.failure !== this.licenseOutcome.failure || value.license.http !== this.licenseOutcome.http) ||
       !Number.isSafeInteger(value.decodedFrames) || (value.decodedFrames as number) < 0 || (value.decodedFrames as number) > 1000000 ||
       !Number.isSafeInteger(value.mediaAdvanceMs) || (value.mediaAdvanceMs as number) < 0 || !this.scope && (value.mediaAdvanceMs as number) > 120000) throw refused();
-    const { license: outcome, media, ...receipt } = value;
+    const { license: outcome, media, mediaApproval, ...receipt } = value;
+    this.mediaApproval = mediaApproval as boolean;
     this.licenseOutcome = { failure: (outcome as AbemaLicenseOutcome).failure, http: (outcome as AbemaLicenseOutcome).http };
     this.mediaOutcome = { failure: (media as AbemaMediaOutcome).failure, http: (media as AbemaMediaOutcome).http };
     this.receipt = { cleanup: this.receipt.cleanup, ...receipt } as AbemaProviderDiagnostic;

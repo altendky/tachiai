@@ -180,13 +180,6 @@ internal fun androidAbemaChannelCatalog(context: Context, instanceId: String,
             ownerProof = owner.proof(),
             sameOwner = ::accountCurrent,
             canRemainActive = ::accountActive,
-            prepareValidationFactory = { gate, foreground ->
-                AndroidAbemaAccountBootstrapClient(application, instanceId, owner.proof(),
-                    canRequest = { gate() && accountCurrent() }, canRemainActive = foreground)
-            },
-            profileTransportFactory = { gate ->
-                OwnedAbemaAccountTransport(owner.profile, { gate() && accountCurrent() }, { accountPoisoned.set(true) })
-            },
             collectionTransportFactory = { bearer, gate ->
                 OwnedAbemaMyListTransport(owner.profile, bearer, { gate() && accountCurrent() },
                     onCleanupFailure = { accountPoisoned.set(true) }, diagnostics = diagnostics, kind = kind)

@@ -638,6 +638,21 @@ test('a feed through a route sends the frame the routed media limits and plays',
   expect(await page.evaluate(() => (window as any).providerFrame.failure())).toBeUndefined();
 });
 
+// Android's CDN review (#1553): a declared file on an origin outside the
+// approved family is pending approval, and the feed fails as Android's
+// MEDIA_APPROVAL_REQUIRED rather than the player's failure.
+test('a declared file on an unreviewed origin fails the feed as pending approval', async ({ page }) => {
+  await page.route('**/harness/media/encrypted/manifest.mpd', async route => {
+    const response = await route.fetch(), body = await response.text();
+    const rewritten = body.replace(/(<MPD\b[^>]*>)/, '$1<BaseURL>https://unreviewed.example/</BaseURL>');
+    return route.fulfill({ response, body: rewritten });
+  });
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('failed');
+  const failure = await page.evaluate(() => (window as any).providerFrame.failure());
+  expect(failure).toEqual({ stage: 'media', phase: 'media', reason: 'media-approval-required' });
+  expect(viewerText(failure)).toBe(viewerText({ stage: 'media', reason: 'media-approval-required' }));
+});
+
 test('a frame failure outside its license and media requests stays the player\'s failure', async ({ page }) => {
   // An answered manifest the policy refuses (its type) is no request's failure.
   await page.route('**/harness/media/encrypted/manifest.mpd', route => route.fulfill({ status: 200, contentType: 'text/plain', body: '' }));

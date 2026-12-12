@@ -123,6 +123,11 @@ pub enum StartupReadFailure {
     /// ABEMA's `INVALID_INPUT`; Twitch's invalid response or a client, user
     /// or scope mismatch.
     Malformed,
+    /// The read ran out of time (ABEMA's viewer account check).
+    Deadline,
+    /// The read's route was replaced while it ran (ABEMA's viewer account
+    /// check).
+    Revoked,
     /// Any other failure, such as a temporary one.
     Other,
 }
@@ -165,6 +170,8 @@ pub fn provider_startup_rejection(read: StartupRead) -> StartupRejection {
         StartupReadFailure::Cancelled => ProviderStartupFailure::Cancelled,
         StartupReadFailure::RateLimited => ProviderStartupFailure::RateLimited,
         StartupReadFailure::Malformed => ProviderStartupFailure::Malformed,
+        StartupReadFailure::Deadline => ProviderStartupFailure::Deadline,
+        StartupReadFailure::Revoked => ProviderStartupFailure::Revoked,
         StartupReadFailure::Other if read.http_status_seen => ProviderStartupFailure::Http,
         StartupReadFailure::Other => ProviderStartupFailure::Unknown,
     })

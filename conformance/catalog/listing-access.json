@@ -1,0 +1,46 @@
+{
+  "function": "catalog_listing_access",
+  "description": "The access of the list a Find streams query reads (Android's StreamManagementController access): not verified before the capabilities are known, unsupported when they do not name the list.",
+  "cases": [
+    {
+      "name": "capabilities unknown",
+      "input": {
+        "capabilitiesKnown": false,
+        "access": null
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "capabilities unknown with a list's access",
+      "input": {
+        "capabilitiesKnown": false,
+        "access": "available"
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "list not named",
+      "input": {
+        "capabilitiesKnown": true,
+        "access": null
+      },
+      "expected": "unsupported"
+    },
+    {
+      "name": "available list",
+      "input": {
+        "capabilitiesKnown": true,
+        "access": "available"
+      },
+      "expected": "available"
+    },
+    {
+      "name": "list needing a reconnect",
+      "input": {
+        "capabilitiesKnown": true,
+        "access": "reconnectRequired"
+      },
+      "expected": "reconnectRequired"
+    }
+  ]
+}

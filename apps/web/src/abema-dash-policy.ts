@@ -1,5 +1,5 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
-import { abemaDeclaredMediaVerdict } from './abema-protected-binding';
+import { abemaCdnReview, abemaDeclaredMediaVerdict } from './abema-protected-binding';
 import { dashManifestLoad, type DashManifestLoadHistory } from './abema-dash-loads';
 import { dashAttributeAllowed, dashBaseUrlElement, dashLocationAllowed, dashManifestShapeAllowed, dashRepresentationBaseUrlsAllowed,
   dashSegmentTimelineExpansion } from './abema-dash-model';
@@ -173,6 +173,10 @@ export class AbemaDashPolicy {
   // REQUEST_FAILED), or refused with an HTTP status other than 200 or 206
   // (Android's HTTP_REJECTED with that status) (#1263).
   private mediaEnd: AbemaMediaOutcome = { failure: 'NONE', http: 0 };
+  // Whether a declared file named an origin pending approval (#1553), as
+  // Android's CDN review marks it: the feed's failure is then
+  // MEDIA_APPROVAL_REQUIRED, whatever else failed.
+  private approvalNeeded = false;
   private readonly mediaTiming?: MediaRequestTiming;
   protected readonly admission?: DashAdmission;
 
@@ -194,6 +198,15 @@ export class AbemaDashPolicy {
   }
 
   mediaOutcome(): AbemaMediaOutcome { return { ...this.mediaEnd }; }
+  mediaApprovalNeeded(): boolean { return this.approvalNeeded; }
+
+  // A declared file, by the declared-media rule; one it refuses on an
+  // origin the core's CDN review leaves pending is remembered (#1553).
+  private admitDeclared(uri: string): boolean {
+    if (this.admitMedia(uri)) return true;
+    if (abemaCdnReview(uri, 'declaredMedia', Date.now())?.decision === 'pending') this.approvalNeeded = true;
+    return false;
+  }
 
   fail(boundary: AbemaBoundary): never {
     if (this.boundary === 'NONE') this.boundary = boundary;
@@ -375,7 +388,7 @@ export class AbemaDashPolicy {
         if (++uses > 2 * limits.files) this.fail('RESOURCE');
         if (prior === undefined) {
           if (files.size >= limits.files || (characters += uri.length) > limits.urlChars ||
-              !known?.files.has(uri) && !this.current.files.has(uri) && !this.admitMedia(uri)) this.fail('RESOURCE');
+              !known?.files.has(uri) && !this.current.files.has(uri) && !this.admitDeclared(uri)) this.fail('RESOURCE');
           files.set(uri, use);
         } else if (typeof prior === 'object') prior.add(use); else files.set(uri, new Set([prior, use]));
       }
@@ -500,7 +513,7 @@ export class AbemaDashPolicy {
       const [[name, value]] = Object.entries(request.headers);
       const range = typeof value === 'string' ? /^bytes=([0-9]+)-([0-9]+)$/.exec(value) : null;
       if (name.toLowerCase() !== 'range' || !range || !Number.isSafeInteger(Number(range[1])) || !Number.isSafeInteger(Number(range[2])) ||
-          Number(range[2]) < Number(range[1]) || request.uris.some(uri => !this.admitMedia(uri))) this.fail('EARLY_INDEX');
+          Number(range[2]) < Number(range[1]) || request.uris.some(uri => !this.admitDeclared(uri))) this.fail('EARLY_INDEX');
       indexed.reads.add(indexRead(context.type === advanced.INIT_SEGMENT, request.uris, Number(range[1]), Number(range[2])));
       this.issue(request, { kind: 'index', uris: JSON.stringify(request.uris), headers: JSON.stringify(Object.entries(request.headers)),
         owners: [], range: { start: Number(range[1]), end: Number(range[2]) } });

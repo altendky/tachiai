@@ -13,7 +13,7 @@
 
 use crate::export;
 
-use super::twitch::TwitchAuthFailure;
+use super::twitch::{TwitchAuthFailure, TwitchValidatedExpiry, twitch_validated_expiry};
 use super::twitch_device::{
     TwitchCodeField, TwitchDeviceBackoff, TwitchDevicePoll, TwitchDeviceTiming, TwitchDeviceWait,
     TwitchSignInFailure, twitch_device_acceptance, twitch_device_code_failure,
@@ -420,22 +420,22 @@ impl Step<'_> {
                 if at.now_ms >= self.state.acceptance_deadline_ms {
                     return self.expired();
                 }
-                let validation_deadline = match lifetime_ms {
-                    Some(lifetime) => match self.state.started_ms.checked_add(lifetime) {
-                        Some(deadline) => Some(deadline),
-                        None => return self.end(auth(TwitchAuthFailure::InvalidResponse)),
-                    },
-                    None => None,
-                };
                 // Only Twitch bounds the grant's lifetime; without a stated
                 // expiry it lasts until Twitch rejects it.
-                let provider_deadline_ms = [self.state.token_deadline_ms, validation_deadline]
-                    .into_iter()
-                    .flatten()
-                    .min();
-                if provider_deadline_ms.is_some_and(|deadline| at.now_ms >= deadline) {
-                    return self.expired();
-                }
+                let provider_deadline_ms = match twitch_validated_expiry(
+                    self.state.token_deadline_ms,
+                    self.state.started_ms,
+                    lifetime_ms,
+                    at.now_ms,
+                    at.now_ms,
+                ) {
+                    None => return self.end(auth(TwitchAuthFailure::InvalidResponse)),
+                    Some(TwitchValidatedExpiry::Expired) => return self.expired(),
+                    Some(TwitchValidatedExpiry::Current {
+                        provider_deadline_ms,
+                        ..
+                    }) => provider_deadline_ms,
+                };
                 // A validation that straddled a pause is repeated in the
                 // foreground.
                 if !at.foreground || at.pauses != self.state.started_pauses {

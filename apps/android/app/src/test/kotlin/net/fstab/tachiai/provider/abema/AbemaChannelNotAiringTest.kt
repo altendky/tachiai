@@ -21,10 +21,8 @@ class AbemaChannelNotAiringTest {
                 "<Period id=\"p$index\"><AdaptationSet mimeType=\"video/mp4\">$adaptation<Representation id=\"v$index\" bandwidth=\"1\"/>" +
                     "</AdaptationSet><AdaptationSet mimeType=\"audio/mp4\"><Representation id=\"a$index\" bandwidth=\"1\"/></AdaptationSet></Period>"
             } + "</MPD>"
-    private fun notAiring(text: String): Boolean {
-        var diagnostic: AbemaInitializationDiagnostic? = null
-        return parseAbemaRequestInitialization(text) { diagnostic = it } == null && abemaChannelManifestNotAiring(diagnostic, text)
-    }
+    private fun notAiring(text: String): Boolean =
+        parseAbemaRequestInitialization(text) == null && abemaChannelManifestNotAiring(text)
 
     @Test fun onlyAWellFormedManifestWithoutAnyProtectionDeclarationIsNotAiring() {
         // As observed: ten periods, twenty adaptation sets, no protection.
@@ -58,7 +56,6 @@ class AbemaChannelNotAiringTest {
         assertTrue(abemaManifestDeclaresNoProtection(manifest()))
         for (text in listOf(manifest(root = " kid=\"x\""), manifest().dropLast(3), "<MPD xmlns=\"urn:other\"><Period/></MPD>"))
             assertFalse(text, notAiring(text))
-        assertFalse(abemaChannelManifestNotAiring(null, manifest()))
     }
 
     // Automatic recovery is covered in FeedAutoRecoveryStateTest.

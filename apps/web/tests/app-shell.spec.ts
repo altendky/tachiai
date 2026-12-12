@@ -139,9 +139,12 @@ test('provider names autosave, reorder is durable and Back returns to Sources', 
   await expect(page.getByRole('heading', { name: 'Sumo', exact: true, level: 1 })).toBeVisible();
   await expect(page.locator('#app-subtitle')).toHaveText('ABEMA');
   await page.getByRole('button', { name: 'Back to providers', exact: true }).click();
+  // Each handle states its row's place, as Android's state description does.
+  await expect(page.getByRole('button', { name: 'Reorder provider: Twitch', exact: true })).toHaveAttribute('aria-description', '2 of 2');
   await page.getByRole('button', { name: 'Reorder provider: Twitch', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Move earlier', exact: true }).click();
   await expect.poll(async () => (await setup(page)).providers[0].service).toBe('twitch');
+  await expect(page.getByRole('button', { name: 'Reorder provider: Twitch', exact: true })).toHaveAttribute('aria-description', '1 of 2');
   await page.getByRole('button', { name: 'Back to streams', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Tachiai', exact: true, level: 1 })).toBeVisible();
   await page.reload(); await expect(page.locator('.source-group-heading h3')).toHaveText(['Twitch', 'Sumo · ABEMA']);

@@ -5,7 +5,7 @@ import type { CatalogEntryIntent, SettingsLine, StreamAvailability } from '../..
 import { AppCatalogError, type AppAccounts, type AppCatalogAccess, type AppCatalogCapabilities, type AppCatalogFailure, type AppCatalogPage,
   type AppCatalogQuery } from './app-services';
 import { catalogAccessExplanation, catalogCapabilities, catalogFailureClears, catalogFailureExplanation, catalogNavigation, catalogPage, catalogPageEvent, catalogPageState,
-  catalogListingKind, catalogShownListing, loadCatalogCore, metadataRefreshExplanation, pageFailure, pageFailureExplanation, resolveEntries, type CatalogCore,
+  catalogListingKind, catalogRefusal, catalogShownListing, loadCatalogCore, metadataRefreshExplanation, pageFailure, pageFailureExplanation, resolveEntries, type CatalogCore,
   type CatalogPageFailure, type CatalogPageState } from './app-catalog-paging';
 import { renderText } from './core-text';
 import { diagnostic } from './diagnostics';
@@ -48,8 +48,6 @@ export const REFRESH = 'M18,6L21,3V10H14L16.6,7.4A6,6 0,1 0,18 14H20A8,8 0,1 1,1
 // Android's settings_info drawable, the tab's access icon (even-odd fill).
 const INFO = 'M12,2A10,10 0,1 0,12 22A10,10 0,1 0,12 2ZM12,4A8,8 0,1 1,12 20A8,8 0,1 1,12 4ZM11,10H13V17H11ZM11,7H13V9H11Z';
 
-// Android's controller refuses a list it cannot access before any request.
-const unavailable = (access: AppCatalogAccess): AppCatalogFailure => access === 'NOT_VERIFIED' || access === 'CHECKING' ? 'NOT_VERIFIED' : 'ACCESS_REQUIRED';
 const failureOf = (error: unknown) => error instanceof AppCatalogError ? { failure: error.failure, retryAtMs: error.retryAtMs } : { failure: 'TEMPORARY' as const };
 // A catalog read's diagnostic line (#1206): its provider, read, outcome or
 // failure, entries listed and duration; never the query, cursor or titles.
@@ -169,8 +167,15 @@ export class AppStreamDiscovery {
   // is being checked), as Android's null capabilities: every tab and search
   // wait, and each tab shows its icon as not verified.
   private checking(provider: AppProvider) { return !this.capabilities(provider) || this.tabs(provider).some(tab => tab.access === 'CHECKING'); }
-  private queryAccess(provider: AppProvider, query: AppCatalogQuery): AppCatalogAccess {
-    return 'collection' in query ? this.tabs(provider).find(tab => tab.id === query.collection)?.access ?? 'NOT_VERIFIED' : this.access(provider);
+  // Android's controller refuses a list it cannot access before any request,
+  // as the shared core decides: a list the capabilities do not name (a
+  // collection, search or a kind's child list) is unsupported.
+  private refusal(provider: AppProvider, query: AppCatalogQuery): AppCatalogFailure | undefined {
+    const capabilities = this.capabilities(provider);
+    const access = 'collection' in query ? this.tabs(provider).find(tab => tab.id === query.collection)?.access
+      : 'search' in query ? capabilities?.search ? this.access(provider) : undefined
+      : capabilities?.children?.some(item => item.kind === query.parent.kind && item.intent === query.parent.intent) ? this.access(provider) : undefined;
+    return catalogRefusal(this.core!, !!capabilities, access);
   }
   // Android's Find streams help: each list this instance cannot access and why.
   // Both wait for the shared core's English, which loads with the page.
@@ -276,9 +281,9 @@ export class AppStreamDiscovery {
     this.frame = frame; this.message = ''; this.failure = this.blocked = undefined; this.lastRefresh = undefined;
     frame.entries = []; frame.cursor = undefined; frame.truncated = false; frame.requested = frame.pageFailure = undefined;
     frame.failure = undefined;
-    const access = this.queryAccess(provider, query);
-    if (access !== 'AVAILABLE') {
-      this.request = undefined; this.failed(unavailable(access));
+    const refusal = this.refusal(provider, query);
+    if (refusal) {
+      this.request = undefined; this.failed(refusal);
       if ('collection' in query) this.blocked = query.collection;
       this.changed(); return;
     }
@@ -314,9 +319,9 @@ export class AppStreamDiscovery {
     if (!provider || !core || !this.accounts.browse) return;
     this.cancel(); const request = this.request = new AbortController(), serial = this.serial;
     applyPaging(frame, requested);
-    const access = this.queryAccess(provider, frame.query);
-    if (access !== 'AVAILABLE') {
-      this.request = undefined; this.pageFailed(frame, unavailable(access), undefined, cursor);
+    const refusal = this.refusal(provider, frame.query);
+    if (refusal) {
+      this.request = undefined; this.pageFailed(frame, refusal, undefined, cursor);
       if ('collection' in frame.query) this.blocked = frame.query.collection;
       this.changed(); return;
     }
@@ -350,9 +355,9 @@ export class AppStreamDiscovery {
     const ended = this.catalogCall();
     try {
       for (;;) {
-        const access = this.queryAccess(provider, frame.query);
-        if (access !== 'AVAILABLE') {
-          this.pageFailed(frame, unavailable(access), undefined, cursor, paging);
+        const refusal = this.refusal(provider, frame.query);
+        if (refusal) {
+          this.pageFailed(frame, refusal, undefined, cursor, paging);
           if ('collection' in frame.query) this.blocked = frame.query.collection;
           return;
         }
@@ -413,11 +418,14 @@ export class AppStreamDiscovery {
     if (cached) { this.frame = cached; this.failure = cached.failure; this.message = ''; this.blocked = undefined; this.changed(); }
     else void this.load({ collection: id }, emptyFrame({ collection: id }));
   }
+  // Android's search: the shared core trims and checks the text.
   private searchFor(text: string) {
     const core = this.core;
     if (this.saving || this.loading || !core) return;
-    const query = text.trim();
-    if (!query) { this.fail('INVALID_INPUT'); this.changed(); return; }
+    this.lastRefresh = undefined;
+    const input = core.catalogSearchInput(text);
+    if (input.kind !== 'search') { this.fail('INVALID_INPUT'); this.changed(); return; }
+    const query = input.text;
     const outcome = catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'leave', shown: this.shownListing(core) });
     if (outcome.kind !== 'left') throw Error('Unexpected search');
     this.search = query; this.keepRoot(outcome.kept, outcome.evicted); this.cancel(); this.parents = []; this.tab = undefined;
@@ -455,8 +463,8 @@ export class AppStreamDiscovery {
   refresh(provider: AppProvider, stream: AppStream) {
     const core = this.core;
     if (this.provider?.id !== provider.id || this.loading || this.saving || this.retryWait() > 0 || !this.accounts.refresh || !core) return;
-    const access = this.access(provider);
-    if (access !== 'AVAILABLE') { this.lastRefresh = undefined; this.fail(unavailable(access)); this.changed(); return; }
+    const refusal = catalogRefusal(core, true, this.access(provider));
+    if (refusal) { this.lastRefresh = undefined; this.fail(refusal); this.changed(); return; }
     this.cancel(); const request = this.request = new AbortController(), serial = this.serial;
     this.parents = []; this.roots.clear(); this.message = ''; this.failure = undefined;
     this.frame = emptyFrame(this.tab !== undefined ? { collection: this.tab } : this.frame?.query ?? { collection: '' });
@@ -493,19 +501,33 @@ export class AppStreamDiscovery {
       .finally(() => { if (serial === this.serial) { this.saving = false; this.changed(); this.fetchLengths(); } });
   }
   private retryWait() { const at = this.failure?.retryAtMs; return at === undefined ? 0 : at - Date.now(); }
-  // Android's retry: the refresh a failure interrupted, unless lost access
-  // cleared it, otherwise the listing shown.
+  // Android's retry, in the shared core's order: the refresh a failure
+  // interrupted, unless lost access cleared it; the capabilities when they
+  // are unknown; a failed next page; the next page of a listing whose
+  // continuation may be discarded, by rebuilding; otherwise the listing shown.
+  // Configured streams are always read here, and lookups are Add link's.
   private retry() {
-    if (this.loading || this.saving || this.retryWait() > 0 || !this.provider) return;
-    const stream = this.lastRefresh && this.provider.streams.find(item => item.id === this.lastRefresh!.id && samePublicResource(item.resource, this.lastRefresh!.resource));
-    if (stream) { this.refresh(this.provider, stream); return; }
-    const frame = this.frame; if (!frame) return;
+    const provider = this.provider, core = this.core, frame = this.frame, refresh = this.lastRefresh;
+    if (!provider || !core) return;
+    const action = core.catalogRetryAction({ busy: this.loading || this.saving, waiting: this.retryWait() > 0, streamsRead: true,
+      streamsUnreadable: false, refreshFailed: !!refresh, capabilitiesKnown: !!this.capabilities(provider), lookupFailed: false,
+      pageFailed: !!frame?.pageFailure, continuationStale: !!frame && !!frame.cursor && this.stale.has(frame) });
+    if (action == null) return;
+    if (action === 'refresh') {
+      const stream = provider.streams.find(item => item.id === refresh!.id && samePublicResource(item.resource, refresh!.resource));
+      // As Android's refresh, a stream no longer configured is refused.
+      if (stream) this.refresh(provider, stream); else { this.lastRefresh = undefined; this.fail('INVALID_INPUT'); this.changed(); }
+      return;
+    }
+    if (!frame) return;
     if ('collection' in frame.query) this.blocked = undefined;
-    // A failed next page retries; a listing whose continuation may be
-    // discarded reads its next page by rebuilding, as on Android.
-    if (frame.pageFailure) { this.nextPage(frame, 'retryPage'); return; }
-    if (frame.cursor && this.stale.has(frame)) { this.nextPage(frame, 'nearEnd'); return; }
-    void this.load(frame.query, frame);
+    if (action === 'retryPage') this.nextPage(frame, 'retryPage');
+    else if (action === 'nextPage') this.nextPage(frame, 'nearEnd');
+    else {
+      // Android's load reads the capabilities again.
+      if (action === 'load') this.accounts.readCatalog?.(provider);
+      void this.load(frame.query, frame);
+    }
   }
   // The failure the shown listing's next page shows in place, with its retry time.
   private shownPageFailure() {
@@ -540,7 +562,7 @@ export class AppStreamDiscovery {
       if (tail.retry) {
         const again = focusKey(button(say(core, { kind: 'retryCatalog' }), () => this.nextPage(frame, 'retryPage')), FOCUS_RETRY), wait = this.retryWait();
         again.className = 'text-button'; again.disabled = this.loading || this.saving || wait > 0;
-        if (wait > 0) setTimeout(this.changed, Math.min(wait, 1000));
+        if (wait > 0) setTimeout(this.changed, Math.min(wait, core.catalogLimits().retryTickMs));
         end.append(again);
       }
       container.append(end);
@@ -574,7 +596,8 @@ export class AppStreamDiscovery {
     const shown = this.frame && !this.parents.length && 'collection' in this.frame.query ? tabs.find(tab => tab.id === (this.frame!.query as { collection: string }).collection)?.access : undefined;
     if (this.frame && shown !== undefined && shown !== 'AVAILABLE' && this.blocked === undefined) {
       this.cancel(); const collection = (this.frame.query as { collection: string }).collection;
-      if (catalogFailureClears(this.core, unavailable(shown))) this.clear(unavailable(shown)); else { this.frame.entries = []; this.frame.cursor = undefined; this.fail(unavailable(shown)); }
+      const refusal = catalogRefusal(core, true, shown)!;
+      if (catalogFailureClears(core, refusal)) this.clear(refusal); else { this.frame.entries = []; this.frame.cursor = undefined; this.fail(refusal); }
       this.blocked = collection;
     } else if (this.frame && shown === 'AVAILABLE' && this.blocked !== undefined && !this.loading && !this.saving) {
       const query = this.frame.query; this.blocked = undefined; queueMicrotask(() => { void this.load(query, emptyFrame(query)); });
@@ -601,11 +624,13 @@ export class AppStreamDiscovery {
     if (capabilities.search) {
       // Android's search field submits with its trailing icon or the keyboard's Search.
       const mutable = !this.saving && !this.loading && !checking;
-      const field = node('div', undefined, 'search-field'), input = node('input'); input.type = 'search'; input.maxLength = 160; input.value = this.search;
+      const field = node('div', undefined, 'search-field'), input = node('input'); input.type = 'search'; input.maxLength = core.catalogLimits().searchUnits; input.value = this.search;
       input.disabled = !mutable; input.setAttribute('enterkeyhint', 'search'); input.setAttribute('aria-label', say(core, { kind: 'searchStreams' }));
       const submit = button('', () => this.searchFor(input.value)); submit.className = 'icon-button'; submit.setAttribute('aria-label', say(core, { kind: 'searchStreams' }));
-      submit.append(icon(SEARCH)); submit.disabled = !mutable || !this.search.trim();
-      input.oninput = () => { this.search = input.value; submit.disabled = !mutable || !input.value.trim(); };
+      // Search waits for text other than white space, as the core trims it.
+      const blank = (text: string) => core.catalogSearchInput(text).kind === 'blank';
+      submit.append(icon(SEARCH)); submit.disabled = !mutable || blank(this.search);
+      input.oninput = () => { this.search = input.value; submit.disabled = !mutable || blank(input.value); };
       input.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); if (!submit.disabled) submit.click(); } };
       const box = node('span', undefined, 'search-box'); box.append(input, submit);
       const label = node('span', say(core, { kind: 'searchStreams' })); label.setAttribute('aria-hidden', 'true'); field.append(label, box); controls.append(field);
@@ -664,7 +689,7 @@ export class AppStreamDiscovery {
       if (retry) {
         const again = button(say(core, { kind: 'retryCatalog' }), () => this.retry()), wait = this.retryWait();
         again.className = 'text-button'; again.disabled = this.loading || this.saving || wait > 0;
-        if (wait > 0) setTimeout(this.changed, Math.min(wait, 1000));
+        if (wait > 0) setTimeout(this.changed, Math.min(wait, core.catalogLimits().retryTickMs));
         actions.append(again);
       }
       const dismiss = button('', () => { this.dismissed = text; this.changed(); }); dismiss.className = 'icon-button';

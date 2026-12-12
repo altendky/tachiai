@@ -32,6 +32,8 @@ internal val MAX_DISCOVERY_RESULTS = limits.maxResults
 internal val MAX_DISCOVERY_PARENTS = limits.maxChildLists
 internal val MAX_DISCOVERY_TABS = limits.maxRetainedTabs
 internal val DISCOVERY_NEAR_END_ENTRIES = limits.nearEndEntries
+internal val DISCOVERY_SEARCH_UNITS = limits.searchUnits
+internal val DISCOVERY_RETRY_TICK_MS = limits.retryTickMs
 
 private fun CatalogEntry.pageKey() = resource.run { CatalogResourceKey(providerId.value, kind, identity, intent.name) }
 internal fun List<CatalogEntry>.pageKeys() = map { it.pageKey() }
@@ -66,6 +68,15 @@ internal fun CatalogAccess.core() = when (this) {
     CatalogAccess.SCOPE_REQUIRED -> net.fstab.tachiai.core.CatalogAccess.SCOPE_REQUIRED
     CatalogAccess.UNSUPPORTED -> net.fstab.tachiai.core.CatalogAccess.UNSUPPORTED
     CatalogAccess.NOT_VERIFIED -> net.fstab.tachiai.core.CatalogAccess.NOT_VERIFIED
+}
+
+internal fun net.fstab.tachiai.core.CatalogAccess.android() = when (this) {
+    net.fstab.tachiai.core.CatalogAccess.AVAILABLE -> CatalogAccess.AVAILABLE
+    net.fstab.tachiai.core.CatalogAccess.AUTHORIZATION_REQUIRED -> CatalogAccess.AUTHORIZATION_REQUIRED
+    net.fstab.tachiai.core.CatalogAccess.RECONNECT_REQUIRED -> CatalogAccess.RECONNECT_REQUIRED
+    net.fstab.tachiai.core.CatalogAccess.SCOPE_REQUIRED -> CatalogAccess.SCOPE_REQUIRED
+    net.fstab.tachiai.core.CatalogAccess.UNSUPPORTED -> CatalogAccess.UNSUPPORTED
+    net.fstab.tachiai.core.CatalogAccess.NOT_VERIFIED -> CatalogAccess.NOT_VERIFIED
 }
 
 internal fun CatalogFailure.page() = when (this) {

@@ -4,7 +4,8 @@ import { test, expect } from '@playwright/test';
 // The provider frame's copy of the shared core's ABEMA media, CDN and license
 // rules must give every one of the core's own answers (#991).
 const vectors = (name: string) => JSON.parse(readFileSync(new URL(`../../../conformance/provider/abema/${name}.json`, import.meta.url), 'utf8'));
-const suites = ['cdn-host', 'media-source', 'replay-source-bound', 'replay-stream', 'declared-media', 'license'].map(name => vectors(name));
+const suites = ['cdn-host', 'media-source', 'replay-source-bound', 'replay-stream', 'declared-media', 'license', 'cdn-review']
+  .map(name => vectors(name));
 
 test.beforeEach(async ({ page }) => { await page.goto('./'); });
 
@@ -35,11 +36,15 @@ test('the provider frame applies the shared core ABEMA media rules', async ({ pa
       abema_replay_stream_allowed: input => rules.abemaReplayStreamAllowed(input.stream),
       abema_declared_media_verdict: input => rules.abemaDeclaredMediaVerdict(input.url, input.manifest),
       abema_license_allowed: input => rules.abemaLicenseAllowed(input.url, input.method, input.binding, input.mediaToken),
+      // The core's CDN review (#1553), a record or null.
+      abema_cdn_review: input => rules.abemaCdnReview(input.url, input.stage, input.nowMs),
     };
+    const canonical = (value: unknown): string => JSON.stringify(value, (_, item) => item && typeof item === 'object' && !Array.isArray(item) ?
+      Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : 1)) : item);
     const failed: string[] = [];
     for (const suite of suites) for (const item of suite.cases) {
       const actual = run[suite.function](item.input);
-      if (actual !== item.expected) failed.push(`${suite.function}: ${item.name}: ${String(actual)}`);
+      if (canonical(actual) !== canonical(item.expected)) failed.push(`${suite.function}: ${item.name}: ${canonical(actual)}`);
     }
     return failed;
   }, suites);

@@ -13,11 +13,12 @@ import java.util.concurrent.Executor
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import net.fstab.tachiai.core.TwitchApiRequest
+import net.fstab.tachiai.core.TwitchGqlRequest
+import net.fstab.tachiai.core.revealTwitchGqlHeaders
 import net.fstab.tachiai.core.twitchRequestLimits
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.core.twitchContinueWatchingRequest
 import net.fstab.tachiai.core.twitchGqlUrl
-import net.fstab.tachiai.provider.twitch.SMART_TV_TWITCH_CLIENT_ID
 import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 internal enum class TwitchContinueWatchingFailure { POLICY_REFUSED, INVALID_RESPONSE, USER_MISMATCH, RESPONSE_LIMIT, NETWORK_FAILED, CANCELLED, CLEANUP_FAILED }
@@ -162,10 +163,10 @@ internal class TwitchContinueWatchingHttpTransport(
             val limits = twitchRequestLimits(TwitchApiRequest.GQL)
             connection.connectTimeout = limits.connectTimeoutMs.toInt(); connection.readTimeout = limits.readTimeoutMs.toInt()
             connection.requestMethod = "POST"; connection.doOutput = true
-            connection.setRequestProperty("Accept", "application/json")
-            connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            connection.setRequestProperty("Client-ID", SMART_TV_TWITCH_CLIENT_ID)
-            connection.setRequestProperty("Authorization", "OAuth $accessToken")
+            // The shared core's GraphQL headers (#1552).
+            val headers = revealTwitchGqlHeaders(TwitchGqlRequest.CONTINUE_WATCHING, accessToken)
+                ?: fail(TwitchContinueWatchingFailure.POLICY_REFUSED)
+            headers.forEach { connection.setRequestProperty(it.name, it.value) }
             val request = twitchContinueWatchingRequestBody
             connection.setFixedLengthStreamingMode(request.size)
             check()

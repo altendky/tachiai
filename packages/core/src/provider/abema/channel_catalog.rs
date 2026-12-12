@@ -171,6 +171,40 @@ pub fn abema_channel_lookup_id(
     valid_id(&identity, MAX_CHANNEL_ID).then_some(identity)
 }
 
+/// The channel catalog's refusal of a browse that is not its channel
+/// listing (#1553): My List and History, which the account's catalog lists,
+/// are not verified here; any other collection is invalid input; a parent's
+/// children are unsupported. `None` for the listing itself.
+#[export]
+pub fn abema_channel_browse_refusal(
+    collection_id: Option<String>,
+    parent: bool,
+) -> Option<CatalogPageFailure> {
+    match collection_id.as_deref() {
+        Some("my_list" | "history") => Some(CatalogPageFailure::NotVerified),
+        Some(_) => Some(CatalogPageFailure::InvalidInput),
+        None if parent => Some(CatalogPageFailure::Unsupported),
+        None => None,
+    }
+}
+
+/// A failed episode or slot metadata read as the channel catalog passes it
+/// on: a rate limit (retried when the host's bound allows), a temporary
+/// failure, a missing resource and an unverified account stay what they
+/// are; anything else is temporary.
+#[export]
+pub fn abema_metadata_catalog_failure(failure: CatalogPageFailure) -> CatalogPageFailure {
+    match failure {
+        CatalogPageFailure::RateLimited
+        | CatalogPageFailure::Temporary
+        | CatalogPageFailure::NotFound
+        | CatalogPageFailure::NotVerified => failure,
+        CatalogPageFailure::AccessRequired
+        | CatalogPageFailure::Unsupported
+        | CatalogPageFailure::InvalidInput => CatalogPageFailure::Temporary,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

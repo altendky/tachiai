@@ -48,7 +48,8 @@ export type TwitchProofCore = TwitchMediaCore & Pick<TwitchCore, 'twitchAccountP
   'twitchDeviceNextIntervalMs' | 'revealTwitchDeviceTokenForm' | 'twitchTokenResponse' | 'twitchValidationResponse' |
   'revealTwitchValidateAuthorization' | 'revealTwitchRevokeForm' | 'twitchAccessTokenValid' | 'twitchRefreshTokenValid' |
   'twitchDeviceCodeValid' | 'twitchUserCodeValid' | 'twitchPlaybackAccessRequest' | 'twitchPlaybackAccessAnswer' |
-  'revealTwitchPlaybackUri' | 'twitchPublicLoginValid' | 'twitchGrantUserValid' | 'twitchLivePermissionCodes'>;
+  'revealTwitchPlaybackUri' | 'twitchPublicLoginValid' | 'twitchGrantUserValid' | 'twitchLivePermissionCodes' |
+  'revealTwitchGqlHeaders'>;
 
 async function boundedText(response: Response): Promise<string> {
   if (!response.body) throw refused();
@@ -315,15 +316,17 @@ export class TwitchProofSession {
       // The core's request, answer and usher URI (#1372), as the app's source.
       const { kind, resource } = TWITCH_CASES[selected];
       const request = core.twitchPlaybackAccessRequest(kind, resource);
-      if (!request) throw refused();
+      // Deliberate parity with Android resolveTwitchPlayback's authenticated
+      // blankTwitchClientHeader comparison: the core's playback access
+      // headers (#1552). No client substitution/retry.
+      const headers = this.grant ? core.revealTwitchGqlHeaders('playbackAccess', this.grant) : undefined;
+      if (!request || !headers) throw refused();
       this.enter('source-access');
       const response = await this.fetcher(request.url, {
         credentials: 'omit', redirect: 'error', cache: 'no-store', method: 'POST',
         signal: AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(Math.max(1,
           Math.floor(Math.min(10_000, this.deadline - this.now(), this.grantDeadline - this.now()))))]),
-        // Deliberate parity with Android resolveTwitchPlayback's authenticated
-        // blankTwitchClientHeader comparison. No client substitution/retry.
-        headers: { 'Content-Type': 'application/json', Authorization: `OAuth ${this.grant}`, 'Client-ID': '' },
+        headers: Object.fromEntries(headers.map(header => [header.name, header.value])),
         body: request.body,
       });
       this.observed(response);

@@ -1,0 +1,267 @@
+{
+  "function": "abema_cdn_review",
+  "description": "The review of an ABEMA playback URL's origin (Android AbemaCdnApprovalPolicy.review, #1553): exactly refused origins are rejected, the approved family and exactly approved origins approved, anything else pending; only the lowercase origin is kept. A URL that is not https, carries user info, a port other than 443, or a host of fewer than two DNS labels cannot be reviewed.",
+  "cases": [
+    {
+      "name": "the family: ds-vod-abematv.akama",
+      "input": {
+        "url": "https://ds-vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=synthetic",
+        "stage": "selectedManifest",
+        "nowMs": 123
+      },
+      "expected": {
+        "firstSeenMs": 123,
+        "decision": "approved",
+        "stage": "selectedManifest",
+        "rule": "abematvAkamaiFamily",
+        "pattern": "https://ds-vod-abematv.akamaized.net/<redacted-path>"
+      }
+    },
+    {
+      "name": "the family: vod-abematv.akamaize",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=synthetic",
+        "stage": "selectedManifest",
+        "nowMs": 123
+      },
+      "expected": {
+        "firstSeenMs": 123,
+        "decision": "approved",
+        "stage": "selectedManifest",
+        "rule": "abematvAkamaiFamily",
+        "pattern": "https://vod-abematv.akamaized.net/<redacted-path>"
+      }
+    },
+    {
+      "name": "the family: aaaaaaaaaaaaaaaaaaaa",
+      "input": {
+        "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=synthetic",
+        "stage": "selectedManifest",
+        "nowMs": 123
+      },
+      "expected": {
+        "firstSeenMs": 123,
+        "decision": "approved",
+        "stage": "selectedManifest",
+        "rule": "abematvAkamaiFamily",
+        "pattern": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-abematv.akamaized.net/<redacted-path>"
+      }
+    },
+    {
+      "name": "an upper-case host is folded, and only the origin kept",
+      "input": {
+        "url": "https://VOD-ABEMATV.AKAMAIZED.NET:443/synthetic-PATH?token=synthetic-QUERY#synthetic-FRAGMENT",
+        "stage": "selectedManifest",
+        "nowMs": 10
+      },
+      "expected": {
+        "firstSeenMs": 10,
+        "decision": "approved",
+        "stage": "selectedManifest",
+        "rule": "abematvAkamaiFamily",
+        "pattern": "https://vod-abematv.akamaized.net/<redacted-path>"
+      }
+    },
+    {
+      "name": "a label over 63 characters cannot be reviewed",
+      "input": {
+        "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-abematv.akamaized.net/x",
+        "stage": "declaredMedia",
+        "nowMs": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "another origin is pending",
+      "input": {
+        "url": "https://unreviewed.example/path",
+        "stage": "declaredMedia",
+        "nowMs": 2
+      },
+      "expected": {
+        "firstSeenMs": 2,
+        "decision": "pending",
+        "stage": "declaredMedia",
+        "rule": "unknownOrigin",
+        "pattern": "https://unreviewed.example/<redacted-path>"
+      }
+    },
+    {
+      "name": "a nested family host is pending",
+      "input": {
+        "url": "https://prefix.vod-abematv.akamaized.net/x",
+        "stage": "declaredMedia",
+        "nowMs": 3
+      },
+      "expected": {
+        "firstSeenMs": 3,
+        "decision": "pending",
+        "stage": "declaredMedia",
+        "rule": "unknownOrigin",
+        "pattern": "https://prefix.vod-abematv.akamaized.net/<redacted-path>"
+      }
+    },
+    {
+      "name": "an IPv4 address is a reviewable host",
+      "input": {
+        "url": "https://192.0.2.1/x",
+        "stage": "declaredMedia",
+        "nowMs": 4
+      },
+      "expected": {
+        "firstSeenMs": 4,
+        "decision": "pending",
+        "stage": "declaredMedia",
+        "rule": "unknownOrigin",
+        "pattern": "https://192.0.2.1/<redacted-path>"
+      }
+    },
+    {
+      "name": "a port read as 443",
+      "input": {
+        "url": "https://fixture.example:0443/x",
+        "stage": "declaredMedia",
+        "nowMs": 5
+      },
+      "expected": {
+        "firstSeenMs": 5,
+        "decision": "pending",
+        "stage": "declaredMedia",
+        "rule": "unknownOrigin",
+        "pattern": "https://fixture.example/<redacted-path>"
+      }
+    },
+    {
+      "name": "an empty port is no port",
+      "input": {
+        "url": "https://fixture.example:/x",
+        "stage": "declaredMedia",
+        "nowMs": 6
+      },
+      "expected": {
+        "firstSeenMs": 6,
+        "decision": "pending",
+        "stage": "declaredMedia",
+        "rule": "unknownOrigin",
+        "pattern": "https://fixture.example/<redacted-path>"
+      }
+    },
+    {
+      "name": "not reviewable: http://unknown.example/path",
+      "input": {
+        "url": "http://unknown.example/path",
+        "stage": "declaredMedia",
+        "nowMs": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "not reviewable: https://unknown.example:444/path",
+      "input": {
+        "url": "https://unknown.example:444/path",
+        "stage": "declaredMedia",
+        "nowMs": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "not reviewable: HTTPS://unknown.example/path",
+      "input": {
+        "url": "HTTPS://unknown.example/path",
+        "stage": "declaredMedia",
+        "nowMs": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "not reviewable: https://synthetic-user:synthetic-password@unknown.example/path",
+      "input": {
+        "url": "https://synthetic-user:synthetic-password@unknown.example/path",
+        "stage": "declaredMedia",
+        "nowMs": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "not reviewable: https://@unknown.example/path",
+      "input": {
+        "url": "https://@unknown.example/path",
+        "stage": "declaredMedia",
+        "nowMs": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "not reviewable: https://unknown.example./path",
+      "input": {
+        "url": "https://unknown.example./path",
+        "stage": "declaredMedia",
+        "nowMs": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "not reviewable: https://localhost/path",
+      "input": {
+        "url": "https://localhost/path",
+        "stage": "declaredMedia",
+        "nowMs": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "not reviewable: https://[::1]/path",
+      "input": {
+        "url": "https://[::1]/path",
+        "stage": "declaredMedia",
+        "nowMs": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "not reviewable: https://vod_abematv.akamaized.net/path",
+      "input": {
+        "url": "https://vod_abematv.akamaized.net/path",
+        "stage": "declaredMedia",
+        "nowMs": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "not reviewable: https:///path",
+      "input": {
+        "url": "https:///path",
+        "stage": "declaredMedia",
+        "nowMs": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "not reviewable: https://unknown.example:44x/path",
+      "input": {
+        "url": "https://unknown.example:44x/path",
+        "stage": "declaredMedia",
+        "nowMs": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "not reviewable: https://fixtüre.example/path",
+      "input": {
+        "url": "https://fixtüre.example/path",
+        "stage": "declaredMedia",
+        "nowMs": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "not reviewable: empty",
+      "input": {
+        "url": "",
+        "stage": "declaredMedia",
+        "nowMs": 1
+      },
+      "expected": null
+    }
+  ]
+}

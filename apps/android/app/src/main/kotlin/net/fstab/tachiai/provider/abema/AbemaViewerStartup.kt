@@ -2,6 +2,13 @@ package net.fstab.tachiai.provider.abema
 
 import android.content.Context
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.AbemaAccountFailure as CoreAccountFailure
+import net.fstab.tachiai.core.AbemaViewerCheck
+import net.fstab.tachiai.core.AbemaViewerStartupFailure
+import net.fstab.tachiai.core.StartupRejection
+import net.fstab.tachiai.core.abemaViewerCheckRejection
+import net.fstab.tachiai.core.abemaViewerChecks
+import net.fstab.tachiai.core.abemaViewerStartupFailure
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.provider.abema.account.*
@@ -63,41 +70,41 @@ internal fun prepareAbemaViewerStartup(startup: ProviderRouteStartup,
             checkWorker()
             val lease = context.own(AbemaViewerValidationLease(selected.transport(owner, ::active), cleanupConfirmed))
             val transport = lease.transport
-            val profile = transport.profile(record.grant.userId, record.grant.bearer)
-            checkWorker()
-            // An inconclusive answer is an HTTP failure; any other failed step refuses the account.
-            when (profile.check(record.grant.userId).failure()) {
-                null -> Unit
-                AbemaAccountFailure.TEMPORARY -> return@runReadOnly ProviderStartupAttempt.Rejected(ProviderStartupRejection(ProviderStartupFailure.HTTP))
-                else -> accountRefused()
-            }
-            val email = transport.emailRegistration(record.grant.userId, record.grant.bearer)
-            checkWorker()
-            when (email.check().failure()) {
-                null -> Unit
-                AbemaAccountFailure.TEMPORARY -> return@runReadOnly ProviderStartupAttempt.Rejected(ProviderStartupRejection(ProviderStartupFailure.HTTP))
-                else -> accountRefused()
+            // The shared core's reads, in its order, and its rejection of a
+            // failed one: an inconclusive answer is an HTTP failure; any
+            // other failed check refuses the account (#1553).
+            for (check in abemaViewerChecks()) {
+                val failure = when (check) {
+                    AbemaViewerCheck.PROFILE -> transport.profile(record.grant.userId, record.grant.bearer)
+                        .also { checkWorker() }.check(record.grant.userId).failure()
+                    AbemaViewerCheck.EMAIL_REGISTRATION -> transport.emailRegistration(record.grant.userId, record.grant.bearer)
+                        .also { checkWorker() }.check().failure()
+                } ?: continue
+                return@runReadOnly ProviderStartupAttempt.Rejected(
+                    providerRejection(abemaViewerCheckRejection(CoreAccountFailure.valueOf(failure.name)), null))
             }
             // No retained validator/backend: cleanup must finish before pinning.
             if (!lease.closeAndConfirm()) return@runReadOnly ProviderStartupAttempt.Rejected(ProviderStartupRejection(ProviderStartupFailure.CLEANUP_UNCONFIRMED))
             checkWorker()
             ProviderStartupAttempt.Admitted(Unit)
         } catch (error: AbemaAccountException) {
-            when {
-                error.category == AbemaAccountFailure.EXPIRED -> ProviderStartupAttempt.RequiresMutation
-                error.category == AbemaAccountFailure.CLEANUP_FAILED -> ProviderStartupAttempt.Rejected(ProviderStartupRejection(ProviderStartupFailure.CLEANUP_UNCONFIRMED))
-                error.transportFailure != null -> ProviderStartupAttempt.Rejected(ProviderStartupRejection(
-                    if (error.transportFailure.failure == ProviderTransportFailure.TLS) ProviderStartupFailure.TLS else ProviderStartupFailure.TRANSPORT,
-                    error.transportFailure))
-                error.category == AbemaAccountFailure.REFUSED || error.category == AbemaAccountFailure.NOT_VERIFIED ->
-                    ProviderStartupAttempt.Rejected(ProviderStartupRejection(ProviderStartupFailure.AUTHENTICATION))
-                error.category == AbemaAccountFailure.CANCELLED -> ProviderStartupAttempt.Rejected(ProviderStartupRejection(
-                    if (canUse() && context.canContinue() && binding?.routeCurrent == false) ProviderStartupFailure.REVOKED else ProviderStartupFailure.CANCELLED))
-                error.category == AbemaAccountFailure.TIME_LIMIT_REACHED -> ProviderStartupAttempt.Rejected(ProviderStartupRejection(ProviderStartupFailure.DEADLINE))
-                else -> ProviderStartupAttempt.Rejected(ProviderStartupRejection(ProviderStartupFailure.UNKNOWN))
+            // The shared core's table (#1553): an expired grant needs
+            // renewal; otherwise cleanup, transport evidence, then the failure.
+            val category = CoreAccountFailure.valueOf(error.category.name)
+            val revoked = category == CoreAccountFailure.CANCELLED &&
+                canUse() && context.canContinue() && binding?.routeCurrent == false
+            when (val failure = abemaViewerStartupFailure(category, error.transportFailure?.toRouteCore(), revoked)) {
+                AbemaViewerStartupFailure.RequiresMutation -> ProviderStartupAttempt.RequiresMutation
+                is AbemaViewerStartupFailure.Rejected ->
+                    ProviderStartupAttempt.Rejected(providerRejection(failure.rejection, error.transportFailure))
             }
         }
     }
+
+// A core rejection, keeping the failed request's evidence when the core names
+// a transport failure.
+private fun providerRejection(rejection: StartupRejection, transport: ProviderTransportEvidence?) =
+    ProviderStartupRejection(rejection.reason, transport.takeIf { rejection.transport != null })
 
 internal fun prepareAndroidAbemaViewerStartup(context: Context, startup: ProviderRouteStartup,
     canUse: () -> Boolean): ProviderStartupResult<Unit> =

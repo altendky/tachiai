@@ -150,7 +150,7 @@ type AbemaSessionCoreFunction = 'abemaAccountSessionStart' | 'abemaAccountSessio
   'abemaSignInReturn' | 'abemaSignInOffersFinish' | AbemaCollectionCoreFunction;
 // My List's and History's access and answers, and the renewal candidate's
 // outcome table: the core's (#1494), as Android applies them.
-type AbemaCollectionCoreFunction = 'abemaCatalogAccess' | 'abemaCollectionResponse' | 'abemaCollectionProofAccess' |
+type AbemaCollectionCoreFunction = 'abemaCatalogAccess' | 'abemaCollectionResponse' | 'abemaCollectionFirstPageAccess' |
   'abemaRenewalCandidateVerdict';
 // The core (renewal's rules and My List's page), and where renewal plans are
 // kept between runs of the app.
@@ -1185,9 +1185,8 @@ export class AbemaAccounts {
         const response = await this.fetchMyList(instanceId, list);
         if (!this.listCurrent(entry, list)) return;
         // The core's proof rule: a page proves the list, a refusal needs the
-        // account again, anything else is not verified.
-        const access = response.status === 200 && !response.page ? 'NOT_VERIFIED' :
-          accessOf(this.core.abemaCollectionProofAccess(this.core.abemaCollectionResponse(response.status)));
+        // account again, anything else is not verified (#1553).
+        const access = accessOf(this.core.abemaCollectionFirstPageAccess(response.status, response.page !== undefined));
         list.access = access;
         if (access === 'AVAILABLE') list.seed = response.page;
       } catch { if (list.access === 'PENDING') list.access = 'NOT_VERIFIED'; }

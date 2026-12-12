@@ -13,8 +13,8 @@ use crate::limits::{
     MAX_CATALOG_DURATION_SECONDS, MAX_SCHEDULED_START_MS, MAX_STREAM_TITLE,
     MAX_STREAMS_PER_PROVIDER,
 };
-use crate::provider::{check_service, check_text};
-use crate::quality::QualityPreference;
+use crate::provider::{check_service, check_text, shown_order};
+use crate::quality::{AudioCodec, QualityPreference, VideoCodec};
 use crate::resource::{Intent, Resource, Service, read_service};
 
 pub const STREAM_LIST: DocumentType = DocumentType {
@@ -130,6 +130,22 @@ impl ConfiguredStream {
         }
         self.quality.check(&field(path, "quality"))?;
         json::check_extra_paths(&self.extra, &STREAM_EXTRA_PATHS, path)
+    }
+
+    /// Whether this version can show the stream: its intent and any
+    /// requested codecs are ones it knows.
+    pub fn is_shown(&self) -> bool {
+        !matches!(self.resource.intent, Intent::Unsupported { .. })
+            && !self
+                .quality
+                .video
+                .as_ref()
+                .is_some_and(|video| matches!(video.codec, VideoCodec::Unsupported { .. }))
+            && !self
+                .quality
+                .audio
+                .as_ref()
+                .is_some_and(|audio| matches!(audio.codec, AudioCodec::Unsupported { .. }))
     }
 
     pub fn to_json(&self, path: &str) -> Result<Json, ModelError> {
@@ -315,6 +331,17 @@ impl StreamList {
         .checked()
     }
 
+    /// Reorders the streams this version shows to `order`, which names each
+    /// exactly once; any it cannot show keep their places, in order, at the end.
+    pub fn reorder_shown(&self, order: &[String]) -> Result<Self, ModelError> {
+        let ids: Vec<(&str, bool)> = self
+            .streams
+            .iter()
+            .map(|stream| (stream.id.as_str(), stream.is_shown()))
+            .collect();
+        self.reorder(&shown_order(&ids, order)?)
+    }
+
     /// Moves a stream one place up (`-1`) or down (`1`).
     pub fn move_by(&self, id: &str, delta: i64) -> Result<Self, ModelError> {
         let position = self.position(id)?;
@@ -497,6 +524,17 @@ pub fn stream_list_reorder(
     order: Vec<String>,
 ) -> Result<StreamList, RecordError> {
     Ok(list.reorder(&order)?)
+}
+
+/// Reorders the streams this version shows to `order`, which names each
+/// exactly once; a stream it cannot show (an unsupported intent or codec)
+/// keeps its place, in order, at the end (the setup screens' reorder).
+#[export]
+pub fn stream_list_reorder_shown(
+    list: StreamList,
+    order: Vec<String>,
+) -> Result<StreamList, RecordError> {
+    Ok(list.reorder_shown(&order)?)
 }
 
 /// Moves a stream one place up (`delta` -1) or down (1).

@@ -27,8 +27,9 @@ class ProviderSetupStoreTest {
 
     @Test fun explicitProviderRouteResolvesOnlyThatProviderAndLeavesLegacyBytesUntouched() {
         val sourceMemory = Memory(); val sources = SourceSetupStore(sourceMemory)
-        sources.save(PrototypeSource.ABEMA_REPLAY, SourceSetup("My sumo", japan))
-        sources.save(PrototypeSource.TWITCH_LIVE, SourceSetup("My Twitch", feedA = SourceRouteChoice.system))
+        sourceMemory.bytes = encodeSourceSetups(defaultSourceSetups() + mapOf(
+            PrototypeSource.ABEMA_REPLAY to SourceSetup("My sumo", japan),
+            PrototypeSource.TWITCH_LIVE to SourceSetup("My Twitch", feedA = SourceRouteChoice.system)))
         val originalSources = sourceMemory.bytes!!.copyOf()
         val providerMemory = Memory(); val providers = ProviderSetupStore(providerMemory)
         val pending = view(providers, sources)

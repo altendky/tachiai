@@ -18,6 +18,7 @@ import net.fstab.tachiai.model.VideoCodec
 import net.fstab.tachiai.model.VideoRequest
 import net.fstab.tachiai.model.ViewerSelection
 import net.fstab.tachiai.model.providerNameDraft
+import net.fstab.tachiai.model.viewerSelectionAssignBoth
 import net.fstab.tachiai.platform.media.NativeQualityCodec
 import net.fstab.tachiai.platform.media.NativeQualityKind
 import net.fstab.tachiai.platform.media.NativeQualityPreferences
@@ -212,22 +213,11 @@ internal fun ViewerSelection.android(): ConfiguredFeedAssignments {
 
 // The assignments as a document, keeping the previous document's unknown
 // fields and minor version, and a slot's own unknown fields while that slot
-// still holds the same choice.
+// still holds the same choice (the model's rule).
 internal fun ConfiguredFeedAssignments.model(previous: ViewerSelection?): ViewerSelection {
     fun choice(value: ConfiguredFeedChoice?, episode: ConfiguredEpisodeChoice?) =
         value?.let { FeedChoice(it.itemId, it.instanceId, episode?.model()) }
-    val a = choice(a, aEpisode)
-    val b = choice(b, bEpisode)
-    val kept = previous?.extra.orEmpty().filter { field ->
-        val slot = field.path.substringBefore('.')
-        when (slot) {
-            "" -> true
-            "a" -> previous?.a == a
-            "b" -> previous?.b == b
-            else -> false
-        }
-    }
-    return ViewerSelection(a, b, previous?.schemaMinor ?: 0u, kept)
+    return viewerSelectionAssignBoth(previous, choice(a, aEpisode), choice(b, bEpisode))
 }
 
 // --- Provider text settings -------------------------------------------------

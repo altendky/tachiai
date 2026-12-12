@@ -8,6 +8,8 @@
 
 use crate::export;
 
+use super::twitch_device::TwitchDeviceAcceptance;
+
 /// A validated grant is validated again within this long.
 const VALIDATION_INTERVAL_MS: i64 = 60 * 60 * 1000;
 /// Hourly validation starts this long before the freshness deadline, bounded
@@ -155,6 +157,102 @@ pub fn twitch_admission_deadline_ms(began_ms: i64) -> Option<i64> {
         return None;
     }
     began_ms.checked_add(ACCEPTANCE_MS)
+}
+
+/// A refreshed token's deadlines, the refresh twin of
+/// [`twitch_device_acceptance`](crate::twitch_device_acceptance): the token
+/// requested at `requested_ms` with `token_lifetime_ms` (`None`: no stated
+/// lifetime) must be validated before the refresh's acceptance budget, which
+/// began at `began_ms`, ends, or before the token expires if sooner
+/// (Android's `TwitchCatalogSession.refreshed`). `None` for a budget that
+/// [`twitch_admission_deadline_ms`] refuses or a deadline past the range.
+#[export]
+pub fn twitch_refresh_acceptance(
+    began_ms: i64,
+    requested_ms: i64,
+    token_lifetime_ms: Option<i64>,
+) -> Option<TwitchDeviceAcceptance> {
+    let budget = twitch_admission_deadline_ms(began_ms)?;
+    let token_deadline_ms = match token_lifetime_ms {
+        Some(lifetime) => Some(requested_ms.checked_add(lifetime)?),
+        None => None,
+    };
+    Some(TwitchDeviceAcceptance {
+        token_deadline_ms,
+        acceptance_deadline_ms: token_deadline_ms.unwrap_or(i64::MAX).min(budget),
+    })
+}
+
+/// What a validation leaves of a grant's provider-stated expiry.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchValidatedExpiry {
+    /// The earlier of the token's and the validation's stated expiries has
+    /// passed.
+    Expired,
+    /// `provider_deadline_ms`: the earlier stated expiry on the host's clock,
+    /// and `provider_expires_at_wall_ms` the same moment on the wall clock;
+    /// both `None` when Twitch stated none, so the grant lasts until Twitch
+    /// rejects it (user decision, 2026-12-02). `fresh_until_ms`: how long the
+    /// validation keeps the grant fresh
+    /// ([`twitch_validation_deadline_ms`]).
+    Current {
+        provider_deadline_ms: Option<i64>,
+        provider_expires_at_wall_ms: Option<i64>,
+        fresh_until_ms: i64,
+    },
+}
+
+/// The provider-stated expiry a validation started at `validation_started_ms`
+/// leaves, judged at `now_ms` (`now_wall_ms` on the wall clock): the earlier
+/// of `token_deadline_ms` (the token's or the saved grant's stated expiry, on
+/// the host's clock) and the validation's own `validation_lifetime_ms` from
+/// its start; `None` for either is no stated expiry. Sign-in, refresh and a
+/// saved grant's validation all apply it before saving. A host whose clock
+/// is the wall clock passes the same time twice. `None` when a deadline is
+/// past the range.
+#[export]
+pub fn twitch_validated_expiry(
+    token_deadline_ms: Option<i64>,
+    validation_started_ms: i64,
+    validation_lifetime_ms: Option<i64>,
+    now_ms: i64,
+    now_wall_ms: i64,
+) -> Option<TwitchValidatedExpiry> {
+    let validation_deadline = match validation_lifetime_ms {
+        Some(lifetime) => Some(validation_started_ms.checked_add(lifetime)?),
+        None => None,
+    };
+    let provider_deadline_ms = [token_deadline_ms, validation_deadline]
+        .into_iter()
+        .flatten()
+        .min();
+    if provider_deadline_ms.is_some_and(|deadline| now_ms >= deadline) {
+        return Some(TwitchValidatedExpiry::Expired);
+    }
+    let provider_expires_at_wall_ms = match provider_deadline_ms {
+        Some(deadline) => Some(now_wall_ms.checked_add(deadline.checked_sub(now_ms)?)?),
+        None => None,
+    };
+    Some(TwitchValidatedExpiry::Current {
+        provider_deadline_ms,
+        provider_expires_at_wall_ms,
+        fresh_until_ms: twitch_validation_deadline_ms(validation_started_ms, provider_deadline_ms)?,
+    })
+}
+
+/// The bound a saved grant is tightened to after a validation of its own
+/// token: `validated_expires_at_wall_ms` when it is sooner than the saved
+/// `saved_expires_at_wall_ms` (`None`: none saved), else `None`, and the
+/// saved bound stays. A validation never lengthens a saved bound, and one
+/// that states no expiry leaves it as it is.
+#[export]
+pub fn twitch_expiry_tightens(
+    saved_expires_at_wall_ms: Option<i64>,
+    validated_expires_at_wall_ms: Option<i64>,
+) -> Option<i64> {
+    validated_expires_at_wall_ms
+        .filter(|validated| saved_expires_at_wall_ms.is_none_or(|saved| *validated < saved))
 }
 
 /// What to do with a saved, ready grant before validating it.

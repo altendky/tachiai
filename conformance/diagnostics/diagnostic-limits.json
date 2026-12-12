@@ -1,0 +1,15 @@
+{
+  "function": "diagnostic_limits",
+  "description": "What a host takes from a source it does not trust (the desktop app's page) before the core checks it again: at most 16 fields (a line writes no more), keys of at most 32 and names of at most 64 UTF-16 code units (a line writes names over 40 characters REDACTED).",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "fields": 16,
+        "keyLength": 32,
+        "nameLength": 64
+      }
+    }
+  ]
+}

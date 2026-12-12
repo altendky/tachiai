@@ -2,6 +2,7 @@ package net.fstab.tachiai.provider.abema.account
 
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
 import net.fstab.tachiai.core.AbemaApprovalProfileChoice
+import net.fstab.tachiai.core.AbemaRenewalFact
 import net.fstab.tachiai.core.DiagnosticKey
 import android.app.Service
 import android.content.Context
@@ -181,18 +182,12 @@ internal object AndroidAbemaRenewalReadiness {
         fun permitted() = runCatching(admitted).getOrDefault(false)
         // A caller's own refusal or READY ends only work on its exact candidate;
         // a caller of another candidate in the same pool joined that work instead.
-        fun invalidateTarget() = coordinator.invalidate(instance) { it.owner.proof() == target.ownerProof }
+        val ownWork: (Work) -> Boolean = { it.owner.proof() == target.ownerProof }
         // Claimed work on any candidate of the caller's pool is this account's renewal.
-        fun observeClaimed() = coordinator.observeClaimed(instance) { it.owner.inRoutePool(target.ownerProof) }
-        fun failed(status: AbemaRenewalReadinessCoordinator.Status = AbemaRenewalReadinessCoordinator.Status.FAILURE): AbemaRenewalReadinessCoordinator.Decision {
-            invalidateTarget()
-            return AbemaRenewalReadinessCoordinator.Decision(status)
-        }
+        val poolWork: (Work) -> Boolean = { it.owner.inRoutePool(target.ownerProof) }
         return try {
             ownedAdmission.retireExpiredPending()
             if (!permitted()) return AbemaRenewalReservation.Deferred
-            if (AbemaAccountWorkers.poisoned(instance).get())
-                return AbemaRenewalReservation.NoWork(failed(AbemaRenewalReadinessCoordinator.Status.CLEANUP_UNCONFIRMED).status)
             fun unexpired(binding: AbemaAccountConnectionBinding, owner: AbemaCatalogRouteOwner,
                 snapshot: AbemaAccountSnapshot, wall: Long): Boolean = runCatching {
                 val record = snapshot.record
@@ -202,49 +197,63 @@ internal object AndroidAbemaRenewalReadiness {
                     decodedAbemaGrant(record.grant.bearer, record.grant.userId, record.acceptedWallMs).expiresAtMs ==
                         record.grant.expiresAtMs
             }.getOrDefault(false)
-            fun observedReservation(status: AbemaRenewalReadinessCoordinator.Status, usable: () -> Boolean): AbemaRenewalReservation =
-                if (leadMs == 0L && status == AbemaRenewalReadinessCoordinator.Status.WAIT && usable())
-                    AbemaRenewalReservation.NoWork(AbemaRenewalReadinessCoordinator.Status.READY)
-                else AbemaRenewalReservation.Observed(status)
-            observeClaimed()?.let {
-                return observedReservation(it.status) {
-                    runCatching {
-                        val probe = androidAbemaAccountConnectionBinding(context, instance, target.ownerProof)
-                        unexpired(probe, probe.owner(), probe.store.readSnapshot(), System.currentTimeMillis())
-                    }.getOrDefault(false)
+            // Captured once, when the core first asks for the route owner.
+            class Captured(val binding: AbemaAccountConnectionBinding, val owner: AbemaCatalogRouteOwner,
+                val snapshot: AbemaAccountSnapshot, val wall: Long, val network: AbemaRenewalNetwork?) {
+                val record get() = checkNotNull(snapshot.record)
+            }
+            var captured: Captured? = null
+            // The shared core decides the request's facts in Android's order
+            // (#1553); each is read here only once the earlier ones passed.
+            val admission = coordinator.admit(instance, AbemaAccountWorkers.poisoned(instance).get(),
+                foreground = leadMs == 0L, claimed = poolWork, target = ownWork) { fact ->
+                val read = captured
+                when (fact) {
+                    AbemaRenewalFact.OWNER_CURRENT -> {
+                        val capturedNetwork = network?.let { AbemaRenewalNetwork(it, deadline) }
+                        val binding = androidAbemaAccountConnectionBinding(context, instance, target.ownerProof,
+                            renewalEgressFactory = capturedNetwork?.egressFactory())
+                        val owner = binding.owner()
+                        val snapshot = binding.store.readSnapshot()
+                        captured = Captured(binding, owner, snapshot, System.currentTimeMillis(), capturedNetwork)
+                        if (!permitted()) null
+                        else owner.instance.id == instance && owner.proof() == target.ownerProof && binding.sameOwner(owner)
+                    }
+                    AbemaRenewalFact.RECORD_CURRENT -> checkNotNull(read).let { it.binding.store.usable(it.snapshot.revision) }
+                    AbemaRenewalFact.RECORD_PRESENT -> if (!permitted()) null else checkNotNull(read).snapshot.record != null
+                    AbemaRenewalFact.RECORD_CONSISTENT -> checkNotNull(read).let {
+                        it.wall >= it.record.acceptedWallMs && decodedAbemaGrant(it.record.grant.bearer, it.record.grant.userId,
+                            it.record.acceptedWallMs).expiresAtMs == it.record.grant.expiresAtMs
+                    }
+                    // Only the job and timer (leadMs > 0) can use the debug trigger's admission (#689).
+                    AbemaRenewalFact.LEAD_REACHED -> checkNotNull(read).let {
+                        leadReached(it.record.grant.expiresAtMs, it.wall, leadMs) ||
+                            leadMs > 0L && AbemaRenewalForcedAdmission.admits(it.record)
+                    }
+                    AbemaRenewalFact.SNAPSHOT_MATCHES -> checkNotNull(read).let {
+                        abemaRenewalSnapshotMatches(it.snapshot, it.snapshot, it.wall)
+                    }
                 }
             }
-            val capturedNetwork = network?.let { AbemaRenewalNetwork(it, deadline) }
-            val binding = androidAbemaAccountConnectionBinding(context, instance, target.ownerProof,
-                renewalEgressFactory = capturedNetwork?.egressFactory())
-            val owner = binding.owner()
-            val snapshot = binding.store.readSnapshot()
-            val wall = System.currentTimeMillis()
-            if (!permitted()) return AbemaRenewalReservation.Deferred
-            var observed = false
-            abemaReadinessRecordAdmission(
-                ownerCurrent = { owner.instance.id == instance && owner.proof() == target.ownerProof && binding.sameOwner(owner) },
-                claimed = { observeClaimed()?.also { observed = true } },
-                recordCurrent = { binding.store.usable(snapshot.revision) }, refused = { failed() })?.let {
-                return if (observed) observedReservation(it.status) { unexpired(binding, owner, snapshot, wall) }
-                    else AbemaRenewalReservation.NoWork(it.status)
+            val read = captured
+            when (admission) {
+                AbemaRenewalReadinessCoordinator.Admission.Deferred -> return AbemaRenewalReservation.Deferred
+                AbemaRenewalReadinessCoordinator.Admission.Ready ->
+                    return AbemaRenewalReservation.NoWork(AbemaRenewalReadinessCoordinator.Status.READY)
+                is AbemaRenewalReadinessCoordinator.Admission.NoWork -> return AbemaRenewalReservation.NoWork(admission.status)
+                // Foreground readiness keeps treating an unexpired grant as
+                // READY while claimed work runs; before the owner is captured,
+                // a fresh probe reads it.
+                is AbemaRenewalReadinessCoordinator.Admission.Observed -> return if (admission.usableServes && (read?.let {
+                        unexpired(it.binding, it.owner, it.snapshot, it.wall)
+                    } ?: runCatching {
+                        val probe = androidAbemaAccountConnectionBinding(context, instance, target.ownerProof)
+                        unexpired(probe, probe.owner(), probe.store.readSnapshot(), System.currentTimeMillis())
+                    }.getOrDefault(false))) AbemaRenewalReservation.NoWork(AbemaRenewalReadinessCoordinator.Status.READY)
+                    else AbemaRenewalReservation.Observed(admission.status)
+                AbemaRenewalReadinessCoordinator.Admission.Proceed -> {}
             }
-            if (!permitted()) return AbemaRenewalReservation.Deferred
-            val record = snapshot.record
-            if (record == null) {
-                invalidateTarget()
-                return AbemaRenewalReservation.NoWork(AbemaRenewalReadinessCoordinator.Status.READY)
-            }
-            if (wall < record.acceptedWallMs || decodedAbemaGrant(record.grant.bearer, record.grant.userId,
-                    record.acceptedWallMs).expiresAtMs != record.grant.expiresAtMs)
-                return AbemaRenewalReservation.NoWork(failed().status)
-            // Only the job and timer (leadMs > 0) can use the debug trigger's admission (#689).
-            if (!leadReached(record.grant.expiresAtMs, wall, leadMs) &&
-                    !(leadMs > 0L && AbemaRenewalForcedAdmission.admits(record))) {
-                invalidateTarget()
-                return AbemaRenewalReservation.NoWork(AbemaRenewalReadinessCoordinator.Status.READY)
-            }
-            if (!abemaRenewalSnapshotMatches(snapshot, snapshot, wall)) return AbemaRenewalReservation.NoWork(failed().status)
+            val (binding, owner, snapshot) = checkNotNull(read).let { Triple(it.binding, it.owner, it.snapshot) }
             // WAIT observes existing work; it never replaces that work's
             // capability/deadline or grants control to this observer. The
             // caller's proof only admits it: binding.owner() above refused a
@@ -253,23 +262,18 @@ internal object AndroidAbemaRenewalReadiness {
             // retryable foreground result relaunches this scope only after
             // this fresh owner capture and its confirmed cleanup.
             retries.reserve(instance, AbemaRenewalScope.of(owner, snapshot),
-                Work(binding, owner, snapshot, wall, deadline, capturedNetwork,
+                Work(binding, owner, snapshot, read.wall, deadline, read.network,
                     runCatching { binding.approvalProfile(interactive = false) }.getOrDefault(ABEMA_SHARED_APPROVAL_PROFILE)),
                 deadline, admitted,
                 construct = { ticket, work, completed -> createOperation(context.applicationContext, ticket, work, completed) },
                 notify = notify, retry = network == null)
         } catch (error: AbemaAccountException) {
             if (!permitted()) return AbemaRenewalReservation.Deferred
-            AbemaRenewalReservation.NoWork(failed(when (error.category) {
-                AbemaAccountFailure.STORAGE_FAILED -> AbemaRenewalReadinessCoordinator.Status.STORAGE_FAILURE
-                AbemaAccountFailure.CANCELLED -> if (AbemaAccountWorkers.poisoned(instance).get())
-                    AbemaRenewalReadinessCoordinator.Status.CLEANUP_UNCONFIRMED else AbemaRenewalReadinessCoordinator.Status.FAILURE
-                AbemaAccountFailure.CLEANUP_FAILED -> AbemaRenewalReadinessCoordinator.Status.CLEANUP_UNCONFIRMED
-                else -> AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE
-            }).status)
+            AbemaRenewalReservation.NoWork(coordinator.fail(instance, error.category,
+                AbemaAccountWorkers.poisoned(instance).get(), ownWork))
         } catch (_: Throwable) {
             if (!permitted()) AbemaRenewalReservation.Deferred
-            else AbemaRenewalReservation.NoWork(failed(AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE).status)
+            else AbemaRenewalReservation.NoWork(coordinator.fail(instance, null, false, ownWork))
         }
     }
     private fun workCurrent(ticket: String, work: Work): Boolean =

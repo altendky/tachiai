@@ -1,0 +1,3922 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "answers": [
+          {
+            "fact": "ownerCurrent",
+            "kind": "need"
+          },
+          {
+            "fact": "recordCurrent",
+            "kind": "need"
+          },
+          {
+            "fact": "recordPresent",
+            "kind": "need"
+          },
+          {
+            "fact": "recordConsistent",
+            "kind": "need"
+          },
+          {
+            "fact": "leadReached",
+            "kind": "need"
+          },
+          {
+            "fact": "snapshotMatches",
+            "kind": "need"
+          },
+          {
+            "kind": "proceed"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [],
+            "lastMs": 1000,
+            "refusedClock": false
+          },
+          "nextWork": 0,
+          "retries": [],
+          "works": []
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "claimed": [],
+            "facts": {
+              "leadReached": null,
+              "ownerCurrent": null,
+              "poisoned": false,
+              "recordConsistent": null,
+              "recordCurrent": null,
+              "recordPresent": null,
+              "snapshotMatches": null
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 1000,
+            "target": []
+          },
+          {
+            "claimed": [],
+            "facts": {
+              "leadReached": null,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": null,
+              "recordCurrent": null,
+              "recordPresent": null,
+              "snapshotMatches": null
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 1000,
+            "target": []
+          },
+          {
+            "claimed": [],
+            "facts": {
+              "leadReached": null,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": null,
+              "recordCurrent": true,
+              "recordPresent": null,
+              "snapshotMatches": null
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 1000,
+            "target": []
+          },
+          {
+            "claimed": [],
+            "facts": {
+              "leadReached": null,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": null,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": null
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 1000,
+            "target": []
+          },
+          {
+            "claimed": [],
+            "facts": {
+              "leadReached": null,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": null
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 1000,
+            "target": []
+          },
+          {
+            "claimed": [],
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": null
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 1000,
+            "target": []
+          },
+          {
+            "claimed": [],
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 1000,
+            "target": []
+          }
+        ],
+        "state": null
+      },
+      "name": "facts are asked for in Android's order"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 1
+          },
+          {
+            "kind": "noWork",
+            "status": "cleanupUnconfirmed"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": false,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 2000,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 1
+              }
+            ],
+            "lastMs": 2000,
+            "refusedClock": false
+          },
+          "nextWork": 1,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "claimed": [
+              1
+            ],
+            "facts": {
+              "leadReached": null,
+              "ownerCurrent": null,
+              "poisoned": true,
+              "recordConsistent": null,
+              "recordCurrent": null,
+              "recordPresent": null,
+              "snapshotMatches": null
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 2000,
+            "target": [
+              1
+            ]
+          }
+        ],
+        "state": null
+      },
+      "name": "a poisoned instance ends the caller's work before anything else"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 1
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "observed",
+            "status": "wait",
+            "usableServes": true
+          },
+          {
+            "kind": "observed",
+            "status": "wait",
+            "usableServes": false
+          },
+          {
+            "fact": "ownerCurrent",
+            "kind": "need"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": true,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": null,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 1
+              }
+            ],
+            "lastMs": 2000,
+            "refusedClock": false
+          },
+          "nextWork": 1,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 1000,
+            "work": 1
+          },
+          {
+            "claimed": [
+              1
+            ],
+            "facts": {
+              "leadReached": null,
+              "ownerCurrent": null,
+              "poisoned": false,
+              "recordConsistent": null,
+              "recordCurrent": null,
+              "recordPresent": null,
+              "snapshotMatches": null
+            },
+            "foreground": true,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 2000,
+            "target": []
+          },
+          {
+            "claimed": [
+              1
+            ],
+            "facts": {
+              "leadReached": null,
+              "ownerCurrent": null,
+              "poisoned": false,
+              "recordConsistent": null,
+              "recordCurrent": null,
+              "recordPresent": null,
+              "snapshotMatches": null
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 2000,
+            "target": []
+          },
+          {
+            "claimed": [],
+            "facts": {
+              "leadReached": null,
+              "ownerCurrent": null,
+              "poisoned": false,
+              "recordConsistent": null,
+              "recordCurrent": null,
+              "recordPresent": null,
+              "snapshotMatches": null
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 2000,
+            "target": []
+          }
+        ],
+        "state": null
+      },
+      "name": "claimed work is observed before the owner is read; a foreground caller is served by a usable grant"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 1
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "observed",
+            "status": "wait",
+            "usableServes": false
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": true,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": null,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 1
+              }
+            ],
+            "lastMs": 2000,
+            "refusedClock": false
+          },
+          "nextWork": 1,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 1000,
+            "work": 1
+          },
+          {
+            "claimed": [
+              1
+            ],
+            "facts": {
+              "leadReached": null,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": null,
+              "recordCurrent": null,
+              "recordPresent": null,
+              "snapshotMatches": null
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 2000,
+            "target": []
+          }
+        ],
+        "state": null
+      },
+      "name": "claimed work is observed again once the owner is read"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 1
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "noWork",
+            "status": "failure"
+          },
+          {
+            "kind": "noWork",
+            "status": "failure"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": true,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 3000,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 1
+              }
+            ],
+            "lastMs": 3000,
+            "refusedClock": false
+          },
+          "nextWork": 1,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 1000,
+            "work": 1
+          },
+          {
+            "claimed": [
+              1
+            ],
+            "facts": {
+              "leadReached": null,
+              "ownerCurrent": false,
+              "poisoned": false,
+              "recordConsistent": null,
+              "recordCurrent": null,
+              "recordPresent": null,
+              "snapshotMatches": null
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 2000,
+            "target": []
+          },
+          {
+            "claimed": [
+              1
+            ],
+            "facts": {
+              "leadReached": null,
+              "ownerCurrent": false,
+              "poisoned": false,
+              "recordConsistent": null,
+              "recordCurrent": null,
+              "recordPresent": null,
+              "snapshotMatches": null
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 3000,
+            "target": [
+              1
+            ]
+          }
+        ],
+        "state": null
+      },
+      "name": "an owner change refuses at once and ends only the caller's own work"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 1
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "observed",
+            "status": "wait",
+            "usableServes": false
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": true,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": null,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 1
+              }
+            ],
+            "lastMs": 2000,
+            "refusedClock": false
+          },
+          "nextWork": 1,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 1000,
+            "work": 1
+          },
+          {
+            "claimed": [
+              1
+            ],
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": false,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 2000,
+            "target": [
+              1
+            ]
+          }
+        ],
+        "state": null
+      },
+      "name": "a stale record joins a renewal's claim before a refusal can end it"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 1
+          },
+          {
+            "kind": "noWork",
+            "status": "failure"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": false,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 2000,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 1
+              }
+            ],
+            "lastMs": 2000,
+            "refusedClock": false
+          },
+          "nextWork": 1,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "claimed": [
+              1
+            ],
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": false,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 2000,
+            "target": [
+              1
+            ]
+          }
+        ],
+        "state": null
+      },
+      "name": "a stale record without a claim refuses and ends the caller's work"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 1
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "fact": "recordPresent",
+            "kind": "need"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": true,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": null,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 1
+              }
+            ],
+            "lastMs": 1000,
+            "refusedClock": false
+          },
+          "nextWork": 1,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 1000,
+            "work": 1
+          },
+          {
+            "claimed": [
+              1
+            ],
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": null,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 2000,
+            "target": [
+              1
+            ]
+          }
+        ],
+        "state": null
+      },
+      "name": "a read record is not observed again"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 1
+          },
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 2
+          },
+          {
+            "kind": "ready"
+          },
+          {
+            "kind": "ready"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": false,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 2000,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 1
+              },
+              {
+                "beganMs": 1000,
+                "claimed": false,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 2000,
+                "instance": "b",
+                "profile": "q",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 2
+              }
+            ],
+            "lastMs": 2000,
+            "refusedClock": false
+          },
+          "nextWork": 2,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            },
+            {
+              "instance": "b",
+              "scope": "t",
+              "work": 2
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "instance": "b",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "q",
+            "route": null,
+            "scope": "t"
+          },
+          {
+            "claimed": [],
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": false,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 2000,
+            "target": [
+              1
+            ]
+          },
+          {
+            "claimed": [],
+            "facts": {
+              "leadReached": false,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "b",
+            "kind": "admit",
+            "nowMs": 2000,
+            "target": [
+              2
+            ]
+          }
+        ],
+        "state": null
+      },
+      "name": "nothing saved, or no renewal due, answers ready and ends the caller's work"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 1
+          },
+          {
+            "kind": "noWork",
+            "status": "failure"
+          },
+          {
+            "kind": "noWork",
+            "status": "failure"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": false,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 2000,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 1
+              }
+            ],
+            "lastMs": 2000,
+            "refusedClock": false
+          },
+          "nextWork": 1,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "claimed": [],
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": false,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 2000,
+            "target": [
+              1
+            ]
+          },
+          {
+            "claimed": [],
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": false
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "admit",
+            "nowMs": 2000,
+            "target": []
+          }
+        ],
+        "state": null
+      },
+      "name": "an inconsistent record or a changed snapshot refuses"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 1
+          },
+          {
+            "kind": "noWork",
+            "status": "storageFailure"
+          },
+          {
+            "kind": "noWork",
+            "status": "cleanupUnconfirmed"
+          },
+          {
+            "kind": "noWork",
+            "status": "failure"
+          },
+          {
+            "kind": "noWork",
+            "status": "cleanupUnconfirmed"
+          },
+          {
+            "kind": "noWork",
+            "status": "temporaryFailure"
+          },
+          {
+            "kind": "noWork",
+            "status": "temporaryFailure"
+          },
+          {
+            "kind": "noWork",
+            "status": "temporaryFailure"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": false,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 2000,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 1
+              }
+            ],
+            "lastMs": 2000,
+            "refusedClock": false
+          },
+          "nextWork": 1,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "failure": "storageFailed",
+            "instance": "a",
+            "kind": "fail",
+            "nowMs": 2000,
+            "poisoned": false,
+            "target": [
+              1
+            ]
+          },
+          {
+            "failure": "cancelled",
+            "instance": "a",
+            "kind": "fail",
+            "nowMs": 2000,
+            "poisoned": true,
+            "target": []
+          },
+          {
+            "failure": "cancelled",
+            "instance": "a",
+            "kind": "fail",
+            "nowMs": 2000,
+            "poisoned": false,
+            "target": []
+          },
+          {
+            "failure": "cleanupFailed",
+            "instance": "a",
+            "kind": "fail",
+            "nowMs": 2000,
+            "poisoned": false,
+            "target": []
+          },
+          {
+            "failure": "temporary",
+            "instance": "a",
+            "kind": "fail",
+            "nowMs": 2000,
+            "poisoned": false,
+            "target": []
+          },
+          {
+            "failure": "refused",
+            "instance": "a",
+            "kind": "fail",
+            "nowMs": 2000,
+            "poisoned": true,
+            "target": []
+          },
+          {
+            "failure": null,
+            "instance": "a",
+            "kind": "fail",
+            "nowMs": 2000,
+            "poisoned": false,
+            "target": []
+          }
+        ],
+        "state": null
+      },
+      "name": "a failed read maps to Android's statuses and ends the caller's work"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 1
+          },
+          {
+            "kind": "decision",
+            "status": "wait",
+            "work": null
+          },
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 3
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": false,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 3000,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 1
+              },
+              {
+                "beganMs": 3000,
+                "claimed": false,
+                "cleanupRefused": false,
+                "deadlineMs": 93000,
+                "finishedMs": null,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 3
+              }
+            ],
+            "lastMs": 3000,
+            "refusedClock": false
+          },
+          "nextWork": 3,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            },
+            {
+              "instance": "a",
+              "scope": "t",
+              "work": 3
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 2000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 3000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "t"
+          }
+        ],
+        "state": null
+      },
+      "name": "a check launches numbered work, and the same scope waits"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 1
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "cleanupRefused": false,
+            "found": true,
+            "kind": "finished"
+          },
+          {
+            "kind": "proceed"
+          },
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 2
+          },
+          {
+            "kind": "decision",
+            "status": "wait",
+            "work": null
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 3000,
+                "claimed": false,
+                "cleanupRefused": false,
+                "deadlineMs": 93000,
+                "finishedMs": null,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 2
+              }
+            ],
+            "lastMs": 4000,
+            "refusedClock": false
+          },
+          "nextWork": 2,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 2
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 1000,
+            "work": 1
+          },
+          {
+            "cleanupConfirmed": true,
+            "kind": "finish",
+            "nowMs": 2000,
+            "result": "temporaryFailure",
+            "work": 1
+          },
+          {
+            "instance": "a",
+            "kind": "relaunch",
+            "nowMs": 3000,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 3000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "instance": "a",
+            "kind": "relaunch",
+            "nowMs": 4000,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          }
+        ],
+        "state": null
+      },
+      "name": "a relaunch proceeds only after a remembered temporary failure with confirmed cleanup"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "launch",
+            "relaunch": null,
+            "work": 1
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "join": 1,
+            "kind": "wait"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "join": 1,
+            "kind": "wait"
+          },
+          {
+            "join": null,
+            "kind": "wait"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": true,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 4000,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "failure",
+                "work": 1
+              }
+            ],
+            "lastMs": 4000,
+            "refusedClock": false
+          },
+          "nextWork": 4,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 1000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "instance": "a",
+            "kind": "started",
+            "relaunch": false,
+            "scope": "s"
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 2000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "kind": "claim",
+            "nowMs": 2000,
+            "work": 1
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 3000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 4000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "t",
+            "target": []
+          }
+        ],
+        "state": null
+      },
+      "name": "reserving launches, and callers of the same scope join it"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "launch",
+            "relaunch": null,
+            "work": 1
+          },
+          {
+            "kind": "launch",
+            "relaunch": null,
+            "work": 2
+          },
+          {
+            "fact": "snapshotMatches",
+            "kind": "need"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [],
+            "lastMs": 2000,
+            "refusedClock": false
+          },
+          "nextWork": 2,
+          "retries": [],
+          "works": []
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 1000,
+            "probe": true,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 2000,
+            "probe": true,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": null
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 3000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          }
+        ],
+        "state": null
+      },
+      "name": "a probe launches nothing"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "launch",
+            "relaunch": null,
+            "work": 1
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "cleanupRefused": false,
+            "found": true,
+            "kind": "finished"
+          },
+          {
+            "join": null,
+            "kind": "wait"
+          },
+          {
+            "kind": "launch",
+            "relaunch": {
+              "attempt": 1,
+              "reason": "temporaryFailure"
+            },
+            "work": 2
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "cleanupRefused": false,
+            "found": true,
+            "kind": "finished"
+          },
+          {
+            "kind": "observed",
+            "status": "ready",
+            "usableServes": false
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 4000,
+                "claimed": true,
+                "cleanupRefused": false,
+                "deadlineMs": 94000,
+                "finishedMs": 5000,
+                "instance": "a",
+                "profile": "p",
+                "released": true,
+                "route": null,
+                "terminal": "ready",
+                "work": 2
+              }
+            ],
+            "lastMs": 6000,
+            "refusedClock": false
+          },
+          "nextWork": 3,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 2
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 1000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "instance": "a",
+            "kind": "started",
+            "relaunch": false,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 1000,
+            "work": 1
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 2000,
+            "reason": "temporaryFailure",
+            "scope": "s",
+            "success": false
+          },
+          {
+            "cleanupConfirmed": true,
+            "kind": "finish",
+            "nowMs": 2000,
+            "result": "temporaryFailure",
+            "work": 1
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 3000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 4000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "instance": "a",
+            "kind": "started",
+            "relaunch": true,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 4000,
+            "work": 2
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 5000,
+            "reason": "temporaryFailure",
+            "scope": "s",
+            "success": true
+          },
+          {
+            "cleanupConfirmed": true,
+            "kind": "finish",
+            "nowMs": 5000,
+            "result": "ready",
+            "work": 2
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 6000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          }
+        ],
+        "state": null
+      },
+      "name": "the retries are told the result before it is published, so callers wait for the backoff"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "launch",
+            "relaunch": null,
+            "work": 1
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "cleanupRefused": false,
+            "found": true,
+            "kind": "finished"
+          },
+          {
+            "kind": "observed",
+            "status": "temporaryFailure",
+            "usableServes": false
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "join": null,
+            "kind": "wait"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": true,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 2000,
+                "instance": "a",
+                "profile": "p",
+                "released": true,
+                "route": null,
+                "terminal": "temporaryFailure",
+                "work": 1
+              }
+            ],
+            "lastMs": 3000,
+            "refusedClock": false
+          },
+          "nextWork": 2,
+          "retries": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "state": {
+                "failedMs": 3000,
+                "reason": "temporaryFailure",
+                "retries": 0
+              }
+            }
+          ],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 1000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "instance": "a",
+            "kind": "started",
+            "relaunch": false,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 1000,
+            "work": 1
+          },
+          {
+            "cleanupConfirmed": true,
+            "kind": "finish",
+            "nowMs": 2000,
+            "result": "temporaryFailure",
+            "work": 1
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 3000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 3000,
+            "reason": "temporaryFailure",
+            "scope": "s",
+            "success": false
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 3500,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          }
+        ],
+        "state": null
+      },
+      "name": "published before the retries are told, a failure replays instead of waiting"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "launch",
+            "relaunch": null,
+            "work": 1
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "cleanupRefused": false,
+            "found": true,
+            "kind": "finished"
+          },
+          {
+            "kind": "noWork",
+            "status": "temporaryFailure"
+          },
+          {
+            "join": null,
+            "kind": "wait"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": true,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 2000,
+                "instance": "a",
+                "profile": "p",
+                "released": true,
+                "route": null,
+                "terminal": "temporaryFailure",
+                "work": 1
+              }
+            ],
+            "lastMs": 2000,
+            "refusedClock": false
+          },
+          "nextWork": 1,
+          "retries": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "state": {
+                "failedMs": 2000,
+                "reason": "temporaryFailure",
+                "retries": 0
+              }
+            }
+          ],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 1000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "instance": "a",
+            "kind": "started",
+            "relaunch": false,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 1000,
+            "work": 1
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 2000,
+            "reason": "temporaryFailure",
+            "scope": "s",
+            "success": false
+          },
+          {
+            "cleanupConfirmed": true,
+            "kind": "finish",
+            "nowMs": 2000,
+            "result": "temporaryFailure",
+            "work": 1
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 23000,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 3000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 25000,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 3000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          }
+        ],
+        "state": null
+      },
+      "name": "too little of the caller's deadline stops the retries"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "launch",
+            "relaunch": null,
+            "work": 1
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "cleanupRefused": false,
+            "found": true,
+            "kind": "finished"
+          },
+          {
+            "kind": "observed",
+            "status": "interactionRequired",
+            "usableServes": false
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": true,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 2000,
+                "instance": "a",
+                "profile": "p",
+                "released": true,
+                "route": null,
+                "terminal": "interactionRequired",
+                "work": 1
+              }
+            ],
+            "lastMs": 3000,
+            "refusedClock": false
+          },
+          "nextWork": 2,
+          "retries": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "state": {
+                "failedMs": 2000,
+                "reason": null,
+                "retries": 0
+              }
+            }
+          ],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 1000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "instance": "a",
+            "kind": "started",
+            "relaunch": false,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 1000,
+            "work": 1
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 2000,
+            "reason": null,
+            "scope": "s",
+            "success": false
+          },
+          {
+            "cleanupConfirmed": true,
+            "kind": "finish",
+            "nowMs": 2000,
+            "result": "interactionRequired",
+            "work": 1
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 3000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          }
+        ],
+        "state": null
+      },
+      "name": "a final result is not retried and replays"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "launch",
+            "relaunch": null,
+            "work": 1
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "cleanupRefused": true,
+            "found": true,
+            "kind": "finished"
+          },
+          {
+            "kind": "observed",
+            "status": "temporaryFailure",
+            "usableServes": false
+          },
+          {
+            "evidence": {
+              "completion": "cleanupUnconfirmed",
+              "work": 1
+            },
+            "kind": "evidence"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": true,
+                "cleanupRefused": true,
+                "deadlineMs": 91000,
+                "finishedMs": 2000,
+                "instance": "a",
+                "profile": "p",
+                "released": false,
+                "route": null,
+                "terminal": "temporaryFailure",
+                "work": 1
+              }
+            ],
+            "lastMs": 3000,
+            "refusedClock": false
+          },
+          "nextWork": 2,
+          "retries": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "state": {
+                "failedMs": 2000,
+                "reason": null,
+                "retries": 0
+              }
+            }
+          ],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 1000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "instance": "a",
+            "kind": "started",
+            "relaunch": false,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 1000,
+            "work": 1
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 2000,
+            "reason": null,
+            "scope": "s",
+            "success": false
+          },
+          {
+            "cleanupConfirmed": false,
+            "kind": "finish",
+            "nowMs": 2000,
+            "result": "temporaryFailure",
+            "work": 1
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 3000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "instance": "a",
+            "kind": "scopeEvidence",
+            "scope": "s"
+          }
+        ],
+        "state": null
+      },
+      "name": "an unconfirmed cleanup is published as such"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "launch",
+            "relaunch": null,
+            "work": 1
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "cleanupRefused": false,
+            "found": true,
+            "kind": "finished"
+          },
+          {
+            "kind": "observed",
+            "status": "temporaryFailure",
+            "usableServes": false
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": true,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 2000,
+                "instance": "a",
+                "profile": "p",
+                "released": true,
+                "route": null,
+                "terminal": "temporaryFailure",
+                "work": 1
+              }
+            ],
+            "lastMs": 3000,
+            "refusedClock": false
+          },
+          "nextWork": 2,
+          "retries": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "state": {
+                "failedMs": 2000,
+                "reason": "temporaryFailure",
+                "retries": 0
+              }
+            }
+          ],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 1000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "instance": "a",
+            "kind": "started",
+            "relaunch": false,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 1000,
+            "work": 1
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 2000,
+            "reason": "temporaryFailure",
+            "scope": "s",
+            "success": false
+          },
+          {
+            "cleanupConfirmed": true,
+            "kind": "finish",
+            "nowMs": 2000,
+            "result": "temporaryFailure",
+            "work": 1
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 3000,
+            "probe": false,
+            "profile": "p",
+            "retry": false,
+            "route": null,
+            "scope": "s",
+            "target": []
+          }
+        ],
+        "state": null
+      },
+      "name": "without retries a reservation goes straight to the memo"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "launch",
+            "relaunch": null,
+            "work": 1
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "cleanupRefused": false,
+            "found": true,
+            "kind": "finished"
+          },
+          {
+            "kind": "ready"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": true,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 2000,
+                "instance": "a",
+                "profile": "p",
+                "released": true,
+                "route": null,
+                "terminal": "temporaryFailure",
+                "work": 1
+              }
+            ],
+            "lastMs": 3000,
+            "refusedClock": false
+          },
+          "nextWork": 1,
+          "retries": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "state": {
+                "failedMs": 2000,
+                "reason": "temporaryFailure",
+                "retries": 0
+              }
+            }
+          ],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": true,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 1000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": []
+          },
+          {
+            "instance": "a",
+            "kind": "started",
+            "relaunch": false,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 1000,
+            "work": 1
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 2000,
+            "reason": "temporaryFailure",
+            "scope": "s",
+            "success": false
+          },
+          {
+            "cleanupConfirmed": true,
+            "kind": "finish",
+            "nowMs": 2000,
+            "result": "temporaryFailure",
+            "work": 1
+          },
+          {
+            "claimed": [],
+            "deadlineMs": 9007199254740991,
+            "facts": {
+              "leadReached": false,
+              "ownerCurrent": true,
+              "poisoned": false,
+              "recordConsistent": true,
+              "recordCurrent": true,
+              "recordPresent": true,
+              "snapshotMatches": true
+            },
+            "foreground": false,
+            "instance": "a",
+            "kind": "reserve",
+            "nowMs": 3000,
+            "probe": false,
+            "profile": "p",
+            "retry": true,
+            "route": null,
+            "scope": "s",
+            "target": [
+              1
+            ]
+          }
+        ],
+        "state": null
+      },
+      "name": "a refused fact answers before the retries"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "retry",
+            "outcome": {
+              "kind": "ordinary"
+            }
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "retry",
+            "outcome": {
+              "kind": "wait"
+            }
+          },
+          {
+            "kind": "retry",
+            "outcome": {
+              "attempt": 1,
+              "kind": "relaunch",
+              "reason": "temporaryFailure"
+            }
+          },
+          {
+            "kind": "retry",
+            "outcome": {
+              "kind": "stop"
+            }
+          },
+          {
+            "kind": "retry",
+            "outcome": {
+              "kind": "ordinary"
+            }
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [],
+            "lastMs": 0,
+            "refusedClock": false
+          },
+          "nextWork": 0,
+          "retries": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "state": {
+                "failedMs": 1000,
+                "reason": "temporaryFailure",
+                "retries": 0
+              }
+            }
+          ],
+          "works": []
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "deadlineMs": 9007199254740991,
+            "instance": "a",
+            "kind": "decide",
+            "nowMs": 1000,
+            "scope": "s"
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 1000,
+            "reason": "temporaryFailure",
+            "scope": "s",
+            "success": false
+          },
+          {
+            "deadlineMs": 9007199254740991,
+            "instance": "a",
+            "kind": "decide",
+            "nowMs": 2000,
+            "scope": "s"
+          },
+          {
+            "deadlineMs": 9007199254740991,
+            "instance": "a",
+            "kind": "decide",
+            "nowMs": 3000,
+            "scope": "s"
+          },
+          {
+            "deadlineMs": 22999,
+            "instance": "a",
+            "kind": "decide",
+            "nowMs": 3000,
+            "scope": "s"
+          },
+          {
+            "deadlineMs": 9007199254740991,
+            "instance": "a",
+            "kind": "decide",
+            "nowMs": 3000,
+            "scope": "t"
+          }
+        ],
+        "state": null
+      },
+      "name": "retry decisions: none without retries, then wait, relaunch and stop"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "retry",
+            "outcome": {
+              "kind": "ordinary"
+            }
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "done"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [],
+            "lastMs": 0,
+            "refusedClock": false
+          },
+          "nextWork": 0,
+          "retries": [],
+          "works": []
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 1000,
+            "reason": "temporaryFailure",
+            "scope": "s",
+            "success": false
+          },
+          {
+            "instance": "a",
+            "kind": "started",
+            "relaunch": true,
+            "scope": "s"
+          },
+          {
+            "instance": "a",
+            "kind": "started",
+            "relaunch": true,
+            "scope": "t"
+          },
+          {
+            "deadlineMs": 9007199254740991,
+            "instance": "a",
+            "kind": "decide",
+            "nowMs": 4000,
+            "scope": "s"
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 5000,
+            "reason": "temporaryFailure",
+            "scope": "s",
+            "success": false
+          },
+          {
+            "instance": "a",
+            "kind": "started",
+            "relaunch": false,
+            "scope": "s"
+          }
+        ],
+        "state": null
+      },
+      "name": "a launch's start: a relaunch counts, an ordinary launch forgets the retries"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "done"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [],
+            "lastMs": 0,
+            "refusedClock": false
+          },
+          "nextWork": 0,
+          "retries": [],
+          "works": []
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 1000,
+            "reason": "temporaryFailure",
+            "scope": "s",
+            "success": false
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 1000,
+            "reason": "temporaryFailure",
+            "scope": "t",
+            "success": false
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": null,
+            "reason": "temporaryFailure",
+            "scope": "t",
+            "success": false
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 1000,
+            "reason": "temporaryFailure",
+            "scope": "s",
+            "success": false
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 1000,
+            "reason": "temporaryFailure",
+            "scope": null,
+            "success": false
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 1000,
+            "reason": "temporaryFailure",
+            "scope": "s",
+            "success": false
+          },
+          {
+            "instance": "a",
+            "kind": "completed",
+            "nowMs": 2000,
+            "reason": null,
+            "scope": "s",
+            "success": true
+          }
+        ],
+        "state": null
+      },
+      "name": "a completion forgets the retries on success, an unreadable clock or scope, and replaces another scope's"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 1
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "evidence": {
+              "completion": "pending",
+              "work": null
+            },
+            "kind": "evidence"
+          },
+          {
+            "cleanupRefused": false,
+            "found": true,
+            "kind": "finished"
+          },
+          {
+            "evidence": {
+              "completion": "ready",
+              "work": 1
+            },
+            "kind": "evidence"
+          },
+          {
+            "evidence": {
+              "completion": "ready",
+              "work": 1
+            },
+            "kind": "evidence"
+          },
+          {
+            "evidence": {
+              "completion": "absent",
+              "work": null
+            },
+            "kind": "evidence"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [
+              {
+                "beganMs": 1000,
+                "claimed": true,
+                "cleanupRefused": false,
+                "deadlineMs": 91000,
+                "finishedMs": 2000,
+                "instance": "a",
+                "profile": "p",
+                "released": true,
+                "route": null,
+                "terminal": "ready",
+                "work": 1
+              }
+            ],
+            "lastMs": 2000,
+            "refusedClock": false
+          },
+          "nextWork": 1,
+          "retries": [],
+          "works": [
+            {
+              "instance": "a",
+              "scope": "s",
+              "work": 1
+            }
+          ]
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 1000,
+            "work": 1
+          },
+          {
+            "instance": "a",
+            "kind": "evidence",
+            "matching": [
+              1
+            ]
+          },
+          {
+            "cleanupConfirmed": true,
+            "kind": "finish",
+            "nowMs": 2000,
+            "result": "ready",
+            "work": 1
+          },
+          {
+            "instance": "a",
+            "kind": "evidence",
+            "matching": [
+              1
+            ]
+          },
+          {
+            "instance": "a",
+            "kind": "scopeEvidence",
+            "scope": "s"
+          },
+          {
+            "instance": "a",
+            "kind": "scopeEvidence",
+            "scope": "t"
+          }
+        ],
+        "state": null
+      },
+      "name": "evidence reads the published result without a clock"
+    },
+    {
+      "expected": {
+        "answers": [
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 1
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "kind": "decision",
+            "status": "launch",
+            "work": 2
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "holds",
+            "value": true
+          },
+          {
+            "kind": "claimed",
+            "status": "wait"
+          },
+          {
+            "kind": "done"
+          },
+          {
+            "cleanupRefused": false,
+            "found": true,
+            "kind": "finished"
+          },
+          {
+            "kind": "done"
+          }
+        ],
+        "state": {
+          "memo": {
+            "entries": [],
+            "lastMs": 3000,
+            "refusedClock": false
+          },
+          "nextWork": 2,
+          "retries": [],
+          "works": []
+        }
+      },
+      "input": {
+        "config": {
+          "readiness": {
+            "capacity": 32,
+            "cooldownMs": 60000,
+            "lifetimeMs": 90000,
+            "temporaryCooldownMs": 10000
+          },
+          "retry": {
+            "backoffMs": [
+              2000,
+              5000,
+              15000
+            ],
+            "minimumAttemptMs": 20000,
+            "windowMs": 90000
+          }
+        },
+        "events": [
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 1000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "kind": "cancelUnclaimed",
+            "work": 1
+          },
+          {
+            "instance": "a",
+            "kind": "check",
+            "nowMs": 2000,
+            "originalDeadlineMs": 9007199254740991,
+            "profile": "p",
+            "route": null,
+            "scope": "s"
+          },
+          {
+            "kind": "claim",
+            "nowMs": 2000,
+            "work": 2
+          },
+          {
+            "kind": "current",
+            "nowMs": 2000,
+            "work": 2
+          },
+          {
+            "kind": "busy",
+            "nowMs": 2000,
+            "profile": "p"
+          },
+          {
+            "instance": "a",
+            "kind": "observeClaimed",
+            "matching": [
+              2
+            ],
+            "nowMs": 2000
+          },
+          {
+            "instance": "a",
+            "kind": "invalidate",
+            "matching": [
+              2
+            ],
+            "nowMs": 3000
+          },
+          {
+            "cleanupConfirmed": true,
+            "kind": "finish",
+            "nowMs": 3000,
+            "result": "temporaryFailure",
+            "work": 2
+          },
+          {
+            "kind": "retireCancelled",
+            "work": 2
+          }
+        ],
+        "state": null
+      },
+      "name": "work the memo forgets loses its scope"
+    }
+  ],
+  "description": "The device's ABEMA renewal admission (#1553): AndroidAbemaRenewalReadiness.reserve's facts, AbemaRenewalRetryLoop and AbemaRenewalReadinessCoordinator, as one state. Work numbers stand for tickets and scope ids for account scopes.",
+  "function": "abema_renewal_admission_apply"
+}

@@ -155,18 +155,18 @@ export class BrowserReplayPositions implements ReplayPositionStore {
 
   read(items: readonly string[]): Promise<Map<string, number>> {
     return this.run(async () => {
-      const wanted = new Set(parseReplayPositionItems(items, true));
+      const model = await loadAppModel(), wanted = new Set(parseReplayPositionItems(model, items, true));
       let entries: Positions['entries'];
-      try { entries = (await this.snapshot(await loadAppModel())).positions.entries; } catch { entries = []; }
+      try { entries = (await this.snapshot(model)).positions.entries; } catch { entries = []; }
       return new Map(entries.filter(entry => wanted.has(entry.key)).map(entry => [entry.key, entry.positionMs]));
     });
   }
 
   record(positions: readonly StoredReplayPosition[]): Promise<void> {
     return this.run(async () => {
-      const updates = parseReplayPositions(positions);
+      const model = await loadAppModel(), updates = parseReplayPositions(model, positions);
       if (!updates.length) return;
-      const model = await loadAppModel(), previous = await this.snapshot(model);
+      const previous = await this.snapshot(model);
       await this.write(model, previous, model.replayPositionsRecord(previous.positions,
         updates.map(update => ({ key: update.item, positionMs: update.positionMs }))));
     });
@@ -174,7 +174,7 @@ export class BrowserReplayPositions implements ReplayPositionStore {
 
   forget(items: readonly string[]): Promise<void> {
     return this.run(async () => {
-      const keys = parseReplayPositionItems(items), model = await loadAppModel(), previous = await this.snapshot(model);
+      const model = await loadAppModel(), keys = parseReplayPositionItems(model, items), previous = await this.snapshot(model);
       if (!previous.positions.entries.some(entry => keys.includes(entry.key))) return;
       await this.write(model, previous, model.replayPositionsForget(previous.positions, keys));
     });

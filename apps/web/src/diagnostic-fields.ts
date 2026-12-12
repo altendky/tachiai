@@ -8,35 +8,40 @@
 // No DOM and no Node APIs: desktop main compiles this file too
 // (tsconfig.shared.json) to log its own events and check the page's.
 import type {
-  DiagnosticField, DiagnosticKey, DiagnosticTag, DiagnosticValue, FeedSide, RouteDiagnostic, RouteService, RouteStartupProgress,
+  DiagnosticField, DiagnosticKey, DiagnosticLimits, DiagnosticTag, DiagnosticValue, FeedSide, RouteDiagnostic, RouteService, RouteStartupProgress,
 } from '../../../build/core/web/tachiai_core_web.js';
 
-export type { DiagnosticField, DiagnosticKey, DiagnosticTag };
+export type { DiagnosticField, DiagnosticKey, DiagnosticLimits, DiagnosticTag };
 
 // A value as a host has it; null and undefined leave the field out.
 export type DiagnosticInput = string | number | boolean | null | undefined;
 export type DiagnosticEntries = readonly (readonly [DiagnosticKey, DiagnosticInput])[];
 
-// The most fields a line writes (the core's limit).
-export const DIAGNOSTIC_MAX_FIELDS = 16;
-// The longest name the page may send; the core redacts names over 40 characters.
-const MAX_NAME_INPUT = 64;
-
 function value(input: string | number | boolean): DiagnosticValue {
   if (typeof input === 'boolean') return { kind: 'flag', value: input };
   if (typeof input === 'number') return Number.isSafeInteger(input) ? { kind: 'number', value: input } : { kind: 'name', value: '' };
   // Kebab-case values (some of the page's own reasons) read as camelCase.
-  return { kind: 'name', value: input.length <= MAX_NAME_INPUT ? input.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase()) : '' };
+  return { kind: 'name', value: input.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase()) };
 }
 
-// The fields in order, leaving out absent values.
+// The fields in order, leaving out absent values. The core writes at most
+// 16 of them and any name that is not closed REDACTED.
 export function diagnosticFields(entries: DiagnosticEntries): DiagnosticField[] {
   const fields: DiagnosticField[] = [];
   for (const [key, input] of entries) {
     if (input === null || input === undefined) continue;
     fields.push({ key, value: value(input) });
   }
-  return fields.slice(0, DIAGNOSTIC_MAX_FIELDS);
+  return fields;
+}
+
+// The fields as the page sends them to the desktop app's main process,
+// within the core's diagnostic_limits: the first `fields` of them, and a
+// name too long to send as an empty one, which a line writes REDACTED as it
+// would the long name.
+export function diagnosticEventFields(limits: DiagnosticLimits, fields: readonly DiagnosticField[]): DiagnosticField[] {
+  return fields.slice(0, limits.fields).map(field => field.value.kind === 'name' && field.value.value.length > limits.nameLength ?
+    { key: field.key, value: { kind: 'name', value: '' } } : field);
 }
 
 // The route engine's closed route switch as Android's viewer writes it
@@ -60,18 +65,20 @@ export function routeProgressFields(service: RouteService, progress: RouteStartu
 }
 
 // Whether a page's event has exactly the structured shape: one of `tags`
-// (the core's diagnostic_page_tags) and at most 16 fields of a key string
-// and a name, a safe integer or a flag. The core checks the tag, the keys and
-// every value again; nothing else, and never a free-text line, is accepted.
-export function validDiagnosticEvent(tags: readonly DiagnosticTag[], tag: unknown, fields: unknown): fields is DiagnosticField[] {
-  if (typeof tag !== 'string' || !(tags as readonly string[]).includes(tag) || !Array.isArray(fields) || fields.length > DIAGNOSTIC_MAX_FIELDS) return false;
+// (the core's diagnostic_page_tags) and, within the core's diagnostic_limits,
+// fields of a key string and a name, a safe integer or a flag. The core
+// checks the tag, the keys and every value again; nothing else, and never a
+// free-text line, is accepted.
+export function validDiagnosticEvent(limits: DiagnosticLimits, tags: readonly DiagnosticTag[], tag: unknown,
+  fields: unknown): fields is DiagnosticField[] {
+  if (typeof tag !== 'string' || !(tags as readonly string[]).includes(tag) || !Array.isArray(fields) || fields.length > limits.fields) return false;
   return fields.every(field => {
     if (!field || typeof field !== 'object' || Array.isArray(field)) return false;
     const { key, value } = field as Record<string, unknown>;
-    if (Object.keys(field).length !== 2 || typeof key !== 'string' || key.length > 32 || !value || typeof value !== 'object') return false;
+    if (Object.keys(field).length !== 2 || typeof key !== 'string' || key.length > limits.keyLength || !value || typeof value !== 'object') return false;
     const v = value as Record<string, unknown>;
     if (Object.keys(v).length !== 2) return false;
-    return v.kind === 'name' ? typeof v.value === 'string' && v.value.length <= MAX_NAME_INPUT
+    return v.kind === 'name' ? typeof v.value === 'string' && v.value.length <= limits.nameLength
       : v.kind === 'number' ? Number.isSafeInteger(v.value)
       : v.kind === 'flag' && typeof v.value === 'boolean';
   });

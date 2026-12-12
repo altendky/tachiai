@@ -282,6 +282,7 @@ functions! {
     twitch_unchecked_video_title(id);
     diagnostic_event_line(tag, event, fields);
     diagnostic_page_tags();
+    diagnostic_limits();
     diagnostic_line(tag, fields);
     operation_stats_limits();
     operation_stats_name_valid(kind, name);
@@ -714,6 +715,8 @@ functions! {
     abema_approval_profiles_encode(homes) -> Result bytes;
     abema_approval_slot_key(slot);
     abema_readiness_apply(config, memo, events);
+    abema_renewal_admission_apply(config, state, events);
+    abema_renewal_admission_config();
     abema_readiness_config();
     abema_account_limits();
     abema_readiness_cooldown_ms(config, temporary, cleanup_refused);

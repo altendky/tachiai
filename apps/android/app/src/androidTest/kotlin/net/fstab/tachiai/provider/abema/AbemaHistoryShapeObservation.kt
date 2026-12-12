@@ -50,22 +50,6 @@ internal class AbemaHistoryShapeObservation(context: Context, instanceId: String
         store = androidAbemaAccountGrantStore(context, instanceId),
         instanceId = instanceId, ownerProof = owner.proof(), sameOwner = ::currentOwner,
         canRemainActive = ::locallyActive,
-        prepareValidationFactory = { gate, foreground ->
-            val actual = AndroidAbemaAccountBootstrapClient(context, instanceId, owner.proof(),
-                { gate() && currentOwner() }, foreground)
-            val receipt = proof(actual)
-            object : AbemaAccountBootstrap by actual {
-                override fun close() = receipt.close()
-            }
-        },
-        profileTransportFactory = { gate ->
-            val actual = OwnedAbemaAccountTransport(owner.profile, { gate() && currentOwner() }, ::cleanupRefused)
-            val receipt = proof(actual)
-            object : AbemaAccountTransport by actual {
-                override fun emailRegistration(id: String, bearer: String): AbemaAccountEmailResult = refuse()
-                override fun close() = receipt.close()
-            }
-        },
         collectionTransportFactory = { bearer, gate ->
             val number = collectionCount.incrementAndGet()
             if (number !in 1..2) refuse()
@@ -98,6 +82,9 @@ internal class AbemaHistoryShapeObservation(context: Context, instanceId: String
         },
         elapsedMs = SystemClock::elapsedRealtime, wallMs = System::currentTimeMillis,
         onCleanupFailure = ::cleanupRefused, kind = AbemaCollectionKind.HISTORY,
+        // The production shared account owner, without renewal: this
+        // observation never changes the saved account.
+        sharedAccountFactory = { AndroidAbemaAccountAccessOwners.attach(context, instanceId, owner.proof()) },
     )
     private val inner = AbemaAccountCollectionsCatalog(object : ProviderCatalog {
         override val providerId = ProviderId("abema")

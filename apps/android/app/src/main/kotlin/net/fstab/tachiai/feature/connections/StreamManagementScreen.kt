@@ -2,6 +2,8 @@ package net.fstab.tachiai.feature.connections
 
 import net.fstab.tachiai.core.CatalogPageFailure
 import net.fstab.tachiai.core.CatalogPageTail
+import net.fstab.tachiai.core.CatalogSearchInput
+import net.fstab.tachiai.core.catalogSearchInput
 import net.fstab.tachiai.core.catalogFailureNotice
 import net.fstab.tachiai.core.catalogFailureText
 import net.fstab.tachiai.core.catalogPageEndText
@@ -164,7 +166,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
     var retryClock by remember(retryDeadline) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(retryDeadline) {
         while (retryDeadline != null && retryClock < retryDeadline) {
-            delay((retryDeadline - retryClock).coerceIn(1L, 1_000L))
+            delay((retryDeadline - retryClock).coerceIn(1L, DISCOVERY_RETRY_TICK_MS))
             retryClock = System.currentTimeMillis()
         }
     }
@@ -315,7 +317,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
         state = listState) {
         if (header != null) item(key = leadingKeys[0]) { header() }
         if (header == null) item(key = leadingKeys[0]) {
-            SettingsPageHeader("${providerDisplayNames(state.instance).primary} · Manage streams", onBack = onBack, backDescription = backLabel)
+            SettingsPageHeader(SettingsLine.ManageStreamsTitle(providerDisplayNames(state.instance).primary).render(), onBack = onBack, backDescription = backLabel)
         }
         item(key = leadingKeys[1]) { Column(Modifier.padding(bottom = 12.dp)) {
             SettingsSection(SettingsLine.ConfiguredStreams.render(), SettingsLine.ConfiguredStreamsHelp.render() +
@@ -355,7 +357,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                         IconButton(onClick = { moveMenu = true }, enabled = actionsEnabled && displayed.size > 1,
                             modifier = Modifier.size(48.dp).onGloballyPositioned { handleCoordinates = it }
                                 .semantics { contentDescription = SettingsLine.ReorderStream(shownTitle).render()
-                                    stateDescription = "${index + 1} of ${displayed.size}" }
+                                    stateDescription = SettingsLine.ListPosition(index.toLong(), displayed.size.toLong()).render() }
                                 .pointerInput(source.id, drag, canDrag) {
                                     if (canDrag)
                                     detectDragGestures(onDragStart = { point ->
@@ -412,7 +414,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                     append("\n\n${it.title}: ${catalogAccessExplanation(it.access)}")
                 }
             })
-            val tabs = listOf(Triple(DISCOVERY_ALL_TAB, visibleCapabilities?.browseTitle ?: "All", visibleCapabilities?.browse)) +
+            val tabs = listOf(Triple(DISCOVERY_ALL_TAB, visibleCapabilities?.browseTitle ?: SettingsLine.BrowseAll.render(), visibleCapabilities?.browse)) +
                 visibleCapabilities?.collections.orEmpty().map { Triple(it.id, it.title, it.access) }
             val selected = tabs.indexOfFirst { it.first == state.selectedTabId }
             RemoteTabRow(selected) {
@@ -431,7 +433,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                 }
             }
             if (visibleCapabilities != null && visibleCapabilities.search != CatalogAccess.UNSUPPORTED) {
-                val searchEnabled = discoveryMutable && search.isNotBlank()
+                val searchEnabled = discoveryMutable && catalogSearchInput(search) !is CatalogSearchInput.Blank
                 // #624: on TV the field stays read-only until selected, because a
                 // writable focused field opens the TV keyboard and keeps D-pad moves as
                 // cursor moves. Up and Down always leave it; Select, a tap or a click
@@ -453,7 +455,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                     }
                 }
                 val submitSearch = { if (searchEnabled) onSearch(search) }
-                OutlinedTextField(search, { search = it.take(160) }, enabled = discoveryMutable, singleLine = true,
+                OutlinedTextField(search, { search = it.take(DISCOVERY_SEARCH_UNITS) }, enabled = discoveryMutable, singleLine = true,
                     readOnly = television && !searchEditing, interactionSource = searchInteractions,
                     modifier = Modifier.fillMaxWidth()
                         .onFocusChanged { if (!it.isFocused) searchEditing = false }

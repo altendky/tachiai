@@ -131,7 +131,7 @@ private fun ProviderInstanceRow(entry: ProviderInstance, index: Int, count: Int,
                     Box {
                         IconButton(onClick = { moveMenu = true }, enabled = canDrag && enabled,
                             modifier = Modifier.size(48.dp).onGloballyPositioned { handleCoordinates = it }
-                                .semantics { contentDescription = SettingsLine.ReorderProvider(entry.name).render(); stateDescription = "${index + 1} of $count" }
+                                .semantics { contentDescription = SettingsLine.ReorderProvider(entry.name).render(); stateDescription = SettingsLine.ListPosition(index.toLong(), count.toLong()).render() }
                                 .pointerInput(entry.id, drag, canDrag) {
                                     if (canDrag) detectDragGestures(onDragStart = { point ->
                                         handleCoordinates?.takeIf { it.isAttached }?.let { drag.start(entry.id, it.localToRoot(point).y, pinnable) }
@@ -265,7 +265,7 @@ internal fun ProviderRoutePoolSettings(instance: ProviderInstance, profiles: Lis
             Box {
                 IconButton(onClick = { moveMenu = true }, enabled = enabled && displayed.size > 1,
                     modifier = Modifier.size(48.dp).onGloballyPositioned { handleCoordinates = it }
-                        .semantics { contentDescription = SettingsLine.ReorderRoute(title).render(); stateDescription = "${index + 1} of ${displayed.size}" }
+                        .semantics { contentDescription = SettingsLine.ReorderRoute(title).render(); stateDescription = SettingsLine.ListPosition(index.toLong(), displayed.size.toLong()).render() }
                         .pointerInput(key, drag, enabled) {
                             if (enabled) detectDragGestures(onDragStart = { point ->
                                 handleCoordinates?.takeIf { it.isAttached }?.let { drag.start(key, it.localToRoot(point).y) }
@@ -284,7 +284,7 @@ internal fun ProviderRoutePoolSettings(instance: ProviderInstance, profiles: Lis
                 }
             }
             Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                Text("${index + 1}. $title", maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(SettingsLine.NumberedRoute(index.toLong(), title).render(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (missing) Text(SettingsLine.ProfileUnavailable.render(), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error)
             }

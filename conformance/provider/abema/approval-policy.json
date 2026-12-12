@@ -33,7 +33,12 @@
           "ds-linear-abematv.akamaized.net"
         ],
         "automaticCommitLimitMs": 30000,
-        "regionCheckMs": 15000
+        "regionCheckMs": 15000,
+        "sessionResetMs": 5000,
+        "ownerWatchMs": 1000,
+        "preparedWaitMs": 1000,
+        "routeCleanupExtraMs": 1000,
+        "clearExtraMs": 2000
       }
     }
   ]

@@ -1,0 +1,117 @@
+{
+  "function": "abema_cdn_review_journal_encode",
+  "description": "The ABEMA CDN review journal (tachiai-abema-cdn-review-v1, Android AbemaCdnReviewCodec.encode, #1553): its header line, then each record's time, decision, stage, rule and pattern, tab separated. Nothing for more than 128 records, a repeated observation, a time outside 0 to 13 digits or an invalid pattern.",
+  "cases": [
+    {
+      "name": "no records",
+      "input": {
+        "records": []
+      },
+      "expected": "tachiai-abema-cdn-review-v1\n"
+    },
+    {
+      "name": "two records",
+      "input": {
+        "records": [
+          {
+            "firstSeenMs": 123,
+            "decision": "pending",
+            "stage": "declaredMedia",
+            "rule": "unknownOrigin",
+            "pattern": "https://fixture.example/<redacted-path>"
+          },
+          {
+            "firstSeenMs": 0,
+            "decision": "approved",
+            "stage": "selectedManifest",
+            "rule": "abematvAkamaiFamily",
+            "pattern": "https://vod-abematv.akamaized.net/<redacted-path>"
+          }
+        ]
+      },
+      "expected": "tachiai-abema-cdn-review-v1\n123\tPENDING\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://fixture.example/<redacted-path>\n0\tAPPROVED\tSELECTED_MANIFEST\tABEMATV_AKAMAI_FAMILY\thttps://vod-abematv.akamaized.net/<redacted-path>\n"
+    },
+    {
+      "name": "the same observation at another time",
+      "input": {
+        "records": [
+          {
+            "firstSeenMs": 123,
+            "decision": "pending",
+            "stage": "declaredMedia",
+            "rule": "unknownOrigin",
+            "pattern": "https://fixture.example/<redacted-path>"
+          },
+          {
+            "firstSeenMs": 5,
+            "decision": "pending",
+            "stage": "declaredMedia",
+            "rule": "unknownOrigin",
+            "pattern": "https://fixture.example/<redacted-path>"
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative time",
+      "input": {
+        "records": [
+          {
+            "firstSeenMs": -1,
+            "decision": "pending",
+            "stage": "declaredMedia",
+            "rule": "unknownOrigin",
+            "pattern": "https://fixture.example/<redacted-path>"
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "a 14-digit time",
+      "input": {
+        "records": [
+          {
+            "firstSeenMs": 10000000000000,
+            "decision": "pending",
+            "stage": "declaredMedia",
+            "rule": "unknownOrigin",
+            "pattern": "https://fixture.example/<redacted-path>"
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "a pattern with its path",
+      "input": {
+        "records": [
+          {
+            "firstSeenMs": 123,
+            "decision": "pending",
+            "stage": "declaredMedia",
+            "rule": "unknownOrigin",
+            "pattern": "https://fixture.example/path"
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "a pattern with a port",
+      "input": {
+        "records": [
+          {
+            "firstSeenMs": 123,
+            "decision": "pending",
+            "stage": "declaredMedia",
+            "rule": "unknownOrigin",
+            "pattern": "https://fixture.example:443/<redacted-path>"
+          }
+        ]
+      },
+      "expected": null
+    }
+  ]
+}

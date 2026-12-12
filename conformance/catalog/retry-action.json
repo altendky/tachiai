@@ -1,0 +1,176 @@
+{
+  "function": "catalog_retry_action",
+  "description": "What Find streams' Retry does, in Android's order (StreamManagementController retry).",
+  "cases": [
+    {
+      "name": "busy",
+      "input": {
+        "state": {
+          "busy": true,
+          "waiting": false,
+          "streamsRead": true,
+          "streamsUnreadable": false,
+          "refreshFailed": true,
+          "capabilitiesKnown": true,
+          "lookupFailed": false,
+          "pageFailed": false,
+          "continuationStale": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "before the retry time",
+      "input": {
+        "state": {
+          "busy": false,
+          "waiting": true,
+          "streamsRead": true,
+          "streamsUnreadable": false,
+          "refreshFailed": false,
+          "capabilitiesKnown": true,
+          "lookupFailed": false,
+          "pageFailed": true,
+          "continuationStale": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "streams unreadable",
+      "input": {
+        "state": {
+          "busy": false,
+          "waiting": false,
+          "streamsRead": true,
+          "streamsUnreadable": true,
+          "refreshFailed": true,
+          "capabilitiesKnown": true,
+          "lookupFailed": false,
+          "pageFailed": false,
+          "continuationStale": false
+        }
+      },
+      "expected": "load"
+    },
+    {
+      "name": "streams not read",
+      "input": {
+        "state": {
+          "busy": false,
+          "waiting": false,
+          "streamsRead": false,
+          "streamsUnreadable": false,
+          "refreshFailed": true,
+          "capabilitiesKnown": true,
+          "lookupFailed": false,
+          "pageFailed": false,
+          "continuationStale": false
+        }
+      },
+      "expected": "load"
+    },
+    {
+      "name": "interrupted refresh before missing capabilities",
+      "input": {
+        "state": {
+          "busy": false,
+          "waiting": false,
+          "streamsRead": true,
+          "streamsUnreadable": false,
+          "refreshFailed": true,
+          "capabilitiesKnown": false,
+          "lookupFailed": false,
+          "pageFailed": false,
+          "continuationStale": false
+        }
+      },
+      "expected": "refresh"
+    },
+    {
+      "name": "missing capabilities before a lookup",
+      "input": {
+        "state": {
+          "busy": false,
+          "waiting": false,
+          "streamsRead": true,
+          "streamsUnreadable": false,
+          "refreshFailed": false,
+          "capabilitiesKnown": false,
+          "lookupFailed": true,
+          "pageFailed": true,
+          "continuationStale": false
+        }
+      },
+      "expected": "load"
+    },
+    {
+      "name": "interrupted lookup before a failed page",
+      "input": {
+        "state": {
+          "busy": false,
+          "waiting": false,
+          "streamsRead": true,
+          "streamsUnreadable": false,
+          "refreshFailed": false,
+          "capabilitiesKnown": true,
+          "lookupFailed": true,
+          "pageFailed": true,
+          "continuationStale": false
+        }
+      },
+      "expected": "lookup"
+    },
+    {
+      "name": "failed next page before a stale continuation",
+      "input": {
+        "state": {
+          "busy": false,
+          "waiting": false,
+          "streamsRead": true,
+          "streamsUnreadable": false,
+          "refreshFailed": false,
+          "capabilitiesKnown": true,
+          "lookupFailed": false,
+          "pageFailed": true,
+          "continuationStale": true
+        }
+      },
+      "expected": "retryPage"
+    },
+    {
+      "name": "stale continuation",
+      "input": {
+        "state": {
+          "busy": false,
+          "waiting": false,
+          "streamsRead": true,
+          "streamsUnreadable": false,
+          "refreshFailed": false,
+          "capabilitiesKnown": true,
+          "lookupFailed": false,
+          "pageFailed": false,
+          "continuationStale": true
+        }
+      },
+      "expected": "nextPage"
+    },
+    {
+      "name": "otherwise the shown listing",
+      "input": {
+        "state": {
+          "busy": false,
+          "waiting": false,
+          "streamsRead": true,
+          "streamsUnreadable": false,
+          "refreshFailed": false,
+          "capabilitiesKnown": true,
+          "lookupFailed": false,
+          "pageFailed": false,
+          "continuationStale": false
+        }
+      },
+      "expected": "reload"
+    }
+  ]
+}

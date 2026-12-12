@@ -2394,9 +2394,10 @@ the shared API.
 The open-source licenses page's rules are the core's too (#879, #1382):
 where the source is and Tachiai's own license files (`license_source`), a
 numbered build's corresponding source (`corresponding_source_url`: a release
-number above zero and a full lowercase commit hash) and the order of the
-shipped notices (`license_groups`: groups by name and files by label, in
-Unicode code-point order). Each host finds its own notice files: Android's
+number above zero and a full lowercase commit hash), each shipped notice's
+group and label by its path (`license_file`, and `license_label` outside its
+group, #1559) and the order of the notices (`license_groups`: groups by name
+and files by label, in Unicode code-point order). Each host finds its own notice files: Android's
 assets, the web build's index and the desktop package's.
 
 Android's provider browser pane (`platform/web`) keeps the WebView, the

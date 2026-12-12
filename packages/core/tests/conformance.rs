@@ -706,6 +706,8 @@ functions! {
     desktop_update_text(line);
     license_source();
     corresponding_source_url(release_number, commit);
+    license_file(path);
+    license_label(path);
     license_groups(files);
     browser_pane_status_text(status);
     browser_user_agent(identity, default_user_agent);

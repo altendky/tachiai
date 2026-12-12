@@ -22,7 +22,7 @@ export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection'
   'catalogMetadataRefreshText' | 'catalogNoticeText' | 'playbackNoticeText' | 'playbackStoppedText' | 'viewerStopNotice' | 'watchBackground' | 'watchNavigation' |
   'pickerLiveApply' | 'pickerLiveLookup' | 'catalogLinkNotice' | 'pickerLiveStatusText' | 'twitchLiveBatches' | 'collectionEpisodesApply' | 'collectionEpisodesFooter' |
   'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish' | 'replayLengthLimits' |
-  'licensesText' | 'appShellText' | 'desktopUpdateText' | 'licenseSource' | 'licenseGroups' | 'correspondingSourceUrl' |
+  'licensesText' | 'appShellText' | 'desktopUpdateText' | 'licenseSource' | 'licenseFile' | 'licenseLabel' | 'licenseGroups' | 'correspondingSourceUrl' |
   'collectionEpisodesFooterText' | 'abemaChannelLookupId' | 'pickerText' | 'providerInlineName' | 'configuredStreamDisplayTitle' | 'settingsText' | 'routeSettingsText' | 'routeSetupUrl' | 'accountActionsPendingText' | 'catalogEntryDetailsText'> & AbemaAccountTextCore;
 export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus, PlaybackNotice };
 

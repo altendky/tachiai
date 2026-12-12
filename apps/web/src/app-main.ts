@@ -17,7 +17,7 @@ import type { AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText, type Text as CoreText } from './core-text';
 import { canonicalUuid } from './app-model';
 import { loadedAppModel } from './app-model-loader';
-import type { AppShellLine, DesktopUpdateLine, LicenseFile, LicensesLine, PickerDestination, PickerLine, PickerLiveLookup, RouteStartupStatus, SettingsLine, StreamAvailability, WatchBackground, WatchLine,
+import type { AppShellLine, DesktopUpdateLine, LicensesLine, PickerDestination, PickerLine, PickerLiveLookup, RouteStartupStatus, SettingsLine, StreamAvailability, WatchBackground, WatchLine,
   WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
@@ -92,7 +92,7 @@ const licensePath = (encoded: string) => {
 interface LicenseGroup { name: string; files: Array<{ path: string; label: string }> }
 // A numbered build links the exact commit it was built from as its
 // corresponding source; other builds name none. The shared core decides that
-// and orders the notices (#1382).
+// and labels, groups and orders the notices (#1382, #1559).
 async function loadLicenses(): Promise<{ groups: LicenseGroup[]; source?: string }> {
   const core = await loadPickerCore();
   const list = async (url: string) => {
@@ -105,9 +105,7 @@ async function loadLicenses(): Promise<{ groups: LicenseGroup[]; source?: string
   };
   const { files: web } = await list('./licenses/index.json');
   const { files: desktop, source } = await list('./licenses/desktop/index.json').catch(() => ({ files: [] as string[], source: undefined }));
-  const files: LicenseFile[] = [];
-  for (const file of web) { const [root, ...rest] = file.split('/'); files.push({ group: root, path: file, label: rest.join('/') || root }); }
-  for (const file of desktop) { const [root, ...rest] = file.split('/'); files.push({ group: root === 'native' ? 'native-licenses' : root, path: 'desktop/' + file, label: rest.join('/') }); }
+  const files = [...web, ...desktop.map(file => 'desktop/' + file)].map(path => core.licenseFile(path));
   return { groups: core.licenseGroups(files).map(({ name, files }) => ({ name, files: files.map(({ path, label }) => ({ path, label })) })), source };
 }
 const licenseUrl = (path: string) => './licenses/' + path.split('/').map(encodeURIComponent).join('/');
@@ -940,8 +938,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // and every notice file this build ships. Entries open their full text.
   const sayLicenses = (line: LicensesLine) => renderText(picker!.licensesText(line));
   const ownLicenses = () => picker!.licenseSource().own;
-  const licenseLabel = (path: string) => ownLicenses().includes(path) ? path.split('/').at(-1)! :
-    path.startsWith('desktop/') ? path.split('/').slice(2).join('/') : path.split('/').slice(1).join('/') || path;
+  const licenseLabel = (path: string) => picker!.licenseLabel(path);
   const licenseEntry = (path: string) => button(licenseLabel(path), () => { void navigate(`licenses/${encodeURIComponent(path)}`); }, undefined, 'license-entry');
   const awaitLicenses = (container: HTMLElement, show: (value: { groups: LicenseGroup[]; source?: string }) => void) => {
     const version = navigationVersion; licenses ??= loadLicenses(); const pending = licenses;

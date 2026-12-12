@@ -22,7 +22,6 @@
 
 #if os(iOS) && DEBUG
 import CryptoKit
-import Network
 import Security
 import SwiftUI
 import UIKit
@@ -90,38 +89,60 @@ private final class SigninLoopback: @unchecked Sendable {
     }
 
     private let queue = DispatchQueue(label: "net.fstab.tachiai.spike.signin")
-    private var listener: NWListener?
+    private let clients = DispatchQueue(label: "net.fstab.tachiai.spike.signin.clients", attributes: .concurrent)
     // Touched only on `queue`.
+    private var accepted = 0
+    private var unreadable = 0
+    private var unsent = 0
     private var hitCounts: [String: Int] = [:]
     private var reports: [String: Report] = [:]
     private var agent = "none"
 
-    func start() async throws {
-        let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(
-            host: .ipv4(.loopback),
-            port: NWEndpoint.Port(rawValue: Self.port)!
-        )
-        parameters.acceptLocalOnly = true
-        // The previous launch's connections may still be closing.
-        parameters.allowLocalEndpointReuse = true
-        let listener = try NWListener(using: parameters)
-        self.listener = listener
-        listener.newConnectionHandler = { [weak self] connection in
-            guard let self else {
-                connection.cancel()
-                return
+    /// Plain sockets: with a fixed port, Network framework's listener accepted
+    /// nothing WebKit could load from in the iOS 26.5 Simulator.
+    func start() throws {
+        func failure() -> any Error { NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+        let listener = socket(AF_INET, SOCK_STREAM, 0)
+        guard listener >= 0 else { throw failure() }
+        Self.set(listener, SO_REUSEADDR, Int32(1))
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = Self.port.bigEndian
+        address.sin_addr.s_addr = INADDR_LOOPBACK.bigEndian
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(listener, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
-            connection.start(queue: self.queue)
-            self.receive(connection, buffer: Data())
         }
-        listener.start(queue: queue)
-        for _ in 0..<50 {
-            if case .ready = listener.state { return }
-            if case let .failed(error) = listener.state { throw error }
-            await pause(100)
+        guard bound == 0, listen(listener, 16) == 0 else {
+            let error = failure()
+            close(listener)
+            throw error
         }
-        throw URLError(.timedOut)
+        Thread.detachNewThread { [self] in
+            while true {
+                let client = accept(listener, nil, nil)
+                guard client >= 0 else {
+                    if errno == EINTR || errno == ECONNABORTED { continue }
+                    return
+                }
+                clients.async { [self] in
+                    serve(client)
+                    close(client)
+                }
+            }
+        }
+    }
+
+    private static func set<Value>(_ descriptor: Int32, _ option: Int32, _ value: Value) {
+        var value = value
+        setsockopt(descriptor, SOL_SOCKET, option, &value, socklen_t(MemoryLayout<Value>.size))
+    }
+
+    /// Connections the server saw, and how many it could not read or answer.
+    func summary() -> String {
+        queue.sync { "connections \(accepted), unreadable \(unreadable), unanswered \(unsent)" }
     }
 
     /// Requests served to `host` ("127.0.0.1" or "localhost") for `path`.
@@ -137,22 +158,31 @@ private final class SigninLoopback: @unchecked Sendable {
         queue.sync { agent }
     }
 
-    private func receive(_ connection: NWConnection, buffer: Data) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { [weak self] data, _, complete, error in
-            guard let self else {
-                connection.cancel()
-                return
+    /// One request and its answer on a blocking socket.
+    private func serve(_ client: Int32) {
+        queue.sync { accepted += 1 }
+        Self.set(client, SO_NOSIGPIPE, Int32(1))
+        Self.set(client, SO_RCVTIMEO, timeval(tv_sec: 10, tv_usec: 0))
+        var buffer = Data()
+        var chunk = [UInt8](repeating: 0, count: 16384)
+        while buffer.count <= 65536 {
+            let count = recv(client, &chunk, chunk.count, 0)
+            guard count > 0 else { break }
+            buffer.append(contentsOf: chunk[0..<count])
+            guard let request = Self.parse(buffer) else { continue }
+            let answer = [UInt8](queue.sync { respond(request) })
+            var sent = 0
+            while sent < answer.count {
+                let written = answer[sent...].withUnsafeBytes { send(client, $0.baseAddress, $0.count, 0) }
+                guard written > 0 else {
+                    queue.sync { unsent += 1 }
+                    return
+                }
+                sent += written
             }
-            var buffer = buffer
-            if let data { buffer.append(data) }
-            if let request = Self.parse(buffer) {
-                self.respond(connection, request)
-            } else if error != nil || complete || buffer.count > 65536 {
-                connection.cancel()
-            } else {
-                self.receive(connection, buffer: buffer)
-            }
+            return
         }
+        queue.sync { unreadable += 1 }
     }
 
     /// The whole request, or nil while bytes are missing.
@@ -188,7 +218,8 @@ private final class SigninLoopback: @unchecked Sendable {
         return ""
     }
 
-    private func respond(_ connection: NWConnection, _ request: Request) {
+    /// The whole answer. Runs on `queue`.
+    private func respond(_ request: Request) -> Data {
         hitCounts["\(request.host) \(request.path)", default: 0] += 1
         if let value = request.headers["user-agent"] { agent = value }
         var status = "200 OK"
@@ -223,9 +254,7 @@ private final class SigninLoopback: @unchecked Sendable {
         let payload = Data(body.utf8)
         let head = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(payload.count)\r\n\(extra)"
             + "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
-        connection.send(content: Data(head.utf8) + payload, completion: .contentProcessed { _ in
-            connection.cancel()
-        })
+        return Data(head.utf8) + payload
     }
 }
 
@@ -621,15 +650,14 @@ private final class SigninExtensionProbe: NSObject, WKWebExtensionControllerDele
     private var observed: [String] = []
     private var outside = 0
 
-    func run(server: SigninLoopback, host: SigninHostView) async -> [String] {
-        var lines: [String] = []
+    func run(server: SigninLoopback, host: SigninHostView, line: (String) -> Void) async {
         do {
             let directory = FileManager.default.temporaryDirectory.appending(path: "spike-extension", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try Data(Self.manifest.utf8).write(to: directory.appending(path: "manifest.json"))
             try Data(Self.background.utf8).write(to: directory.appending(path: "background.js"))
             let webExtension = try await WKWebExtension(resourceBaseURL: directory)
-            lines.append("extension parsed, errors \(webExtension.errors.count)")
+            line("extension parsed, errors \(webExtension.errors.count)")
 
             let store = WKWebsiteDataStore.nonPersistent()
             let setup = WKWebExtensionController.Configuration.nonPersistent()
@@ -643,7 +671,7 @@ private final class SigninExtensionProbe: NSObject, WKWebExtensionControllerDele
             context.setPermissionStatus(.grantedExplicitly, for: WKWebExtension.Permission.nativeMessaging)
             context.setPermissionStatus(.grantedExplicitly, for: try WKWebExtension.MatchPattern(string: "http://127.0.0.1/*"))
             try controller.load(context)
-            lines.append("extension loaded, access to 127.0.0.1 \(context.hasAccess(to: URL(string: SigninLoopback.origin + "/")!))"
+            line("extension loaded, access to 127.0.0.1 \(context.hasAccess(to: URL(string: SigninLoopback.origin + "/")!))"
                 + ", to localhost \(context.hasAccess(to: URL(string: SigninLoopback.otherOrigin + "/")!))"
                 + ", to all hosts \(context.hasAccessToAllHosts)")
 
@@ -663,24 +691,26 @@ private final class SigninExtensionProbe: NSObject, WKWebExtensionControllerDele
             controller.didOpenTab(tab)
             controller.didFocusWindow(window)
 
+            line("window and tab announced")
             try await context.loadBackgroundContent()
+            line("background loaded")
             for _ in 0..<50 where !ready { await pause(100) }
-            lines.append("background ready message \(ready)")
+            line("background ready message \(ready)")
 
             view.load(URLRequest(url: URL(string: SigninLoopback.origin + "/header.html?slot=extension")!))
             for _ in 0..<100 where server.report("extension") == nil { await pause(100) }
             await pause(1000)
-            lines.append("page reported \(server.report("extension") != nil)"
+            line("page reported \(server.report("extension") != nil)"
                 + ", server got the request \(server.hits("127.0.0.1", "/with-header"))"
                 + ", other host \(server.hits("localhost", "/px/outside"))")
-            lines += observed.isEmpty ? ["extension observed nothing"] : observed
-            lines.append("events for other hosts \(outside), context errors \(context.errors.count)")
+            if observed.isEmpty { line("extension observed nothing") }
+            observed.forEach(line)
+            line("events for other hosts \(outside), context errors \(context.errors.count)")
             host.show(nil)
             try? controller.unload(context)
         } catch {
-            lines.append("extension failed \(errorCode(error))")
+            line("extension failed \(errorCode(error))")
         }
-        return lines
     }
 
     func webExtensionController(
@@ -757,9 +787,10 @@ final class SigninSpikeModel: ObservableObject {
                 case .twitch: await twitch()
                 case .cleanup: await cleanup()
                 }
+                line("server: \(server.summary())")
                 state = "done"
             } catch {
-                line("failed \(errorCode(error))")
+                line("failed \(errorCode(error)), server: \(server.summary())")
                 state = "failed"
             }
             NSLog("TachiaiSpike signin %@", state)
@@ -854,7 +885,7 @@ final class SigninSpikeModel: ObservableObject {
     }
 
     private func write() async throws {
-        try await server.start()
+        try server.start()
         let leftovers = await WKWebsiteDataStore.allDataStoreIdentifiers
         for identifier in [SpikeStore.instanceA, SpikeStore.instanceB] where leftovers.contains(identifier) {
             line("leftover store \(await remove(identifier))")
@@ -879,7 +910,7 @@ final class SigninSpikeModel: ObservableObject {
     }
 
     private func verify() async throws {
-        try await server.start()
+        try server.start()
         line("after restart: \(await known())")
         line("A: \(await markers(WKWebsiteDataStore(forIdentifier: SpikeStore.instanceA)))")
         line("B: \(await markers(WKWebsiteDataStore(forIdentifier: SpikeStore.instanceB)))")
@@ -891,7 +922,7 @@ final class SigninSpikeModel: ObservableObject {
     }
 
     private func after() async throws {
-        try await server.start()
+        try server.start()
         line("after second restart: \(await known())")
         line("B: \(await markers(WKWebsiteDataStore(forIdentifier: SpikeStore.instanceB)))")
         line("A opened again: \(await markers(WKWebsiteDataStore(forIdentifier: SpikeStore.instanceA)))")
@@ -900,7 +931,7 @@ final class SigninSpikeModel: ObservableObject {
     // MARK: Admission on local pages
 
     private func rules() async throws {
-        try await server.start()
+        try server.start()
         let local = try await SigninRules.compile("local", allowing: ["^\(SigninRules.literal(SigninLoopback.origin))/"])
         let nothing = try await SigninRules.compile("nothing", allowing: [])
         _ = try await SigninRules.compile("abema", allowing: SigninRules.abemaFilters())
@@ -949,10 +980,10 @@ final class SigninSpikeModel: ObservableObject {
     }
 
     private func probeExtension() async throws {
-        try await server.start()
+        try server.start()
         if #available(iOS 18.4, *) {
             let probe = SigninExtensionProbe()
-            for result in await probe.run(server: server, host: host) { line(result) }
+            await probe.run(server: server, host: host) { line($0) }
         } else {
             line("web extensions need iOS 18.4")
         }

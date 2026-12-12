@@ -1,5 +1,5 @@
 import type { TwitchAppAccountStorage } from './twitch-app-account-store';
-import { loadAppModel } from './app-model-loader';
+import { loadAppModel, loadedAppModel } from './app-model-loader';
 import { accountRecord, migratedTwitchAppDocument, TwitchAppRecordUnreadable, validTwitchAppInstance, validTwitchAppRevision, validTwitchAppStoredDocument,
   type TwitchAppStoredDocument } from './twitch-app-grant';
 
@@ -75,7 +75,7 @@ async function migrateLegacy(bridge: DesktopTwitchAccountBridge): Promise<boolea
   try {
     const model = await loadAppModel();
     for (const [key, value] of await legacyRecords(db)) {
-      if (validTwitchAppInstance(key)) {
+      if (validTwitchAppInstance(model, key)) {
         try { migratedTwitchAppDocument(model, value, key); } catch { refused = true; continue; }
         const outcome = await call(() => bridge.migrate(key, value)).catch(() => undefined);
         if (outcome !== 'saved' && outcome !== 'kept') { complete = false; continue; }
@@ -134,10 +134,10 @@ export class DesktopTwitchAccountStore implements TwitchAppAccountStorage {
     for (const peer of DesktopTwitchAccountStore.subscribed) if (peer !== this) setTimeout(() => peer.deliver(instanceId), 0);
   }
   subscribe(instanceId: string, changed: () => void): () => void {
-    if (!validTwitchAppInstance(instanceId)) throw storageError();
+    if (!validTwitchAppInstance(loadedAppModel(), instanceId)) throw storageError();
     const entries = this.listeners.get(instanceId) ?? new Set(); entries.add(changed); this.listeners.set(instanceId, entries);
     if (!this.unsubscribe) {
-      try { this.unsubscribe = this.bridge.subscribe(id => { if (validTwitchAppInstance(id)) this.deliver(id); }); }
+      try { this.unsubscribe = this.bridge.subscribe(id => { if (validTwitchAppInstance(loadedAppModel(), id)) this.deliver(id); }); }
       catch { /* A foreground recheck still verifies the durable revision. */ }
       DesktopTwitchAccountStore.subscribed.add(this);
     }
@@ -147,28 +147,28 @@ export class DesktopTwitchAccountStore implements TwitchAppAccountStorage {
     };
   }
   async read(instanceId: string): Promise<TwitchAppStoredDocument | undefined> {
-    if (!validTwitchAppInstance(instanceId)) throw storageError();
+    if (!validTwitchAppInstance(loadedAppModel(), instanceId)) throw storageError();
     await migrate(this.bridge);
     const value = await call(() => this.bridge.read(instanceId));
     if (value === null) return undefined;
-    if (!validTwitchAppStoredDocument(value)) throw storageError();
+    if (!validTwitchAppStoredDocument(loadedAppModel(), value)) throw storageError();
     return value;
   }
   async replace(instanceId: string, expectedRevision: string | null, document: string): Promise<TwitchAppStoredDocument | undefined> {
-    if (!validTwitchAppInstance(instanceId) || expectedRevision !== null && !validTwitchAppRevision(expectedRevision) || typeof document !== 'string')
+    if (!validTwitchAppInstance(loadedAppModel(), instanceId) || expectedRevision !== null && !validTwitchAppRevision(loadedAppModel(), expectedRevision) || typeof document !== 'string')
       throw storageError();
     await migrate(this.bridge);
     const value = await call(() => this.bridge.replace(instanceId, expectedRevision, document));
     if (value === null) return undefined;
-    if (!validTwitchAppStoredDocument(value)) throw storageError();
+    if (!validTwitchAppStoredDocument(loadedAppModel(), value)) throw storageError();
     this.notify(instanceId); return value;
   }
   async clear(instanceId: string): Promise<{ previous?: TwitchAppStoredDocument; unknown: boolean }> {
-    if (!validTwitchAppInstance(instanceId)) throw storageError();
+    if (!validTwitchAppInstance(loadedAppModel(), instanceId)) throw storageError();
     await migrate(this.bridge);
     const value = await call(() => this.bridge.clear(instanceId));
     if (!accountRecord(value, ['previous', 'unknown']) || typeof value.unknown !== 'boolean' ||
-      value.previous !== null && !validTwitchAppStoredDocument(value.previous)) throw storageError();
+      value.previous !== null && !validTwitchAppStoredDocument(loadedAppModel(), value.previous)) throw storageError();
     let previous = value.previous === null ? undefined : value.previous as TwitchAppStoredDocument, unknown = value.unknown;
     try {
       const legacy = await forgetLegacy(instanceId);

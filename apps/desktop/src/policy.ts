@@ -1,7 +1,7 @@
 // Pure desktop app policy. Nothing here imports Electron, so the same rules
 // are unit-tested directly and the Electron wiring stays thin.
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
-import type { TachiaiCore, TachiaiModel } from './core.js';
+import { canonicalId, type TachiaiCore, type TachiaiModel } from './core.js';
 
 export const APP_SCHEME = 'tachiai';
 export const APP_ORIGIN = 'tachiai://app';
@@ -311,25 +311,25 @@ export function withAllowedOrigin(headers: Record<string, string[]>, origin = AP
 
 // Links the app deliberately opens outside itself: provider activation, public
 // provider pages, and the VPN services' pages where a route is set up (#877).
-// They open in the user's default browser.
-const EXTERNAL_HOSTS = ['www.twitch.tv', 'twitch.tv', 'abema.tv', 'account.protonvpn.com', 'windscribe.com'] as const;
+// They open in the user's default browser. The rule and its hosts are the
+// shared core's (external_open_allowed, #1500).
+export const externalOpenAllowed = (core: Pick<TachiaiCore, 'externalOpenAllowed'>, value: string): boolean =>
+  typeof value === 'string' && core.externalOpenAllowed(value);
 
-export function externalOpenAllowed(value: string): boolean {
-  const url = parse(value);
-  return url !== undefined && url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-    (EXTERNAL_HOSTS as readonly string[]).includes(url.hostname);
-}
+// The app's own page: fullscreen, media keys, and the Status panel's Copy
+// button, which writes plain text to the clipboard (#908). This is the app
+// page's plumbing, with no provider involved; only the app's own page has
+// this origin, as app-origin subframes never load.
+const APP_PERMISSIONS = ['fullscreen', 'mediaKeySystem', 'clipboard-sanitized-write'] as const;
 
-// The Status panel's Copy button writes plain text to the clipboard (#908).
-// Only the app's own page has this origin: app-origin subframes never load.
-const ALLOWED_PERMISSIONS = ['fullscreen', 'mediaKeySystem', 'clipboard-sanitized-write'] as const;
-// Provider frames play protected media, so they may use media keys; nothing else.
-const PROVIDER_FRAME_PERMISSIONS = ['mediaKeySystem'] as const;
-
-export function permissionAllowed(permission: string, requestingUrl: string | undefined): boolean {
+// Provider content follows Android's rule, the shared core's
+// (browser_permission_granted, #1500): media keys only, for a provider frame's
+// origin, and only when they are all that is asked (Electron asks one at a time).
+export function permissionAllowed(core: Pick<TachiaiCore, 'browserPermissionGranted'>, permission: string,
+  requestingUrl: string | undefined): boolean {
   if (requestingUrl === undefined) return false;
-  if (isAppUrl(requestingUrl) || requestingUrl === APP_ORIGIN) return (ALLOWED_PERMISSIONS as readonly string[]).includes(permission);
-  return providerFrameOf(requestingUrl) !== undefined && (PROVIDER_FRAME_PERMISSIONS as readonly string[]).includes(permission);
+  if (isAppUrl(requestingUrl) || requestingUrl === APP_ORIGIN) return (APP_PERMISSIONS as readonly string[]).includes(permission);
+  return core.browserPermissionGranted([permission === 'mediaKeySystem' ? 'protectedMedia' : 'other'], providerFrameOf(requestingUrl) !== undefined);
 }
 
 // Subframes may load only provider frame origins (and the blank document a new
@@ -387,8 +387,7 @@ export interface IpcSenderFrame { url: string; origin: string; top: boolean }
 export const appFrameSender = (frame: IpcSenderFrame | undefined, appWindow: boolean) =>
   appWindow && frame !== undefined && frame.top && frame.origin === APP_ORIGIN && isAppEntry(frame.url);
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export const validRouteId = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
+export const validRouteId = (value: unknown): value is string => canonicalId(value);
 export const validRouteProvider = (value: unknown): value is RouteProvider =>
   typeof value === 'string' && (ROUTE_PROVIDERS as readonly string[]).includes(value);
 // Imported text is parsed again in main; this only bounds what is accepted,

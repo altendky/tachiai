@@ -6,6 +6,7 @@ import java.net.Socket
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 import javax.net.SocketFactory
+import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 
 /** RAM-only owner of work on one supplied Network; cancellation never means owned work has stopped. */
 internal class NetworkEgressScope(
@@ -294,15 +295,15 @@ internal class NetworkEgressScope(
     override fun toString() = "NetworkEgressScope(private state hidden)"
 
     companion object {
-        private const val MAX_LOOKUPS = 4
-        private const val MAX_BINDINGS = 4
-        private const val MAX_SOCKET_CREATIONS = 32
-        private const val MAX_OWNED_SOCKETS = 64
-        private val SOCKET_CLOSE_WAIT_NANOS = TimeUnit.SECONDS.toNanos(1)
+        private val MAX_LOOKUPS = NATIVE_HOST_LIMITS.egressLookups
+        private val MAX_BINDINGS = NATIVE_HOST_LIMITS.egressBindings
+        private val MAX_SOCKET_CREATIONS = NATIVE_HOST_LIMITS.egressSocketCreations
+        private val MAX_OWNED_SOCKETS = NATIVE_HOST_LIMITS.egressOwnedSockets
+        private val SOCKET_CLOSE_WAIT_NANOS = TimeUnit.MILLISECONDS.toNanos(NATIVE_HOST_LIMITS.egressSocketCloseMs)
         private val retainedUncertainScopes = ConcurrentLinkedQueue<NetworkEgressScope>()
-        private const val MAX_LIFETIME_MILLIS = 90_000L
+        private val MAX_LIFETIME_MILLIS = NATIVE_HOST_LIMITS.egressLifetimeMs
         private val MAX_LIFETIME_NANOS = TimeUnit.MILLISECONDS.toNanos(MAX_LIFETIME_MILLIS)
-        private val WAIT_SLICE_NANOS = TimeUnit.MILLISECONDS.toNanos(25)
+        private val WAIT_SLICE_NANOS = TimeUnit.MILLISECONDS.toNanos(NATIVE_HOST_LIMITS.egressWaitSliceMs)
         private fun refused() = IOException("Network egress refused")
 
         private fun validHost(host: String): Boolean = host.length in 1..253 && host.all {
@@ -310,12 +311,12 @@ internal class NetworkEgressScope(
         }
 
         private fun boundedAddresses(addresses: List<InetAddress>): List<InetAddress> {
-            if (addresses.isEmpty() || addresses.size > 32) throw refused()
+            if (addresses.isEmpty() || addresses.size > NATIVE_HOST_LIMITS.egressAddresses) throw refused()
             val distinct = addresses.distinctBy { it.hostAddress }
             val numeric = distinct.map { it.hostAddress ?: throw refused() }
             // Scope identifiers are not a permitted part of the native numeric-address protocol.
             if (numeric.any { it.length > 64 || it.any { c -> c !in "0123456789abcdefABCDEF:." } } ||
-                numeric.sumOf { it.length + 1 } > 4096
+                numeric.sumOf { it.length + 1 } > NATIVE_HOST_LIMITS.egressAddressBytes
             ) throw refused()
             return distinct.toList()
         }

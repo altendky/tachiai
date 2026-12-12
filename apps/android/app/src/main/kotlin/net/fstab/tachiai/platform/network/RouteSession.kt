@@ -25,6 +25,7 @@ import net.fstab.tachiai.core.routeOpenUrlValid
 import net.fstab.tachiai.core.routePurposeHosts
 import net.fstab.tachiai.core.routePurposeIsolated
 import net.fstab.tachiai.core.routePurposeProgressing
+import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 import net.fstab.tachiai.platform.diagnostics.FailureReporter
 import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.provider.abema.account.coreUrl
@@ -63,7 +64,7 @@ private class BoundBackendReceipt(private val resource: RouteBackend) : RouteBac
     private val failed = AtomicBoolean()
     override fun close() {
         closeWork.run()
-        try { closeWork.get(1000, TimeUnit.MILLISECONDS) }
+        try { closeWork.get(NATIVE_HOST_LIMITS.routeBackendCloseMs, TimeUnit.MILLISECONDS) }
         catch (error: Throwable) {
             failed.set(true)
             if (error is InterruptedException) Thread.currentThread().interrupt()
@@ -113,7 +114,7 @@ internal class RouteSession private constructor(
             // transport binds external sockets; direct System HTTPS binds here.
             if (backend == null && networkEgress != null) {
                 socketFactory(networkEgress.socketFactory)
-                dns(Dns { host -> networkEgress.resolveAddresses(host, 10_000) })
+                dns(Dns { host -> networkEgress.resolveAddresses(host, NATIVE_HOST_LIMITS.routeDnsMs) })
             }
         }
         .connectionPool(ConnectionPool())

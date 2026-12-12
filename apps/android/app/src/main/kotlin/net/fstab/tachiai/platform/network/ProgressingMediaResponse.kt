@@ -5,6 +5,7 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 
 // Only the MEDIA reader requests this policy, before dispatch, and accepts the
 // body after its HTTP/range/size/admission checks. Control requests never opt in.
@@ -14,7 +15,7 @@ internal interface ProgressingMediaResponse {
 }
 
 private object MediaSetupAlarms {
-    private val capacity = Semaphore(64)
+    private val capacity = Semaphore(NATIVE_HOST_LIMITS.progressingMediaSetups)
     private val executor = ScheduledThreadPoolExecutor(1) { task ->
         Thread(task, "media-response-setup").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }

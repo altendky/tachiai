@@ -1111,6 +1111,8 @@ test('private store closes its channel after the last listener and reopens only 
     window.BroadcastChannel = OwnedChannel;
     try {
       const { TwitchAppAccountStore } = await import('/harness/src/twitch-app-account-store.ts');
+      // The app loads the model before it builds anything.
+      await (await import('/harness/src/app-model-loader.ts')).loadAppModel();
       const store = new TwitchAppAccountStore(), peer = new TwitchAppAccountStore(), id = crypto.randomUUID();
       const initial = open.size, first = store.subscribe(id, () => {}), second = store.subscribe(crypto.randomUUID(), () => {});
       const subscribed = open.size; first(); const oneLeft = open.size; second(); second(); const released = open.size;

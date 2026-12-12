@@ -7,6 +7,7 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.core.twitchPlaybackAccessLimits
 import net.fstab.tachiai.core.twitchSeekPreviewLimits
+import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 
 internal enum class AccessProbeEndpoint { ABEMA_CHANNELS, ABEMA_DASH, TWITCH_ACCESS, ABEMA_HLS }
 internal enum class AccessProbeOutcome {
@@ -64,7 +65,7 @@ internal class AccessProbeHttp(
             Regex("[A-Za-z0-9._~+/=-]{1,4096}").matches(token)))
         val started = clockMs()
         fun checkActive() {
-            if (synchronized(lock) { closed } || !canRequest() || clockMs() - started >= 30_000) {
+            if (synchronized(lock) { closed } || !canRequest() || clockMs() - started >= NATIVE_HOST_LIMITS.accessProbeMs) {
                 throw InterruptedIOException()
             }
         }
@@ -78,8 +79,8 @@ internal class AccessProbeHttp(
                 created.also { active = it; connection = it }
             }
             request.instanceFollowRedirects = false
-            request.connectTimeout = 10_000
-            request.readTimeout = 10_000
+            request.connectTimeout = NATIVE_HOST_LIMITS.accessProbeTimeoutMs.toInt()
+            request.readTimeout = NATIVE_HOST_LIMITS.accessProbeTimeoutMs.toInt()
             request.useCaches = false
             request.requestMethod = if (body == null) "GET" else "POST"
             request.setRequestProperty("Accept", when (endpoint) {
@@ -109,8 +110,8 @@ internal class AccessProbeHttp(
                 return classify(status, "")
             }
             val limit = when (endpoint) {
-                AccessProbeEndpoint.ABEMA_CHANNELS -> 1024 * 1024
-                AccessProbeEndpoint.ABEMA_DASH, AccessProbeEndpoint.ABEMA_HLS -> 256 * 1024
+                AccessProbeEndpoint.ABEMA_CHANNELS -> NATIVE_HOST_LIMITS.accessProbeChannelsBytes
+                AccessProbeEndpoint.ABEMA_DASH, AccessProbeEndpoint.ABEMA_HLS -> NATIVE_HOST_LIMITS.accessProbeManifestBytes
                 // Playback access, or seek previews' storyboard address.
                 AccessProbeEndpoint.TWITCH_ACCESS -> if (inspectTwitchErrors) twitchPlaybackAccessLimits().answerBytes
                     else twitchSeekPreviewLimits().answerBytes

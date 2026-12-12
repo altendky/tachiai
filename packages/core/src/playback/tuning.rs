@@ -119,31 +119,145 @@ pub fn quality_track_of_format(format: QualityFormat) -> QualityTrack {
         Some("audio/mpeg") => QualityCodec::Mp3,
         _ => QualityCodec::Other,
     };
-    let within = |value: i32, max: i32| (1..=max).contains(&value).then_some(i64::from(value));
+    let limits = quality_format_limits();
+    let within = |value: i32, max: i64| {
+        let value = i64::from(value);
+        (1..=max).contains(&value).then_some(value)
+    };
     let video = format.kind == QualityKind::Video;
     QualityTrack {
         kind: format.kind,
         codec,
-        bitrate_bps: (format.bitrate > 0).then_some(i64::from(format.bitrate)),
+        bitrate_bps: within(format.bitrate, limits.bitrate_max_bps),
         width: if video {
-            within(format.width, 16_384)
+            within(format.width, limits.size_max)
         } else {
             None
         },
         height: if video {
-            within(format.height, 16_384)
+            within(format.height, limits.size_max)
         } else {
             None
         },
         channel_count: if video {
             None
         } else {
-            within(format.channel_count, 64)
+            within(format.channel_count, limits.channels_max)
         },
         sample_rate_hz: if video {
             None
         } else {
-            within(format.sample_rate, 768_000)
+            within(format.sample_rate, limits.sample_rate_max_hz)
+        },
+    }
+}
+
+/// The largest numbers a player's reported track format keeps; each is at
+/// least 1, and a number outside its range is unknown.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct QualityFormatLimits {
+    /// A declared bitrate, as Android's format reports it (a 32-bit count).
+    pub bitrate_max_bps: i64,
+    /// A video's width and height.
+    pub size_max: i64,
+    /// A video's frame rate, which only the web's format readout reports.
+    pub frame_rate_max: f64,
+    /// An audio track's channels and sample rate.
+    pub channels_max: i64,
+    pub sample_rate_max_hz: i64,
+}
+
+/// The largest numbers a player's reported track format keeps (Android's
+/// `quality_track_of_format` and the web's `formats.ts`, #1495).
+#[export]
+pub fn quality_format_limits() -> QualityFormatLimits {
+    QualityFormatLimits {
+        bitrate_max_bps: i64::from(i32::MAX),
+        size_max: 16_384,
+        frame_rate_max: 1_000.0,
+        channels_max: 64,
+        sample_rate_max_hz: 768_000,
+    }
+}
+
+const CODECS_MAX_UNITS: usize = 128;
+
+fn dotted(rest: &str, allowed: impl Fn(char) -> bool) -> bool {
+    !rest.is_empty() && rest.chars().all(allowed)
+}
+
+fn lower_alnum_dot(character: char) -> bool {
+    character.is_ascii_lowercase() || character.is_ascii_digit() || character == '.'
+}
+
+fn digit_dot(character: char) -> bool {
+    character.is_ascii_digit() || character == '.'
+}
+
+/// A stream's RFC 6381 `codecs` string as a closed codec name, for players
+/// that report codecs rather than a MIME type (the web's Shaka streams;
+/// Android's [`quality_track_of_format`] reads MIME types). Case is ignored;
+/// anything else, longer than 128 UTF-16 units or of the other kind, is
+/// `Other`.
+#[export]
+pub fn quality_codec_of_codecs(kind: QualityKind, codecs: String) -> QualityCodec {
+    if codecs.encode_utf16().count() > CODECS_MAX_UNITS {
+        return QualityCodec::Other;
+    }
+    let name = codecs.to_lowercase();
+    let name = name.as_str();
+    match kind {
+        QualityKind::Video => {
+            if name
+                .strip_prefix("avc1.")
+                .or_else(|| name.strip_prefix("avc3."))
+                .is_some_and(|rest| {
+                    rest.len() == 6
+                        && rest
+                            .chars()
+                            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                })
+            {
+                return QualityCodec::Avc;
+            }
+            if name
+                .strip_prefix("hev1.")
+                .or_else(|| name.strip_prefix("hvc1."))
+                .is_some_and(|rest| dotted(rest, lower_alnum_dot))
+            {
+                return QualityCodec::Hevc;
+            }
+            if name
+                .strip_prefix("av01.")
+                .is_some_and(|rest| dotted(rest, lower_alnum_dot))
+            {
+                return QualityCodec::Av1;
+            }
+            if matches!(name, "vp8" | "vp8.0")
+                || name
+                    .strip_prefix("vp08.")
+                    .is_some_and(|rest| dotted(rest, digit_dot))
+            {
+                return QualityCodec::Vp8;
+            }
+            if matches!(name, "vp9" | "vp9.0")
+                || name
+                    .strip_prefix("vp09.")
+                    .is_some_and(|rest| dotted(rest, digit_dot))
+            {
+                return QualityCodec::Vp9;
+            }
+            QualityCodec::Other
+        }
+        QualityKind::Audio => match name {
+            "mp4a.40.2" | "mp4a.40.5" | "mp4a.40.29" => QualityCodec::Aac,
+            "opus" => QualityCodec::Opus,
+            "vorbis" => QualityCodec::Vorbis,
+            "ac-3" => QualityCodec::Ac3,
+            "ec-3" => QualityCodec::Eac3,
+            "mp3" | "mp4a.40.34" | "mp4a.69" | "mp4a.6b" => QualityCodec::Mp3,
+            _ => QualityCodec::Other,
         },
     }
 }

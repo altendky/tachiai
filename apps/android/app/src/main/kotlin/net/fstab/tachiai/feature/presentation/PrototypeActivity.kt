@@ -66,6 +66,7 @@ import net.fstab.tachiai.presentation.rememberedReplayPositionMs
 import net.fstab.tachiai.presentation.replayPositionKeys
 import net.fstab.tachiai.presentation.replayResumeNotice
 import net.fstab.tachiai.presentation.replayResumeTargetMs
+import net.fstab.tachiai.core.replayResumeSeekMs
 import net.fstab.tachiai.presentation.startOverMovesOnlyReplays
 import net.fstab.tachiai.platform.media.NativeMixedPair
 import net.fstab.tachiai.platform.media.NativeDelayBuildAdjustment
@@ -287,6 +288,7 @@ import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.platform.diagnostics.FailureSlot
 import net.fstab.tachiai.platform.diagnostics.ViewerMainSteps
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.rejoinWaits
 import net.fstab.tachiai.core.cleanupRecovery
 import net.fstab.tachiai.core.ViewerStatus
 
@@ -2080,9 +2082,8 @@ open class PrototypeActivity : ComponentActivity() {
         val resume = if (replay) replayResumeTargetMs(retry.retrying, retry.replayPositionMs, savedReplayResume[index]) else null
         if (resume != null) {
             if (resumeStatus == null) {
-                val duration = snapshot.durationMs ?: return
-                if (duration <= 0) return
-                val requested = resume.coerceIn(0, duration - 1)
+                // A position beyond the item's length resumes just before its end.
+                val requested = replayResumeSeekMs(resume, snapshot.durationMs) ?: return
                 val plan = member.seekToMs(requested)
                 if (plan.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) || plan.targetMs != requested) {
                     failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.PLAYER_FAILED)); return
@@ -2229,8 +2230,9 @@ open class PrototypeActivity : ComponentActivity() {
                 setPlaybackIntent(false, PlaybackHealthIntent.PLAY_REFUSED)
                 return
             }
+            // The sibling buffers: wait for it (the shared core's rule, #1495).
             val peer = runCatching { retry.sibling.timingSnapshot() }.getOrNull()
-            if (peer != null && peer.playWhenReady && !peer.playing && peer.state in setOf(2, 3) && !peer.playingAd) {
+            if (rejoinWaits(peer?.core(), peer?.state == Player.STATE_BUFFERING)) {
                 playMessage = ViewerStatus.WaitingToRejoin
                 return
             }

@@ -78,6 +78,17 @@ pub fn viewer_mix_nudge(mix: ViewerMix, delta: i64) -> ViewerMix {
     }
 }
 
+const MIX_MIDDLE: i32 = 50;
+
+/// Centre mix: the balance back to the middle, keeping the volume and mutes.
+#[export]
+pub fn viewer_mix_centre(mix: ViewerMix) -> ViewerMix {
+    ViewerMix {
+        balance: MIX_MIDDLE,
+        ..mix
+    }
+}
+
 /// A rectangle in the host's pixels, relative to the viewer.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,7 +164,10 @@ fn within(value: i32, low: i32, high: i32) -> i32 {
 }
 
 fn unit(value: f64) -> f32 {
-    let value = value as f32;
+    unit_f32(value as f32)
+}
+
+fn unit_f32(value: f32) -> f32 {
     if value.is_nan() {
         0.0
     } else {
@@ -238,6 +252,74 @@ pub fn two_feed_bounds(input: TwoFeedBoundsInput) -> TwoFeedBounds {
             b: primary,
         }
     }
+}
+
+/// Where the floating feed sits, 0 to 1 along each axis of its travel
+/// (`floating_x`, `floating_y` of [`TwoFeedBoundsInput`]).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FloatingFeedPosition {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// The floating feed starts at the top right.
+#[export]
+pub fn floating_default() -> FloatingFeedPosition {
+    FloatingFeedPosition { x: 1.0, y: 0.0 }
+}
+
+/// Where a dragged floating feed sits: its `left` and `top` in pixels within
+/// its travel (the range less its own size), each within 0 to 1. An axis
+/// without travel is 0. In single precision, as Android.
+#[export]
+pub fn floating_from_drag(
+    left: f64,
+    top: f64,
+    travel_x: i32,
+    travel_y: i32,
+) -> FloatingFeedPosition {
+    let along = |offset: f64, travel: i32| {
+        if travel > 0 {
+            f64::from(unit_f32(offset as f32 / travel as f32))
+        } else {
+            0.0
+        }
+    };
+    FloatingFeedPosition {
+        x: along(left, travel_x),
+        y: along(top, travel_y),
+    }
+}
+
+/// What a tap on a feed does.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FeedTapAction {
+    /// The floating feed swaps with the primary one at once; it has no double tap.
+    Swap,
+    /// An ordinary tap on the video (skip or toggle the controls).
+    VideoTap,
+}
+
+/// A pair's floating feed (landscape, not the primary) swaps on a tap;
+/// every other tap is a video tap.
+#[export]
+pub fn feed_tap_action(landscape: bool, paired: bool, tapped_primary: bool) -> FeedTapAction {
+    if landscape && paired && !tapped_primary {
+        FeedTapAction::Swap
+    } else {
+        FeedTapAction::VideoTap
+    }
+}
+
+/// Whether a press that has moved `dx`, `dy` since it went down drags the
+/// floating feed: either axis beyond `slop` (Android's touch slop test).
+/// Android passes its system touch slop; other hosts the
+/// `drag_slop_dp` of [`crate::viewer_interaction`].
+#[export]
+pub fn feed_drag_started(dx: f64, dy: f64, slop: f64) -> bool {
+    dx.abs() > slop || dy.abs() > slop
 }
 
 /// Whether an open panel takes space from the video or floats over it.
@@ -493,6 +575,36 @@ pub fn viewer_notice_timing() -> ViewerNoticeTiming {
 }
 
 const NOTICE_SHOWN_MS: i64 = 3_000;
+const NOTICE_MAX_WIDTH_DP: i32 = 480;
+const NOTICE_SIDE_MARGINS_DP: i32 = 32;
+const NOTICE_GAP_DP: i32 = 8;
+
+/// Where a status notice sits: its top, and its widest.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ViewerNoticePlace {
+    pub top: i32,
+    pub max_width: i32,
+}
+
+/// A status notice is centred over the stage, 8 dp below where the top bar
+/// (`top_bar_height`) appears, at most 480 dp wide and 16 dp clear of each
+/// side of the stage. `density` is pixels per dp (1 for CSS pixels).
+#[export]
+pub fn viewer_notice_place(
+    stage_width: i32,
+    top_bar_height: i32,
+    density: f64,
+) -> ViewerNoticePlace {
+    ViewerNoticePlace {
+        top: top_bar_height.saturating_add(px(NOTICE_GAP_DP, density)),
+        max_width: px(NOTICE_MAX_WIDTH_DP, density).min(
+            stage_width
+                .saturating_sub(px(NOTICE_SIDE_MARGINS_DP, density))
+                .max(0),
+        ),
+    }
+}
 
 /// One feed's availability, by its host name.
 #[export]

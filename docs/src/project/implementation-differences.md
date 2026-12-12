@@ -510,8 +510,14 @@ callbacks; the browser adapter enables Shaka 5.3.2's quality observer and projec
 `mediaqualitychanged` metadata associated with buffered content at its polled
 playhead. The browser explicitly identifies this `last-sdk-buffered-playhead` basis,
 keeps it separate from requested/selected tracks and omits unsupported or unknown
-numeric properties. Neither the event nor selected tracks establish decoder or
-acoustic output. This mechanism adds no Quality controls, saved preferences,
+numeric properties. A stream's RFC 6381 codecs string names its codec, and
+each number is kept within the limits, by the shared core's rules
+(`quality_codec_of_codecs`, `quality_format_limits`,
+[#1495](https://github.com/altendky/tachiai/issues/1495)); Android reads a
+MIME type with the same limits (`quality_track_of_format`). `formats.ts`
+serves the page and the ABEMA provider frame, which cannot compile the core,
+so it keeps a copy tested against the core's vectors and limits. Neither the
+event nor selected tracks establish decoder or acoustic output. This mechanism adds no Quality controls, saved preferences,
 provider requests or approved UX exception. Its
 [fixture scope and limits](web-pair-fixture.md#buffered-format-observations)
 remain distinct from product/provider acceptance.
@@ -541,7 +547,13 @@ The browser fixture follows the native Fit toggle, stage reservations,
 floating avoidance and responsive panel formulas using CSS logical pixels
 and measured DOM toolbar/content heights. Android uses its View measurement in
 dp; the implemented Fit/reservation rules keep the same panel threshold,
-minimum targets, capped scroll body and normalized floating position. Since
+minimum targets, capped scroll body and normalized floating position. As on
+Android, only the floating feed drags, once a press moves past the slop on
+either axis; a press on the main pane that moves still taps
+([#1495](https://github.com/altendky/tachiai/issues/1495)). Each player
+starts at the core's default mix for one feed (`viewer_mix_default`) until
+the viewer applies its mix; the ABEMA provider frame, which cannot compile
+the core, starts at a copy tested against it (`starting-volume.ts`). Since
 [#656 step 1](prototype-ux.md#playback-overlay--656-step-1), only an open Timing
 or Quality panel reserves space on both; basic controls and Audio/Status float
 over the video. Both split the controls into a top bar and a bottom transport
@@ -645,6 +657,18 @@ differ:
   desktop app may not hold one; this is unverified.
 - The web refuses a provider whose route is not ready before the viewer opens,
   so no feed carries a provider startup failure.
+- A retried feed rejoins a partner requested playing by Android's rules
+  ([#1495](https://github.com/altendky/tachiai/issues/1495)): it waits while
+  the partner buffers, outside an advertisement (the shared core's
+  `rejoin_waits`, as Android's `playReadyFeeds`), then plays only once its
+  own media is ready and the core's `rejoin_ready` holds, as Android's
+  `rejoin`; otherwise it stays paused, the partner plays on and Play is
+  refused. A browser feed has no separate buffering state: a prepared
+  partner that is requested playing but not playing counts as buffering.
+  The web looks again every move poll rather than on the partner's change,
+  and waits up to the core's restore-ready limit for the replacement's media,
+  where Android plays only a prepared feed. Web samples report no
+  advertisement, so the advertisement conditions never apply there.
 - Media manifest and segment requests use the shared core's limits
   ([#1263](https://github.com/altendky/tachiai/issues/1263)). Android's
   player limits connecting (5 s) and each wait for bytes (10 s). A browser

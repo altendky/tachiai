@@ -16,6 +16,7 @@ import { ProviderDefaultQuality } from './provider-quality';
 import { ABEMA_SOURCE_ID } from './provider-catalogue';
 import { protectedAppBinding } from './abema-protected-binding';
 import { ABEMA_UNBOUNDED_MS, abemaAppScope, abemaAppTimer, type AbemaAppScope } from './abema-app-scope';
+import { PROVIDER_FRAME_STARTING_VOLUME, startingVolume } from './starting-volume';
 
 export type AbemaProtectedPlaybackOptions = {
   fetch: typeof fetch;
@@ -102,6 +103,7 @@ export class AbemaProtectedPlayback {
       this.preparationTimer = setTimeout(() => { try { policy.fail('LIMIT'); } catch {} void this.close(); }, Math.min(30000, remaining));
       const video = this.video = document.createElement('video');
       video.playsInline = true; video.muted = true; video.setAttribute('aria-label', 'Owned protected replay diagnostic media');
+      video.volume = this.viewer ? startingVolume(this.viewer.core) : PROVIDER_FRAME_STARTING_VOLUME;
       this.mount.append(video);
       const observer = this.viewer ?? this.provider;
       if (observer) for (const event of ['timeupdate', 'playing', 'pause', 'seeked', 'volumechange', 'resize'])

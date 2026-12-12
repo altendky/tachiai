@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { TimingCore } from '../src/player';
-import { coreTrack, validRequest, webTrack, type QualityKind } from '../src/quality';
+import { coreTrack, requestValid, validRequest, webTrack, type QualityKind } from '../src/quality';
 
 async function open(page: Page, duplicate = true) {
   await page.goto('pair.html');
@@ -495,6 +495,7 @@ test('the web request check agrees with the shared core', () => {
     const track = input.request.track, request = track === null ? null : webTrack(track);
     if (track && request && fields.some(field => coreTrack(request)[field] !== track[field])) continue;
     expect(validRequest(request, input.kind), name).toBe(core.qualityRequestValid(input.kind, input.request));
+    expect(requestValid(core, request, input.kind), name).toBe(core.qualityRequestValid(input.kind, input.request));
     compared++;
   }
   expect(compared).toBeGreaterThan(15);

@@ -1,0 +1,164 @@
+{
+  "function": "rejoin_waits",
+  "description": "A retried feed waits to rejoin while its partner is requested playing but buffers (Android's playReadyFeeds, #737, #1495).",
+  "cases": [
+    {
+      "name": "the partner buffers",
+      "input": {
+        "peer": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": false,
+          "playRequested": true,
+          "playing": false,
+          "speed": "stopped"
+        },
+        "peerBuffering": true
+      },
+      "expected": true
+    },
+    {
+      "name": "the partner is ready but not yet playing",
+      "input": {
+        "peer": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": false,
+          "speed": "stopped"
+        },
+        "peerBuffering": false
+      },
+      "expected": true
+    },
+    {
+      "name": "the partner plays",
+      "input": {
+        "peer": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "peerBuffering": false
+      },
+      "expected": false
+    },
+    {
+      "name": "the partner is paused",
+      "input": {
+        "peer": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "stopped"
+        },
+        "peerBuffering": false
+      },
+      "expected": false
+    },
+    {
+      "name": "the partner plays an advertisement",
+      "input": {
+        "peer": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": true,
+          "ready": false,
+          "playRequested": true,
+          "playing": false,
+          "speed": "stopped"
+        },
+        "peerBuffering": true
+      },
+      "expected": false
+    },
+    {
+      "name": "the partner is idle",
+      "input": {
+        "peer": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": false,
+          "playRequested": true,
+          "playing": false,
+          "speed": "stopped"
+        },
+        "peerBuffering": false
+      },
+      "expected": false
+    },
+    {
+      "name": "no partner",
+      "input": {
+        "peer": null,
+        "peerBuffering": true
+      },
+      "expected": false
+    }
+  ]
+}

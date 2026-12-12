@@ -7,6 +7,7 @@ import net.fstab.tachiai.core.ViewerOverlayInput
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.scrubPreviewPlace as coreScrubPreviewPlace
 import net.fstab.tachiai.core.scrubPreviewSize as coreScrubPreviewSize
+import net.fstab.tachiai.core.viewerNoticePlace as coreViewerNoticePlace
 import net.fstab.tachiai.core.viewerNoticeText
 import net.fstab.tachiai.core.viewerNoticeTiming
 import net.fstab.tachiai.core.viewerNoticesNext
@@ -53,6 +54,11 @@ internal fun scrubPreviewSize(width: Int, density: Float, horizontalPadding: Int
 // 8 dp inside the bottom bar.
 internal fun scrubPreviewPlace(size: ViewerRect, bar: ViewerRect, rowTop: Int, thumbX: Int, density: Float): ViewerRect =
     coreScrubPreviewPlace(size.toCore(), bar.toCore(), rowTop, thumbX, density.toDouble()).toViewer()
+
+// A status notice: centred over the stage, 8 dp below where the top bar
+// appears, at most 480 dp wide and 16 dp clear of each side.
+internal fun viewerNoticePlace(stageWidth: Int, topBarHeight: Int, density: Float) =
+    coreViewerNoticePlace(stageWidth, topBarHeight, density.toDouble())
 
 // Panel content scrolls within 60% of the height and the space between bars.
 internal fun viewerSheetCap(height: Int, topBarHeight: Int, bottomBarHeight: Int): Int =

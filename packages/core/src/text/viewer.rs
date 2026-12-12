@@ -312,6 +312,12 @@ pub enum ViewerLine {
         scope: Option<QualityScope>,
         requested: Option<QualityRequest>,
     },
+    /// A quality field's heading in the web's drop-down form (UX-024),
+    /// "A · Video".
+    QualityLegend {
+        side: FeedSide,
+        media: QualityKind,
+    },
     /// A feed pane's accessibility name; a pair's floating feed swaps on tap.
     FeedDescription {
         label: String,
@@ -470,6 +476,17 @@ pub fn viewer_text(line: ViewerLine) -> Text {
         L::ResetStreamDefaultDescription { label, media } => format!(
             "Reset {label} stream {} default to Auto; retain feed override",
             kind(media)
+        ),
+        L::QualityLegend { side, media } => format!(
+            "{} · {}",
+            match side {
+                FeedSide::A => "A",
+                FeedSide::B => "B",
+            },
+            match media {
+                QualityKind::Video => "Video",
+                QualityKind::Audio => "Audio",
+            }
         ),
         L::QualityChooseDescription {
             label,

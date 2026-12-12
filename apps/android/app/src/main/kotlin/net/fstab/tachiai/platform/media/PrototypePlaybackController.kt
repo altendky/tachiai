@@ -13,6 +13,7 @@ import net.fstab.tachiai.core.ViewerTransportMode
 import net.fstab.tachiai.core.pairMoveNext
 import net.fstab.tachiai.core.liveCatchUpNext
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.rejoinReady
 import net.fstab.tachiai.core.viewerStatusText
 import net.fstab.tachiai.core.viewerTransportMode
 import net.fstab.tachiai.core.viewerTransportModeStatus
@@ -170,17 +171,13 @@ internal class PrototypePlaybackController(
         fun current() = !closed && transportGeneration == began && pair === originalPair && !busy &&
             member(side) === replacement && member(siblingSide) === sibling
         fun admittedNow() = current() && allowed() && admitted(replacement) && admitted(sibling) && current()
+        // Both ready outside an advertisement, the sibling plainly playing and
+        // a live replacement within its window: the shared core's rule (#1495).
         fun ready(): Boolean {
             if (!admittedNow()) return false
             val target = snapshot(replacement)
             val peer = snapshot(sibling)
-            if (!admittedNow() || target == null || peer == null || target.state != 3 || target.playingAd ||
-                peer.state != 3 || peer.playingAd || !peer.playing || !peer.playWhenReady) return false
-            if (target.live || target.dynamic) {
-                val position = target.positionMs
-                val duration = target.durationMs
-                if (position == null || duration == null || duration <= 0 || position !in 0..duration) return false
-            }
+            if (!admittedNow() || !rejoinReady(target?.core(), peer?.core())) return false
             return current()
         }
         if (!ready()) return false

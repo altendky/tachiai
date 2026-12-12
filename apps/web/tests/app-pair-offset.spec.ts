@@ -81,10 +81,10 @@ test('swapping the slots flips the offset and correspondence; identical sources 
   const displayed = { offsetMs: -26_400, enabled: false, correspondence };
   const reversed = { offsetMs: 26_400, enabled: false, correspondence: { aMs: correspondence.bMs, bMs: correspondence.aMs, aLive: false, bLive: true,
     aTimeline: correspondence.bTimeline, bTimeline: correspondence.aTimeline, residualMs: -3_400 } };
-  const canonical = direct.toCanonicalPreference(displayed)!;
-  expect(reverse.toCanonicalPreference(reversed)).toEqual(canonical);
-  expect(direct.toDisplayPreference(canonical)).toEqual(displayed);
-  expect(reverse.toDisplayPreference(canonical)).toEqual(reversed);
+  const canonical = direct.toCanonicalPreference(core, displayed)!;
+  expect(reverse.toCanonicalPreference(core, reversed)).toEqual(canonical);
+  expect(direct.toDisplayPreference(core, canonical)).toEqual(displayed);
+  expect(reverse.toDisplayPreference(core, canonical)).toEqual(reversed);
   const duplicate = identityOf(a, a);
   expect(duplicate.toCanonical(26_400)).toBe(26_400);
 });

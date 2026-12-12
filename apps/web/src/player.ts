@@ -5,6 +5,7 @@ import { PlayerQuality, type QualityPreferences, type QualitySnapshot } from './
 import { relativePlan as planRelative, dispatchRelativeSeek, seekTo as settleSeek } from './player-commands';
 import { failureObservation, playbackFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import type { FeedObservation } from './feed-failure';
+import { startingVolume } from './starting-volume';
 
 export type TimingCore = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type SessionState = 'loading' | 'ready' | 'failed' | 'disposed';
@@ -122,6 +123,7 @@ export class BrowserPlayer implements PlayerAdapter, PlayerSession {
     this.quality = new PlayerQuality(core);
     this.video.playsInline = true;
     this.video.muted = true;
+    this.video.volume = startingVolume(core);
     this.video.setAttribute('aria-label', 'Controlled fixture playback');
     for (const event of ['timeupdate', 'playing', 'pause', 'seeked', 'volumechange', 'resize']) {
       this.video.addEventListener(event, () => this.publish(), { signal: this.lifetime.signal });

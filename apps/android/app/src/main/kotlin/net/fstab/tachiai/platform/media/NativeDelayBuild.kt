@@ -1,12 +1,11 @@
 package net.fstab.tachiai.platform.media
 
 import net.fstab.tachiai.core.DelayBuildPlan
-import net.fstab.tachiai.core.delayBuildCountdown
 import net.fstab.tachiai.core.delayBuildNeedMs
 import net.fstab.tachiai.core.delayBuildPlan
 import net.fstab.tachiai.core.delayBuildRecordedMs
 import net.fstab.tachiai.core.delayBuildRemainingMs
-import net.fstab.tachiai.core.countdownClockText
+import net.fstab.tachiai.core.delayBuildPaneText
 import net.fstab.tachiai.core.ViewerStatus
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.timingConstants
@@ -105,8 +104,6 @@ internal data class NativeDelayBuildEnd(val side: NativeMixedSide, val completed
     val message: String get() = viewerStatusText(status).render()
 }
 
-// "1:30", whole seconds rounded up so it reaches 0:00 only as the feed resumes.
-internal fun formatDelayBuildRemaining(remainingMs: Long): String = countdownClockText(delayBuildCountdown(remainingMs)).render()
-
-// "Building delay… 1:30"
-internal fun delayBuildLabel(remainingMs: Long): String = "Building delay… ${formatDelayBuildRemaining(remainingMs)}"
+// "Building delay… 1:30", whole seconds rounded up so it reaches 0:00 only
+// as the feed resumes (the shared core's wording).
+internal fun delayBuildLabel(remainingMs: Long): String = delayBuildPaneText(remainingMs).render()

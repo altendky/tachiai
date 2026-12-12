@@ -1,0 +1,57 @@
+{
+  "function": "viewer_mix_centre",
+  "description": "Centre mix returns the balance to the middle and keeps the volume and mutes.",
+  "cases": [
+    {
+      "name": "toward A",
+      "input": {
+        "mix": {
+          "overall": 80,
+          "balance": 10,
+          "muteA": false,
+          "muteB": false
+        }
+      },
+      "expected": {
+        "overall": 80,
+        "balance": 50,
+        "muteA": false,
+        "muteB": false
+      }
+    },
+    {
+      "name": "toward B, muted",
+      "input": {
+        "mix": {
+          "overall": 20,
+          "balance": 100,
+          "muteA": true,
+          "muteB": false
+        }
+      },
+      "expected": {
+        "overall": 20,
+        "balance": 50,
+        "muteA": true,
+        "muteB": false
+      }
+    },
+    {
+      "name": "already centred",
+      "input": {
+        "mix": {
+          "overall": 0,
+          "balance": 50,
+          "muteA": false,
+          "muteB": true
+        }
+      },
+      "expected": {
+        "overall": 0,
+        "balance": 50,
+        "muteA": false,
+        "muteB": true
+      }
+    }
+  ]
+}

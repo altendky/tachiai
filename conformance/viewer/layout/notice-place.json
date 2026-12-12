@@ -1,0 +1,66 @@
+{
+  "function": "viewer_notice_place",
+  "description": "A status notice sits 8 dp below the top bar, at most 480 dp wide and 16 dp clear of each side (Android's NativePairViewer measure and layout).",
+  "cases": [
+    {
+      "name": "a wide stage",
+      "input": {
+        "stageWidth": 1280,
+        "topBarHeight": 56,
+        "density": 1.0
+      },
+      "expected": {
+        "top": 64,
+        "maxWidth": 480
+      }
+    },
+    {
+      "name": "a narrow stage",
+      "input": {
+        "stageWidth": 360,
+        "topBarHeight": 56,
+        "density": 1.0
+      },
+      "expected": {
+        "top": 64,
+        "maxWidth": 328
+      }
+    },
+    {
+      "name": "density truncates as Android's dp",
+      "input": {
+        "stageWidth": 2400,
+        "topBarHeight": 147,
+        "density": 2.625
+      },
+      "expected": {
+        "top": 168,
+        "maxWidth": 1260
+      }
+    },
+    {
+      "name": "narrow at density",
+      "input": {
+        "stageWidth": 800,
+        "topBarHeight": 147,
+        "density": 2.625
+      },
+      "expected": {
+        "top": 168,
+        "maxWidth": 716
+      }
+    },
+    {
+      "name": "no room",
+      "input": {
+        "stageWidth": 20,
+        "topBarHeight": 0,
+        "density": 1.0
+      },
+      "expected": {
+        "top": 8,
+        "maxWidth": 0
+      }
+    }
+  ]
+}

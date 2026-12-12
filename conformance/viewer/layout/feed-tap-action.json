@@ -1,0 +1,42 @@
+{
+  "function": "feed_tap_action",
+  "description": "A pair's floating feed swaps on a tap; every other tap is a video tap (Android's pane click).",
+  "cases": [
+    {
+      "name": "the floating feed in landscape swaps",
+      "input": {
+        "landscape": true,
+        "paired": true,
+        "tappedPrimary": false
+      },
+      "expected": "swap"
+    },
+    {
+      "name": "the primary feed in landscape",
+      "input": {
+        "landscape": true,
+        "paired": true,
+        "tappedPrimary": true
+      },
+      "expected": "videoTap"
+    },
+    {
+      "name": "portrait has no floating feed",
+      "input": {
+        "landscape": false,
+        "paired": true,
+        "tappedPrimary": false
+      },
+      "expected": "videoTap"
+    },
+    {
+      "name": "a single feed",
+      "input": {
+        "landscape": true,
+        "paired": false,
+        "tappedPrimary": false
+      },
+      "expected": "videoTap"
+    }
+  ]
+}

@@ -2,8 +2,8 @@ import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { type CommandResult, type TimingCore } from './player';
 import { viewerMediaKeys } from './viewer-media-keys';
 import { PairFixture, SIDES, pairBounds, type MarkView, type PairObservation, type Side } from './pair';
-import { coreControl, coreRequest, coreTrack, sameRequest, type QualityKind } from './quality';
-import { panelSpace, viewerOverlayPlan, viewerPaneInsets, viewerSheetCap, viewerSheetWidth, viewerSideSheet,
+import { coreControl, coreRequest, coreTrack, type QualityKind } from './quality';
+import { panelSpace, viewerNoticePlace, viewerOverlayPlan, viewerPaneInsets, viewerSheetCap, viewerSheetWidth, viewerSideSheet,
   type ViewerOverlayPlan } from './viewer-layout';
 import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
 import type { PairBootstrap } from './pair-bootstrap';
@@ -233,7 +233,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     dock.style.setProperty('--top-bar-height', `${barHeights.top}px`);
     const aspect = (side: Side) => {
       const feed = state.feeds[side];
-      return feed && feed.width > 0 && feed.height > 0 ? feed.width / feed.height : 16 / 9;
+      // Unknown (0) is the core's 16:9.
+      return feed && feed.width > 0 && feed.height > 0 ? feed.width / feed.height : 0;
     };
     const bounds = pairBounds(core, next.stage.width, next.stage.height, landscape(), state.primary,
       state.floating, aspect('A'), aspect('B'), next.floatingRight, next.floatingBottom, next.floatingTop);
@@ -248,9 +249,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       element(`message-${side}`).style.padding = `${insets.top}px ${insets.right}px ${insets.bottom}px 0`;
     }
     // Notices are centred over the video, below where the top bar appears.
-    const notice = element('viewer-notice');
-    Object.assign(notice.style, { top: `${barHeights.top + 8}px`, left: `${next.stage.width / 2}px`,
-      maxWidth: `${Math.min(480, Math.max(0, next.stage.width - 32))}px` });
+    const notice = element('viewer-notice'), place = viewerNoticePlace(core, next.stage.width, barHeights.top);
+    Object.assign(notice.style, { top: `${place.top}px`, left: `${next.stage.width / 2}px`, maxWidth: `${place.maxWidth}px` });
   };
 
   const restoreFocus = (target: HTMLElement | undefined) => {
@@ -392,7 +392,6 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       for (const kind of ['video', 'audio'] as const) {
         const field = `quality-${side}-${kind}`, read = pair.readQuality(side, kind), control = feed?.quality[kind];
         const select = element<HTMLSelectElement>(field);
-        const options = control?.options ?? [];
         // The shared core lists and words the choices and the field (#991).
         const readback = core.qualityReadback(kind, coreRequest(read.streamDefault),
           read.feedOverride === undefined ? null : coreRequest(read.feedOverride));
@@ -404,15 +403,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
             choice.choice.kind === 'streamDefault' ? 'inherit' : choice.choice.kind === 'auto' ? 'auto' : String(index - 2))));
           select.dataset.options = signature;
         }
-        const index = read.feedOverride ? options.findIndex(option => sameRequest(option, read.feedOverride!)) : -1;
-        if (read.feedOverride && index < 0) {
-          let unavailable = select.querySelector('option[value="unavailable"]');
-          if (!unavailable) {
-            unavailable = new Option(`Unavailable request · ${renderText(core.qualityRequestText(coreRequest(read.feedOverride)))}`, 'unavailable');
-            select.append(unavailable);
-          }
-        } else select.querySelector('option[value="unavailable"]')?.remove();
-        select.value = read.feedOverride === undefined ? 'inherit' : read.feedOverride === null ? 'auto' : index < 0 ? 'unavailable' : String(index);
+        // The core's checked choice; as Android's, an override that is not
+        // among the choices checks none (#1495).
+        select.selectedIndex = choices.findIndex(choice => choice.checked);
         select.setAttribute('aria-label', say({ kind: 'qualityChooseDescription', label: labels[side], media: kind, scope: readback.scope,
           requested: readback.effective }));
         element(`${field}-save`).setAttribute('aria-label', say({ kind: 'saveStreamDefaultDescription', label: labels[side], media: kind }));
@@ -553,7 +546,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
 
   for (const side of SIDES) for (const kind of ['video', 'audio'] as const) {
     const id = `quality-${side}-${kind}`, field = document.createElement('fieldset'), legend = document.createElement('legend');
-    legend.textContent = `${side} · ${kind === 'video' ? 'Video' : 'Audio'}`;
+    legend.textContent = say({ kind: 'qualityLegend', side: coreSide(side), media: kind });
     const select = document.createElement('select'); select.id = id;
     select.onchange = () => {
       const option = pair.observe().feeds[side]?.quality[kind].options[Number(select.value)];
@@ -956,7 +949,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   element('stop-dialog-message').textContent = picker({ kind: 'stopPlaybackDetail' });
   element('keep-watching').textContent = picker({ kind: 'keepWatching' });
   element('confirm-stop').textContent = picker({ kind: 'stop' });
-  element('centre').onclick = () => { pair.setMix({ balance: 50 }); reveal(); };
+  element('centre').onclick = () => { pair.setMix({ balance: core.viewerMixCentre(pair.observe().mix).balance }); reveal(); };
   for (const key of ['overall', 'balance'] as const) {
     element<HTMLInputElement>(key).oninput = () => { pair.setMix({ [key]: Number(element<HTMLInputElement>(key).value) }); reveal(); };
   }
@@ -1013,19 +1006,24 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     pane.onpointermove = (event) => {
       if (!current(event) || !gesture || !event.isPrimary) return;
       const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
-      if (Math.hypot(dx, dy) > interaction.dragSlopDp) gesture.moving = true;
-      if (!gesture.moving || !landscape() || !pair.paired || side === pair.observe().primary) return;
+      // As Android, only the floating feed drags, after the per-axis touch
+      // slop test; a move on the main pane still taps (#1495).
+      if (core.feedTapAction(landscape(), pair.paired, side === pair.observe().primary) !== 'swap') return;
+      if (core.feedDragStarted(dx, dy, interaction.dragSlopDp)) gesture.moving = true;
+      if (!gesture.moving) return;
       const size = pane.getBoundingClientRect(), top = measuredLayout?.floatingTop ?? 0;
       const tx = (measuredLayout?.floatingRight ?? stage.clientWidth) - size.width;
       const ty = (measuredLayout?.floatingBottom ?? stage.clientHeight) - top - size.height;
-      pair.moveFloating(tx > 0 ? (gesture.left + dx) / tx : 0, ty > 0 ? (gesture.top + dy - top) / ty : 0);
+      // As Android, the core takes whole pixels of travel.
+      const position = core.floatingFromDrag(gesture.left + dx, gesture.top + dy - top, Math.round(tx), Math.round(ty));
+      pair.moveFloating(position.x, position.y);
     };
     pane.onpointerup = (event) => {
       if (!current(event) || !gesture) return;
       const tap = !gesture.moving && event.isPrimary && event.button === 0;
       reset();
       if (tap) {
-        if (landscape() && pair.paired && side !== pair.observe().primary) { pair.swap(); reveal(); }
+        if (core.feedTapAction(landscape(), pair.paired, side === pair.observe().primary) === 'swap') { pair.swap(); reveal(); }
         else videoTap(event);
       }
     };

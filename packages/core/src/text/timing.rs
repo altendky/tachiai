@@ -93,6 +93,14 @@ pub fn countdown_clock_text(clock: CountdownClock) -> Text {
     Text::from(format!("{}:{:02}", clock.minutes, clock.seconds))
 }
 
+/// The held feed's pane while its delay builds, "Building delay… 1:30".
+#[export]
+pub fn delay_build_pane_text(remaining_ms: i64) -> Text {
+    Text::from("Building delay… ").append(countdown_clock_text(crate::delay_build_countdown(
+        remaining_ms,
+    )))
+}
+
 /// Why a skip, Live or Start over moved nothing, naming the feed of a pair
 /// that prevented it.
 #[export]

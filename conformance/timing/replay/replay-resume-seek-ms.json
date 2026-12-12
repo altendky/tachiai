@@ -1,0 +1,62 @@
+{
+  "function": "replay_resume_seek_ms",
+  "description": "Where a ready replay seeks to resume: within the item, a position beyond its length just before its end (Android's PrototypeActivity resume).",
+  "cases": [
+    {
+      "name": "within the item",
+      "input": {
+        "targetMs": 8000,
+        "durationMs": 60000
+      },
+      "expected": 8000
+    },
+    {
+      "name": "beyond its length",
+      "input": {
+        "targetMs": 90000,
+        "durationMs": 60000
+      },
+      "expected": 59999
+    },
+    {
+      "name": "at its length",
+      "input": {
+        "targetMs": 60000,
+        "durationMs": 60000
+      },
+      "expected": 59999
+    },
+    {
+      "name": "before its start",
+      "input": {
+        "targetMs": -5,
+        "durationMs": 60000
+      },
+      "expected": 0
+    },
+    {
+      "name": "length unknown",
+      "input": {
+        "targetMs": 8000,
+        "durationMs": null
+      },
+      "expected": null
+    },
+    {
+      "name": "length zero",
+      "input": {
+        "targetMs": 8000,
+        "durationMs": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "one millisecond long",
+      "input": {
+        "targetMs": 500,
+        "durationMs": 1
+      },
+      "expected": 0
+    }
+  ]
+}

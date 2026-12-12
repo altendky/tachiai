@@ -1,0 +1,84 @@
+{
+  "function": "floating_from_drag",
+  "description": "A dragged floating feed's position over its travel, within 0 to 1 (Android's FloatingPosition.fromPixels).",
+  "cases": [
+    {
+      "name": "within its travel",
+      "input": {
+        "left": 100.0,
+        "top": 50.0,
+        "travelX": 400,
+        "travelY": 200
+      },
+      "expected": {
+        "x": 0.25,
+        "y": 0.25
+      }
+    },
+    {
+      "name": "at the far corner",
+      "input": {
+        "left": 400.0,
+        "top": 200.0,
+        "travelX": 400,
+        "travelY": 200
+      },
+      "expected": {
+        "x": 1.0,
+        "y": 1.0
+      }
+    },
+    {
+      "name": "past the far edges",
+      "input": {
+        "left": 900.0,
+        "top": 300.5,
+        "travelX": 400,
+        "travelY": 200
+      },
+      "expected": {
+        "x": 1.0,
+        "y": 1.0
+      }
+    },
+    {
+      "name": "before the near edges",
+      "input": {
+        "left": -30.0,
+        "top": -0.5,
+        "travelX": 400,
+        "travelY": 200
+      },
+      "expected": {
+        "x": 0.0,
+        "y": 0.0
+      }
+    },
+    {
+      "name": "no travel is 0",
+      "input": {
+        "left": 120.0,
+        "top": 60.0,
+        "travelX": 0,
+        "travelY": -5
+      },
+      "expected": {
+        "x": 0.0,
+        "y": 0.0
+      }
+    },
+    {
+      "name": "fractional pixels",
+      "input": {
+        "left": 50.5,
+        "top": 25.25,
+        "travelX": 101,
+        "travelY": 101
+      },
+      "expected": {
+        "x": 0.5,
+        "y": 0.25
+      }
+    }
+  ]
+}

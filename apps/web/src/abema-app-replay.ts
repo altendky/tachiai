@@ -1,5 +1,5 @@
 import { abemaAppExact } from './abema-app-json';
-import { AbemaAppLiveRefusal } from './abema-app-live';
+import { abemaAppRefusedBy } from './abema-app-live';
 import { abemaAppEpisode } from './abema-app-scope';
 import type { AbemaMediaCore, AbemaProviderCore, AbemaQueryPair } from './abema-media-core';
 
@@ -29,7 +29,7 @@ export function eligibleAbemaAppReplay(core: AbemaProviderCore, body: string, me
   episodeId = ABEMA_APP_REPLAY, configured = true): AbemaAppEligibility {
   let eligibility: ReturnType<AbemaProviderCore['abemaReplayEligibility']>;
   try { eligibility = core.abemaReplayEligibility(body, episodeId, configured, now); } catch (error) {
-    if ((error as { detail?: { kind?: unknown } } | null)?.detail?.kind === 'ineligible') throw new AbemaAppLiveRefusal('unsupported-media');
+    if ((error as { detail?: { kind?: unknown } } | null)?.detail?.kind === 'ineligible') abemaAppRefusedBy(core, error);
     return refused();
   }
   if (!abemaAppEpisode(episodeId) || metadata.id !== episodeId || !object(metadata.playback) || metadata.playback.arin !== eligibility.arin) return refused();

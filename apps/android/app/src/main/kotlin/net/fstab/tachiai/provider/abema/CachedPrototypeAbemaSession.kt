@@ -80,7 +80,12 @@ import net.fstab.tachiai.presentation.providerMedia
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.ProviderMediaEvent
-import net.fstab.tachiai.core.abemaSetupRequestEvent
+import net.fstab.tachiai.core.AbemaBootstrapFailureInput
+import net.fstab.tachiai.core.AbemaHelperState
+import net.fstab.tachiai.core.AbemaPreparationRefusal
+import net.fstab.tachiai.core.abemaBootstrapFeedFailure
+import net.fstab.tachiai.core.abemaHelperState
+import net.fstab.tachiai.feature.presentation.toPrototype
 import net.fstab.tachiai.provider.catalog.CatalogResource
 import net.fstab.tachiai.provider.abema.account.AndroidAbemaAccountAccessClient
 import net.fstab.tachiai.provider.abema.account.AbemaAccountAccessIpc
@@ -253,7 +258,7 @@ internal class CachedPrototypeAbemaSession(
     private var documentStarted = false
     private var preparingNative = false
     private var lastEvent: PrototypeFeedEvent? = null
-    private var lastHelperState: String? = null
+    private var lastHelperState: AbemaHelperState? = null
     private var lastMetadata: String? = null
     private val helperEvidence = AbemaCachedHelperEvidence()
     private val firstFailure = PrototypeFeedFailureLatch()
@@ -809,26 +814,25 @@ internal class CachedPrototypeAbemaSession(
         }
         view.evaluateJavascript("window['$name']?.status() || 'UNAVAILABLE'") { raw ->
             if (!current(run) || SystemClock.elapsedRealtime() >= readinessDeadline || !allows(view.url)) return@evaluateJavascript
-            val state = quoted(raw, 100)?.takeIf { it in setOf("WAITING_SESSION", "WAITING_ACCOUNT", "WAITING_SOURCE", "READY",
-                "WORKING", "RESPONSE", "FAILED", "STOPPED", "UNAVAILABLE") } ?: "FAILED"
+            val state = abemaHelperState(quoted(raw, 100))
             if (lastHelperState != state) { lastHelperState = state; record(DiagnosticKey.HELPER to state) }
             pollMetadata(run, readinessDeadline) { metadata ->
                 if (helperEvidence.firstFailure != AbemaCachedHelperFailure.NONE) {
                     fail(helperFailure ?: PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_FAILED)); return@pollMetadata
                 }
                 when (state) {
-                    "READY" -> if (!helperEvidence.permitsPreparation(state, metadata)) fail()
+                    AbemaHelperState.READY -> if (!helperEvidence.permitsPreparation(state.name, metadata)) fail()
                         else if (!preparingNative) { preparingNative = true; prepareNative(run) }
-                    "WAITING_ACCOUNT" -> {
+                    AbemaHelperState.WAITING_ACCOUNT -> {
                         if (deferredAccount.hostReady(run) && !hostReadyRecorded) {
                             hostReadyRecorded = true; record(DiagnosticKey.STARTUP to "HOST_READY")
                         }
                         deliverAccount(run)
                         handler.postDelayed({ waitForHelper(run, readinessDeadline) }, 100)
                     }
-                    "WAITING_SESSION", "WAITING_SOURCE", "UNAVAILABLE" -> {
+                    AbemaHelperState.WAITING_SESSION, AbemaHelperState.WAITING_SOURCE, AbemaHelperState.UNAVAILABLE -> {
                         // The page waits for Kotlin to drive its media token and source.
-                        if (state == "WAITING_SESSION" && metadata?.phase == "MEDIA_TOKEN") bootstrapDriver(run).start()
+                        if (state == AbemaHelperState.WAITING_SESSION && metadata?.phase == "MEDIA_TOKEN") bootstrapDriver(run).start()
                         if (!awaitingAccount) emit(PrototypeFeedEvent.WAITING_PROVIDER)
                         handler.postDelayed({ waitForHelper(run, readinessDeadline) }, 100)
                     }
@@ -869,28 +873,18 @@ internal class CachedPrototypeAbemaSession(
             // viewing (#632) are waited for, not journaled as failures.
             if (first && value.phase != "SLOT_NOT_STARTED" && value.phase != "CHANNEL_UNAVAILABLE") diagnostics.reportCategory(FailureStage.CACHED_ABEMA_SOURCE_PREPARE,
                 value.failure.diagnosticCategory())
-            val phase = value.phase
-            val http = value.http
             val diagnostic = value.closedSummary()
             if (lastMetadata != diagnostic) { lastMetadata = diagnostic; record(value.closedFields()) }
-            // The helper's last request, as the core's rule takes it (#1185).
-            val request = value.setupRequest()?.let(::abemaSetupRequestEvent)
-            if (first || helperEvidence.firstFailure == AbemaCachedHelperFailure.NONE) helperFailure = when {
-                value.failure == AbemaCachedHelperFailure.TIMER_EXPIRED -> PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_TIMEOUT)
-                value.failure == AbemaCachedHelperFailure.OWNED_CANCELLED -> PrototypeFeedFailure(PrototypeFailureReason.STOPPED)
-                request == ProviderMediaEvent.REQUEST_FAILED -> PrototypeFeedFailure(request.feedReason(0))
-                request != null -> request.feedReason(http).let { PrototypeFeedFailure(it, httpStatus = it.failureHttpStatus(http)) }
-                // A future slot (#587): the viewer waits for its start.
-                phase == "SLOT_NOT_STARTED" -> PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET,
-                    scheduledStartEpochMs = value.startAtEpochSeconds?.let { it * 1000 })
-                // The provider isn't opening this channel for viewing (#632).
-                phase == "CHANNEL_UNAVAILABLE" -> PrototypeFeedFailure(PrototypeFailureReason.CHANNEL_NOT_OPEN)
-                phase == "SOURCE_SESSION_REQUIRED" || phase == "SOURCE_MODE_UNSUPPORTED" ||
-                    phase.startsWith("REPLAY_") || phase.startsWith("SLOT_") ->
-                    PrototypeFeedFailure(PrototypeFailureReason.UNSUPPORTED_MEDIA)
-                phase == "LICENSE" -> PrototypeFeedFailure(PrototypeFailureReason.LICENSE_FAILED)
-                else -> null
-            }
+            // The helper's evidence as the core's table takes it (#1185, #1498):
+            // its timer, a cancellation, its last request, then its phase (a
+            // future slot waits for its start, #587; a channel ABEMA isn't
+            // opening waits too, #632).
+            if (first || helperEvidence.firstFailure == AbemaCachedHelperFailure.NONE) helperFailure =
+                abemaBootstrapFeedFailure(AbemaBootstrapFailureInput(
+                    timedOut = value.failure == AbemaCachedHelperFailure.TIMER_EXPIRED,
+                    cancelled = value.failure == AbemaCachedHelperFailure.OWNED_CANCELLED,
+                    request = value.setupRequest(), refusal = AbemaPreparationRefusal.Phase(value.phase),
+                    scheduledStartEpochMs = value.startAtEpochSeconds?.let { it * 1000 }))?.toPrototype()
             onRead(value)
         }
     }

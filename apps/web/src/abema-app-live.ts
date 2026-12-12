@@ -1,28 +1,37 @@
 import { abemaAppExact } from './abema-app-json';
 import type { AbemaMediaCore, AbemaProviderCore } from './abema-media-core';
 import type { AbemaLiveContent } from './abema-protected-binding';
-import type { FeedFailureReason } from './feed-failure';
+import { webFeedReason, type FeedFailureReason } from './feed-failure';
+import type { AbemaPreparationRefusal } from '../../../build/core/web/tachiai_core_web.js';
 
 // Guest live channel and broadcast slot admission (#885): the shared core
 // reads the answers as Android's native-bootstrap.js prepareChannelSource,
 // prepareSlotSource and requireSlotRegion do (#1300), for a genuine guest on
 // the legacy channel path.
 
-// A refusal. A notice names Android's own feed reason for the same refusal;
-// a slot that hasn't started carries its scheduled start (#587).
-export type AbemaAppLiveNotice = Extract<FeedFailureReason, 'not-live-yet' | 'channel-not-open' | 'unsupported-media' | 'preparation-failed'>;
+// A refusal: the provider's refusal for the core's ABEMA failure table, and
+// the notice that table names for it alone, Android's own feed reason for
+// the same refusal (abema_bootstrap_feed_failure, #1498); a slot that hasn't
+// started carries its scheduled start (#587).
+export type AbemaAppRefusalCore = Pick<AbemaProviderCore, 'abemaBootstrapFeedFailure'>;
 export class AbemaAppLiveRefusal extends Error {
-  constructor(readonly notice?: AbemaAppLiveNotice, readonly startMs?: number) { super('ABEMA live preparation refused.'); this.name = 'AbemaAppLiveRefusal'; }
+  readonly notice?: FeedFailureReason;
+  constructor(readonly refusal?: AbemaPreparationRefusal, readonly startMs?: number, core?: AbemaAppRefusalCore) {
+    super('ABEMA live preparation refused.'); this.name = 'AbemaAppLiveRefusal';
+    const failure = refusal && core?.abemaBootstrapFeedFailure({ timedOut: false, cancelled: false, request: null, refusal,
+      scheduledStartEpochMs: startMs ?? null });
+    if (failure) this.notice = webFeedReason(failure.reason);
+  }
 }
-const refuse = (notice?: AbemaAppLiveNotice, startMs?: number): never => { throw new AbemaAppLiveRefusal(notice, startMs); };
-// The core's refusal, as the notice Android's viewer shows for it: a channel
-// ABEMA isn't opening (#632) is waited for; Android refuses DRM channels
-// (CHANNEL_DRM_REFUSED), which its viewer shows as its generic preparation
-// failure; a slot's SLOT_* refusals are its unsupported-media message.
-const refusedBy = (error: unknown): never => {
+const refuse = (core?: AbemaAppRefusalCore, refusal?: AbemaPreparationRefusal, startMs?: number): never => {
+  throw new AbemaAppLiveRefusal(refusal, startMs, core);
+};
+// The core's refusal of an answer, as the provider's refusal: a channel ABEMA
+// isn't opening (#632), a DRM channel (Android's CHANNEL_DRM_REFUSED) or
+// content not free to this viewer (Android's REPLAY_* and SLOT_* refusals).
+export const abemaAppRefusedBy = (core: AbemaAppRefusalCore, error: unknown): never => {
   const kind = (error as { detail?: { kind?: unknown } } | null)?.detail?.kind;
-  return refuse(kind === 'channelClosed' ? 'channel-not-open' : kind === 'channelDrm' ? 'preparation-failed' :
-    kind === 'ineligible' ? 'unsupported-media' : undefined);
+  return refuse(core, kind === 'channelClosed' || kind === 'channelDrm' || kind === 'ineligible' ? { kind } : undefined);
 };
 
 export interface AbemaAppLivePlaylists { dash: string; yospace?: { dash?: string } }
@@ -34,7 +43,7 @@ export const ABEMA_APP_CLEARKEY = 'https://license.p-c3-e.abema-tv.com/abematv-d
 // prepareChannelSource for a configured guest channel: the channel list's
 // body, read by the core.
 export function abemaAppLiveChannel(core: AbemaProviderCore, body: string, channelId: string): AbemaAppLivePlaylists {
-  try { return playlistsOf(core.abemaLiveChannel(body, channelId)); } catch (error) { return refusedBy(error); }
+  try { return playlistsOf(core.abemaLiveChannel(body, channelId)); } catch (error) { return abemaAppRefusedBy(core, error); }
 }
 
 // requireSlotRegion: fixed public HTML read as data, never executed. Positive
@@ -55,9 +64,9 @@ export type AbemaAppSlotPlan = { mode: 'linear' } | { mode: 'catch-up'; playlist
 export function abemaAppSlotPlan(core: AbemaProviderCore, body: string, channelId: string, slotId: string, access: AbemaAppSlotAccess,
   now = Date.now()): AbemaAppSlotPlan {
   let plan: ReturnType<AbemaProviderCore['abemaSlotPlan']>;
-  try { plan = core.abemaSlotPlan(body, channelId, slotId, access, null, now); } catch (error) { return refusedBy(error); }
+  try { plan = core.abemaSlotPlan(body, channelId, slotId, access, null, now); } catch (error) { return abemaAppRefusedBy(core, error); }
   // Android's SLOT_NOT_STARTED: the viewer waits for the slot's start.
-  if (plan.kind === 'notStarted') return refuse('not-live-yet', plan.startMs);
+  if (plan.kind === 'notStarted') return refuse(core, { kind: 'notStarted' }, plan.startMs);
   if (plan.kind === 'linear') return { mode: 'linear' };
   if (plan.kind === 'catchUp') return { mode: 'catch-up', playlists: playlistsOf(plan.playlists), expiresAtMs: plan.expiresAtMs };
   // Chase play needs an account's Chase authority, which this never passes.

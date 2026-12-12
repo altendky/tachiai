@@ -1,0 +1,90 @@
+{
+  "function": "abema_helper_state",
+  "description": "The state Android's cached ABEMA helper reports (#1498, CachedPrototypeAbemaSession.waitForHelper); anything else, or nothing, is a failure.",
+  "cases": [
+    {
+      "name": "WAITING_SESSION",
+      "input": {
+        "status": "WAITING_SESSION"
+      },
+      "expected": "waitingSession"
+    },
+    {
+      "name": "WAITING_ACCOUNT",
+      "input": {
+        "status": "WAITING_ACCOUNT"
+      },
+      "expected": "waitingAccount"
+    },
+    {
+      "name": "WAITING_SOURCE",
+      "input": {
+        "status": "WAITING_SOURCE"
+      },
+      "expected": "waitingSource"
+    },
+    {
+      "name": "READY",
+      "input": {
+        "status": "READY"
+      },
+      "expected": "ready"
+    },
+    {
+      "name": "WORKING",
+      "input": {
+        "status": "WORKING"
+      },
+      "expected": "working"
+    },
+    {
+      "name": "RESPONSE",
+      "input": {
+        "status": "RESPONSE"
+      },
+      "expected": "response"
+    },
+    {
+      "name": "FAILED",
+      "input": {
+        "status": "FAILED"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "STOPPED",
+      "input": {
+        "status": "STOPPED"
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "UNAVAILABLE",
+      "input": {
+        "status": "UNAVAILABLE"
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "unknown",
+      "input": {
+        "status": "PLAYING"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "lower case",
+      "input": {
+        "status": "ready"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "nothing",
+      "input": {
+        "status": null
+      },
+      "expected": "failed"
+    }
+  ]
+}

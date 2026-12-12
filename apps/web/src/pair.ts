@@ -183,7 +183,7 @@ function mediaReady(player: PlayerSession | undefined): boolean {
 // The elapsed clock for waiting checks, in whole milliseconds as the core takes.
 const elapsedMs = () => Math.floor(performance.now());
 // A uniform jitter sample from 0 to the core's JITTER_SCALE.
-const waitingJitter = () => Math.floor(Math.random() * 1_000_001);
+const waitingJitter = (core: TimingCore) => Math.floor(Math.random() * (core.feedWaitingJitterScale() + 1));
 
 
 // Waits until a freshly loaded feed's media is ready, the feed stops being
@@ -486,7 +486,7 @@ export class PairFixture {
     const channel = source?.kind === 'provider' && source.channel === true;
     // No web provider looks up a scheduled start, so every check counts as looked up.
     this.applyWaiting(side, [plan.waitingAllowed ? { kind: 'failed', failure, channel, lookedUp: true, nowElapsedMs: elapsedMs(),
-      nowEpochMs: Date.now(), transientAccount: false, jitter: waitingJitter() } : { kind: 'cancel' }]);
+      nowEpochMs: Date.now(), transientAccount: false, jitter: waitingJitter(this.core) } : { kind: 'cancel' }]);
     // Play again starts an ended replay from its beginning, not its last position.
     if (plan.forgetReplayPosition) this.positions[side] = undefined;
     this.notAiring[side] = plan.notAiringChecked ? { run: this.feedRuns[side], at: Date.now() } : undefined;

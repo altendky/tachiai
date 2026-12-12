@@ -5,7 +5,7 @@ import { ROUTE_SWITCH_TAG, diagnosticFields, routeDiagnosticFields, routeProgres
 import { PER_SERVICE, RouteEngineHost, RouteRuns, type RouteCore, type RunEvent, type RunSink } from '#shared/route-engine-host';
 import type {
   ConfiguredRoute, FailureRoute, InstanceRoutes, RouteChoice, RouteConfigurationNames, RouteDispatchLimits, RouteTransportLimits, RouteSidecarRecord, RouteEffect, RouteFeedSlot, RouteFeedTransport, RoutePool, RouteSettings,
-  CleanupRecoveryPolicy, RouteAnswer, RouteEngineState, RouteEvent, RouteQuery, RouteStartupLimits, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, RunScope, ScopeOutcome,
+  CleanupRecoveryPolicy, PlaybackLimits, RouteAnswer, RouteEngineState, RouteEvent, RouteQuery, RouteStartupLimits, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, RunScope, ScopeOutcome,
 } from '../../../build/core/node/tachiai_core_web.js';
 import type { RouteResult, SavedRoute } from './route-store.js';
 import { RouteProcess, freshCredentials, routeKinds, type ProxyCredentials } from './route-process.js';
@@ -20,12 +20,21 @@ import { ROUTE_PROVIDERS, routeAllowedHosts, routeProviderHosts, routeProviderOf
 // The part of an Electron session the manager drives.
 export type ProxySession = Pick<Session, 'setProxy' | 'closeAllConnections'>;
 
+// A proxy install that outlasted its bound.
+const INSTALL_TIMED_OUT = Symbol('install timed out');
+function installed(work: Promise<void>, limitMs: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(INSTALL_TIMED_OUT), limitMs); })])
+    .finally(() => clearTimeout(timer));
+}
+
 // What the manager needs from the shared core's Node build (core.ts).
 export interface RouteManagerCore extends RouteCore, RouteHostCore, RouteSwitchCore {
   routePool(instance: InstanceRoutes): RoutePool;
   routeStartupStatus(progress: RouteStartupProgress): RouteStartupStatus;
   chromiumTransportEvidence(error: string): RouteTransportEvidence | null;
   cleanupRecoveryPolicy(): CleanupRecoveryPolicy;
+  playbackLimits(): PlaybackLimits;
   routeStartupLimits(): RouteStartupLimits;
   routeDispatchLimits(): RouteDispatchLimits;
   routeTransportLimits(): RouteTransportLimits;
@@ -530,10 +539,18 @@ export class RouteManager {
     if (!started || this.closing || !await this.pushTable(started)) {
       dispatcherEvent(started ? 'TABLE_FAILED' : 'START_FAILED'); await started?.stop(); await this.unproxied(); return false;
     }
+    // The session's proxy is installed within the core's route install
+    // bound, as Android's WebView proxy override (#1498). One that outlasts
+    // it is put back to the system network behind it.
     try {
-      await this.target.setProxy({ mode: 'fixed_servers', proxyRules: `127.0.0.1:${started.port}`, proxyBypassRules: this.bypass });
+      await installed(this.target.setProxy({ mode: 'fixed_servers', proxyRules: `127.0.0.1:${started.port}`, proxyBypassRules: this.bypass }),
+        this.core.playbackLimits().routeInstallMs);
       await this.target.closeAllConnections();
-    } catch { dispatcherEvent('PROXY_FAILED'); await started.stop(); await this.unproxied(); return false; }
+    } catch (error) {
+      dispatcherEvent('PROXY_FAILED'); await started.stop();
+      if (error === INSTALL_TIMED_OUT) await this.target.setProxy({ mode: 'system' }).catch(() => {});
+      await this.unproxied(); return false;
+    }
     this.proxy = { mode: 'fixed_servers', proxyRules: `127.0.0.1:${started.port}`, proxyBypassRules: this.bypass };
     await this.followProxy();
     if (started.exited) return false;
@@ -593,12 +610,14 @@ export class RouteManager {
   }
 
   // Sends the table and, once it is acknowledged, closes the session's
-  // connections, so none opened under the previous table is reused.
+  // connections, so none opened under the previous table is reused. The
+  // acknowledgement is the route's install, within the core's bound as
+  // Android's WebView proxy override (#1498).
   private async pushTable(target = this.dispatcher): Promise<boolean> {
     if (!target) return false;
     const states = Object.fromEntries(ROUTE_PROVIDERS.map(provider => [provider, carried(this.entry(provider))])) as Record<RouteProvider, string>;
     const routes = this.table(), revision = ++this.revision;
-    if (await target.apply(revision, { revision, routes })) {
+    if (await target.apply(revision, { revision, routes }, this.core.playbackLimits().routeInstallMs)) {
       const moved = ROUTE_PROVIDERS.some(provider => this.pushed[provider] !== states[provider]) || JSON.stringify(routes) !== this.lastTable;
       this.pushed = states; this.lastTable = JSON.stringify(routes);
       if (target === this.dispatcher && moved) { await this.target.closeAllConnections().catch(() => {}); await this.closeAttached(); }

@@ -1,0 +1,190 @@
+{
+  "function": "media_failure_replaces_fatal_evidence",
+  "description": "Whether a media failure after the player's first fatal error replaces that error's transport and HTTP evidence (#1498, Android's NativePlayerDiagnostics.recordFailure): an HTTP 401 or 403, or a TLS failure the host did not cancel.",
+  "cases": [
+    {
+      "name": "401",
+      "input": {
+        "httpStatus": 401,
+        "transport": null
+      },
+      "expected": true
+    },
+    {
+      "name": "403",
+      "input": {
+        "httpStatus": 403,
+        "transport": null
+      },
+      "expected": true
+    },
+    {
+      "name": "404",
+      "input": {
+        "httpStatus": 404,
+        "transport": null
+      },
+      "expected": false
+    },
+    {
+      "name": "500",
+      "input": {
+        "httpStatus": 500,
+        "transport": null
+      },
+      "expected": false
+    },
+    {
+      "name": "nothing",
+      "input": {
+        "httpStatus": null,
+        "transport": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a TLS failure",
+      "input": {
+        "httpStatus": null,
+        "transport": {
+          "failure": "tls",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "unknown",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a TLS handshake",
+      "input": {
+        "httpStatus": null,
+        "transport": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "tlsHandshake",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "an unverified peer",
+      "input": {
+        "httpStatus": null,
+        "transport": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "tlsPeer",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "another TLS kind",
+      "input": {
+        "httpStatus": null,
+        "transport": {
+          "failure": "connect",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "tlsOther",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a cancelled TLS failure",
+      "input": {
+        "httpStatus": null,
+        "transport": {
+          "failure": "tls",
+          "phase": "unknown",
+          "localCancellation": true,
+          "exceptionKind": "tlsHandshake",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a DNS failure",
+      "input": {
+        "httpStatus": null,
+        "transport": {
+          "failure": "dns",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a timeout",
+      "input": {
+        "httpStatus": null,
+        "transport": {
+          "failure": "timeout",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a transport cancellation",
+      "input": {
+        "httpStatus": null,
+        "transport": {
+          "failure": "cancelled",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "interruptedIo",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a cancelled request with a 403",
+      "input": {
+        "httpStatus": 403,
+        "transport": {
+          "failure": "cancelled",
+          "phase": "unknown",
+          "localCancellation": true,
+          "exceptionKind": "unknown",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": true
+    }
+  ]
+}

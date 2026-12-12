@@ -7,8 +7,9 @@ import type { RouteSidecarRecord, RouteTransportLimits } from '../../../build/co
 
 // The waits on a route process and the process's own bounds are the shared
 // core's route_transport_limits: readyMs above the native startup, applyMs
-// for an acknowledgement or a --kinds report, stopMs above the cleanup. The
-// process receives them in its configuration line.
+// for a --kinds report, stopMs above the cleanup. The process receives them
+// in its configuration line. An update's acknowledgement waits the caller's
+// bound, the core's route install bound (#1498).
 const LINE_LIMIT = 4096;
 
 export const routeCredential = () => {
@@ -113,11 +114,12 @@ export class RouteProcess {
     });
   }
 
-  // Sends one update line and waits for its acknowledgement.
-  apply(revision: number, update: object): Promise<boolean> {
+  // Sends one update line and waits at most `timeoutMs` for its
+  // acknowledgement.
+  apply(revision: number, update: object, timeoutMs: number): Promise<boolean> {
     if (this.exited || this.stopping) return Promise.resolve(false);
     return new Promise(resolve => {
-      const timer = setTimeout(() => { this.acks.delete(revision); resolve(false); }, this.limits.applyMs);
+      const timer = setTimeout(() => { this.acks.delete(revision); resolve(false); }, timeoutMs);
       this.acks.set(revision, applied => { clearTimeout(timer); resolve(applied); });
       try { this.child.stdin!.write(JSON.stringify(update) + '\n'); } catch { this.acks.get(revision)?.(false); this.acks.delete(revision); }
     });

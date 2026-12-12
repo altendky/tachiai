@@ -38,7 +38,7 @@ internal fun PrototypeFeedFailure.rateLimited(): Boolean = feedFailureRateLimite
 
 // The core's jitter sample scale: a sample of FEED_JITTER_SCALE delays a check
 // by a tenth of its interval, the most jitter adds.
-internal const val FEED_JITTER_SCALE = 1_000_000L
+internal val FEED_JITTER_SCALE = net.fstab.tachiai.core.feedWaitingJitterScale()
 
 internal enum class FeedWaitingTransientResult { WAITING, GAVE_UP, NOT_WAITING }
 

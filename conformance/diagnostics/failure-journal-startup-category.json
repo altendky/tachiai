@@ -1,0 +1,118 @@
+{
+  "function": "failure_journal_startup_category",
+  "description": "A provider startup refusal's journal category (#1498, Android's FailureJournal.startupCategory).",
+  "cases": [
+    {
+      "name": "transport",
+      "input": {
+        "startup": "transport"
+      },
+      "expected": "startupTransport"
+    },
+    {
+      "name": "configurationUnavailable",
+      "input": {
+        "startup": "configurationUnavailable"
+      },
+      "expected": "startupConfigurationUnavailable"
+    },
+    {
+      "name": "choiceRequired",
+      "input": {
+        "startup": "choiceRequired"
+      },
+      "expected": "startupChoiceRequired"
+    },
+    {
+      "name": "authentication",
+      "input": {
+        "startup": "authentication"
+      },
+      "expected": "startupAuthentication"
+    },
+    {
+      "name": "entitlement",
+      "input": {
+        "startup": "entitlement"
+      },
+      "expected": "startupEntitlement"
+    },
+    {
+      "name": "drm",
+      "input": {
+        "startup": "drm"
+      },
+      "expected": "startupDrm"
+    },
+    {
+      "name": "tls",
+      "input": {
+        "startup": "tls"
+      },
+      "expected": "startupTls"
+    },
+    {
+      "name": "region",
+      "input": {
+        "startup": "region"
+      },
+      "expected": "startupRegion"
+    },
+    {
+      "name": "http",
+      "input": {
+        "startup": "http"
+      },
+      "expected": "startupHttp"
+    },
+    {
+      "name": "rateLimited",
+      "input": {
+        "startup": "rateLimited"
+      },
+      "expected": "startupRateLimited"
+    },
+    {
+      "name": "malformed",
+      "input": {
+        "startup": "malformed"
+      },
+      "expected": "startupMalformed"
+    },
+    {
+      "name": "unknown",
+      "input": {
+        "startup": "unknown"
+      },
+      "expected": "startupUnknown"
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "startup": "cancelled"
+      },
+      "expected": "startupCancelled"
+    },
+    {
+      "name": "deadline",
+      "input": {
+        "startup": "deadline"
+      },
+      "expected": "startupDeadline"
+    },
+    {
+      "name": "revoked",
+      "input": {
+        "startup": "revoked"
+      },
+      "expected": "startupRevoked"
+    },
+    {
+      "name": "cleanupUnconfirmed",
+      "input": {
+        "startup": "cleanupUnconfirmed"
+      },
+      "expected": "startupCleanupUnconfirmed"
+    }
+  ]
+}

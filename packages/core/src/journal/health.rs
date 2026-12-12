@@ -57,6 +57,20 @@ pub enum PlaybackHealthIntent {
     Stop,
 }
 
+/// Whether what last set the feeds' play intent holds them: the user paused,
+/// audio focus was lost, the app left the foreground or playback stopped.
+/// A held viewer starts no automatic recovery (Android's viewer, #1498).
+#[export]
+pub fn playback_intent_holds_recovery(intent: PlaybackHealthIntent) -> bool {
+    matches!(
+        intent,
+        PlaybackHealthIntent::UserPause
+            | PlaybackHealthIntent::FocusLoss
+            | PlaybackHealthIntent::Background
+            | PlaybackHealthIntent::Stop
+    )
+}
+
 /// The native media operation a failure happened in (Android's
 /// `NativeFailureStage`).
 #[export]

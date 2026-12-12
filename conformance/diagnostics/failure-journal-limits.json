@@ -1,11 +1,11 @@
 {
   "function": "failure_journal_limits",
-  "description": "The failure journal's bounds (Android's FailureJournalCodec): 64 KiB, 128 records, seven days' retention, 4 causes, 8 frames, counts to 65 535, frame lines to 100 000 and 13-digit timestamps.",
+  "description": "The failure journal's bounds (Android's FailureJournalCodec): 64 KiB, 128 records, seven days' retention, 4 causes, 8 frames, counts to 65 535, frame lines to 100 000 13-digit timestamps, and stack captures of at most 64 elements of each of five errors (#1498).",
   "cases": [
     {
       "name": "limits",
       "input": {},
-      "expected": {"bytes":65536,"records":128,"retentionMs":604800000,"causes":4,"frames":8,"count":65535,"line":100000,"timestampMs":9999999999999}
+      "expected": {"bytes":65536,"records":128,"retentionMs":604800000,"causes":4,"frames":8,"count":65535,"line":100000,"timestampMs":9999999999999,"stackErrors":5,"stackFramesPerError":64}
     }
   ]
 }

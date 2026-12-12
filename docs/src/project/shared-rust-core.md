@@ -459,6 +459,11 @@ Android's alone. Converting kept each line's tag, keys and values, except:
 through the desktop app's diagnostics bridge (`installDiagnosticIpc`, checked
 by the web's `validDiagnosticEvent`); Android's own tags are not among them.
 
+`diagnostic_limits` (#1556) gives the bounds on a page's event before the
+core checks it again: at most 16 fields, keys of at most 32 and names of at
+most 64 UTF-16 code units. The page sends its events within them
+(`diagnosticEventFields`), and `validDiagnosticEvent` refuses any other.
+
 `diagnostic_event_line` (#1320) writes a line that leads with a bare event
 name, `tag EVENT key=value …`, as Android's renewal lines do
 (`TachiaiAbemaRenewal BROWSER_STALL lateMs=…`). The event is checked as a

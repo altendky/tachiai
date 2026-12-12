@@ -101,7 +101,8 @@ export type FailureLimitsCore = Pick<TimingCore, 'feedFailureLimits'>;
 
 // The only path into the Status panel: copies whitelisted own data fields
 // whose values belong to the closed sets above, and drops everything else.
-// Its routes are kept only within the core's limits, so not without them.
+// Its routes and a scheduled start are kept only within the core's limits,
+// so not without them.
 export function playbackFailureView(core: FailureLimitsCore | undefined, value: unknown): PlaybackFailure | undefined {
   try {
     if (!value || typeof value !== 'object') return undefined;
@@ -112,7 +113,7 @@ export function playbackFailureView(core: FailureLimitsCore | undefined, value: 
     if (workerStage) result.workerStage = workerStage;
     const reason = feedFailureReason(field(value, 'reason'));
     if (reason) result.reason = reason;
-    const start = scheduledStart(field(value, 'scheduledStartMs'));
+    const start = core ? scheduledStart(field(value, 'scheduledStartMs'), core.feedFailureLimits().scheduledStartEpochMs) : undefined;
     if (start !== undefined && reason === 'not-live-yet') result.scheduledStartMs = start;
     const category = member(PLAYER_FAILURE_CATEGORIES, field(value, 'playerCategory'));
     if (category && reason === 'player-failed') result.playerCategory = category;

@@ -273,6 +273,7 @@ functions! {
     twitch_unchecked_video_title(id);
     diagnostic_event_line(tag, event, fields);
     diagnostic_page_tags();
+    diagnostic_limits();
     diagnostic_line(tag, fields);
     operation_stats_limits();
     operation_stats_name_valid(kind, name);

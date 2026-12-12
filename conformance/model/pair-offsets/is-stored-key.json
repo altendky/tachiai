@@ -1,0 +1,55 @@
+{
+  "function": "is_stored_key",
+  "description": "Whether a value has the form of a stored pair-offset or replay-position key: 64 lowercase hex characters.",
+  "cases": [
+    {
+      "name": "a digest",
+      "input": {
+        "key": "abababababababababababababababababababababababababababababababab"
+      },
+      "expected": true
+    },
+    {
+      "name": "all zeros",
+      "input": {
+        "key": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expected": true
+    },
+    {
+      "name": "upper case",
+      "input": {
+        "key": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB"
+      },
+      "expected": false
+    },
+    {
+      "name": "too short",
+      "input": {
+        "key": "abababababababababababababababababababababababababababababababa"
+      },
+      "expected": false
+    },
+    {
+      "name": "too long",
+      "input": {
+        "key": "abababababababababababababababababababababababababababababababab0"
+      },
+      "expected": false
+    },
+    {
+      "name": "not hex",
+      "input": {
+        "key": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "key": ""
+      },
+      "expected": false
+    }
+  ]
+}

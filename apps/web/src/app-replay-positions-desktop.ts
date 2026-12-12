@@ -1,6 +1,7 @@
 import {
   parseReplayPositionItems, parseReplayPositions, type ReplayPositionStore, type StoredReplayPosition,
 } from './replay-position-record';
+import { loadAppModel } from './app-model-loader';
 
 // The desktop app's replay positions bridge (apps/desktop/src/preload.cts).
 // Remembered positions live in the desktop main process, encrypted with OS
@@ -22,21 +23,21 @@ const written = (result: unknown) => record(result, ['ok', 'value']) && result.o
 export class DesktopReplayPositions implements ReplayPositionStore {
   constructor(private readonly bridge: DesktopReplayPositionBridge) {}
   async read(items: readonly string[]): Promise<Map<string, number>> {
-    const wanted = parseReplayPositionItems(items, true);
+    const model = await loadAppModel(), wanted = parseReplayPositionItems(model, items, true);
     if (!wanted.length) return new Map();
     const result = await this.bridge.read(wanted);
     if (!record(result, ['ok', 'value']) || result.ok !== true) throw Error('Replay positions unavailable.');
-    const positions = parseReplayPositions(result.value);
+    const positions = parseReplayPositions(model, result.value);
     if (!positions.every(position => wanted.includes(position.item))) throw Error('Replay positions unavailable.');
     return new Map(positions.map(position => [position.item, position.positionMs]));
   }
   async record(positions: readonly StoredReplayPosition[]): Promise<void> {
-    const value = parseReplayPositions(positions);
+    const value = parseReplayPositions(await loadAppModel(), positions);
     if (!value.length) return;
     if (!written(await this.bridge.record(value))) throw Error('Replay positions not saved.');
   }
   async forget(items: readonly string[]): Promise<void> {
-    const value = parseReplayPositionItems(items);
+    const value = parseReplayPositionItems(await loadAppModel(), items);
     if (!value.length) return;
     if (!written(await this.bridge.forget(value))) throw Error('Replay positions not saved.');
   }

@@ -1,12 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createRequire } from 'node:module';
 import { DesktopReplayPositions } from '../src/app-replay-positions-desktop';
-import { MAX_REPLAY_POSITION_MS } from '../src/replay-position-record';
+import { provideAppModel } from '../src/app-model-loader';
+import type { TachiaiModel } from '../src/app-model';
 import { readFileSync } from 'node:fs';
 
 // Remembered replay positions (#655 part 2): the browser app's own encrypted
 // store, mirroring Android's ReplayPositionStoreTest, and the desktop bridge
 // adapter's reply checks.
 const key = (index: number) => index.toString(16).padStart(64, '0');
+// The desktop bridge adapter checks records with the model.
+const model: TachiaiModel = createRequire(import.meta.url)('../../../build/core/node/tachiai_model_web.js');
+provideAppModel(model);
+const MAX_REPLAY_POSITION_MS = model.modelLimits().maxReplayPositionMs;
 
 async function open(page: Page) {
   const origin = new URL(test.info().project.use.baseURL as string).origin;

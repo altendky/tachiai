@@ -551,7 +551,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const closed = () => {
       if (!open) { lifetime.abort(); return; }
       // As Android's, the dialog stays while the stream is saved.
-      if (discovery.link?.saving) { dialog.addEventListener('close', closed, { once: true }); dialog.showModal(); return; }
+      if (discovery.link?.saving) {
+        dialog.addEventListener('close', closed, { once: true });
+        openDialog(say({ kind: 'addByLink' })); content.append(field, preview, feedback, actions); return;
+      }
       open = false; lifetime.abort(); discovery.dismissLink();
     };
     dialog.addEventListener('close', closed, { once: true });

@@ -543,6 +543,33 @@ test('a refused continuation of the shown listing clears every listing and kept 
   expect((await callsSince(page, from)).filter(([query]) => query.collection === 'live')).toEqual([[{ collection: 'live' }, null]]);
 });
 
+test('the Add link dialog stays while its stream is saved; a failed save can be tried again, as Android', async ({ page }) => {
+  await boot(page);
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  const dialog = page.getByRole('dialog'), add = dialog.getByRole('button', { name: 'Add', exact: true });
+  await section(page, 'Configured streams').getByRole('button', { name: 'Add link', exact: true }).click();
+  await dialog.getByRole('textbox').fill('https://www.twitch.tv/videos/9');
+  await add.click();
+  await expect(dialog).toContainText('Looked up video');
+  // The save waits for the test, then is refused.
+  await page.evaluate(async () => {
+    const { AppConfigStore } = await import('/harness/src/app-config.ts'), t = (window as any).t, change = AppConfigStore.prototype.change;
+    AppConfigStore.prototype.change = function () { AppConfigStore.prototype.change = change; return new Promise((_, reject) => { t.refuse = () => reject(Error('Owned write refused')); }); };
+  });
+  await add.click();
+  await expect.poll(() => page.evaluate(() => !!(window as any).t.refuse)).toBe(true);
+  // A browser closes a modal dialog on a second Escape whatever the page asked.
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await page.evaluate(() => document.querySelector<HTMLDialogElement>('#app-dialog')!.close());
+  await expect(dialog).toContainText('Looked up video');
+  await expect(add).toBeDisabled();
+  await t(page, 't.refuse()');
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(section(page, 'Configured streams').locator('.configured-row')).toHaveCount(1);
+});
+
 test('eight child lists stack; a ninth is invalid input and reads nothing', async ({ page }) => {
   await boot(page);
   const find = section(page, 'Find streams');

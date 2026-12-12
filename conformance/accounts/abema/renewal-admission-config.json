@@ -1,0 +1,27 @@
+{
+  "function": "abema_renewal_admission_config",
+  "description": "Android's renewal admission: the readiness memo's lifetimes and the foreground retries' waits (#1553).",
+  "cases": [
+    {
+      "name": "android",
+      "input": {},
+      "expected": {
+        "readiness": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 10000,
+          "capacity": 32
+        },
+        "retry": {
+          "backoffMs": [
+            2000,
+            5000,
+            15000
+          ],
+          "minimumAttemptMs": 20000,
+          "windowMs": 90000
+        }
+      }
+    }
+  ]
+}

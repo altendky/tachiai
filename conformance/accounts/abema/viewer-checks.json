@@ -1,0 +1,14 @@
+{
+  "function": "abema_viewer_checks",
+  "description": "The ABEMA viewer startup's account reads, in order (Android prepareAbemaViewerStartup, #1553): the saved account's profile, then its email registration.",
+  "cases": [
+    {
+      "name": "profile then email",
+      "input": {},
+      "expected": [
+        "profile",
+        "emailRegistration"
+      ]
+    }
+  ]
+}

@@ -18,6 +18,7 @@ import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import net.fstab.tachiai.core.TwitchFollowingAnswer
+import net.fstab.tachiai.core.TwitchHelixQuery
 import net.fstab.tachiai.feature.connections.legacyProviderSettings
 import net.fstab.tachiai.feature.connections.providerInstanceStore
 import net.fstab.tachiai.platform.network.connectionProfileStore
@@ -100,9 +101,9 @@ class TwitchFollowingDeviceTest {
         }
         fun readOwner(): TwitchCatalogRouteOwner {
             requireStableRead()
-            return readTwitchCatalogRouteOwner(instanceId,
+            return captureTwitchCatalogRouteOwner(instanceId,
                 { requireStableRead(); providerInstanceStore(context).read { legacyProviderSettings(context) } },
-                { requireStableRead(); connectionProfileStore(context).selected(it) })
+                { ids -> ids.associateWith { requireStableRead(); connectionProfileStore(context).selected(it) } })
         }
         var before: Map<String, ByteArray>? = null
         val active = AtomicBoolean()
@@ -263,7 +264,7 @@ class TwitchFollowingDeviceTest {
                                     checkNotNull(next)
                                 }
                                 admitted(request.url.toExternalForm() ==
-                                    TwitchHelixRequest.followedStreams(checkNotNull(grant.userId), cursor).url.toExternalForm(),
+                                    TwitchHelixRequest.of(TwitchHelixQuery.FollowedStreams(checkNotNull(grant.userId), cursor)).url.toExternalForm(),
                                     ProbeFailure.STREAMS_SCOPE)
                                 if (cursor != null) admitted(consumedStreamsCursors.add(cursor), ProbeFailure.STREAMS_CYCLE)
                                 streamsRequests++

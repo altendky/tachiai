@@ -21,20 +21,7 @@ internal enum class PrototypeSource(
     TWITCH_LIVE(PrototypeService.TWITCH, PrototypePlaybackKind.LIVE, "Twitch · Izgonnabemei · Live", "izgonnabemei"),
     TWITCH_CHILLHOP_LIVE(PrototypeService.TWITCH, PrototypePlaybackKind.LIVE, "Twitch · Chillhop Radio · Live", "chillhopradio"),
     TWITCH_VIRTUAL_JAPAN_LIVE(PrototypeService.TWITCH, PrototypePlaybackKind.LIVE, "Twitch · Virtual Japan · Live", "virtualjapan"),
-    TWITCH_REPLAY(PrototypeService.TWITCH, PrototypePlaybackKind.REPLAY, "Twitch · Rocket League · Replay", "2080217716");
-
-    val optionTitle: String get() = title.removePrefix("${service.title} · ")
-}
-
-internal data class PrototypeSelection(
-    val a: PrototypeSource = PrototypeSource.ABEMA_LIVE,
-    val b: PrototypeSource = PrototypeSource.TWITCH_LIVE,
-    val aInstanceId: String = defaultProviderInstanceId(a.service),
-    val bInstanceId: String = defaultProviderInstanceId(b.service),
-) {
-    init { require(validProviderInstanceId(aInstanceId) && validProviderInstanceId(bInstanceId)) }
-    // Duplicate source choices are intentional: each slot owns a separate host.
-    val sources get() = listOf(a, b)
+    TWITCH_REPLAY(PrototypeService.TWITCH, PrototypePlaybackKind.REPLAY, "Twitch · Rocket League · Replay", "2080217716")
 }
 
 internal enum class PrototypeSlot { A, B }

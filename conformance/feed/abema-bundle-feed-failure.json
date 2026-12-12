@@ -1,0 +1,90 @@
+{
+  "function": "abema_bundle_feed_failure",
+  "description": "The reason a failed ABEMA public-bundle read ends its feed with (Android CachedPrototypeAbemaSession failHost, #1553).",
+  "cases": [
+    {
+      "name": "networkFailed",
+      "input": {
+        "failure": "networkFailed"
+      },
+      "expected": "networkFailed"
+    },
+    {
+      "name": "httpRefused",
+      "input": {
+        "failure": "httpRefused"
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "timeLimitReached",
+      "input": {
+        "failure": "timeLimitReached"
+      },
+      "expected": "preparationTimeout"
+    },
+    {
+      "name": "policyRefused",
+      "input": {
+        "failure": "policyRefused"
+      },
+      "expected": "mediaBlocked"
+    },
+    {
+      "name": "cookieHandlerRefused",
+      "input": {
+        "failure": "cookieHandlerRefused"
+      },
+      "expected": "mediaBlocked"
+    },
+    {
+      "name": "pinRefused",
+      "input": {
+        "failure": "pinRefused"
+      },
+      "expected": "unsupportedMedia"
+    },
+    {
+      "name": "sizeRefused",
+      "input": {
+        "failure": "sizeRefused"
+      },
+      "expected": "unsupportedMedia"
+    },
+    {
+      "name": "assetTypeRefused",
+      "input": {
+        "failure": "assetTypeRefused"
+      },
+      "expected": "unsupportedMedia"
+    },
+    {
+      "name": "cacheReadFailed",
+      "input": {
+        "failure": "cacheReadFailed"
+      },
+      "expected": "preparationFailed"
+    },
+    {
+      "name": "cacheWriteFailed",
+      "input": {
+        "failure": "cacheWriteFailed"
+      },
+      "expected": "preparationFailed"
+    },
+    {
+      "name": "downloadFailed",
+      "input": {
+        "failure": "downloadFailed"
+      },
+      "expected": "preparationFailed"
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "failure": "cancelled"
+      },
+      "expected": "preparationFailed"
+    }
+  ]
+}

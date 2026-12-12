@@ -1,6 +1,7 @@
 package net.fstab.tachiai.platform.media
 
 import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
+import net.fstab.tachiai.platform.diagnostics.discontinuityReasonName
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.DiagnosticField
 import androidx.media3.common.C
@@ -46,10 +47,11 @@ class NativeDashPeriodDiagnosticsTest {
     }
 
     @Test fun periodChangesUseClosedReasonsAndExplicitUnknowns() {
-        assertEquals("AUTO_TRANSITION", nativeDiscontinuityReason(Player.DISCONTINUITY_REASON_AUTO_TRANSITION))
-        assertEquals("SEEK_ADJUSTMENT", nativeDiscontinuityReason(Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT))
-        assertEquals("REMOVE", nativeDiscontinuityReason(Player.DISCONTINUITY_REASON_REMOVE))
-        assertEquals("OTHER", nativeDiscontinuityReason(99))
+        assertEquals("AUTO_TRANSITION", discontinuityReasonName(Player.DISCONTINUITY_REASON_AUTO_TRANSITION))
+        assertEquals("SEEK_ADJUSTMENT", discontinuityReasonName(Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT))
+        assertEquals("REMOVE", discontinuityReasonName(Player.DISCONTINUITY_REASON_REMOVE))
+        assertEquals("SILENCE_SKIP", discontinuityReasonName(Player.DISCONTINUITY_REASON_SILENCE_SKIP))
+        assertEquals("OTHER", discontinuityReasonName(99))
         assertEquals("event=PERIOD_CHANGE reason=AUTO_TRANSITION from=0 to=1 periods=3 jumpMs=0 ad=false drm=false",
             line(NativeDashPeriodChange("AUTO_TRANSITION", 0, 1, 3, 0, false, false).closedFields()))
         // An unknown jump or protection is left out (#1320).

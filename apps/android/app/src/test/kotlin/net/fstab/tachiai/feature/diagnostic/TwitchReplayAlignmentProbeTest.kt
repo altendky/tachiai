@@ -46,6 +46,5 @@ class TwitchReplayAlignmentProbeTest {
             .forEach { assertFalse(adapter.isProtectedMediaOriginAllowed(URI(it))) }
         val page = URI(adapter.browserRequest(ResourceLocator("unused")).url)
         assertNull(adapter.scriptFor(BrowserCommand.PLAY, page, page))
-        assertNull(adapter.focusScriptFor(page, page))
     }
 }

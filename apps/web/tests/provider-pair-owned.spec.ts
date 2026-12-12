@@ -152,7 +152,8 @@ test('Sources background during activation preserves the account; explicit page 
   await page.locator(`#source-A-${abema}`).check(); await page.locator(`#source-B-${twitch}`).check();
   await page.locator('#prepare-trial').click();
   await expect.poll(() => page.evaluate(() => (window as any).providerPairProof.observe().state)).toBe('challenge');
-  await expect(page.locator('#activate-link')).toHaveText('https://www.twitch.tv/activate');
+  // The core's activation link, with the code (#1552).
+  await expect(page.locator('#activate-link')).toHaveText('https://www.twitch.tv/activate?device-code=OWNED1234');
   await expect(page.locator('#activation a')).toHaveCount(0);
   await page.evaluate(() => window.pair.stop(true));
   expect(await page.evaluate(() => (window as any).providerPairProof.observe().state)).toBe('challenge');

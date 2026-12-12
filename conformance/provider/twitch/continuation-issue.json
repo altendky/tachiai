@@ -1,0 +1,36 @@
+{
+  "function": "twitch_continuation_issue",
+  "description": "The continuations kept once a page hands one out (TwitchProviderCatalog.page; the web's TwitchAppCatalog.browse): newest last, one per handle, at most 32.",
+  "cases": [
+    {
+      "name": "the first continuation",
+      "input": {"continuations": [], "continuation": {"handle": "h1", "scope": {"kind": "live"}, "owner": "o", "cursor": "c1", "visited": ["k1"]}},
+      "expected": [{"handle": "h1", "scope": {"kind": "live"}, "owner": "o", "cursor": "c1", "visited": ["k1"]}]
+    },
+    {
+      "name": "a newer continuation is kept last",
+      "input": {
+        "continuations": [{"handle": "h1", "scope": {"kind": "live"}, "owner": "o", "cursor": "c1", "visited": ["k1"]}],
+        "continuation": {"handle": "h2", "scope": {"kind": "search", "query": "sumo"}, "owner": "o", "cursor": "c2", "visited": ["k2"]}
+      },
+      "expected": [
+        {"handle": "h1", "scope": {"kind": "live"}, "owner": "o", "cursor": "c1", "visited": ["k1"]},
+        {"handle": "h2", "scope": {"kind": "search", "query": "sumo"}, "owner": "o", "cursor": "c2", "visited": ["k2"]}
+      ]
+    },
+    {
+      "name": "the same handle again replaces the first and moves last",
+      "input": {
+        "continuations": [
+          {"handle": "h1", "scope": {"kind": "live"}, "owner": "o", "cursor": "c1", "visited": ["k1"]},
+          {"handle": "h2", "scope": {"kind": "live"}, "owner": "o", "cursor": "c2", "visited": ["k2"]}
+        ],
+        "continuation": {"handle": "h1", "scope": {"kind": "live"}, "owner": "o", "cursor": "c3", "visited": ["k1", "k3"]}
+      },
+      "expected": [
+        {"handle": "h2", "scope": {"kind": "live"}, "owner": "o", "cursor": "c2", "visited": ["k2"]},
+        {"handle": "h1", "scope": {"kind": "live"}, "owner": "o", "cursor": "c3", "visited": ["k1", "k3"]}
+      ]
+    }
+  ]
+}

@@ -162,10 +162,9 @@ get('start').onclick = async () => {
     const challenge = await host.begin(selected);
     if (!active()) return;
     if (!/^[A-Z0-9]{4,16}$/.test(challenge.userCode)) throw new Error('Activation refused');
-    const link = new URL('https://www.twitch.tv/activate');
-    link.searchParams.set('public', 'true'); link.searchParams.set('device-code', challenge.userCode);
+    // The core's activation link, with the code (#1552).
     const anchor = get<HTMLAnchorElement>('activation-link');
-    anchor.href = link.href; anchor.textContent = `Activate Twitch code ${challenge.userCode}`;
+    anchor.href = challenge.link; anchor.textContent = `Activate Twitch code ${challenge.userCode}`;
     phase = 'activation-pending'; get('activation').hidden = false; render();
     pollTimer = window.setTimeout(poll, 1000);
   } catch { if (!retired) {phase = 'refused'; render(); await stop();} }

@@ -614,7 +614,8 @@ export class BrowserAppAccounts implements AppAccounts {
       if (!shelf) throw new AppCatalogError('NOT_VERIFIED');
       return shelf.browse(signal);
     }
-    if ('collection' in query && !['live', 'following'].includes(query.collection)) throw Error('Catalogue unavailable.');
+    // History is not verified, by the shared core's rule (#1552), as on Android.
+    if ('collection' in query && !['live', 'following', 'history'].includes(query.collection)) throw Error('Catalogue unavailable.');
     const account = this.owned(provider); this.shelves.get(account)?.dropSeed();
     return new TwitchAppCatalog(account).browse(query as TwitchAppQuery, account.userId(), cursor, signal);
   }

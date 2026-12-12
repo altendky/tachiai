@@ -13,7 +13,8 @@ import { twitchAppText } from './twitch-app-catalog';
 // grant. Only each video's ID, title and length are kept, in memory.
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type TwitchContinueCore = Pick<Core, 'twitchContinueWatching' | 'twitchContinueWatchingLimits' | 'twitchContinueWatchingPolicy' |
-  'twitchContinueWatchingProof' | 'twitchContinueWatchingRequest' | 'twitchGqlUrl'>;
+  'twitchContinueWatchingFirst' | 'twitchContinueWatchingNext' | 'twitchContinueWatchingFailure' | 'twitchAnswerAccepted' |
+  'twitchContinueWatchingRequest' | 'twitchGqlUrl'>;
 let loadingCore: Promise<TwitchContinueCore> | undefined;
 export function loadTwitchContinueCore(): Promise<TwitchContinueCore> {
   const loading = loadingCore ??= (async () => {
@@ -77,7 +78,9 @@ export class TwitchAppContinueWatching {
       shown.proven = true; return { entries };
     } catch (error) {
       shown.proven = false; shown.seed = undefined;
-      throw new AppCatalogError(twitchAppAccountFailureReason(error) === 'network' ? 'TEMPORARY' : 'NOT_VERIFIED');
+      // The shared core's failure rule (#1552), as on Android.
+      const network = twitchAppAccountFailureReason(error) === 'network', core = await this.load().catch(() => undefined);
+      throw new AppCatalogError(core?.twitchContinueWatchingFailure(network) === 'temporary' ? 'TEMPORARY' : 'NOT_VERIFIED');
     }
   }
   private async fetch(userId: string, prove: boolean, signal?: AbortSignal): Promise<Entry[]> {
@@ -85,12 +88,22 @@ export class TwitchAppContinueWatching {
     const deadline = AbortSignal.timeout(Number(policy.deadlineMs)), aborted = signal ? AbortSignal.any([signal, deadline]) : deadline;
     const request = (sentinel: boolean) => this.account.request(core.twitchGqlUrl(),
       { method: 'POST', body: core.twitchContinueWatchingRequest(), signal: aborted, continueWatching: sentinel ? 'sentinel' : 'token' });
-    if (prove) {
-      const denied = await request(true); await denied.body?.cancel();
-      if (!core.twitchContinueWatchingProof('sentinel', denied.status)) throw Error('Continue watching unavailable.');
+    // The shared core orders the requests and decides each answer (#1552).
+    let step = core.twitchContinueWatchingFirst(prove), response: Response;
+    for (;;) {
+      response = await request(step === 'sentinel');
+      const next = core.twitchContinueWatchingNext(step, response.status);
+      if (next.kind === 'read') break;
+      await response.body?.cancel();
+      if (next.kind === 'refused') throw Error('Continue watching unavailable.');
+      step = next.step;
     }
-    const response = await request(false);
-    if (!core.twitchContinueWatchingProof('token', response.status)) { await response.body?.cancel(); throw Error('Continue watching unavailable.'); }
+    // Android's answer rule: JSON with at most a UTF-8 charset. A browser's
+    // declared length counts the encoded body, and its transport already
+    // refuses a body of another length, so none is passed.
+    if (!core.twitchAnswerAccepted(response.headers.get('content-type'), null, null)) {
+      await response.body?.cancel(); throw Error('Continue watching unavailable.');
+    }
     const body = await twitchAppText(response, status => status === 200, core.twitchContinueWatchingLimits().responseBytes);
     if (aborted.aborted || this.account.userId() !== userId) throw Error('Continue watching unavailable.');
     return core.twitchContinueWatching(body, userId, Date.now()).map(video => ({

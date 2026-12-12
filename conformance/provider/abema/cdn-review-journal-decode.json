@@ -1,0 +1,133 @@
+{
+  "function": "abema_cdn_review_journal_decode",
+  "description": "An ABEMA CDN review journal's records (Android AbemaCdnReviewCodec.decode, #1553); nothing for anything this encoding does not write.",
+  "cases": [
+    {
+      "name": "no records",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n"
+      },
+      "expected": []
+    },
+    {
+      "name": "two records",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n123\tPENDING\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://fixture.example/<redacted-path>\n0\tAPPROVED\tSELECTED_MANIFEST\tABEMATV_AKAMAI_FAMILY\thttps://vod-abematv.akamaized.net/<redacted-path>\n"
+      },
+      "expected": [
+        {
+          "firstSeenMs": 123,
+          "decision": "pending",
+          "stage": "declaredMedia",
+          "rule": "unknownOrigin",
+          "pattern": "https://fixture.example/<redacted-path>"
+        },
+        {
+          "firstSeenMs": 0,
+          "decision": "approved",
+          "stage": "selectedManifest",
+          "rule": "abematvAkamaiFamily",
+          "pattern": "https://vod-abematv.akamaized.net/<redacted-path>"
+        }
+      ]
+    },
+    {
+      "name": "the wrong header",
+      "input": {
+        "text": "wrong-header\n123\tPENDING\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://fixture.example/<redacted-path>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "no final newline",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n123\tPENDING\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://fixture.example/<redacted-path>"
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty line",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a repeated observation",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n123\tPENDING\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://fixture.example/<redacted-path>\n5\tPENDING\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://fixture.example/<redacted-path>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a 14-digit time",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n12345678901234\tPENDING\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://fixture.example/<redacted-path>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "an unknown decision",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n123\tUNKNOWN\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://fixture.example/<redacted-path>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "an unknown stage",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n123\tPENDING\tUNKNOWN\tUNKNOWN_ORIGIN\thttps://fixture.example/<redacted-path>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "an unknown rule",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n123\tPENDING\tDECLARED_MEDIA\tUNKNOWN\thttps://fixture.example/<redacted-path>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a raw path",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n123\tPENDING\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://fixture.example/raw-path?token=synthetic\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "user info",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n123\tPENDING\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://user@fixture.example/<redacted-path>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a port",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n123\tPENDING\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://fixture.example:443/<redacted-path>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a character beyond ASCII",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n123\tPENDING\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://fixture.éxample/<redacted-path>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a control character",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n123\tPENDING\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://fixture.example/<redacted-path>\n\u0001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a sixth field",
+      "input": {
+        "text": "tachiai-abema-cdn-review-v1\n123\tPENDING\tDECLARED_MEDIA\tUNKNOWN_ORIGIN\thttps://fixture.example/<redacted-path>\textra\n"
+      },
+      "expected": null
+    }
+  ]
+}

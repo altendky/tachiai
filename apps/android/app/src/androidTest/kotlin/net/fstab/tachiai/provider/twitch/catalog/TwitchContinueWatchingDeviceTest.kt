@@ -95,9 +95,9 @@ class TwitchContinueWatchingDeviceTest {
         }
         fun readOwner(): TwitchCatalogRouteOwner {
             requireStableRead()
-            return readTwitchCatalogRouteOwner(instanceId,
+            return captureTwitchCatalogRouteOwner(instanceId,
                 { requireStableRead(); providerInstanceStore(context).read { legacyProviderSettings(context) } },
-                { requireStableRead(); connectionProfileStore(context).selected(it) })
+                { ids -> ids.associateWith { requireStableRead(); connectionProfileStore(context).selected(it) } })
         }
         var before: Map<String, ByteArray>? = null
         val active = AtomicBoolean()

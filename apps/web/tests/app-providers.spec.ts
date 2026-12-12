@@ -878,9 +878,10 @@ test('Twitch catalog retries a 503 once and follows each continuation once, as A
     return {
       retried: [retried.title, retried.durationSeconds, unavailable],
       twice: await failure(() => catalog.refresh({ kind: 'video', identity: '504', intent: 'VIDEO' }, signal)),
-      first: [first.entries.map(entry => entry.title), first.cursor],
-      repeated: await failure(() => catalog.browse({ search: 'four' }, undefined, 'same', signal)),
-      used: await failure(() => catalog.browse({ search: 'four' }, undefined, 'same', signal)),
+      // A continuation is a handle in place of Twitch's cursor, as on Android (#1552).
+      first: [first.entries.map(entry => entry.title), typeof first.cursor === 'string' && first.cursor !== 'same'],
+      repeated: await failure(() => catalog.browse({ search: 'four' }, undefined, first.cursor, signal)),
+      used: await failure(() => catalog.browse({ search: 'four' }, undefined, first.cursor, signal)),
       unknown: await failure(() => catalog.browse({ search: 'four' }, undefined, 'never-listed', signal)),
       otherListing: await failure(async () => {
         const { cursor } = await catalog.browse({ search: 'four' }, undefined, undefined, signal);
@@ -889,7 +890,7 @@ test('Twitch catalog retries a 503 once and follows each continuation once, as A
       search: await failure(() => catalog.browse({ search: 'four​' }, undefined, undefined, signal)),
     };
   });
-  expect(result).toEqual({ retried: ['Retried', 45, 2], twice: 'TEMPORARY', first: [['Four'], 'same'], repeated: 'TEMPORARY',
+  expect(result).toEqual({ retried: ['Retried', 45, 2], twice: 'TEMPORARY', first: [['Four'], true], repeated: 'TEMPORARY',
     used: 'INVALID_INPUT', unknown: 'INVALID_INPUT', otherListing: 'INVALID_INPUT', search: 'INVALID_INPUT' });
 });
 

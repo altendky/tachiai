@@ -4,7 +4,6 @@ import java.io.ByteArrayOutputStream
 import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
-import java.util.Locale
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -13,11 +12,13 @@ import java.util.concurrent.Executor
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import net.fstab.tachiai.core.TwitchApiRequest
+import net.fstab.tachiai.core.TwitchGqlRequest
+import net.fstab.tachiai.core.revealTwitchGqlHeaders
 import net.fstab.tachiai.core.twitchRequestLimits
+import net.fstab.tachiai.core.twitchAnswerAccepted
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.core.twitchContinueWatchingRequest
 import net.fstab.tachiai.core.twitchGqlUrl
-import net.fstab.tachiai.provider.twitch.SMART_TV_TWITCH_CLIENT_ID
 import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 internal enum class TwitchContinueWatchingFailure { POLICY_REFUSED, INVALID_RESPONSE, USER_MISMATCH, RESPONSE_LIMIT, NETWORK_FAILED, CANCELLED, CLEANUP_FAILED }
@@ -162,10 +163,10 @@ internal class TwitchContinueWatchingHttpTransport(
             val limits = twitchRequestLimits(TwitchApiRequest.GQL)
             connection.connectTimeout = limits.connectTimeoutMs.toInt(); connection.readTimeout = limits.readTimeoutMs.toInt()
             connection.requestMethod = "POST"; connection.doOutput = true
-            connection.setRequestProperty("Accept", "application/json")
-            connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            connection.setRequestProperty("Client-ID", SMART_TV_TWITCH_CLIENT_ID)
-            connection.setRequestProperty("Authorization", "OAuth $accessToken")
+            // The shared core's GraphQL headers (#1552).
+            val headers = revealTwitchGqlHeaders(TwitchGqlRequest.CONTINUE_WATCHING, accessToken)
+                ?: fail(TwitchContinueWatchingFailure.POLICY_REFUSED)
+            headers.forEach { connection.setRequestProperty(it.name, it.value) }
             val request = twitchContinueWatchingRequestBody
             connection.setFixedLengthStreamingMode(request.size)
             check()
@@ -176,12 +177,13 @@ internal class TwitchContinueWatchingHttpTransport(
             check(); val status = connection.responseCode; refuseProviderRedirect(connection, status); check()
             if (status !in 100..599) fail(TwitchContinueWatchingFailure.INVALID_RESPONSE)
             if (status != 200) { returning = true; return TwitchContinueWatchingResponse(status) }
-            val type = connection.contentType?.lowercase(Locale.ROOT)?.split(';')?.map(String::trim)
-            if (type == null || type.first() != "application/json" || type.drop(1).any { it != "charset=utf-8" })
-                fail(TwitchContinueWatchingFailure.INVALID_RESPONSE)
+            // The shared core's answer rule (#1552): JSON with at most a UTF-8
+            // charset, and a declared length unknown (-1) or above zero.
+            val type = connection.contentType
             val length = connection.contentLengthLong
+            val declared = length.takeIf { it != -1L }
+            if (!twitchAnswerAccepted(type, declared, null)) fail(TwitchContinueWatchingFailure.INVALID_RESPONSE)
             if (length > TWITCH_CONTINUE_WATCHING_BYTES) fail(TwitchContinueWatchingFailure.RESPONSE_LIMIT)
-            if (length < -1 || length == 0L) fail(TwitchContinueWatchingFailure.INVALID_RESPONSE)
             check(); val input = connection.inputStream
             owned.input = TwitchCollectionCleanupReceipt(input, java.io.InputStream::close, cleanupWaitMs)
             val bytes = ByteArrayOutputStream(); val buffer = ByteArray(4096)
@@ -193,7 +195,7 @@ internal class TwitchContinueWatchingHttpTransport(
             }
             val raw = bytes.toByteArray()
             try {
-                if (length >= 0 && raw.size.toLong() != length) fail(TwitchContinueWatchingFailure.INVALID_RESPONSE)
+                if (!twitchAnswerAccepted(type, declared, raw.size.toLong())) fail(TwitchContinueWatchingFailure.INVALID_RESPONSE)
                 val text = try { Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(raw)).toString() }
                 catch (_: java.nio.charset.CharacterCodingException) { fail(TwitchContinueWatchingFailure.INVALID_RESPONSE) }

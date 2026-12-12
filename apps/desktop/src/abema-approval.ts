@@ -52,6 +52,8 @@ interface View {
   // the window's layout.
   barContent?: number;
   layout: () => void;
+  // Android's owner watch: the attempt is checked at the core's interval.
+  watch?: NodeJS.Timeout;
 }
 // An automatic renewal's hidden browser (Android's AbemaRenewalBrowserService).
 interface Hidden {
@@ -141,6 +143,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     attempt.refused();
   }
   private discard(owned: Owned, view: View) {
+    clearInterval(view.watch);
     if (owned.view === view) { owned.view = undefined; owned.attempt = undefined; }
     if (!view.window.isDestroyed()) view.window.destroy();
     for (const contents of [view.page, view.bar]) if (!contents.isDestroyed()) contents.close();
@@ -362,6 +365,11 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     const view: View = { window, bar: bar.webContents, page: page.webContents, status: this.text.preparing, layout };
     layout(); window.on('resize', layout);
     owned.view = view; owned.attempt = attempt;
+    // Android's owner watch (#1553): besides a replaced route, a sign-in whose
+    // attempt stopped being current (ended or past its deadline) ends at the
+    // core's interval.
+    view.watch = setInterval(() => { if (owned.view === view && !attempt.current()) this.refuse(owned); },
+      this.core.abemaApprovalPolicy().ownerWatchMs);
     let closing = false;
     bar.webContents.on('did-finish-load', () => { if (!view.bar.isDestroyed()) view.bar.send(APPROVAL_BAR_CHANNELS.status, view.status); });
     // Closing the window is Return to Tachiai.
@@ -379,8 +387,18 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     void (async () => {
       if (fresh) {
         this.status(owned, this.text.clearing);
-        try { await owned.session.clearStorageData(); await owned.session.clearCache(); await owned.session.clearAuthCache(); }
-        catch { if (owned.view === view) this.refuse(owned); return; }
+        // Android's session reset deadline (#1553): clearing that does not
+        // finish within the core's limit ends the sign-in, as a failed one does.
+        let resetTimer: NodeJS.Timeout | undefined;
+        const resetDeadline = new Promise<never>((_resolve, reject) => {
+          resetTimer = setTimeout(() => reject(new Error('reset deadline')), this.core.abemaApprovalPolicy().sessionResetMs);
+        });
+        const clearing = (async () => {
+          await owned.session.clearStorageData(); await owned.session.clearCache(); await owned.session.clearAuthCache();
+        })();
+        clearing.catch(() => {}); // A late failure after the deadline has nothing left to end.
+        try { await Promise.race([clearing, resetDeadline]); } catch { if (owned.view === view) this.refuse(owned); return; }
+        finally { clearTimeout(resetTimer); }
         this.status(owned, this.text.preparing);
       }
       // ABEMA's route must carry the page from its first request. A profile

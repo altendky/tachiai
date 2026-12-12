@@ -10,11 +10,8 @@ import java.security.MessageDigest
 import net.fstab.tachiai.core.abemaPublicBundleLimits
 import net.fstab.tachiai.core.abemaPublicBundles
 
-internal enum class AbemaBundleFailure {
-    POLICY_REFUSED, PIN_REFUSED, SIZE_REFUSED, CACHE_READ_FAILED, CACHE_WRITE_FAILED,
-    DOWNLOAD_FAILED, NETWORK_FAILED, HTTP_REFUSED, COOKIE_HANDLER_REFUSED,
-    CANCELLED, TIME_LIMIT_REACHED, ASSET_TYPE_REFUSED,
-}
+// The shared core's bundle failures, which choose a feed's reason (#1553).
+internal typealias AbemaBundleFailure = net.fstab.tachiai.core.AbemaBundleFailure
 
 // No provider exception message, cause, response or stack can escape this boundary.
 internal class AbemaBundleException(val category: AbemaBundleFailure) : Exception(null, null, false, false)
@@ -58,7 +55,6 @@ internal class AbemaPublicBundleIdentity(
         fun bootstrapSupport() = pinned(AbemaPublicBundleAsset.BOOTSTRAP_SUPPORT)
         fun legacySource() = pinned(AbemaPublicBundleAsset.LEGACY_SOURCE)
         fun sourceUtilities() = pinned(AbemaPublicBundleAsset.SOURCE_UTILITIES)
-        fun csaiSupport() = pinned(AbemaPublicBundleAsset.CSAI_SUPPORT)
     }
     // The shared core's limit (#1374).
     val maximumBytes = ABEMA_PUBLIC_BUNDLE_LIMITS.maximumBytes

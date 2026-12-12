@@ -37,16 +37,17 @@ internal class AndroidPrivateSecretStore private constructor(context: Context, b
             return AndroidPrivateSecretStore(context, configuredProviderInstanceBindingName(id))
         }
         fun modelStreamList(context: Context, id: String): AndroidPrivateSecretStore {
-            return AndroidPrivateSecretStore(context, modelStreamListBindingName(id), limit = MODEL_DOCUMENT_LIMIT)
+            return AndroidPrivateSecretStore(context, modelStreamListBindingName(id), limit = MODEL_DOCUMENT_LIMITS.streamList.toInt())
         }
         fun twitchCatalogInstance(context: Context, id: String, reuseReadKey: Boolean = false): AndroidPrivateSecretStore {
             return AndroidPrivateSecretStore(context, twitchCatalogInstanceBindingName(id), reuseReadKey)
         }
         fun modelTwitchGrant(context: Context, id: String, reuseReadKey: Boolean = false): AndroidPrivateSecretStore {
-            return AndroidPrivateSecretStore(context, modelTwitchGrantBindingName(id), reuseReadKey, MODEL_DOCUMENT_LIMIT)
+            return AndroidPrivateSecretStore(context, modelTwitchGrantBindingName(id), reuseReadKey,
+                MODEL_DOCUMENT_LIMITS.twitchGrant.toInt())
         }
         fun modelAbemaGrant(context: Context, id: String): AndroidPrivateSecretStore {
-            return AndroidPrivateSecretStore(context, modelAbemaGrantBindingName(id), limit = MODEL_DOCUMENT_LIMIT)
+            return AndroidPrivateSecretStore(context, modelAbemaGrantBindingName(id), limit = MODEL_DOCUMENT_LIMITS.abemaGrant.toInt())
         }
         // The legacy ABEMA account record (AndroidAbemaAccountStorage's former
         // file, key and binding), read once for migration and then deleted.

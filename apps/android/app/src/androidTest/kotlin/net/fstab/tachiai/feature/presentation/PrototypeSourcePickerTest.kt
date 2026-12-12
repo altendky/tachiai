@@ -30,6 +30,7 @@ import net.fstab.tachiai.presentation.defaultSourceSetups
 import net.fstab.tachiai.presentation.defaultProviderInstances
 import net.fstab.tachiai.presentation.legacyConfiguredSources
 import net.fstab.tachiai.presentation.legacyTwitchLiveSource
+import net.fstab.tachiai.presentation.optionTitle
 import net.fstab.tachiai.provider.catalog.CatalogAvailability
 import net.fstab.tachiai.provider.catalog.CatalogIntent
 import org.junit.Assert.assertEquals

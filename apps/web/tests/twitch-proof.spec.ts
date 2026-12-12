@@ -392,7 +392,9 @@ test('explicit case set and provider media origins reject lookalikes and arbitra
 test('poll interval and slowdown are enforced without any hidden retry', async () => {
   const { session, calls, advance } = setup([challenge(), response({ error: 'authorization_pending' }, 400),
     response({ error: 'slow_down' }, 400)]);
-  expect(await session.begin()).toEqual({ userCode: 'TEST1234', expiresIn: 600, interval: 5 });
+  // The core's activation link from Twitch's verification URI (#1552).
+  expect(await session.begin()).toEqual({ userCode: 'TEST1234', link: 'https://www.twitch.tv/activate?public=true&device-code=TEST1234',
+    expiresIn: 600, interval: 5 });
   expect(await session.poll()).toBe('waiting');
   expect(calls).toHaveLength(1);
   advance(5000); expect(await session.poll()).toBe('pending');
@@ -445,7 +447,8 @@ for (const selected of ['live:virtualjapan', 'replay:2080217716'] as const) test
   expect(uri.searchParams.get('player_backend')).toBe('mediaplayer');
   const access = calls.at(-1)!;
   expect(access.url).toBe('https://gql.twitch.tv/gql');
-  expect(access.options.headers).toEqual({ 'Content-Type': 'application/json',
+  // The shared core's playback access headers (#1552), as Android sends them.
+  expect(access.options.headers).toEqual({ Accept: 'application/json', 'Content-Type': 'application/json',
     Authorization: 'OAuth synthetic-access-grant', 'Client-ID': '' });
   const query = JSON.parse(access.options.body as string);
   expect(query.variables).toEqual(live ? { login: 'virtualjapan', platform: 'web', playerType: 'site' } :

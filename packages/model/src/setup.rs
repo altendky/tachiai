@@ -3,10 +3,10 @@
 //! (the web). Each part is written without its own envelope.
 
 use crate::document::DocumentType;
-use crate::error::{DocumentError, ModelError, Reason, field, index};
+use crate::error::{DocumentError, ModelError, Reason, RecordError, field, index};
 use crate::export;
 use crate::json::{self, ExtraField, Json, ObjectReader, ObjectWriter};
-use crate::provider::ProviderRegistry;
+use crate::provider::{InstanceRecord, ProviderRegistry};
 use crate::selection::ViewerSelection;
 use crate::stream::{StreamList, check_stream_ids};
 use crate::text_settings::ProviderTextSettings;
@@ -209,6 +209,126 @@ pub fn setup_bundle_problem(bundle: SetupBundle) -> Option<ModelError> {
 #[export]
 pub fn setup_bundle_uncommitted_default() -> SetupBundle {
     SetupBundle::uncommitted_default()
+}
+
+impl SetupBundle {
+    /// The lists in registry order, one per instance.
+    fn ordered(mut self) -> Self {
+        let instances = &self.registry.instances;
+        self.streams
+            .sort_by_key(|list| instances.iter().position(|item| item.id == list.instance));
+        self
+    }
+
+    /// An instance's stream list, or a new empty one when it has none.
+    pub fn stream_list(&self, instance: &str) -> Result<StreamList, ModelError> {
+        if let Some(list) = self.streams.iter().find(|list| list.instance == instance) {
+            return Ok(list.clone());
+        }
+        let owner = self
+            .registry
+            .instance(instance)
+            .ok_or_else(|| ModelError::new("instance", Reason::NotFound))?;
+        StreamList::new(instance, owner.service.clone())
+    }
+
+    /// The bundle with `list` as its instance's stream list, in registry order.
+    pub fn with_stream_list(&self, list: StreamList) -> Result<Self, ModelError> {
+        if self.registry.instance(&list.instance).is_none() {
+            return Err(ModelError::new(field("list", "instance"), Reason::NotFound));
+        }
+        let mut next = self.clone();
+        next.streams.retain(|item| item.instance != list.instance);
+        next.streams.push(list);
+        Ok(next.ordered())
+    }
+
+    /// Reorders the instances this version shows (instances of a service it
+    /// does not offer keep their places at the end); the lists follow.
+    pub fn reorder_providers(&self, order: &[String]) -> Result<Self, ModelError> {
+        Ok(Self {
+            registry: self.registry.reorder_shown(order)?,
+            ..self.clone()
+        }
+        .ordered())
+    }
+
+    /// Removes an instance with its stream list and text settings entries.
+    /// Its grant records are the platform's to delete.
+    pub fn remove_provider(&self, id: &str) -> Result<Self, ModelError> {
+        let removal = self.registry.remove(id)?;
+        let mut next = Self {
+            registry: removal.registry,
+            ..self.clone()
+        };
+        for record in removal.records {
+            match record {
+                InstanceRecord::StreamList => next.streams.retain(|list| list.instance != id),
+                InstanceRecord::TextSettings => {
+                    next.text_settings = next.text_settings.without_instance(id)
+                }
+                InstanceRecord::AbemaGrant | InstanceRecord::TwitchGrant => {}
+            }
+        }
+        Ok(next)
+    }
+
+    /// The bundle with no stale A/B choice: a slot whose stream or instance
+    /// is gone is emptied, and an episode its stream no longer holds dropped.
+    pub fn resolved(&self) -> Self {
+        Self {
+            selection: self.selection.resolved_in(&self.registry, &self.streams),
+            ..self.clone()
+        }
+    }
+}
+
+/// An instance's stream list in the bundle, or a new empty one when it has
+/// none (`NotFound` for an instance the registry lacks).
+#[export]
+pub fn setup_bundle_stream_list(
+    bundle: SetupBundle,
+    instance: String,
+) -> Result<StreamList, RecordError> {
+    Ok(bundle.stream_list(&instance)?)
+}
+
+/// The bundle with `list` replacing its instance's stream list (or added),
+/// the lists kept in registry order.
+#[export]
+pub fn setup_bundle_set_stream_list(
+    bundle: SetupBundle,
+    list: StreamList,
+) -> Result<SetupBundle, RecordError> {
+    Ok(bundle.with_stream_list(list)?)
+}
+
+/// Reorders the instances this version shows to `order`, which names each
+/// exactly once; instances of a service it does not offer keep their places
+/// at the end, and the stream lists follow the new order.
+#[export]
+pub fn setup_bundle_reorder_providers(
+    bundle: SetupBundle,
+    order: Vec<String>,
+) -> Result<SetupBundle, RecordError> {
+    Ok(bundle.reorder_providers(&order)?)
+}
+
+/// Removes an instance and the bundle's records of it: its stream list and
+/// its text settings entries. Its grant records are the platform's.
+#[export]
+pub fn setup_bundle_remove_provider(
+    bundle: SetupBundle,
+    id: String,
+) -> Result<SetupBundle, RecordError> {
+    Ok(bundle.remove_provider(&id)?)
+}
+
+/// The bundle with its selection resolved against its registry and lists
+/// (`viewer_selection_resolved_in`): every changed setup is written so.
+#[export]
+pub fn setup_bundle_resolved(bundle: SetupBundle) -> SetupBundle {
+    bundle.resolved()
 }
 
 #[cfg(test)]

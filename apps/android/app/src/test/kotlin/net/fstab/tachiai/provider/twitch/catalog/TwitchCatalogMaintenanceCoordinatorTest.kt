@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.provider.twitch.DeviceAuthResponse
 import net.fstab.tachiai.provider.twitch.SMART_TV_TWITCH_CLIENT_ID
+import net.fstab.tachiai.provider.twitch.TWITCH_ACCOUNT_POLICY
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -99,7 +100,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
             var firstSignals = 0; var secondSignals = 0
             first.observeMaintenance { firstSignals++ }; second.observeMaintenance { secondSignals++ }
             val count = f.validations.get(); assertEquals(1, f.tasks.scheduled)
-            f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - TWITCH_CATALOG_MAINTENANCE_LEAD_MS - 1); f.tasks.fire()
+            f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs - TWITCH_ACCOUNT_POLICY.maintenanceLeadMs - 1); f.tasks.fire()
             assertEquals(0, f.tasks.queued); assertEquals(count, f.validations.get())
             f.advance(1); val reads = f.memory.reads
             f.memory.forbid = true
@@ -125,7 +126,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
         bare.enroll(saved); assertEquals(0, f.tasks.scheduled); bare.close()
         val session = f.session(); session.validate(); assertEquals(1, f.tasks.scheduled)
         session.setForeground(false); assertEquals(0, f.tasks.scheduled)
-        val count = f.validations.get(); f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS); f.tasks.fire(); f.tasks.drain()
+        val count = f.validations.get(); f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs); f.tasks.fire(); f.tasks.drain()
         assertEquals(count, f.validations.get()); session.close(); assertTrue(f.coordinator.isIdle)
     }
 
@@ -158,10 +159,10 @@ class TwitchCatalogMaintenanceCoordinatorTest {
             val session = f.session(); val old = session.validate().lease!!
             val count = f.validations.get()
             when (failure) {
-                0 -> { f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS); f.tasks.fire() }
-                1 -> { f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS + 1); f.tasks.fire() }
+                0 -> { f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs); f.tasks.fire() }
+                1 -> { f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs + 1); f.tasks.fire() }
                 2 -> { f.mono--; f.tasks.fireEarly() }
-                3 -> { f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - 60_000); f.tasks.fire(); f.advance(30_000) }
+                3 -> { f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs - 60_000); f.tasks.fire(); f.advance(30_000) }
                 else -> { f.tasks.fireEarly(); assertEquals(1, f.tasks.scheduled) }
             }
             f.tasks.drain(); assertEquals(count, f.validations.get()); assertEquals(0, f.refreshes.get())
@@ -173,14 +174,14 @@ class TwitchCatalogMaintenanceCoordinatorTest {
     @Test fun temporaryFailureKeepsFreshnessAndRetriesBeforeTheOriginalHourlyBound() {
         val f = Fixture(timer = true); f.save(unknown = true); f.seconds = 0
         val session = f.session(); val old = session.validate().lease!!
-        f.status = 503; f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - TWITCH_CATALOG_MAINTENANCE_LEAD_MS)
+        f.status = 503; f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs - TWITCH_ACCOUNT_POLICY.maintenanceLeadMs)
         f.tasks.fire(); f.tasks.drain()
         assertEquals(2, f.validations.get()); assertNull(session.adoptSuccessor(old))
         val hint = session.adoptAvailableMaintenance()!!
         assertEquals(TwitchCatalogSessionState.TEMPORARY_FAILURE, hint.summary.state); assertNull(hint.lease)
         assertTrue(session.isCurrent(old)); assertEquals(1, f.tasks.scheduled)
         // The retry is spaced, never an immediate loop.
-        f.advance(TWITCH_CATALOG_MAINTENANCE_RETRY_MS - 1); f.tasks.fire(); f.tasks.drain()
+        f.advance(TWITCH_ACCOUNT_POLICY.maintenanceRetryMs - 1); f.tasks.fire(); f.tasks.drain()
         assertEquals(2, f.validations.get())
         f.status = 200; f.advance(1); f.tasks.fire(); f.tasks.drain()
         assertEquals(3, f.validations.get()); assertEquals(0, f.refreshes.get())
@@ -193,18 +194,18 @@ class TwitchCatalogMaintenanceCoordinatorTest {
     @Test fun repeatedTemporaryFailuresRetryOnlyUntilTheOriginalDeadline() {
         val f = Fixture(timer = true); f.save(unknown = true); f.seconds = 0
         val session = f.session(); val old = session.validate().lease!!
-        f.status = 503; f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - TWITCH_CATALOG_MAINTENANCE_LEAD_MS)
-        val attempts = TWITCH_CATALOG_MAINTENANCE_LEAD_MS / TWITCH_CATALOG_MAINTENANCE_RETRY_MS
+        f.status = 503; f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs - TWITCH_ACCOUNT_POLICY.maintenanceLeadMs)
+        val attempts = TWITCH_ACCOUNT_POLICY.maintenanceLeadMs / TWITCH_ACCOUNT_POLICY.maintenanceRetryMs
         for (attempt in 1..attempts) {
             f.tasks.fire(); f.tasks.drain()
             assertEquals(1 + attempt.toInt(), f.validations.get()); assertTrue(session.isCurrent(old))
             if (attempt < attempts) {
-                assertEquals(1, f.tasks.scheduled); f.advance(TWITCH_CATALOG_MAINTENANCE_RETRY_MS)
+                assertEquals(1, f.tasks.scheduled); f.advance(TWITCH_ACCOUNT_POLICY.maintenanceRetryMs)
             }
         }
         // The next spaced retry would reach the deadline, so none is armed.
         assertEquals(0, f.tasks.scheduled)
-        f.advance(TWITCH_CATALOG_MAINTENANCE_RETRY_MS); f.tasks.fire(); f.tasks.drain()
+        f.advance(TWITCH_ACCOUNT_POLICY.maintenanceRetryMs); f.tasks.fire(); f.tasks.drain()
         assertFalse(session.isCurrent(old)); assertEquals(1 + attempts.toInt(), f.validations.get())
         session.close(); f.tasks.drain(); assertTrue(f.coordinator.isIdle)
     }
@@ -212,10 +213,10 @@ class TwitchCatalogMaintenanceCoordinatorTest {
     @Test fun nonTemporaryMaintenanceFailureDoesNotRetry() {
         val f = Fixture(timer = true); f.save(unknown = true); f.seconds = 0
         val session = f.session(); session.validate().lease!!
-        f.user = "other-user"; f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - TWITCH_CATALOG_MAINTENANCE_LEAD_MS)
+        f.user = "other-user"; f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs - TWITCH_ACCOUNT_POLICY.maintenanceLeadMs)
         f.tasks.fire(); f.tasks.drain()
         assertEquals(2, f.validations.get()); assertEquals(0, f.tasks.scheduled)
-        f.advance(TWITCH_CATALOG_MAINTENANCE_RETRY_MS); f.tasks.fire(); f.tasks.drain()
+        f.advance(TWITCH_ACCOUNT_POLICY.maintenanceRetryMs); f.tasks.fire(); f.tasks.drain()
         assertEquals(2, f.validations.get()); assertEquals(0, f.refreshes.get())
         session.close(); f.tasks.drain(); assertTrue(f.coordinator.isIdle)
     }
@@ -225,7 +226,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
             val f = Fixture(timer = true); f.save(); val session = f.session()
             val old = session.validate().lease!!; var signals = 0
             val listener = session.observeMaintenance { signals++ }
-            f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - 60_000); f.tasks.fire()
+            f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs - 60_000); f.tasks.fire()
             when (failure) {
                 0 -> f.owner = false
                 1 -> { session.invalidate(); session.forget() }
@@ -240,7 +241,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
         val f = Fixture(timer = true); f.save(); val session = f.session(); session.validate()
         var signals = 0; val listener = session.observeMaintenance { signals++ }
         session.setForeground(false); session.setForeground(true); session.validate(); f.tasks.drain()
-        f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - 60_000); f.tasks.fire(); f.tasks.drain()
+        f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs - 60_000); f.tasks.fire(); f.tasks.drain()
         assertEquals(1, signals)
         val began = f.mono; f.advance(30_000)
         assertNull(session.adoptAvailableMaintenance(began)!!.lease)
@@ -256,7 +257,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
             f.mono + 7_200_000, validatedAtMs = f.mono)
         assertNotNull(session.accept(approved, attempt).lease)
         assertEquals(0, f.validations.get()); assertEquals(1, f.tasks.scheduled)
-        f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - 60_000); f.tasks.fire(); f.tasks.drain()
+        f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs - 60_000); f.tasks.fire(); f.tasks.drain()
         assertEquals(1, f.validations.get()); assertNotNull(session.adoptAvailableMaintenance()!!.lease)
         session.close(); f.tasks.drain(); assertTrue(f.coordinator.isIdle)
         val unverified = Fixture(timer = true); val other = unverified.session()
@@ -278,7 +279,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
             assertFalse(Thread.holdsLock(ownerLock)); assertFalse(Thread.holdsLock(sessionLock)); signals++
         }
         f.onValidate = { first.close() }
-        f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - 60_000); f.tasks.fire(); f.tasks.drain()
+        f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs - 60_000); f.tasks.fire(); f.tasks.drain()
         assertEquals(3, f.validations.get()); assertEquals(1, signals)
         assertNotNull(second.adoptAvailableMaintenance()!!.lease)
         assertTrue(f.coordinator.canPublishLocally); assertEquals(1, f.tasks.scheduled)
@@ -308,7 +309,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
     @Test fun boundedDispatcherRefusalDoesNotPerformHttpOrGrantAnotherTimerBudget() {
         val f = Fixture(timer = true); f.save(unknown = true); f.seconds = 0
         val session = f.session(); val old = session.validate().lease!!
-        f.tasks.reject = true; f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - 60_000)
+        f.tasks.reject = true; f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs - 60_000)
         f.tasks.fire(); f.tasks.drain()
         assertEquals(1, f.validations.get()); assertEquals(0, f.tasks.queued); assertEquals(0, f.tasks.scheduled)
         assertTrue(session.isCurrent(old)); assertTrue(f.coordinator.canPublishLocally)
@@ -325,7 +326,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
             f.advance(100); second.validate(); f.tasks.drain()
             val bytes = f.memory.bytes!!.copyOf(); val count = f.validations.get(); var signals = 0
             first.observeMaintenance { signals++ }
-            f.status = 503; f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - 60_000)
+            f.status = 503; f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs - 60_000)
             f.tasks.fire(); f.tasks.drain()
             assertEquals(count + 1, f.validations.get()); assertEquals(1, signals)
             // The temporary notice did not erase the previously proved real
@@ -350,7 +351,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
         for (failure in 0..5) {
             val f = Fixture(timer = true); f.save(unknown = true); f.seconds = 0
             val session = f.session(); val old = session.validate().lease!!
-            f.status = 503; f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - 60_000)
+            f.status = 503; f.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs - 60_000)
             f.tasks.fire(); f.tasks.drain(); val began = f.mono
             when (failure) {
                 0 -> f.save(unknown = true)
@@ -610,7 +611,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
             val started = f.mono; f.advance(1000)
             val adopted = follower.adoptSuccessor(old)!!.lease!!
             assertEquals(rotated.grant.generation, adopted.grant.generation)
-            assertEquals(started + TWITCH_CATALOG_VALIDATION_INTERVAL_MS, adopted.deadlineMs)
+            assertEquals(started + TWITCH_ACCOUNT_POLICY.validationIntervalMs, adopted.deadlineMs)
             assertTrue(follower.isCurrent(adopted)); assertEquals(1, f.refreshes.get())
             assertEquals(3, f.validations.get())
         } finally { initiator.close(); follower.close() }

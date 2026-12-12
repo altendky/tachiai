@@ -184,15 +184,13 @@ internal object ModelDifferentialAdapters {
     // TwitchCatalogAuthTransport's response handling: a status other than 200
     // or 400 carries no fields, a body above DEVICE_RESPONSE_LIMIT is refused,
     // and the private catalogResponseFields is copied here (org.json keeps the
-    // last duplicate key and allowed keys only; JSON null becomes null).
+    // last duplicate key; JSON null becomes null).
     private fun twitchResponse(status: Long, body: ByteArray): DeviceAuthResponse {
         if (status != 200L && status != 400L) return DeviceAuthResponse(Math.toIntExact(status), emptyMap())
         if (body.size > DEVICE_RESPONSE_LIMIT) throw TwitchCatalogAuthException(net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogAuthFailure.INVALID_RESPONSE)
         val json = try { JSONObject(String(body, Charsets.UTF_8)) }
         catch (_: JSONException) { throw TwitchCatalogAuthException(net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogAuthFailure.INVALID_RESPONSE) }
-        val allowed = setOf("device_code", "user_code", "verification_uri", "interval", "expires_in", "access_token",
-            "refresh_token", "token_type", "scope", "scopes", "client_id", "user_id", "login", "error", "message")
-        return DeviceAuthResponse(Math.toIntExact(status), allowed.filter(json::has).associateWith { key ->
+        return DeviceAuthResponse(Math.toIntExact(status), json.keys().asSequence().toList().associateWith { key ->
             when (val value = json.opt(key)) {
                 null, JSONObject.NULL -> null
                 is JSONArray -> (0 until value.length()).map(value::opt)

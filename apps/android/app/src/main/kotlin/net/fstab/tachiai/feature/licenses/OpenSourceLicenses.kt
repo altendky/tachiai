@@ -8,8 +8,6 @@ import net.fstab.tachiai.core.licenseSource
 // notices, :core's JNA and generated Rust/Tachiai trees, and routebridge's AAR.
 internal val LICENSE_ROOTS = listOf("licenses", "routebridge-licenses", "tachiai-core-licenses")
 
-internal const val TACHIAI_LICENSE_DIRECTORY = "tachiai-core-licenses/tachiai"
-
 // Where the source is and Tachiai's own license files, from the shared core (#1382).
 private val SOURCE = licenseSource()
 internal val TACHIAI_LICENSES = SOURCE.own.map { LicenseEntry(it.substringAfterLast('/'), it) }

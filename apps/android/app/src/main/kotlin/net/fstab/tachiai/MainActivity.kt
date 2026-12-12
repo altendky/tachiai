@@ -149,11 +149,9 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.material3.Text("Unrecognized diagnostic launch", Modifier.safeDrawingPadding())
                     return@DebugLaunchTheme
                 }
-                val presentation = createAbemaDiagnosticPresentation(abemaUrl ?: ABEMA_SUMO_TITLE_URL)
                 PresentationScreen(
-                    presentation = presentation,
+                    presentation = createAbemaDiagnosticPresentation(abemaUrl ?: ABEMA_SUMO_TITLE_URL),
                     modifier = Modifier.safeDrawingPadding(),
-                    allowCompactTwoPane = BuildConfig.DEBUG && presentation.panes.size > 1,
                     diagnosticBrowserIdentity = diagnosticBrowserIdentity,
                 )
             }

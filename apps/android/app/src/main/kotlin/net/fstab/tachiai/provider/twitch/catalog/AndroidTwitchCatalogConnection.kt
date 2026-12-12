@@ -70,10 +70,6 @@ internal class TwitchCatalogRouteOwner(val effective: ProviderEffectiveRoute) {
     override fun toString() = "TwitchCatalogRouteOwner(redacted)"
 }
 
-internal fun readTwitchCatalogRouteOwner(instanceId: String, readInstances: () -> List<ProviderInstance>,
-    readProfile: (String) -> ConnectionProfile): TwitchCatalogRouteOwner =
-    captureTwitchCatalogRouteOwner(instanceId, readInstances, { ids -> ids.associateWith(readProfile) })
-
 internal fun captureTwitchCatalogRouteOwner(instanceId: String, readInstances: () -> List<ProviderInstance>,
     readProfiles: (Set<String>) -> Map<String, ConnectionProfile>, expectedProof: String? = null,
     onInstanceObserved: (ProviderInstance) -> Unit = {}): TwitchCatalogRouteOwner =

@@ -107,7 +107,9 @@ class ProviderInstanceStoreTest {
             override fun read(): ByteArray? { held(); reads++; return memory.read() }
             override fun write(plaintext: ByteArray) { held(); memory.write(plaintext) }
         }, file)
-        val sources = SourceSetupStore(Memory()).apply { save(PrototypeSource.TWITCH_REPLAY, SourceSetup("Replay", japan)) }
+        val sources = SourceSetupStore(Memory().apply {
+            bytes = encodeSourceSetups(defaultSourceSetups() + (PrototypeSource.TWITCH_REPLAY to SourceSetup("Replay", japan)))
+        })
         val legacy = store.readSnapshot {
             held()
             LegacySetups(null, sources.record())
@@ -133,7 +135,7 @@ class ProviderInstanceStoreTest {
 
     @Test fun migrationIsReadOnlyAndFirstExplicitWritePreservesPendingChoicesAndLegacyBytes() {
         val sourcesMemory = Memory(); val sources = SourceSetupStore(sourcesMemory)
-        sources.save(PrototypeSource.ABEMA_REPLAY, SourceSetup("My sumo", japan))
+        sourcesMemory.bytes = encodeSourceSetups(defaultSourceSetups() + (PrototypeSource.ABEMA_REPLAY to SourceSetup("My sumo", japan)))
         val providersMemory = Memory().apply { bytes = legacyProviderSetup(mapOf(PrototypeService.TWITCH to japan)) }
         val providers = ProviderSetupStore(providersMemory)
         val originalSources = sourcesMemory.bytes!!.copyOf()

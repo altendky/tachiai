@@ -6,43 +6,29 @@ import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.util.Locale
 import net.fstab.tachiai.core.AbemaMediaUrlVerdict
-import net.fstab.tachiai.core.abemaCdnHost
+import net.fstab.tachiai.core.abemaCdnReview
+import net.fstab.tachiai.core.abemaCdnReviewJournalDecode
+import net.fstab.tachiai.core.abemaCdnReviewJournalEncode
+import net.fstab.tachiai.core.abemaCdnReviewLimits
 import net.fstab.tachiai.core.abemaDeclaredMediaVerdict
 
-internal enum class AbemaCdnDecision { APPROVED, PENDING, REJECTED }
-internal enum class AbemaCdnRule { ABEMATV_AKAMAI_FAMILY, APPROVED_EXACT, REJECTED_EXACT, UNKNOWN_ORIGIN }
-internal enum class AbemaCdnStage { SELECTED_MANIFEST, DECLARED_MEDIA }
+// The shared core's review of a playback origin and its journal (#1553).
+internal typealias AbemaCdnDecision = net.fstab.tachiai.core.AbemaCdnDecision
+internal typealias AbemaCdnRule = net.fstab.tachiai.core.AbemaCdnRule
+internal typealias AbemaCdnStage = net.fstab.tachiai.core.AbemaCdnStage
+internal typealias AbemaCdnReviewRecord = net.fstab.tachiai.core.AbemaCdnReviewRecord
 
 // User-approved debug-prototype boundary, not a claim of CDN ownership or
 // provider permission. One DNS label only; no arbitrary Akamai subdomains.
-// The shared core holds the family (#991); an upper-case host is refused.
+// The shared core holds the family and the exact approvals (#991, #1553);
+// add an exact origin there only after recording the user's decision in
+// docs/src/project/media-origin-approvals.md. The journal never grants access.
 internal object AbemaCdnApprovalPolicy {
-    // Add exact origins only after recording the user's decision in
-    // docs/src/project/media-origin-approvals.md. The journal never grants access.
-    private val approvedExact = emptySet<String>()
-    private val rejectedExact = emptySet<String>()
-
-    // Sanitize immediately. Never retain path/query/fragment/userinfo, even in
-    // memory queues or hashes. Unsafe/ambiguous authorities cannot be reviewed.
-    fun review(uri: URI, stage: AbemaCdnStage, nowMs: Long): AbemaCdnReviewRecord? {
-        if (uri.scheme != "https" || uri.port !in listOf(-1, 443) || uri.rawUserInfo != null) return null
-        val host = uri.host?.lowercase(Locale.ROOT) ?: return null
-        if (!validHost(host)) return null
-        val origin = "https://$host"
-        val (decision, rule) = when {
-            origin in rejectedExact -> AbemaCdnDecision.REJECTED to AbemaCdnRule.REJECTED_EXACT
-            abemaCdnHost(host) -> AbemaCdnDecision.APPROVED to AbemaCdnRule.ABEMATV_AKAMAI_FAMILY
-            origin in approvedExact -> AbemaCdnDecision.APPROVED to AbemaCdnRule.APPROVED_EXACT
-            else -> AbemaCdnDecision.PENDING to AbemaCdnRule.UNKNOWN_ORIGIN
-        }
-        return AbemaCdnReviewRecord(nowMs, decision, stage, rule, "$origin/<redacted-path>")
-    }
-
-    internal fun validHost(host: String): Boolean = host.length in 1..253 && host.split('.').let { labels ->
-        labels.size >= 2 && labels.all { Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?").matches(it) }
-    }
+    // Only the origin is kept; the path, query, fragment and user info never
+    // leave the core's review. Unsafe/ambiguous authorities cannot be reviewed.
+    fun review(uri: URI, stage: AbemaCdnStage, nowMs: Long): AbemaCdnReviewRecord? =
+        abemaCdnReview(uri.toString(), stage, nowMs)
 }
 
 // A file the selected manifest declares: on the manifest's own CDN host, a
@@ -50,49 +36,20 @@ internal object AbemaCdnApprovalPolicy {
 internal fun allowsAbemaDeclaredMedia(uri: URI, manifest: URI): Boolean =
     abemaDeclaredMediaVerdict(uri.toString(), manifest.toString()) == AbemaMediaUrlVerdict.ALLOWED
 
-internal data class AbemaCdnReviewRecord(
-    val firstSeenMs: Long,
-    val decision: AbemaCdnDecision,
-    val stage: AbemaCdnStage,
-    val rule: AbemaCdnRule,
-    val pattern: String,
-) {
-    val identity: String get() = "${decision.name}\t${stage.name}\t${rule.name}\t$pattern"
-}
+// The same observation, whenever it was first seen.
+internal val AbemaCdnReviewRecord.identity: AbemaCdnReviewRecord get() = copy(firstSeenMs = 0)
 
+// The core's journal format (tachiai-abema-cdn-review-v1). A refusal throws.
 internal object AbemaCdnReviewCodec {
-    const val MAX_BYTES = 64 * 1024
-    const val MAX_RECORDS = 128
-    const val HEADER = "tachiai-abema-cdn-review-v1"
-    fun encode(records: List<AbemaCdnReviewRecord>): ByteArray {
-        check(records.size <= MAX_RECORDS && records.map { it.identity }.toSet().size == records.size)
-        val text = buildString {
-            append(HEADER).append('\n')
-            records.forEach { append(it.firstSeenMs).append('\t').append(it.identity).append('\n') }
-        }
-        val bytes = text.toByteArray(Charsets.UTF_8)
-        check(bytes.size <= MAX_BYTES)
-        check(decode(bytes) == records)
-        return bytes
-    }
+    private val limits = abemaCdnReviewLimits()
+    val MAX_BYTES = limits.maxBytes
+    val MAX_RECORDS = limits.maxRecords
+    fun encode(records: List<AbemaCdnReviewRecord>): ByteArray =
+        checkNotNull(abemaCdnReviewJournalEncode(records)).toByteArray(Charsets.US_ASCII)
 
     fun decode(bytes: ByteArray): List<AbemaCdnReviewRecord> {
-        check(bytes.size <= MAX_BYTES && bytes.all { it.toInt() in 9..126 })
-        val lines = bytes.toString(Charsets.US_ASCII).split('\n')
-        check(lines.first() == HEADER && lines.last() == "" && lines.size <= MAX_RECORDS + 2)
-        val records = lines.drop(1).dropLast(1).map { row ->
-            val fields = row.split('\t')
-            check(fields.size == 5 && Regex("[0-9]{1,13}").matches(fields[0]))
-            val timestamp = fields[0].toLong()
-            val pattern = fields[4]
-            check(pattern.startsWith("https://") && pattern.endsWith("/<redacted-path>"))
-            val host = pattern.removePrefix("https://").removeSuffix("/<redacted-path>")
-            check(AbemaCdnApprovalPolicy.validHost(host))
-            AbemaCdnReviewRecord(timestamp, AbemaCdnDecision.valueOf(fields[1]), AbemaCdnStage.valueOf(fields[2]),
-                AbemaCdnRule.valueOf(fields[3]), pattern)
-        }
-        check(records.map { it.identity }.toSet().size == records.size)
-        return records
+        check(bytes.size <= MAX_BYTES)
+        return checkNotNull(abemaCdnReviewJournalDecode(bytes.toString(Charsets.UTF_8)))
     }
 }
 
@@ -102,7 +59,7 @@ internal object AbemaCdnReviewCodec {
 // not create disk writes or new rows. No pruning/automatic approvals occur.
 internal class AbemaCdnReviewJournal(private val file: File) {
     companion object { private val lock = Any() }
-    private val seen = mutableSetOf<String>()
+    private val seen = mutableSetOf<AbemaCdnReviewRecord>()
 
     fun record(value: AbemaCdnReviewRecord) = synchronized(lock) {
         if (value.identity in seen) return@synchronized

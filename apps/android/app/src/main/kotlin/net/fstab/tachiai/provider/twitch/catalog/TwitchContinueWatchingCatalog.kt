@@ -3,9 +3,12 @@ package net.fstab.tachiai.provider.twitch.catalog
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.core.TwitchContinueWatchingNext
 import net.fstab.tachiai.core.TwitchContinueWatchingStep
+import net.fstab.tachiai.core.twitchContinueWatchingFailure
+import net.fstab.tachiai.core.twitchContinueWatchingFirst
+import net.fstab.tachiai.core.twitchContinueWatchingNext
 import net.fstab.tachiai.core.twitchContinueWatchingPolicy
-import net.fstab.tachiai.core.twitchContinueWatchingProof
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.provider.catalog.*
 
@@ -89,6 +92,21 @@ internal class TwitchContinueWatchingCatalog(
             if (returning) requireCurrent(admission)
         }
     }
+    // The requests from `step` until Twitch's answer is the page, each
+    // decided by the shared core (#1552); a refusal fails the policy.
+    private fun answer(admission: Admission, step: TwitchContinueWatchingStep): TwitchContinueWatchingResponse {
+        var sent = step
+        while (true) {
+            val response = request(admission,
+                if (sent == TwitchContinueWatchingStep.SENTINEL) INVALID_SENTINEL else admission.lease.accessToken)
+            when (val next = twitchContinueWatchingNext(sent, response.status)) {
+                is TwitchContinueWatchingNext.Send -> sent = next.step
+                is TwitchContinueWatchingNext.Read -> return response
+                is TwitchContinueWatchingNext.Refused ->
+                    throw TwitchContinueWatchingException(TwitchContinueWatchingFailure.POLICY_REFUSED)
+            }
+        }
+    }
     private fun admission(): Admission? {
         if (synchronized(lock) { closed } || TwitchContinueWatchingAdmission.poisoned(instanceId) ||
             !try { canUse() } catch (_: Throwable) { false }) return null
@@ -102,10 +120,8 @@ internal class TwitchContinueWatchingCatalog(
         clearProof()
         // Only an observed HTTP denial proves the sentinel lacked access. A
         // 200/null currentUser or guessed GraphQL error text does not prove it.
-        val denied = request(admission, INVALID_SENTINEL)
-        if (!twitchContinueWatchingProof(TwitchContinueWatchingStep.SENTINEL, denied.status)) throw TwitchContinueWatchingException(TwitchContinueWatchingFailure.POLICY_REFUSED)
-        val accepted = request(admission, admission.lease.accessToken)
-        if (!twitchContinueWatchingProof(TwitchContinueWatchingStep.TOKEN, accepted.status)) throw TwitchContinueWatchingException(TwitchContinueWatchingFailure.POLICY_REFUSED)
+        // The shared core orders the proof's requests (#1552).
+        val accepted = answer(admission, twitchContinueWatchingFirst(true))
         requireCurrent(admission)
         val value = Proof(admission, checkNotNull(accepted.page))
         synchronized(lock) { if (!local(admission)) throw TwitchContinueWatchingException(TwitchContinueWatchingFailure.CANCELLED); proof = value }
@@ -133,10 +149,7 @@ internal class TwitchContinueWatchingCatalog(
                 val checked = verified(admitted)
                 requireCurrent(checked.admission)
                 val seed = synchronized(lock) { checked.seed.also { checked.seed = null } }
-                val page = seed ?: request(admitted, admitted.lease.accessToken).let { response ->
-                    if (!twitchContinueWatchingProof(TwitchContinueWatchingStep.TOKEN, response.status)) throw TwitchContinueWatchingException(TwitchContinueWatchingFailure.POLICY_REFUSED)
-                    checkNotNull(response.page)
-                }
+                val page = seed ?: checkNotNull(answer(admitted, twitchContinueWatchingFirst(false)).page)
                 requireCurrent(admitted)
                 // A seed can only publish under the exact proof's live lease.
                 requireCurrent(checked.admission)
@@ -144,7 +157,8 @@ internal class TwitchContinueWatchingCatalog(
             } catch (error: Throwable) {
                 clearProof()
                 val category = (error as? TwitchContinueWatchingException)?.category
-                CatalogResult.Failure(if (category == TwitchContinueWatchingFailure.NETWORK_FAILED) CatalogFailure.TEMPORARY else CatalogFailure.NOT_VERIFIED)
+                // The shared core's failure rule (#1552).
+                CatalogResult.Failure(twitchContinueWatchingFailure(category == TwitchContinueWatchingFailure.NETWORK_FAILED).catalog())
             }
         }
     }

@@ -38,6 +38,11 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import net.fstab.tachiai.core.AbemaApprovalLine
+import net.fstab.tachiai.core.AbemaApprovalRegionReply
+import net.fstab.tachiai.core.abemaApprovalInstructionLine
+import net.fstab.tachiai.core.abemaApprovalPolicy
+import net.fstab.tachiai.core.abemaApprovalRegionReply
+import net.fstab.tachiai.core.abemaApprovalStallKind
 import net.fstab.tachiai.core.abemaApprovalProfileName
 import net.fstab.tachiai.core.abemaApprovalText
 import net.fstab.tachiai.core.render
@@ -182,7 +187,7 @@ internal class AbemaApprovalBrowserRuntime(
         fun closeConfirmed(): Boolean {
             val failed: Pair<String, String?>? = try {
                 when {
-                    !prepared.await(1, TimeUnit.SECONDS) -> "PREPARED" to null
+                    !prepared.await(APPROVAL_POLICY.preparedWaitMs, TimeUnit.MILLISECONDS) -> "PREPARED" to null
                     regionCheck?.closeConfirmed() == false -> "REGION_CHECK" to (regionCheck?.cleanupFailure ?: "UNKNOWN")
                     !(routeClose?.await() ?: (backend?.await() ?: true)) -> if (routeClose == null) "BACKEND_CLOSE" to null
                         else "ROUTE_CLOSE" to (route?.cleanupFailure ?: "UNREPORTED")
@@ -392,7 +397,7 @@ internal class AbemaApprovalBrowserRuntime(
         if (announce) status(approvalText(AbemaApprovalLine.CLEARING))
         val began = SystemClock.elapsedRealtime()
         fun eligible() = !ending && request.current(SystemClock.elapsedRealtime()) &&
-            SystemClock.elapsedRealtime() - began in 0 until 5000
+            SystemClock.elapsedRealtime() - began in 0 until APPROVAL_POLICY.sessionResetMs
         val timeout = Runnable { if (!ending) close(false) }
         val reset = AbemaApprovalSessionReset(
             supported = { true },
@@ -413,10 +418,10 @@ internal class AbemaApprovalBrowserRuntime(
                         prepareRoute()
                     }
                 }
-            } }, cleanupWaitMs = 5000,
+            } }, cleanupWaitMs = APPROVAL_POLICY.sessionResetMs,
         )
         sessionReset = reset // Retain before dispatch or any owner-check callback.
-        main.postDelayed(timeout, 5000)
+        main.postDelayed(timeout, APPROVAL_POLICY.sessionResetMs)
         workers.execute {
             val matches = runCatching(::sameOwner).getOrDefault(false)
             main.post {
@@ -473,11 +478,7 @@ internal class AbemaApprovalBrowserRuntime(
                         ready = true
                         approvalEvent("APPROVAL_ROUTE_PROXY_APPLIED"); observed(AbemaApprovalObservation.ROUTE_APPLIED)
                         if (active) resumeBrowser()
-                        status(if (request.automaticReturn)
-                            approvalText(AbemaApprovalLine.INSTRUCTIONS_AUTOMATIC)
-                            else if (request.emailNonce != null)
-                            approvalText(AbemaApprovalLine.INSTRUCTIONS)
-                            else approvalText(AbemaApprovalLine.INSTRUCTIONS_APPROVAL))
+                        status(approvalText(abemaApprovalInstructionLine(request.automaticReturn, request.emailNonce != null)))
                     })
                 }
             }
@@ -495,7 +496,7 @@ internal class AbemaApprovalBrowserRuntime(
                 main.post { checkPending = false; if (mismatch != null) refuse(Phase.OPERATION, mismatch) }
             }
         }
-        main.postDelayed(::watchOwner, 1000)
+        main.postDelayed(::watchOwner, APPROVAL_POLICY.ownerWatchMs)
     }
     private fun client() = object : WebViewClient() {
         override fun onPageStarted(browser: WebView, url: String?, favicon: android.graphics.Bitmap?) {
@@ -569,12 +570,9 @@ internal class AbemaApprovalBrowserRuntime(
         return abemaAutomaticReturnFatalResource(resource.isForMainFrame, resource.url.toString(),
             resource.method, trustedEmailPage, emailCandidate?.userId)
     }
-    private fun stallKind(resource: WebResourceRequest) = when {
-        resource.isForMainFrame -> AbemaRenewalStallRecord.Kind.MAIN
-        resource.url.host == AbemaApprovalBrowserPolicy.GATEWAY_HOST -> AbemaRenewalStallRecord.Kind.GATEWAY
-        resource.url.host in AbemaApprovalBrowserPolicy.REGION_HOSTS -> AbemaRenewalStallRecord.Kind.REGION
-        else -> AbemaRenewalStallRecord.Kind.OTHER
-    }
+    // The shared core's classification (#1553).
+    private fun stallKind(resource: WebResourceRequest) = AbemaRenewalStallRecord.Kind.valueOf(
+        abemaApprovalStallKind(resource.isForMainFrame, resource.url.host).name)
     private fun intercept(resource: WebResourceRequest): WebResourceResponse? {
         if (!allowed(resource)) {
             inspectResource("POLICY_REFUSED", resource)
@@ -641,10 +639,16 @@ internal class AbemaApprovalBrowserRuntime(
         if (!currentOnWorker()) return blocked()
         return when (result) {
             is AbemaApprovalRegionResult.Reply -> {
-                approvalEvent(when (result.status) { 200 -> "REGION_HTTP_200"; 403 -> "REGION_HTTP_403"; else -> "REGION_HTTP_OTHER" })
-                if (result.status == 200) observed(AbemaApprovalObservation.REGION_ALLOWED)
-                if (result.status == 403) observed(AbemaApprovalObservation.REGION_REJECTED)
-                if (result.status == 403) main.post {
+                // The shared core's reading of the reply the check admitted (#1553).
+                val reply = abemaApprovalRegionReply(result.status, result.headers.values.toList())
+                approvalEvent(when (reply) {
+                    AbemaApprovalRegionReply.ALLOWED -> "REGION_HTTP_200"
+                    AbemaApprovalRegionReply.REJECTED -> "REGION_HTTP_403"
+                    else -> "REGION_HTTP_OTHER"
+                })
+                if (reply == AbemaApprovalRegionReply.ALLOWED) observed(AbemaApprovalObservation.REGION_ALLOWED)
+                if (reply == AbemaApprovalRegionReply.REJECTED) observed(AbemaApprovalObservation.REGION_REJECTED)
+                if (reply == AbemaApprovalRegionReply.REJECTED) main.post {
                     if (request.automaticReturn) refuse(Phase.REGION, Reason.REGION_REJECTED)
                     else if (current()) status(approvalText(AbemaApprovalLine.REGION))
                 }
@@ -816,5 +820,7 @@ internal class AbemaApprovalBrowserRuntime(
 
 // A leased route's close waits for the ordinary-process owner's confirmation,
 // up to one lease IPC deadline (#275 stage 4); a local device closes at once.
-internal val APPROVAL_ROUTE_CLEANUP_MS = RouteLeaseIpc.IPC_MS + 1000
-internal val APPROVAL_CLEAR_DEADLINE_MS = APPROVAL_ROUTE_CLEANUP_MS + 2000
+// The margins are the shared core's (#1553).
+private val APPROVAL_POLICY = abemaApprovalPolicy()
+internal val APPROVAL_ROUTE_CLEANUP_MS = RouteLeaseIpc.IPC_MS + APPROVAL_POLICY.routeCleanupExtraMs
+internal val APPROVAL_CLEAR_DEADLINE_MS = APPROVAL_ROUTE_CLEANUP_MS + APPROVAL_POLICY.clearExtraMs

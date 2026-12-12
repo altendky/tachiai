@@ -247,6 +247,36 @@
         "reason": "unknown",
         "transport": null
       }
+    },
+    {
+      "name": "a deadline read",
+      "input": {
+        "read": {
+          "transport": null,
+          "failure": "deadline",
+          "httpStatusSeen": true,
+          "cleanupConfirmed": true
+        }
+      },
+      "expected": {
+        "reason": "deadline",
+        "transport": null
+      }
+    },
+    {
+      "name": "a revoked read",
+      "input": {
+        "read": {
+          "transport": null,
+          "failure": "revoked",
+          "httpStatusSeen": true,
+          "cleanupConfirmed": true
+        }
+      },
+      "expected": {
+        "reason": "revoked",
+        "transport": null
+      }
     }
   ]
 }

@@ -1,0 +1,56 @@
+{
+  "function": "abema_viewer_check_rejection",
+  "description": "A failed read of the ABEMA viewer startup's account check (#1553): an inconclusive (temporary) answer is an HTTP failure; any other failure refuses the account.",
+  "cases": [
+    {
+      "name": "an inconclusive answer is an HTTP failure",
+      "input": {
+        "failure": "temporary"
+      },
+      "expected": {
+        "reason": "http",
+        "transport": null
+      }
+    },
+    {
+      "name": "a refused check refuses the account",
+      "input": {
+        "failure": "refused"
+      },
+      "expected": {
+        "reason": "authentication",
+        "transport": null
+      }
+    },
+    {
+      "name": "a notVerified check refuses the account",
+      "input": {
+        "failure": "notVerified"
+      },
+      "expected": {
+        "reason": "authentication",
+        "transport": null
+      }
+    },
+    {
+      "name": "a expired check refuses the account",
+      "input": {
+        "failure": "expired"
+      },
+      "expected": {
+        "reason": "authentication",
+        "transport": null
+      }
+    },
+    {
+      "name": "a timeLimitReached check refuses the account",
+      "input": {
+        "failure": "timeLimitReached"
+      },
+      "expected": {
+        "reason": "authentication",
+        "transport": null
+      }
+    }
+  ]
+}

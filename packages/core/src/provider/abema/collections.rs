@@ -50,6 +50,17 @@ pub fn abema_collection_proof_access(response: AbemaCollectionResponse) -> Catal
     }
 }
 
+/// A list's access from its first page's HTTP status (#1553): the proof
+/// rule ([`abema_collection_proof_access`]), except that a 200 whose page
+/// could not be read as a valid page of the list is not verified.
+#[export]
+pub fn abema_collection_first_page_access(status: i32, page_valid: bool) -> CatalogAccess {
+    match abema_collection_response(status) {
+        AbemaCollectionResponse::Page if !page_valid => CatalogAccess::NotVerified,
+        response => abema_collection_proof_access(response),
+    }
+}
+
 /// Where a validated account's list stands.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

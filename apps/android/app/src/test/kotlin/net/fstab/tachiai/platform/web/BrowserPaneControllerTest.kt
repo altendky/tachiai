@@ -5,19 +5,34 @@ import android.webkit.ValueCallback
 import android.webkit.WebView
 import java.net.URI
 import net.fstab.tachiai.BuildConfig
-import net.fstab.tachiai.feature.diagnostic.AbemaTwitchSingleWebContentsAdapter
-import net.fstab.tachiai.feature.diagnostic.COMPOSITE_ABEMA_PANE
-import net.fstab.tachiai.feature.diagnostic.COMPOSITE_TWITCH_PANE
 import net.fstab.tachiai.feature.presentation.ABEMA_SUMO_REPLAY_URL
+import net.fstab.tachiai.presentation.PaneId
 import net.fstab.tachiai.provider.BrowserCommand
+import net.fstab.tachiai.provider.BrowserCommandScript
+import net.fstab.tachiai.provider.ProviderAdapter
+import net.fstab.tachiai.provider.abema.AbemaAdapter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+// One page hosting two targeted panes: the first answers at once, the
+// second acknowledges through polling.
+private val COMPOSITE_ABEMA_PANE = PaneId("abema")
+private val COMPOSITE_TWITCH_PANE = PaneId("twitch")
+
+private object TwoPaneAdapter : ProviderAdapter by AbemaAdapter {
+    override fun scriptForPane(pane: PaneId, command: BrowserCommand, requestId: Long, requestedUri: URI,
+        currentUri: URI): BrowserCommandScript? = when (pane) {
+        COMPOSITE_ABEMA_PANE -> BrowserCommandScript("send:$command")
+        COMPOSITE_TWITCH_PANE -> BrowserCommandScript("send:$command:$requestId", poll = "poll:$requestId")
+        else -> null
+    }
+}
+
 class BrowserPaneControllerTest {
     @Test
     fun `older active window cannot overwrite a newer rejected attempt`() {
-        val controller = BrowserPaneController(AbemaTwitchSingleWebContentsAdapter("arcajazz"))
+        val controller = BrowserPaneController(TwoPaneAdapter)
         controller.recordPopupEvent(PopupDiagnosticEvent(1, PopupEventKind.OPENED))
         val rejected = PopupDiagnosticEvent(2, PopupEventKind.REQUEST_ALREADY_OPEN)
         controller.recordPopupEvent(rejected)
@@ -31,7 +46,7 @@ class BrowserPaneControllerTest {
 
     @Test
     fun `popup failure survives page completion and close but a new opened attempt resets it`() {
-        val controller = BrowserPaneController(AbemaTwitchSingleWebContentsAdapter("arcajazz"))
+        val controller = BrowserPaneController(TwoPaneAdapter)
         controller.recordPopupEvent(PopupDiagnosticEvent(1, PopupEventKind.OPENED))
         val failed = PopupDiagnosticEvent(1, PopupEventKind.NAVIGATION_BLOCKED, PopupDestinationClass.OTHER)
         controller.recordPopupEvent(failed)
@@ -63,7 +78,7 @@ class BrowserPaneControllerTest {
     }
 
     private fun controller(view: TestWebView): BrowserPaneController =
-        BrowserPaneController(AbemaTwitchSingleWebContentsAdapter("arcajazz")).apply {
+        BrowserPaneController(TwoPaneAdapter).apply {
             attach(view, URI(ABEMA_SUMO_REPLAY_URL))
             pageReady()
         }

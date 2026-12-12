@@ -13,15 +13,12 @@ import androidx.compose.ui.Modifier
 import net.fstab.tachiai.core.AndroidLine
 import net.fstab.tachiai.feature.connections.render
 import net.fstab.tachiai.feature.diagnostic.AudioFocusProbeScreen
-import net.fstab.tachiai.feature.diagnostic.AbemaTwitchSingleWebContentsProbeScreen
 import net.fstab.tachiai.feature.diagnostic.TwitchReplayAlignmentProbeScreen
 import net.fstab.tachiai.feature.diagnostic.DEFAULT_ALIGNMENT_VIDEO
 import net.fstab.tachiai.feature.diagnostic.validAlignmentVideo
 import net.fstab.tachiai.feature.diagnostic.ProviderTimingAdapter
 import net.fstab.tachiai.feature.diagnostic.ProviderTimingProbeScreen
-import net.fstab.tachiai.feature.diagnostic.TwitchSignInProbeScreen
 import net.fstab.tachiai.feature.diagnostic.NativeAccessProbeScreen
-import net.fstab.tachiai.feature.diagnostic.initialTwitchSessionStage
 import net.fstab.tachiai.feature.diagnostic.DebugLaunchState
 import net.fstab.tachiai.feature.diagnostic.DebugLaunchSource
 import net.fstab.tachiai.feature.diagnostic.DebugLaunchRoute
@@ -31,27 +28,15 @@ import net.fstab.tachiai.feature.diagnostic.streamPickerAtStartup
 import net.fstab.tachiai.feature.presentation.ABEMA_SUMO_TITLE_URL
 import net.fstab.tachiai.feature.presentation.PresentationScreen
 import net.fstab.tachiai.feature.presentation.createAbemaDiagnosticPresentation
-import net.fstab.tachiai.feature.presentation.createDualTwitchDiagnosticPresentation
-import net.fstab.tachiai.feature.presentation.createInitialSpikePresentation
-import net.fstab.tachiai.feature.presentation.createTwitchDiagnosticPresentation
 import net.fstab.tachiai.provider.BrowserIdentity
-import net.fstab.tachiai.provider.twitch.TwitchAdapter
 
-private const val EXTRA_TWITCH_CHANNEL = "net.fstab.tachiai.extra.TWITCH_CHANNEL"
-private const val EXTRA_TWITCH_SECONDARY_CHANNEL = "net.fstab.tachiai.extra.TWITCH_SECONDARY_CHANNEL"
-private const val EXTRA_TWITCH_ONLY = "net.fstab.tachiai.extra.TWITCH_ONLY"
-private const val EXTRA_TWITCH_FULL_SITE = "net.fstab.tachiai.extra.TWITCH_FULL_SITE"
 private const val EXTRA_ABEMA_ONLY = "net.fstab.tachiai.extra.ABEMA_ONLY"
 private const val EXTRA_ABEMA_URL = "net.fstab.tachiai.extra.ABEMA_URL"
 private const val EXTRA_ABEMA_USER_AGENT = "net.fstab.tachiai.extra.ABEMA_USER_AGENT"
 private const val EXTRA_AUDIO_FOCUS_PROBE = "net.fstab.tachiai.extra.AUDIO_FOCUS_PROBE"
-private const val EXTRA_SINGLE_WEB_CONTENTS_PROBE =
-    "net.fstab.tachiai.extra.SINGLE_WEB_CONTENTS_PROBE"
 private const val EXTRA_REPLAY_ALIGNMENT_PROBE = "net.fstab.tachiai.extra.REPLAY_ALIGNMENT_PROBE"
 private const val EXTRA_TWITCH_VIDEO = "net.fstab.tachiai.extra.TWITCH_VIDEO"
 private const val EXTRA_TIMING_PROBE = "net.fstab.tachiai.extra.TIMING_PROBE"
-private const val EXTRA_TWITCH_SIGN_IN = "net.fstab.tachiai.extra.TWITCH_SIGN_IN"
-private const val EXTRA_TWITCH_WEB_MODE = "net.fstab.tachiai.extra.TWITCH_WEB_MODE"
 private const val EXTRA_NATIVE_ACCESS_PROBE = "net.fstab.tachiai.extra.NATIVE_ACCESS_PROBE"
 
 class MainActivity : ComponentActivity() {
@@ -99,7 +84,6 @@ class MainActivity : ComponentActivity() {
             when {
                 showStreamPicker() -> DebugLaunchRoute.STREAM_PICKER
                 showNativeAccessMenu() -> DebugLaunchRoute.NATIVE_ACCESS
-                BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_TWITCH_SIGN_IN, false) -> DebugLaunchRoute.TWITCH_SESSION
                 else -> DebugLaunchRoute.OTHER
             },
             debugLaunch.revision)
@@ -123,14 +107,6 @@ class MainActivity : ComponentActivity() {
             DebugLaunchTheme(debugLaunch.revision) {
                 if (showNativeAccessMenu()) {
                     NativeAccessProbeScreen(Modifier.safeDrawingPadding())
-                    return@DebugLaunchTheme
-                }
-                if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_TWITCH_SIGN_IN, false)) {
-                    val channel = intent.getStringExtra(EXTRA_TWITCH_CHANNEL) ?: "bobross"
-                    if (Regex("[A-Za-z0-9_]{3,25}").matches(channel)) {
-                        TwitchSignInProbeScreen(channel, window, Modifier.safeDrawingPadding(),
-                            initialTwitchSessionStage(intent.getStringExtra(EXTRA_TWITCH_WEB_MODE)))
-                    } else androidx.compose.material3.Text("Invalid Twitch session probe configuration")
                     return@DebugLaunchTheme
                 }
                 if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_TIMING_PROBE, false)) {
@@ -158,29 +134,6 @@ class MainActivity : ComponentActivity() {
                     AudioFocusProbeScreen(Modifier.safeDrawingPadding())
                     return@DebugLaunchTheme
                 }
-                val twitchChannel = if (BuildConfig.DEBUG) {
-                    intent.getStringExtra(EXTRA_TWITCH_CHANNEL)
-                } else {
-                    null
-                }
-                val selectedChannel = twitchChannel ?: TwitchAdapter.CHANNEL
-                val singleWebContentsProbe = BuildConfig.DEBUG &&
-                    intent.getBooleanExtra(EXTRA_SINGLE_WEB_CONTENTS_PROBE, false)
-                if (singleWebContentsProbe) {
-                    AbemaTwitchSingleWebContentsProbeScreen(
-                        twitchChannel = selectedChannel,
-                        modifier = Modifier.safeDrawingPadding(),
-                    )
-                    return@DebugLaunchTheme
-                }
-                val secondaryChannel = if (BuildConfig.DEBUG) {
-                    intent.getStringExtra(EXTRA_TWITCH_SECONDARY_CHANNEL)
-                } else {
-                    null
-                }
-                val twitchOnly = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_TWITCH_ONLY, false)
-                val twitchFullSite = BuildConfig.DEBUG &&
-                    intent.getBooleanExtra(EXTRA_TWITCH_FULL_SITE, false)
                 val abemaOnly = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_ABEMA_ONLY, false)
                 val abemaUrl = if (BuildConfig.DEBUG) intent.getStringExtra(EXTRA_ABEMA_URL) else null
                 val diagnosticBrowserIdentity = if (BuildConfig.DEBUG && abemaOnly) {
@@ -192,16 +145,11 @@ class MainActivity : ComponentActivity() {
                 } else {
                     null
                 }
-                val presentation = when {
-                    abemaOnly -> createAbemaDiagnosticPresentation(abemaUrl ?: ABEMA_SUMO_TITLE_URL)
-                    twitchOnly && secondaryChannel != null -> createDualTwitchDiagnosticPresentation(
-                        selectedChannel,
-                        secondaryChannel,
-                        twitchFullSite,
-                    )
-                    twitchOnly -> createTwitchDiagnosticPresentation(selectedChannel, twitchFullSite)
-                    else -> createInitialSpikePresentation(selectedChannel)
+                if (!abemaOnly) {
+                    androidx.compose.material3.Text("Unrecognized diagnostic launch", Modifier.safeDrawingPadding())
+                    return@DebugLaunchTheme
                 }
+                val presentation = createAbemaDiagnosticPresentation(abemaUrl ?: ABEMA_SUMO_TITLE_URL)
                 PresentationScreen(
                     presentation = presentation,
                     modifier = Modifier.safeDrawingPadding(),

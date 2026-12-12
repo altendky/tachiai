@@ -369,20 +369,6 @@ repos:
         files: '^apps/web/scripts/abema-(browser-(manifest|playback)\.mjs|(region|guest)-helper\.cjs)$|^scripts/tests/web-abema-browser-playback\.test\.mjs$'
         pass_filenames: false
 
-      - id: twitch-session-tests
-        name: Twitch full embed session tests
-        entry: node --test scripts/tests/twitch-session.test.cjs
-        language: system
-        files: 'twitch/session\.(html|js)$|scripts/tests/twitch-session\.test\.cjs$|TwitchSignInProbe\.kt$'
-        pass_filenames: false
-
-      - id: twitch-composite-tests
-        name: Twitch composite protocol tests
-        entry: node --test scripts/tests/twitch-composite.test.cjs
-        language: system
-        files: 'composite\.(html|js)$|scripts/tests/twitch-composite\.test\.cjs$|AbemaTwitchSingleWebContentsProbe\.kt$|TwitchCompositeEndpoint\.kt$'
-        pass_filenames: false
-
       - id: twitch-replay-alignment-tests
         name: Twitch replay alignment tests
         entry: node --test scripts/tests/twitch-replay-alignment.test.cjs scripts/tests/replay-coordinator.test.cjs

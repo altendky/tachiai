@@ -649,7 +649,10 @@ differ:
   I/O categories, a live playhead behind the seek range as behind the live
   window, which offers Go live), the pane shows no player number, and a Shaka
   DRM error is the license failure. The core makes this mapping too
-  (`shaka_player_failure`, #1372).
+  (`shaka_player_failure`, #1372). Android's player number is Media3's own
+  error code, kept only within Media3's 1000 to 9999 range
+  (`TwitchNativeEventDispatcher`, #1560): a code space of that player, not a
+  core rule, which another native player would map from its own errors.
 - As on Android, a Twitch feed records each refused media request before its
   player's own failure, and the core's latch decides which one the pane and
   Status panel report. A feed stops recording when it fails; other sessions
@@ -1510,14 +1513,16 @@ bootstrap address, certificates and key from the model's parts of the parsed
 route rather than reparsing the text. The Go route transports, on Android and
 in the desktop sidecar, likewise take the model's canonical values for a saved
 route (`reveal_route_transport`, #1499) and no longer parse WireGuard, SOCKS5,
-HTTP CONNECT or OpenConnect text themselves. Their timeouts and connection
-limits are the core's `route_transport_limits`: the desktop passes them to its
+HTTP CONNECT or OpenConnect text themselves. Their timeouts, header and connection
+limits and refusal summaries are the core's `route_transport_limits` (#1560): the desktop passes them to its
 route-sidecar and route-dispatcher in the configuration line and waits on
 those processes with them (except a route table's acknowledgement, which has
 the route install bound; see
 [Viewer time bounds on web and desktop](#viewer-time-bounds-on-web-and-desktop)),
 while Android's Go bridge runs with the same values
-as its defaults, which its tests pin to the core's vector. Android parses public links with the
+as its defaults, which its tests pin to the core's vector. Their local proxy
+credentials follow the core's `route_credential_valid`, whose vectors the Go
+bridge's pattern runs. Android parses public links with the
 same model too; like the page, it refuses a string that is not well-formed
 UTF-16 before it reaches the binding, and its Kotlin link parsers are gone. It
 therefore now follows the decided rules

@@ -118,6 +118,10 @@ const REQUEST_MS: i32 = 15_000;
 /// start to its answer: a series page, an episode, a slot, the schedule, a
 /// search, a page's replay lengths or the account's validation context.
 const METADATA_RUN_MS: i32 = 45_000;
+/// A native ABEMA request's connection and each read's wait (Android's
+/// channel, My List and account transports, whose whole request the other
+/// limits bound).
+const SOCKET_MS: i32 = 10_000;
 
 /// ABEMA request limits, for hosts making provider requests.
 #[export]
@@ -127,14 +131,22 @@ pub struct AbemaRequestLimits {
     pub request_ms: i32,
     /// The longest one metadata or account setup run takes, in milliseconds.
     pub metadata_run_ms: i32,
+    /// The longest a native request waits to connect, in milliseconds.
+    pub connect_ms: i32,
+    /// The longest a native request waits for each read of its answer, in
+    /// milliseconds.
+    pub read_ms: i32,
 }
 
-/// ABEMA request limits.
+/// ABEMA request limits: 15 s for one request, 45 s for a metadata run, and
+/// 10 s for a native request's connection and for each of its reads.
 #[export]
 pub fn abema_request_limits() -> AbemaRequestLimits {
     AbemaRequestLimits {
         request_ms: REQUEST_MS,
         metadata_run_ms: METADATA_RUN_MS,
+        connect_ms: SOCKET_MS,
+        read_ms: SOCKET_MS,
     }
 }
 

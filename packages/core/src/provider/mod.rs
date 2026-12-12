@@ -11,6 +11,7 @@
 //! body, and errors never carry a value from it.
 
 mod abema;
+mod access_probe;
 mod browser;
 mod catalog;
 mod external;
@@ -26,6 +27,7 @@ mod url;
 mod xml;
 
 pub use abema::*;
+pub use access_probe::*;
 pub use browser::*;
 pub use catalog::*;
 pub use external::*;

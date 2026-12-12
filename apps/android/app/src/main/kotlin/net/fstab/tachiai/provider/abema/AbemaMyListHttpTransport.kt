@@ -117,8 +117,8 @@ internal class AbemaMyListHttpTransport(
             connection.instanceFollowRedirects = false
             connection.useCaches = false
             connection.doOutput = false
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 10_000
+            connection.connectTimeout = ABEMA_CONNECT_MS
+            connection.readTimeout = ABEMA_READ_MS
             connection.requestMethod = "GET"
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Authorization", "Bearer $token")

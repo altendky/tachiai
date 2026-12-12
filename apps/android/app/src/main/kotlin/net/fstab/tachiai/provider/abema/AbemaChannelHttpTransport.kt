@@ -108,8 +108,8 @@ internal class AbemaChannelHttpTransport(
                 active = owned
             }
             request.instanceFollowRedirects = false
-            request.connectTimeout = 10_000
-            request.readTimeout = 10_000
+            request.connectTimeout = ABEMA_CONNECT_MS
+            request.readTimeout = ABEMA_READ_MS
             request.useCaches = false
             request.requestMethod = "GET"
             request.setRequestProperty("Accept", "application/json")

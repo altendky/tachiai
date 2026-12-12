@@ -4,12 +4,16 @@ import java.io.ByteArrayOutputStream
 import java.io.InterruptedIOException
 import java.net.URI
 import java.net.URL
+import java.nio.charset.CharacterCodingException
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.accessProbeReadableStatus
+import net.fstab.tachiai.core.accessProbeRequestAllowed
+import net.fstab.tachiai.core.accessProbeTargetAllowed
 import net.fstab.tachiai.core.twitchPlaybackAccessLimits
 import net.fstab.tachiai.core.twitchSeekPreviewLimits
 import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 
-internal enum class AccessProbeEndpoint { ABEMA_CHANNELS, ABEMA_DASH, TWITCH_ACCESS, ABEMA_HLS }
+internal typealias AccessProbeEndpoint = net.fstab.tachiai.core.AccessProbeEndpoint
 internal enum class AccessProbeOutcome {
     AUTHORIZATION_FIELDS_PRESENT, CLIENT_REJECTED, PROVIDER_ERROR, INVALID_RESPONSE,
     HTTP_REJECTED, DASH_MARKERS_PRESENT, DASH_PROTECTION_MARKERS_PRESENT,
@@ -21,19 +25,20 @@ internal enum class AccessProbeOutcome {
 }
 internal data class AccessProbeResult(val endpoint: AccessProbeEndpoint, val outcome: AccessProbeOutcome, val http: Int = 0)
 
-internal fun allowedAccessProbeUri(endpoint: AccessProbeEndpoint, uri: URI): Boolean {
-    if (uri.scheme != "https" || uri.rawUserInfo != null || uri.rawFragment != null ||
-        uri.port !in listOf(-1, 443)) return false
-    return when (endpoint) {
-        AccessProbeEndpoint.TWITCH_ACCESS -> uri.toString() == "https://gql.twitch.tv/gql"
-        AccessProbeEndpoint.ABEMA_CHANNELS -> uri.toString() == "https://api.abema.io/v1/channels"
-        // The exact public metadata source is used, never a synthesized URL.
-        AccessProbeEndpoint.ABEMA_DASH -> uri.host == "linear-abematv.akamaized.net" &&
-            uri.rawQuery == null && uri.path.endsWith(".mpd")
-        AccessProbeEndpoint.ABEMA_HLS -> uri.host == "linear-abematv.akamaized.net" &&
-            uri.rawQuery == null && uri.path.endsWith(".m3u8")
-    }
-}
+// The shared core's targets (#1560): Twitch's and ABEMA's fixed endpoints,
+// and the exact public manifest source as advertised, never a synthesized
+// URL. Text the core cannot read (an unpaired surrogate) is refused.
+internal fun allowedAccessProbeUri(endpoint: AccessProbeEndpoint, uri: URI): Boolean = try {
+    accessProbeTargetAllowed(endpoint, uri.toString())
+} catch (_: CharacterCodingException) { false }
+
+// The core's admission of a whole request: its target, and which Client-ID,
+// token, body and Twitch error reading it may carry.
+private fun allowedAccessProbeRequest(endpoint: AccessProbeEndpoint, uri: URI, body: ByteArray?, token: String?,
+    clientId: String?, inspectTwitchErrors: Boolean, blankTwitchClientHeader: Boolean): Boolean = try {
+    accessProbeRequestAllowed(endpoint, uri.toString(), clientId, token, body?.size, inspectTwitchErrors,
+        blankTwitchClientHeader)
+} catch (_: CharacterCodingException) { false }
 
 // Request-local bodies/headers never escape this transport except to the caller's
 // classifier. No logging, cookies imported from WebView, redirects or TLS overrides.
@@ -53,16 +58,9 @@ internal class AccessProbeHttp(
         blankTwitchClientHeader: Boolean = false,
         classify: (Int, String) -> T,
     ): T {
-        require(allowedAccessProbeUri(endpoint, uri))
-        require(!inspectTwitchErrors || endpoint == AccessProbeEndpoint.TWITCH_ACCESS)
-        // Explicit authenticated comparison only; never weakens anonymous/ABEMA policy.
-        require(!blankTwitchClientHeader || (endpoint == AccessProbeEndpoint.TWITCH_ACCESS &&
-            inspectTwitchErrors && token != null && body != null))
-        require(body == null || endpoint == AccessProbeEndpoint.TWITCH_ACCESS)
-        require(if (endpoint == AccessProbeEndpoint.TWITCH_ACCESS)
-            clientId != null && Regex("[A-Za-z0-9]{10,64}").matches(clientId) else clientId == null)
-        require(token == null || (endpoint == AccessProbeEndpoint.TWITCH_ACCESS &&
-            Regex("[A-Za-z0-9._~+/=-]{1,4096}").matches(token)))
+        // A blank Client-ID is an explicit authenticated comparison only; it
+        // never weakens anonymous or ABEMA policy.
+        require(allowedAccessProbeRequest(endpoint, uri, body, token, clientId, inspectTwitchErrors, blankTwitchClientHeader))
         val started = clockMs()
         fun checkActive() {
             if (synchronized(lock) { closed } || !canRequest() || clockMs() - started >= NATIVE_HOST_LIMITS.accessProbeMs) {
@@ -93,7 +91,6 @@ internal class AccessProbeHttp(
                 if (token != null) request.setRequestProperty("Authorization", "OAuth $token")
             }
             if (body != null) {
-                require(body.size <= 4096)
                 request.doOutput = true
                 request.setRequestProperty("Content-Type", "application/json")
                 request.setFixedLengthStreamingMode(body.size)
@@ -104,9 +101,7 @@ internal class AccessProbeHttp(
             val status = request.responseCode
             refuseProviderRedirect(request, status)
             checkActive()
-            val readableError = endpoint == AccessProbeEndpoint.TWITCH_ACCESS &&
-                (status == 400 || (inspectTwitchErrors && status in listOf(401, 403)))
-            if (status != 200 && !readableError) {
+            if (!accessProbeReadableStatus(endpoint, status, inspectTwitchErrors)) {
                 return classify(status, "")
             }
             val limit = when (endpoint) {

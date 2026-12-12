@@ -1,0 +1,160 @@
+{
+  "function": "failure_journal_media_category",
+  "description": "A media request failure's journal category (#1560, Android's FailureJournal.mediaCategory): transport failures as transport categories, the request's own refusals as media categories, exception kinds as themselves, and the failures a media request never reports as other.",
+  "cases": [
+    {
+      "name": "dns",
+      "input": {
+        "failure": "dns"
+      },
+      "expected": "transportDns"
+    },
+    {
+      "name": "connect",
+      "input": {
+        "failure": "connect"
+      },
+      "expected": "transportConnect"
+    },
+    {
+      "name": "timeout",
+      "input": {
+        "failure": "timeout"
+      },
+      "expected": "transportTimeout"
+    },
+    {
+      "name": "tls",
+      "input": {
+        "failure": "tls"
+      },
+      "expected": "transportTls"
+    },
+    {
+      "name": "transportCancelled",
+      "input": {
+        "failure": "transportCancelled"
+      },
+      "expected": "transportCancelled"
+    },
+    {
+      "name": "transportUnknown",
+      "input": {
+        "failure": "transportUnknown"
+      },
+      "expected": "transportUnknown"
+    },
+    {
+      "name": "requestDeadline",
+      "input": {
+        "failure": "requestDeadline"
+      },
+      "expected": "mediaRequestDeadline"
+    },
+    {
+      "name": "requestAdmissionRefused",
+      "input": {
+        "failure": "requestAdmissionRefused"
+      },
+      "expected": "mediaRequestAdmissionRefused"
+    },
+    {
+      "name": "playbackInactive",
+      "input": {
+        "failure": "playbackInactive"
+      },
+      "expected": "mediaPlaybackInactive"
+    },
+    {
+      "name": "httpRejected",
+      "input": {
+        "failure": "httpRejected"
+      },
+      "expected": "mediaHttpRejected"
+    },
+    {
+      "name": "rangeNotHonored",
+      "input": {
+        "failure": "rangeNotHonored"
+      },
+      "expected": "mediaRangeNotHonored"
+    },
+    {
+      "name": "responseLimit",
+      "input": {
+        "failure": "responseLimit"
+      },
+      "expected": "mediaResponseLimit"
+    },
+    {
+      "name": "io",
+      "input": {
+        "failure": "io"
+      },
+      "expected": "io"
+    },
+    {
+      "name": "illegalState",
+      "input": {
+        "failure": "illegalState"
+      },
+      "expected": "illegalState"
+    },
+    {
+      "name": "illegalArgument",
+      "input": {
+        "failure": "illegalArgument"
+      },
+      "expected": "illegalArgument"
+    },
+    {
+      "name": "security",
+      "input": {
+        "failure": "security"
+      },
+      "expected": "security"
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "failure": "cancelled"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "networkOnMainThread",
+      "input": {
+        "failure": "networkOnMainThread"
+      },
+      "expected": "networkOnMainThread"
+    },
+    {
+      "name": "other",
+      "input": {
+        "failure": "other"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "manifestOutOfSync",
+      "input": {
+        "failure": "manifestOutOfSync"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "unparsable",
+      "input": {
+        "failure": "unparsable"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "unrecognized",
+      "input": {
+        "failure": "unrecognized"
+      },
+      "expected": "other"
+    }
+  ]
+}

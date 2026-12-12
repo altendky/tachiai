@@ -18,6 +18,7 @@ import net.fstab.tachiai.core.failureJournalDecode
 import net.fstab.tachiai.core.failureJournalEncode
 import net.fstab.tachiai.core.failureJournalFrames
 import net.fstab.tachiai.core.failureJournalLimits
+import net.fstab.tachiai.core.failureJournalMediaCategory
 import net.fstab.tachiai.core.failureJournalStartupCategory
 import net.fstab.tachiai.core.failureJournalTransportCategory
 import net.fstab.tachiai.core.failureJournalVocabulary
@@ -26,6 +27,7 @@ import net.fstab.tachiai.platform.media.NativeMediaRequestException
 import net.fstab.tachiai.platform.media.NativeMediaRequestFailure
 import net.fstab.tachiai.platform.media.NativeFailureStage
 import net.fstab.tachiai.platform.media.NativePlayerReleaseTimeoutException
+import net.fstab.tachiai.platform.media.mediaLoadFailure
 import net.fstab.tachiai.platform.network.ProviderStartupFailure
 import net.fstab.tachiai.platform.network.ProviderStartupRejection
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
@@ -74,27 +76,9 @@ internal fun safeFailure(category: FailureCategory, causes: List<FailureCategory
 private fun transportCategory(value: ProviderTransportEvidence): FailureCategory =
     failureJournalTransportCategory(value.toCore())
 
-private fun mediaCategory(value: NativeMediaRequestFailure): FailureCategory = when (value) {
-    NativeMediaRequestFailure.DNS -> FailureCategory.TRANSPORT_DNS
-    NativeMediaRequestFailure.CONNECT -> FailureCategory.TRANSPORT_CONNECT
-    NativeMediaRequestFailure.TIMEOUT -> FailureCategory.TRANSPORT_TIMEOUT
-    NativeMediaRequestFailure.TLS -> FailureCategory.TRANSPORT_TLS
-    NativeMediaRequestFailure.TRANSPORT_CANCELLED -> FailureCategory.TRANSPORT_CANCELLED
-    NativeMediaRequestFailure.TRANSPORT_UNKNOWN -> FailureCategory.TRANSPORT_UNKNOWN
-    NativeMediaRequestFailure.REQUEST_DEADLINE -> FailureCategory.MEDIA_REQUEST_DEADLINE
-    NativeMediaRequestFailure.REQUEST_ADMISSION_REFUSED -> FailureCategory.MEDIA_REQUEST_ADMISSION_REFUSED
-    NativeMediaRequestFailure.PLAYBACK_INACTIVE -> FailureCategory.MEDIA_PLAYBACK_INACTIVE
-    NativeMediaRequestFailure.HTTP_REJECTED -> FailureCategory.MEDIA_HTTP_REJECTED
-    NativeMediaRequestFailure.RANGE_NOT_HONORED -> FailureCategory.MEDIA_RANGE_NOT_HONORED
-    NativeMediaRequestFailure.RESPONSE_LIMIT -> FailureCategory.MEDIA_RESPONSE_LIMIT
-    NativeMediaRequestFailure.IO -> FailureCategory.IO
-    NativeMediaRequestFailure.ILLEGAL_STATE -> FailureCategory.ILLEGAL_STATE
-    NativeMediaRequestFailure.ILLEGAL_ARGUMENT -> FailureCategory.ILLEGAL_ARGUMENT
-    NativeMediaRequestFailure.SECURITY -> FailureCategory.SECURITY
-    NativeMediaRequestFailure.CANCELLED -> FailureCategory.CANCELLED
-    NativeMediaRequestFailure.NETWORK_ON_MAIN_THREAD -> FailureCategory.NETWORK_ON_MAIN_THREAD
-    NativeMediaRequestFailure.OTHER -> FailureCategory.OTHER
-}
+// The media categories are the core's too (#1560).
+private fun mediaCategory(value: NativeMediaRequestFailure): FailureCategory =
+    failureJournalMediaCategory(mediaLoadFailure(value))
 
 // Map typed, closed adapter values explicitly; provider strings and grant
 // fields never become diagnostic vocabulary.

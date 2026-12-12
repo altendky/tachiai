@@ -21,7 +21,13 @@ import (
 	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
-const headerLimit = 8192
+// headerLimit bounds the request and reply headers a route reads: the core's
+// route_transport_limits.
+func headerLimit() int { return int(transportlimits.Current().HeaderBytes) }
+
+// nativeProfileLimit bounds a native (OpenVPN or OpenConnect) route's profile
+// text.
+const nativeProfileLimit = 8192
 
 // maxConnections bounds a route's concurrent client connections.
 func maxConnections() int { return int(transportlimits.Current().RouteConnections) }
@@ -39,6 +45,9 @@ func tunnelIdle() time.Duration {
 }
 
 var hostPattern = hostmatch.Pattern
+
+// localCredentialPattern is the core's route_credential_valid, whose vectors
+// (conformance/routes/credential-valid.json) its test runs.
 var localCredentialPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
 var errConfig = errors.New("Invalid route configuration")
@@ -192,10 +201,10 @@ func (r *Route) accept() {
 // for the copy after CONNECT, including bytes arriving in the same TCP packet.
 func readHeaders(reader *bufio.Reader) (*http.Request, error) {
 	var text strings.Builder
-	for text.Len() <= headerLimit {
+	for text.Len() <= headerLimit() {
 		bytes, err := reader.ReadSlice('\n')
 		line := string(bytes)
-		if err != nil || len(line)+text.Len() > headerLimit || !strings.HasSuffix(line, "\r\n") {
+		if err != nil || len(line)+text.Len() > headerLimit() || !strings.HasSuffix(line, "\r\n") {
 			return nil, errConnect
 		}
 		text.WriteString(line)
@@ -208,7 +217,7 @@ func readHeaders(reader *bufio.Reader) (*http.Request, error) {
 
 func (r *Route) serve(client net.Conn) {
 	client.SetDeadline(time.Now().Add(transportlimits.Duration(transportlimits.Current().HeaderMs)))
-	reader := bufio.NewReaderSize(client, headerLimit+1)
+	reader := bufio.NewReaderSize(client, headerLimit()+1)
 	// A socket closed or idle before its first byte asked for nothing.
 	if _, err := reader.Peek(1); err != nil {
 		return
@@ -372,7 +381,7 @@ func NewHttpProxy(transport, username, password, realm, allowedHosts string) (*R
 		if _, err := io.WriteString(connection, header+"\r\n"); err != nil {
 			return nil, errConnect
 		}
-		reader := bufio.NewReaderSize(connection, headerLimit+1)
+		reader := bufio.NewReaderSize(connection, headerLimit()+1)
 		response, err := readResponse(reader)
 		if err != nil || response.StatusCode != 200 || response.ContentLength > 0 || len(response.TransferEncoding) != 0 {
 			return nil, errConnect
@@ -392,10 +401,10 @@ func (c *bufferedConn) Read(p []byte) (int, error) { return c.reader.Read(p) }
 
 func readResponse(reader *bufio.Reader) (*http.Response, error) {
 	var text strings.Builder
-	for text.Len() <= headerLimit {
+	for text.Len() <= headerLimit() {
 		bytes, err := reader.ReadSlice('\n')
 		line := string(bytes)
-		if err != nil || len(line)+text.Len() > headerLimit || !strings.HasSuffix(line, "\r\n") {
+		if err != nil || len(line)+text.Len() > headerLimit() || !strings.HasSuffix(line, "\r\n") {
 			return nil, errConnect
 		}
 		text.WriteString(line)

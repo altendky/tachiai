@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
 // RefusalListener receives every connection this Route refused, so the app
@@ -30,13 +32,21 @@ const (
 	refusalCapacity      = "CAPACITY"
 )
 
-// refusalWindow bounds how often one repeated refusal is summarized. Tests
-// shorten it.
-var refusalWindow = 30 * time.Second
+// refusalWindow, when set, overrides the limits' window, which bounds how
+// often one repeated refusal is summarized. Tests shorten it.
+var refusalWindow time.Duration
 
-// Distinct hosts tracked per window; further ones collapse into a host-less
-// record for their reason, so a counted refusal is never dropped.
-const maxRefusalKeys = 32
+func refusalSummaryWindow() time.Duration {
+	if refusalWindow > 0 {
+		return refusalWindow
+	}
+	return transportlimits.Duration(transportlimits.Current().RefusalWindowMs)
+}
+
+// Distinct hosts tracked per window (the limits' refusal keys); further ones
+// collapse into a host-less record for their reason, so a counted refusal is
+// never dropped.
+func maxRefusalKeys() int { return int(transportlimits.Current().RefusalKeys) }
 
 type refusalKey struct {
 	reason string
@@ -97,7 +107,7 @@ func (p *refusalReporter) refuse(reason, host string, port int) {
 	}
 	key := refusalKey{reason, host, port}
 	entry := p.entries[key]
-	if entry == nil && len(p.entries) >= maxRefusalKeys {
+	if entry == nil && len(p.entries) >= maxRefusalKeys() {
 		key = refusalKey{reason: reason}
 		entry = p.entries[key]
 	}
@@ -115,7 +125,7 @@ func (p *refusalReporter) refuse(reason, host string, port int) {
 	if p.closed {
 		records = append(records, p.drain(false)...)
 	} else if p.timer == nil {
-		p.timer = time.AfterFunc(refusalWindow, p.tick)
+		p.timer = time.AfterFunc(refusalSummaryWindow(), p.tick)
 	}
 	listener := p.listener
 	p.mu.Unlock()
@@ -150,7 +160,7 @@ func (p *refusalReporter) tick() {
 	}
 	records := p.drain(true)
 	if len(p.entries) > 0 {
-		p.timer = time.AfterFunc(refusalWindow, p.tick)
+		p.timer = time.AfterFunc(refusalSummaryWindow(), p.tick)
 	}
 	listener := p.listener
 	p.mu.Unlock()

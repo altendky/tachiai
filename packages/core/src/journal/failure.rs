@@ -18,7 +18,7 @@
 //! stack frames through [`failure_journal_frames`], and does the file I/O.
 
 use crate::export;
-use crate::feed::FeedFailureReason;
+use crate::feed::{FeedFailureReason, MediaLoadFailure};
 use crate::{
     AbemaAccountReadiness, ProviderStartupFailure, TransportExceptionKind, TransportFailure,
     TransportRecord,
@@ -942,6 +942,38 @@ pub fn failure_journal_transport_category(transport: TransportRecord) -> Failure
         TransportFailure::Tls => C::TransportTls,
         TransportFailure::Cancelled => C::TransportCancelled,
         TransportFailure::Unknown => C::TransportUnknown,
+    }
+}
+
+/// A media request failure's journal category (Android's `FailureJournal`,
+/// #1560): a transport failure as its transport category, the request's own
+/// refusals as media categories, and the exception kinds as themselves. The
+/// failures a media request itself never reports (an out-of-sync manifest,
+/// an unparsable or an unrecognized failure) are `Other`.
+#[export]
+pub fn failure_journal_media_category(failure: MediaLoadFailure) -> FailureJournalCategory {
+    use FailureJournalCategory as C;
+    use MediaLoadFailure as M;
+    match failure {
+        M::Dns => C::TransportDns,
+        M::Connect => C::TransportConnect,
+        M::Timeout => C::TransportTimeout,
+        M::Tls => C::TransportTls,
+        M::TransportCancelled => C::TransportCancelled,
+        M::TransportUnknown => C::TransportUnknown,
+        M::RequestDeadline => C::MediaRequestDeadline,
+        M::RequestAdmissionRefused => C::MediaRequestAdmissionRefused,
+        M::PlaybackInactive => C::MediaPlaybackInactive,
+        M::HttpRejected => C::MediaHttpRejected,
+        M::RangeNotHonored => C::MediaRangeNotHonored,
+        M::ResponseLimit => C::MediaResponseLimit,
+        M::Io => C::Io,
+        M::IllegalState => C::IllegalState,
+        M::IllegalArgument => C::IllegalArgument,
+        M::Security => C::Security,
+        M::Cancelled => C::Cancelled,
+        M::NetworkOnMainThread => C::NetworkOnMainThread,
+        M::Other | M::ManifestOutOfSync | M::Unparsable | M::Unrecognized => C::Other,
     }
 }
 

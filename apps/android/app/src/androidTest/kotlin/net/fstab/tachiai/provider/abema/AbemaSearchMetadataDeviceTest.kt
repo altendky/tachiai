@@ -103,7 +103,7 @@ class AbemaSearchMetadataDeviceTest {
         fun exact(page: CatalogPage?, limit: Int) = page != null && page.entries.size <= limit &&
             page.entries.map { it.resource }.distinct().size == page.entries.size && page.entries.all {
                 abemaSearchResource(it.resource.kind, it.resource.identity) == it.resource &&
-                    (parent == null || it.resource.kind == "episode") && safeAbemaSeriesText(it.title, 160) &&
+                    (parent == null || it.resource.kind == "episode") && safeAbemaSeriesText(it.title) &&
                     it.availability == CatalogAvailability.UNKNOWN && it.scheduledStartEpochMs == null
             }
         val success = exact(firstPage, if (parent == null) 48 else 20) && (second == null || exact(secondPage, 20) &&

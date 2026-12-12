@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.abema
 
+import java.nio.charset.CharacterCodingException
 import net.fstab.tachiai.core.AbemaIdentityKind
 import net.fstab.tachiai.core.PickerPlayback
 import net.fstab.tachiai.core.abemaIdentityValid
@@ -13,6 +14,11 @@ import net.fstab.tachiai.provider.catalog.CatalogResource
 // Which configured identities play, and their grammar, are the shared core's rules (#991, #1374).
 internal fun supportedConfiguredAbemaEpisode(resource: CatalogResource): Boolean =
     resource.playback() == PickerPlayback.ABEMA_EPISODE
+
+// An identity of `kind` by the shared core's grammar; an ID the core cannot
+// receive (an unpaired surrogate) is not one (#1554).
+internal fun validAbemaIdentity(kind: AbemaIdentityKind, id: String): Boolean =
+    try { abemaIdentityValid(kind, id) } catch (_: CharacterCodingException) { false }
 
 internal fun validAbemaEpisodeIdentity(id: String): Boolean = abemaIdentityValid(AbemaIdentityKind.EPISODE, id)
 

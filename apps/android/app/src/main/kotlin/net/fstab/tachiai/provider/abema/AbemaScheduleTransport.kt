@@ -40,7 +40,7 @@ internal class AbemaScheduleSnapshot(entries: List<CatalogEntry>, val truncated:
         require(this.entries.map { AbemaSlotRequest.from(it.resource)?.slotId }.distinct().size == this.entries.size)
         require(this.entries.all { AbemaSlotRequest.from(it.resource) != null &&
             (request.channelId == null || AbemaSlotRequest.from(it.resource)?.channelId == request.channelId) &&
-            safeAbemaSeriesText(it.title, 160) && it.availability == CatalogAvailability.UNKNOWN &&
+            safeAbemaSeriesText(it.title) && it.availability == CatalogAvailability.UNKNOWN &&
             it.scheduledStartEpochMs == null })
         require(if (request.channelId == null) this.times.isEmpty() else this.times.size == this.entries.size)
     }

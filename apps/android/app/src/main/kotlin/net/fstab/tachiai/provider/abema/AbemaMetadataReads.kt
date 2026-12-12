@@ -16,13 +16,13 @@ import net.fstab.tachiai.provider.catalog.*
 
 internal fun abemaEpisodeRead(text: String, episodeId: String): CatalogEntry? = runCatching {
     val title = abemaProgramTitle(text, episodeId)
-    check(AbemaMetadataRuntimePolicy.validEpisodeId(episodeId) && AbemaMetadataRuntimeCoordinator.safeEpisodeTitle(title))
+    check(AbemaMetadataRuntimePolicy.validEpisodeId(episodeId) && safeAbemaSeriesText(title))
     CatalogEntry(CatalogResource(ProviderId("abema"), "episode", episodeId, CatalogIntent.VIDEO), title)
 }.getOrNull()
 
 internal fun abemaSlotRead(text: String, slot: AbemaSlotRequest): CatalogEntry? = runCatching {
     val title = abemaSlotTitle(text, slot.channelId, slot.slotId)
-    check(AbemaMetadataRuntimeCoordinator.safeEpisodeTitle(title))
+    check(safeAbemaSeriesText(title))
     CatalogEntry(slot.resource, title)
 }.getOrNull()
 

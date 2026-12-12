@@ -7,6 +7,7 @@
 //! Hosts keep their cursors (random tokens bound to a parent and a listing),
 //! make the requests and pass what came back; these rules decide the rest.
 
+use super::request::valid_viewing_types;
 use super::series::child;
 use super::{AbemaIntent, AbemaRequestOperation, valid_id};
 use crate::catalog::{ABEMA_REPLAY_LENGTH_RUNS, MAX_DURATION_SECONDS, REPLAY_LENGTH_REQUEST_SIZE};
@@ -50,6 +51,22 @@ pub fn abema_series_limits() -> AbemaSeriesLimits {
         max_groups: SERIES_MAX_GROUPS,
         cursors: SERIES_CURSORS,
     }
+}
+
+/// Whether `id` is a season or episode group under series `series_id`
+/// (Android's `boundAbemaSeriesChild`): a series identity that is the
+/// series ID, `_` and at least one more character. Observed IDs are
+/// `{seriesId}_s{n}` and `{seriesId}_eg{n}`; only this prefix is required.
+#[export]
+pub fn abema_series_child_valid(series_id: String, id: String) -> bool {
+    child(&series_id, &id)
+}
+
+/// Whether `viewing_types` are a content list's viewing types (Android's
+/// `validAbemaViewingTypes`): 1 to 4 distinct values from 1 to 99.
+#[export]
+pub fn abema_viewing_types_valid(viewing_types: Vec<i32>) -> bool {
+    valid_viewing_types(&viewing_types)
 }
 
 /// The series, and for a season its ID, that a saved collection names.

@@ -6,7 +6,7 @@ import net.fstab.tachiai.provider.catalog.CatalogEntry
 
 // Normalized public metadata only, as it crosses the private IPC. The
 // projection's shape and bounds are read by the shared core (#991), and the
-// catalog checks stay here.
+// catalog checks here apply its identity, title and paging rules (#1554).
 internal fun decodeAbemaSearchProjection(text: String, request: AbemaSearchRequest): AbemaSearchReply? = runCatching {
     abemaSearchReply(checkNotNull(abemaSearchProjection(text, request.moduleId != null)), request)
 }.getOrNull()

@@ -71,3 +71,33 @@ func TestStartupTimeoutCancelsACancellableConstructor(t *testing.T) {
 		t.Fatalf("Unexpected final record %+v", record)
 	}
 }
+
+type bounded string
+
+func (bounded) RouteBounds() (time.Duration, time.Duration) {
+	return 100 * time.Millisecond, time.Second
+}
+
+// A configuration's own bounds replace the process's: a startup that would
+// otherwise wait a minute times out at the configuration's bound.
+func TestConfigurationBoundsApply(t *testing.T) {
+	reader, writer := io.Pipe()
+	defer writer.Close()
+	var output strings.Builder
+	code := make(chan int, 1)
+	go func() {
+		code <- RunCancellable(context.Background(), reader, &output,
+			func(raw []byte) (bounded, time.Duration, bool) { return bounded(raw), 0, len(raw) > 0 },
+			func(ctx context.Context, _ bounded) (Route, error) { <-ctx.Done(); return nil, ctx.Err() },
+			Bounds{Input: time.Second, Startup: time.Minute, Cleanup: time.Second})
+	}()
+	writer.Write([]byte("configuration\n"))
+	select {
+	case <-code:
+	case <-time.After(5 * time.Second):
+		t.Fatal("The configuration's startup bound did not apply")
+	}
+	if record := lastRecord(t, output.String()); record.Reason != "STARTUP_TIMEOUT" {
+		t.Fatalf("Unexpected final record %+v", record)
+	}
+}

@@ -3,13 +3,12 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { APP_ROUTE_KINDS, type AppRouteKind } from '#shared/app-route-profile';
 import { ROUTE_CREDENTIAL } from './policy.js';
-import type { RouteSidecarRecord } from '../../../build/core/node/tachiai_core_web.js';
+import type { RouteSidecarRecord, RouteTransportLimits } from '../../../build/core/node/tachiai_core_web.js';
 
-// Above the native sidecar's 35 s startup bound (OpenVPN and OpenConnect).
-const READY_TIMEOUT_MS = 40000;
-const APPLY_TIMEOUT_MS = 5000;
-// Longer than the route processes' own 5 s cleanup bound.
-const STOP_TIMEOUT_MS = 7000;
+// The waits on a route process and the process's own bounds are the shared
+// core's route_transport_limits: readyMs above the native startup, applyMs
+// for an acknowledgement or a --kinds report, stopMs above the cleanup. The
+// process receives them in its configuration line.
 const LINE_LIMIT = 4096;
 
 export const routeCredential = () => {
@@ -28,11 +27,11 @@ export function routeEnvironment(source: NodeJS.ProcessEnv = process.env): Recor
 
 // The kinds a route-sidecar build runs, from its "--kinds" report: none when
 // the binary is missing, fails or answers with anything unexpected.
-export function routeKinds(path: string | undefined): Promise<AppRouteKind[]> {
+export function routeKinds(path: string | undefined, limits: RouteTransportLimits): Promise<AppRouteKind[]> {
   if (!path || !existsSync(path)) return Promise.resolve([]);
   return new Promise(resolve => {
     try {
-      execFile(path, ['--kinds'], { env: routeEnvironment(), timeout: APPLY_TIMEOUT_MS, maxBuffer: LINE_LIMIT, windowsHide: true },
+      execFile(path, ['--kinds'], { env: routeEnvironment(), timeout: limits.applyMs, maxBuffer: LINE_LIMIT, windowsHide: true },
         (error, stdout) => resolve(error ? [] : parseRouteKinds(stdout)));
     } catch { resolve([]); }
   });
@@ -63,7 +62,7 @@ export class RouteProcess {
   private readonly child: ChildProcess;
   private readonly acks = new Map<number, (applied: boolean) => void>();
   private markExit!: () => void;
-  private constructor(path: string, private readonly ended: () => void) {
+  private constructor(path: string, private readonly limits: RouteTransportLimits, private readonly ended: () => void) {
     this.exit = new Promise(resolve => { this.markExit = resolve; });
     // Only what the OS needs to start a process, and stderr is discarded.
     this.child = spawn(path, [], { stdio: ['pipe', 'pipe', 'ignore'], env: routeEnvironment(), windowsHide: true });
@@ -71,18 +70,18 @@ export class RouteProcess {
 
   // Starts the process and resolves once it reports ready, or undefined.
   // `parse` reads one stdout line: the shared core's route_sidecar_record.
-  static async start(path: string | undefined, configuration: object, ended: () => void,
+  static async start(path: string | undefined, configuration: object, limits: RouteTransportLimits, ended: () => void,
     parse: (line: string) => RouteSidecarRecord | null): Promise<RouteProcess | undefined> {
     if (!path || !existsSync(path)) return undefined;
     let owned: RouteProcess;
-    try { owned = new RouteProcess(path, ended); } catch { return undefined; }
-    return await owned.run(configuration, parse) ? owned : (await owned.stop(), undefined);
+    try { owned = new RouteProcess(path, limits, ended); } catch { return undefined; }
+    return await owned.run({ ...configuration, limits }, parse) ? owned : (await owned.stop(), undefined);
   }
 
   private run(configuration: object, parse: (line: string) => RouteSidecarRecord | null): Promise<boolean> {
     return new Promise(resolve => {
       let phase: 'input' | 'starting' | 'ready' | 'failed' = 'input', buffer = '';
-      const timer = setTimeout(() => fail(), READY_TIMEOUT_MS);
+      const timer = setTimeout(() => fail(), this.limits.readyMs);
       const fail = () => { if (phase !== 'ready') resolve(false); phase = 'failed'; clearTimeout(timer); void this.stop(); };
       const finished = () => {
         if (this.exited) return;
@@ -118,7 +117,7 @@ export class RouteProcess {
   apply(revision: number, update: object): Promise<boolean> {
     if (this.exited || this.stopping) return Promise.resolve(false);
     return new Promise(resolve => {
-      const timer = setTimeout(() => { this.acks.delete(revision); resolve(false); }, APPLY_TIMEOUT_MS);
+      const timer = setTimeout(() => { this.acks.delete(revision); resolve(false); }, this.limits.applyMs);
       this.acks.set(revision, applied => { clearTimeout(timer); resolve(applied); });
       try { this.child.stdin!.write(JSON.stringify(update) + '\n'); } catch { this.acks.get(revision)?.(false); this.acks.delete(revision); }
     });
@@ -129,7 +128,7 @@ export class RouteProcess {
     this.stopping = true;
     if (!this.exited) {
       try { this.child.stdin?.end('stop\n'); } catch {}
-      const kill = setTimeout(() => { if (!this.exited) this.child.kill('SIGKILL'); }, STOP_TIMEOUT_MS);
+      const kill = setTimeout(() => { if (!this.exited) this.child.kill('SIGKILL'); }, this.limits.stopMs);
       void this.exit.then(() => clearTimeout(kill));
     }
     return this.exit;

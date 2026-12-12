@@ -1410,7 +1410,11 @@ bootstrap address, certificates and key from the model's parts of the parsed
 route rather than reparsing the text. The Go route transports, on Android and
 in the desktop sidecar, likewise take the model's canonical values for a saved
 route (`reveal_route_transport`, #1499) and no longer parse WireGuard, SOCKS5,
-HTTP CONNECT or OpenConnect text themselves. Android parses public links with the
+HTTP CONNECT or OpenConnect text themselves. Their timeouts and connection
+limits are the core's `route_transport_limits`: the desktop passes them to its
+route-sidecar and route-dispatcher in the configuration line and waits on
+those processes with them, while Android's Go bridge runs with the same values
+as its defaults, which its tests pin to the core's vector. Android parses public links with the
 same model too; like the page, it refuses a string that is not well-formed
 UTF-16 before it reaches the binding, and its Kotlin link parsers are gone. It
 therefore now follows the decided rules

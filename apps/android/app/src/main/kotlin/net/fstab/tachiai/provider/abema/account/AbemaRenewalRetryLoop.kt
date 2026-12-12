@@ -2,10 +2,7 @@ package net.fstab.tachiai.provider.abema.account
 
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.AbemaRenewalRetryConfig
-import net.fstab.tachiai.core.AbemaRenewalRetryEvent
 import net.fstab.tachiai.core.AbemaRenewalRetryOutcome
-import net.fstab.tachiai.core.AbemaRenewalRetryState
-import net.fstab.tachiai.core.abemaRenewalRetryApply
 import net.fstab.tachiai.core.abemaRenewalRetryReason as coreRetryReason
 
 // Waits before each automatic retry of a foreground readiness renewal (#635).
@@ -19,8 +16,9 @@ internal val ABEMA_RENEWAL_RETRY_MINIMUM_ATTEMPT_MS = ABEMA_RENEWAL_POLICY.retry
 // relaunches after a short backoff. Every relaunch still passes the caller's
 // fresh owner capture, the coordinator's one-renewal-per-device slot and the
 // caller's original deadline; nothing extends a limit. Renewal jobs pass retry = false
-// and keep their own ledger policy and Network. The retry rules are the shared
-// core's (#991); this keeps each instance's loop and its scope.
+// and keep their own ledger policy and Network. The retry rules and each
+// instance's retries are the shared core's (#991, #1553): the coordinator
+// keeps them under its lock, beside the memo they consult.
 internal class AbemaRenewalRetryLoop<W, O : AbemaRenewalOwnedOperation>(
     private val coordinator: AbemaRenewalReadinessCoordinator<W>,
     private val admission: AbemaRenewalOwnedAdmission<W, O>,
@@ -35,26 +33,7 @@ internal class AbemaRenewalRetryLoop<W, O : AbemaRenewalOwnedOperation>(
     private val windowMs: Long = ABEMA_RENEWAL_POLICY.retry.windowMs,
 ) {
     enum class Reason { TEMPORARY_FAILURE, CANCELLED }
-    private class Loop(val scope: Any, var state: AbemaRenewalRetryState)
-    private sealed interface Verdict {
-        data object Ordinary : Verdict
-        data object Wait : Verdict
-        data object Stop : Verdict
-        class Relaunch(val attempt: Int, val reason: Reason) : Verdict
-    }
-    private val loops = HashMap<String, Loop>()
     private val config = AbemaRenewalRetryConfig(backoffMs, minimumAttemptMs, windowMs)
-
-    // Applies one event to an instance's loop (null: none for this scope),
-    // keeping or forgetting it as the core decides.
-    private fun apply(instance: String, scope: Any, loop: Loop?, event: AbemaRenewalRetryEvent): AbemaRenewalRetryOutcome {
-        val applied = abemaRenewalRetryApply(config, loop?.state, listOf(event))
-        val state = applied.state
-        if (state == null) loops.remove(instance)
-        else if (loop != null) loop.state = state
-        else loops[instance] = Loop(scope, state)
-        return applied.outcomes.single()
-    }
 
     fun reserve(instance: String, scope: Any, value: W, deadline: Long, admitted: () -> Boolean,
         construct: (String, W, (AbemaRenewalOperationOutcome) -> Unit) -> O,
@@ -63,62 +42,38 @@ internal class AbemaRenewalRetryLoop<W, O : AbemaRenewalOwnedOperation>(
         if (!retry) return admission.reserve(instance, scope, value, deadline, admitted, construct, notify)
         // Only a remembered temporary failure with a confirmed cleanup receipt,
         // or one the coordinator has already forgotten, can continue a loop.
-        val remembered = coordinator.evidence(instance) { runCatching { scopeOf(it) == scope }.getOrDefault(false) }.completion
-        val verdict = if (remembered == AbemaRenewalReadinessCoordinator.Completion.ABSENT ||
-            remembered == AbemaRenewalReadinessCoordinator.Completion.TEMPORARY_FAILURE) decide(instance, scope, deadline)
-            else Verdict.Ordinary
-        val relaunch = when (verdict) {
-            Verdict.Wait -> return AbemaRenewalReservation.Observed(AbemaRenewalReadinessCoordinator.Status.WAIT)
-            Verdict.Stop -> return AbemaRenewalReservation.NoWork(AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE)
-            Verdict.Ordinary -> null
-            is Verdict.Relaunch -> verdict
+        // Exhausted, the coordinator's remembered result answers ordinarily,
+        // keeping its brief replay and a later deliberate Retry.
+        val relaunch = when (val outcome = coordinator.retryDecide(config, instance, scope, deadline,
+            runCatching(elapsed).getOrNull())) {
+            AbemaRenewalRetryOutcome.Wait -> return AbemaRenewalReservation.Observed(AbemaRenewalReadinessCoordinator.Status.WAIT)
+            AbemaRenewalRetryOutcome.Stop -> return AbemaRenewalReservation.NoWork(AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE)
+            is AbemaRenewalRetryOutcome.Relaunch -> outcome
+            AbemaRenewalRetryOutcome.Ordinary, AbemaRenewalRetryOutcome.Done -> null
         }
         val reservation = admission.reserve(instance, scope, value, deadline, admitted, construct, notify,
             relaunch = relaunch != null)
         if (reservation is AbemaRenewalReservation.Owned) {
-            if (relaunch == null) forget(instance)
-            else {
-                launched(instance, scope)
-                log(abemaRenewalLine("RETRY", DiagnosticKey.ATTEMPT to relaunch.attempt, DiagnosticKey.REASON to relaunch.reason))
-            }
+            // A relaunch counts against the loop; an ordinary launch starts a
+            // fresh loop of retries for its own result.
+            coordinator.retryStarted(config, instance, scope, relaunch != null)
+            if (relaunch != null) log(abemaRenewalLine("RETRY", DiagnosticKey.ATTEMPT to relaunch.attempt,
+                DiagnosticKey.REASON to relaunch.reason.android()))
         }
         return reservation
     }
 
     // The owned admission's authoritative receipt, delivered before the
     // coordinator publishes the terminal status that polling callers read.
-    @Synchronized fun completed(work: W, outcome: AbemaRenewalOperationOutcome, ownerCancelled: Boolean) {
+    fun completed(work: W, outcome: AbemaRenewalOperationOutcome, ownerCancelled: Boolean) {
         val instance = runCatching { instanceOf(work) }.getOrNull() ?: return
         val scope = runCatching { scopeOf(work) }.getOrNull()
-        if (scope == null) { loops.remove(instance); return }
-        val now = runCatching(elapsed).getOrNull()
+        // An unreadable scope forgets the instance's loop without reading the clock.
+        val now = if (scope == null) null else runCatching(elapsed).getOrNull()
         val success = outcome.result == AbemaAutomaticRenewalResult.SUCCESS
         val reason = if (now == null || now < 0 || success) null else abemaRenewalRetryReason(outcome, ownerCancelled)?.core()
-        apply(instance, scope, loops[instance]?.takeIf { it.scope == scope },
-            AbemaRenewalRetryEvent.Completed(now, success, reason))
+        coordinator.retryCompleted(config, instance, scope, now, success, reason)
     }
-
-    // Exhausted: the coordinator's remembered result answers ordinarily,
-    // keeping its brief replay and a later deliberate Retry.
-    @Synchronized private fun decide(instance: String, scope: Any, deadline: Long): Verdict {
-        val loop = loops[instance]?.takeIf { it.scope == scope } ?: return Verdict.Ordinary
-        // Only a remembered failure reads the clock.
-        val now = if (loop.state.failedMs == null || loop.state.reason == null) null else runCatching(elapsed).getOrNull()
-        return when (val outcome = apply(instance, scope, loop, AbemaRenewalRetryEvent.Decide(now, deadline))) {
-            AbemaRenewalRetryOutcome.Wait -> Verdict.Wait
-            AbemaRenewalRetryOutcome.Stop -> Verdict.Stop
-            is AbemaRenewalRetryOutcome.Relaunch -> Verdict.Relaunch(outcome.attempt, outcome.reason.android())
-            AbemaRenewalRetryOutcome.Ordinary, AbemaRenewalRetryOutcome.Done -> Verdict.Ordinary
-        }
-    }
-
-    @Synchronized private fun launched(instance: String, scope: Any) {
-        val loop = loops[instance]?.takeIf { it.scope == scope } ?: return
-        apply(instance, scope, loop, AbemaRenewalRetryEvent.Launched)
-    }
-
-    // An ordinary launch starts a fresh loop of retries for its own result.
-    @Synchronized private fun forget(instance: String) { loops.remove(instance) }
 
     override fun toString() = "AbemaRenewalRetryLoop(redacted)"
 }

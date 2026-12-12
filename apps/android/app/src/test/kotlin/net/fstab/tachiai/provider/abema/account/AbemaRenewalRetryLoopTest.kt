@@ -1,7 +1,11 @@
 package net.fstab.tachiai.provider.abema.account
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import net.fstab.tachiai.core.AbemaRenewalRetryConfig
+import net.fstab.tachiai.core.AbemaRenewalRetryOutcome
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -22,10 +26,14 @@ class AbemaRenewalRetryLoopTest {
         val constructed = mutableListOf<Operation>()
         val logs = mutableListOf<String>()
         lateinit var loop: AbemaRenewalRetryLoop<Work, Operation>
+        // Runs after the loop's receipt, before the coordinator publishes it.
+        var afterReceipt: () -> Unit = {}
         val admission = AbemaRenewalOwnedAdmission(coordinator, operations,
             validate = { ticket, _ -> coordinator.current(ticket) }, dispatch = { queue.add(it); true },
             elapsed = { elapsed }, schedulePending = { _, _ -> true },
-            authoritative = { work, outcome, ownerCancelled -> loop.completed(work, outcome, ownerCancelled) })
+            authoritative = { work, outcome, ownerCancelled ->
+                loop.completed(work, outcome, ownerCancelled); afterReceipt()
+            })
         init {
             loop = AbemaRenewalRetryLoop(coordinator, admission, { it.instance }, { it.scope }, { elapsed }, logs::add)
         }
@@ -169,5 +177,46 @@ class AbemaRenewalRetryLoopTest {
         assertEquals(WAIT, f.poll(scope = "changed")); assertEquals(2, f.constructed.size)
         assertTrue(f.logs.isEmpty())
         assertEquals("AbemaRenewalRetryLoop(redacted)", f.loop.toString())
+    }
+
+    // The owned admission delivers each receipt to the loop before the
+    // coordinator publishes its terminal status (#1553): a caller polling
+    // between the two never reads the remembered failure as final.
+    @Test fun theLoopReceivesEachResultBeforeTheCoordinatorPublishesIt() {
+        val f = Fixture()
+        f.poll()
+        var published: AbemaRenewalReadinessCoordinator.Completion? = null
+        // The loop has the failure while the result is still unpublished.
+        f.afterReceipt = { published = f.coordinator.evidence("instance") { true }.completion }
+        f.fail()
+        assertEquals(AbemaRenewalReadinessCoordinator.Completion.PENDING, published)
+        // Once published, with nothing between, the loop already waits for
+        // its backoff, so a caller never reads the remembered failure as final.
+        assertEquals(AbemaRenewalReadinessCoordinator.Completion.TEMPORARY_FAILURE,
+            f.coordinator.evidence("instance") { true }.completion)
+        assertEquals(AbemaRenewalRetryOutcome.Wait, f.coordinator.retryDecide(AbemaRenewalRetryConfig(
+            ABEMA_RENEWAL_RETRY_BACKOFF_MS, ABEMA_RENEWAL_RETRY_MINIMUM_ATTEMPT_MS, ABEMA_RENEWAL_POLICY.retry.windowMs),
+            "instance", "account", f.callerDeadline, f.elapsed))
+        assertEquals(WAIT, f.poll()); assertEquals(1, f.constructed.size)
+    }
+
+    // The loop's state lives in the coordinator's core state and changes only
+    // under the coordinator's single lock.
+    @Test fun loopReceiptsTakeTheCoordinatorsLock() {
+        val f = Fixture()
+        f.poll()
+        val done = CountDownLatch(1)
+        val receipt = Thread {
+            f.loop.completed(Work("instance", "account", f.callerDeadline), temporary(), false)
+            done.countDown()
+        }
+        synchronized(f.coordinator) {
+            receipt.start()
+            assertFalse(done.await(200, TimeUnit.MILLISECONDS))
+        }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        // The receipt reached the loop: a caller now waits for its backoff.
+        f.coordinator.finish(f.operations.keys.single(), AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE)
+        assertEquals(WAIT, f.poll()); assertEquals(1, f.constructed.size)
     }
 }

@@ -303,23 +303,30 @@ test('held mix repeats suppress release click and stop on cancel, blur and panel
   await page.locator('#audio').click();
   const button = page.locator('#toward-B'), box = (await button.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  // The repeat runs until the release, so the balance is recorded as the
+  // release is dispatched, before the button's own pointerup stops it (#1456).
+  await page.evaluate(() => document.addEventListener('pointerup', () => {
+    (window as any).atRelease = window.pair.observe().mix.balance;
+  }, { capture: true, once: true }));
   await page.mouse.down();
   await expect.poll(() => page.evaluate(() => window.pair.observe().mix.balance)).toBeGreaterThan(51);
-  const held = (await page.evaluate(() => window.pair.observe())).mix.balance;
   await page.mouse.up();
-  expect((await page.evaluate(() => window.pair.observe())).mix.balance).toBe(held);
+  const released = await page.evaluate(() => (window as any).atRelease);
+  expect(released).toBeGreaterThan(51);
+  expect((await page.evaluate(() => window.pair.observe())).mix.balance).toBe(released);
   for (const cancel of ['pointercancel', 'blur', 'dismiss']) {
     await page.locator('#audio').click(); // Close and reopen for each independent hold.
     await page.locator('#audio').click();
     await page.evaluate(() => window.pair.setMix({ balance: 50 }));
+    // Each hold is cancelled as it starts, well before its first repeat.
+    await button.evaluate((node, kind) => node.addEventListener('pointerdown', (event) => {
+      if (kind === 'blur') window.dispatchEvent(new Event('blur'));
+      else if (kind === 'dismiss') document.getElementById('audio')!.click();
+      else node.dispatchEvent(new PointerEvent('pointercancel', { pointerId: (event as PointerEvent).pointerId }));
+    }, { once: true }), cancel);
     const target = (await button.boundingBox())!;
     await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2);
     await page.mouse.down();
-    await page.evaluate((kind) => {
-      if (kind === 'blur') window.dispatchEvent(new Event('blur'));
-      else if (kind === 'dismiss') document.getElementById('audio')!.click();
-      else document.getElementById('toward-B')!.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 }));
-    }, cancel);
     await page.waitForTimeout(700);
     await page.mouse.up();
     expect((await page.evaluate(() => window.pair.observe())).mix.balance).toBe(50);
@@ -561,10 +568,19 @@ test('a resume refused by a feed names Android\'s reason and leaves both paused 
 test('a pair no longer admitted ends Timing, Mark, a resume and a skip with Android\'s authorization statuses (#1328)', async ({ page }) => {
   await watch(page);
   await playing(page);
-  // Admission lost while the step's seek settles.
+  // Each seek's own confirmation comes late, as a busy page can deliver it.
+  await page.evaluate(() => {
+    for (const side of ['A', 'B'] as const) {
+      const player = window.pair.slots[side].current!, seek = player.seekRelative.bind(player);
+      player.seekRelative = async (...args) => { const outcome = await seek(...args); await new Promise(resolve => setTimeout(resolve, 250)); return outcome; };
+    }
+  });
+  // Admission lost while the step's seek settles: as soon as it is
+  // dispatched. The step settles on sampled positions, never on the seek's own
+  // confirmation, so a loss after that could follow the settled step (#1456).
   const timing = await page.evaluate(async () => {
     const a = window.pair.slots.A.current!, seek = a.seekRelative.bind(a);
-    a.seekRelative = async (...args) => { const outcome = await seek(...args); (a as any).admitted = () => false; return outcome; };
+    a.seekRelative = (...args) => { const outcome = seek(...args); (a as any).admitted = () => false; return outcome; };
     try { return { outcome: await window.pair.advance('A', 1000), attempt: window.pair.lastTiming, state: window.pair.observe() }; }
     finally { a.seekRelative = seek; delete (a as any).admitted; }
   });
@@ -575,13 +591,14 @@ test('a pair no longer admitted ends Timing, Mark, a resume and a skip with Andr
   const mark = await page.evaluate(async () => {
     const players = [window.pair.slots.A.current!, window.pair.slots.B.current!], seeks = players.map(player => player.seekRelative.bind(player));
     players.forEach((player, index) => {
-      player.seekRelative = async (...args) => { const outcome = await seeks[index](...args); (player as any).admitted = () => false; return outcome; };
+      player.seekRelative = (...args) => { const outcome = seeks[index](...args); (player as any).admitted = () => false; return outcome; };
     });
     try { return { outcome: await (window.pair as any).adjust('align', 1000), attempt: window.pair.lastTiming }; }
     finally { players.forEach((player, index) => { player.seekRelative = seeks[index]; delete (player as any).admitted; }); }
   });
   expect(mark.outcome).toBe('failed');
   expect(mark.attempt?.status).toEqual({ kind: 'markAuthorizationLost' });
+  await page.evaluate(() => { for (const side of ['A', 'B'] as const) delete (window.pair.slots[side].current as any).seekRelative; });
   // Admission lost as the resume plays A: the core names it.
   await page.evaluate(() => window.pair.play());
   await playing(page);

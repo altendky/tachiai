@@ -31,9 +31,6 @@ internal fun restartPrototypeProcess(activity: Activity, cached: Boolean, assign
         terminate = { Process.killProcess(Process.myPid()) })
 }
 
-// Bounds how long termination waits for failure records already reported (#757).
-internal const val RESTART_JOURNAL_FLUSH_MS = 1_000L
-
 internal fun performPrototypeRestart(processName: String, packageName: String, cached: Boolean,
     checkpoint: () -> Unit, launch: () -> Unit, finish: () -> Unit, afterCovered: (() -> Unit) -> Unit,
     flush: () -> Unit, terminate: () -> Unit) {

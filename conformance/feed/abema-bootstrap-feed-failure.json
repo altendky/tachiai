@@ -1,0 +1,567 @@
+{
+  "function": "abema_bootstrap_feed_failure",
+  "description": "An ABEMA feed's failure from its preparation's evidence (#1498): Android's CachedPrototypeAbemaSession.pollMetadata and the browser guest's failure. Its time running out, then a cancellation, then its last setup request (#1185), then the provider's refusal; null leaves the host's own fallback.",
+  "cases": [
+    {
+      "name": "the time ran out first",
+      "input": {
+        "input": {
+          "timedOut": true,
+          "cancelled": true,
+          "request": {
+            "kind": "noAnswer"
+          },
+          "refusal": {
+            "kind": "phase",
+            "phase": "LICENSE"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "preparationTimeout",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a cancellation before a request",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": true,
+          "request": {
+            "kind": "noAnswer"
+          },
+          "refusal": null,
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "stopped",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a request without an answer failed on the network",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": {
+            "kind": "noAnswer"
+          },
+          "refusal": {
+            "kind": "phase",
+            "phase": "SLOT_NOT_STARTED"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "networkFailed",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a 404 is a missing stream with its status",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": {
+            "kind": "answered",
+            "httpStatus": 404
+          },
+          "refusal": null,
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "mediaNotFound",
+        "httpStatus": 404,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a 403 is a refusal with its status",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": {
+            "kind": "answered",
+            "httpStatus": 403
+          },
+          "refusal": {
+            "kind": "phase",
+            "phase": "REPLAY_FREE"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "httpRejected",
+        "httpStatus": 403,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a 200 names no request failure; the refusal follows",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": {
+            "kind": "answered",
+            "httpStatus": 200
+          },
+          "refusal": {
+            "kind": "phase",
+            "phase": "CHANNEL_UNAVAILABLE"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "channelNotOpen",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a status outside HTTP names none",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": {
+            "kind": "answered",
+            "httpStatus": 700
+          },
+          "refusal": null,
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a slot that has not started keeps its start",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "phase",
+            "phase": "SLOT_NOT_STARTED"
+          },
+          "scheduledStartEpochMs": 1800000000000
+        }
+      },
+      "expected": {
+        "reason": "notLiveYet",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": 1800000000000,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a slot plan that has not started",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "notStarted"
+          },
+          "scheduledStartEpochMs": 1800000000000
+        }
+      },
+      "expected": {
+        "reason": "notLiveYet",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": 1800000000000,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a start is unknown",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "notStarted"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "notLiveYet",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a start is kept only for a slot not started",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "phase",
+            "phase": "LICENSE"
+          },
+          "scheduledStartEpochMs": 1800000000000
+        }
+      },
+      "expected": {
+        "reason": "licenseFailed",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a channel ABEMA is not opening",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "phase",
+            "phase": "CHANNEL_UNAVAILABLE"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "channelNotOpen",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a source needing a session",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "phase",
+            "phase": "SOURCE_SESSION_REQUIRED"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "unsupportedMedia",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "an unsupported source mode",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "phase",
+            "phase": "SOURCE_MODE_UNSUPPORTED"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "unsupportedMedia",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a replay refusal",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "phase",
+            "phase": "REPLAY_WINDOW"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "unsupportedMedia",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a slot refusal",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "phase",
+            "phase": "SLOT_RESTRICTIONS"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "unsupportedMedia",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a slot region phase",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "phase",
+            "phase": "SLOT_REGION_CDN"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "unsupportedMedia",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "the licence phase",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "phase",
+            "phase": "LICENSE"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "licenseFailed",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a diagnostic DRM channel phase keeps the host fallback",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "phase",
+            "phase": "CHANNEL_DRM_REFUSED"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a slot source phase keeps the host fallback",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "phase",
+            "phase": "SOURCE"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "another phase",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "phase",
+            "phase": "MEDIA_TOKEN"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a closed channel",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "channelClosed"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "channelNotOpen",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "ineligible content",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "ineligible"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "unsupportedMedia",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a DRM channel",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "channelDrm"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "preparationFailed",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "no evidence",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": null,
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": null
+    }
+  ]
+}

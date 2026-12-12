@@ -1,7 +1,8 @@
 //! The time limits a feed's preparation and the viewer's own waits run
 //! under (#1381): Android's `CatalogTwitchPreparation` and Twitch catalog
 //! runs, and the browser's player, catalog and runtime checks, which copied
-//! them.
+//! them; and the viewer's live catch-up, route install, original-player
+//! pause and authorization re-check (#1498).
 
 use crate::export;
 
@@ -23,6 +24,17 @@ const SEEK_TOLERANCE_MS: i32 = 100;
 /// The longest a fresh feed waits for its media before its remembered
 /// position is restored.
 const RESTORE_READY_MS: i32 = 10_000;
+/// The longest a live feed's initial move to its live position may take
+/// before the feed fails with `LIVE_POSITION_FAILED` (Android's viewer).
+const LIVE_CATCH_UP_MS: i32 = 8_000;
+/// The longest a shared route's proxy install may take before it is a
+/// failure (Android's process-wide WebView route).
+const ROUTE_INSTALL_MS: i32 = 3_000;
+/// The longest the viewer waits for each provider's original player to
+/// pause before that feed fails with `ORIGINAL_PLAYER_NOT_PAUSED`.
+const ORIGINAL_PAUSE_MS: i32 = 3_000;
+/// How often a playing feed's provider authorization is checked again.
+const AUTHORIZATION_POLL_MS: i32 = 5_000;
 
 /// The time limits of a feed's preparation and the viewer's waits.
 #[export]
@@ -44,6 +56,16 @@ pub struct PlaybackLimits {
     /// The longest a fresh feed waits for its media before its remembered
     /// position is restored.
     pub restore_ready_ms: i32,
+    /// The longest a live feed's initial move to its live position may
+    /// take before it fails with `LIVE_POSITION_FAILED`.
+    pub live_catch_up_ms: i32,
+    /// The longest a shared route's install may take.
+    pub route_install_ms: i32,
+    /// The longest the viewer waits for an original player to pause before
+    /// that feed fails with `ORIGINAL_PLAYER_NOT_PAUSED`.
+    pub original_pause_ms: i32,
+    /// How often a playing feed's provider authorization is checked again.
+    pub authorization_poll_ms: i32,
 }
 
 /// The time limits of a feed's preparation and the viewer's waits.
@@ -57,5 +79,9 @@ pub fn playback_limits() -> PlaybackLimits {
         seek_settle_ms: SEEK_SETTLE_MS,
         seek_tolerance_ms: SEEK_TOLERANCE_MS,
         restore_ready_ms: RESTORE_READY_MS,
+        live_catch_up_ms: LIVE_CATCH_UP_MS,
+        route_install_ms: ROUTE_INSTALL_MS,
+        original_pause_ms: ORIGINAL_PAUSE_MS,
+        authorization_poll_ms: AUTHORIZATION_POLL_MS,
     }
 }

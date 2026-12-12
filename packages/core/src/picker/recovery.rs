@@ -8,6 +8,9 @@ use crate::export;
 /// How long a viewer's cleanup, including stopping its routes, may take
 /// before it is unconfirmed (Android's cached viewer cleanup deadline).
 const CLEANUP_TIMEOUT_MS: i64 = 20_000;
+/// How long clearing a viewer's process-wide proxy may take before its
+/// cleanup is unconfirmed (Android's cached viewer, #1498).
+const PROXY_CLEAR_MS: i64 = 3_000;
 
 /// Why playback stays blocked until the app restarts: its playback or its
 /// routes could not be confirmed stopped. "Playback recovery required"
@@ -26,6 +29,9 @@ pub struct CleanupRecoveryPolicy {
     /// A cleanup still running this long after it began is unconfirmed; a
     /// late finish is not a receipt.
     pub timeout_ms: i64,
+    /// Clearing a viewer's process-wide proxy still running this long after
+    /// it began leaves the cleanup unconfirmed.
+    pub proxy_clear_ms: i64,
 }
 
 /// Cleanup recovery's timing.
@@ -33,6 +39,7 @@ pub struct CleanupRecoveryPolicy {
 pub fn cleanup_recovery_policy() -> CleanupRecoveryPolicy {
     CleanupRecoveryPolicy {
         timeout_ms: CLEANUP_TIMEOUT_MS,
+        proxy_clear_ms: PROXY_CLEAR_MS,
     }
 }
 

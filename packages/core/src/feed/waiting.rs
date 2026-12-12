@@ -21,6 +21,14 @@ const MAX_BACKOFF_MS: i64 = 900_000;
 /// interval, the most jitter can add.
 pub const JITTER_SCALE: i64 = 1_000_000;
 
+/// The scale of a host's jitter sample for waiting checks: a host draws a
+/// uniform sample from 0 to this, inclusive, for each event that may
+/// schedule a check (#1498).
+#[export]
+pub fn feed_waiting_jitter_scale() -> i64 {
+    JITTER_SCALE
+}
+
 /// What a feed is waiting for. A channel can go live at any time; an
 /// occurrence (an exact scheduled broadcast) cannot start before its start.
 #[export]

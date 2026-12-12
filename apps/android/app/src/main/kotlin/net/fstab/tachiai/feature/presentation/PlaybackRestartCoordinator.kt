@@ -11,7 +11,7 @@ internal class PlaybackRestartCoordinator(
     private val uid: Int,
     private val processName: String,
     val beganAt: Long,
-    private val timeoutMs: Long = 10_000L,
+    private val timeoutMs: Long = RESTART_EXIT_WAIT_MS,
 ) {
     init { require(priorPid > 0 && uid >= 0 && processName.isNotBlank() && beganAt >= 0 && timeoutMs > 0) }
 

@@ -7,7 +7,7 @@
 //! Members (the player sessions a feed plays through) are compared by
 //! host-unique ids; requests carry host-unique ids too.
 
-use crate::export;
+use crate::{TransportExceptionKind, TransportRecord, export};
 
 use super::failure::{
     FeedFailure, FeedFailureReason, PlayerFailureCategory, authorization_denied, transient_http,
@@ -310,10 +310,37 @@ fn retryable_http_failure(evidence: &FeedFailureEvidence, live: bool) -> bool {
     })
 }
 
+/// An HTTP refusal of the request's authority: 401 or 403.
+fn protected_status(status: i32) -> bool {
+    matches!(status, 401 | 403)
+}
+
 fn protected_http_failure(evidence: &FeedFailureEvidence) -> bool {
     evidence
         .http
-        .is_some_and(|http| within(http.age_ms, RECENT_MS) && matches!(http.status, 401 | 403))
+        .is_some_and(|http| within(http.age_ms, RECENT_MS) && protected_status(http.status))
+}
+
+/// Whether a media failure after the player's first fatal error replaces
+/// the transport and HTTP evidence that error recorded: only an HTTP 401 or
+/// 403, or a TLS failure the host did not cancel itself, both of which
+/// refuse automatic recovery (Android's `NativePlayerDiagnostics`, #1498).
+/// Any other later failure keeps the fatal error's own evidence.
+#[export]
+pub fn media_failure_replaces_fatal_evidence(
+    http_status: Option<i32>,
+    transport: Option<TransportRecord>,
+) -> bool {
+    use TransportExceptionKind as Kind;
+    http_status.is_some_and(protected_status)
+        || transport.is_some_and(|transport| {
+            !transport.local_cancellation
+                && (transport.failure == TransportFailure::Tls
+                    || matches!(
+                        transport.exception_kind,
+                        Kind::TlsHandshake | Kind::TlsPeer | Kind::TlsOther
+                    ))
+        })
 }
 
 /// #722: a live feed's unspecified I/O source error at a DASH period boundary

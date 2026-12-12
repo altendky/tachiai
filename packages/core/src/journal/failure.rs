@@ -19,6 +19,10 @@
 
 use crate::export;
 use crate::feed::FeedFailureReason;
+use crate::{
+    AbemaAccountReadiness, ProviderStartupFailure, TransportExceptionKind, TransportFailure,
+    TransportRecord,
+};
 
 /// The journal's first line.
 const HEADER: &str = "tachiai-failure-diagnostics-v1";
@@ -33,8 +37,12 @@ const MAX_COUNT: i32 = 65_535;
 const MAX_LINE: i32 = 100_000;
 /// Thirteen decimal digits: the year 2286.
 const MAX_TIMESTAMP_MS: i64 = 9_999_999_999_999;
+/// A capture reads at most this many errors of a cause chain, and at most
+/// this many stack elements of each.
+const MAX_STACK_ERRORS: usize = 5;
+const MAX_STACK_FRAMES_PER_ERROR: usize = 64;
 /// The most stack elements one capture passes: 64 for each of five errors.
-const MAX_STACK_ELEMENTS: usize = 5 * 64;
+const MAX_STACK_ELEMENTS: usize = MAX_STACK_ERRORS * MAX_STACK_FRAMES_PER_ERROR;
 
 /// A closed enum's journal name, and its value from a name.
 trait JournalName: Copy + PartialEq + 'static {
@@ -892,6 +900,10 @@ pub struct FailureJournalLimits {
     pub count: i32,
     pub line: i32,
     pub timestamp_ms: i64,
+    /// A capture reads at most this many errors of a cause chain, and at
+    /// most `stack_frames_per_error` stack elements of each.
+    pub stack_errors: i32,
+    pub stack_frames_per_error: i32,
 }
 
 /// The journal's bounds.
@@ -906,6 +918,74 @@ pub fn failure_journal_limits() -> FailureJournalLimits {
         count: MAX_COUNT,
         line: MAX_LINE,
         timestamp_ms: MAX_TIMESTAMP_MS,
+        stack_errors: MAX_STACK_ERRORS as i32,
+        stack_frames_per_error: MAX_STACK_FRAMES_PER_ERROR as i32,
+    }
+}
+
+/// A transport failure's journal category: a cancellation the host asked
+/// for, the host's own loopback route refusing the connection, then the
+/// failure itself (Android's `FailureJournal`, #1498).
+#[export]
+pub fn failure_journal_transport_category(transport: TransportRecord) -> FailureJournalCategory {
+    use FailureJournalCategory as C;
+    if transport.local_cancellation {
+        return C::TransportCancelled;
+    }
+    if transport.exception_kind == TransportExceptionKind::RouteRefused {
+        return C::TransportRouteRefused;
+    }
+    match transport.failure {
+        TransportFailure::Dns => C::TransportDns,
+        TransportFailure::Connect => C::TransportConnect,
+        TransportFailure::Timeout => C::TransportTimeout,
+        TransportFailure::Tls => C::TransportTls,
+        TransportFailure::Cancelled => C::TransportCancelled,
+        TransportFailure::Unknown => C::TransportUnknown,
+    }
+}
+
+/// A provider startup refusal's journal category.
+#[export]
+pub fn failure_journal_startup_category(startup: ProviderStartupFailure) -> FailureJournalCategory {
+    use FailureJournalCategory as C;
+    use ProviderStartupFailure as S;
+    match startup {
+        S::Transport => C::StartupTransport,
+        S::ConfigurationUnavailable => C::StartupConfigurationUnavailable,
+        S::ChoiceRequired => C::StartupChoiceRequired,
+        S::Authentication => C::StartupAuthentication,
+        S::Entitlement => C::StartupEntitlement,
+        S::Drm => C::StartupDrm,
+        S::Tls => C::StartupTls,
+        S::Region => C::StartupRegion,
+        S::Http => C::StartupHttp,
+        S::RateLimited => C::StartupRateLimited,
+        S::Malformed => C::StartupMalformed,
+        S::Unknown => C::StartupUnknown,
+        S::Cancelled => C::StartupCancelled,
+        S::Deadline => C::StartupDeadline,
+        S::Revoked => C::StartupRevoked,
+        S::CleanupUnconfirmed => C::StartupCleanupUnconfirmed,
+    }
+}
+
+/// The journal category of a feed retry's ABEMA account check that did not
+/// find the account ready, or `None` when it is ready (Android's viewer,
+/// #1498). A renewal still running counts as a failed check.
+#[export]
+pub fn abema_readiness_failure_category(
+    readiness: AbemaAccountReadiness,
+) -> Option<FailureJournalCategory> {
+    use AbemaAccountReadiness as R;
+    use FailureJournalCategory as C;
+    match readiness {
+        R::Ready => None,
+        R::TemporaryFailure => Some(C::AbemaReadinessTemporaryFailure),
+        R::StorageFailure => Some(C::AbemaReadinessStorageFailure),
+        R::InteractionRequired => Some(C::AbemaReadinessInteractionRequired),
+        R::CleanupUnconfirmed => Some(C::AbemaReadinessCleanupUnconfirmed),
+        R::Handoff | R::Failure => Some(C::AbemaReadinessFailure),
     }
 }
 

@@ -22,6 +22,14 @@ private val RESTART_RELAY_LIMITS = restartRelayLimits()
 // A stop or destroy that never arrives still ends the process after this limit.
 internal val RESTART_COVER_LIMIT_MS = RESTART_RELAY_LIMITS.coverLimitMs
 
+// The player relay waits this long at most for the old process to exit, and
+// the relays check it and their message this often (#1498).
+internal val RESTART_EXIT_WAIT_MS = RESTART_RELAY_LIMITS.exitWaitMs
+internal val RESTART_POLL_MS = RESTART_RELAY_LIMITS.pollMs
+
+// Bounds how long termination waits for failure records already reported (#757).
+internal val RESTART_JOURNAL_FLUSH_MS = RESTART_RELAY_LIMITS.journalFlushMs
+
 // The restarting process ends only once the relay covers this Activity: ending
 // it earlier removed its window before the relay's appeared, showing black frames.
 internal fun whenCovered(activity: Activity, action: () -> Unit) {

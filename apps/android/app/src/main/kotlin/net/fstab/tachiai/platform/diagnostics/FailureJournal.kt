@@ -18,6 +18,8 @@ import net.fstab.tachiai.core.failureJournalDecode
 import net.fstab.tachiai.core.failureJournalEncode
 import net.fstab.tachiai.core.failureJournalFrames
 import net.fstab.tachiai.core.failureJournalLimits
+import net.fstab.tachiai.core.failureJournalStartupCategory
+import net.fstab.tachiai.core.failureJournalTransportCategory
 import net.fstab.tachiai.core.failureJournalVocabulary
 import net.fstab.tachiai.presentation.PrototypeFailureReason
 import net.fstab.tachiai.platform.media.NativeMediaRequestException
@@ -29,7 +31,8 @@ import net.fstab.tachiai.platform.network.ProviderStartupRejection
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportException
 import net.fstab.tachiai.platform.network.ProviderTransportExceptionKind
-import net.fstab.tachiai.platform.network.ProviderTransportFailure
+import net.fstab.tachiai.platform.network.toCore
+import net.fstab.tachiai.presentation.toCore
 import net.fstab.tachiai.provider.abema.AbemaChannelException
 import net.fstab.tachiai.provider.abema.AbemaChannelFailure
 import net.fstab.tachiai.provider.twitch.DeviceNetworkFailure
@@ -67,17 +70,9 @@ internal typealias FailureRecord = net.fstab.tachiai.core.FailureJournalRecord
 internal fun safeFailure(category: FailureCategory, causes: List<FailureCategory> = emptyList(),
     frames: List<FailureFrame> = emptyList()) = SafeFailure(category, causes, frames)
 
+// The transport and startup categories are the core's (#1498).
 private fun transportCategory(value: ProviderTransportEvidence): FailureCategory =
-    if (value.localCancellationRequested) FailureCategory.TRANSPORT_CANCELLED
-    else if (value.exceptionKind == ProviderTransportExceptionKind.ROUTE_REFUSED) FailureCategory.TRANSPORT_ROUTE_REFUSED
-    else when (value.failure) {
-        ProviderTransportFailure.DNS -> FailureCategory.TRANSPORT_DNS
-        ProviderTransportFailure.CONNECT -> FailureCategory.TRANSPORT_CONNECT
-        ProviderTransportFailure.TIMEOUT -> FailureCategory.TRANSPORT_TIMEOUT
-        ProviderTransportFailure.TLS -> FailureCategory.TRANSPORT_TLS
-        ProviderTransportFailure.CANCELLED -> FailureCategory.TRANSPORT_CANCELLED
-        ProviderTransportFailure.UNKNOWN -> FailureCategory.TRANSPORT_UNKNOWN
-    }
+    failureJournalTransportCategory(value.toCore())
 
 private fun mediaCategory(value: NativeMediaRequestFailure): FailureCategory = when (value) {
     NativeMediaRequestFailure.DNS -> FailureCategory.TRANSPORT_DNS
@@ -157,32 +152,18 @@ private fun providerCategory(value: TwitchCatalogStoreFailure): FailureCategory 
     TwitchCatalogStoreFailure.CLIENT_MISMATCH -> FailureCategory.TWITCH_CATALOG_STORE_CLIENT_MISMATCH
 }
 
-private fun startupCategory(value: ProviderStartupFailure): FailureCategory = when (value) {
-    ProviderStartupFailure.TRANSPORT -> FailureCategory.STARTUP_TRANSPORT
-    ProviderStartupFailure.CONFIGURATION_UNAVAILABLE -> FailureCategory.STARTUP_CONFIGURATION_UNAVAILABLE
-    ProviderStartupFailure.CHOICE_REQUIRED -> FailureCategory.STARTUP_CHOICE_REQUIRED
-    ProviderStartupFailure.AUTHENTICATION -> FailureCategory.STARTUP_AUTHENTICATION
-    ProviderStartupFailure.ENTITLEMENT -> FailureCategory.STARTUP_ENTITLEMENT
-    ProviderStartupFailure.DRM -> FailureCategory.STARTUP_DRM
-    ProviderStartupFailure.TLS -> FailureCategory.STARTUP_TLS
-    ProviderStartupFailure.REGION -> FailureCategory.STARTUP_REGION
-    ProviderStartupFailure.HTTP -> FailureCategory.STARTUP_HTTP
-    ProviderStartupFailure.RATE_LIMITED -> FailureCategory.STARTUP_RATE_LIMITED
-    ProviderStartupFailure.MALFORMED -> FailureCategory.STARTUP_MALFORMED
-    ProviderStartupFailure.UNKNOWN -> FailureCategory.STARTUP_UNKNOWN
-    ProviderStartupFailure.CANCELLED -> FailureCategory.STARTUP_CANCELLED
-    ProviderStartupFailure.DEADLINE -> FailureCategory.STARTUP_DEADLINE
-    ProviderStartupFailure.REVOKED -> FailureCategory.STARTUP_REVOKED
-    ProviderStartupFailure.CLEANUP_UNCONFIRMED -> FailureCategory.STARTUP_CLEANUP_UNCONFIRMED
-}
+private fun startupCategory(value: ProviderStartupFailure): FailureCategory =
+    failureJournalStartupCategory(value)
 
 // A provider startup's closed reason, with its transport evidence's
 // category as the cause when it has one.
 internal fun FailureJournalFailure.Companion.startup(value: ProviderStartupRejection): SafeFailure =
     safeFailure(startupCategory(value.reason), listOfNotNull(value.transport?.let(::transportCategory)))
 
+private val STACK_LIMITS = failureJournalLimits()
+
 // An error's category, its causes' and the core's allowlisted frames of
-// their stacks (at most 64 elements of each of five errors).
+// their stacks (the core's bound: at most 64 elements of each of five errors).
 internal fun FailureJournalFailure.Companion.capture(error: Throwable?): SafeFailure {
     if (error == null) return safeFailure(FailureCategory.NONE)
     fun category(value: Throwable): FailureCategory = when {
@@ -212,9 +193,9 @@ internal fun FailureJournalFailure.Companion.capture(error: Throwable?): SafeFai
     val causes = mutableListOf<FailureCategory>()
     val elements = mutableListOf<FailureJournalStackElement>()
     var current: Throwable? = error
-    while (current != null && seen.add(current) && seen.size <= 5) {
+    while (current != null && seen.add(current) && seen.size <= STACK_LIMITS.stackErrors) {
         if (current !== error) causes.add(category(current))
-        current.stackTrace.take(64).forEach { element ->
+        current.stackTrace.take(STACK_LIMITS.stackFramesPerError).forEach { element ->
             elements.add(FailureJournalStackElement(element.className, element.methodName, element.lineNumber))
         }
         current = current.cause

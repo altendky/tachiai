@@ -1,0 +1,126 @@
+{
+  "function": "failure_journal_transport_category",
+  "description": "A transport failure's journal category (#1498, Android's FailureJournal.transportCategory): a requested cancellation, then the host's own route refusing the connection, then the failure.",
+  "cases": [
+    {
+      "name": "DNS",
+      "input": {
+        "transport": {
+          "failure": "dns",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": "transportDns"
+    },
+    {
+      "name": "connect",
+      "input": {
+        "transport": {
+          "failure": "connect",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": "transportConnect"
+    },
+    {
+      "name": "timeout",
+      "input": {
+        "transport": {
+          "failure": "timeout",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": "transportTimeout"
+    },
+    {
+      "name": "TLS",
+      "input": {
+        "transport": {
+          "failure": "tls",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "tlsHandshake",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": "transportTls"
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "transport": {
+          "failure": "cancelled",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "interruptedIo",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": "transportCancelled"
+    },
+    {
+      "name": "unknown",
+      "input": {
+        "transport": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": "transportUnknown"
+    },
+    {
+      "name": "a local cancellation first",
+      "input": {
+        "transport": {
+          "failure": "dns",
+          "phase": "unknown",
+          "localCancellation": true,
+          "exceptionKind": "routeRefused",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": "transportCancelled"
+    },
+    {
+      "name": "a refused route before its failure",
+      "input": {
+        "transport": {
+          "failure": "connect",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "routeRefused",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        }
+      },
+      "expected": "transportRouteRefused"
+    }
+  ]
+}

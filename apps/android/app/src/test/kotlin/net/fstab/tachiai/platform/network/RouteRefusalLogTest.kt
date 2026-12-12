@@ -1,6 +1,8 @@
 package net.fstab.tachiai.platform.network
 
 import java.io.IOException
+import net.fstab.tachiai.core.RouteConnectAnswer
+import net.fstab.tachiai.core.routeConnectAnswer
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -80,20 +82,24 @@ class RouteRefusalLogTest {
         assertEquals("RouteRefusalLog(secrets hidden)", RouteRefusalLog(RoutePurpose.PLAYBACK, warn = {}).toString())
     }
 
+    // How RoutedHttpsConnection's failure record reads our own route's answer
+    // to CONNECT: the status from OkHttp's own exception, classed by the core.
+    private fun answer(error: Throwable) = routeConnectStatus(error)?.let(::routeConnectAnswer)
+
     @Test fun onlyOkHttpsOwnRouteConnectRefusalIsRecognized() {
-        assertTrue(isRouteConnectRefusal(IOException("Unexpected response code for CONNECT: 403")))
-        assertTrue(isRouteConnectRefusal(IOException("Unexpected response code for CONNECT: 400")))
+        assertEquals(RouteConnectAnswer.REFUSED, answer(IOException("Unexpected response code for CONNECT: 403")))
+        assertEquals(RouteConnectAnswer.REFUSED, answer(IOException("Unexpected response code for CONNECT: 400")))
         for (error in listOf(IOException("Unexpected response code for CONNECT: 502"),
             IOException("Unexpected response code for CONNECT: 407"), IOException("Failed to authenticate with proxy"),
             java.net.SocketException("Unexpected response code for CONNECT: 403"), IOException(), IllegalStateException("403")))
-            assertFalse(isRouteConnectRefusal(error))
+            assertNotEquals(RouteConnectAnswer.REFUSED, answer(error))
     }
 
     @Test fun onlyOkHttpsOwnRouteDialFailureIsRecognized() {
-        assertTrue(isRouteConnectUnavailable(IOException("Unexpected response code for CONNECT: 502")))
+        assertEquals(RouteConnectAnswer.UNAVAILABLE, answer(IOException("Unexpected response code for CONNECT: 502")))
         for (error in listOf(IOException("Unexpected response code for CONNECT: 403"),
             IOException("Unexpected response code for CONNECT: 503"), IOException("Unexpected response code for CONNECT: 5020"),
             java.net.SocketException("Unexpected response code for CONNECT: 502"), IOException(), IllegalStateException("502")))
-            assertFalse(isRouteConnectUnavailable(error))
+            assertNotEquals(RouteConnectAnswer.UNAVAILABLE, answer(error))
     }
 }

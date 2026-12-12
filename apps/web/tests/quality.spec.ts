@@ -2,7 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { TimingCore } from '../src/player';
-import { coreTrack, requestValid, validRequest, webTrack, type QualityKind } from '../src/quality';
+import { coreRequest, coreTrack, requestValid, validRequest, webTrack, type QualityKind, type QualityRequest } from '../src/quality';
+
+// Which request applies, as the viewer reads it: the shared core's readback
+// of the fixture's requests (#1502).
+type Read = { streamDefault: QualityRequest; feedOverride?: QualityRequest };
+const scope = (kind: QualityKind, read: Read) => (createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js') as TimingCore)
+  .qualityReadback(kind, coreRequest(read.streamDefault), read.feedOverride === undefined ? null : coreRequest(read.feedOverride)).scope;
 
 async function open(page: Page, duplicate = true) {
   await page.goto('pair.html');
@@ -103,8 +109,10 @@ test('common Quality panel saves defaults explicitly, keeps duplicate overrides,
   expect(await page.evaluate(() => window.pair.observe().mode)).toBe('viewer');
   await page.reload();
   await open(page);
-  expect(await page.evaluate(() => window.pair.readQuality('A', 'audio'))).toMatchObject({ effective: { bitrateBps: 32000 }, scope: 'Stream default' });
-  expect(await page.evaluate(() => window.pair.readQuality('A', 'video'))).toEqual({ streamDefault: null, effective: null, scope: 'Stream default' });
+  const audio = await page.evaluate(() => window.pair.readQuality('A', 'audio'));
+  expect(audio).toMatchObject({ effective: { bitrateBps: 32000 } }); expect(scope('audio', audio)).toBe('streamDefault');
+  const video = await page.evaluate(() => window.pair.readQuality('A', 'video'));
+  expect(video).toEqual({ streamDefault: null, effective: null }); expect(scope('video', video)).toBe('streamDefault');
 });
 
 test('unavailable requests remain visible, defaults isolated from another fixture, retry retains and new Watch clears overrides', async ({ page }) => {
@@ -129,7 +137,7 @@ test('unavailable requests remain visible, defaults isolated from another fixtur
   expect(result.unavailable).toMatchObject({ outcome: 'UNAVAILABLE', requested: { height: 600 } });
   expect(result.retained.effective!.height).toBe(600); expect(result.afterOldCallback.video.outcome).toBe('UNAVAILABLE');
   expect(result.samePartner).toBe(true); expect(result.fresh.effective).toBeNull();
-  expect(result.audio).toMatchObject({ effective: { bitrateBps: 32000 }, scope: 'Stream default' });
+  expect(result.audio).toMatchObject({ effective: { bitrateBps: 32000 } }); expect(scope('audio', result.audio)).toBe('streamDefault');
 });
 
 test('atomic per-kind writes and cross-tab default updates retain independent overrides', async ({ page, context }) => {
@@ -406,7 +414,8 @@ test('retired durable commit refreshes current inheriting players without revivi
       actualRequest: pair.observe().feeds.A!.quality.video.requested,
       message: pair.observe().qualityMessage, saving: pair.observe().savingQuality };
   });
-  expect(result.outcome).toBe('cancelled'); expect(result.a).toMatchObject({ scope: 'Stream default', effective: { height: 180 } });
+  expect(result.outcome).toBe('cancelled'); expect(result.a).toMatchObject({ effective: { height: 180 } });
+  expect(scope('video', result.a)).toBe('streamDefault');
   expect(result.b.effective).toBeNull(); expect(result.actualRequest!.height).toBe(180);
   expect(result.message).toBeUndefined(); expect(result.saving).toBe(false);
 });

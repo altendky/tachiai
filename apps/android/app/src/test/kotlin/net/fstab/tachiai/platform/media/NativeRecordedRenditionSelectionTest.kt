@@ -84,7 +84,7 @@ class NativeRecordedRenditionSelectionTest {
         val segment = URI("https://cdn.example/p1/v720/1.m4s")
         cache.publish(mapOf(segment to NativeLiveSegmentCache.Segment("p1", 0, C.TRACK_TYPE_VIDEO, "720", 3_000_000,
             0, 0, 5_000, false)), 60_000)
-        cache.notePlayerRequest(segment)
+        cache.lease(segment, player = true)?.close()
         cache.setBehindLiveMs(20_000)
         assertNull(cache.recordedRendition(C.TRACK_TYPE_VIDEO))
         // Within 10 s of the provider window's start, and beyond it.

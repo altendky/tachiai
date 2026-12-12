@@ -8,7 +8,6 @@ import net.fstab.tachiai.platform.media.NativeTimingSnapshot
 import net.fstab.tachiai.platform.media.PrototypePlaybackController
 import net.fstab.tachiai.platform.network.captureProviderInstanceRoutes
 import net.fstab.tachiai.platform.network.parseConnectionProfile
-import net.fstab.tachiai.platform.network.planProviderInstanceRoutes
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -66,14 +65,6 @@ class SingleFeedPlaybackTest {
             val (ready, instances) = resolve(side)
             val selected = ready.selection.feeds.single()
             val profile = parseConnectionProfile("http://fixture.example.test:8080".toByteArray())
-            val profileReads = mutableListOf<String>()
-            val plan = planProviderInstanceRoutes(ready.selection, instances) { id ->
-                profileReads += id; check(id == selectedRoute); profile
-            }
-            assertEquals(listOf(selectedRoute), profileReads)
-            assertEquals(setOf(selected.instanceId), plan.profiles.keys)
-            assertSame(profile, plan.profiles.getValue(selected.instanceId).getOrThrow())
-            assertTrue(plan.abemaCompatible)
             val capturedReads = mutableListOf<Set<String>>()
             val captured = captureProviderInstanceRoutes(ready.selection, { instances }) { ids ->
                 capturedReads += ids
@@ -83,6 +74,7 @@ class SingleFeedPlaybackTest {
             assertTrue(capturedReads.isNotEmpty())
             assertTrue(capturedReads.all { it == setOf(selectedRoute) })
             assertEquals(setOf(selected.instanceId), captured.effective.keys)
+            assertTrue(captured.abemaCompatible)
             assertSame(profile, captured.profiles.getValue(selected.instanceId).getOrThrow())
             assertEquals(selected.instanceId, captured.effective.getValue(selected.instanceId).getOrThrow().configuredInstance.id)
         }

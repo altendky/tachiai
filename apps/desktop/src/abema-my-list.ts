@@ -30,7 +30,6 @@ const refused = (): never => { throw new AbemaAccountError('REFUSED'); };
 export function abemaCollectionUrl(core: AbemaMyListCore, kind: AbemaCollectionKind, next?: string): string {
   return core.abemaCollectionUrl(kind, next ?? null) ?? refused();
 }
-export const abemaMyListUrl = (core: AbemaMyListCore, next?: string): string => abemaCollectionUrl(core, 'myList', next);
 
 const INTENTS = { video: 'VIDEO', collection: 'COLLECTION', broadcast: 'BROADCAST' } as const;
 // Android's parseAbemaMyListResponse and parseAbemaHistoryResponse, through
@@ -44,7 +43,6 @@ export function parseAbemaCollection(core: AbemaMyListCore, kind: AbemaCollectio
     ({ resource: { kind, identity, intent: INTENTS[intent] }, title, availability: 'UNKNOWN' }));
   return { entries, ...(page.next === null || page.next === undefined ? {} : { next: page.next }) };
 }
-export const parseAbemaMyList = (core: AbemaMyListCore, body: string): AbemaMyListPage => parseAbemaCollection(core, 'myList', body);
 
 // What the My List request accepts: the core's size limit and content type
 // (JSON with at most a UTF-8 charset, as Android's myListJsonContentType).

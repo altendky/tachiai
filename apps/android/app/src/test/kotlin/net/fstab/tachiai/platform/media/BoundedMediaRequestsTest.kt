@@ -95,14 +95,6 @@ class BoundedMediaRequestsTest {
         }
     }
 
-    @Test fun progressiveMetadataHintNeverAdmitsCredentialsOrArbitraryHeaders() {
-        assertTrue(allowedNativeMediaHeaders(emptyMap(), false))
-        assertFalse(allowedNativeMediaHeaders(mapOf("Icy-MetaData" to "1"), false))
-        assertTrue(allowedNativeMediaHeaders(mapOf("Icy-MetaData" to "1"), true))
-        for (headers in listOf(mapOf("Authorization" to "synthetic"), mapOf("Cookie" to "synthetic"),
-            mapOf("Icy-MetaData" to "2"), mapOf("Icy-MetaData" to "1", "Cookie" to "synthetic")))
-            assertFalse(allowedNativeMediaHeaders(headers, true))
-    }
     private val uri = URI("https://media.ttvnw.net/fixture.m3u8?token=synthetic")
     private open class Connection(url: URL, val status: Int = 200, val length: Long = -1,
         val body: ByteArray = "#EXTM3U\n".toByteArray(), val beforeResponse: () -> Unit = {},
@@ -130,17 +122,13 @@ class BoundedMediaRequestsTest {
         BoundedMediaRequests(NativePlaybackBudget(120_000, { true }), { it.host == uri.host },
             { event, _ -> events += event }, canRequest, { connection }, clock)
 
-    @Test fun progressiveResponseAllowanceDoesNotWidenDefaultMediaOrManifestLimits() {
+    @Test fun oversizedMediaAndManifestResponsesAreRefused() {
         val size = 40 * 1024 * 1024L
         val standard = requests(Connection(uri.toURL(), length = size)).create(C.DATA_TYPE_MEDIA)
         assertThrows(IOException::class.java) { standard.openUri(uri) }
         standard.close()
-        val progressive = requests(Connection(uri.toURL(), length = size))
-            .create(C.DATA_TYPE_MEDIA, 4L * 1024 * 1024 * 1024)
-        assertEquals(size, progressive.openUri(uri))
-        progressive.close()
         val manifest = requests(Connection(uri.toURL(), length = size))
-            .create(C.DATA_TYPE_MANIFEST, 4L * 1024 * 1024 * 1024)
+            .create(C.DATA_TYPE_MANIFEST)
         assertThrows(IOException::class.java) { manifest.openUri(uri) }
         manifest.close()
     }

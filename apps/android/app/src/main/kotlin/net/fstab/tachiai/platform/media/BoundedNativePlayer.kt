@@ -22,7 +22,6 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.hls.HlsDataSourceFactory
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory
@@ -30,7 +29,6 @@ import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
-import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.ParsingLoadable
 import androidx.media3.ui.PlayerView
 import java.io.ByteArrayInputStream
@@ -216,17 +214,10 @@ internal class BoundedNativePlayer(
 
     // liveTargetOffsetMs: for live HLS, how far behind the live edge to play,
     // reached with small (±3 %) speed adjustments instead of Media3's default.
-    fun start(uri: URI, playWhenReady: Boolean = true, progressive: Boolean = false, liveTargetOffsetMs: Long? = null) {
+    fun start(uri: URI, playWhenReady: Boolean = true, liveTargetOffsetMs: Long? = null) {
         check(!released)
         budget.check()
-        val source = if (progressive) ProgressiveMediaSource.Factory {
-            // Stream long progressive resources without buffering the complete
-            // response. HLS requests retain their smaller segment bound.
-            requests.create(C.DATA_TYPE_MEDIA, 4L * 1024 * 1024 * 1024, allowIcyMetadata = true)
-        }
-            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
-            .createMediaSource(MediaItem.fromUri(uri.toString()))
-        else HlsMediaSource.Factory(HlsDataSourceFactory { requests.create(it) })
+        val source = HlsMediaSource.Factory(HlsDataSourceFactory { requests.create(it) })
             .setPlaylistParserFactory(UnencryptedPlaylistParserFactory())
             // #1279: the core's retry rule; a load it gives up on ends the feed now.
             .setLoadErrorHandlingPolicy(CoreMediaRetryPolicy { error, outcome -> handler.post { if (!released) failed(mediaRetryGaveUp(error), outcome) } })
@@ -241,9 +232,6 @@ internal class BoundedNativePlayer(
                 } }
                 .build())
         player.setMediaSource(source)
-        // Progressive resources have no playlist callback. Their requests still
-        // pass through the same origin, lifetime and byte-budget checks.
-        if (progressive) acceptedPlaylist.set(true)
         player.prepare()
         player.playWhenReady = playWhenReady
         handler.post(ticker)

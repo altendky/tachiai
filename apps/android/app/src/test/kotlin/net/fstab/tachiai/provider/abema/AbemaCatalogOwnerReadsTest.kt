@@ -11,6 +11,15 @@ import org.junit.Test
 // The settings-screen catalog, route startup and approval-browser owner checks
 // through revision verdicts (#752).
 class AbemaCatalogOwnerReadsTest {
+    // Whether the stores still resolve to exactly this captured pool (#752). Only
+    // a matching read is kept as a verdict; a mismatch or failed read is not.
+    private fun providerRoutePoolCurrent(reads: ProviderRouteOwnerReads, pool: ProviderRoutePoolSnapshot): Boolean {
+        val instance = pool.configuredInstance
+        return reads.current(pool.proof) { instances, profiles ->
+            captureProviderRoutePool(instance.id, instance.service, instances, profiles).proof.takeIf { it == pool.proof }
+        } != null
+    }
+
     private class Stores(decryptMs: Long = 0, maxAgeMs: Long = ProviderRouteOwnerReads.VERDICT_MAX_AGE_MS) {
         val instanceSecrets = EnvelopeSecretStore(decryptMs)
         val profileSecrets = EnvelopeSecretStore(decryptMs)

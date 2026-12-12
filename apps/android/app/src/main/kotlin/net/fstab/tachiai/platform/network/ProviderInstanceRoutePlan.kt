@@ -25,20 +25,6 @@ internal fun captureProviderInstanceRoutePools(selection: ConfiguredPlaybackSele
         }
     } }
 
-// A viewer captures one pool per distinct provider instance before account
-// readiness. Duplicate feeds share that choice; no backend is created here.
-internal fun captureProviderInstanceRoutes(selection: ConfiguredPlaybackSelection,
-    readInstances: () -> List<ProviderInstance>,
-    readProfiles: (Set<String>) -> Map<String, ConnectionProfile>): ProviderInstanceRoutePlan {
-    val effective = selection.feeds.distinctBy { it.instanceId }.associate { feed -> feed.instanceId to runCatching {
-        val captured = captureProviderRoutePool(feed.instanceId, feed.service, readInstances, readProfiles).resolve()
-        check(selection.feeds.filter { it.instanceId == feed.instanceId }
-            .all { it.resolve(listOf(captured.configuredInstance)) != null })
-        captured
-    } }
-    return effectiveRoutePlan(selection, effective)
-}
-
 // The viewer revalidates the plan when playback starts: the route engine's
 // PlaybackStarted (#991 R6) resolves each instance's captured candidate in a
 // fresh settings read, and a failed or stopped startup fails its feeds.
@@ -53,45 +39,4 @@ internal fun effectiveRoutePlan(selection: ConfiguredPlaybackSelection,
     // channels and broadcasts that have no historical prototype source. The
     // shared core's rule (R5, shared_route_compatible).
     return ProviderInstanceRoutePlan(profiles, sharedRouteCompatible(keys), effective)
-}
-
-internal fun planProviderInstanceRoutes(selection: ConfiguredPlaybackSelection, instances: List<ProviderInstance>,
-    readProfile: (String) -> ConnectionProfile): ProviderInstanceRoutePlan {
-    val profiles = selection.feeds.distinctBy { it.instanceId }.associate { feed -> feed.instanceId to runCatching {
-        check(selection.feeds.filter { it.instanceId == feed.instanceId }.all { it.resolve(instances) != null })
-        val instance = checkNotNull(feed.resolve(instances))
-        val choice = checkNotNull(instance.setup.route)
-        when (choice.mode) {
-            SourceRouteMode.SYSTEM -> null
-            SourceRouteMode.SAVED_CONNECTION -> readProfile(checkNotNull(choice.connectionId))
-            SourceRouteMode.SOURCE_DEFAULT -> error("Provider instance cannot inherit a stream route")
-        }
-    } }
-    val keys = profiles.filterValues { it.isSuccess }.mapValues { (_, profile) ->
-        profile.getOrNull()?.let(::routeConfigurationKey) ?: SYSTEM_ROUTE_CONFIGURATION
-    }
-    // WebView's ABEMA proxy is process-wide for every ABEMA feed, whatever its catalog kind.
-    val abema = selection.feeds.filter { it.service == PrototypeService.ABEMA }.map { it.instanceId }.distinct()
-    return ProviderInstanceRoutePlan(profiles, sharedRouteCompatible(abema.map { keys[it] }))
-}
-
-// Worker-only snapshot/preflight. No RouteSession, socket or provider request is
-// created until the ABEMA process-wide proxy constraint has been checked.
-internal fun planProviderInstanceRoutes(selection: PrototypeSelection, instances: List<ProviderInstance>,
-    readProfile: (String) -> ConnectionProfile): ProviderInstanceRoutePlan {
-    val profiles = selection.feeds.distinctBy { it.instanceId }.associate { feed -> feed.instanceId to runCatching {
-        check(selection.feeds.filter { it.instanceId == feed.instanceId }.all { it.resolve(instances) != null })
-        val instance = checkNotNull(feed.resolve(instances))
-        val choice = checkNotNull(instance.setup.route)
-        val profile = when (choice.mode) {
-            SourceRouteMode.SYSTEM -> null
-            SourceRouteMode.SAVED_CONNECTION -> readProfile(checkNotNull(choice.connectionId))
-            SourceRouteMode.SOURCE_DEFAULT -> error("Provider instance cannot inherit a stream route")
-        }
-        profile
-    } }
-    val keys = profiles.filterValues { it.isSuccess }.mapValues { (_, profile) ->
-        profile.getOrNull()?.let(::routeConfigurationKey) ?: SYSTEM_ROUTE_CONFIGURATION
-    }
-    return ProviderInstanceRoutePlan(profiles, compatibleAbemaInstanceRoutes(selection.feeds, keys))
 }

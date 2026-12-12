@@ -1,10 +1,13 @@
 package net.fstab.tachiai.provider.abema
 
 import java.nio.charset.CharacterCodingException
+import net.fstab.tachiai.core.AbemaCollection
+import net.fstab.tachiai.core.AbemaCollectionEntry
 import net.fstab.tachiai.core.AbemaCollectionPage
 import net.fstab.tachiai.core.AbemaIntent
 import net.fstab.tachiai.core.AbemaJsonCheck
 import net.fstab.tachiai.core.AbemaResponseException
+import net.fstab.tachiai.core.abemaCollectionEntriesValid
 import net.fstab.tachiai.core.abemaCollectionTitleValid
 import net.fstab.tachiai.core.abemaHistory
 import net.fstab.tachiai.core.abemaJsonCheck
@@ -47,6 +50,30 @@ private fun collectionPage(kind: AbemaCollectionKind, parse: () -> AbemaCollecti
 // core and is not a title.
 internal fun safeMyListTitle(value: String): Boolean =
     try { abemaCollectionTitleValid(value) } catch (_: CharacterCodingException) { false }
+
+// Whether a page of `kind` may be shown (#1494): public ABEMA entries with
+// unknown availability and no schedule, which the core's page rule admits
+// (kinds, identities, titles, at most 20 and none repeated).
+internal fun validAbemaCollectionPage(kind: AbemaCollectionKind, entries: List<CatalogEntry>): Boolean {
+    val values = entries.map { entry ->
+        val resource = entry.resource
+        if (resource.providerId != ProviderId("abema") || entry.availability != CatalogAvailability.UNKNOWN ||
+            entry.scheduledStartEpochMs != null) return false
+        val intent = when (resource.intent) {
+            CatalogIntent.VIDEO -> AbemaIntent.VIDEO
+            CatalogIntent.COLLECTION -> AbemaIntent.COLLECTION
+            CatalogIntent.BROADCAST -> AbemaIntent.BROADCAST
+            CatalogIntent.CHANNEL -> return false
+        }
+        AbemaCollectionEntry(resource.kind, resource.identity, intent, entry.title)
+    }
+    val collection = when (kind) {
+        AbemaCollectionKind.MY_LIST -> AbemaCollection.MY_LIST
+        AbemaCollectionKind.HISTORY -> AbemaCollection.HISTORY
+    }
+    // A string with an unpaired surrogate cannot reach the core and is not a title.
+    return try { abemaCollectionEntriesValid(collection, values) } catch (_: CharacterCodingException) { false }
+}
 
 // The core's strict JSON check, before the platform decoder reads app-owned
 // JSON: no relaxed syntax, repeated key or unpaired surrogate escape, and

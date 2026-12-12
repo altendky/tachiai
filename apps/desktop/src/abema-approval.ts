@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BaseWindow, ipcMain, net, screen, session, WebContentsView, type Session, type WebContents } from 'electron';
 import {
-  ABEMA_ACCOUNT_START, ABEMA_EMAIL_FILTER, AbemaAccountError, accountResponseLimit,
+  ABEMA_EMAIL_FILTER, AbemaAccountError, accountResponseLimit,
   abemaApprovalNavigationAllowed, abemaApprovalPartition, abemaApprovalRequestAllowed, abemaApprovalResourceAllowed, abemaEmailRegistrationId,
   abemaEmailRequestFromPage, abemaTrustedEmailPage, accountJsonContentType, approvalText, APPROVAL_WINDOW, approvalBarHeight, approvalWindowBounds,
   parseAbemaEmailCandidate, strictAccountUtf8,
@@ -388,11 +388,11 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
       const routed = await this.attach(owned);
       if (owned.view !== view) return;
       if (!routed) { this.refuse(owned); return; }
-      const ready = await this.routes.settled('abema') && !this.routes.blocks(ABEMA_ACCOUNT_START);
+      const ready = await this.routes.settled('abema') && !this.routes.blocks(this.core.abemaApprovalPolicy().startUrl);
       if (owned.view !== view) return;
       if (!ready || !attempt.current()) { this.refuse(owned); return; }
       this.status(owned, this.text.instructions);
-      void view.page.loadURL(ABEMA_ACCOUNT_START).catch(() => {});
+      void view.page.loadURL(this.core.abemaApprovalPolicy().startUrl).catch(() => {});
     })();
     return handle;
   }
@@ -449,10 +449,10 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
         const routed = await this.attach(owned);
         if (owned.renewal !== hidden) return;
         if (!routed) { hidden.finish(); return; }
-        const ready = await this.routes.settled('abema') && !this.routes.blocks(ABEMA_ACCOUNT_START);
+        const ready = await this.routes.settled('abema') && !this.routes.blocks(this.core.abemaApprovalPolicy().startUrl);
         if (owned.renewal !== hidden) return;
         if (!ready || !attempt.current()) { hidden.finish(); return; }
-        void page.loadURL(ABEMA_ACCOUNT_START).catch(() => {});
+        void page.loadURL(this.core.abemaApprovalPolicy().startUrl).catch(() => {});
       })();
     });
   }

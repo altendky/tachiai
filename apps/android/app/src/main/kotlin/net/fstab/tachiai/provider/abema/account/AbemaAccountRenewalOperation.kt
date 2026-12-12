@@ -5,6 +5,8 @@ import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.core.AbemaAccountCheck
 import net.fstab.tachiai.core.AbemaApprovalProfileChoice
+import net.fstab.tachiai.core.AbemaRenewalCandidateStep
+import net.fstab.tachiai.core.abemaRenewalCandidateVerdict
 import net.fstab.tachiai.provider.abema.AbemaCatalogRouteOwner
 import net.fstab.tachiai.platform.network.ProviderStartupCleanupAdmission
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
@@ -129,7 +131,7 @@ internal class AbemaAccountRenewalOperation(
                 }
                 try {
                     phase = Phase.BROWSER_START
-                    browser.start(AbemaApprovalBrowserRequest(owner.instance.id, owner.proof(), "https://abema.tv/account",
+                    browser.start(AbemaApprovalBrowserRequest(owner.instance.id, owner.proof(), ABEMA_ACCOUNT_START_URL,
                         deadline, nonce, resetBrowserSession = false, automaticReturn = true,
                         ownProfile = profile.own, slot = profile.slot.toInt()), ::browserCompleted)
                 } catch (_: Throwable) {
@@ -182,7 +184,9 @@ internal class AbemaAccountRenewalOperation(
             return
         }
         val grant = synchronized(lock) { candidate.also { candidate = null } }
-        if (grant == null) { requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, Reason.CANDIDATE_MISSING, Phase.CANDIDATE); return }
+        if (grant == null) {
+            requestEnd(checkNotNull(verdict(AbemaRenewalCandidateStep.Delivered(false))), Reason.CANDIDATE_MISSING, Phase.CANDIDATE); return
+        }
         diagnostics.progress(Progress.CANDIDATE_DELIVERED)
         execute { verifyAndAdopt(grant) }
     }
@@ -190,8 +194,8 @@ internal class AbemaAccountRenewalOperation(
     private fun verifyAndAdopt(grant: AbemaAccountGrant) {
         phase = Phase.CANDIDATE
         if (!originalCurrent()) { requestEnd(AbemaAutomaticRenewalResult.CANCELLED, Reason.OWNER_CHANGED); return }
-        if (decodedAbemaGrant(grant.bearer, grant.userId, wallMs()).expiresAtMs != grant.expiresAtMs) {
-            requestEnd(AbemaAutomaticRenewalResult.CANCELLED, Reason.CANDIDATE_INVALID); return
+        verdict(AbemaRenewalCandidateStep.Decoded(decodedAbemaGrant(grant.bearer, grant.userId, wallMs()).expiresAtMs == grant.expiresAtMs))?.let {
+            requestEnd(it, Reason.CANDIDATE_INVALID); return
         }
         fun eligible() = originalCurrent() && wallMs() < grant.expiresAtMs
         fun <T> request(action: (AbemaAccountTransport) -> T): T {
@@ -227,29 +231,24 @@ internal class AbemaAccountRenewalOperation(
         val profile = request { transport -> transport.profile(grant.userId, grant.bearer).check(grant.userId).also { check ->
             if (check != AbemaAccountCheck.VERIFIED) diagnostics.refuse(Phase.PROFILE, refusal(check))
         } }
-        if (profile != AbemaAccountCheck.VERIFIED) {
-            requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, refusal(profile)); return
-        }
+        verdict(AbemaRenewalCandidateStep.Profile(profile))?.let { requestEnd(it, refusal(profile)); return }
         diagnostics.progress(Progress.PROFILE_VERIFIED)
         phase = Phase.EMAIL
         val email = request { transport -> transport.emailRegistration(grant.userId, grant.bearer).check().also { check ->
             if (check != AbemaAccountCheck.VERIFIED) diagnostics.refuse(Phase.EMAIL, refusal(check))
         } }
-        if (email != AbemaAccountCheck.VERIFIED) {
-            requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, refusal(email)); return
-        }
+        verdict(AbemaRenewalCandidateStep.Email(email))?.let { requestEnd(it, refusal(email)); return }
         diagnostics.progress(Progress.EMAIL_VERIFIED)
         phase = Phase.ADOPTION
-        if (grant.userId != expected.record?.grant?.userId) {
-            // Positive, natively verified DIFFERENT registered account. This
-            // means choose the saved account, never "an email code is needed".
-            requestEnd(if (eligible()) AbemaAutomaticRenewalResult.INTERACTION_REQUIRED
-                else AbemaAutomaticRenewalResult.CANCELLED, Reason.ACCOUNT_DIFFERENT)
+        // A positive, natively verified DIFFERENT registered account means
+        // choose the saved account, never "an email code is needed".
+        val sameUser = grant.userId == expected.record?.grant?.userId
+        val stillEligible = eligible()
+        val extends = sameUser && stillEligible && abemaRenewalCandidateExtends(expected, grant, wallMs())
+        verdict(AbemaRenewalCandidateStep.Adoption(sameUser, stillEligible, extends))?.let {
+            requestEnd(it, if (!sameUser) Reason.ACCOUNT_DIFFERENT else if (!stillEligible) Reason.REFUSED
+                else Reason.CANDIDATE_NOT_EXTENDING)
             return
-        }
-        if (!eligible()) { requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE); return }
-        if (!abemaRenewalCandidateExtends(expected, grant, wallMs())) {
-            requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, Reason.CANDIDATE_NOT_EXTENDING); return
         }
         val adopted = withAbemaAccountReplacement(binding.store, grant, grant.userId, expected.revision,
             checkNotNull(expected.record).acceptedWallMs, wallMs, canCommit = ::scalarCurrent) { receipt, _ ->
@@ -277,11 +276,8 @@ internal class AbemaAccountRenewalOperation(
             try { action() }
             catch (failure: AbemaAccountException) {
                 if (failure.category == AbemaAccountFailure.CLEANUP_FAILED) synchronized(lock) { cleanupUncertain = true }
-                requestEnd(when (failure.category) {
-                    AbemaAccountFailure.STORAGE_FAILED -> AbemaAutomaticRenewalResult.STORAGE_FAILURE
-                    AbemaAccountFailure.CANCELLED -> AbemaAutomaticRenewalResult.CANCELLED
-                    else -> AbemaAutomaticRenewalResult.TEMPORARY_FAILURE
-                }, Reason.ACCOUNT_FAILURE, account = failure.category, transportEvidence = failure.transportFailure)
+                requestEnd(checkNotNull(verdict(AbemaRenewalCandidateStep.Failed(failure.category.core()))),
+                    Reason.ACCOUNT_FAILURE, account = failure.category, transportEvidence = failure.transportFailure)
             } catch (_: Throwable) { requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, Reason.EXCEPTION) }
             finally { synchronized(lock) { workers-- }; maybeFinish() }
         } } catch (_: Throwable) {
@@ -289,6 +285,10 @@ internal class AbemaAccountRenewalOperation(
             requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, Reason.EXCEPTION)
         }
     }
+
+    // The shared core's outcome table for the candidate's steps (#1494).
+    private fun verdict(step: AbemaRenewalCandidateStep): AbemaAutomaticRenewalResult? =
+        abemaRenewalCandidateVerdict(step)?.let { AbemaAutomaticRenewalResult.valueOf(it.name) }
 
     override fun cancel() = requestEnd(AbemaAutomaticRenewalResult.CANCELLED, Reason.CANCELLED, Phase.OPERATION)
     private fun requestEnd(result: AbemaAutomaticRenewalResult, reason: Reason = Reason.REFUSED, at: Phase = phase,

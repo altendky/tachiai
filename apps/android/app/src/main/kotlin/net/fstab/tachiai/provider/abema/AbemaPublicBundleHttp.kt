@@ -7,6 +7,8 @@ import java.net.URL
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.AbemaPublicBundleResponse
+import net.fstab.tachiai.core.abemaPublicBundleResponse
 import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 // A separate public-code transport, not a widening of the media/access policy.
@@ -81,12 +83,14 @@ internal class AbemaPublicBundleHttp(
             refuseProviderRedirect(request, status)
             if (status != 200) throw AbemaBundleException(AbemaBundleFailure.HTTP_REFUSED)
             checkActive()
-            val contentType = request.contentType?.substringBefore(';')?.trim()?.lowercase()
-            if (contentType !in setOf("application/javascript", "text/javascript", "application/x-javascript"))
-                throw AbemaBundleException(AbemaBundleFailure.ASSET_TYPE_REFUSED)
-            if (request.contentLengthLong > identity.maximumBytes ||
-                (request.contentLengthLong >= 0 && request.contentLengthLong != identity.expectedBytes.toLong()))
-                throw AbemaBundleException(AbemaBundleFailure.SIZE_REFUSED)
+            // The shared core's header rule (#1494).
+            when (abemaPublicBundleResponse(identity.expectedBytes, status, request.contentType,
+                request.contentLengthLong.takeIf { it >= 0 }, request.contentEncoding)) {
+                AbemaPublicBundleResponse.ACCEPTED -> Unit
+                AbemaPublicBundleResponse.STATUS_REFUSED -> throw AbemaBundleException(AbemaBundleFailure.HTTP_REFUSED)
+                AbemaPublicBundleResponse.TYPE_REFUSED -> throw AbemaBundleException(AbemaBundleFailure.ASSET_TYPE_REFUSED)
+                AbemaPublicBundleResponse.SIZE_REFUSED -> throw AbemaBundleException(AbemaBundleFailure.SIZE_REFUSED)
+            }
             val input = openInput(request)
             synchronized(lock) { activeInput = input }
             val bytes = try {

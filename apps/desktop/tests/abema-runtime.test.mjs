@@ -51,7 +51,7 @@ function transport(override = () => undefined) {
 const scratches = [];
 const scratch = async () => { const path = await mkdtemp(join(tmpdir(), 'tachiai-abema-runtime-')); scratches.push(path); return path; };
 test.after(() => Promise.all(scratches.map(path => rm(path, { recursive: true, force: true }))));
-const store = (cache, fetch, options = {}) => new AbemaRuntimeStore({ cache, fetch, admitted: () => true, pins, limits,
+const store = (cache, fetch, options = {}) => new AbemaRuntimeStore({ core, cache, fetch, admitted: () => true, pins, limits,
   routeWaitMs: 200, routePollMs: 10, ...options });
 const expectFiles = files => {
   assert.ok(files);
@@ -83,9 +83,9 @@ test('only the exact pinned https URLs are fetchable', () => {
 test('a download is verified for status, type, declared length, size and digest', async () => {
   const pin = pins[0], item = fixture[0], admitted = () => true;
   const answer = response => async url => ({ status: 200, url, headers: JS, body: chunks(item.bytes), ...response });
-  assert.ok((await downloadPinned(pin, transport().fetch, admitted, pins, limits)).equals(item.bytes));
+  assert.ok((await downloadPinned(core, pin, transport().fetch, admitted, pins, limits)).equals(item.bytes));
   // Content-Encoding makes the declared length the encoded one; it is not compared.
-  assert.ok((await downloadPinned(pin, (await answer({ headers: { ...JS, 'content-encoding': 'br', 'content-length': '12' } })), admitted, pins, limits)).equals(item.bytes));
+  assert.ok((await downloadPinned(core, pin, (await answer({ headers: { ...JS, 'content-encoding': 'br', 'content-length': '12' } })), admitted, pins, limits)).equals(item.bytes));
   const refusals = {
     'status 404': { status: 404 },
     'redirect status': { status: 301, headers: { ...JS, location: 'https://abema.tv/elsewhere.js' } },
@@ -99,14 +99,14 @@ test('a download is verified for status, type, declared length, size and digest'
     'interrupted stream': { body: (async function* () { yield item.bytes.subarray(0, 100); throw Error('reset'); })() },
   };
   for (const [name, response] of Object.entries(refusals))
-    await assert.rejects(downloadPinned(pin, await answer(response), admitted, pins, limits), /ABEMA runtime unavailable/, name);
+    await assert.rejects(downloadPinned(core, pin, await answer(response), admitted, pins, limits), /ABEMA runtime unavailable/, name);
 });
 
 test('an oversize body is cut off as soon as it passes the pin', async () => {
   const pin = pins[0];
   let pulled = 0;
   const endless = { [Symbol.asyncIterator]: () => ({ next: async () => { pulled++; return { done: false, value: Buffer.alloc(4096, 0x20) }; }, return: async () => ({ done: true }) }) };
-  await assert.rejects(downloadPinned(pin, async url => ({ status: 200, url, headers: JS, body: endless }), () => true, pins, limits));
+  await assert.rejects(downloadPinned(core, pin, async url => ({ status: 200, url, headers: JS, body: endless }), () => true, pins, limits));
   assert.ok(pulled <= Math.ceil(pin.size / 4096) + 1, String(pulled));
 });
 
@@ -114,19 +114,19 @@ test('a stalled download times out', async () => {
   const stalled = async (url, signal) => ({ status: 200, url, headers: JS,
     body: (async function* () { yield Buffer.from('/* */'); await new Promise((_, reject) => signal.addEventListener('abort', () => reject(Error('aborted')))); })() });
   const started = Date.now();
-  await assert.rejects(downloadPinned(pins[0], stalled, () => true, pins, { maximumBytes: limits.maximumBytes, totalMs: 5000, idleMs: 50 }));
+  await assert.rejects(downloadPinned(core, pins[0], stalled, () => true, pins, { maximumBytes: limits.maximumBytes, totalMs: 5000, idleMs: 50 }));
   assert.ok(Date.now() - started < 2000);
 });
 
 test('the route is asked before the request and between chunks', async () => {
   const { fetch, calls } = transport();
-  await assert.rejects(downloadPinned(pins[0], fetch, () => false, pins, limits));
+  await assert.rejects(downloadPinned(core, pins[0], fetch, () => false, pins, limits));
   assert.deepEqual(calls, []);
   let asked = 0;
-  await assert.rejects(downloadPinned(pins[0], fetch, () => ++asked < 4, pins, limits));
+  await assert.rejects(downloadPinned(core, pins[0], fetch, () => ++asked < 4, pins, limits));
   assert.equal(calls.length, 1);
   // A URL outside the pins is never requested, whatever the route says.
-  await assert.rejects(downloadPinned({ ...pins[0], url: 'https://abema.tv/assets/compat/0000000000000009.other.js' }, fetch, () => true, pins, limits));
+  await assert.rejects(downloadPinned(core, { ...pins[0], url: 'https://abema.tv/assets/compat/0000000000000009.other.js' }, fetch, () => true, pins, limits));
   assert.equal(calls.length, 1);
 });
 

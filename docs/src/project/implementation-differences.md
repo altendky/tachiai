@@ -973,7 +973,9 @@ The desktop matches route hosts with the core's tables; Android's Go route
 bridge keeps its own matcher, tested against the same vectors. Desktop main's
 CORS rules admit the player frame's media by the core's CDN family and its
 license by the core's license rule, bound to the content the URL names
-([#1373](https://github.com/altendky/tachiai/issues/1373)), and the guest's
+([#1373](https://github.com/altendky/tachiai/issues/1373)), which the core
+reads from the URL's `ct` and `cid`
+([#1494](https://github.com/altendky/tachiai/issues/1494)), and the guest's
 profile and media token by the core's request grammar, in Android's form.
 
 The app page's guest also builds its ABEMA requests and reads the program,
@@ -1461,7 +1463,12 @@ shared core's rules (`collection_episodes_apply`) and show its footer
 the core's series rules (`abema_series_request`, `abema_series_step`,
 [#1493](https://github.com/altendky/tachiai/issues/1493)), and a rate limit
 ABEMA states no time for retries after the core's fallback
-(`catalog_retry_at_ms`) on both. A chosen episode is saved in
+(`catalog_retry_at_ms`) on both. Each page, schedule or search read and
+replay-length run must finish within the core's metadata run time
+(`abema_request_limits().metadata_run_ms`, 45 s) of its start on both, or it
+fails as temporary and a late answer is dropped: Android's metadata runtime
+deadline, and on the web the guest's lifetime
+([#1494](https://github.com/altendky/tachiai/issues/1494)). A chosen episode is saved in
 the public setup's A/B choice as an optional `episode` (collection and child
 identities and the title); a choice without one keeps its two-field form.
 

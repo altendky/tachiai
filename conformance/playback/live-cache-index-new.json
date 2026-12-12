@@ -1,0 +1,20 @@
+{
+  "function": "live_cache_index_new",
+  "description": "An empty live rewind buffer index (#1497).",
+  "view": "live_cache_index_summary",
+  "cases": [
+    {
+      "name": "an empty index",
+      "input": {
+        "maxBytes": 268435456,
+        "recordMarginMs": 30000
+      },
+      "expected": {
+        "declared": 0,
+        "cached": 0,
+        "storedBytes": 0,
+        "inFlight": 0
+      }
+    }
+  ]
+}

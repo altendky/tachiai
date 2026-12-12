@@ -1,0 +1,1483 @@
+{
+  "function": "live_cache_index_apply",
+  "description": "The live rewind buffer's index (#1497): declarations, stored bodies, recordings and the cache's selections, from Android's NativeLiveSegmentCache.",
+  "cases": [
+    {
+      "name": "nothing is recorded before the player uses a rendition; then its due segments, oldest first, once each",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 1000,
+            "recordMarginMs": 30000
+          }
+        },
+        "operations": [
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 1,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 0,
+                "initialization": true,
+                "sequence": -1
+              },
+              {
+                "id": 2,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 10000,
+                "initialization": false,
+                "sequence": -1
+              },
+              {
+                "id": 3,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 10000000,
+                "absoluteStartMs": 10000,
+                "absoluteEndMs": 20000,
+                "initialization": false,
+                "sequence": -1
+              },
+              {
+                "id": 4,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 20000000,
+                "absoluteStartMs": 20000,
+                "absoluteEndMs": 30000,
+                "initialization": false,
+                "sequence": -1
+              }
+            ],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": true
+          },
+          {
+            "kind": "playerRequest",
+            "id": 4
+          },
+          {
+            "kind": "publish",
+            "added": [],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": true
+          },
+          {
+            "kind": "publish",
+            "added": [],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": true
+          },
+          {
+            "kind": "recordingDone",
+            "id": 2
+          },
+          {
+            "kind": "publish",
+            "added": [],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": [
+              2
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "nothing is recorded while the cache cannot record",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 1000,
+            "recordMarginMs": 30000
+          }
+        },
+        "operations": [
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 1,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 0,
+                "initialization": true,
+                "sequence": -1
+              },
+              {
+                "id": 2,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 10000,
+                "initialization": false,
+                "sequence": -1
+              },
+              {
+                "id": 3,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 10000000,
+                "absoluteStartMs": 10000,
+                "absoluteEndMs": 20000,
+                "initialization": false,
+                "sequence": -1
+              },
+              {
+                "id": 4,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 20000000,
+                "absoluteStartMs": 20000,
+                "absoluteEndMs": 30000,
+                "initialization": false,
+                "sequence": -1
+              }
+            ],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "playerRequest",
+            "id": 4
+          },
+          {
+            "kind": "publish",
+            "added": [],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "a body is kept once, only for a declaration, and the byte cap drops the oldest media first",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 25,
+            "recordMarginMs": 30000
+          }
+        },
+        "operations": [
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 1,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 0,
+                "initialization": true,
+                "sequence": -1
+              },
+              {
+                "id": 2,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 10000,
+                "initialization": false,
+                "sequence": -1
+              },
+              {
+                "id": 3,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 10000000,
+                "absoluteStartMs": 10000,
+                "absoluteEndMs": 20000,
+                "initialization": false,
+                "sequence": -1
+              }
+            ],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "stored",
+            "id": 3,
+            "bytes": 10,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 3,
+            "bytes": 10,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 1,
+            "bytes": 5,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 2,
+            "bytes": 12,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 9,
+            "bytes": 1,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 2,
+            "bytes": 26,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 2,
+            "bytes": 0,
+            "behindLiveMs": 0
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "stored",
+          "kept": true,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "stored",
+          "kept": false,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "stored",
+          "kept": true,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "stored",
+          "kept": true,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [
+              2
+            ],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "stored",
+          "kept": false,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "stored",
+          "kept": false,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "stored",
+          "kept": false,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "media past the history horizon leaves, and so do declarations past it without a body",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 1000,
+            "recordMarginMs": 30000
+          }
+        },
+        "operations": [
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 1,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 0,
+                "initialization": true,
+                "sequence": -1
+              },
+              {
+                "id": 2,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 10000,
+                "initialization": false,
+                "sequence": -1
+              },
+              {
+                "id": 3,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 10000000,
+                "absoluteStartMs": 10000,
+                "absoluteEndMs": 20000,
+                "initialization": false,
+                "sequence": -1
+              }
+            ],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "stored",
+            "id": 2,
+            "bytes": 5,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 5,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 150000000,
+                "absoluteStartMs": 150000,
+                "absoluteEndMs": 170000,
+                "initialization": false,
+                "sequence": -1
+              }
+            ],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "stored",
+          "kept": true,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [
+              2
+            ],
+            "evictedByBytes": [],
+            "forgotten": [
+              2
+            ],
+            "record": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "a feed further behind live keeps more history",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 1000,
+            "recordMarginMs": 30000
+          }
+        },
+        "operations": [
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 1,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 0,
+                "initialization": true,
+                "sequence": -1
+              },
+              {
+                "id": 2,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 10000,
+                "initialization": false,
+                "sequence": -1
+              },
+              {
+                "id": 3,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 10000000,
+                "absoluteStartMs": 10000,
+                "absoluteEndMs": 20000,
+                "initialization": false,
+                "sequence": -1
+              }
+            ],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "stored",
+            "id": 2,
+            "bytes": 5,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 5,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 150000000,
+                "absoluteStartMs": 150000,
+                "absoluteEndMs": 170000,
+                "initialization": false,
+                "sequence": -1
+              }
+            ],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 200000,
+            "recording": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "stored",
+          "kept": true,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "a declaration the refresh no longer lists leaves unless cached; a named rendition removes only its own",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 1000,
+            "recordMarginMs": 30000
+          }
+        },
+        "operations": [
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 2,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "a",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 10000,
+                "initialization": false,
+                "sequence": -1
+              },
+              {
+                "id": 3,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "b",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 10000,
+                "initialization": false,
+                "sequence": -1
+              }
+            ],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "stored",
+            "id": 2,
+            "bytes": 5,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "publish",
+            "added": [],
+            "departed": [
+              2,
+              3
+            ],
+            "windowMs": 30000,
+            "rendition": "a",
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "publish",
+            "added": [],
+            "departed": [
+              2,
+              3
+            ],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "stored",
+          "kept": true,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [
+              3
+            ],
+            "record": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "HLS records one copy of each media sequence, in the rendition the player refreshed last",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 1000,
+            "recordMarginMs": 30000
+          }
+        },
+        "operations": [
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 1,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "low",
+                "bandwidth": 500,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 4000,
+                "initialization": false,
+                "sequence": 1
+              },
+              {
+                "id": 2,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "low",
+                "bandwidth": 500,
+                "startUs": 4000000,
+                "absoluteStartMs": 4000,
+                "absoluteEndMs": 12000,
+                "initialization": false,
+                "sequence": 2
+              }
+            ],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": "low",
+            "behindLiveMs": 0,
+            "recording": true
+          },
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 3,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "high",
+                "bandwidth": 2000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 4000,
+                "initialization": false,
+                "sequence": 1
+              },
+              {
+                "id": 4,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "high",
+                "bandwidth": 2000,
+                "startUs": 4000000,
+                "absoluteStartMs": 4000,
+                "absoluteEndMs": 12000,
+                "initialization": false,
+                "sequence": 2
+              },
+              {
+                "id": 5,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "high",
+                "bandwidth": 2000,
+                "startUs": 12000000,
+                "absoluteStartMs": 12000,
+                "absoluteEndMs": 18000,
+                "initialization": false,
+                "sequence": 3
+              }
+            ],
+            "departed": [
+              1,
+              2
+            ],
+            "windowMs": 30000,
+            "rendition": "high",
+            "behindLiveMs": 0,
+            "recording": true
+          },
+          {
+            "kind": "recordingDone",
+            "id": 1
+          },
+          {
+            "kind": "publish",
+            "added": [],
+            "departed": [
+              1,
+              2
+            ],
+            "windowMs": 30000,
+            "rendition": "high",
+            "behindLiveMs": 0,
+            "recording": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": [
+              3
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a dropped period stays only while all of its recorded rendition is cached",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 1000,
+            "recordMarginMs": 30000
+          }
+        },
+        "operations": [
+          {
+            "kind": "playerRequest",
+            "id": 2
+          },
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 1,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 0,
+                "initialization": true,
+                "sequence": -1
+              },
+              {
+                "id": 2,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 10000,
+                "initialization": false,
+                "sequence": -1
+              },
+              {
+                "id": 3,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 10000000,
+                "absoluteStartMs": 10000,
+                "absoluteEndMs": 20000,
+                "initialization": false,
+                "sequence": -1
+              },
+              {
+                "id": 4,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v2",
+                "bandwidth": 3000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 10000,
+                "initialization": false,
+                "sequence": -1
+              }
+            ],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "playerRequest",
+            "id": 2
+          },
+          {
+            "kind": "periodRetainable",
+            "periodKey": "p1"
+          },
+          {
+            "kind": "stored",
+            "id": 1,
+            "bytes": 1,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 2,
+            "bytes": 1,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "periodRetainable",
+            "periodKey": "p1"
+          },
+          {
+            "kind": "stored",
+            "id": 3,
+            "bytes": 1,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "periodRetainable",
+            "periodKey": "p1"
+          },
+          {
+            "kind": "periodRetainable",
+            "periodKey": "p2"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "retainable",
+          "retainable": false
+        },
+        {
+          "kind": "stored",
+          "kept": true,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "stored",
+          "kept": true,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "retainable",
+          "retainable": false
+        },
+        {
+          "kind": "stored",
+          "kept": true,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "retainable",
+          "retainable": true
+        },
+        {
+          "kind": "retainable",
+          "retainable": false
+        }
+      ]
+    },
+    {
+      "name": "the manifest keeps the cached media of the recorded rendition",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 1000,
+            "recordMarginMs": 30000
+          }
+        },
+        "operations": [
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 1,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 0,
+                "initialization": true,
+                "sequence": -1
+              },
+              {
+                "id": 2,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 10000,
+                "initialization": false,
+                "sequence": -1
+              },
+              {
+                "id": 3,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 10000000,
+                "absoluteStartMs": 10000,
+                "absoluteEndMs": 20000,
+                "initialization": false,
+                "sequence": -1
+              },
+              {
+                "id": 4,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v2",
+                "bandwidth": 3000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 10000,
+                "initialization": false,
+                "sequence": -1
+              }
+            ],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "cachedStarts",
+            "periodKey": "p1",
+            "adaptationIndex": 0
+          },
+          {
+            "kind": "playerRequest",
+            "id": 3
+          },
+          {
+            "kind": "stored",
+            "id": 1,
+            "bytes": 1,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 3,
+            "bytes": 1,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 4,
+            "bytes": 1,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 2,
+            "bytes": 1,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "cachedStarts",
+            "periodKey": "p1",
+            "adaptationIndex": 0
+          },
+          {
+            "kind": "cachedStarts",
+            "periodKey": "p1",
+            "adaptationIndex": 1
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "starts",
+          "startsUs": []
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "stored",
+          "kept": true,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "stored",
+          "kept": true,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "stored",
+          "kept": true,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "stored",
+          "kept": true,
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "starts",
+          "startsUs": [
+            0,
+            10000000
+          ]
+        },
+        {
+          "kind": "starts",
+          "startsUs": []
+        }
+      ]
+    },
+    {
+      "name": "the player stays on the rendition in use only while it plays older than the window allows",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 1000,
+            "recordMarginMs": 30000
+          }
+        },
+        "operations": [
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 1,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 0,
+                "initialization": true,
+                "sequence": -1
+              },
+              {
+                "id": 2,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 10000,
+                "initialization": false,
+                "sequence": -1
+              },
+              {
+                "id": 3,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v1",
+                "bandwidth": 1000,
+                "startUs": 10000000,
+                "absoluteStartMs": 10000,
+                "absoluteEndMs": 20000,
+                "initialization": false,
+                "sequence": -1
+              },
+              {
+                "id": 4,
+                "periodKey": "p1",
+                "adaptationIndex": 0,
+                "track": 2,
+                "representationId": "v2",
+                "bandwidth": 3000,
+                "startUs": 0,
+                "absoluteStartMs": 0,
+                "absoluteEndMs": 10000,
+                "initialization": false,
+                "sequence": -1
+              }
+            ],
+            "departed": [],
+            "windowMs": 30000,
+            "rendition": null,
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "playerRequest",
+            "id": 4
+          },
+          {
+            "kind": "recordedRendition",
+            "track": 2,
+            "behindLiveMs": 20000
+          },
+          {
+            "kind": "recordedRendition",
+            "track": 2,
+            "behindLiveMs": 20001
+          },
+          {
+            "kind": "recordedRendition",
+            "track": 1,
+            "behindLiveMs": 20001
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "work",
+          "work": {
+            "evictedByHorizon": [],
+            "evictedByBytes": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "rendition",
+          "rendition": null
+        },
+        {
+          "kind": "rendition",
+          "rendition": {
+            "id": "v2",
+            "bandwidth": 3000
+          }
+        },
+        {
+          "kind": "rendition",
+          "rendition": null
+        }
+      ]
+    }
+  ]
+}

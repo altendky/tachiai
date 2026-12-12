@@ -5,11 +5,16 @@
 //! must be written in canonical form (every field present, `null` for `None`),
 //! so a misspelled or missing key fails here instead of silently meaning
 //! `None` on one platform. Bytes (`Vec<u8>`) are written as the model's
-//! vectors write them (`packages/model/tests/conformance/main.rs`).
+//! vectors write them (`packages/model/tests/conformance/main.rs`), and so
+//! are opaque handles: an argument is the call producing it,
+//! `{"$call": "function", "input": {…}}`, and a suite whose function returns
+//! one names a `view` function that renders it.
 
+use std::any::Any;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
@@ -69,6 +74,32 @@ impl<'a> Call<'a> {
         Ok(bytes)
     }
 
+    /// An opaque argument: `{"$call": "function", "input": {…}}`, a call of
+    /// a function returning a handle.
+    fn opaque(&mut self, parameter: &str) -> Result<Arc<dyn Any + Send + Sync>, String> {
+        let name = camel_case(parameter);
+        let value = self
+            .input
+            .get(&name)
+            .ok_or_else(|| format!("missing argument `{name}`"))?;
+        let written = value
+            .as_object()
+            .filter(|object| object.len() == 2)
+            .and_then(|object| {
+                Some((
+                    object.get("$call")?.as_str()?,
+                    object.get("input")?.as_object()?,
+                ))
+            });
+        let (function, input) = written.ok_or_else(|| {
+            format!("argument `{name}`: an opaque argument is written {{\"$call\": …, \"input\": {{…}}}}")
+        })?;
+        let handle =
+            opaque_call(function, input).map_err(|error| format!("argument `{name}`: {error}"))?;
+        self.used.insert(name);
+        Ok(handle)
+    }
+
     fn finish(self) -> Result<(), String> {
         match self.input.keys().find(|key| !self.used.contains(*key)) {
             Some(unknown) => Err(format!("unknown argument `{unknown}`")),
@@ -76,6 +107,40 @@ impl<'a> Call<'a> {
         }
     }
 }
+
+/// An opaque argument as the type its function takes.
+fn opaque_ref<T: Any>(handle: &Arc<dyn Any + Send + Sync>) -> Result<&T, String> {
+    handle
+        .downcast_ref::<T>()
+        .ok_or_else(|| "an opaque argument has the wrong type".to_owned())
+}
+
+/// The functions returning a handle, for opaque arguments and `view` suites.
+fn opaque_call(
+    function: &str,
+    input: &Map<String, Value>,
+) -> Result<Arc<dyn Any + Send + Sync>, String> {
+    let mut call = Call::new(input);
+    let handle: Arc<dyn Any + Send + Sync> = match function {
+        "live_cache_index_new" => {
+            live_cache_index_new(call.arg("max_bytes")?, call.arg("record_margin_ms")?)
+        }
+        other => return Err(format!("`{other}` returns no handle")),
+    };
+    call.finish()?;
+    Ok(handle)
+}
+
+/// The functions rendering a handle for a suite's `view`.
+fn view_of(view: &str, handle: &Arc<dyn Any + Send + Sync>) -> Result<Value, String> {
+    match view {
+        "live_cache_index_summary" => output(live_cache_index_summary(opaque_ref(handle)?)),
+        other => Err(format!("`{other}` is not a view")),
+    }
+}
+
+/// The functions returning a handle, which have vectors through a `view`.
+const OPAQUE_FUNCTIONS: &[&str] = &["live_cache_index_new"];
 
 fn output<T: Serialize>(value: T) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())
@@ -139,10 +204,13 @@ macro_rules! argument {
     ($call:ident, $parameter:ident, bytes) => {
         $call.bytes(stringify!($parameter))?
     };
+    ($call:ident, $parameter:ident, opaque) => {
+        opaque_ref(&$call.opaque(stringify!($parameter))?)?
+    };
 }
 
 /// One line per exported function: its name and parameter names (`#[bytes]`
-/// before a `Vec<u8>` parameter), and `-> Result` for a function that
+/// before a `Vec<u8>` parameter, `#[opaque]` before a handle), and `-> Result` for a function that
 /// returns one (`-> Result bytes` when it holds a `Vec<u8>`).
 macro_rules! functions {
     ($($name:ident($($(#[$kind:ident])? $parameter:ident),*) $(-> $fallible:ident $($returns:ident)?)?;)*) => {
@@ -226,6 +294,8 @@ functions! {
     live_cache_record_due_ms(newest_end_ms, provider_window_ms, record_margin_ms);
     live_cache_horizon_ms(newest_end_ms, provider_window_ms, behind_live_ms);
     live_cache_byte_evictions(bodies, stored_bytes, max_bytes);
+    live_cache_index_apply(#[opaque] index, operations);
+    live_cache_index_summary(#[opaque] index);
     dash_retention_limits();
     dash_live_window_extension_ms(window_ms, behind_live_ms);
     dash_timeline_retention(input);
@@ -1209,6 +1279,8 @@ struct Suite {
     text: Option<String>,
     /// The field of `expected` that `text` renders, if not all of it.
     text_of: Option<String>,
+    /// For a function returning a handle: the function rendering it.
+    view: Option<String>,
     cases: Vec<Value>,
 }
 
@@ -1227,7 +1299,8 @@ fn load_suites() -> Vec<Suite> {
             };
             for key in fields.keys() {
                 assert!(
-                    ["function", "description", "text", "textOf", "cases"].contains(&key.as_str()),
+                    ["function", "description", "text", "textOf", "view", "cases"]
+                        .contains(&key.as_str()),
                     "{}: unknown suite field `{key}`",
                     path.display()
                 );
@@ -1248,6 +1321,11 @@ fn load_suites() -> Vec<Suite> {
                     path.display()
                 ),
             };
+            let view = match fields.remove("view") {
+                None => None,
+                Some(Value::String(view)) => Some(view),
+                Some(_) => panic!("{}: `view` names a view function", path.display()),
+            };
             let Some(Value::Array(cases)) = fields.remove("cases") else {
                 panic!("{}: `cases` is an array", path.display());
             };
@@ -1257,6 +1335,7 @@ fn load_suites() -> Vec<Suite> {
                 function,
                 text,
                 text_of,
+                view,
                 cases,
             }
         })
@@ -1331,7 +1410,13 @@ fn every_vector_matches_the_core() {
                 ));
                 continue;
             };
-            match invoke(&suite.function, input) {
+            let actual = match &suite.view {
+                None => invoke(&suite.function, input),
+                Some(view) => {
+                    opaque_call(&suite.function, input).and_then(|handle| view_of(view, &handle))
+                }
+            };
+            match actual {
                 Ok(actual) if &actual == expected => {}
                 Ok(actual) => {
                     failures.push(format!("{location}: expected {expected}, got {actual}"))
@@ -1356,6 +1441,7 @@ fn every_runner_entry_has_vectors() {
         .collect();
     let missing: Vec<_> = FUNCTIONS
         .iter()
+        .chain(OPAQUE_FUNCTIONS)
         .filter(|function| !covered.contains(**function))
         .collect();
     assert!(missing.is_empty(), "no vectors for {missing:?}");

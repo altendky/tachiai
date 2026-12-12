@@ -625,9 +625,12 @@ and follow `NativePlaybackDiagnosticsTest`'s sequences step by step.
 ### Live rewind and player tuning
 
 The same module holds the rules of a live feed's in-memory rewind buffer
-(#568, #618, #711, #722) and a native player's fixed tuning (#1375). The host
-keeps the bodies, its player's parser and segment index, the recording queue
-and the logs. The HLS recorder's state crosses into the core on each refresh
+(#568, #618, #711, #722) and a native player's fixed tuning (#1375). The
+rewind buffer's index of declared segments, with which of them are cached or
+being recorded, is a core handle (#1497): the host gives each declared URL an
+id, tells the index only what changed, and asks it what to record, evict and
+keep. The host keeps the bodies, its player's parser and segment index, the
+recording queue and the logs. The HLS recorder's state crosses into the core on each refresh
 and comes back with the rewritten playlist. The host resolves segment
 references the way its own player does, because the cache is keyed by the
 URLs that player requests. Only Android has a native player and a rewind
@@ -637,7 +640,7 @@ follow its buffer policy and playlist admission.
 | Area | Exports | Android adapter |
 | --- | --- | --- |
 | HLS recorder | `hls_recorder_references`, `hls_recorder_rewrite`, `hls_recorder_report_due` and their records | `NativeHlsLiveRecorder.kt` keeps the state, resolves references with `java.net.URI`, publishes to the cache and logs |
-| Rewind buffer | `live_cache_limits`, `dash_period_id`, `dash_period_key`, `live_cache_rendition`, `live_recorded_format`, `live_recorded_rendition_pinned`, `live_cache_record_due_ms`, `live_cache_horizon_ms`, `live_cache_byte_evictions` | `NativeLiveSegmentCache.kt`, `NativeRecordedRenditionSelection.kt` |
+| Rewind buffer | `live_cache_limits`, `dash_period_id`, `dash_period_key`, `live_cache_rendition`, `live_recorded_format`, `live_recorded_rendition_pinned`, `live_cache_record_due_ms`, `live_cache_horizon_ms`, `live_cache_byte_evictions`; the index `LiveCacheIndex` (`live_cache_index_new`, `live_cache_index_apply`, `live_cache_index_summary`) | `NativeLiveSegmentCache.kt` (the bodies, the URL ids and the recording queue), `NativeRecordedRenditionSelection.kt` |
 | Live DASH retention | `dash_retention_limits`, `dash_live_window_extension_ms`, `dash_timeline_retention`, `dash_retained_periods`, `dash_periods_out_of_sync`, `dash_segment_window`, `dash_segment_range` | `BoundedDashManifestParser.kt` (Media3's parser, segment index and URL templates stay) |
 | Player tuning | `native_player_tuning` (buffer durations, the live target range and catch-up speeds, the rewritten playlist cap, the DRM keepalive, playback budgets and the media setup limit), `quality_track_of_format`, `quality_format_limits`, `quality_codec_of_codecs` (a codecs string, for the web's players, #1495) | `BoundedNativePlayer.kt`, `BoundedNativeDashPlayer.kt`, `NativePlaybackBudget.kt`, `BoundedMediaDataSource.kt`, `NativePlayerQuality.kt` |
 | Buffering (#1497) | `player_buffer_policy` (media kept ahead, to start and after a rebuffer; `native_player_tuning`'s buffer durations come from it) | `NativePlaybackBudget.kt` through `native_player_tuning`; the web Twitch player and the ABEMA provider frame's player (`player-buffer.ts`, the frame receiving the policy from the app) |

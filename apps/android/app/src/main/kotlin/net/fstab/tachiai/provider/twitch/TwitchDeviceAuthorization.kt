@@ -5,10 +5,25 @@ import java.nio.charset.CharacterCodingException
 import net.fstab.tachiai.core.twitchActivationLink
 import net.fstab.tachiai.core.twitchDeviceChallenge
 import net.fstab.tachiai.core.twitchDeviceCodeValid
+import org.json.JSONArray
+import org.json.JSONObject
 
 // Sensitive responses never cross into UI state, saved state or logs.
 internal class DeviceAuthResponse(val status: Int, val fields: Map<String, Any?>) {
+    // The decoded fields as the JSON object the shared core reads token and
+    // validation answers from (#1491).
+    val body: String get() = authJson(fields)
     override fun toString() = "DeviceAuthResponse(redacted)"
+}
+
+private fun authJson(value: Any?): String = when (value) {
+    null, JSONObject.NULL -> "null"
+    is String -> JSONObject.quote(value)
+    is Number, is Boolean -> value.toString()
+    is Map<*, *> -> value.entries.joinToString(",", "{", "}") { (key, item) -> JSONObject.quote(key.toString()) + ":" + authJson(item) }
+    is List<*> -> value.joinToString(",", "[", "]", transform = ::authJson)
+    is JSONObject, is JSONArray -> value.toString()
+    else -> JSONObject.quote(value.toString())
 }
 
 internal class InvalidDeviceResponse : Exception()

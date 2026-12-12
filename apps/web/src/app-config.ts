@@ -237,15 +237,13 @@ class SetupEdit implements AppSetupEdit {
     if (!found || !supported(found.service)) throw refused();
     return found;
   }
+  // A shown instance's list, or a new empty one (the model's).
   private list(id: string): StreamList {
-    return this.bundle.streams.find(list => list.instance === id) ?? this.model.streamListNew(id, this.instance(id).service);
+    this.instance(id);
+    return this.model.setupBundleStreamList(this.bundle, id);
   }
-  // Lists follow registry order, one per instance.
-  private setLists(lists: StreamList[]) {
-    const order = this.bundle.registry.instances.map(instance => instance.id);
-    this.bundle.streams = lists.sort((a, b) => order.indexOf(a.instance) - order.indexOf(b.instance));
-  }
-  private setList(next: StreamList) { this.setLists([...this.bundle.streams.filter(list => list.instance !== next.instance), next]); }
+  // The model keeps the lists in registry order, one per instance.
+  private setList(next: StreamList) { this.bundle = this.model.setupBundleSetStreamList(this.bundle, next); }
   createProvider(service: AppService) {
     this.bundle.registry = this.model.providerRegistryCreate(this.bundle.registry, { kind: service }, crypto.randomUUID());
   }
@@ -253,19 +251,10 @@ class SetupEdit implements AppSetupEdit {
     if (customName !== null && !wellFormed(customName)) throw refused();
     this.instance(id); this.bundle.registry = this.model.providerRegistryRename(this.bundle.registry, id, customName);
   }
-  reorderProviders(order: readonly string[]) {
-    const shown = new Set(this.current.providers.map(provider => provider.id));
-    if (order.length !== shown.size || order.some(id => !shown.has(id))) throw refused();
-    this.bundle.registry = this.model.providerRegistryReorder(this.bundle.registry,
-      [...order, ...this.bundle.registry.instances.map(instance => instance.id).filter(id => !shown.has(id))]);
-    this.setLists([...this.bundle.streams]);
-  }
+  reorderProviders(order: readonly string[]) { this.bundle = this.model.setupBundleReorderProviders(this.bundle, [...order]); }
   removeProvider(id: string) {
     this.instance(id);
-    const removal = this.model.providerRegistryRemove(this.bundle.registry, id);
-    this.bundle.registry = removal.registry;
-    if (removal.records.includes('streamList')) this.bundle.streams = this.bundle.streams.filter(list => list.instance !== id);
-    if (removal.records.includes('textSettings')) this.bundle.textSettings = this.model.textSettingsWithoutInstance(this.bundle.textSettings, id);
+    this.bundle = this.model.setupBundleRemoveProvider(this.bundle, id);
   }
   setRoutes(id: string, routes: readonly AppRouteRef[]) {
     const previous = this.instance(id).routes;
@@ -291,27 +280,21 @@ class SetupEdit implements AppSetupEdit {
     if (next) this.setList(next); else this.unchanged = true;
   }
   removeStream(instanceId: string, id: string) { this.setList(this.model.streamListRemove(this.list(instanceId), id)); }
+  // Names every stream this version shows; the model keeps any it cannot show at the end.
   reorderStreams(instanceId: string, order: readonly string[]) {
-    const list = this.list(instanceId), shown = new Set(this.current.providers.find(provider => provider.id === instanceId)?.streams.map(stream => stream.id));
-    if (order.length !== shown.size || order.some(id => !shown.has(id))) throw refused();
-    this.setList(this.model.streamListReorder(list, [...order, ...list.streams.map(stream => stream.id).filter(id => !shown.has(id))]));
+    this.setList(this.model.streamListReorderShown(this.list(instanceId), [...order]));
   }
   setAssignments(assignments: AppConfig['assignments']) {
-    const previous = this.bundle.selection;
-    const choice = (slot: 'a' | 'b', value: AppChoice | null): FeedChoice | null => {
+    const choice = (value: AppChoice | null): FeedChoice | null => {
       if (!value) return null;
       const service = this.bundle.registry.instances.find(instance => instance.id === value.instanceId)?.service.kind ?? '';
       const episode: EpisodeChoice | null = value.episode ? { provider: service, collection: modelResource(value.episode.collection),
         episode: modelResource(value.episode.episode), title: value.episode.title } : null;
       if (episode && !wellFormed(episode.title)) throw refused();
-      const next: FeedChoice = { stream: value.itemId, instance: value.instanceId, episode };
-      // A slot keeps its own unknown fields while it holds the same choice.
-      return JSON.stringify(previous[slot]) === JSON.stringify(next) ? previous[slot] : next;
+      return { stream: value.itemId, instance: value.instanceId, episode };
     };
-    const a = choice('a', assignments.A), b = choice('b', assignments.B);
-    const slotOf = (path: string) => /^[ab](\.|$)/.test(path) ? path[0] : undefined;
-    const kept = (path: string) => slotOf(path) === undefined || slotOf(path) === 'a' && a === previous.a || slotOf(path) === 'b' && b === previous.b;
-    this.bundle.selection = { ...previous, a, b, extra: previous.extra.filter(extra => kept(extra.path)) };
+    // A slot keeps its own unknown fields while it holds the same choice (the model's rule).
+    this.bundle.selection = this.model.viewerSelectionAssignBoth(this.bundle.selection, choice(assignments.A), choice(assignments.B));
   }
   setQuality(instanceId: string, streamId: string, kind: QualityKind, request: QualityRequest) {
     const list = this.list(instanceId), stream = list.streams.find(item => item.id === streamId);
@@ -406,7 +389,7 @@ export class AppConfigStore {
             const edit = new SetupEdit(model, copy(result)); update(edit);
             // Every write leaves no stale A/B choice behind (Android's rule).
             if (!edit.unchanged) {
-              result = { ...edit.bundle, selection: model.viewerSelectionResolvedIn(edit.bundle.selection, edit.bundle.registry, edit.bundle.streams) };
+              result = model.setupBundleResolved(edit.bundle);
               write = true;
             }
           }

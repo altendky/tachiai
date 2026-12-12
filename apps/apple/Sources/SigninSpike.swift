@@ -327,10 +327,9 @@ private enum SigninPages {
 
 /// Content rule lists standing in for Android's per-request check.
 private enum SigninRules {
-    private static let block: [String: Any] = [
-        "trigger": ["url-filter": ".*"],
-        "action": ["type": "block"],
-    ]
+    private static var block: [String: Any] {
+        ["trigger": ["url-filter": ".*"], "action": ["type": "block"]]
+    }
 
     private static func allow(_ filter: String) -> [String: Any] {
         ["trigger": ["url-filter": filter], "action": ["type": "ignore-previous-rules"]]

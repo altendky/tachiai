@@ -4,6 +4,7 @@ import java.io.IOException
 import java.net.URI
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.twitchGqlUrl
 import net.fstab.tachiai.core.twitchSeekPreviewLimits
 import net.fstab.tachiai.core.twitchSeekPreviewsRequest
 import net.fstab.tachiai.core.twitchSeekPreviewsUrl
@@ -53,7 +54,7 @@ internal fun twitchScrubPreviewSource(videoId: String, open: (URL) -> HttpsURLCo
     var info: URI? = null
     return ScrubPreviewSource("twitch:$videoId", resolve = {
         val located = AccessProbeHttp(open = open).use { http ->
-            http.exchange(AccessProbeEndpoint.TWITCH_ACCESS, URI("https://gql.twitch.tv/gql"), twitchSeekPreviewsBody(videoId),
+            http.exchange(AccessProbeEndpoint.TWITCH_ACCESS, URI(twitchGqlUrl()), twitchSeekPreviewsBody(videoId),
                 clientId = SMART_TV_TWITCH_CLIENT_ID) { status, body -> parseTwitchSeekPreviewsUrl(status, body, videoId) }
         }
         located?.let { uri ->

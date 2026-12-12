@@ -3,6 +3,9 @@ package net.fstab.tachiai.provider.twitch.catalog
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.core.TwitchContinueWatchingStep
+import net.fstab.tachiai.core.twitchContinueWatchingPolicy
+import net.fstab.tachiai.core.twitchContinueWatchingProof
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.provider.catalog.*
 
@@ -24,8 +27,9 @@ internal class TwitchContinueWatchingCatalog(
         val close = TwitchCollectionCleanupReceipt(transport, TwitchContinueWatchingTransport::close, waitMs, cleanupWorkers)
     }
     private companion object {
-        const val DEADLINE_MS = 30_000L
-        const val INVALID_SENTINEL = "tachiai-invalid-bearer"
+        // The shared core's proof policy (#1501).
+        val DEADLINE_MS = twitchContinueWatchingPolicy().deadlineMs
+        val INVALID_SENTINEL = twitchContinueWatchingPolicy().sentinelToken
         private val cleanupWorkers = ThreadPoolExecutor(2, 2, 0, TimeUnit.MILLISECONDS,
             ArrayBlockingQueue<Runnable>(4), { task -> Thread(task, "twitch-collection-owner-close").apply { isDaemon = true } })
     }
@@ -99,9 +103,9 @@ internal class TwitchContinueWatchingCatalog(
         // Only an observed HTTP denial proves the sentinel lacked access. A
         // 200/null currentUser or guessed GraphQL error text does not prove it.
         val denied = request(admission, INVALID_SENTINEL)
-        if (denied.status !in setOf(401, 403)) throw TwitchContinueWatchingException(TwitchContinueWatchingFailure.POLICY_REFUSED)
+        if (!twitchContinueWatchingProof(TwitchContinueWatchingStep.SENTINEL, denied.status)) throw TwitchContinueWatchingException(TwitchContinueWatchingFailure.POLICY_REFUSED)
         val accepted = request(admission, admission.lease.accessToken)
-        if (accepted.status != 200) throw TwitchContinueWatchingException(TwitchContinueWatchingFailure.POLICY_REFUSED)
+        if (!twitchContinueWatchingProof(TwitchContinueWatchingStep.TOKEN, accepted.status)) throw TwitchContinueWatchingException(TwitchContinueWatchingFailure.POLICY_REFUSED)
         requireCurrent(admission)
         val value = Proof(admission, checkNotNull(accepted.page))
         synchronized(lock) { if (!local(admission)) throw TwitchContinueWatchingException(TwitchContinueWatchingFailure.CANCELLED); proof = value }
@@ -114,7 +118,7 @@ internal class TwitchContinueWatchingCatalog(
             if (admitted == null) { clearProof(); CatalogAccess.NOT_VERIFIED }
             else { val checked = verified(admitted); requireCurrent(checked.admission); CatalogAccess.AVAILABLE }
         } catch (_: Throwable) { clearProof(); CatalogAccess.NOT_VERIFIED }
-        original.copy(collections = original.collections + CatalogCollection(TWITCH_CONTINUE_WATCHING_ID, "Continue watching", access))
+        original.copy(collections = original.collections + TWITCH_CATALOG_LABELS.collection(TWITCH_CONTINUE_WATCHING_ID, access))
     }
     override fun browse(query: CatalogQuery): CatalogResult<CatalogPage> {
         if (query.collectionId != TWITCH_CONTINUE_WATCHING_ID) {
@@ -130,7 +134,7 @@ internal class TwitchContinueWatchingCatalog(
                 requireCurrent(checked.admission)
                 val seed = synchronized(lock) { checked.seed.also { checked.seed = null } }
                 val page = seed ?: request(admitted, admitted.lease.accessToken).let { response ->
-                    if (response.status != 200) throw TwitchContinueWatchingException(TwitchContinueWatchingFailure.POLICY_REFUSED)
+                    if (!twitchContinueWatchingProof(TwitchContinueWatchingStep.TOKEN, response.status)) throw TwitchContinueWatchingException(TwitchContinueWatchingFailure.POLICY_REFUSED)
                     checkNotNull(response.page)
                 }
                 requireCurrent(admitted)

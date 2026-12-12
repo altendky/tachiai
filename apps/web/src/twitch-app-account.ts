@@ -20,7 +20,7 @@ import type { TwitchCodeField, TwitchFieldMatch, TwitchNumberField, TwitchOauthE
 // reveal functions; responses enter it only as metadata: numbers, status and
 // error codes, scope names and whether identifiers and tokens match.
 export type TwitchAccountCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
-  'twitchAccountPolicy' | 'twitchAdmissionDeadlineMs' | 'twitchAuthFailureReconnects' | 'twitchDeviceChallenge' |
+  'twitchAccountPolicy' | 'twitchContinueWatchingPolicy' | 'twitchAdmissionDeadlineMs' | 'twitchAuthFailureReconnects' | 'twitchDeviceChallenge' |
   'twitchDevicePoll' | 'twitchSignInApply' | 'twitchTokenResponse' |
   'twitchValidationPlan' | 'twitchValidationResponse' | 'twitchValidationStatus' | 'twitchActivationLink' | 'twitchDeviceCodeValid' |
   'twitchDeviceForm' | 'twitchOauthUrl' | 'twitchSignInRevokes' | 'revealTwitchDeviceTokenForm' | 'revealTwitchRefreshForm' | 'revealTwitchRevokeForm' |
@@ -59,7 +59,10 @@ export interface TwitchAppAccountObservation {
 }
 export type TwitchAppAccountNotice = { kind: 'signIn'; failure: TwitchSignInFailure } | { kind: 'forget'; notice: TwitchForgetNotice } |
   { kind: 'actionFailed' };
-export interface TwitchAppRequest { method?: 'GET' | 'POST'; body?: string; signal?: AbortSignal }
+// `continueWatching` is a Continue watching request to GraphQL (#1501), as
+// Android's sends it: with the account's client ID, and its token or the
+// shared core's sentinel in its place.
+export interface TwitchAppRequest { method?: 'GET' | 'POST'; body?: string; signal?: AbortSignal; continueWatching?: 'sentinel' | 'token' }
 export interface TwitchAppAccountDependencies {
   store?: TwitchAppAccountStorage; fetch?: typeof fetch; now?: () => number; wallNow?: () => number;
   core?: TwitchAccountCore | Promise<TwitchAccountCore>; model?: TachiaiModel | Promise<TachiaiModel>;
@@ -967,7 +970,7 @@ export class TwitchAppAccount {
       const method = options.method ?? 'GET';
       if (!await admittedTwitchAppApi(url, method) || !['https://gql.twitch.tv', 'https://api.twitch.tv'].includes(url.origin) ||
         url.origin === 'https://gql.twitch.tv' && (typeof options.body !== 'string' || options.body.length > 65536) ||
-        url.origin === 'https://api.twitch.tv' && options.body !== undefined) failure('invalid-response');
+        url.origin === 'https://api.twitch.tv' && options.body !== undefined || options.continueWatching && url.origin !== 'https://gql.twitch.tv') failure('invalid-response');
       await this.restoreIn(attempt); this.active(attempt);
       for (let refreshed = false; ; refreshed = true) {
         if (!this.current()) failure('validation-failed'); await this.verifyRevision(); this.active(attempt);
@@ -976,7 +979,9 @@ export class TwitchAppAccount {
           url.searchParams.get('user_id') !== grant.userId) failure('validation-failed');
         if (signal.aborted) failure('cancelled');
         const response = await this.http(url.href, { method, body: options.body,
-          headers: url.origin === 'https://gql.twitch.tv' ? { Authorization: 'OAuth ' + grant.accessToken, 'Client-ID': '', 'Content-Type': 'application/json' } :
+          headers: url.origin === 'https://gql.twitch.tv' ? { Authorization: 'OAuth ' +
+            (options.continueWatching === 'sentinel' ? this.loaded().twitchContinueWatchingPolicy().sentinelToken : grant.accessToken),
+            'Client-ID': options.continueWatching ? this.policy().clientId : '', 'Content-Type': 'application/json' } :
             { Authorization: 'Bearer ' + grant.accessToken, 'Client-ID': this.policy().clientId } }, signal, 1048576,
           apiTiming(this.loaded(), url.origin === 'https://gql.twitch.tv' ? 'gql' : 'helix'));
         this.active(attempt); if (signal.aborted) failure('cancelled'); await this.verifyRevision(); if (!this.current()) failure('expired');

@@ -3,7 +3,6 @@ package net.fstab.tachiai.platform.media
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticField
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.dash.manifest.DashManifest
 
@@ -32,17 +31,6 @@ internal data class NativeDashPeriodChange(val reason: String, val fromPeriod: I
     fun closedFields(): List<DiagnosticField> = diagnosticFields(DiagnosticKey.EVENT to "PERIOD_CHANGE",
         DiagnosticKey.REASON to reason, DiagnosticKey.FROM to fromPeriod, DiagnosticKey.TO to toPeriod,
         DiagnosticKey.PERIODS to periods, DiagnosticKey.JUMP_MS to jumpMs, DiagnosticKey.AD to ad, DiagnosticKey.DRM to drm)
-}
-
-// Media3 discontinuity reasons as closed names.
-internal fun nativeDiscontinuityReason(reason: Int): String = when (reason) {
-    Player.DISCONTINUITY_REASON_AUTO_TRANSITION -> "AUTO_TRANSITION"
-    Player.DISCONTINUITY_REASON_SEEK -> "SEEK"
-    Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT -> "SEEK_ADJUSTMENT"
-    Player.DISCONTINUITY_REASON_SKIP -> "SKIP"
-    Player.DISCONTINUITY_REASON_REMOVE -> "REMOVE"
-    Player.DISCONTINUITY_REASON_INTERNAL -> "INTERNAL"
-    else -> "OTHER"
 }
 
 @UnstableApi

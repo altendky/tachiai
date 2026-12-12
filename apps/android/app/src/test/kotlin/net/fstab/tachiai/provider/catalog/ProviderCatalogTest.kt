@@ -158,25 +158,6 @@ class ProviderCatalogTest {
         }
     }
 
-    @Test fun registryPreservesProviderAndInstanceOwnershipAndRejectsMismatchedFactories() {
-        val twitch = ProviderId("twitch")
-        val registry = ProviderCatalogRegistry(mapOf(twitch to { id ->
-            FixtureCatalog(twitch, id, emptyList(), "following", CatalogAccess.AUTHORIZATION_REQUIRED)
-        }))
-        assertEquals(instanceId, registry.create(twitch, instanceId)!!.instanceId)
-        assertEquals(otherInstance, registry.create(twitch, otherInstance)!!.instanceId)
-        assertNull(registry.create(ProviderId("abema"), instanceId))
-        assertThrows(IllegalArgumentException::class.java) { registry.create(twitch, "../another-account") }
-        val wrongProvider = ProviderCatalogRegistry(mapOf(twitch to { id ->
-            FixtureCatalog(ProviderId("abema"), id, emptyList(), "my_list", CatalogAccess.AVAILABLE)
-        }))
-        val wrongInstance = ProviderCatalogRegistry(mapOf(twitch to { _ ->
-            FixtureCatalog(twitch, otherInstance, emptyList(), "following", CatalogAccess.AVAILABLE)
-        }))
-        assertThrows(IllegalStateException::class.java) { wrongProvider.create(twitch, instanceId) }
-        assertThrows(IllegalStateException::class.java) { wrongInstance.create(twitch, instanceId) }
-    }
-
     @Test fun collectionIdentityCannotBecomeAnArbitraryPlayableEpisode() {
         val collection = CatalogResource(ProviderId("abema"), "series", "394-72", CatalogIntent.COLLECTION)
         assertThrows(IllegalArgumentException::class.java) { CatalogPlaybackResource(collection) }

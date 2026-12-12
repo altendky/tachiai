@@ -21,14 +21,6 @@ internal class ConnectionKind(val id: String) {
     // The core's title (#991), such as "HTTP CONNECT proxy".
     val title: String by lazy { routeKindTitle(routeKind(id)).render() }
     override fun toString() = id
-
-    companion object {
-        val WIREGUARD get() = WireGuardRouteProtocol.kind
-        val HTTP_PROXY get() = HttpProxyRouteProtocol.kind
-        val SOCKS5 get() = Socks5RouteProtocol.kind
-        val OPENVPN get() = OpenVpnRouteProtocol.kind
-        val OPENCONNECT get() = OpenConnectRouteProtocol.kind
-    }
 }
 
 internal interface RouteBackend : AutoCloseable {

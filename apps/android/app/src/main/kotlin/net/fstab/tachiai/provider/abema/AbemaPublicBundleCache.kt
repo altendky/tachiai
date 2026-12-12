@@ -58,7 +58,6 @@ internal class AbemaPublicBundleIdentity(
         fun bootstrapSupport() = pinned(AbemaPublicBundleAsset.BOOTSTRAP_SUPPORT)
         fun legacySource() = pinned(AbemaPublicBundleAsset.LEGACY_SOURCE)
         fun sourceUtilities() = pinned(AbemaPublicBundleAsset.SOURCE_UTILITIES)
-        fun csaiSupport() = pinned(AbemaPublicBundleAsset.CSAI_SUPPORT)
     }
     // The shared core's limit (#1374).
     val maximumBytes = ABEMA_PUBLIC_BUNDLE_LIMITS.maximumBytes

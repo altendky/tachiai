@@ -12,6 +12,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLHandshakeException
+import net.fstab.tachiai.core.TwitchHelixQuery
 import net.fstab.tachiai.provider.twitch.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -55,7 +56,7 @@ class TwitchHelixTransportTest {
             TwitchHelixRequest.usersById(listOf("123", "456")), TwitchHelixRequest.userByLogin("sumo"),
             TwitchHelixRequest.streams(), TwitchHelixRequest.streams(listOf("123", "456")),
             TwitchHelixRequest.video("789"), TwitchHelixRequest.videos("123", cursor),
-            TwitchHelixRequest.schedule("123", 1_000_123), TwitchHelixRequest.followedStreams("123", cursor))
+            TwitchHelixRequest.schedule("123", 1_000_123), TwitchHelixRequest.of(TwitchHelixQuery.FollowedStreams("123", cursor)))
         requests.forEach { http.execute("fixture-access", it) }
         assertEquals(listOf("/helix/channels/followed", "/helix/search/channels", "/helix/users", "/helix/users",
             "/helix/streams", "/helix/streams", "/helix/videos", "/helix/videos", "/helix/schedule", "/helix/streams/followed"),
@@ -103,7 +104,7 @@ class TwitchHelixTransportTest {
     @Test fun InvalidPublicQueryAndTokenInputIsRefusedBeforeOpeningAnything() {
         listOf("", "0", "0123", "a", "1".repeat(33), "123\n").forEach { id ->
             assertThrows(TwitchHelixException::class.java) { TwitchHelixRequest.following(id) }
-            assertThrows(TwitchHelixException::class.java) { TwitchHelixRequest.followedStreams(id) }
+            assertThrows(TwitchHelixException::class.java) { TwitchHelixRequest.of(TwitchHelixQuery.FollowedStreams(id, null)) }
             assertThrows(TwitchHelixException::class.java) { TwitchHelixRequest.video(id) }
             assertThrows(TwitchHelixException::class.java) { TwitchHelixRequest.schedule(id, 1_000_123) }
         }

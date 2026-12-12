@@ -30,7 +30,7 @@ class ConnectionProfileTest {
 
     @Test fun protonShapedDualStackConfigurationIsCanonicalAndRedacted() {
         val profile = parse("\uFEFF" + fixtureWireGuard().replace("\n", "\r\n"))
-        assertEquals(ConnectionKind.WIREGUARD, profile.kind)
+        assertEquals(WireGuardRouteProtocol.kind, profile.kind)
         assertEquals("vpn.example.test:51820", profile.endpoint)
         assertFalse(profile.configuration.contains("Synthetic fixture"))
         assertFalse(profile.toString().contains("PrivateKey"))
@@ -52,7 +52,7 @@ class ConnectionProfileTest {
             .replace("DNS = 10.2.0.1, fd00::1", "DNS = 10.255.255.3")
             .replace("MTU = 1280\n", "")
             .replace("Endpoint = vpn.example.test:51820", "Endpoint = windscribe.example.test:443\nPresharedKey = $preshared"))
-        assertEquals(ConnectionKind.WIREGUARD, profile.kind)
+        assertEquals(WireGuardRouteProtocol.kind, profile.kind)
         assertEquals("windscribe.example.test:443", profile.endpoint)
         assertTrue(profile.configuration.contains("PresharedKey = $preshared"))
         assertFalse(profile.toString().contains(preshared))
@@ -103,19 +103,19 @@ class ConnectionProfileTest {
             assertEquals(ConnectionImportFailure.Category.VALUE, error.category)
             assertFalse(error.message!!.contains("10.2.0.1"))
             // Re-reading an already stored record restores it without import admission.
-            assertEquals(ConnectionKind.WIREGUARD, routeProtocols.restore("wireguard", text.toByteArray()).kind)
+            assertEquals(WireGuardRouteProtocol.kind, routeProtocols.restore("wireguard", text.toByteArray()).kind)
         }
         // A split tunnel remains importable when its DNS server is routed through the peer.
         val split = parse(original.replace("AllowedIPs = 0.0.0.0/0, ::/0", "AllowedIPs = 10.2.0.0/24, fd00::/64"))
-        assertEquals(ConnectionKind.WIREGUARD, split.kind)
+        assertEquals(WireGuardRouteProtocol.kind, split.kind)
         val ipv4Only = parse(original.replace("Address = 10.2.0.2/32, fd00::2/128", "Address = 10.2.0.2/32")
             .replace("DNS = 10.2.0.1, fd00::1", "DNS = 10.2.0.1").replace("MTU = 1280", "MTU = 1200"))
-        assertEquals(ConnectionKind.WIREGUARD, ipv4Only.kind)
+        assertEquals(WireGuardRouteProtocol.kind, ipv4Only.kind)
     }
 
     @Test fun proxyCredentialsStayOutOfPreviewAndErrors() {
         val profile = parse("http://user:private-password@proxy.example.test:3128")
-        assertEquals(ConnectionKind.HTTP_PROXY, profile.kind)
+        assertEquals(HttpProxyRouteProtocol.kind, profile.kind)
         assertEquals("proxy.example.test:3128", profile.endpoint)
         assertFalse(profile.toString().contains("private-password"))
         assertEquals("[2001:db8::1]:8080", parse("http://[2001:db8::1]:8080/").endpoint)

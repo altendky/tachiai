@@ -1,5 +1,6 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.platform.diagnostics.discontinuityReasonName
 import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.DiagnosticKey
@@ -248,7 +249,7 @@ internal class BoundedNativeDashPlayer(
                         val manifest = player.currentManifest as? DashManifest
                         val jump = if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex)
                             newPosition.positionMs - oldPosition.positionMs else null
-                        onPeriodChange(NativeDashPeriodChange(nativeDiscontinuityReason(reason), oldPosition.periodIndex,
+                        onPeriodChange(NativeDashPeriodChange(discontinuityReasonName(reason), oldPosition.periodIndex,
                             newPosition.periodIndex, player.currentTimeline.periodCount, jump,
                             newPosition.adGroupIndex != C.INDEX_UNSET || player.isPlayingAd,
                             manifest?.let { nativeDashPeriodHasDrm(it, newPosition.periodIndex) }))

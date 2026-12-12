@@ -245,8 +245,8 @@ class ConnectionProfileStoreTest {
             assertEquals(listOf(wireGuardId, proxyId), store.summaries().map { it.id })
             assertNull(legacy.bytes); assertEquals(1, legacy.deletes); assertEquals(1, secrets.writes)
             assertTrue(document(secrets).startsWith("{\"format\":\"tachiai-route-inventory\""))
-            assertEquals(ConnectionKind.WIREGUARD, store.selected(wireGuardId).kind)
-            assertEquals(ConnectionKind.HTTP_PROXY, store.selected(proxyId).kind)
+            assertEquals(WireGuardRouteProtocol.kind, store.selected(wireGuardId).kind)
+            assertEquals(HttpProxyRouteProtocol.kind, store.selected(proxyId).kind)
             assertEquals(1, secrets.writes)
 
             store.remove(wireGuardId)

@@ -9,8 +9,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import net.fstab.tachiai.feature.presentation.TachiaiPrototypeTheme
-import net.fstab.tachiai.platform.network.ConnectionKind
 import net.fstab.tachiai.platform.network.ConnectionSummary
+import net.fstab.tachiai.platform.network.WireGuardRouteProtocol
 import net.fstab.tachiai.presentation.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -22,7 +22,7 @@ class ProviderDetailScreenTest {
     private val instance = defaultProviderInstances().first { it.service == PrototypeService.ABEMA }
         .copy(customName = "Sumo account")
     private val profile = ConnectionSummary("12345678-1234-1234-1234-123456789abc", "Japan route",
-        ConnectionKind.WIREGUARD, "fixture.example.test:51820")
+        WireGuardRouteProtocol.kind, "fixture.example.test:51820")
     private val savedRoute get() = SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION, profile.id, profile.name)
 
     @Test fun providerSubstringKeepsOnlyTheUserHeadlineWithoutAProviderSubtitle() {

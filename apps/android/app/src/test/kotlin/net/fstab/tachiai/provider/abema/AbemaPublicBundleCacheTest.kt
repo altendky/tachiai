@@ -101,7 +101,8 @@ class AbemaPublicBundleCacheTest {
     }
 
     @Test fun `CSAI support is a distinct pinned public asset with no discovered variants`() {
-        val support = AbemaPublicBundleIdentity.csaiSupport()
+        val asset = AbemaPublicBundleAsset.CSAI_SUPPORT
+        val support = AbemaPublicBundleIdentity(asset.sha256, asset.expectedBytes, asset)
         val (uri, sha256, size) = pinned.getValue(AbemaPublicBundleAsset.CSAI_SUPPORT)
         assertEquals(uri, support.uri.toString())
         assertEquals(sha256, support.sha256)

@@ -436,7 +436,7 @@ class CatalogTwitchPreparationTest {
         val fixture = Fixture(); fixture.connect(); val preparation = fixture.preparation(); fixture.resolve(preparation)
         fixture.advance(30_000)
         assertTrue(preparation.canContinue()); assertTrue(preparation.checkStored(force = true))
-        fixture.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS)
+        fixture.advance(TWITCH_ACCOUNT_POLICY.validationIntervalMs)
         assertFalse(preparation.canContinue()); assertFalse(preparation.checkStored(force = true)); preparation.close()
     }
 

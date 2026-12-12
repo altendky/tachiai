@@ -196,7 +196,7 @@ func TestRefusalsBeforeListenerAndBeyondHostLimitAreCounted(t *testing.T) {
 	if records := log.take(); len(records) != 1 || records[0] != (refusalRecord{refusalKey{refusalNotAllowed, "early.test", 443}, 2, false}) {
 		t.Fatalf("Refusals before the listener were lost: %+v", records)
 	}
-	for i := range 2 * maxRefusalKeys {
+	for i := range 2 * maxRefusalKeys() {
 		p.refuse(refusalNotAllowed, fmt.Sprintf("host%d.test", i), 443)
 	}
 	p.close()
@@ -204,13 +204,13 @@ func TestRefusalsBeforeListenerAndBeyondHostLimitAreCounted(t *testing.T) {
 	for _, record := range log.take() {
 		total += record.count
 	}
-	if total != 2*maxRefusalKeys {
+	if total != 2*maxRefusalKeys() {
 		t.Fatalf("Refusals beyond the host limit were lost: %d", total)
 	}
 	p.mu.Lock()
 	tracked := len(p.entries)
 	p.mu.Unlock()
-	if tracked > maxRefusalKeys+1 {
+	if tracked > maxRefusalKeys()+1 {
 		t.Fatalf("Tracked refusal keys are unbounded: %d", tracked)
 	}
 }

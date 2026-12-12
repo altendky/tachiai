@@ -59,7 +59,7 @@ func NewHttpProxyBound(config, username, password, realm, allowedHosts string, b
 		if _, err := io.WriteString(connection, header+"\r\n"); err != nil {
 			return nil, errConnect
 		}
-		reader := bufio.NewReaderSize(connection, headerLimit+1)
+		reader := bufio.NewReaderSize(connection, headerLimit()+1)
 		response, err := readResponse(reader)
 		if err != nil || response.StatusCode != 200 || response.ContentLength > 0 || len(response.TransferEncoding) != 0 {
 			return nil, errConnect

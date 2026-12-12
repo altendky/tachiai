@@ -362,10 +362,6 @@ export const routeAllowedHosts = (provider: RouteProvider, hosts: RouteHosts) =>
 // provider.
 export const ROUTE_FIXTURE_HOSTS: RouteHosts = { abema: ['owned-abema.localhost'], twitch: ['owned-twitch.localhost'] };
 
-// The route processes' local proxy credential grammar (route-sidecar and
-// route-dispatcher).
-export const ROUTE_CREDENTIAL = /^[A-Za-z0-9_-]{16,128}$/;
-
 // The app page itself, whatever its query or fragment.
 export function isAppEntry(value: string): boolean {
   const url = parse(value);

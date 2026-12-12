@@ -165,8 +165,8 @@ func TestTwitchStoryboardPatternAdmitsOnlyTheAcceptedShape(t *testing.T) {
 }
 
 func TestMalformedHeadersAreBounded(t *testing.T) {
-	for _, data := range []string{"CONNECT example.test:443 HTTP/1.1\n\n", strings.Repeat("x", headerLimit+1), "CONNECT example.test:443 HTTP/1.1\r\nX: " + strings.Repeat("x", headerLimit) + "\r\n\r\n"} {
-		if _, err := readHeaders(bufio.NewReaderSize(strings.NewReader(data), headerLimit+1)); err == nil {
+	for _, data := range []string{"CONNECT example.test:443 HTTP/1.1\n\n", strings.Repeat("x", headerLimit()+1), "CONNECT example.test:443 HTTP/1.1\r\nX: " + strings.Repeat("x", headerLimit()) + "\r\n\r\n"} {
+		if _, err := readHeaders(bufio.NewReaderSize(strings.NewReader(data), headerLimit()+1)); err == nil {
 			t.Fatal("Malformed headers accepted")
 		}
 	}
@@ -221,7 +221,7 @@ func TestHttpProxyAuthAndBytePreservation(t *testing.T) {
 }
 
 func TestProxyRejectsResponseWithoutFallback(t *testing.T) {
-	for _, reply := range []string{"HTTP/1.1 302 Found\r\nLocation: https://example.test\r\n\r\n", "HTTP/1.1 407 Proxy Authentication Required\r\n\r\n", "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n", "HTTP/1.1 200 OK\n\n", strings.Repeat("x", headerLimit+2)} {
+	for _, reply := range []string{"HTTP/1.1 302 Found\r\nLocation: https://example.test\r\n\r\n", "HTTP/1.1 407 Proxy Authentication Required\r\n\r\n", "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n", "HTTP/1.1 200 OK\n\n", strings.Repeat("x", headerLimit()+2)} {
 		listener, e := net.Listen("tcp4", "127.0.0.1:0")
 		if e != nil {
 			t.Fatal(e)

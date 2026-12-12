@@ -7,11 +7,12 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
-	"time"
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun/netstack"
+
+	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
 // A failed native rollback has no returned Route owner. Keep its actual objects
@@ -202,7 +203,7 @@ func startBoundWireGuard(config string, n *boundNetwork, makeBind func(*boundNet
 	}
 	host, port, _ := net.SplitHostPort(parsed.endpoint)
 	if _, err := netip.ParseAddr(host); err != nil {
-		ctx, cancel := context.WithTimeout(n.ctx, 15*time.Second)
+		ctx, cancel := context.WithTimeout(n.ctx, transportlimits.Duration(transportlimits.Current().EndpointDnsMs))
 		addresses, err := n.resolve(ctx, host)
 		cancel()
 		if err != nil || len(addresses) == 0 {

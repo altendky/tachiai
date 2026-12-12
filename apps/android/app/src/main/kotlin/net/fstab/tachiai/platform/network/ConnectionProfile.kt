@@ -12,6 +12,7 @@ import net.fstab.tachiai.model.openconnectRouteParts
 import net.fstab.tachiai.model.parsedRouteInfo
 import net.fstab.tachiai.model.revealOpenconnectKey
 import net.fstab.tachiai.model.revealRouteConfiguration
+import net.fstab.tachiai.model.revealRouteTransport
 import net.fstab.tachiai.presentation.MODEL_LIMITS
 import net.fstab.tachiai.presentation.validModelText
 
@@ -47,6 +48,10 @@ internal class ConnectionProfile private constructor(
     // A non-secret key the user can match against the provider's list, such
     // as a WireGuard public key derived from the stored private key.
     val publicKey: String? get() = info?.publicKey
+    // The canonical values its native transport runs with (#1499): the model
+    // parses the stored text when the route is used, and the transport has no
+    // parser of its own. Throws where the transport refuses a stored route.
+    internal fun transport(): String = revealRouteTransport(checkNotNull(route))
     // An OpenConnect route's server, bootstrap address, certificates and key
     // for its native route; null for other kinds and fixtures.
     internal fun openConnectParts(): Pair<OpenConnectRouteParts, String>? {

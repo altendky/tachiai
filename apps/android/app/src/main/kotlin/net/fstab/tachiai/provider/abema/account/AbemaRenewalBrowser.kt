@@ -69,7 +69,7 @@ internal object AbemaRenewalBrowserProtocol {
         }.getOrNull()
 
     fun accepts(request: AbemaApprovalBrowserRequest, now: Long): Boolean =
-        request.verificationUri == "https://abema.tv/account" && request.automaticReturn &&
+        request.verificationUri == ABEMA_ACCOUNT_START_URL && request.automaticReturn &&
             !request.resetBrowserSession && request.emailNonce != null &&
             decodeRequest(requestFields(request), 0, 0, now) != null
 
@@ -79,7 +79,7 @@ internal object AbemaRenewalBrowserProtocol {
             val deadline = fields["deadline"] as? Long ?: return null
             if (deadline <= now || deadline - now > LIMIT_MS) return null
             AbemaApprovalBrowserRequest(fields["instance"] as? String ?: return null,
-                fields["proof"] as? String ?: return null, "https://abema.tv/account", deadline,
+                fields["proof"] as? String ?: return null, ABEMA_ACCOUNT_START_URL, deadline,
                 fields["nonce"] as? String ?: return null, resetBrowserSession = false, automaticReturn = true,
                 ownProfile = fields["profile"] as? Boolean ?: return null, slot = (fields["slot"] as? Long)?.takeIf { it in 0L..Int.MAX_VALUE }?.toInt() ?: return null)
         }.getOrNull()

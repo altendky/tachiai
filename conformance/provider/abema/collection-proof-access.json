@@ -1,0 +1,34 @@
+{
+  "function": "abema_collection_proof_access",
+  "description": "A list's access once its proving first page answers (Android's AbemaCollectionAccountBinding).",
+  "cases": [
+    {
+      "name": "page",
+      "input": {
+        "response": "page"
+      },
+      "expected": "available"
+    },
+    {
+      "name": "accessRequired",
+      "input": {
+        "response": "accessRequired"
+      },
+      "expected": "authorizationRequired"
+    },
+    {
+      "name": "rateLimited",
+      "input": {
+        "response": "rateLimited"
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "temporary",
+      "input": {
+        "response": "temporary"
+      },
+      "expected": "notVerified"
+    }
+  ]
+}

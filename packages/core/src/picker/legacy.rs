@@ -148,3 +148,108 @@ pub fn picker_legacy_choice_decode(encoded: String) -> Option<PickerLegacyChoice
         _ => None,
     }
 }
+
+/// The former built-in streams' resources and titles (Android's
+/// `PrototypeSource` and `prototypeCatalogResource`): provider, kind,
+/// identity, intent, service title and the stream's title after it.
+const BUILT_IN_TITLES: [(&str, &str, &str, &str, &str, &str); 6] = [
+    (
+        "abema",
+        "channel",
+        "abema-news",
+        "CHANNEL",
+        "ABEMA",
+        "News · Live",
+    ),
+    (
+        "abema",
+        "episode",
+        "394-72_s10_p8529",
+        "VIDEO",
+        "ABEMA",
+        "Sumo · Replay",
+    ),
+    (
+        "twitch",
+        "channel",
+        "izgonnabemei",
+        "CHANNEL",
+        "Twitch",
+        "Izgonnabemei · Live",
+    ),
+    (
+        "twitch",
+        "channel",
+        "chillhopradio",
+        "CHANNEL",
+        "Twitch",
+        "Chillhop Radio · Live",
+    ),
+    (
+        "twitch",
+        "channel",
+        "virtualjapan",
+        "CHANNEL",
+        "Twitch",
+        "Virtual Japan · Live",
+    ),
+    (
+        "twitch",
+        "video",
+        "2080217716",
+        "VIDEO",
+        "Twitch",
+        "Rocket League · Replay",
+    ),
+];
+
+/// A former built-in stream's full title ("ABEMA · News · Live") and short
+/// title ("News · Live"), when `resource` is one.
+fn built_in_titles(resource: &CatalogResourceKey) -> Option<(String, &'static str)> {
+    BUILT_IN_TITLES
+        .iter()
+        .find(|(provider, kind, identity, intent, _, _)| {
+            resource.provider == *provider
+                && resource.kind == *kind
+                && resource.identity == *identity
+                && resource.intent == *intent
+        })
+        .map(|(.., service, short)| (format!("{service} · {short}"), *short))
+}
+
+/// A configured stream's shown title: a former built-in stream that still
+/// has its built-in title shows its short title, without the service
+/// (Android's `configuredSourceDisplayTitle`, #1496); any other keeps its own.
+#[export]
+pub fn configured_stream_display_title(resource: CatalogResourceKey, title: String) -> String {
+    match built_in_titles(&resource) {
+        Some((full, short)) if title == full => short.to_owned(),
+        _ => title,
+    }
+}
+
+/// Whether a catalog title is Tachiai's own, so it is never translated
+/// (Android's `tachiaiCatalogTitle`, #1496): an ABEMA link's placeholder
+/// (`link_title`, the model's `abema_link_title` for this resource),
+/// Twitch's titles for an unavailable item or an unchecked video, or a
+/// former built-in stream's full or short title.
+#[export]
+pub fn catalog_title_is_tachiai(
+    resource: CatalogResourceKey,
+    title: String,
+    link_title: Option<String>,
+) -> bool {
+    let own = match resource.provider.as_str() {
+        "abema" => link_title.as_deref() == Some(title.as_str()),
+        "twitch" => {
+            title
+                == crate::twitch_unavailable_title(
+                    resource.kind == "video",
+                    resource.identity.clone(),
+                )
+                || title == crate::twitch_unchecked_video_title(resource.identity.clone())
+        }
+        _ => false,
+    };
+    own || built_in_titles(&resource).is_some_and(|(full, short)| title == full || title == short)
+}

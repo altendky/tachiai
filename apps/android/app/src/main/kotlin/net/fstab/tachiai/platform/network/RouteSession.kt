@@ -24,6 +24,7 @@ import net.fstab.tachiai.core.routeOpenAllowed
 import net.fstab.tachiai.core.routeOpenUrlValid
 import net.fstab.tachiai.core.routePurposeHosts
 import net.fstab.tachiai.core.routePurposeIsolated
+import net.fstab.tachiai.core.routePurposeProgressing
 import net.fstab.tachiai.platform.diagnostics.FailureReporter
 import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.provider.abema.account.coreUrl
@@ -38,33 +39,13 @@ internal const val TWITCH_STORYBOARD_ROUTE_HOSTS = "d*.cloudfront.net"
 // of already-reviewed native and helper HTTPS hosts, and provider adapters
 // still enforce exact URI, source identity, request method and media-origin
 // policies above it.
-internal enum class RoutePurpose { PLAYBACK, TWITCH_CATALOG, TWITCH_CONTINUE_WATCHING, ABEMA_CATALOG, ABEMA_GUEST, ABEMA_GUEST_PROFILE, ABEMA_EPISODE_METADATA, ABEMA_GUEST_EPISODE, ABEMA_GUEST_DEVICE_AUTHORIZATION, ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION, ABEMA_ACCOUNT_COLLECTION, ABEMA_ACCOUNT_BOOTSTRAP, ABEMA_ACCOUNT_SESSION, ABEMA_GUEST_SERIES, ABEMA_GUEST_SLOT, ABEMA_GUEST_REPLAY_LENGTH, ABEMA_APPROVAL_BROWSER;
-    val core: RouteHostPurpose get() = when (this) {
-        PLAYBACK -> RouteHostPurpose.PLAYBACK
-        TWITCH_CATALOG -> RouteHostPurpose.TWITCH_CATALOG
-        TWITCH_CONTINUE_WATCHING -> RouteHostPurpose.TWITCH_CONTINUE_WATCHING
-        ABEMA_CATALOG -> RouteHostPurpose.ABEMA_CATALOG
-        ABEMA_GUEST -> RouteHostPurpose.ABEMA_GUEST
-        ABEMA_GUEST_PROFILE -> RouteHostPurpose.ABEMA_GUEST_PROFILE
-        ABEMA_EPISODE_METADATA -> RouteHostPurpose.ABEMA_EPISODE_METADATA
-        ABEMA_GUEST_EPISODE -> RouteHostPurpose.ABEMA_GUEST_EPISODE
-        ABEMA_GUEST_DEVICE_AUTHORIZATION -> RouteHostPurpose.ABEMA_GUEST_DEVICE_AUTHORIZATION
-        ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION -> RouteHostPurpose.ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION
-        ABEMA_ACCOUNT_COLLECTION -> RouteHostPurpose.ABEMA_ACCOUNT_COLLECTION
-        ABEMA_ACCOUNT_BOOTSTRAP -> RouteHostPurpose.ABEMA_ACCOUNT_BOOTSTRAP
-        ABEMA_ACCOUNT_SESSION -> RouteHostPurpose.ABEMA_ACCOUNT_SESSION
-        ABEMA_GUEST_SERIES -> RouteHostPurpose.ABEMA_GUEST_SERIES
-        ABEMA_GUEST_SLOT -> RouteHostPurpose.ABEMA_GUEST_SLOT
-        // Replay lengths (#672) also read catch-up manifests from playback's CDN family.
-        ABEMA_GUEST_REPLAY_LENGTH -> RouteHostPurpose.ABEMA_GUEST_REPLAY_LENGTH
-        ABEMA_APPROVAL_BROWSER -> RouteHostPurpose.ABEMA_APPROVAL_BROWSER
-    }
-    val allowedHosts: String get() = routePurposeHosts(core).joinToString(",")
-    // Anonymous ABEMA metadata and the other isolated purposes use a private,
-    // credential-free client even on System (the shared core's
-    // route_purpose_isolated).
-    val isolated: Boolean get() = routePurposeIsolated(core)
-}
+// The shared core's purposes; their names are the lease IPC's tokens.
+internal typealias RoutePurpose = RouteHostPurpose
+internal val RoutePurpose.allowedHosts: String get() = routePurposeHosts(this).joinToString(",")
+// Anonymous ABEMA metadata and the other isolated purposes use a private,
+// credential-free client even on System (the shared core's
+// route_purpose_isolated).
+internal val RoutePurpose.isolated: Boolean get() = routePurposeIsolated(this)
 
 // A URL as java.net.URL parsed it, for the shared core's route URL rules.
 internal fun URL.routeOpenUrl() = RouteOpenUrl(protocol, host, port.takeIf { it != -1 }, userInfo != null, ref != null,
@@ -148,10 +129,10 @@ internal class RouteSession private constructor(
         // the purpose's exact hosts. Native opens are narrower than the lease's
         // host list: replay lengths open only the public bundles (manifests go
         // through the WebView proxy) and continue-watching only its one URL.
-        require(coreUrl { routeOpenAllowed(purpose.core, url.routeOpenUrl()) })
+        require(coreUrl { routeOpenAllowed(purpose, url.routeOpenUrl()) })
         if (!hasProxyBridge && !purpose.isolated) return url.openConnection() as HttpsURLConnection
         val connection = RoutedHttpsConnection(url, checkNotNull(client), { !closed.get() && networkEgress?.isActive() != false },
-            allowProgressingMediaBody = purpose == RoutePurpose.PLAYBACK) { connections.remove(it) }
+            allowProgressingMediaBody = routePurposeProgressing(purpose)) { connections.remove(it) }
         connections.add(connection)
         if (closed.get()) { connection.disconnect(); throw IOException("Route is closed") }
         return connection

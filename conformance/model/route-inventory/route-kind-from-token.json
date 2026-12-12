@@ -1,0 +1,99 @@
+{
+  "function": "route_kind_from_token",
+  "description": "The kind a stored token names; an unsupported kind for another lowercase token of at most 32 characters; null otherwise.",
+  "cases": [
+    {
+      "name": "wireguard",
+      "input": {
+        "token": "wireguard"
+      },
+      "expected": {
+        "kind": "wireguard"
+      }
+    },
+    {
+      "name": "http-connect",
+      "input": {
+        "token": "http-connect"
+      },
+      "expected": {
+        "kind": "httpConnect"
+      }
+    },
+    {
+      "name": "socks5",
+      "input": {
+        "token": "socks5"
+      },
+      "expected": {
+        "kind": "socks5"
+      }
+    },
+    {
+      "name": "openvpn",
+      "input": {
+        "token": "openvpn"
+      },
+      "expected": {
+        "kind": "openvpn"
+      }
+    },
+    {
+      "name": "openconnect",
+      "input": {
+        "token": "openconnect"
+      },
+      "expected": {
+        "kind": "openconnect"
+      }
+    },
+    {
+      "name": "another token",
+      "input": {
+        "token": "future-kind"
+      },
+      "expected": {
+        "kind": "unsupported",
+        "token": "future-kind"
+      }
+    },
+    {
+      "name": "32 characters",
+      "input": {
+        "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": {
+        "kind": "unsupported",
+        "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "name": "33 characters",
+      "input": {
+        "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": null
+    },
+    {
+      "name": "uppercase",
+      "input": {
+        "token": "WireGuard"
+      },
+      "expected": null
+    },
+    {
+      "name": "leading digit",
+      "input": {
+        "token": "1kind"
+      },
+      "expected": null
+    },
+    {
+      "name": "empty",
+      "input": {
+        "token": ""
+      },
+      "expected": null
+    }
+  ]
+}

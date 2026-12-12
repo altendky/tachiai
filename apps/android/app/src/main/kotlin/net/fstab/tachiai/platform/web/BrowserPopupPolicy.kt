@@ -20,19 +20,22 @@ internal object BrowserPopupPolicy {
     // opener could write arbitrary content into it without an HTTPS navigation.
     fun isInitialBlank(uri: URI) = uri.toString() == "about:blank"
 
-    fun classify(uri: URI?, hosts: Set<String>, alternateHosts: Set<String>): PopupDestinationClass = when {
-        uri == null -> PopupDestinationClass.OTHER
-        isInitialBlank(uri) -> PopupDestinationClass.INITIAL_BLANK
-        allows(uri, hosts) -> PopupDestinationClass.ALLOWED_HTTPS
-        allows(uri, alternateHosts) -> PopupDestinationClass.ALTERNATE_PROVIDER_HTTPS
-        else -> PopupDestinationClass.OTHER
-    }
+    // A destination's diagnostic class: its address, by the one host check.
+    fun classify(uri: URI?, hosts: Set<String>, alternateHosts: Set<String>): PopupDestinationClass =
+        when (address(uri, hosts, alternateHosts)) {
+            BrowserPopupAddress.INITIAL_BLANK -> PopupDestinationClass.INITIAL_BLANK
+            BrowserPopupAddress.ALLOWED -> PopupDestinationClass.ALLOWED_HTTPS
+            BrowserPopupAddress.ALTERNATE -> PopupDestinationClass.ALTERNATE_PROVIDER_HTTPS
+            BrowserPopupAddress.MISSING, BrowserPopupAddress.OTHER -> PopupDestinationClass.OTHER
+        }
 
-    // Where a navigation goes, for the core's popup rules.
-    fun address(uri: URI?, hosts: Set<String>): BrowserPopupAddress = when {
+    // Where a navigation goes, for the core's popup rules: HTTPS on exactly
+    // one of the popup's hosts, else on one of another provider's.
+    fun address(uri: URI?, hosts: Set<String>, alternateHosts: Set<String> = emptySet()): BrowserPopupAddress = when {
         uri == null -> BrowserPopupAddress.MISSING
         isInitialBlank(uri) -> BrowserPopupAddress.INITIAL_BLANK
         allows(uri, hosts) -> BrowserPopupAddress.ALLOWED
+        allows(uri, alternateHosts) -> BrowserPopupAddress.ALTERNATE
         else -> BrowserPopupAddress.OTHER
     }
 }

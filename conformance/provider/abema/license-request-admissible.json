@@ -1,0 +1,190 @@
+{
+  "function": "abema_license_request_admissible",
+  "description": "Whether the desktop's cross-origin relief admits a provider frame's license request: abema_license_allowed without a media token, bound to the content its own ct and cid name (program an episode, channel a channel, slot a slot).",
+  "cases": [
+    {
+      "name": "a replay",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529",
+        "method": "POST"
+      },
+      "expected": true
+    },
+    {
+      "name": "a replay's preflight",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529",
+        "method": "OPTIONS"
+      },
+      "expected": true
+    },
+    {
+      "name": "a GET",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529",
+        "method": "GET"
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay with the provider's extra keys",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529&tt=1&tk=x",
+        "method": "POST"
+      },
+      "expected": true
+    },
+    {
+      "name": "a replay with Android's device type",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529&dt=web_android",
+        "method": "POST"
+      },
+      "expected": true
+    },
+    {
+      "name": "a replay with another device type",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529&dt=pc_chrome",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "a channel",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=channel&cid=abema-news",
+        "method": "POST"
+      },
+      "expected": true
+    },
+    {
+      "name": "a channel with extra keys",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=channel&cid=abema-news&tt=1",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "a slot",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=slot&cid=8ZpXuQqN",
+        "method": "POST"
+      },
+      "expected": true
+    },
+    {
+      "name": "a slot with extra keys",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=slot&cid=8ZpXuQqN&tk=x",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "another content type",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=series&cid=394-72",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "no content type",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&cid=394-72_s10_p8529",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "no content",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "no token",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?ct=program&cid=394-72_s10_p8529",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped content",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394%2D72_s10_p8529",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped content type",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=progr%61m&cid=394-72_s10_p8529",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "a repeated content",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529&cid=other",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty content",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "a content too long",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=channel&cid=ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "no query",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "another path",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/other?t=TOKEN&ct=program&cid=394-72_s10_p8529",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "another host",
+      "input": {
+        "url": "https://license.example.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529",
+        "method": "POST"
+      },
+      "expected": false
+    },
+    {
+      "name": "plain http",
+      "input": {
+        "url": "http://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529",
+        "method": "POST"
+      },
+      "expected": false
+    }
+  ]
+}

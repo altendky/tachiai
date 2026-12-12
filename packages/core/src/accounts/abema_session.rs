@@ -440,6 +440,73 @@ pub fn abema_account_compact(
     }
 }
 
+/// How long a sign-in has been pending before the account's main button
+/// becomes its Cancel.
+const PENDING_REVEAL_MS: i64 = 500;
+
+/// The account section's controls (Android's `AbemaAccountConnectionScreen`).
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AbemaAccountControls {
+    /// The main button is the pending sign-in's Cancel, with a progress
+    /// indicator beside the status.
+    pub show_cancel: bool,
+    /// The main button's label: Cancel, Open account or Connect by email.
+    pub main_line: crate::SettingsLine,
+    pub main_enabled: bool,
+    /// The actions menu itself.
+    pub menu_enabled: bool,
+    /// Sign in again and Check connection.
+    pub actions_enabled: bool,
+    /// Forget account… and its confirmation.
+    pub forget_enabled: bool,
+    /// While a pending sign-in's Cancel is not shown yet, how much longer
+    /// until it is: the host asks again after this long.
+    pub pending_reveal_ms: Option<i64>,
+}
+
+/// The account section's controls. `ready`: the section has its account
+/// (and route); `enabled`: the screen accepts input. `pending`: a sign-in
+/// this section started is in progress while the section is in the
+/// foreground (Android's `connectionFlow && foreground`), for
+/// `pending_elapsed_ms` so far (0 when not pending). After half a second
+/// pending, the main button becomes Cancel; until then, and otherwise, it
+/// opens the account when connected and connects by email when not. Sign
+/// in again, Check connection and connecting need the section idle (not
+/// reading, busy or pending); Forget needs only that it is not forgetting.
+#[export]
+pub fn abema_account_controls(
+    status: AbemaAccountStatus,
+    progress: AbemaAccountProgress,
+    busy: bool,
+    ready: bool,
+    enabled: bool,
+    pending: bool,
+    pending_elapsed_ms: i64,
+) -> AbemaAccountControls {
+    use crate::SettingsLine as L;
+    let show_cancel = pending && pending_elapsed_ms >= PENDING_REVEAL_MS;
+    let open = enabled && ready;
+    let idle = open && progress != AbemaAccountProgress::Reading && !busy && !pending;
+    let not_forgetting = open && progress != AbemaAccountProgress::Forgetting;
+    AbemaAccountControls {
+        show_cancel,
+        main_line: if show_cancel {
+            L::Cancel
+        } else if status == AbemaAccountStatus::Connected {
+            L::OpenAccount
+        } else {
+            L::ConnectByEmail
+        },
+        main_enabled: if show_cancel { not_forgetting } else { idle },
+        menu_enabled: open,
+        actions_enabled: idle,
+        forget_enabled: not_forgetting,
+        pending_reveal_ms: (pending && !show_cancel)
+            .then(|| PENDING_REVEAL_MS - pending_elapsed_ms.max(0)),
+    }
+}
+
 /// A saved grant's public times (epoch milliseconds).
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

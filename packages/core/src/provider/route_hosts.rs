@@ -216,6 +216,14 @@ pub fn route_purpose_isolated(purpose: RouteHostPurpose) -> bool {
     )
 }
 
+/// Whether a route lease of `purpose` may read a progressing media body (a
+/// response its connection reads while it still grows): playback only, as
+/// Android's route session allows.
+#[export]
+pub fn route_purpose_progressing(purpose: RouteHostPurpose) -> bool {
+    matches!(purpose, RouteHostPurpose::Playback)
+}
+
 /// A provider's whole host list on desktop, in order.
 #[export]
 pub fn route_provider_hosts(provider: RouteHostProvider) -> Vec<String> {
@@ -279,6 +287,114 @@ pub fn route_host_class(host: String) -> RouteHostClass {
         }
     } else {
         RouteHostClass::Other
+    }
+}
+
+/// One refusal the route bridge reports (Android's `RouteRefusalLog`): the
+/// bridge's process role, the lease's purpose if it has one, the bridge's
+/// reason token, the host and port it refused, and how many identical
+/// refusals the report covers.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RouteRefusalReport {
+    pub process: String,
+    pub purpose: Option<RouteHostPurpose>,
+    pub reason: String,
+    pub host: String,
+    pub port: i64,
+    pub count: i64,
+    pub collapsed: bool,
+}
+
+/// A route refusal's diagnostic line, after its tag, and whether it is a
+/// warning rather than information.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RouteRefusalLine {
+    pub line: String,
+    pub warning: bool,
+}
+
+/// The bridge's closed refusal reasons; any other token reads `UNKNOWN`.
+/// `AUTH_CHALLENGE` is the 407 to a CONNECT without credentials, which
+/// WebView answers as an ordinary proxy challenge.
+const REFUSAL_REASONS: [&str; 6] = [
+    "NOT_ALLOWED",
+    "BAD_PORT",
+    "MALFORMED",
+    "AUTH",
+    "CAPACITY",
+    "AUTH_CHALLENGE",
+];
+
+/// A route refusal's line, as Android writes it: `ROUTE_CHALLENGED` at
+/// information level for an authentication challenge, else
+/// `ROUTE_REFUSED` as a warning. The line names the host's closed class
+/// ([`route_host_class`]), never the host (#1342), and leaves it out when
+/// the host is not 1 to 253 of `[a-z0-9.:-]`; a port outside 1..=65535 is
+/// left out too, and the count is at least 1.
+#[export]
+pub fn route_refusal_line(report: RouteRefusalReport) -> RouteRefusalLine {
+    use crate::{
+        DiagnosticField, DiagnosticKey, DiagnosticTag, DiagnosticValue, diagnostic_event_line,
+    };
+    let reason = REFUSAL_REASONS
+        .into_iter()
+        .find(|reason| *reason == report.reason)
+        .unwrap_or("UNKNOWN");
+    let challenge = reason == "AUTH_CHALLENGE";
+    let name = |value: String| DiagnosticValue::Name { value };
+    let host_class = ((1..=253).contains(&report.host.len())
+        && report.host.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || b".:-".contains(&byte)
+        }))
+    .then(|| format!("{:?}", route_host_class(report.host.clone())));
+    // A variant's Rust name, PascalCase, as the camelCase a line takes.
+    let camel = |pascal: String| pascal[..1].to_ascii_lowercase() + &pascal[1..];
+    let purpose = report.purpose.map_or_else(
+        || "UNSPECIFIED".to_owned(),
+        |purpose| camel(format!("{purpose:?}")),
+    );
+    let fields = [
+        Some((
+            DiagnosticKey::Process,
+            name(report.process.to_ascii_uppercase()),
+        )),
+        Some((DiagnosticKey::Purpose, name(purpose))),
+        Some((DiagnosticKey::Reason, name(reason.to_owned()))),
+        host_class.map(|class| (DiagnosticKey::HostClass, name(camel(class)))),
+        (1..=65_535).contains(&report.port).then_some((
+            DiagnosticKey::Port,
+            DiagnosticValue::Number { value: report.port },
+        )),
+        Some((
+            DiagnosticKey::Count,
+            DiagnosticValue::Number {
+                value: report.count.max(1),
+            },
+        )),
+        report.collapsed.then_some((
+            DiagnosticKey::Collapsed,
+            DiagnosticValue::Flag { value: true },
+        )),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|(key, value)| DiagnosticField { key, value })
+    .collect();
+    let event = if challenge {
+        "ROUTE_CHALLENGED"
+    } else {
+        "ROUTE_REFUSED"
+    };
+    let line = diagnostic_event_line(DiagnosticTag::RouteEngine, event.to_owned(), fields);
+    let tag = crate::diagnostic_line(DiagnosticTag::RouteEngine, Vec::new());
+    RouteRefusalLine {
+        line: line
+            .strip_prefix(&format!("{tag} "))
+            .unwrap_or(&line)
+            .to_owned(),
+        warning: !challenge,
     }
 }
 

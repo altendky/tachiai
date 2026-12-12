@@ -25,10 +25,8 @@ import net.fstab.tachiai.presentation.PrototypeFailureRoute
 import net.fstab.tachiai.presentation.SourceRouteChoice
 import net.fstab.tachiai.presentation.toCore
 
-internal enum class ProviderStartupFailure {
-    TRANSPORT, CONFIGURATION_UNAVAILABLE, CHOICE_REQUIRED, AUTHENTICATION, ENTITLEMENT, DRM, TLS,
-    REGION, HTTP, RATE_LIMITED, MALFORMED, UNKNOWN, CANCELLED, DEADLINE, REVOKED, CLEANUP_UNCONFIRMED,
-}
+// The shared core's startup failures and phases.
+internal typealias ProviderStartupFailure = CoreStartupFailure
 
 // A startup that selected no route. It keeps its closed rejection and the
 // user's route choice it last tried (or the first configured one) only for
@@ -71,9 +69,7 @@ internal sealed interface ProviderStartupResult<out T> {
     data class Failed(val failure: ProviderStartupRejection) : ProviderStartupResult<Nothing>
 }
 
-internal enum class ProviderStartupPhase {
-    IDLE, TRYING, CLEANING, SELECTED, HELD_FOR_MUTATION, FAILED, CANCELLED, EXPIRED, REVOKED, CLEANUP_UNCONFIRMED,
-}
+internal typealias ProviderStartupPhase = RouteStartupPhase
 // Closed first cause of a scope's unconfirmed cleanup (#764), for diagnostics only.
 internal enum class ProviderStartupUncertainty { LEASE_CLEANUP, LEASE_CANCEL, ATTEMPT, LATE_LEASE, QUARANTINED }
 // `route` is the route last tried, as the shared core names it: the System
@@ -246,7 +242,7 @@ internal class ProviderRouteStartup(
         val stop = scope.stopped
         // The first stop sticks; only an unconfirmed cleanup replaces it.
         if (stop != null && stop != stopped?.toCore())
-            stopped = reported[stop] ?: ProviderStartupRejection(ProviderStartupFailure.valueOf(stop.reason.name))
+            stopped = reported[stop] ?: ProviderStartupRejection(stop.reason)
         // An attempt's own CLEANUP_UNCONFIRMED rejection has no native cause.
         if (stopped?.reason == ProviderStartupFailure.CLEANUP_UNCONFIRMED && uncertainty == null)
             uncertainty = ProviderStartupUncertainty.ATTEMPT
@@ -267,9 +263,9 @@ internal class ProviderRouteStartup(
         var stop: ProviderStartupFailure? = null
         for (effect in effects) when (effect) {
             is RouteEffect.Progress -> effect.progress.let {
-                val failure = it.failure?.let { reason -> ProviderStartupFailure.valueOf(reason.name) }
+                val failure = it.failure
                 stop = failure?.takeIf { _ -> it.phase in TERMINAL }
-                publish(ProviderStartupPhase.valueOf(it.phase.name), it.ordinal, it.route, failure)
+                publish(it.phase, it.ordinal, it.route, failure)
             }
             is RouteEffect.CancelAttempts -> {
                 if (stop == ProviderStartupFailure.CLEANUP_UNCONFIRMED) notifyCleanupFailure()
@@ -295,7 +291,7 @@ internal class ProviderRouteStartup(
 
     // The shared core's phase for a stop (route_startup_terminal_phase).
     private fun terminalPhase(reason: ProviderStartupFailure) =
-        ProviderStartupPhase.valueOf(routeStartupTerminalPhase(reason.toCore()).name)
+        routeStartupTerminalPhase(reason)
 
     // A stop after the engine dropped this scope (an attached walk that
     // finished, or a closed scope): recorded here with the engine's rule
@@ -304,7 +300,7 @@ internal class ProviderRouteStartup(
     private fun stopDetached(reason: ProviderStartupFailure): Boolean {
         val changed = synchronized(lock) {
             if (!detached) return false
-            if (!routeStartupStopReplaces(stopped?.reason?.toCore(), reason.toCore())) false
+            if (!routeStartupStopReplaces(stopped?.reason, reason)) false
             else { stopped = ProviderStartupRejection(reason); true }
         }
         if (changed) {
@@ -447,7 +443,7 @@ internal class ProviderRouteStartup(
 
     private fun settleRejected(pending: Pending, reason: ProviderStartupFailure) {
         carry(step(RouteEvent.AttemptResult(scopeId, pending.attempt, AttemptOutcome.Rejected(
-            StartupRejection(CoreStartupFailure.valueOf(reason.name), null)), OwnerRead.Cancelled)))
+            StartupRejection(reason, null)), OwnerRead.Cancelled)))
     }
 
     // An attached walk: report the selected attempt once the provider helper

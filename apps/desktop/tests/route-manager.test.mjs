@@ -87,7 +87,9 @@ function managed(session, saved, options = {}) {
     options.core ?? core, ROUTE_FIXTURE_HOSTS, '<-loopback>', (tag, fields) => state.lines.push(core.diagnosticLine(tag, fields)));
   return { manager, state };
 }
-const saved = (id, name, port, kind = 'http-connect') => ({ id, name, kind, configuration: kind === 'http-connect' ? `http://route_user:PRIVATE_route_pass@127.0.0.1:${port}` : 'x' });
+// transport: the model's values for that configuration (reveal_route_transport).
+const saved = (id, name, port, kind = 'http-connect') => ({ id, name, kind, configuration: kind === 'http-connect' ? `http://route_user:PRIVATE_route_pass@127.0.0.1:${port}` : 'x',
+  transport: kind === 'http-connect' ? JSON.stringify({ host: '127.0.0.1', port, authorization: `Basic ${Buffer.from('route_user:PRIVATE_route_pass').toString('base64')}` }) : null });
 
 // The dispatcher's proxy port and an authorization for it.
 async function dispatcherAuth(manager, proxies) {

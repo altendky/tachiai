@@ -949,6 +949,18 @@ debug SDK and its existing no-log boundary. Parent/global console functions are
 not replaced. Owned tests demonstrate the original HLS playlist-URL sink and its
 absence in the generated SDK with the same sentinel input.
 
+### Twitch Continue watching on web and desktop
+
+Web and desktop list Twitch's Continue watching tab as Android does
+([#1501](https://github.com/altendky/tachiai/issues/1501)). Its label, collection
+ID, sentinel proof, thirty-second bound, request and answer are the shared
+core's ([shared core](shared-rust-core.md)). As on Android, Find streams' tabs
+wait for the proof when it loads an instance, and a proof that failed runs again
+at the next load. Behind the scenes, the requests go through the account's own
+GraphQL request with the account's client ID. Android's per-instance admission
+poisoning and cleanup receipts have no web counterpart: a page cannot leave an
+HTTP request it no longer owns.
+
 ### ABEMA media URL rules on web and desktop
 
 The web app checks ABEMA's selected manifests, licenses and declared media
@@ -961,7 +973,9 @@ The desktop matches route hosts with the core's tables; Android's Go route
 bridge keeps its own matcher, tested against the same vectors. Desktop main's
 CORS rules admit the player frame's media by the core's CDN family and its
 license by the core's license rule, bound to the content the URL names
-([#1373](https://github.com/altendky/tachiai/issues/1373)), and the guest's
+([#1373](https://github.com/altendky/tachiai/issues/1373)), which the core
+reads from the URL's `ct` and `cid`
+([#1494](https://github.com/altendky/tachiai/issues/1494)), and the guest's
 profile and media token by the core's request grammar, in Android's form.
 
 The app page's guest also builds its ABEMA requests and reads the program,
@@ -1393,7 +1407,10 @@ Android imports and restores routes with the same model through its Kotlin
 bindings; its Kotlin route parsers are gone. Each Android route kind keeps
 only its native backend start, and an OpenConnect backend takes its server,
 bootstrap address, certificates and key from the model's parts of the parsed
-route rather than reparsing the text. Android parses public links with the
+route rather than reparsing the text. The Go route transports, on Android and
+in the desktop sidecar, likewise take the model's canonical values for a saved
+route (`reveal_route_transport`, #1499) and no longer parse WireGuard, SOCKS5,
+HTTP CONNECT or OpenConnect text themselves. Android parses public links with the
 same model too; like the page, it refuses a string that is not well-formed
 UTF-16 before it reaches the binding, and its Kotlin link parsers are gone. It
 therefore now follows the decided rules
@@ -1446,7 +1463,12 @@ shared core's rules (`collection_episodes_apply`) and show its footer
 the core's series rules (`abema_series_request`, `abema_series_step`,
 [#1493](https://github.com/altendky/tachiai/issues/1493)), and a rate limit
 ABEMA states no time for retries after the core's fallback
-(`catalog_retry_at_ms`) on both. A chosen episode is saved in
+(`catalog_retry_at_ms`) on both. Each page, schedule or search read and
+replay-length run must finish within the core's metadata run time
+(`abema_request_limits().metadata_run_ms`, 45 s) of its start on both, or it
+fails as temporary and a late answer is dropped: Android's metadata runtime
+deadline, and on the web the guest's lifetime
+([#1494](https://github.com/altendky/tachiai/issues/1494)). A chosen episode is saved in
 the public setup's A/B choice as an optional `episode` (collection and child
 identities and the title); a choice without one keeps its two-field form.
 

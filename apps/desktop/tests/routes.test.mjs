@@ -290,6 +290,9 @@ test('main admits a WireGuard import only with DNS routed through the peer, and 
     const listed = await store.list();
     assert.deepEqual(listed.ok && listed.value.map(({ name, endpoint, publicKey }) => ({ name, endpoint, publicKey })),
       [{ name: 'Older', endpoint: '203.0.113.1:51820', publicKey: PUBLIC_KEY_VECTORS[0][1] }]);
+    // It stays listed, but the model gives no values to run it with, as the
+    // sidecar refused it before (#1499).
+    assert.equal((await store.profile('0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60')).value.transport, null);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
@@ -324,7 +327,8 @@ test('the route store saves canonical profiles, encrypted, and returns summaries
     assert.ok(!raw.toString('latin1').includes('PRIVATE') && !raw.toString('latin1').includes('example'));
     // The private profile is the parser's canonical text, for main only.
     assert.deepEqual(await store.profile(added.value[0].id), { ok: true,
-      value: { kind: 'socks5', configuration: 'socks5://PRIVATE_user:PRIVATE_pass@proxy.example.test:1080' } });
+      value: { kind: 'socks5', configuration: 'socks5://PRIVATE_user:PRIVATE_pass@proxy.example.test:1080',
+        transport: '{"host":"proxy.example.test","port":1080,"username":"PRIVATE_user","password":"PRIVATE_pass"}' } });
     assert.deepEqual(await store.profile('0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'), { ok: false, category: 'MISSING' });
     assert.deepEqual(await store.add('Bad', 'https://proxy.example.test:443'), { ok: false, category: 'FORMAT' });
     // A kind this build does not run is not saved.
@@ -350,7 +354,8 @@ test('the route store saves canonical profiles, encrypted, and returns summaries
         { id: '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', name: 'Raw', kind: 'http-connect', configuration }] })); };
     await writeFile(join(directory, 'route-profiles.bin'), await stored('http://127.0.0.1:9 '));
     assert.deepEqual((await store.list()).value.map(({ id, ...rest }) => rest), [{ name: 'Raw', kind: 'http-connect', endpoint: '127.0.0.1:9', publicKey: null }]);
-    assert.deepEqual(await store.profile('0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'), { ok: true, value: { kind: 'http-connect', configuration: 'http://127.0.0.1:9' } });
+    assert.deepEqual(await store.profile('0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'), { ok: true, value: { kind: 'http-connect', configuration: 'http://127.0.0.1:9',
+      transport: '{"host":"127.0.0.1","port":9,"authorization":null}' } });
     await writeFile(join(directory, 'route-profiles.bin'), await stored('socks5://127.0.0.1:9'));
     assert.deepEqual(await store.list(), { ok: false, category: 'STORAGE' });
   } finally { await rm(directory, { recursive: true, force: true }); }
@@ -371,7 +376,12 @@ test('a former route file migrates once into the model document, keeping every r
       [FORMER_ROUTES.entries[0].id, 'Japan proxy', 'socks5', 'proxy.example.test:1080'],
       [FORMER_ROUTES.entries[1].id, 'Office HTTP', 'http-connect', '127.0.0.1:9'],
       [FORMER_ROUTES.entries[2].id, 'Tunnel', 'wireguard', '203.0.113.1:51820']]);
-    assert.deepEqual(await store.inventory(), { ok: true, value: FORMER_ROUTES.entries });
+    const inventory = await store.inventory();
+    assert.deepEqual(inventory.ok && inventory.value.map(({ transport, ...entry }) => entry), FORMER_ROUTES.entries);
+    // Each sidecar gets the model's values for its route (#1499).
+    assert.deepEqual(inventory.value.map(({ transport }) => Object.keys(JSON.parse(transport))), [['host', 'port', 'username', 'password'],
+      ['host', 'port', 'authorization'], ['privateKey', 'publicKey', 'presharedKey', 'endpointHost', 'endpointPort', 'addresses', 'dns', 'mtu',
+        'allowedIps', 'persistentKeepalive']]);
     // The former file is gone; the document is what remains, and reads again.
     await assert.rejects(readFile(join(directory, 'route-profiles.bin')), { code: 'ENOENT' });
     assert.deepEqual(await new RouteStore(directory, crypto, () => {}).list(), listed);

@@ -16,6 +16,7 @@ mod messages;
 pub mod openconnect;
 pub mod openvpn;
 pub mod proxy;
+mod transport;
 pub mod wireguard;
 mod x25519;
 
@@ -384,6 +385,17 @@ pub fn reveal_route_configuration(route: &ParsedRoute) -> String {
     route.configuration.reveal().to_owned()
 }
 
+/// The canonical values the native route process runs this route with, as
+/// one JSON object of its kind's fields (see the `transport` module), for the
+/// native route process only. The stored text is parsed here, when the route
+/// is used; the transport has no parser of its own. Refused where the
+/// transport refuses a stored route at start, such as a WireGuard route
+/// saved before its admit rules.
+#[export]
+pub fn reveal_route_transport(route: &ParsedRoute) -> Result<String, RouteImportError> {
+    transport::document(route.kind, route.configuration.reveal())
+}
+
 /// An OpenConnect route's public parts, for the native route process: the
 /// canonical server URL, the bootstrap address and the CA and client
 /// certificate PEM blocks (each line followed by a line feed). The private
@@ -434,4 +446,17 @@ pub fn reveal_openconnect_key(route: &ParsedRoute) -> Option<String> {
 #[export]
 pub fn route_kinds() -> Vec<RouteKind> {
     KNOWN.iter().map(|kind| kind.kind()).collect()
+}
+
+/// A kind's stored token, such as `http-connect`.
+#[export]
+pub fn route_kind_token(kind: RouteKind) -> String {
+    kind.token().to_owned()
+}
+
+/// The kind a stored token names: a known kind, an unsupported kind for
+/// another well-formed token, or `None` for a malformed one.
+#[export]
+pub fn route_kind_from_token(token: String) -> Option<RouteKind> {
+    RouteKind::from_token(&token)
 }

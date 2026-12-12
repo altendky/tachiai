@@ -23,7 +23,7 @@ test('actual Fetch refusal, readable HTTP and pre-fetch policy have distinct clo
     if (path !== '/cors') response.setHeader('Access-Control-Allow-Origin', '*');
     if (path === '/redirect') { response.writeHead(302, { Location: '/forbidden' }); response.end(); }
     else if (path === '/status') { response.writeHead(403); response.end('synthetic private refusal'); }
-    else { response.writeHead(200, { 'Set-Cookie': 'synthetic=ignored; Path=/' }); response.end('owned fixture'); }
+    else { response.writeHead(200, { 'Set-Cookie': 'synthetic=ignored; Path=/' }); response.end('#EXTM3U\n# owned fixture'); }
   });
   const origin = await listen(server);
   const unused = createServer(); const closedOrigin = await listen(unused); await close(unused);
@@ -59,6 +59,54 @@ test('actual Fetch refusal, readable HTTP and pre-fetch policy have distinct clo
     ]);
     expect(hits).toEqual({ '/good': 1, '/cors': 1, '/redirect': 1, '/status': 1 }); expect(cookies).toBe(false);
     expect((await context.cookies(origin)).some(value => value.name === 'synthetic')).toBe(false);
+  } finally { await close(server); }
+});
+
+// The core's playlist admission (#1497), as Android's playlist parser: each
+// playlist must start #EXTM3U and ask for no key but METHOD=NONE. A refused
+// playlist names unsupported media, as on Android, and is not tried again.
+test('a playlist that is not one, or is encrypted, is refused by the core', async ({ page }) => {
+  const bodies: Record<string, string> = { '/plain': '#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:2,\nsegment.ts\n',
+    '/text': 'owned fixture', '/bom': '\ufeff#EXTM3U\n#EXTINF:2,\nsegment.ts\n',
+    '/aes': '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key"\n#EXTINF:2,\nsegment.ts\n',
+    '/session': '#EXTM3U\n#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES,URI="key"\n' };
+  const hits: Record<string, number> = {};
+  const server = createServer((request, response) => {
+    const path = request.url ?? 'unknown'; hits[path] = (hits[path] ?? 0) + 1;
+    response.writeHead(200, { 'Access-Control-Allow-Origin': '*' }); response.end(bodies[path] ?? '');
+  });
+  const origin = await listen(server);
+  try {
+    const observed = await page.evaluate(async origin => {
+      const { createTwitchMediaPlugin } = await import('/harness/src/twitch-shaka-transport.ts');
+      const { twitchRequestReason } = await import('/harness/src/twitch-feed-failure.ts');
+      const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
+      const { TwitchMediaDiagnostics, ownedMediaObserver } = await import('/harness/src/twitch-media-diagnostic.ts');
+      const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
+      const results = [];
+      for (const [path, type] of [['/plain', 0], ['/text', 0], ['/bom', 0], ['/aes', 0], ['/session', 0], ['/text', 1]] as const) {
+        const evidence = new TwitchMediaDiagnostics();
+        const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, () => {}, () => {}), limits,
+          (await import('/harness/src/media-retry.ts')).mediaRules(core));
+        const uri = origin + path;
+        const request = shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());
+        try { await plugin(uri, request, type, () => {}, () => {}).promise; } catch (error) { evidence.sdk(error); }
+        const { checkpoint, refusal } = evidence.snapshot();
+        results.push({ tag: path.slice(1) + (type ? ' segment' : ''), checkpoint, refusal, reason: twitchRequestReason(core, undefined, refusal) });
+      }
+      return results;
+    }, origin);
+    expect(observed).toEqual([
+      { tag: 'plain', checkpoint: 'complete', refusal: undefined, reason: undefined },
+      { tag: 'text', checkpoint: 'body', refusal: 'playlist-unsupported', reason: 'unsupported-media' },
+      { tag: 'bom', checkpoint: 'body', refusal: 'playlist-unsupported', reason: 'unsupported-media' },
+      { tag: 'aes', checkpoint: 'body', refusal: 'encryption-unsupported', reason: 'unsupported-media' },
+      { tag: 'session', checkpoint: 'body', refusal: 'encryption-unsupported', reason: 'unsupported-media' },
+      // A segment is no playlist.
+      { tag: 'text segment', checkpoint: 'complete', refusal: undefined, reason: undefined },
+    ]);
+    // The core's retry rule does not try a refused playlist again.
+    expect(hits).toEqual({ '/plain': 1, '/text': 2, '/bom': 1, '/aes': 1, '/session': 1 });
   } finally { await close(server); }
 });
 
@@ -319,7 +367,9 @@ test('actual existing ten-second transport timeout and owned abort remain distin
   } finally { await close(server); }
 });
 
-test('a local readable bad manifest reports HTTP200 and a bounded SDK parse code', async ({ page }) => {
+// A playlist without its #EXTM3U header is refused by the core's playlist
+// admission (#1497) before Shaka parses it, as Android's parser refuses it.
+test('a local readable bad manifest reports HTTP200 and the core playlist refusal', async ({ page }) => {
   const server = createServer((_request, response) => {
     response.writeHead(200, { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/vnd.apple.mpegurl' }); response.end('not a playlist');
   });
@@ -344,7 +394,7 @@ test('a local readable bad manifest reports HTTP200 and a bounded SDK parse code
       try { await player.load(origin + '/bad.m3u8'); } catch (error) { evidence.sdk(error); }
       const result = { http, ...evidence.snapshot() }; await player.destroy(); video.remove(); return result;
     }, origin);
-    expect(result).toEqual({ http: 200, checkpoint: 'sdk', refusal: 'sdk', requestKind: 'manifest', method: 'GET', sdkCategory: 4, sdkCode: 4015 });
+    expect(result).toEqual({ http: 200, checkpoint: 'body', refusal: 'playlist-unsupported', requestKind: 'manifest', method: 'GET', sdkCategory: 1, sdkCode: 1002 });
   } finally { await close(server); }
 });
 
@@ -502,8 +552,10 @@ test('a media request without headers in time or with a stalled body times out; 
 test('through a route a steady manifest ends at the call limit and a steady segment completes', async ({ page }) => {
   const server = createServer((_request, response) => {
     response.writeHead(200, { 'Access-Control-Allow-Origin': '*' });
+    // A playlist's first line, so the manifest passes the core's playlist
+    // admission (#1497): 32 bytes in eight parts.
     let parts = 0;
-    const timer = setInterval(() => { response.write('part'); if (++parts === 8) { clearInterval(timer); response.end(); } }, 100);
+    const timer = setInterval(() => { response.write(['#EXT', 'M3U\n'][parts] ?? 'part'); if (++parts === 8) { clearInterval(timer); response.end(); } }, 100);
   });
   const origin = await listen(server);
   try {

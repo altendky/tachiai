@@ -1,5 +1,6 @@
 package net.fstab.tachiai.feature.presentation
 
+import net.fstab.tachiai.core.frameTextRomanizes
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -423,7 +424,7 @@ internal class FrameTextRunner(context: Context) {
             override fun cached(text: String) = request(text)?.let(translator::cached)
             override suspend fun translate(text: String) = request(text)?.let { translator.translate(it) }
             // Readings are romanized unless the device language is Japanese.
-            override fun romanizes() = translationTargetLanguage(Locale.getDefault()) != "ja"
+            override fun romanizes() = frameTextRomanizes(translationTargetLanguage(Locale.getDefault()))
         }
     }
 }

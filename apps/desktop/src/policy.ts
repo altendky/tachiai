@@ -1,7 +1,6 @@
 // Pure desktop app policy. Nothing here imports Electron, so the same rules
 // are unit-tested directly and the Electron wiring stays thin.
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
-import type { AppRouteKind } from '#shared/app-route-profile';
 import type { TachiaiCore, TachiaiModel } from './core.js';
 
 export const APP_SCHEME = 'tachiai';
@@ -197,28 +196,17 @@ export const abemaApiRules = (core: AbemaRequestCore): readonly CorsRule[] => [
 // ABEMA's ClearKey license exchange (#1256): the one JSON POST the player
 // frame's key session sends, from the frame origin, never the app's. The body
 // is neither read nor changed. The URL passes the shared core's license rule
-// (abema_license_allowed, #1373), as on Android. This layer cannot know which
-// content the frame plays, so it binds the license to the content its own ct
-// and cid name: a channel or slot with exactly t, ct and cid, or a replay
-// program that may add the template's tt, tk or dt=web_android. The core
-// reads a slot's channel only for a continuous slot, which names ct=channel.
+// (abema_license_request_admissible, #1373, #1494), as on Android. This layer
+// cannot know which content the frame plays, so the core binds the license
+// to the content its own ct and cid name: a channel or slot with exactly t,
+// ct and cid, or a replay program that may add the template's tt, tk or
+// dt=web_android.
 const ABEMA_LICENSE_HOST = 'license.p-c3-e.abema-tv.com';
-export type AbemaLicenseCore = Pick<TachiaiCore, 'abemaLicenseAllowed' | 'abemaCdnHost'>;
-type AbemaLicenseBinding = Parameters<TachiaiCore['abemaLicenseAllowed']>[2];
-const abemaLicenseBinding = (url: URL): AbemaLicenseBinding | undefined => {
-  const content = url.searchParams.get('ct'), id = url.searchParams.get('cid');
-  if (id === null) return undefined;
-  return content === 'program' ? { kind: 'episode', episodeId: id } :
-    content === 'channel' ? { kind: 'channel', channelId: id, modern: false } :
-      content === 'slot' ? { kind: 'slot', channelId: id, slotId: id, continuous: false } : undefined;
-};
+export type AbemaLicenseCore = Pick<TachiaiCore, 'abemaLicenseRequestAdmissible' | 'abemaCdnHost'>;
 export const abemaLicenseRule = (core: AbemaLicenseCore): CorsRule => ({
   name: 'abema-license', origins: [providerFrameOrigin('abema')],
   patterns: [`https://${ABEMA_LICENSE_HOST}/abematv-dash*`], methods: ['POST'], headers: ['content-type'],
-  matches: url => {
-    const binding = abemaLicenseBinding(url);
-    return binding !== undefined && core.abemaLicenseAllowed(url.href, 'POST', binding, null);
-  },
+  matches: url => core.abemaLicenseRequestAdmissible(url.href, 'POST'),
 });
 
 // ABEMA media: the manifests and segments ABEMA's player frame requests from
@@ -364,8 +352,6 @@ export function frameNavigationAllowed(value: string): boolean {
 // conformance/routes.
 export type RouteProvider = 'abema' | 'twitch';
 export const ROUTE_PROVIDERS: readonly RouteProvider[] = ['abema', 'twitch'];
-// Every kind a saved route can be; a sidecar build runs some of them.
-export const ROUTE_KINDS: readonly AppRouteKind[] = ['http-connect', 'socks5', 'wireguard', 'openvpn', 'openconnect'];
 export type RouteHosts = Readonly<Record<RouteProvider, readonly string[]>>;
 // The core functions the route host rules use.
 export type RouteHostCore = Pick<TachiaiCore, 'routeProviderHosts' | 'routeHostMatch'>;

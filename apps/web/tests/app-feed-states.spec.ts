@@ -242,6 +242,9 @@ test('Twitch refusals map to Android\'s reasons', () => {
   expect(twitchRequestReason(core, undefined, 'fetch-timeout')).toBe('network-failed');
   expect(twitchRequestReason(core, undefined, 'body-read')).toBe('network-failed');
   expect(twitchRequestReason(core, undefined, 'body-limit')).toBe('playback-limit');
+  // A playlist the core's admission refused, as Android's parser (#1497).
+  expect(twitchRequestReason(core, undefined, 'playlist-unsupported')).toBe('unsupported-media');
+  expect(twitchRequestReason(core, undefined, 'encryption-unsupported')).toBe('unsupported-media');
   expect(twitchRequestReason(core, undefined, 'fetch-aborted')).toBeUndefined();
   expect(twitchRequestReason(core, 200, undefined)).toBeUndefined();
   // The player's own failure: a license failure, or the player's with a neutral category.

@@ -490,37 +490,52 @@ FAKE_SIDECAR = textwrap.dedent("""
 """)
 
 
+# Stands in for node running route-transport.cjs: it reads the configuration
+# on stdin and prints the model's values, or fails without output.
+FAKE_NODE = textwrap.dedent("""\
+    #!/bin/sh
+    case "$(cat)" in
+      *private-key-material*) printf '%s' '{"privateKey":"transport-key-material","endpointPort":51820}' ;;
+      *) exit 1 ;;
+    esac
+""")
+
+
 class SidecarTests(unittest.TestCase):
     PROFILE = "[Interface]\nPrivateKey = private-key-material\n"
+    TRANSPORT = {"privateKey": "transport-key-material", "endpointPort": 51820}
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
         (self.directory / "sidecar.py").write_text(FAKE_SIDECAR)
+        self.node = self.directory / "node"
+        self.node.write_text(FAKE_NODE)
+        self.node.chmod(0o700)
 
     def command(self, mode):
         return [sys.executable, "-I", str(self.directory / "sidecar.py"), str(self.directory / mode)]
 
-    def test_sidecar_gets_the_profile_and_fresh_credentials_only_on_stdin(self):
+    def test_sidecar_gets_the_transport_and_fresh_credentials_only_on_stdin(self):
         errors = io.StringIO()
-        with contextlib.redirect_stderr(errors), drift.sidecar(self.command("ready"), self.PROFILE) as via:
+        with contextlib.redirect_stderr(errors), drift.sidecar(self.command("ready"), self.TRANSPORT) as via:
             self.assertEqual((via.scheme, via.host, via.port), ("http", "127.0.0.1", 4321))
         logged = json.loads((self.directory / "ready").read_text())
         config = logged["config"]
-        self.assertEqual({key: config[key] for key in ("kind", "profile", "allowedHosts")},
-                         {"kind": "wireguard", "profile": self.PROFILE, "allowedHosts": "abema.tv"})
+        self.assertEqual({key: config[key] for key in ("kind", "transport", "allowedHosts")},
+                         {"kind": "wireguard", "transport": self.TRANSPORT, "allowedHosts": "abema.tv"})
         self.assertEqual((config["username"], config["password"]), (via.username, via.password))
         for key in ("username", "password", "realm"):
             self.assertRegex(config[key], r"^[A-Za-z0-9_-]{16,128}$")
-        self.assertNotIn(self.PROFILE, " ".join(self.command("ready")))
+        self.assertNotIn("transport-key-material", " ".join(self.command("ready")))
         self.assertFalse(set(logged["environment"]) - {"SYSTEMROOT", "WINDIR", "LC_CTYPE"})
         self.assertEqual(errors.getvalue(), "")
 
     def test_sidecar_that_closes_is_a_route_failure(self):
         with contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaisesRegex(drift.RouteFailed, r"closed before it was ready \(STARTUP_FAILED\)"):
-                with drift.sidecar(self.command("fails"), self.PROFILE):
+                with drift.sidecar(self.command("fails"), self.TRANSPORT):
                     self.fail("yielded a failed route")
 
     def test_main_through_the_sidecar_never_prints_the_profile(self):
@@ -535,21 +550,31 @@ class SidecarTests(unittest.TestCase):
         output, errors = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
             code = drift.main(["--wireguard-file", str(conf)], fetcher=failing, environ={},
-                              sidecar_command=self.command("ready"))
+                              sidecar_command=self.command("ready"), node=str(self.node))
         self.assertEqual(code, drift.FETCH_FAILED)
         self.assertEqual(seen, [drift.PAGE])
         self.assertIn("through the WireGuard route; nothing concluded", errors.getvalue())
         self.assertNotIn("private-key-material", output.getvalue() + errors.getvalue())
+        self.assertNotIn("transport-key-material", output.getvalue() + errors.getvalue())
+        logged = json.loads((self.directory / "ready").read_text())
+        self.assertEqual(logged["config"]["transport"], self.TRANSPORT)
 
     def test_wireguard_file_errors_never_echo_it(self):
         conf = self.directory / "route.conf"
         conf.write_bytes(b"\xffprivate-key-material")
         with self.assertRaises(ValueError) as caught:
-            drift.wireguard_profile(conf)
+            drift.wireguard_transport(conf, str(self.node))
         self.assertNotIn("private", str(caught.exception))
         conf.write_text("x" * (drift.WIREGUARD_BYTES + 1))
         with self.assertRaises(ValueError):
-            drift.wireguard_profile(conf)
+            drift.wireguard_transport(conf, str(self.node))
+        # A configuration the model refuses fails without echoing it.
+        conf.write_text("[Interface]\nPrivateKey = refused-key-material\n")
+        with self.assertRaises(ValueError) as caught:
+            drift.wireguard_transport(conf, str(self.node))
+        self.assertNotIn("refused-key-material", str(caught.exception))
+        conf.write_text(self.PROFILE)
+        self.assertEqual(drift.wireguard_transport(conf, str(self.node)), self.TRANSPORT)
 
 
 if __name__ == "__main__":

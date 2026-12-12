@@ -1,0 +1,134 @@
+{
+  "function": "twitch_continue_watching_proof",
+  "description": "Whether Continue watching goes on after a step: Twitch refuses the sentinel (401 or 403) and answers the account's token (200).",
+  "cases": [
+    {
+      "name": "sentinel answered 200",
+      "input": {
+        "step": "sentinel",
+        "status": 200
+      },
+      "expected": false
+    },
+    {
+      "name": "sentinel answered 204",
+      "input": {
+        "step": "sentinel",
+        "status": 204
+      },
+      "expected": false
+    },
+    {
+      "name": "sentinel answered 400",
+      "input": {
+        "step": "sentinel",
+        "status": 400
+      },
+      "expected": false
+    },
+    {
+      "name": "sentinel answered 401",
+      "input": {
+        "step": "sentinel",
+        "status": 401
+      },
+      "expected": true
+    },
+    {
+      "name": "sentinel answered 403",
+      "input": {
+        "step": "sentinel",
+        "status": 403
+      },
+      "expected": true
+    },
+    {
+      "name": "sentinel answered 404",
+      "input": {
+        "step": "sentinel",
+        "status": 404
+      },
+      "expected": false
+    },
+    {
+      "name": "sentinel answered 429",
+      "input": {
+        "step": "sentinel",
+        "status": 429
+      },
+      "expected": false
+    },
+    {
+      "name": "sentinel answered 500",
+      "input": {
+        "step": "sentinel",
+        "status": 500
+      },
+      "expected": false
+    },
+    {
+      "name": "token answered 200",
+      "input": {
+        "step": "token",
+        "status": 200
+      },
+      "expected": true
+    },
+    {
+      "name": "token answered 204",
+      "input": {
+        "step": "token",
+        "status": 204
+      },
+      "expected": false
+    },
+    {
+      "name": "token answered 400",
+      "input": {
+        "step": "token",
+        "status": 400
+      },
+      "expected": false
+    },
+    {
+      "name": "token answered 401",
+      "input": {
+        "step": "token",
+        "status": 401
+      },
+      "expected": false
+    },
+    {
+      "name": "token answered 403",
+      "input": {
+        "step": "token",
+        "status": 403
+      },
+      "expected": false
+    },
+    {
+      "name": "token answered 404",
+      "input": {
+        "step": "token",
+        "status": 404
+      },
+      "expected": false
+    },
+    {
+      "name": "token answered 429",
+      "input": {
+        "step": "token",
+        "status": 429
+      },
+      "expected": false
+    },
+    {
+      "name": "token answered 500",
+      "input": {
+        "step": "token",
+        "status": 500
+      },
+      "expected": false
+    }
+  ]
+}

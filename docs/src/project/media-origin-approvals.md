@@ -428,7 +428,11 @@ user before granting access. For a necessary provider destination within that
 scope, verify and document the bounded policy change. Record the sanitized
 origin, observation context and explicit approval or rejection here. Then add
 that exact HTTPS origin to the corresponding compiled approval/denial set in
-`AbemaCdnApprovalPolicy`, add a regression test, rebuild, and retry. Denials take
+the shared core's review (`APPROVED_EXACT` or `REJECTED_EXACT` in
+`packages/core/src/provider/abema/cdn_review.rs`, which Android's
+`AbemaCdnApprovalPolicy` calls, #1553) and to the web provider frame's
+checked copy in `apps/web/src/abema-protected-binding.ts`, add a conformance
+vector, rebuild, and retry. Denials take
 precedence over family/exact approvals. A later observation records the new
 decision without erasing earlier pending evidence. The journal is evidence,
 never an executable permission database; neither its rows nor a successful

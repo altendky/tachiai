@@ -83,7 +83,10 @@ import net.fstab.tachiai.core.ProviderMediaEvent
 import net.fstab.tachiai.core.AbemaBootstrapFailureInput
 import net.fstab.tachiai.core.AbemaHelperState
 import net.fstab.tachiai.core.AbemaPreparationRefusal
+import net.fstab.tachiai.core.AbemaAccountFailure as CoreAccountFailure
+import net.fstab.tachiai.core.abemaAccountFeedFailure
 import net.fstab.tachiai.core.abemaBootstrapFeedFailure
+import net.fstab.tachiai.core.abemaBundleFeedFailure
 import net.fstab.tachiai.core.abemaHelperState
 import net.fstab.tachiai.core.abemaPreparationLimits
 import net.fstab.tachiai.core.abemaSampleIds
@@ -405,15 +408,17 @@ internal class CachedPrototypeAbemaSession(
         if (refusal != null) rememberContinuationRefusal(refusal)
         return refusal == null
     }
+    // An admitted account's own checks, in the shared core's order (#1553).
+    private fun heldAccountRefusal(run: Long): AbemaBootstrapRefusal? = abemaAdmissionRefusal(heldAccount = true, mapOf(
+        AbemaBootstrapRefusal.ACCOUNT to { accountClient.get()?.current() == true },
+        AbemaBootstrapRefusal.PREMIUM to { slotPremiumCurrent(run) },
+        AbemaBootstrapRefusal.CHASE to { slotChaseCurrent(run) }))
+    private fun rememberHeldAccountRefusal(refusal: AbemaBootstrapRefusal): PrototypeFailureReason =
+        refusal.failureReason(budget?.isTimeBounded == true, heldAccount = true).also { rememberContinuationRefusal(refusal, it) }
     override fun checkAuthorization(): Boolean {
-        val refusal = if (!closed.get() && accountAdmitted.get()) when {
-            accountClient.get()?.current() != true -> AbemaBootstrapRefusal.ACCOUNT
-            !slotPremiumCurrent(revision.get()) -> AbemaBootstrapRefusal.PREMIUM
-            !slotChaseCurrent(revision.get()) -> AbemaBootstrapRefusal.CHASE
-            else -> null
-        } else null
+        val refusal = if (!closed.get() && accountAdmitted.get()) heldAccountRefusal(revision.get()) else null
         if (refusal != null) {
-            rememberContinuationRefusal(refusal, PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE)
+            rememberHeldAccountRefusal(refusal)
             return false
         }
         return canContinue()
@@ -422,15 +427,9 @@ internal class CachedPrototypeAbemaSession(
     private fun monitorAccount(run: Long) {
         if (closed.get() || revision.get() != run) return
         if (active() && budget?.active == true && SystemClock.elapsedRealtime() < deadline && accountAdmitted.get()) {
-            val refusal = when {
-                accountClient.get()?.current() != true -> AbemaBootstrapRefusal.ACCOUNT
-                !slotPremiumCurrent(run) -> AbemaBootstrapRefusal.PREMIUM
-                !slotChaseCurrent(run) -> AbemaBootstrapRefusal.CHASE
-                else -> null
-            }
+            val refusal = heldAccountRefusal(run)
             if (refusal != null) {
-                rememberContinuationRefusal(refusal, PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE)
-                fail(PrototypeFeedFailure(PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE)); return
+                fail(PrototypeFeedFailure(rememberHeldAccountRefusal(refusal))); return
             }
         }
         handler.postDelayed({ monitorAccount(run) }, ABEMA_PREPARATION.accountMonitorMs)
@@ -640,28 +639,16 @@ internal class CachedPrototypeAbemaSession(
         fun failAccount(error: AbemaAccountException) {
             if (!closed.get() && revision.get() == run)
                 diagnostics.report(FailureStage.CACHED_ABEMA_ACCOUNT_PREPARE, error)
-            val reason = when (error.category) {
-                AbemaAccountFailure.TEMPORARY -> PrototypeFailureReason.NETWORK_FAILED
-                AbemaAccountFailure.TIME_LIMIT_REACHED -> PrototypeFailureReason.PREPARATION_TIMEOUT
-                AbemaAccountFailure.CLEANUP_FAILED -> PrototypeFailureReason.CLEANUP_FAILED
-                else -> PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE
-            }
-            val transient = error.category == AbemaAccountFailure.TEMPORARY
-            handler.post { if (!closed.get() && revision.get() == run)
-                fail(PrototypeFeedFailure(reason, transientPreparation = transient)) }
+            // The shared core's table (#1553).
+            val failure = abemaAccountFeedFailure(CoreAccountFailure.valueOf(error.category.name)).toPrototype()
+            handler.post { if (!closed.get() && revision.get() == run) fail(failure) }
         }
         fun failHost(error: Throwable) {
             if (error is AbemaBundleException) {
                 if (preparationCurrent(run) && error.category != AbemaBundleFailure.CANCELLED)
                     diagnostics.report(FailureStage.CACHED_ABEMA_BUNDLE_PREPARE, error)
-                val reason = when (error.category) {
-                    AbemaBundleFailure.NETWORK_FAILED -> PrototypeFailureReason.NETWORK_FAILED
-                    AbemaBundleFailure.HTTP_REFUSED -> PrototypeFailureReason.HTTP_REJECTED
-                    AbemaBundleFailure.TIME_LIMIT_REACHED -> PrototypeFailureReason.PREPARATION_TIMEOUT
-                    AbemaBundleFailure.POLICY_REFUSED, AbemaBundleFailure.COOKIE_HANDLER_REFUSED -> PrototypeFailureReason.MEDIA_BLOCKED
-                    AbemaBundleFailure.PIN_REFUSED, AbemaBundleFailure.SIZE_REFUSED, AbemaBundleFailure.ASSET_TYPE_REFUSED -> PrototypeFailureReason.UNSUPPORTED_MEDIA
-                    else -> PrototypeFailureReason.PREPARATION_FAILED
-                }
+                // The shared core's table (#1553).
+                val reason = abemaBundleFeedFailure(error.category)
                 handler.post { if (!closed.get() && revision.get() == run) fail(PrototypeFeedFailure(reason)) }
                 return
             }
@@ -1123,7 +1110,8 @@ internal class CachedPrototypeAbemaSession(
                         if ((slotBinding.chase && accountStatus != AbemaAccountAccessIpc.Status.ACCOUNT) ||
                             !slotLinearAdmission.select(slotBinding.linear) ||
                             !slotChaseAdmission.select(slotBinding.chase) || !slotPremiumCurrent(run)) {
-                            remember(PrototypeFeedFailure(PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE))
+                            // A slot's account requirement: the core's account refusal.
+                            remember(PrototypeFeedFailure(AbemaBootstrapRefusal.ACCOUNT.failureReason(budget?.isTimeBounded == true)))
                             completion.complete(null); return@evaluateJavascript
                         }
                     }

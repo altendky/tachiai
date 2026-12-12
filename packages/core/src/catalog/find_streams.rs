@@ -4,7 +4,11 @@
 //! heading, which Retry the notice offers, and why a linked stream is not
 //! added.
 
-use crate::{CatalogListingKind, CatalogNotice, CatalogPageFailure, SettingsLine, Text, export};
+use crate::provider::kotlin_space;
+use crate::{
+    CatalogAccess, CatalogListingKind, CatalogNotice, CatalogPageFailure, MAX_SEARCH_UNITS,
+    SettingsLine, Text, export,
+};
 
 /// What the shown listing lists: a browsed parent's children, else an exact
 /// lookup, else search results, else a tab's own listing.
@@ -98,5 +102,141 @@ pub fn catalog_add_refusal(
         Some(CatalogNotice::OtherProvider)
     } else {
         None
+    }
+}
+
+/// Find streams' refusal of a list it may not read, before any request
+/// (Android's `unavailable`): an unsupported list is unsupported, an
+/// unverified one not verified, and any other denial needs access. `None`
+/// when the list is available.
+#[export]
+pub fn catalog_access_failure(access: CatalogAccess) -> Option<CatalogPageFailure> {
+    match access {
+        CatalogAccess::Available => None,
+        CatalogAccess::Unsupported => Some(CatalogPageFailure::Unsupported),
+        CatalogAccess::NotVerified => Some(CatalogPageFailure::NotVerified),
+        CatalogAccess::AuthorizationRequired
+        | CatalogAccess::ReconnectRequired
+        | CatalogAccess::ScopeRequired => Some(CatalogPageFailure::AccessRequired),
+    }
+}
+
+/// The access of the list a Find streams query reads (Android's `access`):
+/// not verified until the catalog's capabilities are known; once they are,
+/// `access` is the access the capabilities give the list (a parent's child
+/// list, a collection, search or the browse list), and a list they do not
+/// name is unsupported.
+#[export]
+pub fn catalog_listing_access(
+    capabilities_known: bool,
+    access: Option<CatalogAccess>,
+) -> CatalogAccess {
+    if !capabilities_known {
+        CatalogAccess::NotVerified
+    } else {
+        access.unwrap_or(CatalogAccess::Unsupported)
+    }
+}
+
+/// What Find streams knows when the user asks it to retry.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CatalogRetryState {
+    /// A listing is being read, or the configured streams are being saved.
+    pub busy: bool,
+    /// The shown failure's retry time has not been reached.
+    pub waiting: bool,
+    /// The configured streams were read.
+    pub streams_read: bool,
+    /// The configured streams could not be read.
+    pub streams_unreadable: bool,
+    /// The failure interrupted a configured stream's refresh.
+    pub refresh_failed: bool,
+    /// The catalog's capabilities are known.
+    pub capabilities_known: bool,
+    /// The failure interrupted a link lookup shown as the listing.
+    pub lookup_failed: bool,
+    /// The shown listing's next page failed.
+    pub page_failed: bool,
+    /// The shown listing has a next page whose continuation another catalog
+    /// call may have discarded.
+    pub continuation_stale: bool,
+}
+
+/// What Retry does.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CatalogRetryAction {
+    /// Read the configured streams and the catalog's capabilities again, then
+    /// the shown listing.
+    Load,
+    /// Refresh the configured stream again.
+    Refresh,
+    /// Look the link up again.
+    Lookup,
+    /// Read the failed next page again.
+    RetryPage,
+    /// Read the next page, rebuilding the listing from its first page.
+    NextPage,
+    /// Read the shown listing again.
+    Reload,
+}
+
+/// What Retry does (Android's `retry`), in this order: nothing while busy or
+/// before the retry time; load everything again when the configured streams
+/// are unread or unreadable; the interrupted refresh; load again without
+/// capabilities; the interrupted lookup; the failed next page; the next page
+/// of a listing whose continuation may be discarded; otherwise the shown
+/// listing again.
+#[export]
+pub fn catalog_retry_action(state: CatalogRetryState) -> Option<CatalogRetryAction> {
+    use CatalogRetryAction as A;
+    Some(if state.busy || state.waiting {
+        return None;
+    } else if state.streams_unreadable || !state.streams_read {
+        A::Load
+    } else if state.refresh_failed {
+        A::Refresh
+    } else if !state.capabilities_known {
+        A::Load
+    } else if state.lookup_failed {
+        A::Lookup
+    } else if state.page_failed {
+        A::RetryPage
+    } else if state.continuation_stale {
+        A::NextPage
+    } else {
+        A::Reload
+    })
+}
+
+/// Find streams' search field, as the user submits it.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum CatalogSearchInput {
+    /// Empty or only white space; Search stays unavailable.
+    Blank,
+    /// Refused: longer than the search limit, or holding a control character.
+    Refused,
+    /// The search to send, trimmed.
+    Search { text: String },
+}
+
+/// Find streams' search (Android's `search` and its `CatalogQuery`): the
+/// field's text trimmed of white space as Kotlin trims it; then up to
+/// [`CatalogLimits::search_units`] UTF-16 units without a control character.
+#[export]
+pub fn catalog_search_input(text: String) -> CatalogSearchInput {
+    let trimmed = text.trim_matches(kotlin_space);
+    if trimmed.is_empty() {
+        CatalogSearchInput::Blank
+    } else if trimmed.encode_utf16().count() > MAX_SEARCH_UNITS
+        || trimmed.chars().any(char::is_control)
+    {
+        CatalogSearchInput::Refused
+    } else {
+        CatalogSearchInput::Search {
+            text: trimmed.to_owned(),
+        }
     }
 }

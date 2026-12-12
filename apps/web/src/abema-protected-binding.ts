@@ -211,6 +211,46 @@ export function abemaDeclaredMediaVerdict(url: string, manifest: string): AbemaM
   });
 }
 
+// The shared core's CDN review of a playback origin (#1553,
+// packages/core/src/provider/abema/cdn_review.rs), as Android's
+// AbemaCdnApprovalPolicy reviews it: an exactly refused origin is rejected,
+// the approved family and exactly approved origins are approved, and any
+// other origin is pending approval. Null for a URL whose origin cannot be
+// reviewed: not https, user info, a port other than 443, or a host that is
+// not at least two DNS labels. Only the lowercase origin is kept. The core's
+// exact lists are empty; an approval is recorded in
+// docs/src/project/media-origin-approvals.md and added to both.
+export type AbemaCdnStage = 'selectedManifest' | 'declaredMedia';
+export interface AbemaCdnReviewRecord {
+  firstSeenMs: number; decision: 'approved' | 'pending' | 'rejected'; stage: AbemaCdnStage;
+  rule: 'abematvAkamaiFamily' | 'approvedExact' | 'rejectedExact' | 'unknownOrigin'; pattern: string;
+}
+const CDN_APPROVED_EXACT: readonly string[] = [];
+const CDN_REJECTED_EXACT: readonly string[] = [];
+const dnsLabel = (label: string) => /^[a-z0-9-]{1,63}$/.test(label) && !label.startsWith('-') && !label.endsWith('-');
+export function abemaCdnReview(url: string, stage: AbemaCdnStage, nowMs: number): AbemaCdnReviewRecord | null {
+  if (!url.startsWith('https://')) return null;
+  const rest = url.slice('https://'.length), end = rest.search(/[/?#]/);
+  const authority = end < 0 ? rest : rest.slice(0, end);
+  if (!/^[\x00-\x7f]*$/.test(authority) || authority.includes('@')) return null;
+  const colon = authority.lastIndexOf(':');
+  let host = authority;
+  if (colon >= 0) {
+    const port = authority.slice(colon + 1);
+    if (port !== '' && !(/^[0-9]+$/.test(port) && Number(port) === 443)) return null;
+    host = authority.slice(0, colon);
+  }
+  host = host.toLowerCase();
+  const labels = host.split('.');
+  if (host.length < 1 || host.length > 253 || labels.length < 2 || !labels.every(dnsLabel)) return null;
+  const origin = `https://${host}`;
+  const [decision, rule]: [AbemaCdnReviewRecord['decision'], AbemaCdnReviewRecord['rule']] =
+    CDN_REJECTED_EXACT.includes(origin) ? ['rejected', 'rejectedExact'] :
+      abemaCdnHost(host) ? ['approved', 'abematvAkamaiFamily'] :
+        CDN_APPROVED_EXACT.includes(origin) ? ['approved', 'approvedExact'] : ['pending', 'unknownOrigin'];
+  return { firstSeenMs: nowMs, decision, stage, rule, pattern: `${origin}/<redacted-path>` };
+}
+
 export function abemaLicenseAllowed(url: string, method: string, binding: AbemaLicenseBinding, mediaToken?: string | null): boolean {
   if (bytes(url) > 4096 || !['POST', 'OPTIONS'].includes(method) || !url.startsWith(LICENSE_PREFIX + '?')) return false;
   const query = url.slice(LICENSE_PREFIX.length + 1);

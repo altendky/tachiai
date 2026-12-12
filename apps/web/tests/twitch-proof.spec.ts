@@ -445,7 +445,8 @@ for (const selected of ['live:virtualjapan', 'replay:2080217716'] as const) test
   expect(uri.searchParams.get('player_backend')).toBe('mediaplayer');
   const access = calls.at(-1)!;
   expect(access.url).toBe('https://gql.twitch.tv/gql');
-  expect(access.options.headers).toEqual({ 'Content-Type': 'application/json',
+  // The shared core's playback access headers (#1552), as Android sends them.
+  expect(access.options.headers).toEqual({ Accept: 'application/json', 'Content-Type': 'application/json',
     Authorization: 'OAuth synthetic-access-grant', 'Client-ID': '' });
   const query = JSON.parse(access.options.body as string);
   expect(query.variables).toEqual(live ? { login: 'virtualjapan', platform: 'web', playerType: 'site' } :

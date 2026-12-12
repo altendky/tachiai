@@ -269,6 +269,13 @@ functions! {
     catalog_retry_line(streams_unreadable, failure, capabilities_known);
     catalog_link_notice(already_configured, at_limit);
     catalog_add_refusal(already_configured, at_limit, other_provider);
+    catalog_access_failure(access);
+    catalog_listing_access(capabilities_known, access);
+    catalog_retry_action(state);
+    catalog_search_input(text);
+    catalog_collection_id_valid(id);
+    catalog_child_group_id_valid(id);
+    catalog_cursor_valid(cursor);
     twitch_unavailable_title(video, identity);
     twitch_unchecked_video_title(id);
     diagnostic_event_line(tag, event, fields);
@@ -444,6 +451,7 @@ functions! {
     twitch_gql_url();
     twitch_not_live_reason(availability);
     twitch_live_permission_codes(permission);
+    twitch_preparation_retryable(recorded_reason, http_status, player_code);
     provider_startup_feed_failure(provider, startup, route);
     // Feed failure mapping and recovery evidence (#1498).
     authorization_lost_reason(provider);
@@ -746,6 +754,9 @@ functions! {
     twitch_auth_failure_reconnects(failure);
     twitch_auth_failure_text(failure);
     twitch_device_acceptance(poll_started_ms, token_lifetime_ms);
+    twitch_refresh_acceptance(began_ms, requested_ms, token_lifetime_ms);
+    twitch_validated_expiry(token_deadline_ms, validation_started_ms, validation_lifetime_ms, now_ms, now_wall_ms);
+    twitch_expiry_tightens(saved_expires_at_wall_ms, validated_expires_at_wall_ms);
     twitch_device_challenge(expires_in, interval);
     twitch_device_code_failure(status);
     twitch_device_deadline_ms(requested_at_ms, expires_ms);
@@ -844,7 +855,25 @@ functions! {
     abema_collection_url(collection, next);
     abema_collection_response(status);
     abema_collection_proof_access(response);
+    abema_collection_first_page_access(status, page_valid);
     abema_catalog_access(checking, saved, expired, status, list);
+    // ABEMA account, admission, catalog and CDN rules (#1553).
+    abema_viewer_checks();
+    abema_viewer_check_rejection(failure);
+    abema_viewer_startup_failure(failure, transport, route_revoked);
+    abema_admission_checks(held_account);
+    abema_admission_feed_failure(refusal, time_bounded, held_account);
+    abema_account_feed_failure(failure);
+    abema_bundle_feed_failure(failure);
+    abema_channel_not_airing(document);
+    abema_channel_browse_refusal(collection_id, parent);
+    abema_metadata_catalog_failure(failure);
+    abema_cdn_review(url, stage, now_ms);
+    abema_cdn_review_limits();
+    abema_cdn_review_journal_encode(records);
+    abema_cdn_review_journal_decode(text);
+    abema_approval_stall_kind(main_frame, host);
+    abema_approval_instruction_line(automatic_return, email);
     abema_collection_entries_valid(collection, entries);
     abema_collection_title_valid(value);
     abema_history(body_text) -> Result;
@@ -934,6 +963,8 @@ functions! {
     twitch_continue_watching_policy();
     twitch_continue_watching_proof(step, status);
     twitch_continue_watching_request();
+    reveal_twitch_helix_headers(access_token);
+    reveal_twitch_gql_headers(request, access_token);
     twitch_seek_previews_request(video_id);
     twitch_seek_previews_url(status, body, video_id);
     twitch_seek_preview_limits();

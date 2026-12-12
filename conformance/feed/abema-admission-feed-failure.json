@@ -1,0 +1,231 @@
+{
+  "function": "abema_admission_feed_failure",
+  "description": "The reason an ABEMA admission refusal ends the feed with (Android AbemaBootstrapRefusal.failureReason, #1553): any refusal of an admitted account's own checks, or the account itself, is the account being unavailable; a time-bounded feed whose time ran out or whose budget stopped reached its playback limit; anything else stopped it.",
+  "cases": [
+    {
+      "name": "closed, continuous",
+      "input": {
+        "refusal": "closed",
+        "timeBounded": false,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "superseded, continuous",
+      "input": {
+        "refusal": "superseded",
+        "timeBounded": false,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "ownerInactive, continuous",
+      "input": {
+        "refusal": "ownerInactive",
+        "timeBounded": false,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "budgetInactive, continuous",
+      "input": {
+        "refusal": "budgetInactive",
+        "timeBounded": false,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "deadline, continuous",
+      "input": {
+        "refusal": "deadline",
+        "timeBounded": false,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "selection, continuous",
+      "input": {
+        "refusal": "selection",
+        "timeBounded": false,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "route, continuous",
+      "input": {
+        "refusal": "route",
+        "timeBounded": false,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "account, continuous",
+      "input": {
+        "refusal": "account",
+        "timeBounded": false,
+        "heldAccount": false
+      },
+      "expected": "abemaAccountUnavailable"
+    },
+    {
+      "name": "availability, continuous",
+      "input": {
+        "refusal": "availability",
+        "timeBounded": false,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "premium, continuous",
+      "input": {
+        "refusal": "premium",
+        "timeBounded": false,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "chase, continuous",
+      "input": {
+        "refusal": "chase",
+        "timeBounded": false,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "closed, time-bounded",
+      "input": {
+        "refusal": "closed",
+        "timeBounded": true,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "superseded, time-bounded",
+      "input": {
+        "refusal": "superseded",
+        "timeBounded": true,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "ownerInactive, time-bounded",
+      "input": {
+        "refusal": "ownerInactive",
+        "timeBounded": true,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "budgetInactive, time-bounded",
+      "input": {
+        "refusal": "budgetInactive",
+        "timeBounded": true,
+        "heldAccount": false
+      },
+      "expected": "playbackLimit"
+    },
+    {
+      "name": "deadline, time-bounded",
+      "input": {
+        "refusal": "deadline",
+        "timeBounded": true,
+        "heldAccount": false
+      },
+      "expected": "playbackLimit"
+    },
+    {
+      "name": "selection, time-bounded",
+      "input": {
+        "refusal": "selection",
+        "timeBounded": true,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "route, time-bounded",
+      "input": {
+        "refusal": "route",
+        "timeBounded": true,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "account, time-bounded",
+      "input": {
+        "refusal": "account",
+        "timeBounded": true,
+        "heldAccount": false
+      },
+      "expected": "abemaAccountUnavailable"
+    },
+    {
+      "name": "availability, time-bounded",
+      "input": {
+        "refusal": "availability",
+        "timeBounded": true,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "premium, time-bounded",
+      "input": {
+        "refusal": "premium",
+        "timeBounded": true,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "chase, time-bounded",
+      "input": {
+        "refusal": "chase",
+        "timeBounded": true,
+        "heldAccount": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "a held account's account lapse",
+      "input": {
+        "refusal": "account",
+        "timeBounded": true,
+        "heldAccount": true
+      },
+      "expected": "abemaAccountUnavailable"
+    },
+    {
+      "name": "a held account's premium lapse",
+      "input": {
+        "refusal": "premium",
+        "timeBounded": true,
+        "heldAccount": true
+      },
+      "expected": "abemaAccountUnavailable"
+    },
+    {
+      "name": "a held account's chase lapse",
+      "input": {
+        "refusal": "chase",
+        "timeBounded": true,
+        "heldAccount": true
+      },
+      "expected": "abemaAccountUnavailable"
+    }
+  ]
+}

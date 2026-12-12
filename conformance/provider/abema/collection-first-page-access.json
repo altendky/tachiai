@@ -1,0 +1,62 @@
+{
+  "function": "abema_collection_first_page_access",
+  "description": "A My List or History's access from its first page (Android AbemaCollectionAccountBinding.validate, the desktop's prove, #1553): the proof rule, except that a 200 without a valid page of the list is not verified.",
+  "cases": [
+    {
+      "name": "a valid page proves the list",
+      "input": {
+        "status": 200,
+        "pageValid": true
+      },
+      "expected": "available"
+    },
+    {
+      "name": "a 200 without a valid page is not verified",
+      "input": {
+        "status": 200,
+        "pageValid": false
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "401 needs the account again",
+      "input": {
+        "status": 401,
+        "pageValid": false
+      },
+      "expected": "authorizationRequired"
+    },
+    {
+      "name": "403 needs the account again, whatever was read",
+      "input": {
+        "status": 403,
+        "pageValid": true
+      },
+      "expected": "authorizationRequired"
+    },
+    {
+      "name": "a rate limit is not verified",
+      "input": {
+        "status": 429,
+        "pageValid": false
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "another status is not verified",
+      "input": {
+        "status": 500,
+        "pageValid": false
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "only 200 is a page",
+      "input": {
+        "status": 204,
+        "pageValid": true
+      },
+      "expected": "notVerified"
+    }
+  ]
+}

@@ -191,12 +191,12 @@ internal class TwitchCatalogAuthTransport(
 private inline fun secretOrNull(read: () -> String?): String? =
     try { read() } catch (_: CharacterCodingException) { null }
 
+// Every field, as JSON decoding produced it: the shared core's readers take
+// the fields they know and ignore the rest (#1552).
 private fun catalogResponseFields(body: String): Map<String, Any?> {
     val json = try { JSONObject(body) }
     catch (_: JSONException) { throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.INVALID_RESPONSE) }
-    val allowed = setOf("device_code", "user_code", "verification_uri", "interval", "expires_in", "access_token",
-        "refresh_token", "token_type", "scope", "scopes", "client_id", "user_id", "login", "error", "message")
-    return allowed.filter(json::has).associateWith { key ->
+    return json.keys().asSequence().toList().associateWith { key ->
         when (val value = json.opt(key)) {
             null, JSONObject.NULL -> null
             is JSONArray -> (0 until value.length()).map(value::opt)

@@ -12,6 +12,7 @@ import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.twitchAccountStatusText
 import net.fstab.tachiai.core.twitchForgetNotice
 import net.fstab.tachiai.core.twitchForgetNoticeText
+import net.fstab.tachiai.model.providerMayHoldTwitchCatalog
 import net.fstab.tachiai.platform.diagnostics.*
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.twitch.catalog.*
@@ -91,7 +92,8 @@ internal class TwitchCatalogSettingsOwner(private val context: Context, private 
     var pendingAction by mutableStateOf(false)
     private var loadingJob: Job? = null
     private var closed = false
-    private fun validInstance() = validProviderInstanceId(instanceId) && instanceId != defaultProviderInstanceId(PrototypeService.ABEMA)
+    // The model's rule: ABEMA's original instance never holds Twitch catalog state.
+    private fun validInstance() = providerMayHoldTwitchCatalog(instanceId)
     suspend fun awaitRead() { loadingJob?.join() }
     suspend fun canExit(): Boolean {
         awaitRead()

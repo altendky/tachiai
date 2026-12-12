@@ -13,7 +13,14 @@ import net.fstab.tachiai.core.CatalogPageEvent
 import net.fstab.tachiai.core.CatalogPageFailure
 import net.fstab.tachiai.core.CatalogPageOutcome
 import net.fstab.tachiai.core.CatalogPageState
+import net.fstab.tachiai.core.CatalogRetryAction
+import net.fstab.tachiai.core.CatalogRetryState
+import net.fstab.tachiai.core.CatalogSearchInput
+import net.fstab.tachiai.core.catalogAccessFailure
 import net.fstab.tachiai.core.catalogAddRefusal
+import net.fstab.tachiai.core.catalogListingAccess
+import net.fstab.tachiai.core.catalogRetryAction
+import net.fstab.tachiai.core.catalogSearchInput
 import net.fstab.tachiai.core.catalogBackLine
 import net.fstab.tachiai.core.catalogChildHeadingText
 import net.fstab.tachiai.core.catalogNoticeText
@@ -357,20 +364,19 @@ internal class StreamManagementController(
         }
     }
 
+    // The query's list access and its refusal are the shared core's (#1555).
     private fun access(query: CatalogQuery): CatalogAccess {
-        val capabilities = state.value.capabilities ?: return CatalogAccess.NOT_VERIFIED
-        return when {
-            query.parent != null -> capabilities.childrenFor(query.parent, catalog.providerId)?.access ?: CatalogAccess.UNSUPPORTED
-            query.collectionId != null -> capabilities.collections.singleOrNull { it.id == query.collectionId }?.access ?: CatalogAccess.UNSUPPORTED
-            query.search != null -> capabilities.search
-            else -> capabilities.browse
-        }
+        val capabilities = state.value.capabilities
+        val listed = capabilities?.let { when {
+            query.parent != null -> it.childrenFor(query.parent, catalog.providerId)?.access
+            query.collectionId != null -> it.collections.singleOrNull { collection -> collection.id == query.collectionId }?.access
+            query.search != null -> it.search
+            else -> it.browse
+        } }
+        return catalogListingAccess(capabilities != null, listed?.core()).android()
     }
-    private fun unavailable(access: CatalogAccess) = CatalogResult.Failure(when (access) {
-        CatalogAccess.UNSUPPORTED -> CatalogFailure.UNSUPPORTED
-        CatalogAccess.NOT_VERIFIED -> CatalogFailure.NOT_VERIFIED
-        else -> CatalogFailure.ACCESS_REQUIRED
-    })
+    private fun unavailable(access: CatalogAccess) =
+        CatalogResult.Failure(checkNotNull(catalogAccessFailure(access.core())).catalog())
     private suspend fun browseCurrent(revision: Long, query: CatalogQuery, append: Boolean) {
         val permission = access(query)
         val result = if (permission == CatalogAccess.AVAILABLE) catalogCall { catalog.browse(query) }
@@ -467,8 +473,8 @@ internal class StreamManagementController(
     fun all() = selectTab(DISCOVERY_ALL_TAB, CatalogQuery())
     fun search(text: String) {
         lastRefreshId = null
-        val trimmed = text.trim()
-        val query = if (trimmed.isEmpty()) null else runCatching { CatalogQuery(search = trimmed) }.getOrNull()
+        // The shared core trims and checks the search (#1555).
+        val query = (catalogSearchInput(text) as? CatalogSearchInput.Search)?.let { CatalogQuery(search = it.text) }
         if (query == null) publish { it.copy(failure = CatalogResult.Failure(CatalogFailure.INVALID_INPUT)) } else browse(query)
     }
     fun collection(id: String) = selectTab(id, CatalogQuery(collectionId = id))
@@ -600,15 +606,27 @@ internal class StreamManagementController(
             }
         }
     }
+    // What Retry does is the shared core's (#1555).
     fun retry() {
-        if (closed || state.value.loading || state.value.saving) return
-        state.value.failure?.retryAtEpochMs?.let { if (clockMs() < it) return }
-        if (state.value.storageFailed || state.value.configured == null) load()
-        else lastRefreshId?.let(::refresh) ?: if (state.value.capabilities == null) load()
-        else lastLookup?.let(::lookup) ?: if (state.value.pageFailure != null) retryPage()
-        else if (synchronized(stateLock) {
-            state.value.nextCursor != null && state.value.discoveryContextId in staleContinuations
-        }) more() else browse(state.value.query, preserveContext = true)
+        if (closed) return
+        val snapshot = state.value
+        val refreshId = lastRefreshId
+        val lookup = lastLookup
+        val stale = synchronized(stateLock) { snapshot.nextCursor != null && snapshot.discoveryContextId in staleContinuations }
+        val action = catalogRetryAction(CatalogRetryState(busy = snapshot.loading || snapshot.saving,
+            waiting = snapshot.failure?.retryAtEpochMs?.let { clockMs() < it } == true,
+            streamsRead = snapshot.configured != null, streamsUnreadable = snapshot.storageFailed,
+            refreshFailed = refreshId != null, capabilitiesKnown = snapshot.capabilities != null,
+            lookupFailed = lookup != null, pageFailed = snapshot.pageFailure != null, continuationStale = stale))
+        when (action) {
+            null -> Unit
+            CatalogRetryAction.LOAD -> load()
+            CatalogRetryAction.REFRESH -> refresh(checkNotNull(refreshId))
+            CatalogRetryAction.LOOKUP -> lookup(checkNotNull(lookup))
+            CatalogRetryAction.RETRY_PAGE -> retryPage()
+            CatalogRetryAction.NEXT_PAGE -> more()
+            CatalogRetryAction.RELOAD -> browse(snapshot.query, preserveContext = true)
+        }
     }
 
     fun lookup(input: String) {

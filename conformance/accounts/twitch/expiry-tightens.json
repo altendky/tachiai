@@ -1,0 +1,12 @@
+{
+  "function": "twitch_expiry_tightens",
+  "description": "The bound a saved grant takes after validating its own token: only a sooner one (TwitchCatalogGrantStore.tightenProviderExpiry; the web's restoreIn).",
+  "cases": [
+    {"name": "a sooner bound", "input": {"savedExpiresAtWallMs":100000,"validatedExpiresAtWallMs":60000}, "expected": 60000},
+    {"name": "a later bound leaves the saved one", "input": {"savedExpiresAtWallMs":60000,"validatedExpiresAtWallMs":100000}, "expected": null},
+    {"name": "the same bound changes nothing", "input": {"savedExpiresAtWallMs":60000,"validatedExpiresAtWallMs":60000}, "expected": null},
+    {"name": "a first bound", "input": {"savedExpiresAtWallMs":null,"validatedExpiresAtWallMs":60000}, "expected": 60000},
+    {"name": "no stated expiry leaves the saved bound", "input": {"savedExpiresAtWallMs":60000,"validatedExpiresAtWallMs":null}, "expected": null},
+    {"name": "no bound either way", "input": {"savedExpiresAtWallMs":null,"validatedExpiresAtWallMs":null}, "expected": null}
+  ]
+}

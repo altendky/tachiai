@@ -9,27 +9,34 @@ import net.fstab.tachiai.core.TwitchSessionEvent
 import net.fstab.tachiai.core.TwitchValidationPlan
 import net.fstab.tachiai.core.TwitchValidationProof
 import net.fstab.tachiai.core.TwitchValidationStatus
+import net.fstab.tachiai.core.TwitchValidatedExpiry
 import net.fstab.tachiai.core.twitchAdmissionDeadlineMs
 import net.fstab.tachiai.core.twitchAuthFailureReconnects
+import net.fstab.tachiai.core.twitchRefreshAcceptance
 import net.fstab.tachiai.core.twitchSessionOutcome
 import net.fstab.tachiai.core.twitchSignInRevokes
-import net.fstab.tachiai.core.twitchValidationDeadlineMs
 import net.fstab.tachiai.core.twitchValidationPlan
 import net.fstab.tachiai.core.twitchValidationProof
 import net.fstab.tachiai.core.twitchValidationStatus
+import net.fstab.tachiai.core.twitchValidatedExpiry
 import net.fstab.tachiai.platform.network.providerTransportEvidence
 import net.fstab.tachiai.provider.twitch.TWITCH_ACCOUNT_POLICY
 
 internal val TWITCH_CATALOG_VALIDATION_INTERVAL_MS = TWITCH_ACCOUNT_POLICY.validationIntervalMs
 
-// How long a validation started at startedMs keeps the grant fresh: an hour, or
-// the provider's deadline if sooner (the shared core's rule, #991). Past the
-// range it is refused like Math.addExact.
-internal fun twitchCatalogValidationDeadline(startedMs: Long, providerDeadlineMs: Long?): Long =
-    twitchValidationDeadlineMs(startedMs, providerDeadlineMs) ?: throw ArithmeticException("long overflow")
-
 internal fun twitchCatalogValidationProof(validatedMs: Long, deadlineMs: Long, nowMs: Long) =
     twitchValidationProof(validatedMs, deadlineMs, nowMs)
+
+// The provider-stated expiry a validation leaves (the shared core's rule,
+// #1552), or null when it has passed. Past the range it is refused like
+// Math.addExact.
+internal fun twitchCatalogValidatedExpiry(tokenDeadlineMs: Long?, validationStartedMs: Long,
+    validationLifetimeMs: Long?, nowMs: Long, nowWallMs: Long): TwitchValidatedExpiry.Current? =
+    when (val expiry = twitchValidatedExpiry(tokenDeadlineMs, validationStartedMs, validationLifetimeMs, nowMs, nowWallMs)) {
+        null -> throw ArithmeticException("long overflow")
+        TwitchValidatedExpiry.Expired -> null
+        is TwitchValidatedExpiry.Current -> expiry
+    }
 internal enum class TwitchCatalogSessionState {
     MISSING, UNVERIFIED, CONNECTED, PAUSED, TEMPORARY_FAILURE,
     RECONNECT_REQUIRED, STORAGE_FAILURE, SUPERSEDED,
@@ -281,15 +288,17 @@ internal class TwitchCatalogSession(
             try {
                 if (!allowed(local, attempt.revision)) return@synchronized stopped()
                 val now = monotonicMs()
-                val remaining = approved.deadlineMs - now
-                if (remaining <= 0) return@synchronized outcome(TwitchSessionEvent.Expired)
+                val saved = wallMs()
+                // The sign-in's stated expiry, saved on the wall clock (the
+                // shared core's rule, #1552). Without any provider-stated
+                // lifetime the grant has no bound until Twitch rejects it;
+                // Tachiai adds none (2026-12-02).
+                val expiry = twitchCatalogValidatedExpiry(approved.providerDeadlineMs, approved.validatedAtMs ?: now,
+                    null, now, saved) ?: return@synchronized outcome(TwitchSessionEvent.Expired)
                 if (approved.validatedAtMs != null && approved.validatedAtMs > now)
                     return@synchronized outcome(TwitchSessionEvent.ReplacementFailed(TwitchAuthFailure.INVALID_RESPONSE))
-                val saved = wallMs()
-                val providerUntil = approved.providerDeadlineMs?.let { Math.addExact(saved, it - now) }
-                // Without any provider-stated lifetime the grant has no bound
-                // until Twitch rejects it; Tachiai adds none (2026-12-02).
-                val bounded = listOfNotNull(approved.providerDeadlineMs?.let { remaining },
+                val providerUntil = expiry.providerExpiresAtWallMs
+                val bounded = listOfNotNull(expiry.providerDeadlineMs?.let { it - now },
                     approved.credentials.expiresInMs, approved.validation.expiresInMs).minOrNull()
                 val replacement = TwitchCatalogReplacement(approved.credentials, approved.validation,
                     bounded, providerUntil, saved)
@@ -302,7 +311,7 @@ internal class TwitchCatalogSession(
                 observedGeneration = grant.generation
                 if (!allowed(local, grant.revision)) return@synchronized stopped()
                 val validatedAt = approved.validatedAtMs ?: return@synchronized result(TwitchCatalogSessionState.UNVERIFIED)
-                connected(grant, local, twitchCatalogValidationDeadline(validatedAt, approved.deadlineMs), validatedAt)
+                connected(grant, local, expiry.freshUntilMs, validatedAt)
             } catch (error: TwitchCatalogStoreException) {
                 storeFailure(error)
             } catch (error: TwitchCatalogAuthException) {
@@ -801,14 +810,15 @@ internal class TwitchCatalogSession(
                 TwitchValidationStatus.ANSWERED -> Unit
             }
             val validation = parseTwitchCatalogValidation(response, grant.userId)
-            val providerDeadline = validation.expiresInMs?.let { Math.addExact(started, it) }
             // A positive provider-stated expiry may only tighten the durable
             // bound; a zero answer leaves the stored bound (or its absence).
+            // The shared core's rule (#1552).
+            val expiry = twitchCatalogValidatedExpiry(null, started, validation.expiresInMs, monotonicMs(), wallMs())
+                ?: return@synchronized expired(grant)
+            val providerDeadline = expiry.providerDeadlineMs
             val validatedGrant = if (providerDeadline != null) {
-                val remaining = providerDeadline - monotonicMs()
-                if (remaining <= 0) return@synchronized expired(grant)
                 try {
-                    store.tightenProviderExpiry(grant, Math.addExact(wallMs(), remaining)) {
+                    store.tightenProviderExpiry(grant, checkNotNull(expiry.providerExpiresAtWallMs)) {
                         allowed(local, grant.revision) && monotonicMs() < providerDeadline
                     } ?: return@synchronized if (monotonicMs() >= providerDeadline)
                         expired(grant) else stopped()
@@ -818,7 +828,7 @@ internal class TwitchCatalogSession(
                     throw error
                 }
             } else grant
-            connected(validatedGrant, local, twitchCatalogValidationDeadline(started, providerDeadline), started, enroll = enroll)
+            connected(validatedGrant, local, expiry.freshUntilMs, started, enroll = enroll)
         } catch (error: TwitchCatalogAuthException) {
             validationFailure(error.failure, local, observed)
         } catch (error: IOException) {
@@ -889,8 +899,11 @@ internal class TwitchCatalogSession(
                     requireBudget()
                     val token = parseTwitchCatalogToken(response)
                     check(allowed(local, grant.revision))
-                    val tokenDeadline = token.expiresInMs?.let { Math.addExact(started, it) }
-                    val acceptanceDeadline = minOf(tokenDeadline ?: Long.MAX_VALUE, operationDeadline)
+                    // The shared core's acceptance rule (#1552): the token's
+                    // stated expiry, and the budget or that expiry if sooner.
+                    val acceptance = twitchRefreshAcceptance(began, started, token.expiresInMs)
+                        ?: throw ArithmeticException("long overflow")
+                    val acceptanceDeadline = acceptance.acceptanceDeadlineMs
                     val validating = monotonicMs()
                     onValidation(validating)
                     requireBudget()
@@ -900,20 +913,21 @@ internal class TwitchCatalogSession(
                     val validation = parseTwitchCatalogValidation(validated, grant.userId)
                     check(allowed(local, grant.revision))
                     if (monotonicMs() >= acceptanceDeadline) throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
-                    val validatedDeadline = validation.expiresInMs?.let { Math.addExact(validating, it) }
-                    val providerDeadline = listOfNotNull(tokenDeadline, validatedDeadline).minOrNull()
                     val now = monotonicMs()
                     val wall = wallMs()
                     // The new pair carries only its own provider-stated bound,
-                    // anchored at this acceptance; Tachiai adds none (2026-12-02).
-                    val remaining = providerDeadline?.let { it - now }
-                    if (remaining != null && remaining <= 0) throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
+                    // anchored at this acceptance; Tachiai adds none
+                    // (2026-12-02). The shared core's rule (#1552).
+                    val expiry = twitchCatalogValidatedExpiry(acceptance.tokenDeadlineMs, validating,
+                        validation.expiresInMs, now, wall)
+                        ?: throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
                     val credentials = token.validatedCredentials(validation)
-                    validationDeadline = twitchCatalogValidationDeadline(validating, providerDeadline)
+                    validationDeadline = expiry.freshUntilMs
                     validationStarted = validating
                     TwitchCatalogReplacement(credentials, validation,
-                        listOfNotNull(remaining, credentials.expiresInMs, validation.expiresInMs).minOrNull(),
-                        providerDeadline?.let { Math.addExact(wall, it - now) }, wall)
+                        listOfNotNull(expiry.providerDeadlineMs?.let { it - now }, credentials.expiresInMs,
+                            validation.expiresInMs).minOrNull(),
+                        expiry.providerExpiresAtWallMs, wall)
                 }
             } ?: return if (!inBudget()) outcome(TwitchSessionEvent.Expired)
                 else stopped()

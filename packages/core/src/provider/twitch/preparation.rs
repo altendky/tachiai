@@ -41,6 +41,27 @@ pub fn twitch_api_request_admitted(method: String, url: String) -> bool {
     }
 }
 
+/// Whether a Twitch feed's preparation failure may become a retryable route
+/// failure (#271; Android's `twitchPreparationNetworkFailure`): only when no
+/// failure was recorded (`recorded_reason` is `None`), or when the recorded
+/// one is the catalog's own bare network failure, with no HTTP status and no
+/// player code. A recorded refusal keeps its own reason.
+#[export]
+pub fn twitch_preparation_retryable(
+    recorded_reason: Option<FeedFailureReason>,
+    http_status: Option<i32>,
+    player_code: Option<i32>,
+) -> bool {
+    match recorded_reason {
+        None => true,
+        Some(reason) => {
+            reason == FeedFailureReason::NetworkFailed
+                && http_status.is_none()
+                && player_code.is_none()
+        }
+    }
+}
+
 /// A Twitch source request's step, in order: the broadcaster's identity, its
 /// live stream, playback access (GraphQL), then the identity's confirmation.
 #[export]

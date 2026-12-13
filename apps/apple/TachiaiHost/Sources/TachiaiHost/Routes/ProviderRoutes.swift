@@ -3,6 +3,9 @@ import Foundation
 import FoundationNetworking
 #endif
 import TachiaiCore
+#if canImport(Network)
+import Network
+#endif
 
 /// How a provider's request travels: through its route, or over the device's
 /// own connection when that is the route the user chose for the provider.
@@ -13,10 +16,11 @@ public struct RoutePath: Sendable {
     static let system = RoutePath(route: nil)
 
     #if canImport(Network)
-    /// Every request of a session made with it goes through the route or
-    /// fails.
-    func apply(to configuration: URLSessionConfiguration) {
-        if let route { configuration.proxyConfigurations = [route.proxy] }
+    /// For a session's `proxyConfigurations`: each of its requests goes through
+    /// the route or fails. A closed route gives none.
+    func proxies() throws(RouteRefused) -> [ProxyConfiguration] {
+        guard let route else { return [] }
+        return [try route.proxy()]
     }
     #endif
 }
@@ -45,7 +49,7 @@ final class PlaybackRoute: Sendable {
 }
 
 /// Why an operation has no route. Nothing was sent.
-enum RouteRefused: Error, Equatable {
+public enum RouteRefused: Error, Equatable {
     /// The provider's routes changed, cannot be read, or the one it uses is
     /// gone.
     case denied
@@ -126,7 +130,8 @@ public struct ProviderRoutes: Sendable {
         _ instance: String, service: FeedProvider, prepare: @Sendable () async throws(FeedRefusal) -> FeedMedia
     ) async throws(FeedRefusal) -> FeedMedia {
         try await playback(instance, service: service, prepare: prepare) { media, path async throws(FeedRefusal) in
-            try await media.throughGateway(configure: path.apply)
+            guard let proxies = try? path.proxies() else { throw Self.refusal(service, nil) }
+            return try await media.throughGateway { $0.proxyConfigurations = proxies }
         }
     }
     #endif

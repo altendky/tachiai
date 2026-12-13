@@ -33,7 +33,7 @@ private func sendOnce(
     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
     configuration.timeoutIntervalForRequest = Double(timeoutMs) / 1000
     if let budgetMs { configuration.timeoutIntervalForResource = Double(budgetMs) / 1000 }
-    path.apply(to: configuration)
+    configuration.proxyConfigurations = try path.proxies()
     let session = URLSession(configuration: configuration)
     defer { session.invalidateAndCancel() }
     var request = request

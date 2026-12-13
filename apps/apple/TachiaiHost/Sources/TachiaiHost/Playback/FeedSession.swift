@@ -49,8 +49,17 @@ public struct FeedMedia: Sendable, Redacted {
         configure: (URLSessionConfiguration) -> Void = { _ in }
     ) async throws(FeedRefusal) -> FeedMedia {
         let gateway = LiveGateway(address, kind: kind, configure: configure)
-        guard let local = try? await gateway.start() else { throw FeedRefusal(.playerFailed) }
+        guard let local = try? await gateway.start() else {
+            gateway.close()
+            throw FeedRefusal(.playerFailed)
+        }
         return FeedMedia(address: local, kind: kind, gateway: gateway)
+    }
+
+    /// Ends the gateway's session, then the route it used.
+    func close() {
+        gateway?.close()
+        route?.close()
     }
 }
 
@@ -82,7 +91,7 @@ public final class MediaFeedSession: FeedSession {
     private let makePlayer: @MainActor (FeedMedia) -> any FeedPlayer
     private var refusal: FeedFailure?
     private var preparation: Task<Void, Never>?
-    private var route: PlaybackRoute?
+    private var media: FeedMedia?
     private var closed = false
 
     public init(
@@ -110,8 +119,7 @@ public final class MediaFeedSession: FeedSession {
     private func resolved(_ media: Result<FeedMedia, FeedRefusal>) {
         guard !closed else {
             if case .success(let media) = media {
-                media.gateway?.close()
-                media.route?.close()
+                media.close()
             }
             return
         }
@@ -120,7 +128,7 @@ public final class MediaFeedSession: FeedSession {
             let player = makePlayer(media)
             player.changed = { [weak self] in self?.changed?() }
             self.player = player
-            route = media.route
+            self.media = media
         case .failure(let refused):
             refusal = refused.failure
         }
@@ -130,8 +138,8 @@ public final class MediaFeedSession: FeedSession {
     /// A feed whose route changed or was removed stops with that failure and
     /// sends nothing more.
     public func authorized() async -> Bool {
-        if let route, await !route.holds(), !closed, refusal == nil {
-            route.close()
+        if let route = media?.route, await !route.holds(), !closed, refusal == nil {
+            media?.close()
             refusal = route.failure
             changed?()
         }
@@ -144,7 +152,7 @@ public final class MediaFeedSession: FeedSession {
         changed = nil
         preparation?.cancel()
         player?.changed = nil
-        defer { route?.close() }
+        defer { media?.close() }
         return player?.close() ?? true
     }
 }

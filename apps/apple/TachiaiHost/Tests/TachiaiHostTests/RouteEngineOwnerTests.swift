@@ -68,6 +68,29 @@ final class RouteEngineOwnerTests: XCTestCase {
         XCTAssertEqual(bridge.take(), ["close 1", "end 1"])
     }
 
+    /// A use that began before the app was away ends, and no longer counts.
+    func testReturningToTheAppStartsNewEngines() async throws {
+        let owner = owner(idle: .milliseconds(50))
+        let route = try route(TestRoute.wireGuard())
+        let before = try await owner.open(route, for: .playback)
+        await owner.closeAll()
+        let after = try await owner.open(route, for: .playback)
+        XCTAssertEqual(bridge.take(), ["start 1", "listen 1", "end 1", "start 2", "listen 2"])
+        try await before.close()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(bridge.take(), ["close 1"], "the new engine is still in use")
+        try await after.close()
+        await eventually { bridge.take().contains("end 2") }
+    }
+
+    func testAClosedRouteIsNotUsedAgain() async throws {
+        let open = try await owner().open(try route(TestRoute.socks5), for: .playback)
+        XCTAssertTrue(open.isOpen)
+        bridge.fail(["close"])
+        try? await open.close()
+        XCTAssertFalse(open.isOpen)
+    }
+
     func testOtherSettingsForTheSameKeysWaitForTheEngine() async throws {
         let owner = owner(idle: .seconds(60))
         let used = try await owner.open(try route(TestRoute.wireGuard()), for: .playback)

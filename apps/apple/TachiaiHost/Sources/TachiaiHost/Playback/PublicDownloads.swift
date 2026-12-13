@@ -21,7 +21,8 @@ public final class PublicDownloads: NSObject, PublicFiles, URLSessionTaskDelegat
         configuration.urlCredentialStorage = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.timeoutIntervalForRequest = Double(nativeHostLimits().httpsGetTimeoutMs) / 1000
-        path.apply(to: configuration)
+        guard let proxies = try? path.proxies() else { return nil }
+        configuration.proxyConfigurations = proxies
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: address)

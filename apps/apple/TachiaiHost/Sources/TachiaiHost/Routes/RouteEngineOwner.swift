@@ -96,8 +96,8 @@ public actor RouteEngineOwner {
             guard let keys = info.conflictKey else { throw .failed }
             let identity = identities[keys] ?? RouteIdentity(idle: idle, log: log)
             identities[keys] = identity
-            let listener = try await identity.open(info.configurationKey, access) { try bridge.wireGuard(transport) }
-            return OpenRoute(listener, access, identity)
+            let lease = try await identity.open(info.configurationKey, access) { try bridge.wireGuard(transport) }
+            return OpenRoute(lease.listener, access) { try await identity.close(lease) }
         // These only listen; they reach their proxy with each connection.
         case .httpConnect: return try Self.direct(access) { try bridge.httpProxy(transport, access) }
         case .socks5: return try Self.direct(access) { try bridge.socks5(transport, access) }
@@ -106,24 +106,38 @@ public actor RouteEngineOwner {
     }
 
     /// Closes the engines nobody uses without waiting. The app calls it as it
-    /// leaves the screen: iOS ends a suspended app's connections, and a use
-    /// after its return would join an engine that no longer reaches its peer.
+    /// leaves the screen.
     public func closeIdle() async {
         for identity in identities.values { await identity.closeIdle() }
+    }
+
+    /// Closes every engine, so that the next use starts a new one. The app
+    /// calls it as it returns to the screen, before anything new is asked for:
+    /// iOS may have ended a suspended app's sockets, and an engine does not say
+    /// that it lost them. What still used one fails.
+    public func closeAll() async {
+        for identity in identities.values { await identity.closeAll() }
     }
 
     private static func direct(
         _ access: RouteAccess, start: () throws -> any RouteListener
     ) throws(RouteStartFailure) -> OpenRoute {
         guard let listener = try? start() else { throw .failed }
-        return OpenRoute(listener, access, nil)
+        return OpenRoute(listener, access) { try listener.close() }
     }
 }
 
 /// The engine of one pair of WireGuard keys and its uses. The bridge's calls
 /// may wait, so they run one at a time on a queue of their own.
 private actor RouteIdentity {
+    /// One use of an engine, which may have been closed since.
+    struct Lease: Sendable {
+        let listener: any RouteListener
+        fileprivate let engine: Int
+    }
+
     private struct Held {
+        let number: Int
         let configuration: String
         let engine: any RouteEngine
         var leases: Int32 = 0
@@ -139,6 +153,7 @@ private actor RouteIdentity {
     private let idle: Duration
     private let log: @Sendable (String) -> Void
     private var held: Held?
+    private var started = 0
 
     init(idle: Duration, log: @escaping @Sendable (String) -> Void) {
         self.idle = idle
@@ -147,7 +162,7 @@ private actor RouteIdentity {
 
     func open(
         _ configuration: String, _ access: RouteAccess, start: @Sendable () throws -> any RouteEngine
-    ) throws(RouteStartFailure) -> any RouteListener {
+    ) throws(RouteStartFailure) -> Lease {
         let view = held.map {
             HeldRouteEngine(
                 configuration: $0.configuration, leases: $0.leases, job: false, cleanupUnconfirmed: $0.unconfirmed)
@@ -160,40 +175,46 @@ private actor RouteIdentity {
             engine = held
         case .start, .replace, .revokeJob:
             guard retire() else { throw .refused(.cleanupUnconfirmed) }
-            do { engine = Held(configuration: configuration, engine: try start()) } catch { throw .failed }
+            started += 1
+            do { engine = Held(number: started, configuration: configuration, engine: try start()) } catch { throw .failed }
             log(RouteLog.event("ENGINE_STARTED"))
         }
         engine.leases += 1
         engine.uses += 1
         held = engine
         log(RouteLog.event("LEASE_OPENED", leases: engine.leases))
-        do { return try engine.engine.listen(access) } catch {
-            release()
+        do { return Lease(listener: try engine.engine.listen(access), engine: engine.number) } catch {
+            release(engine.number)
             throw .failed
         }
     }
 
-    func close(_ listener: any RouteListener) throws {
-        defer { release() }
-        try listener.close()
+    func close(_ lease: Lease) throws {
+        defer { release(lease.engine) }
+        try lease.listener.close()
     }
 
     /// An engine nobody uses is closed after the core's wait, which covers a
     /// quick reopening.
-    private func release() {
-        guard held != nil else { return }
+    private func release(_ engine: Int) {
+        guard held?.number == engine else { return }
         held?.leases -= 1
         let left = held?.leases ?? 0, uses = held?.uses
         log(RouteLog.event("LEASE_CLOSED", leases: left))
         guard left == 0 else { return }
         Task {
             try? await Task.sleep(for: idle)
-            if held?.uses == uses { closeIdle() }
+            if held?.number == engine, held?.uses == uses { closeIdle() }
         }
     }
 
     func closeIdle() {
         if let held, held.leases == 0, !held.unconfirmed { retire() }
+    }
+
+    /// An engine closes the uses it has left.
+    func closeAll() {
+        if let held, !held.unconfirmed { retire() }
     }
 
     /// Closes the engine, if there is one; false when that was not confirmed.
@@ -219,20 +240,34 @@ public actor OpenRoute {
 
     private nonisolated let listener: any RouteListener
     private nonisolated let access: RouteAccess
-    /// The engine it shares; nil when the listener is the whole route.
-    private let identity: RouteIdentity?
+    private let end: @Sendable () async throws -> Void
     private var closing: Task<Void, any Error>?
+    private nonisolated let open = Open()
 
-    fileprivate init(_ listener: any RouteListener, _ access: RouteAccess, _ identity: RouteIdentity?) {
-        self.listener = listener
-        self.access = access
-        self.identity = identity
+    private final class Open: @unchecked Sendable {
+        private let lock = NSLock()
+        private var open = true
+        func end() { lock.withLock { open = false } }
+        var now: Bool { lock.withLock { open } }
     }
 
+    fileprivate init(_ listener: any RouteListener, _ access: RouteAccess, end: @escaping @Sendable () async throws -> Void) {
+        self.listener = listener
+        self.access = access
+        self.end = end
+    }
+
+    /// Whether new sessions may still use it. Another route's listener may get
+    /// its port once it is closed.
+    nonisolated var isOpen: Bool { open.now }
+
     #if canImport(Network)
-    /// For a `URLSessionConfiguration` or a `WKWebsiteDataStore`: every request
-    /// goes through the route or fails.
-    public nonisolated var proxy: ProxyConfiguration {
+    /// For a `URLSessionConfiguration`: every request of the session goes
+    /// through the route or fails. The session must end before the route is
+    /// closed. A `WKWebsiteDataStore` sends its pages' requests through it, but
+    /// not those WebKit makes for encrypted media keys (#1563).
+    public nonisolated func proxy() throws(RouteRefused) -> ProxyConfiguration {
+        guard isOpen else { throw .denied }
         var proxy = ProxyConfiguration(
             httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: listener.port) ?? .any))
         proxy.applyCredential(username: access.username, password: access.password)
@@ -244,9 +279,8 @@ public actor OpenRoute {
     /// Ends its connections; requests that use it fail from then on. A
     /// repeated call reports the first one's outcome.
     public func close() async throws {
-        let closing = closing ?? Task {
-            if let identity { try await identity.close(listener) } else { try listener.close() }
-        }
+        open.end()
+        let closing = closing ?? Task { [end] in try await end() }
         self.closing = closing
         try await closing.value
     }

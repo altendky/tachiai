@@ -45,6 +45,7 @@ struct StreamsScreen: View {
         // The accounts first: a request made while the app is away is refused.
         .task(id: scenePhase == .background) {
             let here = scenePhase != .background
+            if here { await Self.engines.closeAll() }
             await Self.providers.accounts.setForeground(here)
             if !here { await Self.engines.closeIdle() }
             if !Task.isCancelled { foreground = here }

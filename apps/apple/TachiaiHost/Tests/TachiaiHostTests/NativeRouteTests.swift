@@ -18,7 +18,8 @@ final class NativeRouteTests: XCTestCase {
     /// Whether a request through the route got an answer.
     private func answered(_ open: OpenRoute, _ host: String) async -> Bool {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.proxyConfigurations = [open.proxy]
+        // What a session that kept its proxy would do after the route closed.
+        configuration.proxyConfigurations = [proxy]
         configuration.timeoutIntervalForRequest = 5
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }

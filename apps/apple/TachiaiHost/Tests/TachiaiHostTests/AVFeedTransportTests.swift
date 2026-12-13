@@ -109,6 +109,29 @@ final class AVFeedTransportTests: XCTestCase {
         XCTAssertTrue(both { !$0.playRequested && $0.ready })
     }
 
+    /// Timing's steps, and an alignment as two marks ask for it.
+    func testTimingMovesTheFeedsApart() async throws {
+        let replay = FeedMedia(address: TestMedia.replay, kind: .replay)
+        try await play([.a: (replay, 10_000), .b: (replay, 10_000)])
+        var expected = offset
+        for (step, kind) in [
+            (250, TimingStepKind.nudge(deltaMs: 250)), (5_000, .nudge(deltaMs: 5_000)), (-1_000, .nudge(deltaMs: -1_000)),
+            (-3_000, .align(deltaMs: -3_000, requestedDeltaMs: -3_000)),
+        ] {
+            XCTAssertEqual(transport.adjust(kind), .requested)
+            XCTAssertTrue(both { !$0.playRequested })
+            try await wait("a step of \(step) ms") { !transport.busy }
+            log("a step of \(step) ms")
+            expected += Int64(step)
+            XCTAssertEqual(transport.pair?.settlement?.deltaMs, Int64(step))
+            try await wait("playing on") { both(\.playing) }
+            XCTAssertEqual(Double(offset), Double(expected), accuracy: 150, "\(step)")
+            // Seeks are exact, so what they miss does not add up.
+            expected = offset
+        }
+        XCTAssertEqual(transport.pair?.requestedMs, 1_250)
+    }
+
     func testALivePairMovesOnItsContentsClock() async throws {
         // A skip stays 5 s inside the window, so it needs a longer one.
         server = try LiveServer(window: 30)
@@ -135,6 +158,14 @@ final class AVFeedTransportTests: XCTestCase {
         try await wait("playing on") { both(\.playing) }
         XCTAssertEqual(Double(offset), Double(before), accuracy: 300)
         XCTAssertTrue(atLive(.a) && !atLive(.b))
+
+        // A step holds a live feed back within its window.
+        let apart = offset
+        XCTAssertEqual(transport.adjust(.nudge(deltaMs: -1_000)), .requested)
+        try await wait("a step") { !transport.busy }
+        log("live pair after a step")
+        try await wait("playing on") { both(\.playing) }
+        XCTAssertEqual(Double(offset), Double(apart) - 1_000, accuracy: 300)
 
         // Back to live moves the other alone.
         transport.catchUp(.b)

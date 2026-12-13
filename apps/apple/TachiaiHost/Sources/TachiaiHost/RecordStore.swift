@@ -81,10 +81,40 @@ public actor RecordStore {
         return content
     }
 
-    /// Replaces the record. An interrupted write leaves the earlier one.
+    /// Replaces the record. An interrupted write leaves the earlier one, and
+    /// a stored record whose key is gone is never written over.
     public func write(_ content: Data, to record: Record) throws(RecordError) {
+        try write(content, to: record, replacing: false)
+    }
+
+    /// Replaces the record with what `change` makes of its content (nil: none
+    /// is stored), or leaves it when `change` gives no content, with no other
+    /// read or write of it between. Only `replacing`, for what the user asked
+    /// to replace, also writes over a record that cannot be read: `change`
+    /// then gets the error.
+    func update<T: Sendable>(
+        _ record: Record, replacing: Bool = false,
+        _ change: @Sendable (Result<Data?, RecordError>) throws -> (Data?, T)
+    ) throws -> T {
+        let stored: Result<Data?, RecordError>
+        do throws(RecordError) { stored = .success(try read(record)) } catch {
+            guard replacing else { throw error }
+            stored = .failure(error)
+        }
+        let (content, result) = try change(stored)
+        if let content { try write(content, to: record, replacing: replacing) }
+        return result
+    }
+
+    private func write(_ content: Data, to record: Record, replacing: Bool) throws(RecordError) {
         guard content.count <= record.limit else { throw .tooLarge }
-        let key = if let stored = try keys.find(record.name) { stored } else { try keys.create(record.name) }
+        let key: SymmetricKey
+        if let stored = try keys.find(record.name) {
+            key = stored
+        } else {
+            guard replacing || !FileManager.default.fileExists(atPath: file(record).path) else { throw .keyMissing }
+            key = try keys.create(record.name)
+        }
         // A fresh random nonce each time. `combined` exists for a 12-byte nonce.
         guard let sealed = try? AES.GCM.seal(content, using: key, authenticating: binding(record)).combined
         else { throw .unreadable }

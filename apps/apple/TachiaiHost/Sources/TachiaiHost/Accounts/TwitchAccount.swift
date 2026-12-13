@@ -70,6 +70,10 @@ public actor TwitchAccount {
         /// Until then Twitch's hourly validation, or the pair's own expiry,
         /// is not yet due.
         let deadlineMs: Int64
+        /// The record it came from, and its deadline on the wall clock, where
+        /// a pair's own expiry does not move with each reading of the clocks.
+        let generation: String
+        let wallDeadlineMs: Int64
     }
 
     /// One check under way.
@@ -101,6 +105,8 @@ public actor TwitchAccount {
     private var request: Task<TwitchAnswer, any Error>?
     /// When a check a playing feed asked for may run again.
     private var maintenanceDueMs: Int64 = 0
+    /// That check was made, and the pair's expiry leaves no later one.
+    private var maintained = false
     private var maintaining = false
 
     init(
@@ -221,10 +227,12 @@ public actor TwitchAccount {
     func connected() -> Bool {
         let now = clock.monotonicMs()
         guard let lease, now < lease.deadlineMs else { return false }
-        if foreground, !maintaining, now >= maintenanceDueMs {
+        if foreground, !maintaining, !maintained, now >= maintenanceDueMs {
             maintaining = true
+            maintained = true
             Task {
                 if await validate().state == .temporaryFailure {
+                    maintained = false
                     maintenanceDueMs = twitchMaintenanceRetryAtMs(nowMs: clock.monotonicMs())
                 }
                 maintaining = false
@@ -418,7 +426,15 @@ public actor TwitchAccount {
         }
         let deadline = min(freshUntilMs, remaining.map { now + $0 } ?? .max)
         guard deadline > now else { return twitchSessionOutcome(event: .unverified(refused: false)) }
-        lease = Lease(token: pair.access, validatedAtMs: validatedAtMs, deadlineMs: deadline)
+        let wallDeadline = min(wall + (freshUntilMs - now), pair.expiresAtMs ?? .max)
+        maintained = lease.map {
+            twitchMaintenanceAttempted(
+                attempted: maintained, samePair: $0.generation == pair.generation, previousDeadlineMs: $0.wallDeadlineMs,
+                deadlineMs: wallDeadline)
+        } ?? false
+        lease = Lease(
+            token: pair.access, validatedAtMs: validatedAtMs, deadlineMs: deadline, generation: pair.generation,
+            wallDeadlineMs: wallDeadline)
         maintenanceDueMs = twitchMaintenanceDueMs(validatedMs: validatedAtMs, deadlineMs: deadline)
         return TwitchSessionOutcome(state: .connected, failure: nil)
     }
@@ -467,7 +483,8 @@ public actor TwitchAccount {
             // Twitch is asked to revoke a token this sign-in did not keep,
             // however it ended; nothing stops that request.
             Task {
-                let stored = try? await grants.read()
+                // A record that cannot be read may hold this token.
+                guard let stored = try? await grants.read() else { return }
                 let saved = if case .pair(let pair) = stored { pair.access == issued } else { false }
                 if twitchSignInRevokes(tokenIssued: true, tokenSaved: saved) { _ = await revoke(issued) }
             }

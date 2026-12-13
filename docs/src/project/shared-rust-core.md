@@ -1714,7 +1714,7 @@ turned into vectors under `conformance/accounts`:
 | ABEMA foreground retries | `abema_renewal_retry_reason`, `abema_renewal_retry_apply` | `AbemaRenewalRetryLoop` |
 | ABEMA renewal admission (#1553) | `abema_renewal_admission_apply`, `abema_renewal_admission_config` (`AbemaRenewalAdmissionState`: the readiness memo, each instance's foreground retries and each work's scope in one state; a request's facts in Android's order: a quarantined instance, claimed work to join, the route owner, the record's revision, the record, its consistency, the renewal lead, the snapshot, then the retries, then the memo) | `AbemaRenewalReadinessCoordinator` (one lock; values, tickets and diagnostics by work number, scopes by opaque id), `AbemaRenewalRetryLoop`, `AndroidAbemaRenewalReadiness.reserve` (reads each fact when asked) |
 | ABEMA renewal timer | `abema_renewal_timer_result` (an attempt's result from the readiness status it observed, #1374), `abema_renewal_timer_retries`, `abema_renewal_timer_wait_ms` | `AbemaRenewalTimer` |
-| Twitch schedule and limits | `twitch_account_policy`, `twitch_maintenance_due_ms`, `twitch_maintenance_retry_at_ms`, `twitch_validation_proof`, `twitch_validation_deadline_ms`, `twitch_admission_deadline_ms` | `TwitchCatalogMaintenanceCoordinator`, `TwitchCatalogSession`, the HTTP transports |
+| Twitch schedule and limits | `twitch_account_policy`, `twitch_maintenance_due_ms`, `twitch_maintenance_retry_at_ms`, `twitch_maintenance_attempted` (#1604), `twitch_validation_proof`, `twitch_validation_deadline_ms`, `twitch_admission_deadline_ms` | `TwitchCatalogMaintenanceCoordinator`, `TwitchCatalogSession`, the HTTP transports |
 | Twitch grant expiry (#1552) | `twitch_refresh_acceptance` (a refreshed token's deadlines, the refresh twin of `twitch_device_acceptance`), `twitch_validated_expiry` (the earlier of the token's and the validation's stated expiry, whether it has passed, the same moment on the wall clock and how long the validation keeps the grant fresh; also the sign-in's), `twitch_expiry_tightens` (a validation saves only a sooner bound) | `TwitchCatalogSession.accept`; the web's `acceptedExpiry` for a sign-in (`twitch-app-account.ts`), which passes the wall clock for both clocks; a saved pair's through `twitch_upkeep_apply` (#1605) |
 | Twitch account upkeep (#1605) | `twitch_upkeep_apply` (`TwitchUpkeepState`, `TwitchUpkeepEvent`, `TwitchUpkeepAction`): the order of a saved account's validation, refresh and revocation, of the markers and other writes between them, and what each answer, lost request or failed write leaves | `TwitchCatalogSession` (`validateInternal`, `refreshed`, `revokeRetiring`) and `TwitchCatalogGrantStore` (`refresh`, `tightenProviderExpiry`, `revokeRetiring`); the web's account (`twitch-app-account.ts`) |
 | Twitch validation and refresh | `twitch_validation_plan`, `twitch_validation_status`, `twitch_auth_failure_reconnects` | `TwitchCatalogSession` |
@@ -1747,7 +1747,9 @@ turned into vectors under `conformance/accounts`:
   when an attempt ended in a temporary failure, a stop or a timeout.
 - **Twitch maintenance.** A validated grant is fresh for an hour or until the
   provider's own deadline. Scheduled validation is due 5 minutes before (at
-  most half the span) and retries a minute after a temporary failure. A
+  most half the span) and retries a minute after a temporary failure. A pair
+  whose own expiry a validation left in place is not validated on schedule
+  again. A
   passed provider expiry or a 401 refreshes; other statuses than 200, 400 and
   401 are temporary and never retire a grant. Rejections, expiry and client,
   user or scope mismatches require reconnecting.

@@ -9,6 +9,16 @@ extension EnvironmentValues {
     @Entry var inForeground = false
 }
 
+extension View {
+    /// VoiceOver reads `text` when it appears or changes (Android's polite
+    /// live region).
+    func announces(_ text: String?) -> some View {
+        onChange(of: text, initial: true) { _, now in
+            if let now { AccessibilityNotification.Announcement(now).post() }
+        }
+    }
+}
+
 /// A section's heading with its help and, before that, its action.
 struct SettingsSection<Action: View>: View {
     let title: String

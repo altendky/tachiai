@@ -125,6 +125,22 @@ final class TwitchAccountTests: XCTestCase {
         XCTAssertEqual(state, .reconnectRequired)
     }
 
+    func testATokenInARecordThatCannotBeReadIsNotRevoked() async {
+        let server = FakeAccountServer()
+        let app = await launch(server)
+        let account = await app.account
+        await server.next(.validate, .heldAfter)
+        let end = Task { await account.connect { _ in } }
+        await eventually { await server.count(.validate) == 1 }
+        keys.refuse(.keyUnavailable(status: -25308))
+        await server.release()
+        _ = await end.value
+        // The check after a sign-in has ended by then.
+        try? await Task.sleep(for: .milliseconds(50))
+        let revocations = await server.count(.revoke)
+        XCTAssertEqual(revocations, 0)
+    }
+
     func testReconnectingRevokesTheEarlierToken() async {
         let server = FakeAccountServer()
         let app = await connected(server)
@@ -441,6 +457,26 @@ final class TwitchAccountTests: XCTestCase {
         _ = await app.account.forget()
         connected = await app.accounts.connected(AccountLaunch.instance)
         XCTAssertFalse(connected)
+    }
+
+    func testAPairNearItsExpiryIsValidatedOnce() async {
+        let server = FakeAccountServer()
+        let app = await connected(server)
+        // Twitch states four hours: within the last one, freshness ends with
+        // the pair.
+        clock.advance(14_400_000 - 600_000)
+        let state = await state(app)
+        XCTAssertEqual(state, .connected)
+        let before = await server.count(.validate)
+        for _ in 0..<55 {
+            clock.advance(10_000)
+            let connected = await app.accounts.connected(AccountLaunch.instance)
+            XCTAssertTrue(connected)
+            try? await Task.sleep(for: .milliseconds(5))
+            await app.account.settled()
+        }
+        let after = await server.count(.validate)
+        XCTAssertEqual(after, before + 1)
     }
 
     func testAnAnonymousTokenIsNeverGiven() async {

@@ -136,6 +136,7 @@ public actor RecordStore {
             defer { try? handle.close() }
             try handle.synchronize()
             guard rename(temporary.path, file(record).path) == 0 else { throw RecordError.fileUnavailable }
+            try syncDirectory()
         }
     }
 
@@ -162,7 +163,10 @@ public actor RecordStore {
                 try Data().write(to: mark, options: Self.protection)
             } else if FileManager.default.fileExists(atPath: mark.path) {
                 try FileManager.default.removeItem(at: mark)
+            } else {
+                return
             }
+            try syncDirectory()
         }
     }
 
@@ -199,6 +203,19 @@ public actor RecordStore {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try directory.setResourceValues(values)
+    }
+
+    // Until the directory is on disk too, a power loss may bring an earlier
+    // file back, and with it a refresh token already used.
+    private func syncDirectory() throws {
+        let descriptor = open(directory.path, O_RDONLY)
+        guard descriptor >= 0 else { throw RecordError.fileUnavailable }
+        defer { close(descriptor) }
+        #if canImport(Darwin)
+        // `fsync` alone may leave the change in the drive's own cache.
+        if fcntl(descriptor, F_FULLFSYNC) == 0 { return }
+        #endif
+        guard fsync(descriptor) == 0 else { throw RecordError.fileUnavailable }
     }
 
     private func files<T>(_ operation: () throws -> T) throws(RecordError) -> T {

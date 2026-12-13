@@ -27,10 +27,14 @@ struct TwitchPage: View {
                             .font(.caption)
                             .foregroundStyle(Palette.muted)
                     }
-                    if page.names != nil { TwitchAccountSection(page: page) }
+                    if page.accountRead {
+                        TwitchAccountSection(page: page)
+                    } else if page.names != nil {
+                        Text(page.accountPending)
+                    }
                     if let message = page.message {
                         Text(message)
-                        if page.canRetry {
+                        if page.offersRetry {
                             ActionButton(title: settingsText(line: .retry).render()) { Task { await page.read() } }
                         }
                     }
@@ -83,18 +87,19 @@ private struct TwitchAccountSection: View {
     var body: some View {
         let account = page.account
         let controls = account.controls
+        let enabled = page.accountEnabled
         VStack(alignment: .leading, spacing: 4) {
             SettingsSection(
                 title: settingsText(line: .twitchAccount).render(), help: settingsText(line: .twitchAccountHelp).render())
             Text(account.status)
             HStack(spacing: 8) {
                 ActionButton(title: settingsText(line: account.saved ? .reconnectTwitch : .connectTwitch).render()) { page.connect() }
-                    .disabled(!controls.connect)
-                action(.validateAccount, controls.validate) { page.validate() }
+                    .disabled(!enabled || !controls.connect)
+                action(.validateAccount, enabled && controls.validate) { page.validate() }
             }
             HStack(spacing: 8) {
-                action(.forgetAccount, controls.forget) { page.forget() }
-                action(.cancel, controls.cancel) { page.cancel() }
+                action(.forgetAccount, enabled && controls.forget) { page.forget() }
+                action(.cancel, enabled && controls.cancel) { page.cancel() }
             }
             if let activation = account.activation {
                 VStack(alignment: .leading, spacing: 4) {
@@ -105,6 +110,7 @@ private struct TwitchAccountSection: View {
                         guard let url = URL(string: activation.link) else { return account.browserUnavailable() }
                         openURL(url) { opened in if !opened { account.browserUnavailable() } }
                     }
+                    .disabled(!enabled)
                 }
                 .id(Self.activation)
             }
@@ -230,6 +236,7 @@ private struct AddLinkSheet: View {
             }
         }
         .tint(Palette.primary)
+        .announces(streams.link?.error)
         .presentationDetents([.medium, .large])
         .interactiveDismissDisabled(streams.link?.saving == true)
     }
@@ -302,5 +309,6 @@ private struct NoticeBar: View {
         .padding(.vertical, 8)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
         .padding(16)
+        .announces(text)
     }
 }

@@ -372,8 +372,8 @@ Routes button is disabled, and its menu has no Screen sharing or Developer
 tools, because those pages do not exist there yet. Providers cannot be added,
 deleted, renamed or reordered, and ABEMA's row does not open. A Twitch
 provider's page has no name editing, Connection, text settings or Find streams,
-and its streams are reordered from their menu, not by dragging. Its viewer has no position row, skips, Live, Start over, Back to
-live, frame text or Setup pages, its Timing, Playback status and Quality are
+and its streams are reordered from their menu, not by dragging. Its viewer has
+no position row, skips, Live, Start over, Back to live, frame text or Setup pages, its Timing, Playback status and Quality are
 disabled, and a failed feed is retried only by hand. These
 are temporary gaps of an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
@@ -388,9 +388,9 @@ processes. It passes Android's inputs to `twitch_upkeep_apply`: the same time
 limit, no revocation of a leftover token at a check, and a Forget whose cleared
 record keeps its token until it is revoked. Leaving the app stops a check as on
 Android, so a refresh already sent then needs reconnecting
-([#1618](https://github.com/altendky/tachiai/issues/1618)). Cancel on the
-provider's page does not stop a check's request, as it does on Android: the next
-check waits for its answer.
+([#1618](https://github.com/altendky/tachiai/issues/1618)). Android's Cancel also
+stops a check's request. Here the request goes on, and the next check waits for
+its answer.
 
 It plays a feed with AVPlayer, where Android uses Media3. AVPlayer is
 given the media's address and fetches everything itself, so the core admits

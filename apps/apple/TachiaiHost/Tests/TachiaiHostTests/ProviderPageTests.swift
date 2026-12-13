@@ -65,9 +65,13 @@ final class ProviderPageTests: XCTestCase {
         page.connect()
         XCTAssertNil(page.streams)
         XCTAssertEqual(page.message, settingsText(line: .updatingProviderAccess).render())
+        XCTAssertTrue(page.offersRetry)
+        await page.read()
+        XCTAssertNil(page.streams)
         await eventually { page.account.activation != nil }
         XCTAssertEqual(page.account.activation?.userCode, "ABCDWXYZ")
-        XCTAssertEqual(page.account.progressLine, twitchSignInProgressText(progress: .waiting).render())
+        let waiting = twitchSignInProgressText(progress: .waiting).render()
+        await eventually { page.account.progressLine == waiting }
         // The browser covers the app and the user returns.
         page.leave()
         await page.enter()
@@ -75,6 +79,9 @@ final class ProviderPageTests: XCTestCase {
         await server.release()
         await settle()
         XCTAssertNil(page.account.activation)
+        // The account was read again, which leaves no line of the sign-in.
+        XCTAssertNil(page.account.progressLine)
+        XCTAssertNil(page.account.message)
         XCTAssertTrue(page.account.saved)
         XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
         XCTAssertEqual(page.account.controls, TwitchAccountControls(connect: true, validate: true, forget: true, cancel: false))
@@ -91,7 +98,39 @@ final class ProviderPageTests: XCTestCase {
         XCTAssertNil(page.account.activation)
         XCTAssertTrue(page.account.saved)
         XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .needsReconnection).render())
-        XCTAssertEqual(page.account.progressLine, twitchSignInProgressText(progress: .cancelled).render())
+        XCTAssertNil(page.account.progressLine)
+        XCTAssertNil(page.account.message)
+    }
+
+    func testForgettingLeavesNoLineOfTheSignIn() async {
+        _ = await open(FakeAccountServer())
+        await connect()
+        page.forget()
+        await settle()
+        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .missing).render())
+        XCTAssertNil(page.account.progressLine)
+        XCTAssertNil(page.account.message)
+    }
+
+    func testCancellingTheAutomaticCheckReadsThePageAgain() async {
+        let server = FakeAccountServer()
+        _ = await open(server)
+        await connect()
+        await server.next(.validate, .heldBefore)
+        let before = await server.count(.validate)
+        page.leave()
+        await page.enter()
+        await eventually { page.account.controls.cancel }
+        page.cancel()
+        XCTAssertNil(page.streams)
+        XCTAssertFalse(page.account.busy)
+        // The stopped check still has its turn until Twitch answers.
+        await server.release()
+        await settle()
+        XCTAssertNotNil(page.streams)
+        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+        let after = await server.count(.validate)
+        XCTAssertGreaterThan(after, before)
     }
 
     func testAForgetThatCouldNotClearHoldsThePage() async {
@@ -100,11 +139,15 @@ final class ProviderPageTests: XCTestCase {
         await connect()
         keys.refuse(.keyUnavailable(status: -25308))
         page.forget()
-        await eventually { !page.account.busy }
+        await settle()
         XCTAssertTrue(page.holds)
         var closes = await page.close()
         XCTAssertFalse(closes)
         XCTAssertEqual(page.message, settingsText(line: .accountChangesUnconfirmed).render())
+        XCTAssertTrue(page.offersRetry)
+        await page.read()
+        await settle()
+        XCTAssertTrue(page.holds)
         XCTAssertEqual(page.account.controls, TwitchAccountControls(connect: false, validate: false, forget: true, cancel: false))
 
         keys.refuse(nil)
@@ -112,7 +155,6 @@ final class ProviderPageTests: XCTestCase {
         await settle()
         XCTAssertFalse(page.holds)
         XCTAssertFalse(page.account.saved)
-        XCTAssertEqual(page.account.message, twitchForgetNoticeText(notice: .forgotten).render())
         closes = await page.close()
         XCTAssertTrue(closes)
     }

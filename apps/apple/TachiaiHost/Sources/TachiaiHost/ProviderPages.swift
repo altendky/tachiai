@@ -74,22 +74,25 @@ public struct ProviderList: Equatable, Sendable {
 
 /// One Twitch instance's page (the provider part of Android's
 /// `ManageStreamsActivity`): its account and its configured streams. The
-/// account's own actions close the streams, which are read again afterwards
-/// with what the account then allows.
+/// account's own actions close the streams; once one ends, the account and the
+/// streams are read again.
 @MainActor
 @Observable
 public final class ProviderPage {
     public let account: TwitchAccountModel
     /// The instance's names; nil until it is read.
     public private(set) var names: ProviderDisplayNames?
+    /// The instance was read since the page opened or an action ended, so its
+    /// account can be shown.
+    public private(set) var accountRead = false
     /// Its configured streams, once they are being read.
     public private(set) var streams: StreamManagement?
     /// Shown in place of the streams.
     public private(set) var message: String?
-    /// The message comes from a failed read, which can be repeated.
-    public private(set) var canRetry = false
     /// The page is waiting for an accepted change before it closes.
     public private(set) var leaving = false
+    /// The instance is being read.
+    private var reading = true
 
     @ObservationIgnored private let instance: String
     @ObservationIgnored private let accounts: TwitchAccounts
@@ -114,13 +117,22 @@ public final class ProviderPage {
         account.finished = { [weak self] in self?.acted() }
     }
 
+    /// Retry stands beside the message, except while the page is read. As on
+    /// Android, it does nothing until an action under way has ended.
+    public var offersRetry: Bool { message != nil && streams == nil && !reading }
+
+    /// The account's actions may be used.
+    public var accountEnabled: Bool { !reading && !leaving }
+
+    /// Stands for the account until it can be shown.
+    public var accountPending: String { accountActionsPendingText(checking: false).render() }
+
     // MARK: The page
 
     /// The page is on screen: it opened, or the app returned to it.
     public func enter() async {
         foreground = true
-        account.enter()
-        if !acting { await read() }
+        if acting { account.enter() } else { await read() }
     }
 
     /// The app left the screen. A sign-in goes on when the app returns.
@@ -157,33 +169,39 @@ public final class ProviderPage {
         closeStreams()
     }
 
-    /// Reads the instance and its streams.
+    /// Reads the instance, then its account and its streams.
     public func read() async {
+        guard foreground, !acting, !leaving else { return }
         closeStreams()
+        account.reset()
+        accountRead = false
+        reading = true
         let read = reads
         message = settingsText(line: .readingConfiguredStreams).render()
         do {
             let registry = try await records.providers()
-            guard reads == read, foreground else { return }
+            guard reads == read else { return }
+            reading = false
             guard let saved = registry.instances.first(where: { $0.id == instance }) else {
+                names = nil
                 message = settingsText(line: .instanceUnavailableReturn).render()
-                canRetry = true
                 return
             }
             names = saved.names
             guard !saved.routes.isEmpty else {
                 message = settingsText(line: .chooseRouteToUse).render()
-                canRetry = true
                 return
             }
             let streams = StreamManagement(instance: saved, catalog: catalog(), records: records, wallMs: wallMs)
             self.streams = streams
             message = nil
             streams.load()
+            accountRead = true
+            account.enter()
         } catch {
             guard reads == read else { return }
+            reading = false
             message = settingsText(line: .streamSettingsUnreadable).render()
-            canRetry = true
         }
     }
 
@@ -192,9 +210,10 @@ public final class ProviderPage {
     public func connect() { act { $0.connect() } }
     public func validate() { act { $0.validate() } }
     public func forget() { act { $0.forget() } }
-    public func cancel() { account.cancel() }
+    public func cancel() { act { $0.cancel() } }
 
     private func act(_ action: (TwitchAccountModel) -> Void) {
+        guard accountEnabled else { return }
         acting = true
         closeStreams()
         message = settingsText(line: .updatingProviderAccess).render()
@@ -212,6 +231,6 @@ public final class ProviderPage {
         reads += 1
         streams?.close()
         streams = nil
-        canRetry = false
+        reading = false
     }
 }

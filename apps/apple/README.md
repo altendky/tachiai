@@ -75,7 +75,9 @@ keeps the records.
 | `TwitchGrantStore` | Its encrypted record, changed only from the record it read |
 | `TwitchAccountModel` | What the account's section of the page shows |
 
-Twitch's refresh tokens may work only once. A marker is stored before one is
+Each request to Twitch has its own connection, as on Android: one kept from
+before iOS suspended the app may be dead, and a sign-in's poll or a refresh sent
+over it would be lost. Twitch's refresh tokens may work only once. A marker is stored before one is
 sent, so it is never sent again, whatever stops the app:
 
 | The app ends or leaves | Afterwards |
@@ -83,7 +85,8 @@ sent, so it is never sent again, whatever stops the app:
 | while a saved account is validated | The account is unchanged |
 | after the marker is stored, before or after the refresh request | Reconnect needed |
 | after Twitch's answer, before the new tokens are saved | Reconnect needed |
-| after the new tokens are saved | The new tokens are used |
+| as the new tokens are saved | Ended: the new tokens are used. Left before the check sees the save: they are given up, reconnect needed |
+| after that check | The new tokens are used |
 | while the user approves a sign-in in the browser | Left: polling stops, and goes on when the app returns. Ended: the code is gone, reconnect needed |
 | after a Forget is accepted | Left: it goes on. Ended: the account is cleared, or stays unusable until Forget is repeated |
 

@@ -807,6 +807,7 @@ functions! {
     twitch_sign_in_outcome_text(failure);
     twitch_sign_in_progress_text(progress);
     twitch_maintenance_due_ms(validated_ms, deadline_ms);
+    twitch_maintenance_attempted(attempted, same_pair, previous_deadline_ms, deadline_ms);
     twitch_maintenance_retry_at_ms(now_ms);
     twitch_token_response(response);
     twitch_validation_deadline_ms(started_ms, provider_deadline_ms);

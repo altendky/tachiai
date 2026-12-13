@@ -15,7 +15,7 @@ public final class TwitchAccountModel {
     private var canForget = false
     private var accountStatus = TwitchAccountStatus.reading
     private var operation: TwitchAccountOperation?
-    /// The last sign-in's progress, kept until the next one.
+    /// The last sign-in's progress.
     private var progress: TwitchSignInProgress?
     private var code: TwitchActivation?
     /// What the last operation left to say.
@@ -71,6 +71,19 @@ public final class TwitchAccountModel {
         check()
     }
 
+    /// Begins anew, as when the page opens: its status is read again and what
+    /// the last operation left to say is gone.
+    func reset() {
+        cancelOperation()
+        foreground = false
+        ready = false
+        saved = false
+        canForget = false
+        accountStatus = .reading
+        progress = nil
+        message = nil
+    }
+
     /// The app left the screen.
     public func leave() {
         foreground = false
@@ -118,13 +131,10 @@ public final class TwitchAccountModel {
         check()
     }
 
-    /// Ends the operation and reads the account again: a cancelled Connect
-    /// has already replaced it.
     public func cancel() {
         guard controls.cancel else { return }
         cancelOperation()
         progress = .cancelled
-        check()
     }
 
     public func forget() {

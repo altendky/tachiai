@@ -22,12 +22,13 @@ struct Viewing {
     /// Twitch streams, with the tokens of the accounts connected in Providers.
     static func twitch(_ streams: ChosenStreams, access: any TwitchAccess) -> Viewing {
         let twitch = TwitchPlayback(access: access, exchange: TwitchConnection())
+        let joint = JointStart()
         return Viewing(
             streams: streams,
             open: { stream in
                 MediaFeedSession(
                     resolve: { () async throws(FeedRefusal) in try await twitch.media(for: stream).throughGateway() },
-                    authorized: { await twitch.connected(stream) }, makePlayer: AVFeedPlayer.init)
+                    authorized: { await twitch.connected(stream) }, makePlayer: { AVFeedPlayer($0, joint: joint) })
             }, previews: { TwitchScrubPreviews($0, exchange: TwitchConnection(), files: PublicDownloads()) })
     }
 
@@ -64,10 +65,11 @@ extension Viewing {
     static let testAccounts = UserDefaults.standard.string(forKey: "test-accounts")
 
     private static func playing(_ path: String, for streams: ChosenStreams) -> Viewing {
-        Viewing(streams: streams) { _ in
+        let joint = JointStart()
+        return Viewing(streams: streams) { _ in
             MediaFeedSession(
                 resolve: { () async throws(FeedRefusal) in FeedMedia(address: URL(filePath: path), kind: .replay) },
-                authorized: { true }, makePlayer: AVFeedPlayer.init)
+                authorized: { true }, makePlayer: { AVFeedPlayer($0, joint: joint) })
         }
     }
 }

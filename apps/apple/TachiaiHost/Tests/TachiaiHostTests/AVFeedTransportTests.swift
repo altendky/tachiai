@@ -67,7 +67,7 @@ final class AVFeedTransportTests: XCTestCase {
         transport = FeedTransport(
             paired: feeds.count == 2, nowMs: { Int64((ContinuousClock.now - start) / .milliseconds(1)) }, allowed: { true },
             acquireFocus: { true })
-        for (side, feed) in feeds { players[side] = AVFeedPlayer(feed.0) }
+        for (side, feed) in feeds { players[side] = AVFeedPlayer(feed.0, joint: nil) }
         try await wait("ready") { feeds.keys.allSatisfy { sample($0)?.ready == true } }
         for (side, feed) in feeds { if let at = feed.1 { XCTAssertNotNil(players[side]?.seek(toMs: at).movesToMs) } }
         try await wait("their starts") { feeds.keys.allSatisfy { sample($0)?.ready == true } }

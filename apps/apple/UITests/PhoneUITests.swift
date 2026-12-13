@@ -109,7 +109,7 @@ final class PhoneUITests: XCTestCase {
         feed("B").tap()
         XCTAssertGreaterThan(feed("B").frame.width, feed("A").frame.width)
         let placed = feed("A").frame
-        feed("A").press(
+        feed("A").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
             forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6)))
         XCTAssertLessThan(feed("A").frame.minX, placed.minX)
 

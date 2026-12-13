@@ -32,7 +32,8 @@ This writes the `TachiaiCore` package and `build/core/apple/licenses/`, which
 `Tachiai.xcodeproj` references. Run it again
 after any core change; UniFFI checks that the library and bindings
 match. Then open `Tachiai.xcodeproj` and run a scheme on a Simulator. A
-scheme's tests are its UI tests and `TachiaiHost`'s unit tests.
+scheme's tests are its UI tests and `TachiaiHost`'s unit tests (the
+`TachiaiHostTests` target).
 
 Each app bundles the notices of the Rust dependencies its slices link, the
 standard library's and Tachiai's own licenses as `tachiai-core-licenses/`, the

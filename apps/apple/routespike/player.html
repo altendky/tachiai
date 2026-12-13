@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Route spike player</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; }
+  video { width: 100%; height: 100%; }
+</style>
+<video playsinline controls></video>
+<script>
+  // Developer-only test page for #1563. The app polls state() and calls the
+  // other functions; everything returned is numbers and closed words.
+  const video = document.querySelector("video");
+  const events = {};
+  for (const name of ["playing", "pause", "waiting", "stalled", "error", "ended", "suspend"]) {
+    video.addEventListener(name, () => { events[name] = (events[name] || 0) + 1; });
+  }
+  let playOutcome = "none";
+  let audio = null;
+  let analyser = null;
+  let gain = null;
+
+  function start(source) {
+    video.src = source;
+    play();
+    return true;
+  }
+  function play() {
+    playOutcome = "pending";
+    video.play().then(() => { playOutcome = "ok"; }, (failure) => { playOutcome = failure.name; });
+    return true;
+  }
+  function level() {
+    if (!analyser) return null;
+    const samples = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(samples);
+    return samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
+  }
+  function state() {
+    const seekable = video.seekable;
+    const buffered = video.buffered;
+    return {
+      time: video.currentTime,
+      ready: video.readyState,
+      network: video.networkState,
+      paused: video.paused,
+      error: video.error ? video.error.code : 0,
+      width: video.videoWidth,
+      height: video.videoHeight,
+      seekStart: seekable.length ? seekable.start(0) : -1,
+      seekEnd: seekable.length ? seekable.end(seekable.length - 1) : -1,
+      bufferedEnd: buffered.length ? buffered.end(buffered.length - 1) : -1,
+      volume: video.volume,
+      muted: video.muted,
+      play: playOutcome,
+      events: Object.entries(events).map(([name, count]) => name + ":" + count).join(","),
+      audioContext: audio ? audio.state : "none",
+      level: level(),
+    };
+  }
+  function setVolume(value) { video.volume = value; return video.volume; }
+  function setMuted(value) { video.muted = value; return video.muted; }
+  // The page's own audio type, a web standard: "ambient" asks to mix.
+  function setSessionType(value) {
+    if (!navigator.audioSession) return "unsupported";
+    navigator.audioSession.type = value;
+    return navigator.audioSession.type;
+  }
+  function seekBy(seconds) { video.currentTime += seconds; return video.currentTime; }
+  function seekToEnd() { video.currentTime = video.seekable.end(video.seekable.length - 1); return video.currentTime; }
+  // Whether Web Audio can carry this element's sound, as a gain control would.
+  function connectAudio(value) {
+    audio = new AudioContext();
+    gain = audio.createGain();
+    gain.gain.value = value;
+    analyser = audio.createAnalyser();
+    audio.createMediaElementSource(video).connect(gain);
+    gain.connect(analyser);
+    gain.connect(audio.destination);
+    audio.resume();
+    return audio.state;
+  }
+  // A page-side player's loads: every part of an HLS clip by the page's own
+  // fetch. Only the routing matters, so the key's bytes are never read.
+  async function pageLoads(source) {
+    const seen = [];
+    const get = async (name, address) => {
+      try {
+        const answer = await fetch(address, { cache: "no-store" });
+        seen.push(name + " " + answer.status);
+        return answer;
+      } catch (failure) {
+        seen.push(name + " " + failure.name);
+        throw failure;
+      }
+    };
+    const uris = (text, base) =>
+      text.split("\n").filter((line) => line && !line.startsWith("#")).map((line) => new URL(line, base).href);
+    try {
+      const master = await get("master", source);
+      const media = uris(await master.text(), master.url)[0];
+      const playlist = await get("playlist", media);
+      const text = await playlist.text();
+      const key = text.match(/URI="([^"]+)"/);
+      if (key) await (await get("key", new URL(key[1], media).href)).body.cancel();
+      for (const segment of uris(text, media).slice(0, 3)) await (await get("segment", segment)).arrayBuffer();
+    } catch {
+      // The outcome list already says which load failed.
+    }
+    return seen.join(", ");
+  }
+  // Clear media fed to the video by the page, as such a player would.
+  async function playManaged(address) {
+    const Source = window.ManagedMediaSource || window.MediaSource;
+    const type = 'video/mp4; codecs="avc1.42c01e,mp4a.40.2"';
+    if (!Source) return "no media source";
+    if (!Source.isTypeSupported(type)) return "type unsupported";
+    const once = (target, name) =>
+      new Promise((resolve, reject) => {
+        target.addEventListener(name, resolve, { once: true });
+        setTimeout(() => reject(new Error(name)), 10000);
+      });
+    try {
+      const source = new Source();
+      video.disableRemotePlayback = true;
+      const opened = once(source, "sourceopen");
+      video.src = URL.createObjectURL(source);
+      await opened;
+      const buffer = source.addSourceBuffer(type);
+      const data = await (await fetch(address, { cache: "no-store" })).arrayBuffer();
+      const appended = once(buffer, "updateend");
+      buffer.appendBuffer(data);
+      await appended;
+      source.endOfStream();
+      play();
+      return window.ManagedMediaSource ? "ManagedMediaSource" : "MediaSource";
+    } catch (failure) {
+      return "failed " + failure.name + " " + failure.message.slice(0, 40);
+    }
+  }
+  // Whether the page can reach a public host at all.
+  async function reach(address) {
+    try {
+      await fetch(address, { mode: "no-cors", cache: "no-store" });
+      return "answered";
+    } catch (failure) {
+      return failure.name;
+    }
+  }
+  // Ordinary page requests: one answered directly and one redirected to
+  // another host.
+  async function ping(path) {
+    try {
+      const answer = await fetch(path, { cache: "no-store" });
+      return answer.ok ? await answer.text() : "http " + answer.status;
+    } catch (failure) {
+      return failure.name;
+    }
+  }
+</script>
+</html>

@@ -40,7 +40,7 @@ test('the main process loads the data model, which throws named errors and frees
 
 // electron-builder.yml places build/core/node at core/ inside app.asar. An
 // archive laid out the same way, read by Electron's own asar support.
-test('a packaged app loads the data model from inside its app archive', async () => {
+test('a packaged app loads the data model from inside its app archive', () => {
   // The real path, as Electron reports it (macOS's /var is /private/var).
   const staging = realpathSync.native(mkdtempSync(join(tmpdir(), 'tachiai-asar-')));
   try {
@@ -49,9 +49,13 @@ test('a packaged app loads the data model from inside its app archive', async ()
     cpSync(coreDirectory(false), join(app, 'core'), { recursive: true });
     cpSync(join(desktop, 'dist', 'core.js'), join(app, 'dist', 'core.js'));
     writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'tachiai-asar-check', type: 'module', main: 'dist/core.js' }));
-    const asar = createRequire(createRequire(import.meta.url).resolve('electron-builder'))('@electron/asar');
+    const asar = createRequire(createRequire(import.meta.url).resolve('electron-builder')).resolve('@electron/asar/bin/asar.js');
     const archive = join(staging, 'app.asar');
-    await asar.createPackage(app, archive);
+    // Packed by its own process, which ends only once the archive is written:
+    // createPackage resolves before that, and the calls below block this
+    // process, so the last files could be missing from the archive (#1601).
+    const packed = spawnSync(process.execPath, [asar, 'pack', app, archive], { encoding: 'utf8' });
+    assert.equal(packed.status, 0, packed.stderr);
     rmSync(app, { recursive: true });
     const script = `import(${JSON.stringify(pathToFileURL(join(archive, 'dist', 'core.js')).href)}).then(core => {
       const model = core.loadModel(core.coreDirectory(true));

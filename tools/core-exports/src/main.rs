@@ -13,7 +13,7 @@
 //! tachiai-core-exports --module tachiai_core=packages/core/src \
 //!     --module tachiai_model=packages/model/src --conformance conformance \
 //!     --output build/core/exports.json [--kotlin NAME=FILE]... [--swift NAME=FILE]... \
-//!     [--typescript NAME=FILE]...
+//!     [--typescript NAME=FILE]... [--swift-texts FILE]
 //! ```
 //!
 //! `exports.json` lists, for each function, its module, binding name,
@@ -21,6 +21,9 @@
 //! (`plain`, `bytes`, `opaque` or `void`) and thrown error type; and for each
 //! type its module and kind (`record`, `enum`, `error` or `opaque`). The
 //! Kotlin and JavaScript runners use it to convert vector values.
+//!
+//! `--swift-texts` writes the vectors' texts as Swift source, as Swift cannot
+//! call a function or build a value by name ([`swift_texts`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -30,6 +33,8 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 use syn::{Attribute, FnArg, Item, Pat, ReturnType, Type};
 
+mod swift_texts;
+
 #[derive(Default)]
 struct Arguments {
     modules: Vec<(String, PathBuf)>,
@@ -38,6 +43,7 @@ struct Arguments {
     kotlin: Vec<(String, PathBuf)>,
     swift: Vec<(String, PathBuf)>,
     typescript: Vec<(String, PathBuf)>,
+    swift_texts: Option<PathBuf>,
 }
 
 fn named(value: &str) -> Result<(String, PathBuf), String> {
@@ -61,6 +67,7 @@ fn parse_arguments() -> Result<Arguments, String> {
             "--kotlin" => parsed.kotlin.push(named(&value)?),
             "--swift" => parsed.swift.push(named(&value)?),
             "--typescript" => parsed.typescript.push(named(&value)?),
+            "--swift-texts" => parsed.swift_texts = Some(PathBuf::from(value)),
             _ => return Err(format!("unknown argument {flag}")),
         }
     }
@@ -100,6 +107,8 @@ struct Function {
     module: String,
     /// Binding (camelCase) parameter names and their kinds.
     parameters: Vec<(String, &'static str)>,
+    /// The first parameter's type: a text function's value.
+    value: Option<Type>,
     returns: &'static str,
     throws: Option<String>,
 }
@@ -107,6 +116,7 @@ struct Function {
 struct TypeExport {
     module: String,
     kind: &'static str,
+    item: Item,
 }
 
 #[derive(Default)]
@@ -192,6 +202,10 @@ fn collect(items: &[Item], module: &str, exports: &mut Exports, errors: &mut Vec
                 let function = Function {
                     module: module.to_owned(),
                     parameters: parameters(&item.sig.inputs),
+                    value: item.sig.inputs.first().and_then(|input| match input {
+                        FnArg::Typed(typed) => Some(typed.ty.as_ref().clone()),
+                        FnArg::Receiver(_) => None,
+                    }),
                     returns,
                     throws,
                 };
@@ -207,6 +221,7 @@ fn collect(items: &[Item], module: &str, exports: &mut Exports, errors: &mut Vec
                 let export = TypeExport {
                     module: module.to_owned(),
                     kind,
+                    item: item.clone(),
                 };
                 exports.types.insert(name.clone(), export).is_some()
             }
@@ -350,6 +365,7 @@ fn run() -> Result<Vec<String>, String> {
     let mut suites = Vec::new();
     files(&conformance, "json", &mut suites)?;
     let mut covered = BTreeSet::new();
+    let mut texts = Vec::new();
     for path in &suites {
         let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
         let suite: Value =
@@ -369,6 +385,7 @@ fn run() -> Result<Vec<String>, String> {
             None => {}
             Some(Value::String(function)) if exports.functions.contains_key(function) => {
                 covered.insert(function.clone());
+                texts.push((path, suite));
             }
             Some(Value::String(function)) => errors.push(format!(
                 "{}: text function `{function}` is not an exported function",
@@ -409,6 +426,14 @@ fn run() -> Result<Vec<String>, String> {
             fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
         fs::write(output, format!("{listing:#}\n")).map_err(|error| error.to_string())?;
+    }
+
+    if let Some(output) = &arguments.swift_texts {
+        let source = swift_texts::source(&conformance, &texts, &exports)?;
+        if let Some(parent) = output.parent() {
+            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        fs::write(output, source).map_err(|error| error.to_string())?;
     }
 
     for (module, path) in &arguments.kotlin {

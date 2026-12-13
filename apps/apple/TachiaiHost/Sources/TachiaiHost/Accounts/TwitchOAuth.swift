@@ -7,19 +7,24 @@ public struct TwitchOAuthRequest: Sendable, Redacted {
     /// The form of a POST; nil for a GET.
     let form: String?
     let authorization: String?
+    /// For how long it is sent again when Twitch was not reached; zero for a
+    /// request sent only once.
+    let patienceMs: Int64
 
     /// Nil when the core refuses the secret.
-    private init?(_ endpoint: TwitchOauthEndpoint, form: String? = nil, authorization: String? = nil) {
+    private init?(_ endpoint: TwitchOauthEndpoint, form: String? = nil, authorization: String? = nil, patienceMs: Int64 = 0) {
         guard form != nil || authorization != nil else { return nil }
         self.endpoint = endpoint
         self.form = form
         self.authorization = authorization
+        self.patienceMs = patienceMs
     }
 
     static var device: TwitchOAuthRequest { TwitchOAuthRequest(.device, form: twitchDeviceForm())! }
 
-    static func poll(_ deviceCode: String) -> TwitchOAuthRequest? {
-        TwitchOAuthRequest(.token, form: revealTwitchDeviceTokenForm(deviceCode: deviceCode))
+    /// A poll's code may be sent again, unlike a refresh token.
+    static func poll(_ deviceCode: String, patienceMs: Int64 = 0) -> TwitchOAuthRequest? {
+        TwitchOAuthRequest(.token, form: revealTwitchDeviceTokenForm(deviceCode: deviceCode), patienceMs: patienceMs)
     }
 
     static func validate(_ access: TwitchToken) -> TwitchOAuthRequest? {

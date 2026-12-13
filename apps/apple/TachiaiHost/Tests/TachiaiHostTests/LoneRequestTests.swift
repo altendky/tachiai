@@ -44,6 +44,29 @@ final class LoneRequestTests: XCTestCase {
     }
 }
 
+/// The app returned before its network did: nothing listens at first.
+final class LateServerTests: XCTestCase {
+    func testOnlyAPatientRequestWaitsForTheServer() async throws {
+        let first = try KeepingServer()
+        let url = try await first.start().appending(path: "200")
+        first.stop()
+        try await Task.sleep(for: .milliseconds(200))
+        @Sendable func send(_ patienceMs: Int64) async -> TwitchAnswer? {
+            try? await sendAlone(
+                URLRequest(url: url), timeoutMs: 5000, budgetMs: 5000, answerBytes: 100, patienceMs: patienceMs)
+        }
+        let impatient = await send(0)
+        XCTAssertNil(impatient)
+        async let patient = send(20_000)
+        try await Task.sleep(for: .milliseconds(500))
+        let late = try KeepingServer(port: url.port)
+        _ = try await late.start()
+        let answer = await patient
+        XCTAssertEqual(answer?.body, "answer")
+        late.stop()
+    }
+}
+
 /// Answers with the status its path names, and keeps every connection open
 /// for the next request.
 private final class KeepingServer: @unchecked Sendable {
@@ -55,10 +78,11 @@ private final class KeepingServer: @unchecked Sendable {
     /// How many connections brought a request.
     var connections: Int { lock.withLock { opened.count } }
 
-    init() throws {
+    init(port: Int? = nil) throws {
         let parameters = NWParameters.tcp
         parameters.requiredInterfaceType = .loopback
-        listener = try NWListener(using: parameters)
+        parameters.allowLocalEndpointReuse = true
+        listener = try NWListener(using: parameters, on: port.flatMap { NWEndpoint.Port(rawValue: UInt16($0)) } ?? .any)
     }
 
     func start() async throws -> URL {

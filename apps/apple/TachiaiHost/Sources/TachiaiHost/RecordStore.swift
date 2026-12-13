@@ -72,6 +72,9 @@ public actor RecordStore {
 
     private let directory: URL
     private let keys: any RecordKeys
+    /// The records whose clearing began, also when its mark could not be
+    /// written.
+    private var clearings: Set<String> = []
 
     public init(directory: URL, keys: any RecordKeys) {
         self.directory = directory
@@ -151,23 +154,27 @@ public actor RecordStore {
     }
 
     /// Whether `record` is marked as being cleared. The mark is a file of its
-    /// own, so it holds when the record cannot be written or read.
-    func clearing(_ record: Record) -> Bool { FileManager.default.fileExists(atPath: clearingFile(record).path) }
+    /// own, so it holds when the record cannot be written or read. If the mark
+    /// itself cannot be written, it holds until the app ends.
+    func clearing(_ record: Record) -> Bool {
+        clearings.contains(record.name) || FileManager.default.fileExists(atPath: clearingFile(record).path)
+    }
 
     /// Marks `record` as being cleared, or as cleared.
     func setClearing(_ record: Record, _ clearing: Bool) throws(RecordError) {
+        if clearing { clearings.insert(record.name) }
         try files {
             let mark = clearingFile(record)
             if clearing {
                 try prepareDirectory()
                 try Data().write(to: mark, options: Self.protection)
+                try syncDirectory()
             } else if FileManager.default.fileExists(atPath: mark.path) {
                 try FileManager.default.removeItem(at: mark)
-            } else {
-                return
+                try syncDirectory()
             }
-            try syncDirectory()
         }
+        if !clearing { clearings.remove(record.name) }
     }
 
     // Readable from the first unlock after a restart, as the keys are.

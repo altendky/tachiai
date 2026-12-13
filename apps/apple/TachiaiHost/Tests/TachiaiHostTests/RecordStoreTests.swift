@@ -182,7 +182,9 @@ final class RecordStoreTests: XCTestCase {
         XCTAssertTrue(clearing)
         try await next.setClearing(.textSettings, false)
         try await next.setClearing(.textSettings, false)
-        clearing = await store.clearing(.textSettings)
+        clearing = await next.clearing(.textSettings)
+        XCTAssertFalse(clearing)
+        clearing = await RecordStore(directory: directory, keys: keys).clearing(.textSettings)
         XCTAssertFalse(clearing)
     }
 }

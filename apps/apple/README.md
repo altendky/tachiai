@@ -77,7 +77,8 @@ keeps the records.
 
 Each request to Twitch has its own connection, as on Android: one kept from
 before iOS suspended the app may be dead, and a sign-in's poll or a refresh sent
-over it would be lost. Twitch's refresh tokens may work only once. A marker is stored before one is
+over it would be lost. When the app returns from the browser before its network
+does, a poll is sent again for up to 30 seconds; a refresh never is. Twitch's refresh tokens may work only once. A marker is stored before one is
 sent, so it is never sent again, whatever stops the app:
 
 | The app ends or leaves | Afterwards |
@@ -89,6 +90,11 @@ sent, so it is never sent again, whatever stops the app:
 | after that check | The new tokens are used |
 | while the user approves a sign-in in the browser | Left: polling stops, and goes on when the app returns. Ended: the code is gone, reconnect needed |
 | after a Forget is accepted | Left: it goes on. Ended: the account is cleared, or stays unusable until Forget is repeated |
+
+The device's log names how a sign-in ended and how the account stands, as on
+Android, and never a token, code, address or account name. With the phone set up
+[as for screenshots](#screenshots-and-launching-1551), `ios syslog` shows the
+lines that begin with `TachiaiTwitchAuth`.
 
 What a check does when the app leaves is `TwitchUpkeepPolicy`
 ([#1618](https://github.com/altendky/tachiai/issues/1618) asks the user about

@@ -101,6 +101,7 @@ public actor TwitchAccount {
     private var foreground: Bool
     private var pauses: Int64 = 0
     private var returning: [UUID: CheckedContinuation<Void, Never>] = [:]
+    private var checking = false
     /// The request of the check under way.
     private var request: Task<TwitchAnswer, any Error>?
     /// When a check a playing feed asked for may run again.
@@ -140,6 +141,14 @@ public actor TwitchAccount {
     /// Waits for the operations accepted so far.
     func settled() async { await turn { _ in } }
 
+    private var forgets = 0
+    private var afterForgets: [CheckedContinuation<Void, Never>] = []
+
+    /// Waits for the Forgets accepted so far, and for no check.
+    func forgotten() async {
+        while forgets > 0 { await withCheckedContinuation { afterForgets.append($0) } }
+    }
+
     // MARK: The app's foreground
 
     func setForeground(_ value: Bool) {
@@ -170,12 +179,13 @@ public actor TwitchAccount {
 
     // MARK: Reading the account
 
-    /// How the record stands, without asking Twitch.
+    /// How the record stands, without asking Twitch. The marker of a refresh
+    /// under way does not say yet how that ends.
     func summary() async -> TwitchSessionOutcome {
         do throws(TwitchGrantStoreError) {
             switch try await grants.read() {
             case .missing: return TwitchSessionOutcome(state: .missing, failure: nil)
-            case .marker: return TwitchSessionOutcome(state: .reconnectRequired, failure: nil)
+            case .marker: return TwitchSessionOutcome(state: checking ? .unverified : .reconnectRequired, failure: nil)
             case .pair: return TwitchSessionOutcome(state: .unverified, failure: nil)
             }
         } catch { return Self.outcome(error) }
@@ -186,17 +196,19 @@ public actor TwitchAccount {
 
     /// Validates the saved pair with Twitch, refreshing it when it has to be.
     func validate() async -> TwitchSessionOutcome {
-        await turn { account in await account.check(unauthorized: false) }
+        let began = revision
+        return await turn { account in await account.check(unauthorized: false, began: began) }
     }
 
     /// The account as its last check left it while that still holds, else as
     /// a new one does.
     func current() async -> TwitchSessionOutcome {
-        await turn { account in
+        let began = revision
+        return await turn { account in
             if let lease = account.lease, account.clock.monotonicMs() < lease.deadlineMs {
                 return TwitchSessionOutcome(state: .connected, failure: nil)
             }
-            return await account.check(unauthorized: false)
+            return await account.check(unauthorized: false, began: began)
         }
     }
 
@@ -206,6 +218,7 @@ public actor TwitchAccount {
     /// until its hourly validation. `refused` is one Twitch answered 401 to,
     /// which is never given again.
     func token(refused: TwitchToken?, playback: Bool) async throws(TwitchAccessRefusal) -> TwitchToken {
+        let began = revision
         let result: Result<TwitchToken, TwitchAccessRefusal> = await turn { account in
             var unauthorized = false
             if let lease = account.lease {
@@ -214,7 +227,7 @@ public actor TwitchAccount {
                 let fresh = !playback || now - lease.validatedAtMs < Int64(playbackLimits().preparationMs)
                 if !unauthorized, fresh, now < lease.deadlineMs { return .success(lease.token) }
             }
-            let outcome = await account.check(unauthorized: unauthorized)
+            let outcome = await account.check(unauthorized: unauthorized, began: began)
             if outcome.state == .connected, let token = account.lease?.token { return .success(token) }
             return .failure(
                 TwitchAccessRefusal(twitchAccountPreparationStep(state: outcome.state, failure: outcome.failure) ?? .loginExpired))
@@ -244,8 +257,13 @@ public actor TwitchAccount {
     // MARK: A check
 
     /// The caller has the turn, so no other operation reads or writes the
-    /// record between these steps: it holds the core's lock throughout.
-    private func check(unauthorized: Bool) async -> TwitchSessionOutcome {
+    /// record between these steps: it holds the core's lock throughout. A
+    /// check asked for before a Connect or Forget, whose turn comes after it
+    /// was accepted, sends nothing.
+    private func check(unauthorized: Bool, began: Int) async -> TwitchSessionOutcome {
+        guard revision == began else { return TwitchSessionOutcome(state: .superseded, failure: nil) }
+        checking = true
+        defer { checking = false }
         let outcome = await checked(unauthorized: unauthorized)
         self.outcome = outcome
         return outcome
@@ -533,7 +551,11 @@ public actor TwitchAccount {
                 try? await clock.sleep(max(0, untilMs - clock.monotonicMs()))
                 event = .tick(at: signInMoment())
             case .poll:
-                guard let code = challenge?.deviceCode, let request = TwitchOAuthRequest.poll(code) else {
+                // The app may just have returned from the browser, with no
+                // network yet.
+                let patienceMs = min(
+                    twitchAccountPolicy().responseBudgetMs, applied.state.deadlineMs - clock.monotonicMs())
+                guard let code = challenge?.deviceCode, let request = TwitchOAuthRequest.poll(code, patienceMs: patienceMs) else {
                     event = .failed(failure: .auth(failure: .invalidResponse))
                     continue
                 }
@@ -626,6 +648,14 @@ public actor TwitchAccount {
     /// confirmed the revocation, or none was needed.
     func forget() async -> (cleared: Bool, confirmed: Bool) {
         end()
+        forgets += 1
+        defer {
+            forgets -= 1
+            if forgets == 0 {
+                for waiter in afterForgets { waiter.resume() }
+                afterForgets = []
+            }
+        }
         return await turn { account in
             do throws(TwitchGrantStoreError) {
                 let confirmed = try await account.replace(.forget(keepsToken: account.policy.forgetKeepsToken)) {

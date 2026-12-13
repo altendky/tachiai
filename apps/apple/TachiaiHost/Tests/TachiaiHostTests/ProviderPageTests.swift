@@ -159,6 +159,73 @@ final class ProviderPageTests: XCTestCase {
         XCTAssertTrue(closes)
     }
 
+    /// The disk refuses the mark of a Forget.
+    func testAForgetThatCouldNotBeginIsRememberedAndRepeated() async throws {
+        let server = FakeAccountServer()
+        let accounts = await open(server)
+        await connect()
+        func access(_ mode: Int) throws {
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: directory.path)
+        }
+        try access(0o555)
+        defer { try? access(0o755) }
+        page.forget()
+        await settle()
+        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .notCleared).render())
+        XCTAssertEqual(page.account.controls, TwitchAccountControls(connect: false, validate: false, forget: true, cancel: false))
+        XCTAssertTrue(page.holds)
+        do {
+            _ = try await accounts.token(for: twitch.id, refused: nil)
+            XCTFail("A forgotten account's token was given")
+        } catch {}
+
+        try access(0o755)
+        page.forget()
+        await settle()
+        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .missing).render())
+        XCTAssertFalse(page.holds)
+    }
+
+    func testForgetDoesNotWaitForACancelledCheck() async {
+        let server = FakeAccountServer()
+        _ = await open(server)
+        await connect()
+        let before = await server.count(.validate)
+        await server.next(.validate, .heldBefore)
+        page.validate()
+        await eventually { page.account.controls.cancel }
+        page.cancel()
+        // The stopped check waits for Twitch, and the next one for its turn.
+        await eventually { page.streams != nil && page.account.controls.cancel && page.account.controls.forget }
+        page.forget()
+        await settle()
+        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .missing).render())
+        let after = await server.count(.validate)
+        XCTAssertEqual(after, before)
+        let revoked = await server.wasRevoked(1)
+        XCTAssertTrue(revoked)
+    }
+
+    func testTheLogNamesHowASignInEnded() async {
+        _ = await open(FakeAccountServer(pending: ["access_denied"]))
+        var log: [String] = []
+        page.account.log = { log.append($0) }
+        page.connect()
+        await settle()
+        XCTAssertTrue(log.contains("TachiaiTwitchAuth phase=DENIED failure=NONE"), "\(log)")
+        XCTAssertTrue(log.contains("TachiaiTwitchAuth state=RECONNECT_REQUIRED failure=NONE"), "\(log)")
+        XCTAssertFalse(log.joined().contains(canaryToken))
+        XCTAssertFalse(log.joined().contains("ABCDWXYZ"))
+        // Every name is one the core writes as it is.
+        let failures: [TwitchAuthFailure] = [
+            .invalidResponse, .rejected, .clientMismatch, .userMismatch, .scopeMismatch, .expired, .network,
+        ]
+        let lines = [.activationExpired, .invalidCode].map(TwitchAccountLog.signInFailed)
+            + failures.map { TwitchAccountLog.signInFailed(.auth(failure: $0)) }
+        XCTAssertFalse(lines.joined().contains("REDACTED"), "\(lines)")
+        XCTAssertTrue(lines.contains("TachiaiTwitchAuth phase=AUTH failure=INVALID_RESPONSE"), "\(lines)")
+    }
+
     // MARK: Streams
 
     func testAVideoLinkNeedsNoAccount() async throws {

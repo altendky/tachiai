@@ -23,6 +23,7 @@ public final class TwitchAccountModel {
 
     /// Called when an operation ended, also one the user cancelled.
     @ObservationIgnored var finished: (() -> Void)?
+    @ObservationIgnored var log: (String) -> Void = TwitchAccountLog.write
 
     @ObservationIgnored private let instance: String
     @ObservationIgnored private let accounts: TwitchAccounts
@@ -116,6 +117,7 @@ public final class TwitchAccountModel {
             switch end {
             case .accepted: break
             case .failed(let failure):
+                model.log(TwitchAccountLog.signInFailed(failure))
                 model.progress = .failed(failure: failure)
                 model.message = twitchSignInFailureText(failure: failure).render()
             case .cancelled:
@@ -182,8 +184,9 @@ public final class TwitchAccountModel {
         message = nil
         running = Task {
             let account = await accounts.account(instance)
-            // A Forget accepted by a page since closed comes first.
-            await account.settled()
+            // A Forget accepted by a page since closed comes first. A check
+            // still under way does not: Forget can be chosen meanwhile.
+            await account.forgotten()
             let usable = await accounts.usable(instance)
             let clearing = await account.clearing()
             let stored = await account.summary()
@@ -206,6 +209,7 @@ public final class TwitchAccountModel {
 
     private func summary(_ outcome: TwitchSessionOutcome, _ token: Int) {
         guard revision == token else { return }
+        log(TwitchAccountLog.account(outcome))
         ready = routeUsable && foreground && outcome.state != .storageFailure
         saved = outcome.state != .missing
         canForget = saved

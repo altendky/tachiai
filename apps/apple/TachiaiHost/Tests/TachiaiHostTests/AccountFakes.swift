@@ -64,6 +64,8 @@ actor FakeAccountServer: TwitchOAuthExchange {
         if let index = faults.firstIndex(where: { $0.endpoint == request.endpoint }) { fault = faults.remove(at: index).fault }
         if case .heldBefore = fault { try await hold() }
         sent.append(request.endpoint)
+        // Only a poll may be sent again.
+        XCTAssertEqual(request.patienceMs > 0, request.form?.contains("device_code=") == true && request.endpoint == .token)
         if case .status(let status) = fault { return TwitchAnswer(status: status, body: #"{"message":"fault"}"#) }
         let answer = answer(request)
         switch fault {

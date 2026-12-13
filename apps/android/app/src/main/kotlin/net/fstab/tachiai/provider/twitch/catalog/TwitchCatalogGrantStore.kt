@@ -8,7 +8,6 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import net.fstab.tachiai.core.twitchExpiryTightens
 import net.fstab.tachiai.model.DocumentException
 import net.fstab.tachiai.model.MigrationException
 import net.fstab.tachiai.model.TwitchGrantException
@@ -101,14 +100,13 @@ internal class TwitchCatalogReplacement(
 // of its transitions; a [legacy] Android record is migrated on the first read
 // with its generation kept exactly. A transition that ends a pair (Reconnect,
 // Forget, the refresh marker, a rejected or abandoned pair) keeps its access
-// token as the record's retiring token until [revokeRetiring] attempts its
-// revocation on Reconnect or Forget (decision Q4); a completed refresh drops
-// the old token without one.
+// token as the record's retiring token until Reconnect or Forget attempts its
+// revocation (decision Q4); a completed refresh drops the old token without one.
 internal class TwitchCatalogGrantStore(
     private val storage: PrivateSecretStore,
     val instanceId: String,
     private val lockFile: File? = null,
-    private val wallMs: () -> Long = System::currentTimeMillis,
+    internal val wallMs: () -> Long = System::currentTimeMillis,
     legacy: PrivateSecretStore? = null,
 ) {
     init {
@@ -265,24 +263,19 @@ internal class TwitchCatalogGrantStore(
     private fun <T> transition(change: () -> T): T = try { change() }
     catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) }
 
-    // Decision Q4: revoke the access token a transition left awaiting
-    // revocation, then clear it from the record whether or not Twitch confirmed
-    // it, including when the request could not be sent. The request runs
-    // without the store lock; a token another transition has since replaced is
-    // left for its own attempt. Answers whether Twitch confirmed the
-    // revocation, or none was needed.
-    fun revokeRetiring(revoke: (String) -> Boolean): Boolean {
-        val token = locked {
-            val record = openUnlocked { slot.read() } ?: return@locked null
-            transition { revealTwitchRetiringAccessToken(record) }
-        } ?: return true
-        val confirmed = try { revoke(token) } catch (_: Exception) { false }
-        locked {
-            val record = openUnlocked { slot.read() } ?: return@locked
-            val retired = transition { twitchGrantRetiredToken(record, token) }
-            if (twitchGrantInfo(retired).retiringAccessToken != twitchGrantInfo(record).retiringAccessToken) writeUnlocked(retired)
-        }
-        return confirmed
+    // Decision Q4: the access token a transition left awaiting revocation.
+    fun retiringAccessToken(): String? = locked {
+        val record = openUnlocked { slot.read() } ?: return@locked null
+        transition { revealTwitchRetiringAccessToken(record) }
+    }
+
+    // Drops that token once its revocation was attempted, whether or not
+    // Twitch confirmed it. The request ran without the store lock: a token
+    // another transition has since replaced is left for its own attempt.
+    fun dropRetiringAccessToken(token: String): Unit = locked {
+        val record = openUnlocked { slot.read() } ?: return@locked
+        val retired = transition { twitchGrantRetiredToken(record, token) }
+        if (twitchGrantInfo(retired).retiringAccessToken != twitchGrantInfo(record).retiringAccessToken) writeUnlocked(retired)
     }
 
     fun beginConnection(): TwitchCatalogConnectionAttempt {
@@ -443,65 +436,57 @@ internal class TwitchCatalogGrantStore(
         isRevisionCurrent(grant.revision) && current?.state == TwitchCatalogGrantState.READY &&
             current.generation == grant.generation && now >= checkNotNull(current.savedAtMs)
 
-    // Same-token validation may only reduce a durable provider bound. Keep the
-    // pair generation so concurrent consumers remain valid until the tightened
-    // deadline, which every worker admission rereads from durable storage.
-    fun tightenProviderExpiry(grant: TwitchCatalogStoredGrant, expiresAtMs: Long,
-        canCommit: () -> Boolean = { true }): TwitchCatalogStoredGrant? = locked {
-        val (record, current) = readRecordUnlocked() ?: return@locked null
-        if (current.state != TwitchCatalogGrantState.READY || current.generation != grant.generation ||
-            !isRevisionCurrent(grant.revision) || !canCommit()) return@locked null
-        // Only a sooner bound is saved (the shared core's rule, #1552).
-        val sooner = twitchExpiryTightens(current.expiresAtMs, expiresAtMs)
-        val provider = sooner ?: checkNotNull(current.expiresAtMs)
-        val now = wallMs()
-        if (now < checkNotNull(current.savedAtMs) || now >= provider)
-            throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
-        if (sooner == null) return@locked current
-        val saved = checkNotNull(current.savedAtMs)
-        val credentials = checkNotNull(current.credentials)
-        val tightened = TwitchCatalogStoredGrant(current.generation, current.state, current.revision,
-            current.userId, saved, provider,
-            TwitchCatalogCredentials(credentials.accessToken, credentials.refreshToken, provider - saved))
-        writeUnlocked(try { twitchGrantTighten(record, expiresAtMs, now) }
-            catch (_: TwitchGrantException.Expiry) { throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED) }
-            catch (_: Exception) { throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.INVALID_RESPONSE) })
-        if (!timeCurrent(tightened)) expiredAfterWrite(tightened, grant.revision)
-        if (!isRevisionCurrent(grant.revision) || !canCommit()) {
-            abandonUnlocked(tightened, grant.revision)
-            return@locked null
-        }
-        tightened
-    }
+    // One upkeep operation's exclusive use of the record: the shared core's
+    // machine (twitch_upkeep_apply, #1605) orders what it reads and writes,
+    // and the lock is held across all of it, including a refresh's requests.
+    fun <T> exclusive(grant: TwitchCatalogStoredGrant, action: (Held) -> T): T = locked { action(Held(grant)) }
 
-    // The callback runs only once, after the old pair has been durably removed.
-    // It must validate the new access token before returning its atomic pair.
-    fun refresh(
-        grant: TwitchCatalogStoredGrant,
-        canCommit: () -> Boolean = { true },
-        exchange: (TwitchCatalogCredentials) -> TwitchCatalogReplacement,
-    ): TwitchCatalogStoredGrant? = locked {
-        val (record, current) = readRecordUnlocked() ?: return@locked null
-        if (current.generation != grant.generation || current.state != TwitchCatalogGrantState.READY ||
-            !isRevisionCurrent(grant.revision) || !canCommit()) return@locked null
-        val credentials = checkNotNull(current.credentials)
-        // The marker keeps the old access token for revocation (decision Q4).
-        val marker = try { twitchGrantBeginRefresh(record) }
-        catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) }
-        writeUnlocked(marker)
-        if (!isRevisionCurrent(grant.revision) || !canCommit()) return@locked null
-        val replacement = exchange(credentials)
-        check(replacement.validation.userId == current.userId)
-        if (!isRevisionCurrent(grant.revision) || !canCommit()) return@locked null
-        val (refreshed, ready) = ready(marker, UUID.randomUUID().toString(), grant.revision, replacement)
-        writeUnlocked(refreshed)
-        if (!timeCurrent(ready)) expiredAfterWrite(ready, grant.revision)
-        if (!isRevisionCurrent(grant.revision) || !canCommit()) {
-            abandonUnlocked(ready, grant.revision)?.let { throw TwitchCatalogAbandonedGrantException(it) }
-            return@locked null
+    internal inner class Held(private val grant: TwitchCatalogStoredGrant) {
+        private var record: TwitchGrantRecord? = null
+        private fun record() = checkNotNull(record)
+
+        // The stored pair if it is still the one the operation began with.
+        fun read(): TwitchCatalogStoredGrant? {
+            val (stored, current) = readRecordUnlocked() ?: return null
+            if (current.state != TwitchCatalogGrantState.READY || current.generation != grant.generation ||
+                !isRevisionCurrent(grant.revision)) return null
+            record = stored
+            return current
         }
-        if (!timeCurrent(ready)) expiredAfterWrite(ready, grant.revision)
-        ready
+
+        // Same-token validation may only reduce a durable provider bound. Keep the
+        // pair generation so concurrent consumers remain valid until the tightened
+        // deadline, which every worker admission rereads from durable storage.
+        fun saveExpiry(current: TwitchCatalogStoredGrant, expiresAtMs: Long): TwitchCatalogStoredGrant {
+            val saved = checkNotNull(current.savedAtMs)
+            val credentials = checkNotNull(current.credentials)
+            val tightened = TwitchCatalogStoredGrant(current.generation, current.state, current.revision,
+                current.userId, saved, expiresAtMs,
+                TwitchCatalogCredentials(credentials.accessToken, credentials.refreshToken, expiresAtMs - saved))
+            writeUnlocked(try { twitchGrantTighten(record(), expiresAtMs, wallMs()) }
+                catch (_: TwitchGrantException.Expiry) { throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED) }
+                catch (_: Exception) { throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.INVALID_RESPONSE) })
+            return tightened
+        }
+
+        // The marker keeps the old access token for revocation (decision Q4)
+        // and durably removes the pair before its refresh token is sent.
+        fun saveRefreshMarker() {
+            val marker = try { twitchGrantBeginRefresh(record()) }
+            catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) }
+            writeUnlocked(marker)
+            record = marker
+        }
+
+        fun saveRefreshed(replacement: TwitchCatalogReplacement): TwitchCatalogStoredGrant {
+            check(replacement.validation.userId == grant.userId)
+            val (refreshed, ready) = ready(record(), UUID.randomUUID().toString(), grant.revision, replacement)
+            writeUnlocked(refreshed)
+            return ready
+        }
+
+        // The marker of a pair just saved, or null when it is no longer stored.
+        fun abandon(saved: TwitchCatalogStoredGrant): TwitchCatalogStoredGrant? = abandonUnlocked(saved, grant.revision)
     }
 
     override fun toString() = "TwitchCatalogGrantStore(redacted)"

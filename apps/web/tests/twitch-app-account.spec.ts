@@ -7,7 +7,7 @@ async function fixture(page: Page, flags: Record<string, unknown> = {}) {
     const { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
     const { TwitchAppAccountStore } = await import('/harness/src/twitch-app-account-store.ts');
     const { clientId: TWITCH_PROOF_CLIENT, catalogScope: TWITCH_PROOF_SCOPE } = (await (async () => { const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); return core; })()).twitchAccountPolicy();
-    const { loadAppModel } = await import('/harness/src/app-model-loader.ts'), { clearedTwitchAppDocument } = await import('/harness/src/twitch-app-grant.ts');
+    const { loadAppModel } = await import('/harness/src/app-model-loader.ts'), { forgottenTwitchAppDocument } = await import('/harness/src/twitch-app-grant.ts');
     const model = await loadAppModel();
     const clock = { wall: 1800000000000, mono: 1000 }, counts = { device: 0, token: 0, validate: 0, revoke: 0, api: 0, refresh: 0 };
     const gates: Record<string, () => void> = {}, revoked: string[] = [], authorization: boolean[] = [], refreshForms: string[][] = [], apiTokens: string[] = [];
@@ -82,7 +82,7 @@ async function fixture(page: Page, flags: Record<string, unknown> = {}) {
           const committed = { revision: crypto.randomUUID(), document }; records.set(key, committed); return ok(committed);
         },
         clear: async (key: string) => {
-          const previous = records.get(key) ?? null; records.set(key, { revision: crypto.randomUUID(), document: clearedTwitchAppDocument(model, key) });
+          const previous = records.get(key) ?? null; records.set(key, { revision: crypto.randomUUID(), document: forgottenTwitchAppDocument(model, key, previous?.document) });
           return ok({ previous, unknown: false });
         },
         migrate: async () => ok('kept'), subscribe: () => () => {} };
@@ -441,6 +441,79 @@ test('a rejected, lost, late or mismatched refresh requires reconnecting and nev
     expect(reconnected).toEqual({ reconnect: 'challenge', poll: 'authorized', current: true, fresh: true, revokedOld: true });
     await page.evaluate(() => (window as any).accountTest.account.dispose());
   }
+});
+
+// The order is the shared core's (twitch_upkeep_apply, #1605).
+test('a check\'s 30 seconds include its validation, and a refresh they leave no time for spends nothing', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, before = JSON.stringify(await f.store.read(f.id));
+    f.flags.rejected = ['SYNTHETIC_ACCESS']; f.flags.holdValidate = true;
+    const checking = f.account.check(); while (!f.gates.validate) await new Promise(resolve => setTimeout(resolve, 0));
+    f.clock.mono += 30000; f.clock.wall += 30000; f.gates.validate(); f.flags.holdValidate = false;
+    const late = await checking, observed = f.account.observe(), kept = JSON.stringify(await f.store.read(f.id)) === before, spent = f.counts.refresh;
+    return { late, observed, kept, spent, again: await f.account.check(), refresh: f.counts.refresh };
+  });
+  expect(result).toMatchObject({ late: 'failed', observed: { accountState: 'reconnectRequired', accountFailure: 'expired' }, kept: true, spent: 0,
+    again: 'connected', refresh: 1 });
+});
+test('a saved marker needs reconnecting without repeating a failure, as on Android', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
+    f.flags.rejected = ['SYNTHETIC_ACCESS']; f.flags.refreshFailure = true;
+    const lost = await f.account.check(), first = f.account.observe();
+    const peer = new TwitchAppAccount(f.id, f.options); f.peers.push(peer);
+    const marked = await f.account.check(), again = 'accountFailure' in f.account.observe();
+    return { lost, first, marked, again, restored: await peer.restore(), observed: peer.observe(), failure: 'accountFailure' in peer.observe(), refresh: f.counts.refresh, state: (await f.record()).state };
+  });
+  expect(result).toMatchObject({ lost: 'failed', first: { accountState: 'reconnectRequired', accountFailure: 'network' }, marked: 'failed', again: false, restored: 'failed',
+    observed: { accountState: 'reconnectRequired', hasSavedGrant: true, reason: 'expired' }, failure: false, refresh: 1, state: 'refreshing' });
+});
+test('a new pair that cannot be saved leaves the refresh marker and is never asked for again', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, replace = f.store.replace.bind(f.store); let writes = 0;
+    f.flags.rejected = ['SYNTHETIC_ACCESS'];
+    f.store.replace = (...args: unknown[]) => ++writes === 2 ? Promise.reject(Error('PRIVATE_SYNTHETIC_STORAGE')) : replace(...args);
+    const failed = await f.account.check(), observed = f.account.observe(); f.store.replace = replace;
+    return { failed, observed, state: (await f.record()).state, again: await f.account.check(), refresh: f.counts.refresh };
+  });
+  expect(result).toMatchObject({ failed: 'failed', observed: { connected: false, reason: 'storage-failed', accountState: 'storageFailure' },
+    state: 'refreshing', again: 'failed', refresh: 1 });
+});
+// Decision Q4: the cleared record keeps the token until its revocation was
+// attempted, so a page closed in between does not lose it.
+for (const desktopStore of [false, true]) test(`an interrupted Forget leaves its token for the next Connect to revoke (${desktopStore ? 'desktop' : 'browser'} store)`, async ({ page }) => {
+  await fixture(page, { desktopStore }); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
+    const retiring = async () => {
+      const stored = await f.store.read(f.id), handle = f.model.twitchGrantFromStorageBytes(new TextEncoder().encode(stored.document), f.id);
+      try { return { state: f.model.twitchGrantInfo(handle).state.kind, retiring: f.model.revealTwitchRetiringAccessToken(handle) === 'SYNTHETIC_ACCESS',
+        refresh: stored.document.includes('SYNTHETIC_REFRESH') }; }
+      finally { handle.free(); }
+    };
+    await f.store.clear(f.id); const interrupted = await retiring();
+    const peer = new TwitchAppAccount(f.id, f.options); f.peers.push(peer);
+    const restored = await peer.restore(), missing = peer.observe().accountState, untouched = f.counts.revoke;
+    const connecting = await peer.connect();
+    return { interrupted, restored, missing, untouched, connecting, revoked: f.revoked.length === 1 && f.revoked[0] === 'SYNTHETIC_ACCESS', device: f.counts.device };
+  });
+  expect(result).toEqual({ interrupted: { state: 'cleared', retiring: true, refresh: false }, restored: 'disconnected', missing: 'missing', untouched: 0,
+    connecting: 'challenge', revoked: true, device: 2 });
+});
+test('a finished Forget keeps no token, and one that cannot drop it is not forgotten', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, replace = f.store.replace.bind(f.store);
+    f.store.replace = () => Promise.reject(Error('PRIVATE_SYNTHETIC_STORAGE'));
+    const refused = await f.account.forget(), shown = f.account.observe(); f.store.replace = replace;
+    const forgotten = await f.account.forget(), stored = (await f.store.read(f.id)).document;
+    return { refused, shown, forgotten, kept: stored.includes('SYNTHETIC'), state: (await f.record()).state, after: f.account.observe() };
+  });
+  expect(result).toMatchObject({ refused: 'unconfirmed', shown: { accountState: 'storageFailure', notice: { kind: 'forget', notice: 'notCleared' } },
+    forgotten: 'revoked', kept: false, state: 'cleared', after: { accountState: 'missing', notice: { kind: 'forget', notice: 'forgotten' } } });
 });
 
 test('temporary validation answers keep the saved pair without refreshing it', async ({ page }) => {
@@ -1242,7 +1315,9 @@ test('a local read completing after Forget cannot republish the cleared saved id
   await page.evaluate(async () => {
     const f = (window as any).accountTest, { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
     await f.account.dispose(); const saved = await f.record();
-    const heldStore = { read: () => new Promise(resolve => { f.gates.local = () => resolve(saved); }),
+    // Only the local read is held; Forget's own reads (#1605) go to the store.
+    let reads = 0;
+    const heldStore = { read: (id: string) => reads++ ? f.store.read(id) : new Promise(resolve => { f.gates.local = () => resolve(saved); }),
       replace: f.store.replace.bind(f.store), clear: f.store.clear.bind(f.store), subscribe: f.store.subscribe.bind(f.store) };
     f.account = new TwitchAppAccount(f.id, { ...f.options, store: heldStore }); f.reading = f.account.readLocal();
   });

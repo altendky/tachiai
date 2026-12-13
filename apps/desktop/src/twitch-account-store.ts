@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { TachiaiModel } from '#shared/app-model';
-import { checkedTwitchAppDocument, clearedTwitchAppDocument, formerTwitchAppForget, migratedTwitchAppDocument, twitchAppDocumentLimit,
+import { checkedTwitchAppDocument, clearedTwitchAppDocument, forgottenTwitchAppDocument, formerTwitchAppForget, migratedTwitchAppDocument, twitchAppDocumentLimit,
   validTwitchAppInstance, validTwitchAppRevision, validTwitchAppStoredDocument, type TwitchAppStoredDocument } from '#shared/twitch-app-grant';
 import type { RouteEncryption } from './route-store.js';
 
@@ -141,9 +141,10 @@ export class TwitchAccountStore {
     });
   }
   // Forget: replaces any record, even an unreadable one, with the model's
-  // cleared record under a new revision, and deletes the former file. A
-  // former record not yet migrated is returned when the model reads it, so
-  // its token is still revoked. Ordinary reads never erase an unreadable
+  // cleared record under a new revision, and deletes the former file. The
+  // cleared record keeps a readable record's access token for its
+  // revocation, including a former record's not yet migrated; the replaced
+  // record is returned too. Ordinary reads never erase an unreadable
   // record. Without usable OS encryption the files are deleted instead, as
   // ABEMA's Forget does; an existing record is then reported as unknown.
   clear(instanceId: string): Promise<TwitchAccountResult<TwitchAccountCleared>> {
@@ -165,7 +166,7 @@ export class TwitchAccountStore {
         try { previous = { revision: randomUUID(), document: migratedTwitchAppDocument(this.model(), formerValue, instanceId) }; }
         catch { unknown = true; }
       }
-      await this.write(instanceId, clearedTwitchAppDocument(this.model(), instanceId));
+      await this.write(instanceId, forgottenTwitchAppDocument(this.model(), instanceId, previous?.document));
       await rm(former, { force: true });
       return { previous, unknown };
     });

@@ -311,7 +311,17 @@ their store's own write revision for compare-and-set: the browser under
 Their transitions are the model's, so Check saves only an earlier
 Twitch-stated expiry, a pair Twitch rejects becomes a record that needs
 reconnecting, and Reconnect and Forget revoke as on Android, clearing the
-retiring token whether or not Twitch confirmed. As on Android, Connect
+retiring token whether or not Twitch confirmed. The order of all of it is the
+core's (`twitch_upkeep_apply`,
+[#1605](https://github.com/altendky/tachiai/issues/1605)), which Android's
+session also drives. Forget's cleared record keeps the forgotten access token
+until that revocation was attempted, so an interrupted Forget leaves it for
+the next Connect or Forget, as on Android. Two earlier differences remain,
+without a recorded approval: Reconnect
+replaces Android's old pair when it starts and the web's and desktop's when
+the new sign-in is accepted, so cancelling it there restores the old account;
+and Android stops a refresh in flight when its session leaves the foreground,
+while the web and desktop let a sent refresh finish. As on Android, Connect
 replaces a record the model cannot read; reads keep it. Unlike Android, they
 keep the validated login for display.
 

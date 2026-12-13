@@ -800,6 +800,7 @@ functions! {
     twitch_request_limits(request);
     twitch_sign_in_failure_text(failure);
     twitch_sign_in_apply(state, events);
+    twitch_upkeep_apply(state, events);
     twitch_sign_in_revokes(token_issued, token_saved);
     twitch_sign_in_outcome_text(failure);
     twitch_sign_in_progress_text(progress);

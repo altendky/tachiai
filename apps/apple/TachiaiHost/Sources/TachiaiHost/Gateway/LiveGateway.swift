@@ -72,6 +72,7 @@ public final class LiveGateway: @unchecked Sendable {
     /// Read outside `queue`, which may be busy.
     private let lock = NSLock()
     private var failed: FeedFailure?
+    private var timeline: [HlsTimelineSample] = []
 
     /// A gateway for the live Twitch stream at `address`.
     public convenience init(_ address: URL) {
@@ -115,6 +116,10 @@ public final class LiveGateway: @unchecked Sendable {
 
     /// Why the feed failed, once a request could not be made good.
     public var failure: FeedFailure? { lock.withLock { failed } }
+
+    /// The newest segments the player was last given, which tell whether a
+    /// marked live timeline goes on.
+    var newestSegments: [HlsTimelineSample] { lock.withLock { timeline } }
 
     /// Takes the player's distance behind live, which sizes the rewind buffer;
     /// gives the peak bitrate the player may choose, or 0 for no limit.
@@ -282,6 +287,7 @@ public final class LiveGateway: @unchecked Sendable {
                     cached: store.cached, retentionSpanMs: store.retentionSpanMs, base: base))
             state = listing.state
             guard let served = listing.text else { break }
+            lock.withLock { timeline = listing.timeline }
             list(listing.segments, number: number, provided: provided, producing: Int(producing))
             if let publish = listing.publish { record(store.publish(publish, rendition: address.absoluteString)) }
             return .success(served)

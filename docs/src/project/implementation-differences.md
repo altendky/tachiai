@@ -419,6 +419,10 @@ needs three things Media3 does not:
   (`live_gateway_peak_bit_rate`), since AVPlayer takes reads from memory for
   the network's speed. Media3 leaves them out of its measurement.
 
+Twitch also offers sound alone as a quality. Media3 never plays it beside
+qualities with video, and AVPlayer might on a slow connection, so the gateway
+leaves it out.
+
 The buffer of one feed is Android's 256 MB, or a quarter of the memory iOS
 still grants the app if that is less. A playlist that asks for a key, or names
 an address the gateway cannot replace, ends the feed. A replay is still given to

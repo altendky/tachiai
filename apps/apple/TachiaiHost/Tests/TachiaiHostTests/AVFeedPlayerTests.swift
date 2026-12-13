@@ -194,6 +194,10 @@ final class AVFeedPlayerTests: XCTestCase {
             sample?.playing == true && sample?.durationMs ?? 0 > Int64(LiveServer.window) * 1_000
         }
         log("gateway window grown")
+        let segments = player.reading.liveSegments
+        XCTAssertEqual(segments.count, Int(timingConstants().maxTimelineSamples))
+        XCTAssertEqual(
+            compareTimelineEvidence(saved: .hls(samples: segments), current: .hls(samples: player.reading.liveSegments)), .consistent)
         XCTAssertNotNil(player.seek(toMs: 1_000).movesToMs)
         try await wait("a seek to the oldest") { sample?.playing == true && sample?.positionMs ?? 0 > 1_500 }
         log("gateway playing the oldest")

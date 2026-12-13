@@ -94,10 +94,12 @@ public final class AVFeedPlayer: FeedPlayer {
     public var reading: FeedReading {
         guard !closed else { return FeedReading() }
         let size = item.presentationSize
-        return FeedReading(
+        var reading = FeedReading(
             sample: failure == nil ? avPlayerSample(reading: raw) : nil,
             aspect: size.width > 0 && size.height > 0 ? Double(size.width / size.height) : nil,
             buffering: player.timeControlStatus == .waitingToPlayAtSpecifiedRate, ended: ended)
+        if reading.sample?.live == true { reading.liveSegments = gateway?.newestSegments ?? [] }
+        return reading
     }
 
     /// What AVFoundation says now.

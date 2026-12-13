@@ -63,6 +63,33 @@
       }
     },
     {
+      "name": "sound alone is left out beside video",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,CODECS=\"avc1.64002A,mp4a.40.2\",RESOLUTION=1920x1080,VIDEO=\"chunked\"\nhttps://edge.example/a.m3u8\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"audio_only\",NAME=\"Audio Only\",AUTOSELECT=NO,DEFAULT=NO\n#EXT-X-STREAM-INF:BANDWIDTH=160000,CODECS=\"mp4a.40.2\",VIDEO=\"audio_only\"\nhttps://edge.example/s.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=230000,CODECS=\"mp4a.40.2,avc1.4D000C\"\nhttps://edge.example/b.m3u8\n"
+      },
+      "expected": {
+        "kind": "renditions",
+        "references": [
+          "https://edge.example/a.m3u8",
+          "https://edge.example/b.m3u8"
+        ],
+        "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,CODECS=\"avc1.64002A,mp4a.40.2\",RESOLUTION=1920x1080,VIDEO=\"chunked\"\nhttps://edge.example/a.m3u8\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"audio_only\",NAME=\"Audio Only\",AUTOSELECT=NO,DEFAULT=NO\n#EXT-X-STREAM-INF:BANDWIDTH=230000,CODECS=\"mp4a.40.2,avc1.4D000C\"\nhttps://edge.example/b.m3u8\n"
+      }
+    },
+    {
+      "name": "sound alone is played when nothing else is offered",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=160000,CODECS=\"mp4a.40.2\"\nhttps://edge.example/s.m3u8\n"
+      },
+      "expected": {
+        "kind": "renditions",
+        "references": [
+          "https://edge.example/s.m3u8"
+        ],
+        "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=160000,CODECS=\"mp4a.40.2\"\nhttps://edge.example/s.m3u8\n"
+      }
+    },
+    {
       "name": "a key of METHOD=NONE is no key",
       "input": {
         "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-KEY:METHOD=NONE\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n"

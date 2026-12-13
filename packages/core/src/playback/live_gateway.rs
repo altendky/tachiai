@@ -15,6 +15,7 @@ use super::hls_recorder::{
     hls_recorder_references, hls_recorder_rewrite,
 };
 use super::tuning::native_player_tuning;
+use super::tuning::quality_codec_of_codecs;
 use crate::export;
 use crate::feed::{
     FeedFailure, FeedFailureLatchEvent, FeedFailureLatchSlot, FeedFailureReason,
@@ -22,11 +23,18 @@ use crate::feed::{
     ProviderMediaEvent, feed_failure_http_status, feed_failure_latch_apply, media_retry_delay_ms,
     media_retry_gave_up_reason, provider_media_failure_reason,
 };
+use crate::provider::time::rfc3339_epoch_ms;
+use crate::timing::{HlsTimelineSample, MAX_TIMELINE_SAMPLES};
 use crate::twitch_low_latency_playlist;
+use crate::viewer::{QualityCodec, QualityKind};
 
 const TARGET_DURATION: &str = "#EXT-X-TARGETDURATION:";
 const MEDIA_SEQUENCE: &str = "#EXT-X-MEDIA-SEQUENCE:";
+const STREAM_INFO: &str = "#EXT-X-STREAM-INF:";
 const SEGMENT_INFO: &str = "#EXTINF:";
+const PROGRAM_DATE_TIME: &str = "#EXT-X-PROGRAM-DATE-TIME:";
+const DISCONTINUITY_SEQUENCE: &str = "#EXT-X-DISCONTINUITY-SEQUENCE:";
+const DISCONTINUITY: &str = "#EXT-X-DISCONTINUITY";
 
 /// Tags playback does not need, whose addresses the player would ask for
 /// itself: trick-play renditions, session data, steering and other renditions'
@@ -47,6 +55,61 @@ fn dropped(line: &str) -> bool {
     DROPPED.iter().any(|tag| line.starts_with(tag))
         || (line.starts_with("#EXT-X-DATERANGE:")
             && INTERSTITIAL.iter().any(|name| line.contains(name)))
+}
+
+/// One of a `#EXT-X-STREAM-INF`'s attributes, without its quotes.
+fn attribute<'a>(attributes: &'a str, name: &str) -> Option<&'a str> {
+    let mut quoted = false;
+    attributes
+        .split(|c| {
+            quoted ^= c == '"';
+            c == ',' && !quoted
+        })
+        .filter_map(|attribute| attribute.split_once('='))
+        .find(|(found, _)| found.trim() == name)
+        .map(|(_, value)| value.trim().trim_matches('"'))
+}
+
+/// Whether a rendition has video, as Media3 tells it: by its height, else by a
+/// video codec.
+fn video(attributes: &str) -> bool {
+    attribute(attributes, "RESOLUTION")
+        .and_then(|size| size.split_once('x')?.1.parse::<i64>().ok())
+        .is_some_and(|height| height > 0)
+        || attribute(attributes, "CODECS").is_some_and(|codecs| {
+            codecs.split(',').any(|codec| {
+                quality_codec_of_codecs(QualityKind::Video, codec.trim().to_owned())
+                    != QualityCodec::Other
+            })
+        })
+}
+
+/// The renditions Media3 plays: when any has video, only those that have.
+/// AVPlayer would go on without a picture on a slow connection, and Twitch
+/// offers sound alone.
+fn with_video<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+    let sound_only = |line: &str| {
+        line.strip_prefix(STREAM_INFO)
+            .map(|attributes| !video(attributes))
+    };
+    if !lines.iter().any(|line| sound_only(line) == Some(false)) {
+        return lines.to_vec();
+    }
+    let mut dropping = false;
+    lines
+        .iter()
+        .copied()
+        .filter(|line| {
+            if let Some(sound_only) = sound_only(line) {
+                dropping = sound_only;
+                return !sound_only;
+            }
+            // A rendition's address is the next line that is no tag.
+            let keep = !dropping || line.starts_with('#');
+            dropping &= keep;
+            keep
+        })
+        .collect()
 }
 
 /// Why one of the gateway's requests for the player did not give it what it
@@ -162,7 +225,8 @@ pub enum LiveGatewayPlaylist {
 /// What the gateway does with a live Twitch playlist: encrypted and
 /// unsupported ones are refused as on Android, and Twitch's low-latency hints
 /// become segments ([`twitch_low_latency_playlist`]). Tags the player would
-/// load more from and does not need are dropped.
+/// load more from and does not need are dropped, and so are renditions without
+/// video beside those with it, which Media3 does not play either.
 #[export]
 pub fn live_gateway_playlist(text: String) -> LiveGatewayPlaylist {
     let refused = |failure| LiveGatewayPlaylist::Refused { failure };
@@ -175,7 +239,7 @@ pub fn live_gateway_playlist(text: String) -> LiveGatewayPlaylist {
         .into_iter()
         .filter(|line| !dropped(line))
         .collect();
-    let mut kept = kept.join("\n");
+    let mut kept = with_video(&kept).join("\n");
     kept.push('\n');
     let Some(provided) = hls_playlist_references(kept.clone()) else {
         return refused(LiveGatewayFailure::Unsupported);
@@ -241,7 +305,7 @@ pub struct LiveGatewaySegment {
 
 /// What the gateway serves for a refresh. The state always carries on.
 #[export]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiveGatewayListing {
     pub state: LiveGatewayState,
     /// The playlist for the player; none when it cannot be served
@@ -252,6 +316,10 @@ pub struct LiveGatewayListing {
     /// What to publish to the cache, if the recorder took the playlist.
     pub publish: Option<HlsRecorderPublish>,
     pub refresh: Option<HlsRecorderRefresh>,
+    /// The newest listed segments, which tell whether a marked live timeline
+    /// goes on ([`crate::TimelineEvidence::Hls`]), as Android reads them from
+    /// its player's playlist; empty without a date. Never log them.
+    pub timeline: Vec<HlsTimelineSample>,
 }
 
 /// The playlist the gateway serves for a rendition's refresh: the provider's
@@ -308,6 +376,7 @@ pub fn live_gateway_listing(input: LiveGatewayListingInput) -> LiveGatewayListin
         })
         .collect();
     target_duration_s = target_duration_s.max(longest_segment_s(&text));
+    let timeline = timeline(&text);
     let served = hls_replace_references(
         with_target_duration(&text, target_duration_s),
         segments
@@ -327,7 +396,67 @@ pub fn live_gateway_listing(input: LiveGatewayListingInput) -> LiveGatewayListin
         segments,
         publish,
         refresh,
+        timeline,
     }
+}
+
+/// The newest segments of a playlist, timed as Media3 times them: from its
+/// first date, on through the segments' durations.
+fn timeline(text: &str) -> Vec<HlsTimelineSample> {
+    let mut sequence = first_sequence(text);
+    let (mut discontinuity, mut elapsed_us, mut duration_us) = (0_i64, 0_i64, 0_i64);
+    let mut began_us = None;
+    let mut segments = Vec::new();
+    for line in hls_lines(text) {
+        if let Some(value) = line.strip_prefix(DISCONTINUITY_SEQUENCE) {
+            discontinuity = value.parse().unwrap_or(0);
+        } else if line == DISCONTINUITY {
+            discontinuity = discontinuity.saturating_add(1);
+        } else if let Some(value) = line.strip_prefix(PROGRAM_DATE_TIME) {
+            began_us = began_us.or_else(|| {
+                rfc3339_epoch_ms(value)?
+                    .checked_mul(1_000)?
+                    .checked_sub(elapsed_us)
+            });
+        } else if let Some(info) = line.strip_prefix(SEGMENT_INFO) {
+            duration_us = segment_s(info).map_or(0, |seconds| {
+                #[expect(clippy::cast_possible_truncation, reason = "at most an hour")]
+                let us = (seconds * 1_000_000.0).round() as i64;
+                us
+            });
+        } else if !line.starts_with('#') {
+            segments.push((sequence, elapsed_us, duration_us, discontinuity));
+            sequence += 1;
+            elapsed_us = elapsed_us.saturating_add(duration_us);
+        }
+    }
+    let Some(began_us) = began_us else {
+        return Vec::new();
+    };
+    let newest = segments.len().saturating_sub(MAX_TIMELINE_SAMPLES as usize);
+    let samples: Option<Vec<HlsTimelineSample>> = segments[newest..]
+        .iter()
+        .map(|&(sequence, start_us, duration_us, discontinuity)| {
+            let start_us = began_us.checked_add(start_us).filter(|start| *start >= 0)?;
+            (duration_us >= 1_000 && discontinuity >= 0).then_some(HlsTimelineSample {
+                sequence,
+                start_time_ms: start_us / 1_000,
+                duration_ms: duration_us / 1_000,
+                discontinuity,
+            })
+        })
+        .collect();
+    samples.unwrap_or_default()
+}
+
+/// An `#EXTINF`'s duration, of at most an hour.
+fn segment_s(info: &str) -> Option<f64> {
+    info.split(',')
+        .next()?
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|seconds| (0.0..=3_600.0).contains(seconds))
 }
 
 fn first_sequence(text: &str) -> i64 {
@@ -345,12 +474,7 @@ fn longest_segment_s(text: &str) -> i32 {
     hls_lines(text)
         .into_iter()
         .filter_map(|line| line.strip_prefix(SEGMENT_INFO))
-        .filter_map(|info| {
-            info.split(',')
-                .next()
-                .and_then(|value| value.trim().parse::<f64>().ok())
-        })
-        .filter(|seconds| (0.0..=3_600.0).contains(seconds))
+        .filter_map(segment_s)
         .map(|seconds| {
             #[expect(
                 clippy::cast_possible_truncation,

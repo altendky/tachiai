@@ -1,0 +1,1161 @@
+{
+  "function": "av_player_sample",
+  "description": "AVPlayer's seekable ranges, clocks and state as a TimingSample. What the properties mean is Apple's documentation; none has been observed on a device.",
+  "cases": [
+    {
+      "name": "a live window counts from the oldest seekable point",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "an item not yet ready",
+      "input": {
+        "reading": {
+          "status": "unknown",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a failed item",
+      "input": {
+        "reading": {
+          "status": "failed",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "the playlist's date gives the window's start and the live offset",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": 1799999988000,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": 12000,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": 1799999958000,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "a live playhead behind the window",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 95.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [],
+          "liveOffsetS": null,
+          "currentDateMs": 1799999930000,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": -5000,
+        "durationMs": 60000,
+        "bufferedMs": -5000,
+        "liveOffsetMs": 70000,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": 1799999935000,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "the configured offset is where the live point plays",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": 6.0,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 54000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "an offset beyond the window plays its oldest point",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": 600.0,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 0,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "a negative offset is none",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": -3.0,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "seekable ranges with a gap are one window",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 140.0,
+              "endS": 160.0
+            },
+            {
+              "startS": 100.0,
+              "endS": 120.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "a live item without a seekable range has no window",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": 1799999988000,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": null,
+        "durationMs": null,
+        "bufferedMs": null,
+        "liveOffsetMs": 12000,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": null,
+        "live": true,
+        "dynamic": true,
+        "seekable": false,
+        "canSeekDefault": false,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "a replay",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": 600.0,
+          "seekable": [
+            {
+              "startS": 0.0,
+              "endS": 600.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 130000,
+        "durationMs": 600000,
+        "bufferedMs": 145500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": null,
+        "live": false,
+        "dynamic": false,
+        "seekable": true,
+        "canSeekDefault": false,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "a replay with dates has no live offset",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": 600.0,
+          "seekable": [
+            {
+              "startS": 0.0,
+              "endS": 600.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": 1799999500000,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 130000,
+        "durationMs": 600000,
+        "bufferedMs": 145500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": 1799999370000,
+        "defaultPositionMs": null,
+        "live": false,
+        "dynamic": false,
+        "seekable": true,
+        "canSeekDefault": false,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "a replay that has ended",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "paused",
+          "currentTimeS": 600.0,
+          "durationS": 600.0,
+          "seekable": [
+            {
+              "startS": 0.0,
+              "endS": 600.0
+            }
+          ],
+          "loaded": [],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 0.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": true
+        }
+      },
+      "expected": {
+        "positionMs": 600000,
+        "durationMs": 600000,
+        "bufferedMs": 600000,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": null,
+        "live": false,
+        "dynamic": false,
+        "seekable": true,
+        "canSeekDefault": false,
+        "playingAd": false,
+        "ready": false,
+        "playRequested": false,
+        "playing": false,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "an item of no length is not a replay",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": 0.0,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "paused on a ready frame",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "paused",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 0.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": false,
+        "playing": false,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "paused with a full buffer that is not likely to keep up",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "paused",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": false,
+          "bufferFull": true,
+          "rate": 0.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": false,
+        "playing": false,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "paused without enough media",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "paused",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": false,
+          "bufferFull": false,
+          "rate": 0.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": false,
+        "playRequested": false,
+        "playing": false,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "waiting to play",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "waitingToPlay",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": false,
+        "playRequested": true,
+        "playing": false,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "a seek that has not completed",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": true,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": false,
+        "playRequested": true,
+        "playing": false,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "a changed rate",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.25,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "changed"
+      }
+    },
+    {
+      "name": "a paused player keeps the rate it will play at",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "paused",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 0.0,
+          "defaultRate": 1.5,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": false,
+        "playing": false,
+        "speed": "changed"
+      }
+    },
+    {
+      "name": "media loaded only elsewhere buffers nothing here",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 140.0,
+              "endS": 150.0
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 60000,
+        "bufferedMs": 30000,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "no playhead time",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": null,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": 1799999988000,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": null,
+        "durationMs": 60000,
+        "bufferedMs": null,
+        "liveOffsetMs": 12000,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "fractions round to the nearest millisecond",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0006,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.4996
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 30001,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    }
+  ]
+}

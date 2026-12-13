@@ -191,23 +191,38 @@ extension ViewerModel {
 
     // MARK: The scrub bar
 
-    /// A finger took the scrub bar, or let it go.
+    /// The slider says that a finger took the scrub bar, or let it go. Right
+    /// after a release SwiftUI's says once more that it was taken, with the
+    /// value it was released at, and nothing ends that. This hold counts only
+    /// once the value changes.
     public func scrub(held: Bool) {
-        if held {
+        if !held {
+            sliderReleasedAtMs = nowMs()
+            sliderHeld = false
+            commitScrub(lifted: true)
+        } else if let released = sliderReleasedAtMs, nowMs() - released < Self.sliderEchoMs {
+            sliderHeld = true
+        } else {
             nextScrub(.touchStart(valueMs: (transport.position?.seconds ?? 0) * 1000))
             showScrub()
-        } else {
-            commitScrub(lifted: true)
         }
     }
 
-    /// The finger moved the scrub bar to `seconds`. The system's slider also
-    /// reports its value after the finger left, when the scrub is over.
-    public func scrub(to seconds: Int64) {
-        guard scrub.touch else { return }
-        nextScrub(.touchMove(valueMs: seconds * 1000))
+    /// The slider moved to `value`, in seconds.
+    public func scrub(to value: Double) {
+        guard value != sliderValue else { return }
+        sliderValue = value
+        let valueMs = Int64(value.rounded()) * 1000
+        if scrub.touch {
+            nextScrub(.touchMove(valueMs: valueMs))
+        } else {
+            nextScrub(sliderHeld ? .touchStart(valueMs: valueMs) : .set(valueMs: valueMs))
+        }
         showScrub()
     }
+
+    /// How soon after a release a new hold may be SwiftUI's own.
+    private static let sliderEchoMs: Int64 = 250
 
     /// VoiceOver's step on the scrub bar.
     public func scrub(forward: Bool) {

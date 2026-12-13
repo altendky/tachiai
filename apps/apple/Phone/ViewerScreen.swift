@@ -153,9 +153,8 @@ struct ViewerScreen: View {
                 value: Binding {
                     Double(position.seconds)
                 } set: { value in
-                    let seconds = Int64(value.rounded())
                     note("set \(value)")
-                    if seconds != model.transport.position?.seconds { model.scrub(to: seconds) }
+                    model.scrub(to: value)
                 }, in: 0...Double(position.end)
             ) {
                 note("held \($0)")

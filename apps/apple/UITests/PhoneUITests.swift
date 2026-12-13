@@ -131,15 +131,24 @@ final class PhoneUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Live"].exists)
         app.buttons["Forward 10 seconds"].tap()
         XCTAssertTrue(at(10...25, bar("A")))
-        let track = bar("A").frame.width
-        let thumb = 14 + (track - 28) * CGFloat(try XCTUnwrap(seconds(bar("A")))) / 60
-        bar("A").coordinate(withNormalizedOffset: CGVector(dx: thumb / track, dy: 0.5)).press(
-            forDuration: 0.1, thenDragTo: bar("A").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        func drag(_ bar: XCUIElement, to place: CGFloat) throws {
+            let track = bar.frame.width
+            let thumb = 14 + (track - 28) * CGFloat(try XCTUnwrap(seconds(bar))) / 60
+            bar.coordinate(withNormalizedOffset: CGVector(dx: thumb / track, dy: 0.5)).press(
+                forDuration: 0.1, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: place, dy: 0.5)))
+        }
+        try drag(bar("A"), to: 0.5)
         XCTAssertTrue(at(24...36, bar("A")))
-        print("TRACE 1 \(bar("A").identifier)")
-        sleep(3)
-        print("TRACE 2 \(bar("A").identifier)")
         _ = try capture(app, "Viewer, scrubbed")
+        // Let go, the bar follows the feed again, and can be taken again.
+        let scrubbed = try XCTUnwrap(seconds(bar("A")))
+        app.buttons["Play"].tap()
+        XCTAssertTrue(at(scrubbed + 2...scrubbed + 10, bar("A")))
+        pause.tap()
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
+        try drag(bar("A"), to: 0.25)
+        XCTAssertTrue(at(9...21, bar("A")))
+        print("TRACE \(bar("A").identifier)")
         app.buttons["More"].tap()
         let startOver = app.buttons["Start over"]
         XCTAssertTrue(startOver.waitForExistence(timeout: 5))

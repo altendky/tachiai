@@ -178,11 +178,30 @@ final class ViewerTransportTests: XCTestCase {
         viewer.model.scrub(held: false)
         XCTAssertEqual(viewer.player("One").seeks, [45_000])
         XCTAssertEqual(viewer.player("Two").seeks, [35_000])
-        // The slider may report its value once more.
-        viewer.model.scrub(to: 46)
+    }
+
+    /// What SwiftUI's slider said on iOS 26 when a finger let it go.
+    func testTheSlidersOwnHoldAfterAReleaseIsNoScrub() {
+        let viewer = viewer(.replay(positionMs: 30_000))
+        viewer.model.scrub(held: true)
+        viewer.model.scrub(to: 45.2)
+        viewer.model.scrub(held: false)
+        viewer.tick(after: 16)
+        viewer.model.scrub(held: true)
+        viewer.model.scrub(to: 45.2)
         viewer.tick(after: steps.scrubCommitIdleMs)
         XCTAssertEqual(viewer.model.transport.position?.time, "0:45 / 1:00")
         XCTAssertEqual(viewer.player("One").seeks, [45_000])
+        viewer.tick(after: interaction.controlsHideMs)
+        XCTAssertFalse(viewer.model.controlsShown)
+
+        // The next drag may come without a hold of its own.
+        viewer.model.tap(.a)
+        viewer.model.scrub(to: 20.4)
+        viewer.tick(after: steps.scrubCommitIdleMs * 2)
+        XCTAssertEqual(viewer.model.transport.position?.time, "→ 0:20 / 1:00")
+        viewer.model.scrub(held: false)
+        XCTAssertEqual(viewer.player("One").seeks, [45_000, 20_000])
     }
 
     func testAStepOnTheBarMovesTheFeedAfterAPause() {

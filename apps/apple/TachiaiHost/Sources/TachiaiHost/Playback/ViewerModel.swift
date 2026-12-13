@@ -149,6 +149,11 @@ public final class ViewerModel {
     @ObservationIgnored var queued: ViewerTransportAction?
     @ObservationIgnored var scrub = ViewerScrubState(pendingMs: nil, touch: false)
     @ObservationIgnored var scrubCommitsAtMs: Int64?
+    /// What the scrub bar's slider last said: its value, its release, and a
+    /// hold that may not be one.
+    @ObservationIgnored var sliderValue: Double?
+    @ObservationIgnored var sliderReleasedAtMs: Int64?
+    @ObservationIgnored var sliderHeld = false
     @ObservationIgnored var taps = ViewerTapState(
         windowMs: viewerInteraction().doubleTapMs, pendingTapMs: nil, lastSkipMs: nil)
     @ObservationIgnored var togglesAtMs: Int64?

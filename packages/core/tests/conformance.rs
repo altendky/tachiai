@@ -351,6 +351,7 @@ functions! {
     feed_waiting_signal(failure, channel);
     provider_media_response_event(http_status);
     provider_media_failure_reason(event, http_status);
+    av_player_failure(errors, reading);
     shaka_player_failure(sdk_category, sdk_code, behind_live_window);
     media_request_limits();
     dash_admission_limits();
@@ -580,6 +581,7 @@ functions! {
     settings_text(line);
     // Timing (#991 phase 3).
     behind_live_ms(live_offset_ms, duration_ms, position_ms);
+    av_player_sample(reading);
     behind_live_point_ms(sample);
     behind_live_position(behind_ms);
     buffered_continuation_clock(original, held);

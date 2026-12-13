@@ -1,7 +1,7 @@
 import type { TachiaiModel } from './app-model';
 import { loadAppModel, loadedAppModel } from './app-model-loader';
-import { checkedTwitchAppDocument, clearedTwitchAppDocument, forgottenTwitchAppDocument, formerTwitchAppForget, migratedTwitchAppDocument,
-  TwitchAppRecordUnreadable, validTwitchAppInstance, validTwitchAppRevision, validTwitchAppStoredDocument, type TwitchAppStoredDocument } from './twitch-app-grant';
+import { checkedTwitchAppDocument, clearedTwitchAppDocument, formerTwitchAppForget, migratedTwitchAppDocument, TwitchAppRecordUnreadable,
+  validTwitchAppInstance, validTwitchAppRevision, validTwitchAppStoredDocument, type TwitchAppStoredDocument } from './twitch-app-grant';
 
 // The record and its checks live in twitch-app-grant.ts, which the desktop
 // main process shares; they are re-exported here for existing importers.
@@ -11,8 +11,7 @@ const storageError = () => Error('Twitch account storage unavailable');
 // Every store holds the shared model's Twitch grant document (#991) with its
 // own write revision. A record the model cannot read fails reads and writes
 // with TwitchAppRecordUnreadable. `clear` writes the model's cleared record
-// over anything, even such a record, keeping a readable one's access token
-// for its revocation, and returns what it replaced.
+// over anything, even such a record, and returns what it replaced.
 export interface TwitchAppAccountStorage {
   read(instanceId: string): Promise<TwitchAppStoredDocument | undefined>;
   replace(instanceId: string, expectedRevision: string | null, document: string): Promise<TwitchAppStoredDocument | undefined>;
@@ -161,7 +160,7 @@ export class TwitchAppAccountStore implements TwitchAppAccountStorage {
               catch { unknown = true; }
             }
           }
-          store.put({ revision: crypto.randomUUID(), document: forgottenTwitchAppDocument(model, instanceId, previous?.document) }, key(instanceId));
+          store.put({ revision: crypto.randomUUID(), document: clearedTwitchAppDocument(model, instanceId) }, key(instanceId));
           if (former.result !== undefined) store.delete(instanceId);
         } catch { tx.abort(); }
       };

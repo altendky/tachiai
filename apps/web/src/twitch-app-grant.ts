@@ -70,18 +70,3 @@ export const formerTwitchAppForget = (model: UuidModel | undefined, value: unkno
 // The cleared record Forget writes, with a new generation.
 export const clearedTwitchAppDocument = (model: TachiaiModel, instanceId: string): string =>
   twitchAppDocumentText(model.twitchGrantCleared(instanceId, crypto.randomUUID()), model);
-// The record Forget writes over a readable one: cleared, but keeping the
-// replaced pair's access token until its revocation was attempted (decision
-// Q4), so an interrupted Forget leaves it for the next Connect or Forget, as
-// on Android. Over a record the model refuses, a cleared one.
-export function forgottenTwitchAppDocument(model: TachiaiModel, instanceId: string, document: string | undefined): string {
-  if (document !== undefined) {
-    let record: TwitchGrantRecord | undefined;
-    try {
-      record = model.twitchGrantFromStorageBytes(new TextEncoder().encode(document), instanceId);
-      return twitchAppDocumentText(model.twitchGrantForget(record, crypto.randomUUID()), model);
-    } catch { /* Nothing in it can be kept. */ }
-    finally { record?.free(); }
-  }
-  return clearedTwitchAppDocument(model, instanceId);
-}

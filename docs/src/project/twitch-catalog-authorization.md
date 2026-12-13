@@ -171,16 +171,15 @@ with the shared model's refresh marker (#991), which keeps no usable pair,
 only the old access token for Reconnect or Forget to revoke; a completed
 refresh drops that token without a revocation (decision Q4). The replacement
 must validate the same client, user and scope within 30 seconds of the
-check starting (of the refresh starting, until
-[#1605](https://github.com/altendky/tachiai/issues/1605)) before it atomically replaces the marker, carrying only its own provider-stated bound
-anchored at its acceptance (none for zero or an omitted lifetime). Any other
+refresh starting before it atomically replaces the marker, carrying only its own provider-stated bound
+anchored at that refresh (none for zero or an omitted lifetime). Any other
 outcome after the marker leaves it in place, and a marker that outlasts the
 refresh requires reconnecting: Twitch's rejection (for example
 `invalid_grant`), any other non-200 answer, a malformed or mismatched result,
 a late or lost response, a failed commit or a closed page. The old refresh
-token is never sent again. Storage failures before the marker keep the pair,
-as does a check whose 30 seconds passed before it. The order of these steps
-is the shared core's (`twitch_upkeep_apply`, #1605), which Android drives too.
+token is never sent again. Storage failures before the marker keep the pair.
+The order of these steps is the shared core's (`twitch_upkeep_apply`,
+[#1605](https://github.com/altendky/tachiai/issues/1605)), which Android drives too.
 Cancelling a viewer or controller does not abort a refresh already sent.
 
 Concurrent users share one refresh: requests of one controller are serialized,

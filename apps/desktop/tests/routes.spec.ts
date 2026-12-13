@@ -366,11 +366,7 @@ test.describe('desktop routes', () => {
           const cleared = await twitch(page, 'clear', saved) as any;
           expect(cleared).toEqual({ ok: true, value: { previous: stored.value, unknown: false } });
           expect(cleared.value.previous.document).toContain('PRIVATE_SAVED_ACCESS');
-          // Only the access token stays, for the revocation the page attempts
-          // next (decision Q4, #1605), and still encrypted.
-          const forgotten = JSON.parse((await twitch(page, 'read', saved) as any).value.document);
-          expect(forgotten).toMatchObject({ state: 'cleared', ready: null, retiringAccessToken: 'PRIVATE_SAVED_ACCESS' });
-          expect(JSON.stringify(forgotten)).not.toMatch(/PRIVATE_SAVED_ACCESS_REFRESH|owned_account|12345/);
+          expect((await twitch(page, 'read', saved) as any).value.document).not.toContain('PRIVATE_SAVED_ACCESS');
           expect(await onDisk(saved)).not.toContain('PRIVATE_SAVED_ACCESS');
         }
       } finally { await app.close(); }

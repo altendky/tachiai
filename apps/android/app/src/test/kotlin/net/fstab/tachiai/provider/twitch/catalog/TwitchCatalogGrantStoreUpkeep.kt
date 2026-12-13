@@ -4,6 +4,7 @@ import net.fstab.tachiai.core.TwitchUpkeepAction
 import net.fstab.tachiai.core.TwitchUpkeepAnswer
 import net.fstab.tachiai.core.TwitchUpkeepEnd
 import net.fstab.tachiai.core.TwitchUpkeepEvent
+import net.fstab.tachiai.core.TwitchUpkeepLimit
 import net.fstab.tachiai.core.TwitchUpkeepMoment
 import net.fstab.tachiai.core.TwitchUpkeepOperation
 import net.fstab.tachiai.core.TwitchUpkeepRecord
@@ -19,7 +20,7 @@ internal fun TwitchCatalogGrantStore.refresh(grant: TwitchCatalogStoredGrant, ca
     exchange: (TwitchCatalogCredentials) -> TwitchCatalogReplacement): TwitchCatalogStoredGrant? {
     fun at(current: Boolean = isRevisionCurrent(grant.revision) && canCommit()) = TwitchUpkeepMoment(wallMs(), wallMs(), true, current)
     fun record(pair: TwitchCatalogStoredGrant) = TwitchUpkeepRecord.Ready(checkNotNull(pair.savedAtMs), pair.expiresAtMs)
-    var applied = twitchUpkeepApply(null, listOf(TwitchUpkeepEvent.Start(at(true), TwitchUpkeepOperation.Check(true, true)),
+    var applied = twitchUpkeepApply(null, listOf(TwitchUpkeepEvent.Start(at(true), TwitchUpkeepOperation.Check(true, true, TwitchUpkeepLimit.CHECK, false)),
         TwitchUpkeepEvent.Record(at(true), record(grant))))
     return exclusive(grant) { held ->
         lateinit var replacement: TwitchCatalogReplacement

@@ -1774,7 +1774,10 @@ Web and desktop use the same exports:
   check well: a crash, cancellation, lost answer or failed write leaves a
   marker that needs reconnecting, and the old token is never sent again.
   Before the marker, only Twitch's refusal, a passed expiry or a rolled-back
-  clock gives a pair up.
+  clock gives a pair up. Where the hosts still differ, the operation says so:
+  `TwitchUpkeepLimit` (what a refresh's 30 seconds cover), `revoke_leftover`
+  and Forget's `keeps_token`
+  ([ledger](implementation-differences.md)).
 - **Twitch (web and desktop).** `twitch-app-account.ts`, which both run in
   the page, loads the browser module and takes the device challenge's
   timing, poll pacing and answers, token and

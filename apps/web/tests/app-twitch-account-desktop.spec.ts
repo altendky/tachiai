@@ -12,7 +12,7 @@ const LEGACY = 'tachiai-twitch-accounts';
 // helpers to seed and list the former IndexedDB records.
 async function fixture(page: Page) {
   await page.evaluate(async LEGACY => {
-    const { forgottenTwitchAppDocument, migratedTwitchAppDocument, checkedTwitchAppDocument } =
+    const { clearedTwitchAppDocument, migratedTwitchAppDocument, checkedTwitchAppDocument } =
       await import('/harness/src/twitch-app-grant.ts');
     const { clientId: TWITCH_PROOF_CLIENT, catalogScope: TWITCH_PROOF_SCOPE } = (await (async () => { const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); return core; })()).twitchAccountPolicy();
     const model = await (await import('/harness/src/app-model-loader.ts')).loadAppModel();
@@ -30,7 +30,7 @@ async function fixture(page: Page) {
       },
       clear: async (id: string) => {
         calls.push('clear'); const previous = records.get(id) ?? null;
-        records.set(id, { revision: crypto.randomUUID(), document: forgottenTwitchAppDocument(model, id, previous?.document) }); return ok({ previous, unknown: false });
+        records.set(id, { revision: crypto.randomUUID(), document: clearedTwitchAppDocument(model, id) }); return ok({ previous, unknown: false });
       },
       migrate: async (id: string, record: any) => {
         calls.push('migrate');

@@ -364,7 +364,8 @@ export class TwitchAppAccount {
       ...(this.reason ? { reason: this.reason } : {}),
       ...(this.progress?.kind === 'failed' ? { signInFailure: this.progress.failure } : {}),
       accountState: this.reason === 'storage-failed' ? 'storageFailure' : connected ? 'connected' : !held(this.stored) ? 'missing' :
-        this.accountFailure?.state ?? (this.stored?.state === 'ready' ? 'unverified' : 'reconnectRequired'),
+        // Another window's refresh still in progress decides nothing yet.
+        this.accountFailure?.state ?? (this.stored?.state === 'ready' || this.stored?.state === 'refreshing' && this.refreshWaits ? 'unverified' : 'reconnectRequired'),
       ...(this.accountFailure && !connected ? { accountFailure: this.accountFailure.failure } : {}),
       ...(this.progress ? { progress: this.progress } : {}), ...(this.notice ? { notice: this.notice } : {}), read: this.readOnce,
       ...(connected && grant ? { providerExpiresAtMs: grant.providerExpiresAtMs } : {}),
@@ -470,8 +471,8 @@ export class TwitchAppAccount {
       return { kind: 'unanswered', at: this.upkeepMoment(), late: false };
     }
   }
-  // Decision Q4: Connect and Forget ask Twitch to revoke the access token the
-  // record keeps for that, then drop it whether or not Twitch confirmed, in
+  // Decision Q4: Connect asks Twitch to revoke the access token the record
+  // keeps for that, then drops it whether or not Twitch confirmed, in
   // the core's order. Goes on until the core asks for something else.
   private async retire(core: TwitchAccountCore, step: Upkeep, revoke: (token: string) => Promise<boolean>): Promise<Upkeep> {
     let token: string | null = null;
@@ -696,24 +697,24 @@ export class TwitchAppAccount {
     try { previous = await this.read(); }
     catch { this.active(attempt); this.localRecordUncertain = true; failure('storage-failed'); }
     this.active(attempt); this.localRecordUncertain = false;
+    if (!held(previous)) { this.invalidate('stale'); this.stored = previous; this.reason = undefined; this.state = 'disconnected'; this.publish(); return 'disconnected'; }
+    if (this.validated && this.stored?.revision !== previous.revision) this.invalidate('stale');
+    this.stored = previous;
     // A refresh marker outlasting the refresh lock means its single-use result
     // was rejected or lost; only reconnecting can replace the pair. Another
     // user's refresh still in progress is awaited instead.
-    if (previous?.state === 'refreshing' && !restarted) {
+    if (previous.state === 'refreshing' && !restarted) {
       this.refreshWaits++;
       try { await exclusive(refreshLock(this.instanceId), async () => {}); } finally { this.refreshWaits--; }
       this.active(attempt); return this.restoreIn(attempt, undefined, true);
     }
-    if (!held(previous)) { this.invalidate('stale'); this.stored = previous; this.reason = undefined; this.state = 'disconnected'; this.publish(); return 'disconnected'; }
-    if (this.validated && this.stored?.revision !== previous.revision) this.invalidate('stale');
-    this.stored = previous;
     let saved = previous, login = previous.grant?.login ?? null, fresh = false;
     const reread = (): Promise<TwitchUpkeepEvent> => this.recorded(async () => {
       const now = await this.read();
       return { kind: 'record', at: this.upkeepMoment(), record: now?.revision === saved.revision ? this.upkeepRecord(now) : { kind: 'changed' } };
     });
     let step = this.moved(core, null, { kind: 'start', at: began,
-      operation: { kind: 'check', unauthorized: unauthorized === previous.revision, allowRefresh: true } });
+      operation: { kind: 'check', unauthorized: unauthorized === previous.revision, allowRefresh: true, limit: 'refresh', revokeLeftover: true } });
     let event: TwitchUpkeepEvent | undefined = { kind: 'record', at: this.upkeepMoment(), record: this.upkeepRecord(previous) };
     for (;;) {
       if (event) step = this.moved(core, step.state, event);
@@ -752,6 +753,15 @@ export class TwitchAppAccount {
         // waits for Reconnect or Forget to revoke it.
         case 'saveReconnect': event = await this.recorded(() => this.replaced(saved, this.transition(saved, (model, record) =>
           model.twitchGrantReconnecting(record!, crypto.randomUUID())), value => { saved = value; this.stored = value; })); break;
+        // A token an interrupted Reconnect left awaiting revocation
+        // (decision Q4).
+        case 'readRetiring': event = { kind: 'retiring', held: !!saved.retiring }; break;
+        case 'revoke': {
+          const token = saved.retiring!; attempt.retiring = { token, work: this.revoke(token).catch(() => false) };
+          event = { kind: 'revoked', confirmed: await attempt.retiring.work }; break;
+        }
+        case 'saveRetired': event = await this.recorded(() => this.replaced(saved, this.transition(saved, (model, record) =>
+          model.twitchGrantRetiredToken(record!, saved.retiring!)), value => { saved = value; })); break;
         // A check that saved nothing still needs the record it checked: a
         // Forget or another change meanwhile wins.
         case 'adopt':
@@ -1129,35 +1139,33 @@ export class TwitchAppAccount {
     this.invalidate('cancelled'); this.state = 'forgetting'; this.notice = undefined; this.publish();
     this.forgetting = (async () => {
       let cleared: { previous?: TwitchAppStoredDocument; unknown: boolean }, previous: Saved | undefined;
-      const notCleared = () => {
-        this.reason = 'storage-failed'; this.state = 'failed'; this.notice = { kind: 'forget', notice: 'notCleared' }; this.publish(); return 'unconfirmed' as const;
-      };
       this.writes++;
       try {
         await Promise.all([this.loadModel(), this.loadCore()]); cleared = await this.store.clear(this.instanceId);
         try { previous = cleared.previous && this.saved(cleared.previous); } catch { cleared = { unknown: true }; }
       }
-      catch { return notCleared(); }
+      catch {
+        this.reason = 'storage-failed'; this.state = 'failed'; this.notice = { kind: 'forget', notice: 'notCleared' }; this.publish(); return 'unconfirmed' as const;
+      }
       finally { this.writes--; }
       await operation?.work?.catch(() => {});
       const token = previous?.grant?.accessToken, retiring = previous?.retiring;
       const pending = operation ? await this.cleanup(operation) && operation.revocationSettled !== false : true;
-      // Forget revokes both of the replaced record's tokens (decision Q4): the
-      // pair's own, which the cleared record keeps until then, and one it
-      // still held from an earlier replacement. An ended attempt's cleanup
+      // Forget revokes both of the replaced record's tokens (decision Q4),
+      // which the cleared record does not keep. An ended attempt's cleanup
       // has asked for its own token already.
-      const core = this.loaded(), attempted = new Set<string>();
-      const revoke = async (token: string): Promise<boolean> => {
-        attempted.add(token);
-        if (operation?.candidate === token && !operation.adopted) return true;
-        return !this.forgettingLocalOnly && await (operation?.retiring?.token === token ? operation.retiring.work : this.revoke(token));
-      };
-      const start = this.moved(core, null, { kind: 'start', at: this.upkeepMoment(), operation: { kind: 'forget' } });
-      const ended = await this.retire(core, this.moved(core, start.state, { kind: 'saved', at: this.upkeepMoment() }), revoke);
-      let revoked = ended.action.kind === 'ended' && ended.action.end.kind === 'replaced' && ended.action.end.revocationConfirmed;
-      for (const other of [token, retiring]) if (other && !attempted.has(other)) revoked = await revoke(other) && revoked;
-      // A record still holding the token has not been forgotten.
-      if (ended.action.kind !== 'ended' || ended.action.end.kind !== 'replaced') return notCleared();
+      const core = this.loaded(), tokens = [token, retiring].filter(value => value != null);
+      let step = this.moved(core, null, { kind: 'start', at: this.upkeepMoment(), operation: { kind: 'forget', keepsToken: false } });
+      step = this.moved(core, step.state, { kind: 'saved', at: this.upkeepMoment() });
+      while (step.action.kind === 'readRetiring') {
+        step = this.moved(core, step.state, { kind: 'retiring', held: tokens.length > 0 });
+        if (step.action.kind !== 'revoke') break;
+        const next = tokens.shift()!;
+        const confirmed = operation?.candidate === next && !operation.adopted ? true : !this.forgettingLocalOnly &&
+          await (operation?.retiring?.token === next ? operation.retiring.work : this.revoke(next));
+        step = this.moved(core, step.state, { kind: 'revoked', confirmed });
+      }
+      const revoked = step.action.kind === 'ended' && step.action.end.kind === 'replaced' && step.action.end.revocationConfirmed;
       this.stored = undefined; this.localRecordUncertain = false; this.state = 'disconnected';
       const confirmed = revoked && pending && !cleared.unknown;
       this.reason = confirmed ? undefined : 'cleanup-unconfirmed'; this.accountFailure = undefined;

@@ -48,6 +48,21 @@ pub struct TwitchUpkeepMoment {
     pub current: bool,
 }
 
+/// What a refresh's 30 seconds cover. The hosts differ here, and changing
+/// either is a decision about losing a sign-in (#1618).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchUpkeepLimit {
+    /// The whole check, from its start until the pair is handed out
+    /// (Android). A pair whose time or stated expiry passed by then, or whose
+    /// account changed, is given up even though it was saved.
+    Check,
+    /// The refresh, from taking the record's lock until its new pair is
+    /// accepted (web and desktop). A pair once saved is kept: one that
+    /// expired meanwhile is refreshed on its next use.
+    Refresh,
+}
+
 /// What to do with the saved account.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -55,17 +70,24 @@ pub enum TwitchUpkeepOperation {
     /// Make the saved pair usable: validate it, refreshing it when Twitch
     /// refused it (`unauthorized`: it already has) or its expiry passed.
     /// Without `allow_refresh` a pair that needs a refresh stays saved and
-    /// unverified.
+    /// unverified. `revoke_leftover`: an accepted pair's record that still
+    /// holds an access token of an interrupted Reconnect has it revoked now
+    /// (web and desktop), not only by the next Connect or Forget (Android).
     Check {
         unauthorized: bool,
         allow_refresh: bool,
+        limit: TwitchUpkeepLimit,
+        revoke_leftover: bool,
     },
     /// Replace the saved record for a sign-in, asking Twitch to revoke the
     /// access token it held.
     Connect,
     /// Clear the saved record, asking Twitch to revoke the access token it
-    /// held.
-    Forget,
+    /// held. `keeps_token`: the cleared record keeps that token until then
+    /// (Android). Otherwise nothing of it is stored and the host holds the
+    /// record's tokens in memory (web and desktop), where a cleared record
+    /// counts as no account and could not be cleared again.
+    Forget { keeps_token: bool },
 }
 
 /// The saved record as the host read it. The host compares its identity; no
@@ -142,6 +164,7 @@ pub struct TwitchUpkeepState {
     /// `ReadForExpiry` or `ReadForRefresh` until this is unset, no other
     /// reader or writer of the record may come between.
     pub locked: bool,
+    /// When the time limit's period began ([`TwitchUpkeepLimit`]).
     pub began_ms: i64,
     /// A refresh's time limit.
     pub deadline_ms: Option<i64>,
@@ -172,6 +195,8 @@ impl Default for TwitchUpkeepState {
             operation: TwitchUpkeepOperation::Check {
                 unauthorized: false,
                 allow_refresh: false,
+                limit: TwitchUpkeepLimit::Check,
+                revoke_leftover: false,
             },
             locked: false,
             began_ms: 0,
@@ -306,7 +331,8 @@ pub enum TwitchUpkeepAction {
         fresh_until_ms: i64,
     },
     /// Read whether the record holds an access token awaiting revocation,
-    /// then send `Retiring`.
+    /// then send `Retiring`. After a Forget that keeps none: whether one of
+    /// the cleared record's tokens is still to be revoked.
     ReadRetiring,
     /// Ask Twitch to revoke that token, then send `Revoked`.
     Revoke,
@@ -337,6 +363,26 @@ impl TwitchUpkeepState {
     /// The refresh has begun, so a failure replaces the pair.
     const fn refreshing(&self) -> bool {
         self.deadline_ms.is_some()
+    }
+
+    /// A saved pair is never given up for the time saving it took.
+    const fn keeps_saved(&self) -> bool {
+        matches!(
+            self.operation,
+            TwitchUpkeepOperation::Check {
+                limit: TwitchUpkeepLimit::Refresh,
+                ..
+            }
+        )
+    }
+
+    /// Starts a refresh's time limit, anew when it covers only the refresh.
+    fn limit(&mut self, at: TwitchUpkeepMoment) {
+        if self.keeps_saved() {
+            self.began_ms = at.now_ms;
+        }
+        self.deadline_ms =
+            Some(twitch_admission_deadline_ms(self.began_ms).unwrap_or(self.began_ms));
     }
 
     fn in_budget(&self, at: TwitchUpkeepMoment) -> bool {
@@ -404,6 +450,24 @@ impl TwitchUpkeepState {
         )
     }
 
+    /// The pair is usable and saved. A token an interrupted Reconnect left
+    /// beside it may come first; a completed refresh has dropped it.
+    fn usable(&mut self) -> TwitchUpkeepAction {
+        if !self.refreshing()
+            && matches!(
+                self.operation,
+                TwitchUpkeepOperation::Check {
+                    revoke_leftover: true,
+                    ..
+                }
+            )
+        {
+            self.locked = false;
+            return self.read_retiring();
+        }
+        self.adopt()
+    }
+
     /// The saved times still hold on the wall clock.
     fn saved_current(&self, at: TwitchUpkeepMoment) -> bool {
         at.now_wall_ms >= self.saved_at_wall_ms
@@ -418,8 +482,7 @@ impl TwitchUpkeepState {
     }
 
     fn refresh(&mut self, at: TwitchUpkeepMoment) -> TwitchUpkeepAction {
-        self.deadline_ms =
-            Some(twitch_admission_deadline_ms(self.began_ms).unwrap_or(self.began_ms));
+        self.limit(at);
         if !self.in_budget(at) {
             return self.replacement_failed(at, TwitchAuthFailure::Expired);
         }
@@ -453,9 +516,12 @@ impl TwitchUpkeepState {
     }
 
     /// The revocation before a Connect's record ended, or the one after the
-    /// record was replaced did, which ends the operation.
+    /// record was replaced did, which ends the operation. A check's leads to
+    /// its pair.
     fn retired(&mut self) -> TwitchUpkeepAction {
-        if self.replaced {
+        if matches!(self.operation, TwitchUpkeepOperation::Check { .. }) {
+            self.adopt()
+        } else if self.replaced {
             self.end(TwitchUpkeepEnd::Replaced {
                 revocation_confirmed: self.revocation_confirmed,
             })
@@ -471,10 +537,15 @@ impl TwitchUpkeepState {
         let TwitchUpkeepOperation::Check {
             unauthorized,
             allow_refresh,
+            ..
         } = self.operation
         else {
             return A::None;
         };
+        // The wait for the record's lock is not the refresh's.
+        if self.stage == S::ReadingForRefresh && self.keeps_saved() {
+            self.limit(at);
+        }
         match (self.stage, record) {
             (S::Reading, R::Changed) => self.end(TwitchUpkeepEnd::Superseded),
             (S::Reading, R::Missing) => self.end(TwitchUpkeepEnd::NoPair {
@@ -536,7 +607,7 @@ impl TwitchUpkeepState {
                     Some(expires_at_wall_ms) => {
                         self.act(S::SavingExpiry, A::SaveExpiry { expires_at_wall_ms })
                     }
-                    None => self.adopt(),
+                    None => self.usable(),
                 }
             }
             (S::ReadingForExpiry, _) => self.expiry_lost(at),
@@ -681,7 +752,7 @@ impl TwitchUpkeepState {
                 self.expires_at_wall_ms = provider_expires_at_wall_ms;
                 self.fresh_until_ms = fresh_until_ms;
                 if provider_deadline_ms.is_none() {
-                    return self.adopt();
+                    return self.usable();
                 }
                 self.locked = true;
                 self.act(
@@ -718,13 +789,20 @@ impl TwitchUpkeepState {
         use TwitchUpkeepAction as A;
         use TwitchUpkeepStage as S;
         match self.stage {
+            S::SavingExpiry | S::SavingRefreshed if self.keeps_saved() => {
+                if at.current {
+                    self.usable()
+                } else {
+                    self.end(TwitchUpkeepEnd::Superseded)
+                }
+            }
             S::SavingExpiry => {
                 if !self.saved_current(at) || self.provider_passed(at) {
                     self.abandon(EXPIRED)
                 } else if !at.current {
                     self.abandon(TwitchUpkeepEnd::Superseded)
                 } else {
-                    self.adopt()
+                    self.usable()
                 }
             }
             S::SavingRefreshMarker => {
@@ -786,6 +864,9 @@ impl TwitchUpkeepState {
             S::SavingRefreshMarker | S::SavingRefreshed => self.lost(at),
             S::Abandoning | S::SavingReconnect => self.written(at),
             S::Replacing => self.end(TwitchUpkeepEnd::Superseded),
+            S::SavingRetired if matches!(self.operation, TwitchUpkeepOperation::Check { .. }) => {
+                self.end(TwitchUpkeepEnd::Superseded)
+            }
             _ => TwitchUpkeepAction::None,
         }
     }
@@ -810,7 +891,7 @@ impl TwitchUpkeepState {
                     // A token an earlier replacement left is revoked before
                     // this one would drop it.
                     TwitchUpkeepOperation::Connect => self.read_retiring(),
-                    TwitchUpkeepOperation::Forget => self.act(S::Replacing, A::Replace),
+                    TwitchUpkeepOperation::Forget { .. } => self.act(S::Replacing, A::Replace),
                 }
             }
             E::Record { at, record } => self.record(at, record),
@@ -851,13 +932,21 @@ impl TwitchUpkeepState {
                     self.retired()
                 }
             }
+            // Nothing is stored, so each token the host holds follows.
+            E::Revoked { confirmed }
+                if self.stage == S::Revoking
+                    && self.operation == (TwitchUpkeepOperation::Forget { keeps_token: false }) =>
+            {
+                self.revocation_confirmed &= confirmed;
+                self.read_retiring()
+            }
             E::Revoked { confirmed } if self.stage == S::Revoking => {
                 self.revocation_confirmed = confirmed;
                 self.act(S::SavingRetired, A::SaveRetired)
             }
             E::Adopted { at } if self.stage == S::Adopting => {
-                // A refresh's time also covers handing its pair out.
-                if self.in_budget(at) {
+                // A check's time also covers handing its pair out.
+                if self.keeps_saved() || self.in_budget(at) {
                     self.end(TwitchUpkeepEnd::Adopted)
                 } else {
                     self.reconnect(TwitchSessionEvent::Expired)
@@ -888,7 +977,17 @@ mod tests {
     const CHECK: TwitchUpkeepOperation = TwitchUpkeepOperation::Check {
         unauthorized: false,
         allow_refresh: true,
+        limit: TwitchUpkeepLimit::Check,
+        revoke_leftover: false,
     };
+    /// The web's and desktop's check.
+    const KEEPING: TwitchUpkeepOperation = TwitchUpkeepOperation::Check {
+        unauthorized: false,
+        allow_refresh: true,
+        limit: TwitchUpkeepLimit::Refresh,
+        revoke_leftover: true,
+    };
+    const FORGET: TwitchUpkeepOperation = TwitchUpkeepOperation::Forget { keeps_token: true };
     const WALL: i64 = 1_800_000_000_000;
 
     /// The record a host keeps. Numbers stand for tokens; `retiring` is an
@@ -962,6 +1061,7 @@ mod tests {
         refused: Vec<u32>,
         spent: Vec<u32>,
         revoked: Vec<u32>,
+        saved_refreshed: bool,
     }
 
     impl World {
@@ -976,6 +1076,7 @@ mod tests {
                 refused: Vec::new(),
                 spent: Vec::new(),
                 revoked: Vec::new(),
+                saved_refreshed: false,
             }
         }
         fn at(&self) -> TwitchUpkeepMoment {
@@ -1020,6 +1121,8 @@ mod tests {
             fault: Option<(usize, Fault)>,
         ) -> Option<TwitchUpkeepEnd> {
             let (mut pair, mut refreshed) = (0, 0);
+            // The cleared record's tokens, when it keeps none.
+            let mut memory: Vec<u32> = Vec::new();
             let mut state = None;
             let mut event = E::Start {
                 at: self.at(),
@@ -1097,13 +1200,15 @@ mod tests {
                             retiring: None,
                         };
                         pair = refreshed;
+                        self.saved_refreshed = true;
                     }
                     A::Abandon | A::SaveReconnect => {
                         self.stored = Stored::Reconnect {
                             retiring: saved.replaced(),
                         };
                     }
-                    A::Revoke => self.revoked.extend(saved.retiring()),
+                    A::Revoke if memory.is_empty() => self.revoked.extend(saved.retiring()),
+                    A::Revoke => self.revoked.push(memory.remove(0)),
                     A::SaveRetired => {
                         self.stored = match saved {
                             Stored::Ready { pair, expires, .. } => Stored::Ready {
@@ -1119,10 +1224,19 @@ mod tests {
                     }
                     A::Replace => {
                         let retiring = saved.replaced();
-                        self.stored = if operation == TwitchUpkeepOperation::Forget {
-                            Stored::Cleared { retiring }
-                        } else {
-                            Stored::Reconnect { retiring }
+                        self.stored = match operation {
+                            TwitchUpkeepOperation::Forget { keeps_token } => {
+                                memory = [retiring, saved.retiring()]
+                                    .into_iter()
+                                    .flatten()
+                                    .filter(|_| !keeps_token)
+                                    .collect();
+                                memory.dedup();
+                                Stored::Cleared {
+                                    retiring: retiring.filter(|_| keeps_token),
+                                }
+                            }
+                            _ => Stored::Reconnect { retiring },
                         };
                     }
                     _ => {}
@@ -1167,7 +1281,7 @@ mod tests {
                     A::ValidateRefreshed => self.validate(refreshed),
                     A::Adopt { .. } => E::Adopted { at },
                     A::ReadRetiring => E::Retiring {
-                        held: self.stored.retiring().is_some(),
+                        held: self.stored.retiring().is_some() || !memory.is_empty(),
                     },
                     A::Revoke => E::Revoked { confirmed: true },
                     _ => E::Saved { at },
@@ -1203,11 +1317,21 @@ mod tests {
 
     #[test]
     fn an_interrupted_refresh_never_sends_its_token_again_or_passes_as_success() {
-        for fault in FAULTS {
+        for (operation, fault) in [CHECK, KEEPING]
+            .into_iter()
+            .flat_map(|operation| FAULTS.map(|fault| (operation, fault)))
+        {
             for step in 0..8 {
                 let mut world = lapsed();
-                let end = world.run(CHECK, Some((step, fault)));
-                let context = format!("{fault:?} at {step}");
+                let end = world.run(operation, Some((step, fault)));
+                let context = format!("{operation:?} {fault:?} at {step}");
+                // Once saved, the new pair stays on the web and desktop.
+                if operation == KEEPING && world.saved_refreshed {
+                    assert!(
+                        matches!(world.stored, Stored::Ready { pair: 2, .. }),
+                        "{context}"
+                    );
+                }
                 if end == Some(TwitchUpkeepEnd::Adopted) {
                     assert!(
                         matches!(world.stored, Stored::Ready { pair, .. } if pair == world.valid),
@@ -1227,7 +1351,7 @@ mod tests {
                 // token (`run` asserts it) nor revives a marker.
                 (world.open, world.current) = (true, true);
                 let stored = world.stored;
-                let again = world.run(CHECK, None);
+                let again = world.run(operation, None);
                 match stored {
                     Stored::Ready { .. } => {
                         assert_eq!(again, Some(TwitchUpkeepEnd::Adopted), "{context}");
@@ -1269,11 +1393,49 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_pair_survives_every_interrupted_check_and_its_leftover_token_is_revoked() {
+        let leftover = Stored::Ready {
+            pair: 1,
+            expires: None,
+            retiring: Some(9),
+        };
+        for fault in FAULTS {
+            for step in 0..9 {
+                let mut world = World::new(leftover);
+                let end = world.run(KEEPING, Some((step, fault)));
+                let context = format!("{fault:?} at {step}: {end:?}");
+                assert!(
+                    matches!(world.stored, Stored::Ready { pair: 1, .. }),
+                    "{context}: {:?}",
+                    world.stored
+                );
+                // The token is dropped only once its revocation was tried.
+                let lost = fault == Fault::LostBefore && world.stored.retiring().is_none();
+                assert!(
+                    lost || world.stored.retiring() == Some(9) || world.revoked.contains(&9),
+                    "{context}"
+                );
+                (world.open, world.current) = (true, true);
+                assert_eq!(
+                    world.run(KEEPING, None),
+                    Some(TwitchUpkeepEnd::Adopted),
+                    "{context}"
+                );
+                assert_eq!(world.stored.retiring(), None, "{context}");
+            }
+        }
+        // Android leaves it to the next Connect or Forget.
+        let mut world = World::new(leftover);
+        assert_eq!(world.run(CHECK, None), Some(TwitchUpkeepEnd::Adopted));
+        assert_eq!(world.stored.retiring(), Some(9));
+    }
+
+    #[test]
     fn an_interrupted_forget_keeps_the_token_until_its_revocation_was_tried() {
         for fault in FAULTS {
             for step in 0..4 {
                 let mut world = World::new(ready(None));
-                let end = world.run(TwitchUpkeepOperation::Forget, Some((step, fault)));
+                let end = world.run(FORGET, Some((step, fault)));
                 let context = format!("{fault:?} at {step}: {end:?}");
                 let tried = world.revoked.contains(&1) || fault == Fault::LostBefore && step == 2;
                 assert!(
@@ -1296,6 +1458,37 @@ mod tests {
                 // The next sign-in revokes what an interrupted Forget left.
                 world.run(TwitchUpkeepOperation::Connect, None);
                 assert!(tried || world.revoked.contains(&1), "{context}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_forget_that_keeps_no_token_stores_none_and_claims_no_unconfirmed_revocation() {
+        for fault in FAULTS {
+            for step in 0..7 {
+                let mut world = World::new(Stored::Ready {
+                    pair: 1,
+                    expires: None,
+                    retiring: Some(9),
+                });
+                let before = world.stored;
+                let end = world.run(
+                    TwitchUpkeepOperation::Forget { keeps_token: false },
+                    Some((step, fault)),
+                );
+                let context = format!("{fault:?} at {step}: {end:?}");
+                // Whatever interrupted it, the record is untouched or empty.
+                assert!(
+                    world.stored == before || world.stored == Stored::Cleared { retiring: None },
+                    "{context}: {:?}",
+                    world.stored
+                );
+                if let Some(TwitchUpkeepEnd::Replaced {
+                    revocation_confirmed: true,
+                }) = end
+                {
+                    assert_eq!(world.revoked, [1, 9], "{context}");
+                }
             }
         }
     }

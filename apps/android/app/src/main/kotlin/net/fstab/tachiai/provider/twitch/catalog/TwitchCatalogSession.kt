@@ -10,6 +10,7 @@ import net.fstab.tachiai.core.TwitchUpkeepAction
 import net.fstab.tachiai.core.TwitchUpkeepAnswer
 import net.fstab.tachiai.core.TwitchUpkeepEnd
 import net.fstab.tachiai.core.TwitchUpkeepEvent
+import net.fstab.tachiai.core.TwitchUpkeepLimit
 import net.fstab.tachiai.core.TwitchUpkeepMoment
 import net.fstab.tachiai.core.TwitchUpkeepOperation
 import net.fstab.tachiai.core.TwitchUpkeepRecord
@@ -354,7 +355,7 @@ internal class TwitchCatalogSession(
         return try {
             // A superseded Forget leaves the newer record exactly as it is, and
             // a record still holding the forgotten token has not been forgotten.
-            val confirmed = replaceRecord(TwitchUpkeepOperation.Forget, { !closed }) {
+            val confirmed = replaceRecord(TwitchUpkeepOperation.Forget(keepsToken = true), { !closed }) {
                 store.forget(clearRevision, clearGeneration).also {
                     if (it) { clearRevision = null; clearGeneration = null; observedGeneration = null }
                 }
@@ -859,7 +860,7 @@ internal class TwitchCatalogSession(
 
         fun run(began: Long): TwitchCatalogSessionResult {
             var action = apply(TwitchUpkeepEvent.Start(moment(local).copy(nowMs = began),
-                TwitchUpkeepOperation.Check(unauthorized, allowRefresh)))
+                TwitchUpkeepOperation.Check(unauthorized, allowRefresh, TwitchUpkeepLimit.CHECK, revokeLeftover = false)))
             while (true) {
                 action = when (val step = action) {
                     is TwitchUpkeepAction.Ended -> return ended(step.end)

@@ -112,10 +112,6 @@ test('Forget replaces the record with the cleared one under a new revision, even
     const empty = (await store.read(id)).value;
     assert.deepEqual(view(id, empty), { state: 'cleared', access: null });
     assert.notEqual(empty.revision, saved.revision);
-    // It keeps the forgotten access token for its revocation (Q4), and nothing else of the pair.
-    const retained = model.twitchGrantFromStorageBytes(new TextEncoder().encode(empty.document), id);
-    try { assert.ok(model.revealTwitchRetiringAccessToken(retained) === ACCESS); } finally { retained.free(); }
-    assert.ok(!empty.document.includes(REFRESH) && !empty.document.includes('12345'));
     // A late writer holding the forgotten revision cannot bring it back.
     assert.deepEqual(await store.replace(id, saved.revision, document(id)), { ok: true, value: null });
     assert.deepEqual(await store.replace(id, null, document(id)), { ok: true, value: null });

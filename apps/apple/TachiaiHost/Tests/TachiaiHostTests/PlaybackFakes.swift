@@ -100,7 +100,7 @@ final class FakeAudio: PlaybackAudio {
         held = grants
         return grants
     }
-    func release() { held = false }
+    func giveUp() { held = false }
 }
 
 extension ChosenStream {

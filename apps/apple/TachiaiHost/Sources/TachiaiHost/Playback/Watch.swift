@@ -5,7 +5,7 @@ import TachiaiCore
 public protocol PlaybackAudio: AnyObject {
     /// Takes the device's audio for playback; whether it was given.
     func acquire() -> Bool
-    func release()
+    func giveUp()
     /// Called when another app takes it.
     var lost: (() -> Void)? { get set }
 }
@@ -255,7 +255,7 @@ public final class Watch {
         if let running = plan.failRunning {
             for other in selected where feeds[other]?.failure == nil { fail(other, running) }
         }
-        if transport.players.isEmpty { audio.release() }
+        if transport.players.isEmpty { audio.giveUp() }
         changed?()
         if let notice = plan.stop, active { ended?(notice) }
     }
@@ -316,7 +316,7 @@ public final class Watch {
             feed.session = nil
         }
         audio.lost = nil
-        audio.release()
+        audio.giveUp()
         return playbackStoppedText(notice: notice, cleanupFailed: !confirmed)
     }
 }

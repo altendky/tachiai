@@ -19,6 +19,20 @@ final class LiveServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "live-server")
     private let listener: NWListener
     private let began = Date()
+    private let lock = NSLock()
+    private var ending = Ending.none
+
+    /// How the stream ends.
+    enum Ending {
+        case none
+        /// The playlist says so, at the segments it holds by then.
+        case finished(first: Int)
+        /// Every request is answered with this status.
+        case refused(Int)
+    }
+
+    func finish() { lock.withLock { ending = .finished(first: now) } }
+    func refuse(_ status: Int) { lock.withLock { ending = .refused(status) } }
 
     init() throws {
         let media = try Data(contentsOf: TestMedia.directory.appending(path: "live.mpegts"))
@@ -59,7 +73,8 @@ final class LiveServer: @unchecked Sendable {
     var newest: Date { began.addingTimeInterval(Double(first + Self.window)) }
     var oldest: Date { began.addingTimeInterval(Double(first)) }
 
-    private var first: Int { min(Int(Date().timeIntervalSince(began)), segments.count - Self.window) }
+    private var now: Int { min(Int(Date().timeIntervalSince(began)), segments.count - Self.window) }
+    private var first: Int { if case .finished(let first) = lock.withLock({ ending }) { first } else { now } }
 
     private func receive(_ connection: NWConnection, _ received: Data) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [self] data, _, done, error in
@@ -77,13 +92,18 @@ final class LiveServer: @unchecked Sendable {
     }
 
     private func answer(_ path: String) -> Data {
+        if case .refused(let status) = lock.withLock({ ending }) { return refusal(status) }
         if path == "/live.m3u8" { return ok("application/vnd.apple.mpegurl", Data(playlist.utf8)) }
         if path == "/empty.m3u8" { return ok("application/vnd.apple.mpegurl", Data("nothing".utf8)) }
-        if let index = Int(path.dropFirst().split(separator: ".")[0]), segments.indices.contains(index) {
-            return ok("video/mp2t", segments[index])
-        }
-        let status = path == "/403.m3u8" ? "403 Forbidden" : "404 Not Found"
-        return Data("HTTP/1.1 \(status)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+        let name = path.dropFirst().split(separator: ".")
+        guard let number = name.first.flatMap({ Int($0) }) else { return refusal(404) }
+        // A playlist named after a status is answered with it.
+        guard name.last == "ts", segments.indices.contains(number) else { return refusal(number) }
+        return ok("video/mp2t", segments[number])
+    }
+
+    private func refusal(_ status: Int) -> Data {
+        Data("HTTP/1.1 \(status) Refused\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
     }
 
     private func ok(_ type: String, _ body: Data) -> Data {
@@ -101,6 +121,7 @@ final class LiveServer: @unchecked Sendable {
             "#EXT-X-PROGRAM-DATE-TIME:\(dates.string(from: began.addingTimeInterval(Double(first))))",
         ]
         for index in first..<first + Self.window { lines += ["#EXTINF:1.000,", "\(index).ts"] }
+        if case .finished = lock.withLock({ ending }) { lines.append("#EXT-X-ENDLIST") }
         return lines.joined(separator: "\n") + "\n"
     }
 }

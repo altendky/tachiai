@@ -155,6 +155,48 @@ final class AVFeedPlayerTests: XCTestCase {
         log("live back in its window")
     }
 
+    func testWhereTheSeekableRangeEnds() async throws {
+        server = try LiveServer()
+        let address = try await server.start()
+        for offset in [nil, 1, 3, 6, 10, 20] as [Double?] {
+            _ = player?.close()
+            player = AVFeedPlayer(FeedMedia(address: address, kind: .live))
+            let item = try XCTUnwrap(player.player.currentItem)
+            item.configuredTimeOffsetFromLive = offset.map { CMTime(seconds: $0, preferredTimescale: 1000) } ?? .invalid
+            try await wait("ready") { sample?.ready == true && player.raw.currentDateMs != nil }
+            let raw = player.raw
+            let end = Double(raw.currentDateMs!) / 1000 + (raw.seekable.first?.endS ?? .nan) - (raw.currentTimeS ?? .nan)
+            print("AVPLAYER offset \(String(describing: offset)) recommended \(item.recommendedTimeOffsetFromLive.seconds): "
+                + "range ends \(server.newest.timeIntervalSince1970 - end) s before the newest's end; \(describe())")
+        }
+    }
+
+    func testALiveStreamThatFinishes() async throws {
+        server = try LiveServer()
+        player = AVFeedPlayer(FeedMedia(address: try await server.start(), kind: .live))
+        try await wait("ready") { sample?.ready == true }
+        XCTAssertTrue(player.setPlaying(true))
+        try await wait("playing") { sample?.playing == true }
+        server.finish()
+        for _ in 0..<18 where !player.reading.ended && player.failure == nil {
+            try await Task.sleep(for: .seconds(1))
+            log("live finishing")
+        }
+    }
+
+    func testALiveStreamThatIsRefused() async throws {
+        server = try LiveServer()
+        player = AVFeedPlayer(FeedMedia(address: try await server.start(), kind: .live))
+        try await wait("ready") { sample?.ready == true }
+        XCTAssertTrue(player.setPlaying(true))
+        try await wait("playing") { sample?.playing == true }
+        server.refuse(404)
+        for _ in 0..<25 where !player.reading.ended && player.failure == nil {
+            try await Task.sleep(for: .seconds(1))
+            log("live refused")
+        }
+    }
+
     // MARK: Failures
 
     private func failure(of address: URL, _ kind: FeedPlaybackKind) async throws -> FeedFailure {
@@ -169,9 +211,10 @@ final class AVFeedPlayerTests: XCTestCase {
     func testFailuresNameWhatTheCoreNeeds() async throws {
         server = try LiveServer()
         let live = try await server.start()
-        for path in ["404.m3u8", "403.m3u8", "empty.m3u8"] {
+        for path in ["400.m3u8", "401.m3u8", "403.m3u8", "404.m3u8", "410.m3u8", "429.m3u8", "500.m3u8", "503.m3u8", "empty.m3u8"] {
             let failed = try await failure(of: live.deletingLastPathComponent().appending(path: path), .live)
             XCTAssertEqual(failed.reason, .playerFailed, path)
+            print("AVPLAYER \(path) log \((player.player.currentItem?.errorLog()?.events ?? []).map { "\($0.errorDomain) \($0.errorStatusCode)" })")
         }
         let missing = try await failure(of: TestMedia.directory.appending(path: "missing.mp4"), .replay)
         XCTAssertEqual(missing.reason, .playerFailed)

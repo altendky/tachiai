@@ -149,7 +149,7 @@ final class DeviceAudio: NSObject, PlaybackAudio {
         }
     }
 
-    func release() {
+    func giveUp() {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }

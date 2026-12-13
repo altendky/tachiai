@@ -81,8 +81,8 @@ public struct PickerState: Equatable, Sendable {
                     PickerInstance(id: instance.id, provider: $0, routeChosen: !instance.routes.isEmpty)
                 }
             },
-            // Only Twitch streams play here yet (#1604).
-            capabilities: PickerCapabilities(collectionEpisodes: false, abemaEpisodes: false, abemaChannels: false, abemaSlots: false))
+            // ABEMA's channels and broadcasts do not play here yet (#1646).
+            capabilities: PickerCapabilities(collectionEpisodes: false, abemaEpisodes: true, abemaChannels: false, abemaSlots: false))
         let failure: PickerSelectionFailure?
         switch selection {
         case .failed(let reason): (failure, chosen) = (reason, nil)

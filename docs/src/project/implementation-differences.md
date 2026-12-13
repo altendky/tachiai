@@ -378,8 +378,8 @@ so that its Back and edge swipe return to the list first, as Android's Back does
 Routes button is disabled, and its menu has no Screen sharing or Developer
 tools, because those pages do not exist there yet. Providers cannot be added,
 deleted, renamed or reordered. ABEMA's page has no account, so it lists what a
-guest finds, and its streams cannot be watched. A
-provider's page has no name editing, Connection or text settings,
+guest finds, and of its streams only episodes can be watched, not channels,
+broadcasts or an episode chosen from a series on the streams screen. A provider's page has no name editing, Connection or text settings,
 and its streams are reordered from their menu, not by dragging. Its viewer has
 no frame text or Setup pages, its Quality is disabled, a Timing step goes back
 only as far as a live feed's history and builds no further delay, marks on a
@@ -442,6 +442,17 @@ needs three things Media3 does not:
   the network's speed. Media3 leaves them out of its measurement. Without enough
   recent transfers the last known speed stands in, until enough is measured
   anew or the player is back near live.
+
+An ABEMA episode is prepared with Android's page script
+(`native-bootstrap.js`), in a `WKWebView` as for the lists
+([#1646](https://github.com/altendky/tachiai/issues/1646)). AVPlayer plays no
+DASH, so the app names the replay streams it plays when it starts the script
+(`abema_replay_delivery_argument`): HLS with an ordinary key. Android leaves
+that out and plays DASH with Clear Key. ABEMA's own code chooses among those,
+and any other choice ends the preparation. The page never asks for a license:
+AVPlayer asks for the key the playlist names, through the gateway, which
+admits every address of an episode on its playlist's own host
+(`abema_hls_request_verdict`).
 
 Twitch also offers sound alone as a quality. Media3 never plays it beside
 qualities with video, and AVPlayer might on a slow connection, so the gateway

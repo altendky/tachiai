@@ -115,6 +115,15 @@ pub fn abema_bootstrap_page_url() -> String {
     PAGE.to_owned()
 }
 
+/// Whether an episode prepared at `prepared_at_ms` may still play
+/// (Android's `AbemaPlaybackAvailability`): before its free window ends, and
+/// not once the wall clock went back behind the preparation, which could
+/// hide that end.
+#[export]
+pub fn abema_free_window_open(expires_at_ms: i64, prepared_at_ms: i64, now_ms: i64) -> bool {
+    now_ms > 0 && now_ms >= prepared_at_ms && now_ms < expires_at_ms
+}
+
 /// The provider web app version the page reports as its client and the
 /// media token names.
 #[export]

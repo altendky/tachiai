@@ -9,9 +9,11 @@ final class AbemaEpisodesTests: XCTestCase {
     private static let episode = "test-1_s1_p1"
     private static let playlist = "https://vod-abematv.akamaized.net/program/test-1_s1_p1/playlist.m3u8"
 
+    private static let timeline = "https://image.p-c2-x.abema-tv.com/media/programs/test-1_s1_p1/rec_1/timeline"
+
     private static func program(free: Bool = true) -> String {
         #"{"id":"\#(episode)","playback":{"arin":"TEST_ARIN"},"label":{"free":\#(free)},"freeEndAt":1800000600,"#
-            + #""terms":[{"onDemandType":3,"endAt":1800000660}]}"#
+            + #""terms":[{"onDemandType":3,"endAt":1800000660}],"timelineThumbComponent":{"urlPrefix":"\#(timeline)","extension":"png"}}"#
     }
 
     private static func selection(
@@ -83,6 +85,75 @@ final class AbemaEpisodesTests: XCTestCase {
         XCTAssertEqual(failure?.httpStatus, 403)
     }
 
+    // MARK: Playback
+
+    private func playback(_ page: FakeEpisodePage, _ clock: FakeClock = FakeClock()) -> AbemaPlayback {
+        AbemaPlayback(
+            episodes: AbemaEpisodes(helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, clock: clock.clock),
+            clock: clock.clock)
+    }
+
+    private static func stream(_ kind: String, _ identity: String, _ intent: String, _ playback: PickerPlayback) -> ChosenStream {
+        ChosenStream(
+            instance: "abema", provider: providerDisplayNames(name: "ABEMA", service: .abema), title: "Test",
+            feed: PickerFeed(
+                stream: 0, resource: CatalogResourceKey(provider: "abema", kind: kind, identity: identity, intent: intent),
+                playback: playback, kind: pickerPlaybackKind(playback: playback), collection: nil, episodeTitle: nil))
+    }
+    private static let chosen = stream("episode", episode, "VIDEO", .abemaEpisode)
+
+    /// The player is given the app's own address, without the token.
+    func testAnEpisodePlaysThroughTheGatewayWhileItIsFree() async throws {
+        let clock = FakeClock()
+        let playback = playback(FakeEpisodePage(program: Self.program(), selection: Self.selection()), clock)
+        let before = await playback.available(Self.chosen)
+        XCTAssertFalse(before)
+        let media = try await playback.media(for: Self.chosen)
+        defer { media.gateway?.close() }
+        XCTAssertNotNil(media.gateway)
+        XCTAssertEqual(media.kind, .replay)
+        XCTAssertEqual(media.address.host, "127.0.0.1")
+        XCTAssertFalse(media.address.absoluteString.contains(canaryToken))
+        let free = await playback.available(Self.chosen)
+        XCTAssertTrue(free)
+        clock.advance(600_000)
+        let ended = await playback.available(Self.chosen)
+        XCTAssertFalse(ended)
+    }
+
+    func testChannelsAndBroadcastsAreNotPrepared() async throws {
+        for stream in [
+            Self.stream("channel", "sumo", "CHANNEL", .abemaChannel), Self.stream("slot", "sumo/S1", "BROADCAST", .abemaSlot),
+        ] {
+            let page = FakeEpisodePage(program: Self.program(), selection: Self.selection())
+            do {
+                _ = try await playback(page).media(for: stream)
+                XCTFail("it was prepared")
+            } catch { XCTAssertEqual(error.failure.reason, .unsupportedMedia) }
+            let opened = await page.opened
+            XCTAssertTrue(opened.isEmpty)
+        }
+    }
+
+    func testPreviewsAreReadOnceTheEpisodeIsPrepared() async throws {
+        let playback = playback(FakeEpisodePage(program: Self.program(), selection: Self.selection()))
+        let files = SheetFiles()
+        let previews = try XCTUnwrap(AbemaScrubPreviews(Self.chosen, playback: playback, files: files))
+        let early = await previews.layout()
+        XCTAssertNil(early)
+        let media = try await playback.media(for: Self.chosen)
+        media.gateway?.close()
+        let layout = await previews.layout()
+        XCTAssertEqual(layout, abemaTimelineGeometry())
+        let sheet = await previews.sheet(2)
+        XCTAssertNotNil(sheet)
+        let outside = await previews.sheet(-1)
+        XCTAssertNil(outside)
+        let read = await files.read
+        XCTAssertEqual(read, [try XCTUnwrap(abemaTimelineSheetUrl(prefix: Self.timeline, index: 2))])
+        XCTAssertNil(AbemaScrubPreviews(Self.stream("channel", "sumo", "CHANNEL", .abemaChannel), playback: playback, files: files))
+    }
+
     func testAnIdentityThatIsNotAnEpisodeOpensNoPage() async throws {
         let page = FakeEpisodePage(program: Self.program(), selection: Self.selection())
         let failure = await refusal(page, "x'); start('")
@@ -150,5 +221,14 @@ private actor FakeEpisodePage: AbemaPages, AbemaPage {
         next = following
         replies.append(answer)
         return String(replies.count)
+    }
+}
+
+private actor SheetFiles: PublicFiles {
+    private(set) var read: [String] = []
+
+    func read(_ url: String, limit: Int, accept: String) async -> Data? {
+        read.append(url)
+        return Data([1])
     }
 }

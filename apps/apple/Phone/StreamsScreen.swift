@@ -173,7 +173,7 @@ struct StreamsScreen: View {
                 .disabled(!picker.setupReady)
             Spacer(minLength: 0)
             ActionButton(title: pickerText(line: .watch).render()) {
-                if let chosen = picker.chosen { watch(.chosen(chosen, access: Self.providers.accounts)) }
+                if let chosen = picker.chosen { watch(.chosen(chosen, access: Self.providers.accounts, abema: Self.providers.abemaPlayback())) }
             }
             .disabled(!picker.watch)
         }

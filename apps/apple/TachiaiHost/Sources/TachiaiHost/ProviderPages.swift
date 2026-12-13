@@ -38,6 +38,9 @@ public final class ProviderPages {
             })
     }
 
+    /// Prepares ABEMA's streams for the viewer.
+    public func abemaPlayback() -> AbemaPlayback { abema.playback(clock) }
+
     /// The Providers page (Android's `ProvidersActivity`).
     public func list() async -> ProviderList { await ProviderList(records) }
 
@@ -75,6 +78,10 @@ public struct AbemaParts: Sendable {
     /// ABEMA's public code is kept in `directory`, in the caches.
     public init(helper: AbemaHelper, pages: any AbemaPages, connection: any AbemaConnecting, directory: URL) {
         self.init(helper: helper, code: AbemaBundles(directory: directory, connection: connection), pages: pages, connection: connection)
+    }
+
+    func playback(_ clock: AccountClock) -> AbemaPlayback {
+        AbemaPlayback(episodes: AbemaEpisodes(helper: helper, code: code, pages: pages, clock: clock), clock: clock)
     }
 
     func listings(_ clock: AccountClock) -> AbemaListings {

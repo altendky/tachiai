@@ -980,6 +980,7 @@ functions! {
     abema_title_valid(text, kind);
     abema_bootstrap_csp(run);
     abema_bootstrap_page_url();
+    abema_free_window_open(expires_at_ms, prepared_at_ms, now_ms);
     abema_device_type_id_valid(value);
     abema_modern_channels_url(division, device_type_id);
     abema_bootstrap_program_url(episode_id);

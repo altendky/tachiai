@@ -382,6 +382,8 @@ fn judged(state: LiveCatchUpState, check: TransportCheck) -> LiveCatchUpUpdate {
         };
     }
     let plan = state.plan;
+    // Back to live canceled a building delay before this status (#618).
+    let canceled_build = state.canceled_build.is_some();
     match result {
         LiveCatchUpResult::PreflightRefused | LiveCatchUpResult::RecheckRefused => finish(
             state,
@@ -389,7 +391,7 @@ fn judged(state: LiveCatchUpState, check: TransportCheck) -> LiveCatchUpUpdate {
             false,
             Some(ViewerStatus::CatchUpNotDispatched {
                 outcome: plan.outcome,
-                canceled_build: false,
+                canceled_build,
             }),
         ),
         LiveCatchUpResult::HoldRefused => finish(
@@ -398,7 +400,7 @@ fn judged(state: LiveCatchUpState, check: TransportCheck) -> LiveCatchUpUpdate {
             false,
             Some(ViewerStatus::CatchUpHoldRefused {
                 scope,
-                canceled_build: false,
+                canceled_build,
             }),
         ),
         LiveCatchUpResult::DispatchRefused { held } => finish(
@@ -408,7 +410,7 @@ fn judged(state: LiveCatchUpState, check: TransportCheck) -> LiveCatchUpUpdate {
             Some(ViewerStatus::CatchUpRefused {
                 scope,
                 held,
-                canceled_build: false,
+                canceled_build,
             }),
         ),
         LiveCatchUpResult::Started if paired(&state) => {
@@ -430,13 +432,12 @@ fn judged(state: LiveCatchUpState, check: TransportCheck) -> LiveCatchUpUpdate {
 
 fn pending(state: LiveCatchUpState) -> LiveCatchUpUpdate {
     let plan = state.plan;
+    let canceled_build = state.canceled_build.is_some();
     next(
         state,
         LiveCatchUpStep::Pending,
         LiveCatchUpAction::Started { plan },
-        Some(ViewerStatus::CatchUpRequested {
-            canceled_build: false,
-        }),
+        Some(ViewerStatus::CatchUpRequested { canceled_build }),
     )
 }
 

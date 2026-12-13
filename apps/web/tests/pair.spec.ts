@@ -633,11 +633,52 @@ test('a pair no longer admitted ends Timing, Mark, a resume and a skip with Andr
   const refused = await page.evaluate(async () => ({ skip: window.pair.skip(5000), advance: await window.pair.advance('A', 1000) }));
   expect(refused.skip.plan.outcome).toBe('unavailable');
   expect(refused.advance).toBe('cancelled');
-  // Nor played: Play pauses it with Android's denial.
+  // Nor played: Play pauses it, and the pause's own words stand as on
+  // Android (#1558).
   const play = await page.evaluate(async () => ({ outcome: await window.pair.play(), status: window.pair.lastPlayStatus, state: window.pair.observe() }));
   expect(play.outcome).toBe('failed');
-  expect(play.status).toEqual({ kind: 'playDenied', scope: 'pair' });
+  expect(play.status).toEqual({ kind: 'paused' });
   expect(play.state.desiredPlaying).toBe(false);
+});
+
+// The check right before the players (#1558): one lost since Play began is
+// Android's denial, and no feed is asked to play.
+test('Play checks admission again right before the players, as Android (#1558)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await pause(page);
+  const result = await page.evaluate(async () => {
+    const a = window.pair.slots.A.current!, b = window.pair.slots.B.current!;
+    let checks = 0, asked = 0;
+    (b as any).admitted = () => ++checks < 2;
+    const plays = [a, b].map(player => player.play.bind(player));
+    [a, b].forEach((player, index) => { player.play = () => { asked++; return plays[index](); }; });
+    try {
+      const outcome = await window.pair.play(), state = window.pair.observe();
+      return { outcome, status: window.pair.lastPlayStatus, asked, desired: state.desiredPlaying,
+        paused: [state.feeds.A?.paused, state.feeds.B?.paused] };
+    } finally { delete (b as any).admitted; [a, b].forEach(player => { delete (player as any).play; }); }
+  });
+  expect(result).toEqual({ outcome: 'failed', status: { kind: 'playDenied', scope: 'pair' }, asked: 0, desired: false, paused: [true, true] });
+});
+
+test('one feed refusing a joint Play pauses both, as Android (#1558)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await pause(page);
+  const result = await page.evaluate(async () => {
+    const b = window.pair.slots.B.current!;
+    b.play = async () => 'failed';
+    try {
+      const outcome = await window.pair.play(), state = window.pair.observe();
+      return { outcome, status: window.pair.lastPlayStatus, desired: state.desiredPlaying, failures: Object.values(state.feedFailures).filter(Boolean),
+        paused: [state.feeds.A?.paused, state.feeds.B?.paused] };
+    } finally { delete (b as any).play; }
+  });
+  expect(result).toEqual({ outcome: 'failed', status: { kind: 'playRefused', scope: 'pair', held: true }, desired: false, failures: [], paused: [true, true] });
+  // Both are still prepared: Play starts them together.
+  expect(await page.evaluate(() => window.pair.play())).toBe('completed');
+  await playing(page);
 });
 
 // Play's live window check (#1328): a live feed outside its window that the
@@ -652,9 +693,12 @@ test('Play fails a live feed outside its window that cannot resume at its oldest
     // Ahead of its window's end: no oldest point to resume at.
     a.observe = () => ({ ...observe(), live: true, windowStartMs: 1_000_000, durationMs: 60_000, seekable: true, positionMs: 61_000 });
     const outcome = await window.pair.play(), state = window.pair.observe();
-    return { outcome, failure: state.feedFailures.A?.reason, bPaused: state.feeds.B?.paused, aPaused: observe().paused, desired: state.desiredPlaying };
+    return { outcome, failure: state.feedFailures.A?.reason, bPaused: state.feeds.B?.paused, aPaused: observe().paused, desired: state.desiredPlaying,
+      status: window.pair.lastPlayStatus };
   });
-  expect(one).toEqual({ outcome: 'completed', failure: 'liveWindowExpired', bPaused: false, aPaused: true, desired: true });
+  // Play started again for B alone, in its words (#1558).
+  expect(one).toEqual({ outcome: 'completed', failure: 'liveWindowExpired', bPaused: false, aPaused: true, desired: true,
+    status: { kind: 'feedPlaying', single: false } });
   await expect(page.locator('#message-A span')).toHaveText('The live position is outside or missing from the current window.');
 });
 
@@ -674,7 +718,7 @@ test('Play with every feed outside its live window fails both and stays paused (
   expect(both.outcome).toBe('failed');
   expect(both.failures).toEqual(['liveWindowExpired', 'liveWindowExpired']);
   expect(both.desired).toBe(false);
-  expect(both.status?.kind).not.toBe('playRequested');
+  expect(both.status).toEqual({ kind: 'noPlayableFeeds' });
 });
 
 test('Play refuses while either feed of a pair is not ready, and plays neither, as Android (#1377)', async ({ page }) => {
@@ -687,10 +731,13 @@ test('Play refuses while either feed of a pair is not ready, and plays neither, 
     b.observe = () => ({ ...observe(), seeking: true });
     try {
       const outcome = await window.pair.play(), feeds = window.pair.observe().feeds;
-      return { outcome, aPaused: feeds.A?.paused, bPaused: observe().paused };
+      return { outcome, aPaused: feeds.A?.paused, bPaused: observe().paused, desired: window.pair.observe().desiredPlaying,
+        status: window.pair.lastPlayStatus };
     } finally { b.observe = observe; }
   });
-  expect(refused).toEqual({ outcome: 'unavailable', aPaused: true, bPaused: true });
+  // The refused Play is not kept for later, as Android's (#1558).
+  expect(refused).toEqual({ outcome: 'unavailable', aPaused: true, bPaused: true, desired: false,
+    status: { kind: 'notReadyForPlay', scope: 'pair' } });
   expect(await page.evaluate(() => window.pair.play())).toBe('completed');
   await playing(page);
 });

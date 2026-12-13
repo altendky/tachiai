@@ -257,7 +257,7 @@ pub enum DelayBuildPollStep {
     Complete,
 }
 
-fn other(side: FeedSide) -> FeedSide {
+pub(super) fn other(side: FeedSide) -> FeedSide {
     match side {
         FeedSide::A => FeedSide::B,
         FeedSide::B => FeedSide::A,

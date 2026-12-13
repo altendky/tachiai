@@ -1,6 +1,6 @@
 {
   "function": "dash_admission_limits",
-  "description": "The most one DASH manifest may declare (#1276): media segments of one representation (24 h of 2 s segments), distinct files of the whole manifest (8 h of 2 s segments in 12 representations, each with its initialization file) and those files' URL characters (192 each on average).",
+  "description": "The most one DASH manifest may declare (#1276): media segments of one representation (24 h of 2 s segments), distinct files of the whole manifest (8 h of 2 s segments in 12 representations, each with its initialization file) and those files' URL characters (192 each on average), and references to those files (twice the files, as Android's generated URLs).",
   "cases": [
     {
       "name": "limits",
@@ -8,7 +8,8 @@
       "expected": {
         "segments": 43200,
         "files": 172812,
-        "urlChars": 33179904
+        "urlChars": 33179904,
+        "generatedReferences": 345624
       }
     }
   ]

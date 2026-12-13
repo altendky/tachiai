@@ -15,6 +15,17 @@ pub struct TimingSettlement {
     pub delta_ms: i64,
 }
 
+/// The settlement a pair records as a timing transaction of `delta_ms`
+/// settles after `last`; `None`, recording nothing, past the last revision.
+#[export]
+pub fn timing_settlement(
+    last: Option<TimingSettlement>,
+    delta_ms: i64,
+) -> Option<TimingSettlement> {
+    let revision = last.map_or(0, |last| last.revision).checked_add(1)?;
+    Some(TimingSettlement { revision, delta_ms })
+}
+
 /// The settlement a Mark alignment waits for: the pair's next revision with
 /// the requested movement.
 #[export]
@@ -31,8 +42,7 @@ pub fn mark_receipt(
     last: Option<TimingSettlement>,
     adjustment_ms: Option<i64>,
 ) -> Option<MarkReceipt> {
-    let delta_ms = adjustment_ms?;
-    let revision = last.map_or(0, |last| last.revision).checked_add(1)?;
+    let TimingSettlement { revision, delta_ms } = timing_settlement(last, adjustment_ms?)?;
     Some(MarkReceipt { revision, delta_ms })
 }
 

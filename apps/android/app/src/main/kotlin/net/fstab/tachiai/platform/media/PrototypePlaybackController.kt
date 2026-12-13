@@ -1,23 +1,29 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.FeedSide
 import net.fstab.tachiai.core.LiveCatchUpAction
 import net.fstab.tachiai.core.LiveCatchUpEvent
 import net.fstab.tachiai.core.LiveCatchUpStep
 import net.fstab.tachiai.core.PairMoveAction
 import net.fstab.tachiai.core.PairMoveEvent
 import net.fstab.tachiai.core.PairMoveKind
+import net.fstab.tachiai.core.PlayAction
+import net.fstab.tachiai.core.PlayEvent
+import net.fstab.tachiai.core.PlayState
+import net.fstab.tachiai.core.PlayStep
+import net.fstab.tachiai.core.PlayUpdate
 import net.fstab.tachiai.core.TransportCheck
 import net.fstab.tachiai.core.ViewerStatus
 import net.fstab.tachiai.core.ViewerStatusScope
 import net.fstab.tachiai.core.ViewerTransportMode
 import net.fstab.tachiai.core.pairMoveNext
+import net.fstab.tachiai.core.playNext
 import net.fstab.tachiai.core.liveCatchUpNext
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.rejoinReady
 import net.fstab.tachiai.core.viewerStatusText
 import net.fstab.tachiai.core.viewerTransportMode
 import net.fstab.tachiai.core.viewerTransportModeStatus
-import net.fstab.tachiai.core.viewerTransportPlaying
 
 // Presentation transport over independently prepared slots. Sessions and shared
 // focus are borrowed: only the Activity may end those lifetimes. Attaching a
@@ -86,72 +92,77 @@ internal class PrototypePlaybackController(
         message = viewerTransportModeStatus(mode(), playingRequested)
     }
 
+    // Play's steps are the shared core's (playNext, #1558). Ownership is
+    // checked as it begins, also after a stale partner was retired, and again
+    // once focus is held. Session destruction remains the owner's
+    // responsibility: `onStaleLive` fails a live feed outside its window.
     fun play(onStaleLive: ((NativeMixedSide, NativePairMember) -> Boolean)? = null): Boolean {
         if (closed) return false
         // Explicit Play supersedes a recovery restoration even after the SDK
         // seek has settled and stopped advertising busy.
         transportGeneration++
         recoveryResume = null
-        // Recheck ownership at the transport boundary, including after retiring
-        // a stale partner. Session destruction remains the owner's responsibility.
-        if (!allowed() || members().any { !admitted(it) }) { pause(); return false }
         val original = NativeMixedSide.entries.associateWith(::member)
+        fun admittedNow() = allowed() && members().all(::admitted)
         pair?.let { current ->
             return current.play(playAdmission = {
-                pair === current && NativeMixedSide.entries.all { member(it) === original[it] } &&
-                    allowed() && members().all(::admitted)
-            }, onStaleLive = onStaleLive?.let { owner -> { sides ->
-                pair === current && isolateStale(sides, original, owner)
+                pair === current && NativeMixedSide.entries.all { member(it) === original[it] } && admittedNow()
+            }, onStaleLive = onStaleLive?.let { owner -> { stale ->
+                pair === current && continuePlay(stale, original, owner)
             } })
         }
-        if (busy && !pause()) return false
-        val selected = members().singleOrNull()
-        if (selected == null) { message = ViewerStatus.NoPlayableFeeds; return false }
-        val side = if (a === selected) NativeMixedSide.A else NativeMixedSide.B
-        // Play's checks are the shared core's (#1377); #618: a feed paused past
-        // its oldest recorded point resumes there.
-        var resumed: NativeOldestResumePlan? = null
-        when (val plan = nativePlayPlan(mapOf(side to snapshot(selected)), checkLiveWindow = true)) {
-            NativePlayPlan.NoFeeds, NativePlayPlan.NotReady -> {
-                message = ViewerStatus.NotReadyForPlay(FEED)
-                return false
-            }
-            is NativePlayPlan.ResumeOldest -> {
-                resumed = plan.plan
-                plan.plan.targets.single().let { target ->
-                    val accepted = try { selected.seekToMs(target.targetMs) }
-                        catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
-                    if (accepted.outcome != NativeSeekOutcome.REQUESTED || accepted.targetMs != target.targetMs) {
-                        val held = pause()
-                        message = ViewerStatus.OldestResumeRefused(FEED, held)
-                        return false
-                    }
-                }
-            }
-            is NativePlayPlan.Stale -> {
-                if (onStaleLive != null) return isolateStale(
-                    setOf(side), original, onStaleLive)
-                val held = pause()
-                message = ViewerStatus.PlayStaleLive(FEED, held)
-                return false
-            }
-            NativePlayPlan.Play -> Unit
-        }
-        val focused = try { acquireFocus() } catch (_: Exception) { false }
-        if (!focused || member(side) !== selected ||
-            !allowed() || !admitted(selected)) {
-            pause(); message = ViewerStatus.PlayDenied(FEED); return false
-        }
-        if (!playing(selected, true)) {
-            val held = pause()
-            message = ViewerStatus.PlayRefused(FEED, held)
-            return false
-        }
-        message = resumed?.let { ViewerStatus.OldestResumed(nativeOldestResumeNotice(it, pair = false)) } ?: playingMessage()
-        return true
+        return continuePlay(playNext(null, PlayEvent.Start(mode(), admittedNow(), busy, checkLiveWindow = true,
+            isolates = onStaleLive != null)), original, onStaleLive)
     }
 
-    private fun playingMessage(): ViewerStatus = viewerTransportPlaying(mode())
+    // A single feed's Play, or a pair's from its stale feeds on.
+    private fun continuePlay(first: PlayUpdate, original: Map<NativeMixedSide, NativePairMember?>,
+        owner: ((NativeMixedSide, NativePairMember) -> Boolean)?): Boolean {
+        val retired = mutableListOf<NativeMixedSide>()
+        val update = drivePlay(first, object : NativePlayHost {
+            override fun pause() = this@PrototypePlaybackController.pause()
+            override fun read() = original.filterValues { it != null }
+                .mapValues { (_, selected) -> selected?.let(::snapshot) }.core()
+            override fun admit(state: PlayState) = when (state.step) {
+                // Only a pair rechecks its transaction before these seeks.
+                PlayStep.RESUME_ADMITTING -> PlayEvent.Admitted(current = true, admitted = true)
+                PlayStep.ISOLATE_ADMITTING -> {
+                    val side = state.stale[state.done.toInt()].native()
+                    val selected = original[side]
+                    val current = retired.isNotEmpty() || !closed && NativeMixedSide.entries.all { member(it) === original[it] }
+                    PlayEvent.Admitted(current, current && allowed() && selected != null && member(side) === selected &&
+                        admitted(selected))
+                }
+                else -> PlayEvent.Admitted(current = true, admitted = state.sides.all { side ->
+                    val selected = original[side.native()]
+                    selected != null && member(side.native()) === selected && allowed() && admitted(selected)
+                })
+            }
+            override fun seek(state: PlayState, side: FeedSide, targetMs: Long): PlayEvent.Sought {
+                val accepted = try { checkNotNull(original[side.native()]).seekToMs(targetMs) }
+                    catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
+                return PlayEvent.Sought(accepted.outcome.core(), accepted.targetMs, current = true, admitted = true)
+            }
+            override val isolates get() = owner != null
+            override fun isolate(state: PlayState, side: FeedSide): PlayEvent.Isolated {
+                val stale = side.native()
+                val continued = try { checkNotNull(owner)(stale, checkNotNull(original[stale])) } catch (_: Exception) { false }
+                retired += stale
+                val isolated = continued && allowed() && retired.all { member(it) == null } && NativeMixedSide.entries.all {
+                    it.core() in state.stale || member(it) === original[it]
+                }
+                return PlayEvent.Isolated(isolated, remaining = members().isNotEmpty())
+            }
+            override fun focus() = try { acquireFocus() } catch (_: Exception) { false }
+            override fun play(sides: List<FeedSide>) = sides.all { side -> original[side.native()]?.let { playing(it, true) } == true }
+            override fun status(value: ViewerStatus) { message = value }
+        })
+        return when (val action = update.action) {
+            PlayAction.Restart -> play(owner)
+            is PlayAction.Finish -> action.played
+            else -> false
+        }
+    }
 
     private fun admitted(member: NativePairMember): Boolean =
         try { !closed && admission(member) } catch (_: Exception) { false }
@@ -195,24 +206,6 @@ internal class PrototypePlaybackController(
         message = ViewerStatus.FeedRejoined
         pair?.rejoined(message)
         return true
-    }
-
-    private fun isolateStale(sides: Set<NativeMixedSide>, original: Map<NativeMixedSide, NativePairMember?>,
-        owner: (NativeMixedSide, NativePairMember) -> Boolean): Boolean {
-        if (closed || NativeMixedSide.entries.any { member(it) !== original[it] }) return false
-        val stale = sides.mapNotNull { side -> original[side]?.let { side to it } }
-        for ((side, selected) in stale) {
-            if (!allowed() || member(side) !== selected || !admitted(selected)) { pause(); return false }
-            val continued = try { owner(side, selected) } catch (_: Exception) { false }
-            if (!continued || !allowed() || member(side) != null || NativeMixedSide.entries.any {
-                it !in sides && member(it) !== original[it]
-            }) {
-                if (!closed) pause()
-                return false
-            }
-        }
-        if (sides.any { member(it) != null }) { pause(); return false }
-        return !closed && members().isNotEmpty() && play(owner)
     }
 
     fun pause(): Boolean {

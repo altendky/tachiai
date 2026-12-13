@@ -1,4 +1,4 @@
-import type { Observation, PlayerSession } from './player';
+import type { Observation, PlayerSession, TimingCore } from './player';
 import type { Side } from './pair';
 import type { FeedSample, FeedSide, MediaKey, PairSkipPlan, PlaybackSpeed, RemoteKey, TimingSample } from '../../../build/core/web/tachiai_core_web.js';
 
@@ -36,11 +36,9 @@ function bufferedMs(player: PlayerSession, value: Observation): number | null {
   return value.positionMs;
 }
 
-function speed(player: PlayerSession): PlaybackSpeed {
+function speed(core: Pick<TimingCore, 'playbackSpeed'>, player: PlayerSession): PlaybackSpeed {
   const video = player.surface;
-  if (!(video instanceof HTMLVideoElement)) return 'normal';
-  const rate = video.playbackRate;
-  return rate === 1 ? 'normal' : Number.isFinite(rate) && rate > 0 ? 'changed' : 'stopped';
+  return video instanceof HTMLVideoElement ? core.playbackSpeed(video.playbackRate) : 'normal';
 }
 
 // One feed's player as the core's TimingSample. `ready` is the host's
@@ -49,7 +47,7 @@ function speed(player: PlayerSession): PlaybackSpeed {
 // position (Shaka's goToLive); a live player reporting that default can seek
 // to it (Back to live). The web reports no continuous live offset and no
 // advertisement (#973).
-export function timingSample(player: PlayerSession | undefined, ready: boolean): TimingSample | null {
+export function timingSample(core: Pick<TimingCore, 'playbackSpeed'>, player: PlayerSession | undefined, ready: boolean): TimingSample | null {
   if (!player) return null;
   let value: Observation;
   try { value = player.observe(); } catch { return null; }
@@ -60,7 +58,7 @@ export function timingSample(player: PlayerSession | undefined, ready: boolean):
     liveOffsetMs: null, targetLiveOffsetMs: null,
     windowStartMs: value.windowStartMs ?? null, defaultPositionMs: live ? value.defaultPositionMs ?? duration : null,
     live, dynamic: live, seekable: value.seekable, canSeekDefault: live && value.defaultPositionMs !== undefined, playingAd: false,
-    ready, playRequested: !value.paused, playing: ready && !value.paused && !value.seeking, speed: speed(player),
+    ready, playRequested: !value.paused, playing: ready && !value.paused && !value.seeking, speed: speed(core, player),
   };
 }
 

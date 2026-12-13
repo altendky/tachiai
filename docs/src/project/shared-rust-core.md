@@ -1189,10 +1189,11 @@ those tests assert:
 | Area | Exports | Android adapter |
 | --- | --- | --- |
 | Neutral input | `TimingSample` (ready, play requested, playing, a `PlaybackSpeed` category, live/dynamic window, clocks), `FeedSample`, `FeedSide`, `SeekOutcome` | `TimingCore.kt` maps `NativeTimingSnapshot` (Media3 state 3 is `ready`) |
-| Live windows and the 6:00 limit (#618, #895) | `live_rewind_span_ms`, `behind_live_ms`, `live_delay_ms`, `live_delay_room_ms`, `live_delay_exceeded`, `configured_live_start_ms`, `stale_live_resume`, `oldest_resume_plan`, `oldest_resume_notice`, `outside_live_window`, `play_plan` (#1377) | `NativeLiveRewind.kt`, `NativeMixedPair.play`, `PrototypePlaybackController.play` |
+| Live windows and the 6:00 limit (#618, #895) | `live_rewind_span_ms`, `behind_live_ms`, `live_delay_ms`, `live_delay_room_ms`, `live_delay_exceeded`, `configured_live_start_ms`, `stale_live_resume`, `oldest_resume_plan`, `oldest_resume_notice`, `outside_live_window`, `play_plan` (#1377) | `NativeLiveRewind.kt` |
+| Play (#1558) | `play_next` | `NativePlay.kt`, `NativeMixedPair.play`, `PrototypePlaybackController.play` |
 | Advance (#660, #707) | `relative_nudge_plan`, `nudge_delay_limited`, `live_forward_room_ms`, `live_forward_exceeded`, `full_step_available` (#1377) | `NativeRelativeNudge.kt`, `NativeMixedPair.shift` |
-| Mark (#973) | `marked_alignment_plan`, `event_marks_apply`, `mark_alignment`, `event_mark_notice`, `mark_receipt`, `mark_dispatch`, `mark_receipt_check` (#1377) | `NativeMarkedAlignment.kt`, `NativeEventMarks.kt`, `NativePairViewer.kt` |
-| Building delay (#618) | `delay_build_plan`, `delay_build_recorded_ms`, `delay_build_need_ms`, `delay_build_remaining_ms`, `delay_build_countdown`, `delay_build_pane_text` (#1495), `delay_build_anchor`, `delay_build_poll`, `delay_build_adjust` (#1495) | `NativeDelayBuild.kt`, `NativeMixedPair.kt` |
+| Mark (#973) | `marked_alignment_plan`, `event_marks_apply`, `mark_alignment`, `event_mark_notice`, `mark_receipt`, `mark_dispatch`, `mark_receipt_check` (#1377), `timing_settlement` (#1558) | `NativeMarkedAlignment.kt`, `NativeEventMarks.kt`, `NativePairViewer.kt` |
+| Building delay (#618) | `delay_build_plan`, `delay_build_recorded_ms`, `delay_build_need_ms`, `delay_build_remaining_ms`, `delay_build_countdown`, `delay_build_pane_text` (#1495), `delay_build_anchor`, `delay_build_poll`, `delay_build_adjust` (#1495), `delay_build_next`, `delay_build_restored_view` (#1558) | `NativeDelayBuild.kt`, `NativeMixedPair.kt` |
 | Rejoining a retried feed (#737, #1495) | `rejoin_waits`, `rejoin_ready` | `PrototypeActivity.playReadyFeeds`, `PrototypePlaybackController.rejoin`; the web's `PairFixture` retry |
 | Skip, Live and Start over (#655, #660, #961) | `pair_skip_plan`, `live_plan`, `replay_start_plan`, `skip_plan_drift`, `behind_live_point_ms`, `live_skip_range` | `NativePairSkip.kt` |
 | Timing steps and marked alignments (#1377) | `timing_step_next` | `NativeMixedPair.shift`, `NativeMixedPair.shiftRelative`, `NativeMixedPair.alignRelative`, `NativeMixedPair.pollTiming` |
@@ -1204,6 +1205,7 @@ those tests assert:
 | Replay positions (#655, #747) | `replay_position_key`, `replay_position_keys`, `valid_replay_position_key`, `replay_resume_target_ms`, `replay_resume_seek_ms` (#1495), `remembered_replay_position_ms`, `pair_offset_resume_baseline_ms`, `pair_offset_restores_after_resume`, `start_over_moves_only_replays`, `replay_resume_notice`, `start_over_notice`, `replay_position_saver_apply`, `replay_resume_load_apply` | `ReplayPositions.kt`, `ReplayResumeLoad.kt` |
 | Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view`, `pair_offset_requested_delta_ms`, `pair_offset_restore_step` (#1308), `pair_offset_timeline_check` (#1377) | `PairOffsetPreference.kt`, `PairOffsetTimeline.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt`, `PrototypeActivity.processPairOffset` |
 | Settling a held move | `settle_tolerance_ms`, `settle_expired`, `target_settled`, `skip_target_settled`, `timing_target_problem`, `buffered_continuation_clock`, `can_continue_buffered`, `delay_build_progress`, `delay_build_restore_shift_ms`, `delay_build_reanchor_target_ms`, `delay_build_resumed` | `NativeMixedPair.kt` |
+| A player's rate (#1558) | `playback_speed` | `TimingCore.kt`; the web's `viewer-transport.ts` |
 | Constants | `timing_constants` | Android's constants, each read from the core (#1377) |
 
 Pair and timing-anchor tokens cross as host ids (`TokenIds` gives the same
@@ -1213,13 +1215,16 @@ message the host wrote itself (for example "Returned to live; …") is
 `HostReason { id }`, its text kept by the host. Replay and pair offset keys are
 SHA-256 of the same length-prefixed public identity Android hashed, so stored
 records keep their keys; the core carries its own SHA-256 rather than a
-cryptography dependency. `NativeMixedPair` keeps its building-delay
-transaction: dispatch, admission, holds, seeks and resumes, while each
-build's clocks, what each poll does and how a Timing step changes it are the
-core's (#1495: `delay_build_anchor`, `delay_build_poll`,
-`delay_build_adjust`). Its Timing, Mark, move, catch-up and
-resume transactions are the core's step machines; it holds, seeks, plays and
-reports what its players did.
+cryptography dependency. `NativeMixedPair`'s Play, building delay, Timing,
+Mark, move, catch-up and resume transactions are the core's step machines; it
+checks admission, holds, seeks, plays and reports what its players did.
+
+A building delay is `delay_build_next` (#1558): the hold, the seek back over
+the recorded history, each poll, a Timing step's adjustment, the resume, and
+how the build ends (complete, paused, refused, moved, stopped) with its
+statuses and the settlement it leaves. A skip or Live plans on
+`delay_build_restored_view`, the held feed as if it had kept playing. Only
+Android builds a delay (UX-026).
 
 A Timing step, a direct shift or a marked alignment (Mark, the Offset
 control, a saved offset's restore or recovery) is the core's step machine,
@@ -1271,7 +1276,13 @@ Each host reports admission from its providers (Android's feed sessions'
 longer admits ends with the same authorization status. A Timing step or Mark
 settles by the core's `target_settled` and `settle_expired` and checks a
 marked target with `timing_target_problem` before resuming, as
-`NativeMixedPair` does. Play's checks are `play_plan` on both (#1377): every
+`NativeMixedPair` does. Play is the step machine `play_next` on both (#1558):
+it reads the feeds, resumes one at its oldest recorded point, has the host
+retire a feed outside its live window and starts again for the other, requests
+audio focus, checks admission again right before the players, and pauses every
+feed if one refuses. The web has no audio focus to request and answers that
+step at once; it asks both browser players together, inside the user's
+gesture. Play's checks are `play_plan` (#1377): every
 feed the transport controls must be ready, so a pair does not play one feed
 while the other buffers. Android passes Media3's ready state; the web passes
 "not seeking", because a paused browser element may hold back buffering until

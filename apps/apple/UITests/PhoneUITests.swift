@@ -100,7 +100,6 @@ final class PhoneUITests: XCTestCase {
             return (window.frame.width > window.frame.height) == landscape
         }
         XCTAssertTrue(turned(landscape: true))
-        XCTAssertFalse(app.buttons["Timing"].isEnabled)
         _ = try capture(app, "Viewer, landscape")
 
         // The bar follows the feed in front; the pair moves together.
@@ -142,6 +141,15 @@ final class PhoneUITests: XCTestCase {
         XCTAssertTrue(startOver.waitForExistence(timeout: 5))
         startOver.tap()
         XCTAssertTrue(at(0...3, bar("A")))
+
+        // Timing opens beside the video, and a step moves the feed.
+        app.buttons["Timing"].tap()
+        let step = app.buttons["Advance A · Twitch · Test A by 5 s relative to B · Twitch · Test B"]
+        XCTAssertTrue(step.waitForExistence(timeout: 5))
+        step.tap()
+        XCTAssertTrue(at(5...8, bar("A")))
+        _ = try capture(app, "Viewer, timing")
+        app.buttons["Back to playback controls"].tap()
 
         func feed(_ side: String) -> XCUIElement {
             app.buttons["\(side) · Twitch · Test \(side) feed; tap floating feed to swap, drag to move"]

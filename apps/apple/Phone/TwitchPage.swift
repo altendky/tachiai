@@ -12,27 +12,7 @@ struct TwitchPage: View {
     /// The notice the user dismissed.
     @State private var dismissed: String?
     @State private var places = ListingPlaces()
-    /// Where the page is taken back to.
-    @State private var place: CGFloat = 0
     @State private var height: CGFloat = 0
-    /// The listing was changed, so it fills the screen whatever its length.
-    @State private var fills = false
-
-    private static let returned = "returned-place"
-
-    /// The shown listing, of one reading of the page.
-    private struct Shown: Equatable {
-        let streams: ObjectIdentifier
-        let privacy: Int64
-        let listing: Int64
-
-        @MainActor
-        init(_ streams: StreamManagement) {
-            self.streams = ObjectIdentifier(streams)
-            privacy = streams.privacy
-            listing = streams.listing
-        }
-    }
 
     init(page: ProviderPage, close: @escaping () -> Void) {
         _page = State(initialValue: page)
@@ -44,19 +24,19 @@ struct TwitchPage: View {
             ScrollView {
                 sections
                     .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background { scrolled }
-                    .overlay(alignment: .top) { returnPlace }
+                    .modifier(ListingPlace(places: places, height: height))
             }
-            .coordinateSpace(name: Self.returned)
+            .coordinateSpace(name: ListingPlace.screen)
             .scrollDismissesKeyboard(.interactively)
             .background {
                 GeometryReader { area in
                     Color.clear.onChange(of: area.size.height, initial: true) { _, now in height = now }
                 }
             }
-            .onChange(of: page.streams.map { Shown($0) }) { old, now in
-                show(now, after: old, scroll)
+            .onChange(of: page.streams.map { ListingPlaces.Shown($0) }, initial: true) { _, now in places.show(now) }
+            .onChange(of: places.moves) {
+                // Once the new listing is laid out.
+                Task { scroll.scrollTo(ListingPlace.place, anchor: .top) }
             }
             // Only this page's own Connect shows a code: bring it into view.
             .onChange(of: page.account.activation) { before, now in
@@ -110,57 +90,10 @@ struct TwitchPage: View {
             }
             if let streams = page.streams {
                 ConfiguredStreamsSection(streams: streams)
-                FindStreamsSection(streams: streams, listingHeight: fills ? height : nil) { select($0, in: streams) }
+                FindStreamsSection(streams: streams, places: places)
                     .id(ObjectIdentifier(streams))
             }
         }
-    }
-
-    // MARK: The page's place
-
-    /// Tells `places` how far the page is scrolled.
-    private var scrolled: some View {
-        GeometryReader { content in
-            Color.clear.onChange(of: -content.frame(in: .named(Self.returned)).minY, initial: true) { _, now in places.offset = now }
-        }
-    }
-
-    /// Stands where the page is taken back to.
-    private var returnPlace: some View {
-        VStack(spacing: 0) {
-            Color.clear.frame(height: max(0, place))
-            Color.clear.frame(height: 1).id(Self.returned)
-        }
-        .frame(width: 1)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    /// Another tab's listing replaces this one in place, and the page stays.
-    private func select(_ tab: String, in streams: StreamManagement) {
-        let before = streams.listing
-        streams.select(tab: tab)
-        fills = true
-        if streams.listing != before { places.tabbed(to: streams.listing) }
-    }
-
-    private func show(_ now: Shown?, after old: Shown?, _ scroll: ScrollViewProxy) {
-        guard let now, let old, now.streams == old.streams, now.privacy == old.privacy else {
-            places.forget()
-            fills = false
-            return
-        }
-        let target: String
-        switch places.move(from: old.listing, to: now.listing) {
-        case .stay: return
-        case .controls: target = FindStreamsSection.controls
-        case .offset(let offset):
-            place = offset
-            target = Self.returned
-        }
-        fills = true
-        // Once the new listing is laid out.
-        Task { scroll.scrollTo(target, anchor: .top) }
     }
 }
 

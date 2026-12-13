@@ -40,6 +40,15 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(element.isHittable, file: file, line: line)
     }
 
+    /// `element` comes to rest where it was.
+    @MainActor
+    private func stays(
+        _ element: XCUIElement, at place: CGFloat, _ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        for _ in 0..<10 where abs(element.frame.minY - place) > 2 { usleep(200_000) }
+        XCTAssertEqual(element.frame.minY, place, accuracy: 2, file: file, line: line)
+    }
+
     /// Follows a channel to its videos and back, searches, and adds a video.
     @MainActor
     private func findStreams(_ app: XCUIApplication) {
@@ -59,9 +68,13 @@ final class PhoneAccountUITests: XCTestCase {
         let video = app.buttons["Add Sumo day 1"]
         XCTAssertTrue(video.waitForExistence(timeout: 10))
         _ = capture(app, "Find streams, a channel's videos")
+        // Adding one makes the page above longer, and the rows stay in place.
+        let next = app.buttons["Add Sumo day 2"]
+        let before = next.frame.minY
         video.tap()
         let added = app.buttons.matching(NSPredicate(format: "label == 'Add Sumo day 1' AND value == 'Already added'")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 10))
+        stays(next, at: before, app)
         // The second page is read on the way to the end.
         reveal(app.buttons["Add Sumo day 25"], app)
         XCTAssertTrue(app.staticTexts["No more items."].waitForExistence(timeout: 5))
@@ -73,8 +86,20 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(channel.isHittable)
         _ = capture(app, "Find streams, back")
 
+        // Back returns to the same place further down, too.
+        let last = app.buttons["Browse Test channel 9"]
+        reveal(last, app)
+        let place = last.frame.minY
+        last.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Add Sumo day 3"].waitForExistence(timeout: 10))
+        back.tap()
+        XCTAssertTrue(last.waitForExistence(timeout: 10))
+        stays(last, at: place, app)
+        _ = capture(app, "Find streams, back further down")
+
         let search = app.textFields["Search streams"]
-        for _ in 0..<5 where !search.isHittable { app.swipeDown() }
+        for _ in 0..<8 where !(search.exists && search.isHittable) { app.swipeDown() }
         search.tap()
         search.typeText("test\n")
         XCTAssertTrue(app.staticTexts["Search results"].waitForExistence(timeout: 10))

@@ -61,7 +61,7 @@ private actor TestTwitch: TwitchOAuthExchange, TwitchExchange {
         case "/helix/channels/followed":
             TwitchAnswer(
                 status: 200,
-                body: list([(40_934_651, "MidnightSumo"), (2, "Test channel")].map {
+                body: list(([(40_934_651, "MidnightSumo"), (2, "Test channel")] + (3...14).map { ($0, "Test channel \($0)") }).map {
                     #"{"broadcaster_id":"\#($0.0)","broadcaster_login":"c\#($0.0)","broadcaster_name":"\#($0.1)","#
                         + #""followed_at":"2022-05-24T22:22:08Z"}"#
                 }))
@@ -74,7 +74,9 @@ private actor TestTwitch: TwitchOAuthExchange, TwitchExchange {
             // Enough for a second page.
             TwitchAnswer(
                 status: 200,
-                body: request.url.contains("after=") ? list((21...25).map(video)) : list((1...20).map(video), next: "more"))
+                body: value("after", request) == nil
+                    ? list((1...20).map { video($0, of: value("user_id", request)) }, next: "more")
+                    : list((21...25).map { video($0, of: value("user_id", request)) }))
         case "/gql":
             // Continue watching's made-up token is refused, as Twitch does.
             if request.headers.contains(where: { $0.value.hasSuffix(twitchContinueWatchingPolicy().sentinelToken) }) {
@@ -100,8 +102,12 @@ private actor TestTwitch: TwitchOAuthExchange, TwitchExchange {
         return #"{"data":[\#(rows.joined(separator: ","))],"pagination":\#(cursor)}"#
     }
 
-    private func video(_ number: Int) -> String {
-        #"{"id":"\#(2_300_000_000 + number)","stream_id":null,"user_id":"40934651","user_login":"midnightsumo","#
+    private func value(_ name: String, _ request: TwitchRequest) -> String? {
+        URLComponents(string: request.url)?.queryItems?.first { $0.name == name }?.value
+    }
+
+    private func video(_ number: Int, of channel: String?) -> String {
+        #"{"id":"\#(2_300_000_000 + number)","stream_id":null,"user_id":"\#(channel ?? "")","user_login":"midnightsumo","#
             + #""user_name":"MidnightSumo","title":"Sumo day \#(number)","created_at":"2026-10-10T00:00:00Z","#
             + #""published_at":"2026-10-10T00:00:00Z","type":"archive","duration":"1h2m3s"}"#
     }

@@ -150,6 +150,26 @@ final class FindStreamsTests: XCTestCase {
         XCTAssertNil(streams.empty)
     }
 
+    func testATabKeepsThePagesPlace() async {
+        await follow()
+        await api.answer("/helix/streams", [Self.list([Self.live(1, "One")])])
+        await open()
+        let places = ListingPlaces()
+        places.scrolled(to: 0)
+        places.controls(at: 400)
+        places.show(ListingPlaces.Shown(streams))
+        places.scrolled(to: 700)
+        places.select(tab: StreamManagement.browseTab, in: streams)
+        places.show(ListingPlaces.Shown(streams))
+        XCTAssertEqual(places.leastHeight(600), 1300)
+        await settle()
+        XCTAssertEqual(titles(), ["One"])
+        streams.browse(streams.entries[0])
+        places.show(ListingPlaces.Shown(streams))
+        XCTAssertEqual(places.place, 400)
+        XCTAssertEqual(places.moves, 1)
+    }
+
     // MARK: Paging
 
     func testTheNextPageIsReadNearTheEnd() async {

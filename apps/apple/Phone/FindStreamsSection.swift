@@ -5,12 +5,8 @@ import TachiaiHost
 /// Find streams, below the configured streams: the account's lists, a search
 /// and the shown listing (Android's `StreamManagementScreen`).
 struct FindStreamsSection: View {
-    static let controls = "find-streams"
-
     let streams: StreamManagement
-    /// At least this tall, so that a shorter listing does not move the page.
-    let listingHeight: CGFloat?
-    let select: (String) -> Void
+    let places: ListingPlaces
 
     /// What is searched for. It is never saved.
     @State private var text = ""
@@ -19,12 +15,12 @@ struct FindStreamsSection: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 SettingsSection(title: settingsText(line: .findStreams).render(), help: streams.findHelp)
-                FindStreamsTabs(tabs: streams.tabs, selected: streams.selectedTab, select: select)
+                FindStreamsTabs(tabs: streams.tabs, selected: streams.selectedTab) { places.select(tab: $0, in: streams) }
                     .disabled(!streams.canSelectTab)
                 if streams.offersSearch { search }
             }
             .padding(.bottom, 12)
-            .id(Self.controls)
+            .measured(in: ListingPlace.page) { places.controls(at: $0.minY) }
             LazyVStack(alignment: .leading, spacing: 0) {
                 Color.clear
                     .frame(height: 0)
@@ -38,7 +34,6 @@ struct FindStreamsSection: View {
                 }
                 if let end = streams.end { ending(end) }
             }
-            .frame(minHeight: listingHeight, alignment: .top)
         }
         .onChange(of: streams.privacy) { text = "" }
     }
@@ -195,36 +190,41 @@ struct StreamRowText: View {
     }
 }
 
-/// Where the page was scrolled to for each listing, so that Back returns to
-/// the same place.
-@MainActor
-final class ListingPlaces {
-    enum Move: Equatable {
-        case stay
-        case controls
-        case offset(CGFloat)
+/// Takes the page to where its `ListingPlaces` says, and tells them how far it
+/// is scrolled. Around the page's whole content.
+struct ListingPlace: ViewModifier {
+    static let page = "listing-page"
+    static let screen = "listing-screen"
+    static let place = "listing-place"
+
+    let places: ListingPlaces
+    /// How much of the page the screen shows.
+    let height: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, minHeight: places.leastHeight(height).map { CGFloat($0) }, alignment: .topLeading)
+            .coordinateSpace(name: Self.page)
+            .measured(in: Self.screen) { places.scrolled(to: -$0.minY) }
+            .overlay(alignment: .top) {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: places.place)
+                    Color.clear.frame(height: 1).id(Self.place)
+                }
+                .frame(width: 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
     }
+}
 
-    var offset: CGFloat = 0
-    private var saved: [Int64: CGFloat] = [:]
-    /// The listing a tab replaced the shown one with, in place.
-    private var tabbed: Int64?
-
-    func tabbed(to listing: Int64) { tabbed = listing }
-
-    /// Another listing is shown. One that was not shown before starts at Find
-    /// streams' controls.
-    func move(from old: Int64, to new: Int64) -> Move {
-        saved[old] = offset
-        let place = saved.removeValue(forKey: new)
-        defer { tabbed = nil }
-        if tabbed == new { return .stay }
-        return place.map(Move.offset) ?? .controls
-    }
-
-    /// Nothing is remembered of an account's lists once its access changed.
-    func forget() {
-        saved = [:]
-        tabbed = nil
+extension View {
+    /// Reports the view's frame in a named space, at first and as it changes.
+    fileprivate func measured(in space: String, _ report: @escaping (CGRect) -> Void) -> some View {
+        background {
+            GeometryReader { area in
+                Color.clear.onChange(of: area.frame(in: .named(space)), initial: true) { _, now in report(now) }
+            }
+        }
     }
 }

@@ -1,0 +1,165 @@
+{
+  "function": "live_gateway_feed_failure",
+  "description": "The failure a live feed shows when its gateway gives up on a request (#1630), as Android's feed reports the same events.",
+  "cases": [
+    {
+      "name": "a refusal",
+      "input": {
+        "failure": {
+          "kind": "answered",
+          "httpStatus": 403
+        }
+      },
+      "expected": {
+        "httpStatus": 403,
+        "player": null,
+        "reason": "httpRejected",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    },
+    {
+      "name": "a missing stream",
+      "input": {
+        "failure": {
+          "kind": "answered",
+          "httpStatus": 404
+        }
+      },
+      "expected": {
+        "httpStatus": null,
+        "player": {
+          "category": "ioUnspecified",
+          "code": null
+        },
+        "reason": "playerFailed",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    },
+    {
+      "name": "a server error",
+      "input": {
+        "failure": {
+          "kind": "answered",
+          "httpStatus": 503
+        }
+      },
+      "expected": {
+        "httpStatus": 503,
+        "player": null,
+        "reason": "httpRejected",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    },
+    {
+      "name": "no answer",
+      "input": {
+        "failure": {
+          "kind": "noAnswer"
+        }
+      },
+      "expected": {
+        "httpStatus": null,
+        "player": null,
+        "reason": "networkFailed",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    },
+    {
+      "name": "a body cut short",
+      "input": {
+        "failure": {
+          "kind": "partialBody"
+        }
+      },
+      "expected": {
+        "httpStatus": null,
+        "player": null,
+        "reason": "networkFailed",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    },
+    {
+      "name": "too large",
+      "input": {
+        "failure": {
+          "kind": "tooLarge"
+        }
+      },
+      "expected": {
+        "httpStatus": null,
+        "player": null,
+        "reason": "playbackLimit",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    },
+    {
+      "name": "not admitted",
+      "input": {
+        "failure": {
+          "kind": "notAdmitted"
+        }
+      },
+      "expected": {
+        "httpStatus": null,
+        "player": null,
+        "reason": "mediaBlocked",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    },
+    {
+      "name": "encrypted",
+      "input": {
+        "failure": {
+          "kind": "encrypted"
+        }
+      },
+      "expected": {
+        "httpStatus": null,
+        "player": null,
+        "reason": "unsupportedMedia",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    },
+    {
+      "name": "unsupported",
+      "input": {
+        "failure": {
+          "kind": "unsupported"
+        }
+      },
+      "expected": {
+        "httpStatus": null,
+        "player": null,
+        "reason": "unsupportedMedia",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    }
+  ]
+}

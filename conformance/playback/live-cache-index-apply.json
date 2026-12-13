@@ -1478,6 +1478,959 @@
           "rendition": null
         }
       ]
+    },
+    {
+      "name": "what the byte cap has no room for is not recorded again",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 100,
+            "recordMarginMs": 20000
+          }
+        },
+        "operations": [
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 1,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 10000000,
+                "absoluteStartMs": 10000,
+                "absoluteEndMs": 20000,
+                "initialization": false,
+                "sequence": 1
+              },
+              {
+                "id": 2,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 20000000,
+                "absoluteStartMs": 20000,
+                "absoluteEndMs": 30000,
+                "initialization": false,
+                "sequence": 2
+              },
+              {
+                "id": 3,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 30000000,
+                "absoluteStartMs": 30000,
+                "absoluteEndMs": 40000,
+                "initialization": false,
+                "sequence": 3
+              },
+              {
+                "id": 4,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 40000000,
+                "absoluteStartMs": 40000,
+                "absoluteEndMs": 50000,
+                "initialization": false,
+                "sequence": 4
+              }
+            ],
+            "departed": [],
+            "windowMs": 40000,
+            "rendition": "a",
+            "behindLiveMs": 0,
+            "recording": true
+          },
+          {
+            "kind": "stored",
+            "id": 1,
+            "bytes": 60,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "recordingDone",
+            "id": 1
+          },
+          {
+            "kind": "stored",
+            "id": 2,
+            "bytes": 60,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "recordingDone",
+            "id": 2
+          },
+          {
+            "kind": "stored",
+            "id": 3,
+            "bytes": 200,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "recordingDone",
+            "id": 3
+          },
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 5,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 50000000,
+                "absoluteStartMs": 50000,
+                "absoluteEndMs": 60000,
+                "initialization": false,
+                "sequence": 5
+              }
+            ],
+            "departed": [],
+            "windowMs": 40000,
+            "rendition": "a",
+            "behindLiveMs": 0,
+            "recording": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [
+              1
+            ],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kept": false,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "a memory warning drops the oldest half, and halves the byte cap",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 167772160,
+            "recordMarginMs": 30000
+          }
+        },
+        "operations": [
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 1,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 10000000,
+                "absoluteStartMs": 10000,
+                "absoluteEndMs": 20000,
+                "initialization": false,
+                "sequence": 1
+              },
+              {
+                "id": 2,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 20000000,
+                "absoluteStartMs": 20000,
+                "absoluteEndMs": 30000,
+                "initialization": false,
+                "sequence": 2
+              },
+              {
+                "id": 3,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 30000000,
+                "absoluteStartMs": 30000,
+                "absoluteEndMs": 40000,
+                "initialization": false,
+                "sequence": 3
+              },
+              {
+                "id": 4,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 40000000,
+                "absoluteStartMs": 40000,
+                "absoluteEndMs": 50000,
+                "initialization": false,
+                "sequence": 4
+              },
+              {
+                "id": 5,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 50000000,
+                "absoluteStartMs": 50000,
+                "absoluteEndMs": 60000,
+                "initialization": false,
+                "sequence": 5
+              },
+              {
+                "id": 6,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 60000000,
+                "absoluteStartMs": 60000,
+                "absoluteEndMs": 70000,
+                "initialization": false,
+                "sequence": 6
+              }
+            ],
+            "departed": [],
+            "windowMs": 40000,
+            "rendition": "a",
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "stored",
+            "id": 1,
+            "bytes": 31457280,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 2,
+            "bytes": 31457280,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 3,
+            "bytes": 31457280,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 4,
+            "bytes": 31457280,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "memoryWarning",
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 5,
+            "bytes": 20971520,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 6,
+            "bytes": 1048576,
+            "behindLiveMs": 0
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [
+              1,
+              2
+            ],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [
+              3
+            ],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "memory warnings leave 32 MiB",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 167772160,
+            "recordMarginMs": 30000
+          }
+        },
+        "operations": [
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 1,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 10000000,
+                "absoluteStartMs": 10000,
+                "absoluteEndMs": 20000,
+                "initialization": false,
+                "sequence": 1
+              },
+              {
+                "id": 2,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 20000000,
+                "absoluteStartMs": 20000,
+                "absoluteEndMs": 30000,
+                "initialization": false,
+                "sequence": 2
+              },
+              {
+                "id": 3,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 30000000,
+                "absoluteStartMs": 30000,
+                "absoluteEndMs": 40000,
+                "initialization": false,
+                "sequence": 3
+              },
+              {
+                "id": 4,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 40000000,
+                "absoluteStartMs": 40000,
+                "absoluteEndMs": 50000,
+                "initialization": false,
+                "sequence": 4
+              }
+            ],
+            "departed": [],
+            "windowMs": 40000,
+            "rendition": "a",
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "stored",
+            "id": 1,
+            "bytes": 20971520,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 2,
+            "bytes": 20971520,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 3,
+            "bytes": 20971520,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "memoryWarning",
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "memoryWarning",
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "memoryWarning",
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "memoryWarning",
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 4,
+            "bytes": 12582912,
+            "behindLiveMs": 0
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [
+              1,
+              2
+            ],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "a smaller byte cap stays as it is",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 20971520,
+            "recordMarginMs": 30000
+          }
+        },
+        "operations": [
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 1,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 10000000,
+                "absoluteStartMs": 10000,
+                "absoluteEndMs": 20000,
+                "initialization": false,
+                "sequence": 1
+              },
+              {
+                "id": 2,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 20000000,
+                "absoluteStartMs": 20000,
+                "absoluteEndMs": 30000,
+                "initialization": false,
+                "sequence": 2
+              }
+            ],
+            "departed": [],
+            "windowMs": 40000,
+            "rendition": "a",
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "stored",
+            "id": 1,
+            "bytes": 10485760,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "memoryWarning",
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 2,
+            "bytes": 10485760,
+            "behindLiveMs": 0
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "the byte cap rises again after 5 minutes of the stream without a warning",
+      "input": {
+        "index": {
+          "$call": "live_cache_index_new",
+          "input": {
+            "maxBytes": 83886080,
+            "recordMarginMs": 30000
+          }
+        },
+        "operations": [
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 1,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 10000000,
+                "absoluteStartMs": 10000,
+                "absoluteEndMs": 20000,
+                "initialization": false,
+                "sequence": 1
+              }
+            ],
+            "departed": [],
+            "windowMs": 40000,
+            "rendition": "a",
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "memoryWarning",
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 2,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 300000000,
+                "absoluteStartMs": 300000,
+                "absoluteEndMs": 310000,
+                "initialization": false,
+                "sequence": 2
+              },
+              {
+                "id": 3,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 309999000,
+                "absoluteStartMs": 309999,
+                "absoluteEndMs": 319999,
+                "initialization": false,
+                "sequence": 3
+              }
+            ],
+            "departed": [],
+            "windowMs": 40000,
+            "rendition": "a",
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "stored",
+            "id": 2,
+            "bytes": 31457280,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 3,
+            "bytes": 31457280,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "publish",
+            "added": [
+              {
+                "id": 4,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 310000000,
+                "absoluteStartMs": 310000,
+                "absoluteEndMs": 320000,
+                "initialization": false,
+                "sequence": 4
+              },
+              {
+                "id": 5,
+                "periodKey": "hls",
+                "adaptationIndex": 0,
+                "track": 0,
+                "representationId": "a",
+                "bandwidth": 0,
+                "startUs": 320000000,
+                "absoluteStartMs": 320000,
+                "absoluteEndMs": 330000,
+                "initialization": false,
+                "sequence": 5
+              }
+            ],
+            "departed": [],
+            "windowMs": 40000,
+            "rendition": "a",
+            "behindLiveMs": 0,
+            "recording": false
+          },
+          {
+            "kind": "stored",
+            "id": 4,
+            "bytes": 31457280,
+            "behindLiveMs": 0
+          },
+          {
+            "kind": "stored",
+            "id": 5,
+            "bytes": 31457280,
+            "behindLiveMs": 0
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [
+              1
+            ],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [
+              2
+            ],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kind": "work",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        },
+        {
+          "kept": true,
+          "kind": "stored",
+          "work": {
+            "evictedByBytes": [
+              3
+            ],
+            "evictedByHorizon": [],
+            "forgotten": [],
+            "record": []
+          }
+        }
+      ]
     }
   ]
 }

@@ -154,6 +154,7 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | --- | --- |
 | `FeedPlayer`, `FeedSession` | One feed's player, and the feed from its source to its player. Readings may arrive later than they are asked for, so a web view can be a player too. `AVFeedPlayer` is AVPlayer's |
 | `TwitchPlayback` | Resolves a chosen Twitch stream to its media address |
+| `LiveGateway` | In `Gateway/`: the server inside the app that AVPlayer plays a live feed from (see below) |
 | `Watch` | The feeds from Watch until playback stops |
 | `FeedTransport` | Plays, pauses and moves the prepared feeds: skips, Live, Start over, Back to live and Timing's adjustments |
 | `PairOffset` | The pair's offset: applied, undone, restored after a retry and saved. `WatchTiming.swift` carries it out on the feeds |
@@ -165,6 +166,15 @@ does; the shared core decides the steps, failures, layout, controls and words.
 Watch opens the viewer with the streams screen's `ChosenStreams` and the
 `TwitchAccounts` that give a connected account's token. There is no playback
 without an account.
+
+A live feed is played through a `LiveGateway`, one for each feed, because
+AVPlayer gives the app no say in its requests. The gateway makes them after the
+core admitted each address, keeps the last minutes of segments in memory for
+rewinding, and serves both to AVPlayer. It listens on 127.0.0.1 only, at a
+random port and under a random path that only AVPlayer is given, and
+`Phone-Info.plist` allows AVPlayer to load from it over HTTP
+(`NSAllowsLocalNetworking`). It serves unencrypted Twitch streams only and
+writes nothing to storage.
 
 AVPlayer names none of a live playlist's segments, so the times marked in a live
 feed cannot be found again in a later viewer: the offset in seconds applies

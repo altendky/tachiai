@@ -314,6 +314,8 @@ final class AbemaListingsTests: XCTestCase {
         await page.enter()
         await settle()
         await add("https://abema.tv/channels/sumo/slots/S1")
+        // Adding it starts a read, which ends without an answer.
+        await eventually { await self.abema.ended == 1 }
         await abema.set(.mediaToken(language: "en-US", timeZone: "Asia/Tokyo"), #"{"token":"\#(canaryToken)"}"#)
         await abema.set(.slot(slotId: "S1"), replayable("S1"))
         await abema.answer(

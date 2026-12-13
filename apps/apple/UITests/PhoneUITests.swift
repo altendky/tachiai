@@ -23,18 +23,6 @@ final class PhoneUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        print("SHOTSIZE \(name) \(screenshot.image.size) \(screenshot.image.imageOrientation.rawValue)")
-        let size = CGSize(width: screenshot.image.size.width * 0.8, height: screenshot.image.size.height * 0.8)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let small = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.5) { _ in
-            screenshot.image.draw(in: CGRect(origin: .zero, size: size))
-        }
-        var text = Substring(small.base64EncodedString())
-        while !text.isEmpty {
-            print("SHOT|\(name)|\(text.prefix(3_000))")
-            text = text.dropFirst(3_000)
-        }
         let context = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1,
             space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
         context.interpolationQuality = .high
@@ -151,14 +139,21 @@ final class PhoneUITests: XCTestCase {
         XCTAssertTrue(keep.waitForExistence(timeout: 5))
         _ = try capture(app, "Viewer, stop")
         keep.tap()
+
+        // Left while it plays in landscape, it stops, says so and comes back
+        // upright, as the phone is held.
+        app.buttons["More"].tap()
+        let landscape = app.buttons["Landscape / PiP layout"]
+        XCTAssertTrue(landscape.waitForExistence(timeout: 5))
+        landscape.tap()
+        XCTAssertTrue(turned(landscape: true))
         app.buttons["Play"].tap()
         XCTAssertTrue(pause.waitForExistence(timeout: 5))
-
-        // The background stops it and says so.
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
         app.activate()
         XCTAssertTrue(app.staticTexts["Playback stopped while the app was in the background."].waitForExistence(timeout: 10))
+        XCTAssertTrue(turned(landscape: false))
         XCTAssertFalse(app.buttons["Watch"].isEnabled)
         _ = try capture(app, "Viewer, stopped")
     }

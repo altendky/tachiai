@@ -1,0 +1,53 @@
+import Foundation
+import TachiaiCore
+import TachiaiHost
+
+/// What Watch opens the viewer with: the streams chosen for the feeds, and
+/// what plays each of them.
+@MainActor
+struct Viewing {
+    let streams: ChosenStreams
+    let open: @MainActor (ChosenStream) -> any FeedSession
+
+    /// Twitch streams, with the tokens of the accounts connected in Providers.
+    static func twitch(_ streams: ChosenStreams, access: any TwitchAccess) -> Viewing {
+        let twitch = TwitchPlayback(access: access, exchange: TwitchConnection())
+        return Viewing(streams: streams) { stream in
+            MediaFeedSession(
+                resolve: { () async throws(FeedRefusal) in try await twitch.media(for: stream) },
+                authorized: { await twitch.connected(stream) }, makePlayer: AVFeedPlayer.init)
+        }
+    }
+
+    /// Its viewer, which ends by giving `finished` the line the streams screen
+    /// shows.
+    func viewer(finished: @escaping (String?) -> Void) -> ViewerModel {
+        let start = ContinuousClock.now
+        let clock: () -> Int64 = { Int64((ContinuousClock.now - start) / .milliseconds(1)) }
+        let model = ViewerModel(
+            Watch(streams, audio: DeviceAudio(), nowMs: clock, open: open), turns: Orientation.turns, nowMs: clock)
+        model.finished = finished
+        return model
+    }
+}
+
+#if DEBUG
+extension Viewing {
+    /// The two feeds a UI test asks for with `-test-viewer <path>`, both
+    /// playing the replay at that path.
+    static let test = UserDefaults.standard.string(forKey: "test-viewer").map { path in
+        func stream(_ title: String) -> ChosenStream {
+            ChosenStream(
+                instance: "test", provider: providerDisplayNames(name: "Twitch", service: .twitch), title: title,
+                feed: PickerFeed(
+                    stream: 0, resource: CatalogResourceKey(provider: "twitch", kind: "video", identity: "1", intent: "VIDEO"),
+                    playback: .twitchVideo, kind: .replay, collection: nil, episodeTitle: nil))
+        }
+        return Viewing(streams: ChosenStreams(a: stream("Test A"), b: stream("Test B"))!) { _ in
+            MediaFeedSession(
+                resolve: { () async throws(FeedRefusal) in FeedMedia(address: URL(filePath: path), kind: .replay) },
+                authorized: { true }, makePlayer: AVFeedPlayer.init)
+        }
+    }
+}
+#endif

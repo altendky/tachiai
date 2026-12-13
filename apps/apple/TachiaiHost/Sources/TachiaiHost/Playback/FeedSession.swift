@@ -1,0 +1,114 @@
+import Foundation
+import TachiaiCore
+
+/// A feed's failure, thrown while its source is prepared.
+public struct FeedRefusal: Error, Equatable {
+    public let failure: FeedFailure
+
+    public init(_ failure: FeedFailure) {
+        self.failure = failure
+    }
+
+    /// A failure with its reason, and the status of the HTTP refusal it
+    /// names, if it names one.
+    init(_ reason: FeedFailureReason, httpStatus: Int32? = nil) {
+        failure = .reason(reason, httpStatus: httpStatus)
+    }
+}
+
+extension FeedFailure {
+    static func reason(_ reason: FeedFailureReason, httpStatus: Int32? = nil, player: PlayerFailure? = nil) -> FeedFailure {
+        FeedFailure(
+            reason: reason, httpStatus: feedFailureHttpStatus(reason: reason, httpStatus: httpStatus), player: player,
+            transientPreparation: false, scheduledStartEpochMs: nil, routes: [], startup: nil)
+    }
+}
+
+/// What a prepared feed plays. Its address may carry a signed token, so it is
+/// never printed, logged or shown.
+public struct FeedMedia: Sendable, Redacted {
+    public let address: URL
+    public let kind: FeedPlaybackKind
+
+    public init(address: URL, kind: FeedPlaybackKind) {
+        self.address = address
+        self.kind = kind
+    }
+}
+
+/// One feed from its source to its player (Android's `PrototypeFeedSession`).
+@MainActor
+public protocol FeedSession: AnyObject {
+    /// The player, once the source gave its media.
+    var player: (any FeedPlayer)? { get }
+    /// Why the source or the player stopped, if one did.
+    var failure: FeedFailure? { get }
+    /// Called when the player, its reading or the failure changed.
+    var changed: (() -> Void)? { get set }
+
+    func prepare()
+    /// Whether the provider account the feed plays with still allows it.
+    func authorized() async -> Bool
+    /// Ends the preparation and the player; whether that is confirmed.
+    func close() -> Bool
+}
+
+/// A feed whose source resolves to media that a player plays directly.
+@MainActor
+public final class MediaFeedSession: FeedSession {
+    public private(set) var player: (any FeedPlayer)?
+    public var changed: (() -> Void)?
+
+    private let resolve: @Sendable () async throws(FeedRefusal) -> FeedMedia
+    private let stillAuthorized: @Sendable () async -> Bool
+    private let makePlayer: @MainActor (FeedMedia) -> any FeedPlayer
+    private var refusal: FeedFailure?
+    private var preparation: Task<Void, Never>?
+    private var closed = false
+
+    public init(
+        resolve: @escaping @Sendable () async throws(FeedRefusal) -> FeedMedia,
+        authorized: @escaping @Sendable () async -> Bool = { true },
+        makePlayer: @escaping @MainActor (FeedMedia) -> any FeedPlayer
+    ) {
+        self.resolve = resolve
+        stillAuthorized = authorized
+        self.makePlayer = makePlayer
+    }
+
+    public var failure: FeedFailure? { refusal ?? player?.failure }
+
+    public func prepare() {
+        guard preparation == nil, !closed else { return }
+        let resolve = resolve
+        preparation = Task { [weak self] in
+            let resolved: Result<FeedMedia, FeedRefusal>
+            do throws(FeedRefusal) { resolved = .success(try await resolve()) } catch { resolved = .failure(error) }
+            self?.resolved(resolved)
+        }
+    }
+
+    private func resolved(_ media: Result<FeedMedia, FeedRefusal>) {
+        guard !closed else { return }
+        switch media {
+        case .success(let media):
+            let player = makePlayer(media)
+            player.changed = { [weak self] in self?.changed?() }
+            self.player = player
+        case .failure(let refused):
+            refusal = refused.failure
+        }
+        changed?()
+    }
+
+    public func authorized() async -> Bool { await stillAuthorized() }
+
+    public func close() -> Bool {
+        guard !closed else { return true }
+        closed = true
+        changed = nil
+        preparation?.cancel()
+        player?.changed = nil
+        return player?.close() ?? true
+    }
+}

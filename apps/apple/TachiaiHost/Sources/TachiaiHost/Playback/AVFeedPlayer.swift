@@ -1,0 +1,178 @@
+#if canImport(AVFoundation)
+import AVFoundation
+import TachiaiCore
+
+/// A feed played by AVPlayer. Its clocks, readiness and failures are the
+/// core's reading of what AVFoundation reports (`avPlayerSample`,
+/// `avPlayerFailure`).
+@MainActor
+public final class AVFeedPlayer: FeedPlayer {
+    public let player: AVPlayer
+    public var changed: (() -> Void)?
+
+    private let item: AVPlayerItem
+    private let kind: FeedPlaybackKind
+    private var seeks = 0
+    private var ended = false
+    private var closed = false
+    private var stopped: FeedFailure?
+    private var notifications: [any NSObjectProtocol] = []
+
+    public init(_ media: FeedMedia) {
+        kind = media.kind
+        item = AVPlayerItem(url: media.address)
+        if kind == .live {
+            // As on Android, the feed is not moved by itself after it waited.
+            item.automaticallyPreservesTimeOffsetFromLive = false
+            item.configuredTimeOffsetFromLive = CMTime(value: twitchLiveTargetOffsetMs(), timescale: 1000)
+        }
+        player = AVPlayer(playerItem: item)
+        // AirPlay mirrors the whole viewer rather than taking one feed.
+        player.allowsExternalPlayback = false
+        player.actionAtItemEnd = .pause
+        observe()
+    }
+
+    /// The player's and the item's status are read at each viewer tick; only
+    /// what they do not keep is observed.
+    private func observe() {
+        let center = NotificationCenter.default
+        notifications = [
+            center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) {
+                [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.ended = true
+                    self?.changed?()
+                }
+            },
+            center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) {
+                [weak self] note in
+                let errors = Self.errors(note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError)
+                MainActor.assumeIsolated {
+                    self?.fail(errors)
+                    self?.changed?()
+                }
+            },
+        ]
+    }
+
+    public var failure: FeedFailure? {
+        if stopped == nil, !closed, item.status == .failed || player.status == .failed {
+            fail(Self.errors((item.error ?? player.error) as NSError?))
+        }
+        return stopped
+    }
+
+    /// The error and those beneath it, outermost first: their domains and
+    /// codes only, since their texts may name the address.
+    private nonisolated static func errors(_ error: NSError?) -> [AvPlayerError] {
+        var found: [AvPlayerError] = []
+        var next = error
+        while let error = next, found.count < 8 {
+            found.append(AvPlayerError(domain: error.domain, code: Int64(error.code)))
+            next = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return found
+    }
+
+    private func fail(_ errors: [AvPlayerError]) {
+        guard !closed, stopped == nil else { return }
+        let failed = avPlayerFailure(errors: errors, reading: raw)
+        stopped = .reason(
+            providerMediaFailureReason(event: failed.event, httpStatus: failed.httpStatus), httpStatus: failed.httpStatus,
+            player: failed.category.map { PlayerFailure(category: $0, code: nil) })
+    }
+
+    // MARK: Reading
+
+    public var reading: FeedReading {
+        guard !closed else { return FeedReading() }
+        let size = item.presentationSize
+        return FeedReading(
+            sample: failure == nil ? avPlayerSample(reading: raw) : nil,
+            aspect: size.width > 0 && size.height > 0 ? Double(size.width / size.height) : nil,
+            buffering: player.timeControlStatus == .waitingToPlayAtSpecifiedRate, ended: ended)
+    }
+
+    /// What AVFoundation says now.
+    var raw: AvPlayerReading {
+        func ranges(_ values: [NSValue]) -> [AvPlayerRange] {
+            values.map { AvPlayerRange(startS: $0.timeRangeValue.start.seconds, endS: $0.timeRangeValue.end.seconds) }
+        }
+        let status: AvPlayerItemStatus = switch item.status {
+        case .readyToPlay: .readyToPlay
+        case .failed: .failed
+        case .unknown: .unknown
+        @unknown default: .unknown
+        }
+        let control: AvPlayerControlStatus = switch player.timeControlStatus {
+        case .paused: .paused
+        case .playing: .playing
+        case .waitingToPlayAtSpecifiedRate: .waitingToPlay
+        @unknown default: .waitingToPlay
+        }
+        return AvPlayerReading(
+            status: status, control: control, currentTimeS: item.currentTime().seconds, durationS: item.duration.seconds,
+            seekable: ranges(item.seekableTimeRanges), loaded: ranges(item.loadedTimeRanges),
+            currentDateMs: item.currentDate().map { Int64($0.timeIntervalSince1970 * 1000) },
+            nowWallMs: Int64(Date().timeIntervalSince1970 * 1000), likelyToKeepUp: item.isPlaybackLikelyToKeepUp,
+            bufferFull: item.isPlaybackBufferFull, rate: Double(player.rate), defaultRate: Double(player.defaultRate),
+            seeking: seeks > 0, ended: ended)
+    }
+
+    // MARK: Commands
+
+    private var usable: Bool { !closed && failure == nil }
+
+    public func setPlaying(_ playing: Bool) -> Bool {
+        guard usable else { return false }
+        if playing { player.play() } else { player.pause() }
+        return true
+    }
+
+    public func setVolume(_ volume: Double) -> Bool {
+        guard usable, (0...1).contains(volume) else { return false }
+        player.volume = Float(volume)
+        return true
+    }
+
+    public func seek(toMs targetMs: Int64) -> SeekPlan {
+        seek { planAbsoluteSeek(context: $0, targetMs: targetMs) }
+    }
+
+    public func seekLiveDefault() -> SeekPlan {
+        seek { planLiveDefault(context: $0) }
+    }
+
+    private func seek(_ planned: (SeekContext?) -> SeekPlan) -> SeekPlan {
+        guard usable else { return .unavailable }
+        let sample = reading.sample
+        let plan = planned(sample?.seekContext)
+        guard let targetMs = plan.movesToMs, let positionMs = sample?.positionMs else { return plan }
+        // The sample's positions count from its window's start, so the move is
+        // the same on AVPlayer's own timeline.
+        let move = CMTime(value: targetMs - positionMs, timescale: 1000)
+        seeks += 1
+        ended = false
+        player.seek(to: item.currentTime() + move, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.seeks -= 1
+                self?.changed?()
+            }
+        }
+        return plan
+    }
+
+    public func close() -> Bool {
+        guard !closed else { return true }
+        closed = true
+        changed = nil
+        notifications.forEach { NotificationCenter.default.removeObserver($0) }
+        notifications = []
+        player.pause()
+        item.cancelPendingSeeks()
+        player.replaceCurrentItem(with: nil)
+        return player.currentItem == nil
+    }
+}
+#endif

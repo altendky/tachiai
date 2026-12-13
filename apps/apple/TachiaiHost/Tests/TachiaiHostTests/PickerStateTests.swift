@@ -21,7 +21,7 @@ final class PickerStateTests: XCTestCase {
     func testNothingIsListedBeforeTheSetupIsRead() {
         let picker = PickerState.loading
         XCTAssertEqual(picker.providers, [])
-        XCTAssertEqual(picker.messages + picker.status, [])
+        XCTAssertEqual(picker.messages() + picker.status, [])
         XCTAssertFalse(picker.setupReady)
         XCTAssertFalse(picker.watch)
     }
@@ -32,7 +32,7 @@ final class PickerStateTests: XCTestCase {
         XCTAssertEqual(picker.providers.map(\.route), ["System network", "System network"])
         XCTAssertEqual(picker.providers.first?.feeds,
             ["ABEMA: no stream selected for feed A", "ABEMA: no stream selected for feed B"])
-        XCTAssertEqual(picker.messages, [])
+        XCTAssertEqual(picker.messages(), [])
         XCTAssertEqual(picker.status, [chooseStream])
         XCTAssertTrue(picker.setupReady)
         XCTAssertFalse(picker.watch)
@@ -62,7 +62,7 @@ final class PickerStateTests: XCTestCase {
         let unreadable = PickerState(.unreadable)
         XCTAssertEqual(unreadable.providers.map(\.name), ["ABEMA", "Twitch"])
         XCTAssertEqual(unreadable.providers.map(\.route), [nil, nil])
-        XCTAssertEqual(unreadable.messages, [playbackNoticeText(notice: .setupUnreadable).render()])
+        XCTAssertEqual(unreadable.messages(), [playbackNoticeText(notice: .setupUnreadable).render()])
         XCTAssertEqual(unreadable.status,
             [chooseStream, "Provider setup must be read successfully before playback."])
         XCTAssertFalse(unreadable.setupReady)

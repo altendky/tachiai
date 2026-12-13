@@ -1,0 +1,64 @@
+import TachiaiCore
+
+/// A stream chosen for a feed, ready to be watched: the core's picker
+/// selection (`pickerSelection`) with the names the viewer shows.
+public struct ChosenStream: Equatable, Sendable {
+    /// The provider instance, whose account the feed plays with.
+    public let instance: String
+    /// Its display names (the model's `providerDisplayNames`).
+    public let provider: ProviderDisplayNames
+    public let title: String
+    public let feed: PickerFeed
+
+    public init(instance: String, provider: ProviderDisplayNames, title: String, feed: PickerFeed) {
+        self.instance = instance
+        self.provider = provider
+        self.title = title
+        self.feed = feed
+    }
+
+    var playback: FeedPlaybackKind {
+        switch feed.kind {
+        case .live: .live
+        case .replay: .replay
+        }
+    }
+
+    var service: FeedProvider {
+        switch feed.playback {
+        case .abemaEpisode, .abemaChannel, .abemaSlot: .abema
+        case .twitchVideo, .twitchBroadcaster: .twitch
+        }
+    }
+
+    /// The feed's label in the viewer: "A · Twitch · Title".
+    func label(_ side: FeedSide) -> String {
+        viewerFeedLabel(
+            feed: side.letter,
+            sourceLabel: viewerSourceLabel(primary: provider.primary, provider: provider.service, title: title))
+    }
+}
+
+/// The streams to watch: a pair, or one in either feed.
+public struct ChosenStreams: Equatable, Sendable {
+    public let a: ChosenStream?
+    public let b: ChosenStream?
+
+    /// Nil without any stream.
+    public init?(a: ChosenStream?, b: ChosenStream?) {
+        guard a != nil || b != nil else { return nil }
+        self.a = a
+        self.b = b
+    }
+
+    subscript(side: FeedSide) -> ChosenStream? { side == .a ? a : b }
+}
+
+extension FeedSide {
+    /// Both feeds, in order.
+    static let both: [FeedSide] = [.a, .b]
+
+    var other: FeedSide { self == .a ? .b : .a }
+
+    var letter: String { self == .a ? "A" : "B" }
+}

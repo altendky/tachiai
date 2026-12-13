@@ -1,0 +1,388 @@
+import Observation
+import TachiaiCore
+
+/// The viewer over one or two feeds (Android's `NativePairViewer`): what its
+/// controls, panes and notices show and what they do. The core decides each;
+/// the host measures, draws and calls `run`.
+@MainActor
+@Observable
+public final class ViewerModel {
+    /// One feed's pane.
+    public struct Pane: Equatable, Sendable {
+        /// The pane for VoiceOver.
+        public let description: String
+        /// Shown in place of the video, with its recovery button.
+        public let message: String?
+        public let spokenMessage: String
+        public let action: Action?
+        /// Which player draws it: another after a retry.
+        let picture: ObjectIdentifier?
+
+        public struct Action: Equatable, Sendable {
+            public let title: String
+            public let spoken: String
+            public let enabled: Bool
+        }
+    }
+
+    /// ⋯ More's items.
+    public enum MenuAction: Equatable, Sendable {
+        case startOver
+        case status
+        case quality
+        case layout
+        case swap
+        case backToLive(FeedSide)
+        case stop
+    }
+
+    public struct MenuItem: Equatable, Sendable {
+        public let action: MenuAction
+        public let title: String
+        public let enabled: Bool
+    }
+
+    /// The controls as the core last decided them.
+    public struct Controls: Equatable, Sendable {
+        public let play: String
+        public let playEnabled: Bool
+        public let playPauses: Bool
+        public let menu: [MenuItem]
+    }
+
+    /// Where everything is drawn, in points from the viewer's top left.
+    public struct Layout: Equatable, Sendable {
+        public let landscape: Bool
+        public let plan: ViewerOverlayPlan
+        public let feeds: [FeedSide: ViewerRect]
+        /// How far a pane's message keeps from the pane's edges.
+        public let insets: [FeedSide: ViewerInsets]
+        public let notice: ViewerNoticePlace
+    }
+
+    /// What the host measured, in points.
+    public struct Measures: Equatable, Sendable {
+        public var width: Int32
+        public var height: Int32
+        public var topBar: Int32
+        public var bottomBar: Int32
+        /// The open panel's content, with its padding.
+        public var sheet: Int32
+
+        public init(width: Int32 = 0, height: Int32 = 0, topBar: Int32 = 0, bottomBar: Int32 = 0, sheet: Int32 = 0) {
+            self.width = width
+            self.height = height
+            self.topBar = topBar
+            self.bottomBar = bottomBar
+            self.sheet = sheet
+        }
+    }
+
+    /// An open panel's padding: 8 points at each side.
+    public static let sheetPadding: Int32 = 16
+
+    public let sides: [FeedSide]
+    public private(set) var controls: Controls
+    public private(set) var panes: [FeedSide: Pane] = [:]
+    public private(set) var mix = viewerMixDefault()
+    public private(set) var panel: ViewerPanel?
+    public private(set) var controlsShown = true
+    /// The feed in front in landscape.
+    public private(set) var primary = FeedSide.a
+    /// The layout asked for: landscape as the viewer opens, then ⋯ More's
+    /// choice.
+    public private(set) var wantsLandscape = true
+    public private(set) var notice: String?
+    /// "Stop playback?" is open.
+    public var confirmsStop = false { didSet { if !confirmsStop { showControls() } } }
+    /// ⋯ More is open.
+    public var menuOpen = false { didSet { if !menuOpen { showControls() } } }
+
+    /// Called once playback ended, with the streams screen's line about it.
+    @ObservationIgnored public var finished: ((String?) -> Void)?
+
+    private var floating = floatingDefault()
+    private var aspects: [FeedSide: Double] = [:]
+    @ObservationIgnored private let watch: Watch
+    @ObservationIgnored private let nowMs: () -> Int64
+    /// Whether the layout follows the view's shape, because the device turns
+    /// to the one asked for. Otherwise the view keeps its shape and takes the
+    /// layout asked for.
+    @ObservationIgnored private let turns: Bool
+    @ObservationIgnored private var landscape = true
+    @ObservationIgnored private var playing = false
+    @ObservationIgnored private var hideAtMs: Int64?
+    @ObservationIgnored private var noticeEndsMs: Int64?
+    @ObservationIgnored private var notices: ViewerNoticesState?
+    @ObservationIgnored private var running = true
+
+    public init(_ watch: Watch, turns: Bool, nowMs: @escaping () -> Int64) {
+        self.watch = watch
+        self.turns = turns
+        self.nowMs = nowMs
+        sides = watch.selected
+        controls = Controls(play: "", playEnabled: false, playPauses: false, menu: [])
+        watch.setGains(viewerMixGains(mix: mix, paired: watch.paired))
+        watch.changed = { [weak self] in self?.refresh() }
+        watch.ended = { [weak self] notice in self?.end(notice) }
+        refresh()
+    }
+
+    public var paired: Bool { watch.paired }
+
+    public func label(_ side: FeedSide) -> String { watch.label(side) }
+
+    public func player(_ side: FeedSide) -> (any FeedPlayer)? { watch.player(side) }
+
+    // MARK: Running
+
+    /// Prepares and plays the feeds until playback ends or the task is
+    /// cancelled.
+    public func run() async {
+        watch.start()
+        while running, !Task.isCancelled {
+            tick()
+            do { try await Task.sleep(for: .milliseconds(playbackLimits().viewerTickMs)) } catch { return }
+        }
+    }
+
+    func tick() {
+        guard running else { return }
+        watch.tick()
+        let now = nowMs()
+        if let ends = noticeEndsMs, now >= ends { clearNotice() }
+        if let hides = hideAtMs, now >= hides {
+            hideAtMs = nil
+            let input = ViewerAutoHideInput(
+                shown: controlsShown, covered: panel != nil || confirmsStop || menuOpen, playing: playing, focusHeld: false,
+                scrubbing: false)
+            if viewerControlsAutoHide(input: input) { controlsShown = false }
+        }
+    }
+
+    private func refresh() {
+        guard running else { return }
+        let asked = watch.requestedPlaying
+        var shown: [FeedSide: Pane] = [:]
+        for side in sides {
+            shown[side] = pane(side)
+            if let aspect = watch.player(side)?.reading.aspect, aspects[side] != aspect { aspects[side] = aspect }
+        }
+        if shown != panes { panes = shown }
+        let decided = decidedControls(asked)
+        if decided != controls { controls = decided }
+        if asked != playing {
+            playing = asked
+            showControls()
+        }
+        let status = viewerStatusLineText(status: watch.status, volumeFailed: watch.volumeFailed).render()
+        let update = viewerNoticesNext(
+            state: notices,
+            event: .observe(
+                status: status,
+                feeds: sides.map { ViewerFeedAvailability(name: $0.letter, available: shown[$0]?.message == nil) },
+                nowMs: nowMs()))
+        notices = update.state
+        if let notice = update.notice { show(viewerNoticeText(notice: notice).render()) }
+    }
+
+    private func pane(_ side: FeedSide) -> Pane {
+        let label = watch.label(side)
+        let pane = watch.pane(side)
+        let message = pane.message.map { feedPaneText(message: $0, title: "", account: "").render() }
+        return Pane(
+            description: viewerText(line: .feedDescription(label: label, paired: paired)).render(),
+            message: message,
+            spokenMessage: viewerText(line: .feedLine(label: label, text: message ?? "")).render(),
+            action: pane.action.map { action in
+                let title = feedPaneActionText(action: action).render()
+                return Pane.Action(
+                    title: title, spoken: viewerText(line: .feedAction(label: label, action: title)).render(),
+                    enabled: action.enabled)
+            }, picture: watch.player(side).map(ObjectIdentifier.init))
+    }
+
+    private func decidedControls(_ asked: Bool) -> Controls {
+        func feed(_ side: FeedSide) -> ViewerControlsFeed {
+            ViewerControlsFeed(
+                ready: watch.ready(side), label: watch.label(side), marked: false, backToLiveShown: false,
+                backToLiveEnabled: false)
+        }
+        let decided = viewerControls(
+            input: ViewerControlsInput(
+                paired: paired, a: feed(.a), b: feed(.b), requestedPlaying: asked, busy: false, pairBusy: false,
+                skipHold: false, delayBuilding: nil, canMark: false, landscape: landscape, television: false,
+                startOver: false, quality: false))
+        // The Status panel comes with a later slice (#1607).
+        var status = decided.playbackStatus
+        status.enabled = false
+        let items: [(MenuAction, ViewerControl)] = [
+            (.startOver, decided.startOver), (.status, status), (.quality, decided.quality), (.layout, decided.layout),
+            (.swap, decided.swap), (.backToLive(.a), decided.backToLiveA), (.backToLive(.b), decided.backToLiveB),
+            (.stop, decided.stop),
+        ]
+        return Controls(
+            play: decided.play.label.render(), playEnabled: decided.play.enabled, playPauses: decided.playPauses,
+            menu: items.filter(\.1.visible).map { MenuItem(action: $0, title: $1.label.render(), enabled: $1.enabled) })
+    }
+
+    // MARK: Layout
+
+    public func layout(_ measures: Measures) -> Layout {
+        let (width, height) = (measures.width, measures.height)
+        let landscape = isLandscape(width, height)
+        let side = viewerSideSheet(width: width, landscape: landscape, panelOpen: panel != nil, density: 1)
+        let plan = viewerOverlayPlan(
+            input: ViewerOverlayInput(
+                width: width, height: height, landscape: landscape, controls: controlsShown,
+                panel: panel.map { viewerPanelSpace(panel: $0) }, fit: true, topBarHeight: measures.topBar,
+                bottomBarHeight: measures.bottomBar, sheetWidth: sheetWidth(width, height),
+                sheetHeight: min(
+                    measures.sheet,
+                    viewerSheetCap(height: height, topBarHeight: measures.topBar, bottomBarHeight: measures.bottomBar)),
+                sideSheet: side))
+        var feeds: [FeedSide: ViewerRect] = [:]
+        if paired {
+            let bounds = twoFeedBounds(
+                input: TwoFeedBoundsInput(
+                    width: plan.stage.width, height: plan.stage.height, landscape: landscape, primaryA: primary == .a,
+                    aspectA: aspects[.a] ?? 0, aspectB: aspects[.b] ?? 0, floatingX: floating.x, floatingY: floating.y,
+                    floatingTop: plan.floatingTop, floatingRight: plan.floatingRight, floatingBottom: plan.floatingBottom,
+                    floatingSize: .medium))
+            feeds = [.a: bounds.a, .b: bounds.b]
+        } else if let only = sides.first {
+            feeds = [only: ViewerRect(left: 0, top: 0, width: plan.stage.width, height: plan.stage.height)]
+        }
+        return Layout(
+            landscape: landscape, plan: plan, feeds: feeds,
+            insets: feeds.mapValues {
+                viewerPaneInsets(
+                    pane: $0, clearTop: plan.floatingTop, clearRight: plan.floatingRight, clearBottom: plan.floatingBottom)
+            },
+            notice: viewerNoticePlace(stageWidth: plan.stage.width, topBarHeight: measures.topBar, density: 1))
+    }
+
+    /// An open panel's width, for measuring its height.
+    public func sheetWidth(_ width: Int32, _ height: Int32) -> Int32 {
+        viewerSheetWidth(
+            width: width, landscape: isLandscape(width, height), panelOpen: panel != nil, density: 1,
+            horizontalPadding: Self.sheetPadding)
+    }
+
+    private func isLandscape(_ width: Int32, _ height: Int32) -> Bool {
+        turns ? width > height : wantsLandscape
+    }
+
+    /// The viewer's size changed: the controls name the other layout.
+    public func measured(width: Int32, height: Int32) {
+        landscape = isLandscape(width, height)
+        refresh()
+    }
+
+    // MARK: Touches
+
+    public func tap(_ side: FeedSide) {
+        switch feedTapAction(landscape: landscape, paired: paired, tappedPrimary: side == primary) {
+        case .swap: swap()
+        case .videoTap: toggleControls()
+        }
+    }
+
+    /// Whether a drag moves the feed: the floating one in landscape.
+    public func floats(_ side: FeedSide) -> Bool { paired && landscape && side != primary }
+
+    /// The floating feed's top left was dragged to `left`, `top`.
+    public func drag(_ side: FeedSide, left: Double, top: Double, in layout: Layout) {
+        guard floats(side), let rect = layout.feeds[side] else { return }
+        let plan = layout.plan
+        floating = floatingFromDrag(
+            left: left, top: top - Double(plan.floatingTop), travelX: plan.floatingRight - rect.width,
+            travelY: plan.floatingBottom - plan.floatingTop - rect.height)
+    }
+
+    public func toggleControls() {
+        if controlsShown {
+            panel = nil
+            controlsShown = false
+            hideAtMs = nil
+        } else {
+            showControls()
+        }
+    }
+
+    /// Shows the controls and starts their time again.
+    public func showControls() {
+        controlsShown = true
+        hideAtMs = panel == nil && playing ? nowMs() + viewerInteraction().controlsHideMs : nil
+    }
+
+    // MARK: Controls
+
+    public func playOrPause() {
+        if controls.playPauses { watch.pause() } else { watch.play() }
+        showControls()
+    }
+
+    public func toggle(_ value: ViewerPanel) {
+        panel = panel == value ? nil : value
+        showControls()
+    }
+
+    public func setMix(_ value: ViewerMix) {
+        guard viewerMixValid(mix: value) else { return }
+        mix = value
+        watch.setGains(viewerMixGains(mix: value, paired: paired))
+        showControls()
+    }
+
+    public func choose(_ action: MenuAction) {
+        switch action {
+        case .layout:
+            wantsLandscape = !landscape
+            if !turns { landscape = wantsLandscape }
+            refresh()
+        case .swap: swap()
+        case .stop: confirmsStop = true
+        // Later slices' items, disabled or absent until then (#1607).
+        case .startOver, .status, .quality, .backToLive: break
+        }
+    }
+
+    private func swap() {
+        guard paired else { return }
+        primary = primary.other
+        showControls()
+        refresh()
+    }
+
+    public func recover(_ side: FeedSide) { watch.retry(side) }
+
+    // MARK: Ending
+
+    /// The user's Stop.
+    public func stop() { end(.stopped) }
+
+    /// The app left the foreground.
+    public func background() {
+        let left = watchBackground(phase: .viewing)
+        guard left.action == .stopViewer, case .shown(let notice) = left.line else { return }
+        end(notice)
+    }
+
+    private func end(_ notice: PlaybackNotice) {
+        guard running else { return }
+        running = false
+        clearNotice()
+        finished?(watch.stop(notice)?.render())
+    }
+
+    private func show(_ text: String) {
+        notice = text
+        noticeEndsMs = nowMs() + viewerNoticeTiming().shownMs
+    }
+
+    private func clearNotice() {
+        notice = nil
+        noticeEndsMs = nil
+    }
+}

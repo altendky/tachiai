@@ -7,6 +7,11 @@ enum Palette {
     static let muted = Color(uiColor: themed(light: 0x54615D, dark: 0xBAC7C4))
     static let primary = Color(uiColor: themed(light: 0x795900, dark: 0xE6B866))
     static let onPrimary = Color(uiColor: themed(light: 0xFFFFFF, dark: 0x302200))
+    static let secondary = Color(uiColor: themed(light: 0x296A67, dark: 0x93D0C8))
+    static let surface = Color(uiColor: themed(light: 0xEEE8DD, dark: 0x30383A))
+    static let outline = Color(uiColor: themed(light: 0x7B8580, dark: 0x83938F))
+    /// A panel over the video, which shows through it a little.
+    static let panel = Color(uiColor: themed(light: 0xFAF7F0, dark: 0x242A2C)).opacity(230.0 / 255)
 
     /// `text`, for UIKit.
     static let noticeText = themed(light: 0x202628, dark: 0xE8ECEE)
@@ -36,6 +41,38 @@ struct ActionButton: View {
         }
         .buttonStyle(.borderedProminent)
         .buttonBorderShape(.capsule)
+    }
+}
+
+/// The viewer's controls over the video (Android's `stylePrototypeControl`).
+struct ControlStyle: ButtonStyle {
+    /// Marked as on, such as a muted feed's button.
+    var selected = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Control(configuration: configuration, selected: selected)
+    }
+
+    private struct Control: View {
+        @Environment(\.isEnabled) private var enabled
+        let configuration: ButtonStyleConfiguration
+        let selected: Bool
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 8)
+            let marked = selected && enabled
+            configuration.label
+                .font(.caption)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 4)
+                .frame(minWidth: 48, minHeight: 48)
+                .foregroundStyle(!enabled ? Palette.muted : marked ? Palette.onPrimary : Palette.text)
+                .background(marked ? Palette.primary : Palette.surface, in: shape)
+                .overlay { if !marked { shape.strokeBorder(Palette.outline) } }
+                .opacity(configuration.isPressed ? 0.7 : 1)
+                .contentShape(shape)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+        }
     }
 }
 

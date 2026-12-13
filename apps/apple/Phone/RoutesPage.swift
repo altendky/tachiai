@@ -3,9 +3,13 @@ import TachiaiCore
 import TachiaiHost
 
 /// The Routes page (Android's `ConnectionProfilesScreen`): importing a route,
-/// naming and saving it, and deleting saved ones. Nothing here connects.
+/// naming and saving it, and deleting saved ones. Nothing here connects. An
+/// import's preview shows the page once more, as its next step, so that Back
+/// and the edge swipe discard it and stay on Routes, as Android's Back does.
 struct RoutesPage: View {
     let model: RoutesModel
+    /// This is the preview's step.
+    let previews: Bool
 
     @Environment(\.openURL) private var openURL
     @State private var choosing = false
@@ -24,17 +28,27 @@ struct RoutesPage: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let message = model.message { Text(message) }
                 if model.busy { Text(text(.processing)) }
-                if let draft = model.draft { preview(draft) } else { adding }
+                if !previews { adding } else if let draft = model.draft { preview(draft) }
                 savedRoutes
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .page(title)
+        // Android's Back button is disabled meanwhile.
+        .navigationBarBackButtonHidden(model.busy)
         .toolbar {
+            if model.busy {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {} label: { Image(systemName: "chevron.backward") }
+                        .accessibilityLabel(settingsText(line: .back).render())
+                        .disabled(true)
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) { SettingsHelp(title: title, text: model.help) }
         }
-        .announces(model.message)
+        // Only the step in front speaks.
+        .announces(previews == (model.draft != nil) ? model.message : nil)
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.item]) { chosen in
             switch chosen {
             case .success(let file): model.open(file)
@@ -48,12 +62,15 @@ struct RoutesPage: View {
             Text(text(.deleteRouteDetail(name: row.name)))
         }
         .onChange(of: model.draft == nil) {
-            name = ""
             entry = ""
             editing = false
         }
-        .onAppear { model.opened() }
-        .onDisappear { model.closed() }
+        // A file opened in another app comes before what is asked here.
+        .onChange(of: model.busy) { _, busy in
+            guard busy else { return }
+            choosing = false
+            asking = false
+        }
     }
 
     // MARK: Importing

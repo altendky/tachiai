@@ -174,10 +174,7 @@ final class RoutesModelTests: XCTestCase {
     }
 
     func testAFileThatNeverArrivesTimesOut() async {
-        page = RoutesModel(records: records, importMs: 20) { _ in
-            while !Task.isCancelled { await Task.yield() }
-            return Data(TestRoute.socks5.utf8)
-        }
+        page = RoutesModel(records: records, files: RouteFiles(inboxes: [], load: Self.stuck), importMs: 20)
         page.opened()
         page.open(directory)
         XCTAssertTrue(page.busy)
@@ -188,15 +185,108 @@ final class RoutesModelTests: XCTestCase {
         XCTAssertEqual(page.message, text(.fileImportTimedOut))
     }
 
-    func testACopyInTheAppsInboxIsRemovedAndNothingElse() throws {
-        let inbox = directory.appendingPathComponent("Inbox")
-        try FileManager.default.createDirectory(at: inbox.appendingPathComponent("folder"), withIntermediateDirectories: true)
-        let files = [inbox, directory!, inbox.appendingPathComponent("folder")].map { $0.appendingPathComponent("tunnel.conf") }
-        for file in files {
-            try Data().write(to: file)
-            RouteFile.removeCopy(file, inbox: inbox)
+    /// Reads until it is cancelled.
+    private nonisolated static func stuck(_ file: URL) async throws -> Data {
+        while !Task.isCancelled { await Task.yield() }
+        throw CancellationError()
+    }
+
+    private final class Logged: @unchecked Sendable {
+        private let lock = NSLock()
+        private var lines: [String] = []
+        func add(_ line: String) { lock.withLock { lines.append(line) } }
+        var all: [String] { lock.withLock { lines } }
+    }
+
+    /// Both places iOS may leave a copy in, and a page that reads there.
+    private func inboxes(
+        importMs: Int64 = 10_000, load: (@Sendable (URL) async throws -> Data)? = nil,
+        log: @escaping @Sendable (String) -> Void = { _ in }
+    ) throws -> [URL] {
+        let inboxes = ["Inbox", "app-Inbox"].map { directory.appendingPathComponent($0) }
+        for inbox in inboxes { try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true) }
+        let files = load.map { RouteFiles(inboxes: inboxes, load: $0, log: log) } ?? RouteFiles(inboxes: inboxes, log: log)
+        page = RoutesModel(records: records, files: files, importMs: importMs)
+        return inboxes
+    }
+
+    private func copy(_ configuration: String, in folder: URL, as name: String = "tunnel.conf") throws -> URL {
+        let file = folder.appendingPathComponent(name)
+        try Data(configuration.utf8).write(to: file)
+        return file
+    }
+
+    private func exists(_ file: URL) -> Bool { FileManager.default.fileExists(atPath: file.path) }
+
+    func testACopyInAnInboxIsDeletedHoweverItsImportEnds() async throws {
+        for inbox in try inboxes() {
+            for (configuration, imported) in [(TestRoute.wireGuard(), true), ("a web page", false)] {
+                let file = try copy(configuration, in: inbox)
+                page.open(file)
+                // The page opens for the file, which is still to be read.
+                page.opened()
+                await settle()
+                XCTAssertEqual(page.draft != nil, imported)
+                XCTAssertFalse(exists(file))
+                page.closed()
+            }
         }
-        XCTAssertEqual(files.map { FileManager.default.fileExists(atPath: $0.path) }, [false, true, true])
+        for inbox in try inboxes(load: Self.stuck) {
+            let file = try copy(TestRoute.socks5, in: inbox)
+            page.open(file)
+            page.opened()
+            try await Task.sleep(for: .milliseconds(50))
+            XCTAssertTrue(exists(file), "it is being read")
+            page.discard()
+            await eventually { !exists(file) }
+            page.closed()
+        }
+    }
+
+    func testOnlyCopiesAreDeleted() async throws {
+        let inbox = try inboxes()[0]
+        let beside = try copy(TestRoute.socks5, in: directory)
+        let below = inbox.appendingPathComponent("folder")
+        try FileManager.default.createDirectory(at: below, withIntermediateDirectories: true)
+        // A link in the inbox goes; the file it names stays.
+        let link = inbox.appendingPathComponent("link.conf")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: beside)
+        for file in [beside, try copy(TestRoute.socks5, in: below), link] {
+            page.open(file)
+            await settle()
+            XCTAssertNotNil(page.draft)
+        }
+        XCTAssertTrue(exists(beside))
+        XCTAssertNil(try? FileManager.default.destinationOfSymbolicLink(atPath: link.path))
+    }
+
+    func testCopiesAnEarlierLaunchLeftAreDeletedAtLaunchAndWhenThePageOpens() async throws {
+        let inboxes = try inboxes(importMs: 1)
+        let outside = try copy(TestRoute.socks5, in: directory)
+        for launch in [true, false] {
+            let left = try inboxes.map { try copy(TestRoute.socks5, in: $0, as: "left.conf") }
+            if launch { await page.launched() } else { page.opened() }
+            XCTAssertEqual(left.map(exists), [false, false])
+        }
+        XCTAssertTrue(exists(outside))
+    }
+
+    func testACopyThatCannotBeDeletedIsReportedAndDeletedLater() async throws {
+        let logged = Logged()
+        let inbox = try inboxes(log: logged.add)[0]
+        let file = try copy(TestRoute.wireGuard(), in: inbox)
+        let manager = FileManager.default
+        guard geteuid() != 0 else { throw XCTSkip("Root may delete anything") }
+        try manager.setAttributes([.posixPermissions: 0o500], ofItemAtPath: inbox.path)
+        page.open(file)
+        await settle()
+        XCTAssertNotNil(page.draft)
+        await eventually { logged.all.count == 1 }
+        XCTAssertTrue(logged.all[0].contains("IMPORT_COPY_LEFT"))
+        XCTAssertFalse(logged.all[0].contains("tunnel"))
+        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: inbox.path)
+        page.opened()
+        XCTAssertFalse(exists(file))
     }
 
     // MARK: Storage

@@ -128,7 +128,7 @@ the device's VPN.
 | --- | --- |
 | `RoutesModel` | What the Routes page shows: an import, its preview and the saved routes |
 | `SavedRoutes` | The model's inventory in its encrypted record |
-| `RouteFile` | Reads a chosen or opened file where it is. A copy that iOS left in the app's inbox is deleted once it is read |
+| `RouteFiles` | Reads a chosen or opened file where it is. A copy that iOS left in one of the app's inboxes is deleted once its import ends; one that stayed is deleted when Routes opens or at the next launch |
 | `RouteEngineOwner`, `OpenRoute` | The started routes, with at most one WireGuard engine for a pair of keys, and one use of a route until it is closed |
 | `RouteBridge` | What the native bridge does; `NativeRoutes` in `RouteBridge/` is the Go one |
 

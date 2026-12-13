@@ -53,28 +53,79 @@ final class NativeRouteTests: XCTestCase {
     }
 
     func testAWireGuardRouteCallsItsPeerStopsAndStartsAgain() async throws {
-        let peer = try NWListener(using: .udp)
-        let first = expectation(description: "a handshake")
-        first.assertForOverFulfill = false
-        peer.newConnectionHandler = { connection in
-            connection.start(queue: .global())
-            connection.receiveMessage { data, _, _, _ in
-                // A handshake's first message: its type, and its length.
-                if data?.first == 1, data?.count == 148 { first.fulfill() }
-            }
-        }
-        let port = try await peer.started()
-        defer { peer.cancel() }
+        let peer = try HandshakePeer()
+        let port = try await peer.start()
+        defer { peer.stop() }
         let configuration = TestRoute.wireGuard().replacingOccurrences(of: "192.0.2.1:51820", with: "127.0.0.1:\(port)")
         let route = try route(configuration)
         let host = try host
-        let open = try await owner.open(route, for: .twitchCatalog)
-        let got = await answered(open, host)
-        XCTAssertFalse(got)
-        await fulfillment(of: [first], timeout: 5)
-        try await open.close()
-        try await Task.sleep(for: .milliseconds(200))
-        try await owner.open(route, for: .playback).close()
+        let log = Log()
+        let owner = RouteEngineOwner(bridge: NativeRoutes(), idle: .milliseconds(50), log: log.add)
+        for start in 0..<2 {
+            let open = try await owner.open(route, for: .twitchCatalog)
+            let got = await answered(open, host)
+            XCTAssertFalse(got)
+            XCTAssertGreaterThan(peer.take(), 0)
+            try await open.close()
+            try await Task.sleep(for: .milliseconds(300))
+            XCTAssertEqual(log.take(), ["ENGINE_STARTED", "LEASE_OPENED", "LEASE_CLOSED", "ENGINE_RETIRED"])
+            _ = peer.take()
+            guard start == 0 else { break }
+            // A running engine repeats its handshake every 5 seconds.
+            try await Task.sleep(for: .seconds(6))
+            XCTAssertEqual(peer.take(), 0, "the engine stopped")
+        }
+    }
+}
+
+/// The events an owner wrote.
+private final class Log: @unchecked Sendable {
+    private let lock = NSLock()
+    private var events: [String] = []
+
+    func add(_ line: String) {
+        lock.withLock { events.append(line.split(separator: " ").dropFirst().first.map(String.init) ?? line) }
+    }
+
+    func take() -> [String] {
+        lock.withLock {
+            defer { events = [] }
+            return events
+        }
+    }
+}
+
+/// A WireGuard peer that counts handshakes and answers none.
+private final class HandshakePeer: @unchecked Sendable {
+    private let listener: NWListener
+    private let lock = NSLock()
+    private var handshakes = 0
+
+    init() throws { listener = try NWListener(using: .udp) }
+
+    func start() async throws -> UInt16 {
+        listener.newConnectionHandler = { [self] connection in
+            connection.start(queue: .global())
+            receive(connection)
+        }
+        return try await listener.started()
+    }
+
+    func stop() { listener.cancel() }
+
+    func take() -> Int {
+        lock.withLock {
+            defer { handshakes = 0 }
+            return handshakes
+        }
+    }
+
+    private func receive(_ connection: NWConnection) {
+        connection.receiveMessage { [self] data, _, _, error in
+            // A handshake's first message: its type, and its length.
+            if data?.first == 1, data?.count == 148 { lock.withLock { handshakes += 1 } }
+            if error == nil { receive(connection) }
+        }
     }
 }
 

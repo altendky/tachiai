@@ -26,6 +26,17 @@ final class PhoneRoutesUITests: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
+    /// Types a configuration in and opens its preview.
+    @MainActor
+    private func enter(_ configuration: String, _ app: XCUIApplication) {
+        tap("Paste / enter manually", app)
+        let entry = app.secureTextFields.firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        entry.tap()
+        entry.typeText(configuration)
+        tap("Preview import", app)
+    }
+
     @MainActor
     private func save(_ name: String, _ app: XCUIApplication) {
         XCTAssertTrue(line("Private keys and credentials: hidden", app).waitForExistence(timeout: 10))
@@ -60,6 +71,17 @@ final class PhoneRoutesUITests: XCTestCase {
         entry.typeText("socks5://viewer:secret@192.0.2.2:1080")
         capture(app, "Routes, manual entry")
         tap("Preview import", app)
+        XCTAssertTrue(line("Endpoint: 192.0.2.2:1080", app).waitForExistence(timeout: 10))
+
+        // Back and the edge swipe discard the preview and stay on Routes.
+        app.navigationBars.buttons.firstMatch.tap()
+        enter("socks5://192.0.2.2:1081", app)
+        XCTAssertTrue(line("Endpoint: 192.0.2.2:1081", app).waitForExistence(timeout: 10))
+        app.textFields["Route name"].tap()
+        app.textFields["Route name"].typeText("Discarded")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        enter("socks5://viewer:secret@192.0.2.2:1080", app)
         XCTAssertTrue(line("Endpoint: 192.0.2.2:1080", app).waitForExistence(timeout: 10))
         save("Second", app)
         XCTAssertTrue(line("Second · SOCKS5 proxy", app).exists)

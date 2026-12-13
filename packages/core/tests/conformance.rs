@@ -700,6 +700,7 @@ functions! {
     valid_replay_position_key(candidate);
     viewer_hidden_key(key, skippable);
     viewer_media_skip_ms(key);
+    viewer_scrub_assistive_step_ms(duration_ms);
     viewer_scrub_step_ms(held_ms, duration_ms);
     viewer_tap_apply(state, events);
     // Account schedules (#991 phase 3).
@@ -1122,6 +1123,7 @@ functions! {
     pair_adjustment(paired, valid, requested_ms);
     viewer_status_text(status);
     viewer_transport_next(state, event);
+    viewer_transport_settling(state, elapsed_ms, busy, buffering);
     viewer_transport_shown_ms(state, holding, scrubbing_ms, position_ms);
     viewer_navigation(input);
     viewer_scrub_next(state, bar, event);

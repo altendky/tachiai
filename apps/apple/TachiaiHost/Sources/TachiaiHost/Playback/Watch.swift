@@ -55,7 +55,7 @@ public final class Watch {
     private var authorizationMs: Int64 = 0
     private var checkingAuthorization = false
     private lazy var transport = FeedTransport(
-        paired: feeds.count == 2,
+        paired: feeds.count == 2, nowMs: nowMs,
         allowed: { [unowned self] in active && desiredPlaying },
         acquireFocus: { [unowned self] in audio.acquire() })
 
@@ -81,10 +81,42 @@ public final class Watch {
 
     var requestedPlaying: Bool { transport.playingRequested }
 
+    /// A skip, Live, Start over or Back to live holds the feeds.
+    var busy: Bool { transport.busy }
+
+    /// A feed waits for media, also where it was just moved.
+    var loading: Bool { transport.players.values.contains { $0.reading.sample?.ready == false && !$0.reading.ended } }
+
     var status: ViewerStatus { waiting ?? transport.status }
 
     /// The feed is attached to the transport.
     func ready(_ side: FeedSide) -> Bool { transport.players[side] != nil }
+
+    /// What the position row, the skips, Live and Start over follow.
+    func navigation(primary: FeedSide) -> ViewerNavigation {
+        viewerNavigation(
+            input: ViewerNavigationInput(
+                feeds: selected.map { side in
+                    let sample = transport.players[side]?.reading.sample
+                    return ViewerTransportFeed(
+                        side: side, available: pane(side).message == nil && sample != nil, sample: sample)
+                }, primary: paired ? primary : nil, replayMovesAlone: startOverMovesReplays))
+    }
+
+    /// Start over leaves a live feed where it is.
+    private var startOverMovesReplays: Bool {
+        startOverMovesOnlyReplays(feeds: selected.compactMap { feeds[$0]?.stream.playback == .live ? .live : .replay })
+    }
+
+    /// The feed plays live, which Back to live may return.
+    func live(_ side: FeedSide) -> Bool {
+        pane(side).message == nil && transport.players[side]?.reading.sample?.live == true
+    }
+
+    func canReturnToLive(_ side: FeedSide) -> Bool {
+        guard live(side), !busy, case .requested = liveCatchUpPlan(feeds: transport.samples, side: side) else { return false }
+        return true
+    }
 
     /// The feed's player, for its picture.
     func player(_ side: FeedSide) -> (any FeedPlayer)? { feeds[side]?.session?.player }
@@ -141,6 +173,7 @@ public final class Watch {
             }
             guard active else { return }
         }
+        transport.poll()
         playWhenReady()
         checkAuthorization()
         changed?()
@@ -168,6 +201,8 @@ public final class Watch {
             move(side, step, session.player?.seekLiveDefault())
         case .prepared:
             feed.prepared = true
+            // It joins a feed that kept playing, also after Back to live.
+            if feed.rejoins, requestedPlaying { desiredPlaying = true }
             transport.set(session.player, for: side)
             volumeFailed = !transport.setVolume(gains)
         }
@@ -182,7 +217,7 @@ public final class Watch {
 
     private func playWhenReady() {
         let samples = transport.players.values.map(\.reading.sample)
-        guard desiredPlaying, !samples.isEmpty,
+        guard desiredPlaying, !busy, !samples.isEmpty,
             samples.allSatisfy({ $0.map { $0.ready && !$0.playingAd } ?? false }),
             samples.contains(where: { $0?.playRequested != true })
         else { return }
@@ -203,7 +238,7 @@ public final class Watch {
             played = transport.rejoin(side)
         } else {
             if let joining { feeds[joining]?.rejoins = false }
-            played = transport.play { side in
+            played = transport.play { [unowned self] side in
                 fail(side, .reason(.liveWindowExpired))
                 return active && desiredPlaying
             }
@@ -283,14 +318,55 @@ public final class Watch {
 
     func pause() {
         desiredPlaying = false
+        endRejoins(.pause)
         waiting = nil
         transport.pause()
         changed?()
     }
 
+    /// Skips every feed by `deltaMs`, as far as they can together.
+    func skip(_ deltaMs: Int64) -> FeedMove { move(.skip(deltaMs: deltaMs)) { _ in .skip } }
+
+    /// Returns the feeds to live: together, or each to its own live position
+    /// when one fell out of its window.
+    func goLive() -> FeedMove {
+        move(.live) { .live(moved: $0.moved && paired, keepsOffset: $0.plan.keepsOffset) }
+    }
+
+    /// Back to the start: every feed by as much, or the replays beside a live
+    /// feed alone.
+    func startOver() -> FeedMove {
+        guard startOverMovesReplays else { return skip(-.max) }
+        return move(.replayStart) { .replayStartOver(moved: $0.moved && paired, keepsOffset: $0.plan.keepsOffset) }
+    }
+
+    private func move(_ movement: PairMoveKind, _ action: (FeedMove) -> FeedRetryBurstAction) -> FeedMove {
+        let move = transport.move(movement)
+        endRejoins(action(move))
+        return move
+    }
+
+    /// Returns one live feed to its live position. The feeds play on once it
+    /// is there.
+    func returnToLive(_ side: FeedSide) {
+        // Nothing plays them if it fails, as after Pause.
+        desiredPlaying = false
+        endRejoins(.backToLive)
+        transport.catchUp(side)
+        changed?()
+    }
+
+    /// A retried feed no longer joins the one that plays, if `action` ends
+    /// that.
+    private func endRejoins(_ action: FeedRetryBurstAction) {
+        guard feedRetryBurstCancelled(action: action) else { return }
+        for feed in feeds.values { feed.rejoins = false }
+    }
+
     private func focusLost() {
         guard active else { return }
         desiredPlaying = false
+        endRejoins(.focusLost)
         waiting = nil
         transport.focusLost()
         for side in selected where transport.players[side]?.reading.sample?.playRequested == true {

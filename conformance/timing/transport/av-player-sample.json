@@ -258,6 +258,55 @@
       }
     },
     {
+      "name": "a live playhead past the seekable range's end is at the live point",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 161.5,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 170.0
+            }
+          ],
+          "currentDateMs": 1799999988000,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "positionMs": 61500,
+        "durationMs": 61500,
+        "bufferedMs": 70000,
+        "liveOffsetMs": 12000,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": 1799999926500,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
       "name": "seekable ranges with a gap are one window",
       "input": {
         "reading": {

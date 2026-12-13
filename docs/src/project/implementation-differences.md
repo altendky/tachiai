@@ -373,8 +373,10 @@ tools, because those pages do not exist there yet. Providers cannot be added,
 deleted, renamed or reordered, and ABEMA's row does not open. A Twitch
 provider's page has no name editing, Connection, text settings or Find streams,
 and its streams are reordered from their menu, not by dragging. Its viewer has
-no position row, skips, Live, Start over, Back to live, frame text or Setup pages, its Timing, Playback status and Quality are
-disabled, and a failed feed is retried only by hand. These
+no frame text or Setup pages, its Timing, Playback status and Quality are
+disabled, a replay opens at its start instead of where it was left, a live feed
+goes back only as far as the provider's own playlist, and a failed feed is
+retried only by hand. These
 are temporary gaps of an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
 differences. Stored records follow

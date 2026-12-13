@@ -8,6 +8,8 @@ struct ViewerScreen: View {
     @Bindable var model: ViewerModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var measures = ViewerModel.Measures()
+    /// The scrub bar, from the viewer's top left.
+    @State private var scrubBar = CGRect.zero
 
     var body: some View {
         GeometryReader { space in
@@ -16,7 +18,7 @@ struct ViewerScreen: View {
             ZStack(alignment: .topLeading) {
                 Color.black
                     .contentShape(Rectangle())
-                    .onTapGesture { model.toggleControls() }
+                    .onTapGesture(coordinateSpace: .named(FeedPaneView.space)) { model.tapVideo(at: $0.x) }
                     .accessibilityHidden(true)
                 ForEach(model.sides, id: \.self) { side in
                     if let rect = layout.feeds[side] {
@@ -81,6 +83,12 @@ struct ViewerScreen: View {
                 sheet(panel, width: CGFloat(sheetWidth))
                     .placed(layout.plan.sheet ?? ViewerRect(left: 0, top: 0, width: sheetWidth, height: 0))
             }
+            if let position = model.transport.position, let picture = model.preview?.picture {
+                preview(picture)
+                    .placed(
+                        model.previewPlace(
+                            in: layout, rowTop: Int32(Self.barPadding), thumb: Int32(thumb(position, in: scrubBar))))
+            }
         }
         .opacity(model.controlsShown ? 1 : 0)
         .allowsHitTesting(model.controlsShown)
@@ -111,19 +119,78 @@ struct ViewerScreen: View {
         .background(Self.scrim)
     }
 
+    /// The position row over the skips, Play and Live.
     private var transport: some View {
-        HStack {
-            Button { model.playOrPause() } label: {
-                Text(model.controls.play).frame(minWidth: 88)
-            }
-            .buttonStyle(ControlStyle())
-            .disabled(!model.controls.playEnabled)
+        VStack(spacing: 0) {
+            if let position = model.transport.position { positionRow(position) }
+            TransportRow(model: model)
         }
         .frame(maxWidth: .infinity)
-        .padding(8)
+        .padding(Self.barPadding)
         .background(Self.scrim)
     }
 
+    private func positionRow(_ position: ViewerModel.Transport.Position) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(position.title)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(position.time)
+                    .monospacedDigit()
+                    .accessibilityLabel(position.spokenTime)
+            }
+            .font(.caption)
+            .foregroundStyle(Self.overVideo)
+            .padding(.horizontal, 8)
+            Slider(
+                value: Binding {
+                    Double(position.seconds)
+                } set: {
+                    model.scrub(to: $0)
+                }, in: 0...Double(position.end)
+            ) {
+                model.scrub(held: $0)
+            }
+            .tint(Palette.primary)
+            .frame(height: 48)
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .named(FeedPaneView.space))
+            } action: {
+                scrubBar = $0
+            }
+            .accessibilityLabel(position.bar)
+            .accessibilityValue(position.spokenTime)
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: model.scrub(forward: true)
+                case .decrement: model.scrub(forward: false)
+                @unknown default: break
+                }
+            }
+        }
+    }
+
+    /// Where the bar's thumb is: the system keeps it whole within the bar.
+    private func thumb(_ position: ViewerModel.Transport.Position, in bar: CGRect) -> CGFloat {
+        let radius: CGFloat = 14
+        return bar.minX + radius + (bar.width - 2 * radius) * CGFloat(position.seconds) / CGFloat(position.end)
+    }
+
+    private func preview(_ picture: CGImage) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 4)
+        return Image(decorative: picture, scale: 1)
+            .resizable()
+            .padding(CGFloat(ViewerModel.previewPadding) / 2)
+            .background(Color.black, in: shape)
+            .overlay { shape.strokeBorder(Self.overVideo, lineWidth: 2) }
+            .allowsHitTesting(false)
+    }
+
+    private static let barPadding: CGFloat = 8
+    /// Android's text over the video, in light and dark.
+    private static let overVideo = Color(red: 0xE8 / 255, green: 0xEC / 255, blue: 0xEE / 255)
     private static let scrim = Color.black.opacity(0.6)
 
     private func sheet(_ panel: ViewerPanel, width: CGFloat) -> some View {
@@ -194,6 +261,49 @@ extension View {
     }
 }
 
+/// ⏪ 1 min, ⏪ 10 s, Play, 10 s ⏩, 1 min ⏩ and Live: equally wide, as wide
+/// as Android's, or Play and Live at their own widths while nothing can skip.
+private struct TransportRow: View {
+    let model: ViewerModel
+
+    var body: some View {
+        let live = model.transport.liveShown
+        let skips = model.transport.position != nil
+        HStack(spacing: live ? 3 : 4) {
+            if skips { ForEach(ViewerModel.skips.back, id: \.self, content: button) }
+            Button { model.playOrPause() } label: {
+                Text(model.controls.play)
+                    .frame(minWidth: skips ? nil : 88, maxWidth: skips ? .infinity : nil)
+            }
+            .disabled(!model.controls.playEnabled)
+            if skips { ForEach(ViewerModel.skips.forward, id: \.self, content: button) }
+            if live {
+                Button { model.goLive() } label: {
+                    Text(say(.live)).frame(maxWidth: skips ? .infinity : nil)
+                }
+                .opacity(model.transport.atLive ? 0.5 : 1)
+                .accessibilityValue(model.transport.atLive ? say(.atLive) : "")
+            }
+        }
+        .buttonStyle(ControlStyle())
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: skips ? (live ? 672 : 560) : nil)
+    }
+
+    private func button(_ skip: ViewerModel.Skip) -> some View {
+        Button { model.skip(skip) } label: {
+            HStack(spacing: 2) {
+                if skip.back { Image(systemName: "backward.fill") }
+                Text(skip.title)
+                if !skip.back { Image(systemName: "forward.fill") }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .accessibilityLabel(skip.spoken)
+    }
+}
+
 /// One feed: its video, or what it is doing and its recovery button.
 private struct FeedPaneView: View {
     static let space = "viewer"
@@ -242,7 +352,7 @@ private struct FeedPaneView: View {
                 .foregroundStyle(Palette.text)
                 .background(Palette.background)
                 .contentShape(Rectangle())
-                .onTapGesture { model.tap(side) }
+                .onTapGesture(coordinateSpace: .named(Self.space)) { model.tap(side, at: $0.x) }
             }
         }
         .clipped()
@@ -272,10 +382,10 @@ private struct FeedPaneView: View {
                     side, left: Double(current.origin.left) + value.translation.width,
                     top: Double(current.origin.top) + value.translation.height, in: layout)
             }
-            .onEnded { _ in
+            .onEnded { value in
                 let moved = drag?.moves ?? false
                 drag = nil
-                if !moved { model.tap(side) }
+                if !moved { model.tap(side, at: value.location.x) }
             }
     }
 }

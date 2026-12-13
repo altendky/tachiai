@@ -157,12 +157,16 @@ public struct ProviderRoutes: Sendable {
 
     #if canImport(Network)
     /// The feed through the app's own gateway, whose requests use the route.
+    /// AVPlayer takes no route, so a feed without a gateway is played only
+    /// where its provider uses the device's own connection.
     public func playback(
         _ instance: String, service: FeedProvider, prepare: @Sendable () async throws(FeedRefusal) -> FeedMedia
     ) async throws(FeedRefusal) -> FeedMedia {
         try await playback(instance, service: service, prepare: prepare) { media, path async throws(FeedRefusal) in
             guard let proxies = try? path.proxies() else { throw Self.refusal(service, nil) }
-            return try await media.throughGateway { $0.proxyConfigurations = proxies }
+            let served = try await media.throughGateway { $0.proxyConfigurations = proxies }
+            guard path.route == nil || served.gateway != nil else { throw Self.refusal(service, nil) }
+            return served
         }
     }
     #endif

@@ -215,6 +215,10 @@ export function pairBounds(core: TimingCore, width: number, height: number, land
   return { A: a, B: b };
 }
 
+// The Timing step or marked alignment that holds the feeds: the core's state
+// for it, and whether Play canceled it.
+interface TimingOwner { state: TimingStepState; canceled: boolean }
+
 // Provider-free controller milestone. Sources come from a closed fixture catalogue,
 // never pasted URLs, tokens or account records. Full product UI remains separate.
 export class PairFixture {
@@ -232,7 +236,7 @@ export class PairFixture {
   private playGeneration = 0;
   private pendingPlay?: number;
   private preparing: Record<Side, number | undefined> = { A: undefined, B: undefined };
-  private timing?: object;
+  private timing?: TimingOwner;
   private mode: 'sources' | 'viewer' = 'sources';
   private desiredPlaying = false;
   private autoPlay: AutoPlay | undefined;
@@ -764,11 +768,12 @@ export class PairFixture {
   }
 
   // An explicit Play or Pause supersedes an unstarted saved-offset restore, as on Android.
+  // Play cancels a Timing step or move that holds the feeds first (#1599).
   // `only` limits Play to those feeds; another starts itself, as a retried
   // feed rejoins (prepareFeed).
   async play(restoring = false, only: readonly Side[] = SIDES): Promise<CommandResult> {
-    if (this.mode !== 'viewer' || this.timing || !restoring && (this.offsetRun?.busy || this.move)) return 'unavailable';
-    if (!restoring) { this.cancelBursts({ kind: 'play' }); this.offsetRun?.skipStartup(); }
+    if (this.mode !== 'viewer' || restoring && this.timing || !restoring && this.offsetRun?.loading) return 'unavailable';
+    if (!restoring) { this.cancelBursts({ kind: 'play' }); this.offsetRun?.skipStartup(); this.offsetRun?.cancelPending(); }
     this.desiredPlaying = true; this.offsetDeferredPlay = false;
     const run = ++this.playGeneration, generation = this.generation;
     this.pendingPlay = run;
@@ -778,7 +783,8 @@ export class PairFixture {
     // Play runs again for the feeds left once stale ones are retired.
     do {
       const players = only.filter(side => this.attached(side)).map(side => ({ side, player: this.slots[side].current! }));
-      const step = await this.runPlay(players, only, () => generation === this.generation && run === this.playGeneration);
+      const step = await this.runPlay(players, only, !restoring && this.timingBusy(),
+        () => generation === this.generation && run === this.playGeneration);
       if (step === 'superseded') return 'cancelled';
       if (step === 'ended') return this.playEnded('unavailable');
       update = step;
@@ -805,18 +811,19 @@ export class PairFixture {
   // #1558), until it is over or starts again: "superseded" once a newer command
   // took over while the players answered, "ended" when no feed was left to
   // play by then. Everything before they are asked to play runs at once,
-  // inside the user's gesture.
-  private async runPlay(players: { side: Side; player: PlayerSession }[], only: readonly Side[],
+  // inside the user's gesture. `busy`: a Timing step or move holds the feeds.
+  private async runPlay(players: { side: Side; player: PlayerSession }[], only: readonly Side[], busy: boolean,
     current: () => boolean): Promise<PlayUpdate | 'superseded' | 'ended'> {
     const mode = this.observe().transportMode;
     const find = (side: FeedSide) => players.find(entry => entry.side === webSide(side))?.player;
     const admitted = () => this.admits(players.map(({ player }) => player));
-    const pause = () => {
-      const held = this.hold();
+    const pause = (hold: () => boolean) => {
+      if (busy) this.cancelHeld();
+      const held = hold();
       this.playStatusLeft = pauseStatus(this.core, held, mode);
       return held;
     };
-    let update = this.core.playNext(null, { kind: 'start', mode, admitted: admitted(), busy: false, checkLiveWindow: true, isolates: true });
+    let update = this.core.playNext(null, { kind: 'start', mode, admitted: admitted(), busy, checkLiveWindow: true, isolates: true });
     for (;;) {
       const { state, action } = update;
       if (update.adjustmentValid !== null) {
@@ -827,7 +834,8 @@ export class PairFixture {
       if (update.status) this.playStatusLeft = update.status;
       let event: PlayEvent;
       switch (action.kind) {
-        case 'cancelPending': event = { kind: 'canceled', held: pause() }; break;
+        // This Play goes on, so it stays the requested state and the latest command.
+        case 'cancelPending': event = { kind: 'canceled', held: pause(() => this.pauseFeeds()) }; break;
         case 'read': event = { kind: 'read', feeds: this.playSamples(players) }; break;
         case 'admit': {
           const stale = state.step === 'isolateAdmitting' ? state.stale[state.done] : undefined;
@@ -857,7 +865,7 @@ export class PairFixture {
           event = { kind: 'played', accepted: played === 'accepted' };
           break;
         }
-        case 'pause': event = { kind: 'paused', held: pause() }; break;
+        case 'pause': event = { kind: 'paused', held: pause(() => this.hold()) }; break;
         case 'restart': case 'finish': return update;
       }
       update = this.core.playNext(state, event);
@@ -914,12 +922,27 @@ export class PairFixture {
   // Pauses both feeds without changing the requested play state.
   private holdFeeds(): boolean {
     ++this.playGeneration;
+    const held = this.pauseFeeds();
+    this.publish();
+    return held;
+  }
+  private pauseFeeds(): boolean {
     let held = true;
     for (const side of SIDES) {
       try { this.slots[side].current?.pause(); } catch { held = false; }
     }
-    this.publish();
     return held;
+  }
+
+  // Ends the Timing step, marked alignment or move that holds the feeds, as
+  // Android's NativeMixedPair.pause: its seeks stay where they went.
+  private cancelHeld(): void {
+    if (this.move) this.endMove(this.move);
+    const timing = this.timing;
+    if (!timing) return;
+    this.timing = undefined; ++this.settlements; timing.canceled = true;
+    const { adjustmentValid } = this.core.timingStepNext(timing.state, { kind: 'canceled' });
+    if (adjustmentValid !== null) this.adjustmentValid = adjustmentValid;
   }
 
   setMix(update: Partial<Mix>): CommandResult {
@@ -1156,7 +1179,7 @@ export class PairFixture {
       else if (restore) this.hold();
       return refused;
     }
-    const owned = {}, generation = this.generation;
+    const owned: TimingOwner = { state: update.state, canceled: false }, generation = this.generation;
     const resume = restore || update.state.resume;
     this.timing = owned;
     // A retry of either feed supersedes the adjustment as it starts.
@@ -1169,6 +1192,7 @@ export class PairFixture {
       elapsedMs: Math.max(0, Math.floor(performance.now() - dispatchedAt)) });
     try {
       for (;;) {
+        owned.state = update.state;
         plans(update.state);
         if (update.adjustmentValid !== null && current()) { this.adjustmentValid = update.adjustmentValid; this.publish(); }
         const action = update.action;
@@ -1258,7 +1282,7 @@ export class PairFixture {
             if (this.desiredPlaying) this.joinPlay();
           } else { this.desiredPlaying = false; this.offsetDeferredPlay = false; }
         } else if (!restore && !resumed) { this.desiredPlaying = false; this.offsetDeferredPlay = false; }
-      } else if (this.generation === generation && this.timing === undefined && this.desiredPlaying && !this.offsetDeferredPlay) {
+      } else if (!owned.canceled && this.generation === generation && this.timing === undefined && this.desiredPlaying && !this.offsetDeferredPlay) {
         // A retry replaced a held feed, which ends the adjustment unsettled:
         // its hold is released and the pair plays on as requested. The
         // replacement joins as any retried feed does, after the saved
@@ -1773,7 +1797,8 @@ export class PairFixture {
         case 'play': {
           const side = webSide(action.side), player = this.slots[side].current;
           const result = player ? await player.play().catch((): CommandResult => 'failed') : 'unavailable';
-          if (player && this.slots[side].current === player) this.results[side] = result;
+          // A Play or Pause that took over interrupts this one; the feed did not fail.
+          if (player && current() && this.slots[side].current === player) this.results[side] = result;
           event = { kind: 'played', accepted: result === 'completed', check: check() };
           break;
         }

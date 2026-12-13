@@ -225,6 +225,24 @@ test('a moved feed\'s recovery restores the applied relationship without saving,
   expect(toggled.planRecovery(token, 4000)).toBeUndefined();
 });
 
+test('Play ends the held command, whose movement is unconfirmed, as Android\'s cancelPending (#1599)', () => {
+  const token = {}, session = new PairOffsetSession(core, { offsetMs: 1500, enabled: true });
+  session.bind(token);
+  session.settle(session.planStartup(token)!, 'completed');
+  // Nothing held: the applied offset stands.
+  session.cancelPending(token);
+  expect(session.state).toMatchObject({ appliedOffsetMs: 1500, enabledApplied: true, busy: false });
+  const manual = session.planManual(token, 100)!;
+  session.cancelPending(token);
+  const canceled = { appliedOffsetMs: null, enabledApplied: false, busy: false, preference: { offsetMs: 1500, enabled: true },
+    message: 'Offset adjustment canceled; saved preference retained.' };
+  expect(session.state).toMatchObject(canceled);
+  // The step's own end changes nothing more.
+  session.settle(manual, 'uncertain');
+  expect(session.state).toMatchObject(canceled);
+  expect(session.pendingSave).toBeUndefined();
+});
+
 // The deviation guard over the core's rules, sampled every 200 ms as
 // Android's PairOffsetDeviationGuardTest does; a recommended correction is
 // dispatched, so it counts as an attempt.

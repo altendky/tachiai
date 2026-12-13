@@ -16191,6 +16191,598 @@
         "state": null
       },
       "name": "past the 6:00 delay limit, Mark is refused"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "outcome": {
+            "dispatched": true,
+            "held": true,
+            "pause": false,
+            "result": {
+              "outcome": "unavailable",
+              "targetMs": null
+            },
+            "status": null
+          }
+        },
+        "adjustmentValid": null,
+        "state": {
+          "adjustmentValid": true,
+          "alignment": null,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 130000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 70000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "continuation": null,
+          "delayBuild": null,
+          "dispatched": 1,
+          "kind": {
+            "deltaMs": 1000,
+            "kind": "nudge"
+          },
+          "nudge": {
+            "movementMs": 1000,
+            "outcome": "selected",
+            "side": "a"
+          },
+          "polledMs": 0,
+          "requestedMs": 1000,
+          "result": {
+            "outcome": "requested",
+            "targetMs": 101000
+          },
+          "resume": false,
+          "settlementDeltaMs": 1000,
+          "soughtMs": 101000,
+          "step": "done",
+          "targets": [
+            {
+              "liveClock": false,
+              "movementMs": 1000,
+              "side": "a",
+              "targetClockMs": 101000,
+              "targetMs": 101000,
+              "toleranceMs": 100
+            }
+          ]
+        }
+      },
+      "input": {
+        "event": {
+          "kind": "canceled"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "alignment": null,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 130000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 70000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "continuation": null,
+          "delayBuild": null,
+          "dispatched": 1,
+          "kind": {
+            "deltaMs": 1000,
+            "kind": "nudge"
+          },
+          "nudge": {
+            "movementMs": 1000,
+            "outcome": "selected",
+            "side": "a"
+          },
+          "polledMs": 0,
+          "requestedMs": 1000,
+          "result": {
+            "outcome": "requested",
+            "targetMs": 101000
+          },
+          "resume": false,
+          "settlementDeltaMs": 1000,
+          "soughtMs": 101000,
+          "step": "settling",
+          "targets": [
+            {
+              "liveClock": false,
+              "movementMs": 1000,
+              "side": "a",
+              "targetClockMs": 101000,
+              "targetMs": 101000,
+              "toleranceMs": 100
+            }
+          ]
+        }
+      },
+      "name": "Play cancels a step that still settles: no status, the requested total stands"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "outcome": {
+            "dispatched": true,
+            "held": true,
+            "pause": false,
+            "result": {
+              "outcome": "unavailable",
+              "targetMs": null
+            },
+            "status": null
+          }
+        },
+        "adjustmentValid": false,
+        "state": {
+          "adjustmentValid": true,
+          "alignment": {
+            "availableMagnitudeMs": null,
+            "delayLimited": false,
+            "outcome": "requested",
+            "targets": [
+              {
+                "liveClock": false,
+                "movementMs": 2000,
+                "side": "a",
+                "targetClockMs": 102000,
+                "targetMs": 102000
+              }
+            ]
+          },
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 130000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 70000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "continuation": null,
+          "delayBuild": null,
+          "dispatched": 1,
+          "kind": {
+            "deltaMs": 2000,
+            "kind": "align",
+            "requestedDeltaMs": 2000
+          },
+          "nudge": null,
+          "polledMs": 0,
+          "requestedMs": 2000,
+          "result": {
+            "outcome": "requested",
+            "targetMs": null
+          },
+          "resume": false,
+          "settlementDeltaMs": 2000,
+          "soughtMs": 102000,
+          "step": "done",
+          "targets": [
+            {
+              "liveClock": false,
+              "movementMs": 2000,
+              "side": "a",
+              "targetClockMs": 102000,
+              "targetMs": 102000,
+              "toleranceMs": 100
+            }
+          ]
+        }
+      },
+      "input": {
+        "event": {
+          "kind": "canceled"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "alignment": {
+            "availableMagnitudeMs": null,
+            "delayLimited": false,
+            "outcome": "requested",
+            "targets": [
+              {
+                "liveClock": false,
+                "movementMs": 2000,
+                "side": "a",
+                "targetClockMs": 102000,
+                "targetMs": 102000
+              }
+            ]
+          },
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 130000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 70000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "continuation": null,
+          "delayBuild": null,
+          "dispatched": 1,
+          "kind": {
+            "deltaMs": 2000,
+            "kind": "align",
+            "requestedDeltaMs": 2000
+          },
+          "nudge": null,
+          "polledMs": 0,
+          "requestedMs": 2000,
+          "result": {
+            "outcome": "requested",
+            "targetMs": null
+          },
+          "resume": false,
+          "settlementDeltaMs": 2000,
+          "soughtMs": 102000,
+          "step": "settling",
+          "targets": [
+            {
+              "liveClock": false,
+              "movementMs": 2000,
+              "side": "a",
+              "targetClockMs": 102000,
+              "targetMs": 102000,
+              "toleranceMs": 100
+            }
+          ]
+        }
+      },
+      "name": "Play cancels a marked alignment that still settles: the requested total is unknown"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "outcome": {
+            "dispatched": false,
+            "held": true,
+            "pause": false,
+            "result": {
+              "outcome": "unavailable",
+              "targetMs": null
+            },
+            "status": null
+          }
+        },
+        "adjustmentValid": null,
+        "state": {
+          "adjustmentValid": true,
+          "alignment": {
+            "availableMagnitudeMs": null,
+            "delayLimited": false,
+            "outcome": "requested",
+            "targets": [
+              {
+                "liveClock": false,
+                "movementMs": 2000,
+                "side": "a",
+                "targetClockMs": 102000,
+                "targetMs": 102000
+              }
+            ]
+          },
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 130000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 70000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "continuation": null,
+          "delayBuild": null,
+          "dispatched": 0,
+          "kind": {
+            "deltaMs": 2000,
+            "kind": "align",
+            "requestedDeltaMs": 2000
+          },
+          "nudge": null,
+          "polledMs": 0,
+          "requestedMs": 2000,
+          "result": {
+            "outcome": "requested",
+            "targetMs": null
+          },
+          "resume": false,
+          "settlementDeltaMs": 2000,
+          "soughtMs": null,
+          "step": "done",
+          "targets": [
+            {
+              "liveClock": false,
+              "movementMs": 2000,
+              "side": "a",
+              "targetClockMs": 102000,
+              "targetMs": 102000,
+              "toleranceMs": 100
+            }
+          ]
+        }
+      },
+      "input": {
+        "event": {
+          "kind": "canceled"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "alignment": {
+            "availableMagnitudeMs": null,
+            "delayLimited": false,
+            "outcome": "requested",
+            "targets": [
+              {
+                "liveClock": false,
+                "movementMs": 2000,
+                "side": "a",
+                "targetClockMs": 102000,
+                "targetMs": 102000
+              }
+            ]
+          },
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 130000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 70000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "continuation": null,
+          "delayBuild": null,
+          "dispatched": 0,
+          "kind": {
+            "deltaMs": 2000,
+            "kind": "align",
+            "requestedDeltaMs": 2000
+          },
+          "nudge": null,
+          "polledMs": 0,
+          "requestedMs": 2000,
+          "result": {
+            "outcome": "requested",
+            "targetMs": null
+          },
+          "resume": false,
+          "settlementDeltaMs": 2000,
+          "soughtMs": null,
+          "step": "checking",
+          "targets": [
+            {
+              "liveClock": false,
+              "movementMs": 2000,
+              "side": "a",
+              "targetClockMs": 102000,
+              "targetMs": 102000,
+              "toleranceMs": 100
+            }
+          ]
+        }
+      },
+      "name": "a marked alignment canceled before its first seek moved nothing"
     }
   ],
   "description": "A Timing step, a direct shift or a marked alignment held until it settles (#1377): the core plans it (one full step for the feed relative_nudge_plan selects, the named feed, or marked_alignment_plan's split), may build a delay instead, holds both, plans a marked alignment again on the held feeds and confirms each marked target on its feed's own clock before seeking it, accepts only the exact target sought, then polls until every target settles within its tolerance or 8 s passes and resumes both if both were playing. Recorded from Android's NativeMixedPair.shift, shiftRelative, alignRelative and their settle poll.",

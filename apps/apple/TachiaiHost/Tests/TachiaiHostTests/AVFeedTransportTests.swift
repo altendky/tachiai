@@ -56,6 +56,9 @@ final class AVFeedTransportTests: XCTestCase {
         sample(side).flatMap { sample in sample.positionMs.map { $0 + (sample.windowStartMs ?? 0) } }
     }
 
+    /// How far apart the feeds are. It is compared only between holding them
+    /// and playing them on: AVPlayer may say it plays up to 0.4 s before its
+    /// clock runs, each feed's on its own.
     private var offset: Int64 { (clock(.a) ?? 0) - (clock(.b) ?? 0) }
 
     /// Prepares the feeds, moved to where each should start, and plays them.
@@ -91,16 +94,17 @@ final class AVFeedTransportTests: XCTestCase {
         try await wait("the skip") { !transport.busy }
         log("replays resumed")
         XCTAssertTrue(both(\.playRequested))
+        XCTAssertEqual(Double(offset), Double(before), accuracy: 250)
         try await wait("playing on") { both(\.playing) }
         XCTAssertGreaterThanOrEqual(sample(.a)?.positionMs ?? 0, position + 19_900)
-        XCTAssertEqual(Double(offset), Double(before), accuracy: 250)
 
         // Further back than both can go, they stop where the first one starts.
+        let running = offset
         XCTAssertTrue(transport.move(.skip(deltaMs: -.max)).moved)
         try await wait("the start") { !transport.busy }
         log("replays started over")
         XCTAssertLessThan(sample(.b)?.positionMs ?? .max, 1_500)
-        XCTAssertEqual(Double(offset), Double(before), accuracy: 250)
+        XCTAssertEqual(Double(offset), Double(running), accuracy: 250)
 
         // Held while paused, they stay paused.
         XCTAssertTrue(transport.pause())
@@ -113,23 +117,29 @@ final class AVFeedTransportTests: XCTestCase {
     func testTimingMovesTheFeedsApart() async throws {
         let replay = FeedMedia(address: TestMedia.replay, kind: .replay)
         try await play([.a: (replay, 10_000), .b: (replay, 10_000)])
+        XCTAssertTrue(transport.pause())
         var expected = offset
         for (step, kind) in [
             (250, TimingStepKind.nudge(deltaMs: 250)), (5_000, .nudge(deltaMs: 5_000)), (-1_000, .nudge(deltaMs: -1_000)),
             (-3_000, .align(deltaMs: -3_000, requestedDeltaMs: -3_000)),
         ] {
             XCTAssertEqual(transport.adjust(kind), .requested)
-            XCTAssertTrue(both { !$0.playRequested })
             try await wait("a step of \(step) ms") { !transport.busy }
             log("a step of \(step) ms")
             expected += Int64(step)
             XCTAssertEqual(transport.pair?.settlement?.deltaMs, Int64(step))
-            try await wait("playing on") { both(\.playing) }
-            XCTAssertEqual(Double(offset), Double(expected), accuracy: 250, "\(step)")
-            // Seeks are exact, so what they miss does not add up.
-            expected = offset
+            XCTAssertTrue(both { !$0.playRequested })
+            XCTAssertEqual(Double(offset), Double(expected), accuracy: 50, "\(step)")
         }
         XCTAssertEqual(transport.pair?.requestedMs, 1_250)
+        XCTAssertTrue(transport.play { _ in false })
+        try await wait("playing") { both(\.playing) }
+
+        // Feeds that play are held for a step, and play on by themselves.
+        XCTAssertEqual(transport.adjust(.nudge(deltaMs: 1_000)), .requested)
+        XCTAssertTrue(both { !$0.playRequested })
+        try await wait("a step while playing") { !transport.busy }
+        try await wait("playing on") { both(\.playing) }
     }
 
     func testALivePairMovesOnItsContentsClock() async throws {
@@ -147,40 +157,28 @@ final class AVFeedTransportTests: XCTestCase {
         try await wait("the skip") { !transport.busy }
         log("live pair resumed")
         XCTAssertEqual(Double(clock(.a) ?? 0), Double(from) - 6_000, accuracy: 300)
-        try await wait("playing on") { both(\.playing) }
         XCTAssertEqual(Double(offset), Double(before), accuracy: 300)
+        try await wait("playing on") { both(\.playing) }
 
         // To live together, as far as the nearer feed can go.
+        let running = offset
         let live2 = transport.move(.live)
         XCTAssertTrue(live2.moved && live2.plan.keepsOffset, "\(live2.plan)")
         try await wait("live") { !transport.busy }
         log("live pair at live")
+        XCTAssertEqual(Double(offset), Double(running), accuracy: 300)
         try await wait("playing on") { both(\.playing) }
-        XCTAssertEqual(Double(offset), Double(before), accuracy: 300)
         XCTAssertTrue(atLive(.a) && !atLive(.b))
 
-        // A step holds a live feed back within its window. Right after the
-        // feeds start, AVPlayer's clocks may still settle, so it is measured
-        // from where the feeds are held to where they were sent.
-        for step in 0..<6 {
-            log("live pair \(step * 200) ms after it played on, \(offset) ms apart")
-            try await Task.sleep(for: .milliseconds(200))
-        }
+        // A step holds a live feed back within its window.
         XCTAssertTrue(transport.pause())
         let apart = offset
-        log("live pair paused, \(apart) ms apart")
         XCTAssertEqual(transport.adjust(.nudge(deltaMs: -1_000)), .requested)
-        log("live pair sent, \(offset) ms apart")
         try await wait("a step") { !transport.busy }
-        log("live pair after a step, \(offset) ms apart")
+        log("live pair after a step, \(apart) to \(offset) ms apart")
         XCTAssertEqual(Double(offset), Double(apart) - 1_000, accuracy: 50)
         XCTAssertTrue(transport.play { _ in false })
         try await wait("playing on") { both(\.playing) }
-        for step in 0..<6 {
-            log("live pair \(step * 200) ms after the step played on, \(offset) ms apart")
-            try await Task.sleep(for: .milliseconds(200))
-        }
-        XCTAssertEqual(Double(offset), Double(apart) - 1_000, accuracy: 300)
 
         // Back to live moves the other alone.
         transport.catchUp(.b)

@@ -1,7 +1,5 @@
-import Foundation
 import SwiftUI
 import TachiaiCore
-import TachiaiHost
 
 // The core's bindings declare their own Text. In this module a plain Text is
 // SwiftUI's; the core's is TachiaiCore.Text.
@@ -11,47 +9,40 @@ typealias Text = SwiftUI.Text
 struct TachiaiApp: App {
     var body: some Scene {
         WindowGroup {
-            VStack {
-                Text("Tachiai")
-                    .font(.largeTitle)
-                // Values computed by the Rust core and model libraries,
-                // showing that both loaded and passed their binding checks.
-                Text("Core \(catalogLimits().maxResults), model \(utf16Length(value: "Tachiai"))")
-                    .accessibilityIdentifier("core-status")
-                #if os(iOS)
-                StorageStatus()
+            #if os(iOS)
+            StreamsScreen()
+                #if DEBUG
+                .preferredColorScheme(Self.testAppearance)
                 #endif
-            }
+            #else
+            SeedScreen()
+            #endif
         }
     }
+
+    #if os(iOS) && DEBUG
+    /// The appearance a UI test asks for with `-test-appearance`; otherwise
+    /// the system's. `xcodebuild` ignores XCUIDevice's own setting.
+    private static var testAppearance: ColorScheme? {
+        switch UserDefaults.standard.string(forKey: "test-appearance") {
+        case "light": .light
+        case "dark": .dark
+        default: nil
+        }
+    }
+    #endif
 }
 
-#if os(iOS)
-/// When this app first stored its check record, read back from the encrypted
-/// file: the same time after a restart or an updated build shows that stored
-/// records survive both. Part of the seed screen, not of the product.
-private struct StorageStatus: View {
-    @State private var status = "Checking storage"
-
+#if !os(iOS)
+/// The Apple TV app's only screen: values computed by the Rust core and model
+/// libraries, showing that both loaded and passed their binding checks.
+private struct SeedScreen: View {
     var body: some View {
-        Text(status)
-            .accessibilityIdentifier("storage-status")
-            .task { status = await Self.check() }
-    }
-
-    private static func check() async -> String {
-        let store = RecordStore(directory: .applicationSupportDirectory.appending(path: "records"), keys: KeychainRecordKeys())
-        do {
-            if let stored = try await store.read(.storageCheck) {
-                guard let epochMs = Int64(String(decoding: stored, as: UTF8.self)) else { return "Storage unreadable" }
-                return TachiaiCore.Text(parts: [.literal(text: "Stored since "), .dateTime(epochMs: epochMs)]).render()
-            }
-            let now = Int64(Date.now.timeIntervalSince1970 * 1000)
-            try await store.write(Data(String(now).utf8), to: .storageCheck)
-            return "Stored for the first time"
-        } catch {
-            // Closed categories only; see RecordError.
-            return "Storage failed: \(error)"
+        VStack {
+            Text("Tachiai")
+                .font(.largeTitle)
+            Text("Core \(catalogLimits().maxResults), model \(utf16Length(value: "Tachiai"))")
+                .accessibilityIdentifier("core-status")
         }
     }
 }

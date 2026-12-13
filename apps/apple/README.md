@@ -2,14 +2,19 @@
 
 SwiftUI applications for iPhone/iPad (`Tachiai-iOS`) and Apple TV
 (`Tachiai-tvOS`), sharing `Sources/`. The iPhone and iPad app is being built in
-slices ([#1607](https://github.com/altendky/tachiai/issues/1607)). So far there
-are no product screens, providers or playback: the single screen is a build,
-loading and storage check, not the common Tachiai UX.
+slices ([#1607](https://github.com/altendky/tachiai/issues/1607)) with Android's
+UX and iOS's own controls
+([UX-030](../../docs/src/project/ux-variations.md)). So far it has the streams
+screen without any streams and the Open-source licenses pages; Routes and
+Providers are disabled until their pages exist. The Apple TV app has no product
+screens: its single screen is a build and loading check, not the common Tachiai
+UX.
 
 | Part | Contents |
 | --- | --- |
-| `Sources/`, `UITests/` | The apps' and their UI tests' sources. The project uses these folders as they are, so adding a file needs no project edit |
-| `TachiaiHost/` | A Swift package for host code that needs no UI framework, media or web view: the renderer for the core's text and the encrypted record storage, with their unit tests |
+| `Sources/`, `UITests/` | Both apps' and their UI tests' sources. The project uses these folders as they are, so adding a file needs no project edit |
+| `Phone/` | The iPhone and iPad app's screens, used the same way |
+| `TachiaiHost/` | A Swift package for host code that needs no UI framework, media or web view: the renderer for the core's text, the encrypted record storage and what the screens show, with their unit tests |
 | `build/core/apple/TachiaiCore` (generated) | A Swift package with the core's bindings as the module `TachiaiCore`, the Rust library they match, and the conformance vectors' texts for the host's tests |
 
 The core's `Text` is its own type. In the apps a plain `Text` is SwiftUI's, by
@@ -32,7 +37,8 @@ scheme's tests are its UI tests and `TachiaiHost`'s unit tests (the
 
 Each app bundles the notices of the Rust dependencies its slices link, the
 standard library's and Tachiai's own licenses as `tachiai-core-licenses/`, the
-path the Android app ships them under. No screen presents them yet.
+path the Android app ships them under. The iPhone and iPad app lists them under
+Open-source licenses; the Apple TV app does not present them yet.
 
 The project file is maintained by hand. XcodeGen generated it once; it is not a
 build dependency.
@@ -48,15 +54,14 @@ an unreadable file are three different errors; none of them resets or replaces
 the record. Only an absent file means that nothing is stored.
 
 The iPhone Simulator's Keychain refuses the unsigned apps CI builds, so the
-unit tests use a stand-in for it and the app's screen reports the refusal
-there. On a phone that screen shows when its own check record was first
-stored, which stays the same after a restart or an updated build.
+unit tests use a stand-in for it. The app reads the saved provider setup and
+writes nothing yet.
 
 ## Continuous integration
 
 The `apple-device` job in `.github/workflows/ci.yml` builds the Simulator and
 device slices of its platform, runs the unit and UI tests on an iPhone or Apple TV
-Simulator in dark mode and compiles an unsigned device build, checking that
+Simulator and compiles an unsigned device build, checking that
 the app bundles the notices unchanged. Nothing is
 signed or installed on hardware.
 

@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- For the DNS profile test of #1641, on the user's own iPhone and only with
+     the user. Unsigned and not installed by anything here.
+
+     What it does: the name keyblock.localtest.me stops resolving on this
+     phone. It is a test name that public DNS points at 127.0.0.1, so nothing
+     real depends on it. Every other name keeps the phone's ordinary DNS.
+
+     What it tests: the route spike's key-dns case plays our own clip with its
+     key at that name. With the name blocked, iOS should fail to ask for the
+     key directly, and WebKit should then ask for it through the web view's
+     route. Run the case once before installing this and once after.
+
+     Not known until it is tried: whether iOS's media service follows this
+     setting at all, and whether a resolver that refuses makes the name fail
+     instead of falling back to ordinary DNS. Apple's schema marks the payload
+     deprecated from iOS 27.0, and a VPN's own DNS may take its place, so the
+     phone's VPN should be off for the test.
+
+     To remove it: Settings, General, VPN & Device Management, this profile,
+     Remove Profile. -->
+<plist version="1.0">
+<dict>
+	<!-- The settings this profile installs. There is one. -->
+	<key>PayloadContent</key>
+	<array>
+		<dict>
+			<!-- A DNS setting: which resolver to ask. It installs no
+			     certificate, VPN, filter or remote management. -->
+			<key>PayloadType</key>
+			<string>com.apple.dnsSettings.managed</string>
+			<!-- The version of Apple's payload format. Always 1. -->
+			<key>PayloadVersion</key>
+			<integer>1</integer>
+			<!-- This setting's own identity, so that a later version of the
+			     file replaces it instead of adding another. -->
+			<key>PayloadIdentifier</key>
+			<string>net.fstab.tachiai.spike.key-host-block.dns</string>
+			<key>PayloadUUID</key>
+			<string>C1B9B789-CD20-49FC-B802-45ECEC5AC773</string>
+			<!-- The name Settings shows for it. -->
+			<key>PayloadDisplayName</key>
+			<string>Block keyblock.localtest.me</string>
+			<key>DNSSettings</key>
+			<dict>
+				<!-- Ask over TLS. Only TLS and HTTPS are allowed here. -->
+				<key>DNSProtocol</key>
+				<string>TLS</string>
+				<!-- The resolver is this phone itself, where nothing answers
+				     DNS over TLS (port 853): every question is refused at
+				     once, and none leaves the phone. -->
+				<key>ServerAddresses</key>
+				<array>
+					<string>127.0.0.1</string>
+				</array>
+				<!-- The name a resolver's certificate would have to carry.
+				     TLS needs one; ".invalid" can never be a real name. -->
+				<key>ServerName</key>
+				<string>blocked.invalid</string>
+				<!-- The only name that goes to that resolver. It would also
+				     cover names below it; there are none. Without this list
+				     every name on the phone would be blocked. -->
+				<key>SupplementalMatchDomains</key>
+				<array>
+					<string>keyblock.localtest.me</string>
+				</array>
+				<!-- Do not fall back to ordinary DNS when that resolver does
+				     not answer. This is the default; iOS 26 added the key. -->
+				<key>AllowFailover</key>
+				<false/>
+			</dict>
+		</dict>
+	</array>
+	<!-- The rest describes the profile itself. -->
+	<key>PayloadType</key>
+	<string>Configuration</string>
+	<key>PayloadVersion</key>
+	<integer>1</integer>
+	<key>PayloadIdentifier</key>
+	<string>net.fstab.tachiai.spike.key-host-block</string>
+	<key>PayloadUUID</key>
+	<string>4EFFE8C6-4D72-408D-9C9B-764C998865C2</string>
+	<!-- What Settings shows before installing. -->
+	<key>PayloadDisplayName</key>
+	<string>Tachiai test: block one test name</string>
+	<key>PayloadDescription</key>
+	<string>Makes the test name keyblock.localtest.me fail to resolve on this phone. Nothing else changes. Remove it after the test.</string>
+	<!-- It can be removed at any time, without a password. -->
+	<key>PayloadRemovalDisallowed</key>
+	<false/>
+</dict>
+</plist>

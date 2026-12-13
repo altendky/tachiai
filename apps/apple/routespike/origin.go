@@ -4,7 +4,9 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"embed"
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"net/http"
@@ -36,10 +38,29 @@ const (
 	clipSegments   = 4
 	segmentSeconds = 4
 	windowSegments = 6
+	// A replay is the clip over and over for an hour, more than a player
+	// buffers of a clip this small.
+	replaySegments = 900
+	// How many repeats share a key in a "rotate" replay: about four minutes.
+	// A live clip changes keys at every repeat.
+	replayKeyRepeats = 16
 )
 
 //go:embed player.html
 var playerPage []byte
+
+// hls.js 1.7.5, the light build, unchanged from its npm package (integrity
+// sha512-QeE7+eC4fQ5LoeUbfg86tf6M5Nr9LMPMtRCRN42SsKM7AAKGjNULFFlWfKlNZDtBbFBmwQ8VM/pKIcx7TvNE5g==).
+// Apache License 2.0: hls/LICENSE.
+//
+//go:embed hls/hls.light.min.js
+var hlsScript []byte
+
+// PlayerPage is the test page, for an app that serves it to its own web view.
+func PlayerPage() []byte { return playerPage }
+
+// HlsScript is the hls.js the test page can load.
+func HlsScript() []byte { return hlsScript }
 
 // origin serves the clip as endless AES-128 live HLS in two spellings: a form
 // starting "rel" uses only relative URIs, one starting "abs" only absolute
@@ -49,8 +70,13 @@ var playerPage []byte
 // Further words in a form: "clear" leaves the clip unencrypted, "low" plays
 // the low beep, and "keyloop", "keynet" and "keyhttps" move only the key, to a
 // name that resolves to this device, to a public address nobody answers at, or
-// to a public HTTPS host. Any other word only tells viewers apart in the
-// counts.
+// to a public HTTPS host. "keyblock" moves it to a name of its own, for a DNS
+// profile to block. "keydata" puts the key itself in the playlist and
+// "keyscheme" puts it at a scheme the app serves. "rotate" changes the
+// key as the clip goes on, so that a long play or a far seek asks for another.
+// "replay" is a finished one-hour recording instead of a live window, and "nocors"
+// leaves out the headers that let another origin's page read the parts. Any
+// other word only tells viewers apart in the counts.
 type origin struct {
 	server  *http.Server
 	counts  *counters
@@ -74,6 +100,59 @@ func absolute(r *http.Request) bool { return strings.HasPrefix(r.PathValue("form
 
 func has(r *http.Request, word string) bool {
 	return slices.Contains(strings.Split(r.PathValue("form"), "-"), word)
+}
+
+// KeyScheme is the scheme "keyscheme" playlists name their keys with.
+const KeyScheme = "tachiaikey"
+
+// keyIndex is which key a media sequence number is encrypted with.
+func keyIndex(r *http.Request, sequence int) int {
+	if !has(r, "rotate") {
+		return 0
+	}
+	if has(r, "replay") {
+		return sequence / (clipSegments * replayKeyRepeats)
+	}
+	return sequence / clipSegments
+}
+
+// keyAt derives one of the origin's keys. Nothing outside this process's own
+// clips was ever encrypted with them.
+func (o *origin) keyAt(index int) []byte {
+	if index == 0 {
+		return o.key
+	}
+	sum := sha256.Sum256(append(binary.BigEndian.AppendUint64(nil, uint64(index)), o.key...))
+	return sum[:aes.BlockSize]
+}
+
+// keyLine is the playlist's line for one key.
+func (o *origin) keyLine(r *http.Request, index int) string {
+	path := "key.bin"
+	if index > 0 {
+		path = fmt.Sprintf("key/%d.bin", index)
+	}
+	full := "/" + r.PathValue("form") + "/" + path
+	key := path
+	switch {
+	case has(r, "clear"):
+		return ""
+	case has(r, "keydata"):
+		key = "data:application/octet-stream;base64," + base64.StdEncoding.EncodeToString(o.keyAt(index))
+	case has(r, "keyscheme"):
+		key = KeyScheme + "://key" + full
+	case has(r, "keyloop"):
+		key = at("key."+o.domain, full)
+	case has(r, "keyblock"):
+		key = at("keyblock."+o.domain, full)
+	case has(r, "keynet"):
+		key = at(PublicKeyHost, full)
+	case has(r, "keyhttps"):
+		key = httpsKey
+	case absolute(r):
+		key = sibling(r, "key", full)
+	}
+	return fmt.Sprintf("#EXT-X-KEY:METHOD=AES-128,URI=\"%s\"\n", key)
 }
 
 // sibling is another of the origin's hosts, in the request's own domain.
@@ -106,15 +185,23 @@ func newOrigin(counts *counters, domain string) (*origin, error) {
 		"GET /{form}/master.m3u8":    o.master,
 		"GET /{form}/media.m3u8":     o.playlist,
 		"GET /{form}/key.bin":        o.keyResponse,
+		"GET /{form}/key/{name}":     o.keyResponse,
 		"GET /{form}/segment/{name}": o.segment,
 		"GET /{form}/moved/{name}":   o.moved,
 	} {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			o.counts.add("form-"+r.PathValue("form"), 1)
-			w.Header().Set("Access-Control-Allow-Origin", "*")
+			if !has(r, "nocors") {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+			}
 			handler(w, r)
 		})
 	}
+	mux.HandleFunc("GET /hls.js", func(w http.ResponseWriter, _ *http.Request) {
+		o.counts.add("hls.js", 1)
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Write(hlsScript)
+	})
 	mux.HandleFunc("GET /player.html", func(w http.ResponseWriter, _ *http.Request) {
 		o.counts.add("page", 1)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -164,31 +251,26 @@ func (o *origin) master(w http.ResponseWriter, r *http.Request) {
 
 func (o *origin) playlist(w http.ResponseWriter, r *http.Request) {
 	o.counts.add("variant", 1)
+	o.counts.asked("playlist", r)
 	first := int(time.Since(o.started) / (segmentSeconds * time.Second))
-	key := "key.bin"
-	switch {
-	case has(r, "keyloop"):
-		key = at("key."+o.domain, "/"+r.PathValue("form")+"/key.bin")
-	case has(r, "keynet"):
-		key = at(PublicKeyHost, "/"+r.PathValue("form")+"/key.bin")
-	case has(r, "keyhttps"):
-		key = httpsKey
-	case absolute(r):
-		key = sibling(r, "key", "/"+r.PathValue("form")+"/key.bin")
+	count, kind := windowSegments, ""
+	if has(r, "replay") {
+		first, count, kind = 0, replaySegments, "#EXT-X-PLAYLIST-TYPE:VOD\n"
 	}
-	protection := fmt.Sprintf("#EXT-X-KEY:METHOD=AES-128,URI=\"%s\"\n", key)
-	if has(r, "clear") {
-		protection = ""
-	}
+	current := keyIndex(r, first)
 	var text strings.Builder
 	// A discontinuity opens every repeat of the clip. The sequence counts the
 	// ones that have already left the window.
 	gone := (first + clipSegments - 1) / clipSegments
 	fmt.Fprintf(&text, "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:%d\n#EXT-X-MEDIA-SEQUENCE:%d\n#EXT-X-DISCONTINUITY-SEQUENCE:%d\n%s",
-		segmentSeconds+1, first, gone, protection)
-	for sequence := first; sequence < first+windowSegments; sequence++ {
+		segmentSeconds+1, first, gone, kind+o.keyLine(r, current))
+	for sequence := first; sequence < first+count; sequence++ {
 		if sequence%clipSegments == 0 {
 			text.WriteString("#EXT-X-DISCONTINUITY\n")
+		}
+		if index := keyIndex(r, sequence); index != current {
+			current = index
+			text.WriteString(o.keyLine(r, index))
 		}
 		path := "segment"
 		if sequence%3 == 0 {
@@ -200,6 +282,9 @@ func (o *origin) playlist(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprintf(&text, "#EXTINF:%d.0,\n%s\n", segmentSeconds, uri)
 	}
+	if has(r, "replay") {
+		text.WriteString("#EXT-X-ENDLIST\n")
+	}
 	o.hls(w, text.String())
 }
 
@@ -208,7 +293,15 @@ func (o *origin) keyResponse(w http.ResponseWriter, r *http.Request) {
 	o.counts.asked("key", r)
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Write(o.key)
+	index := 0
+	if name := r.PathValue("name"); name != "" {
+		var err error
+		if index, err = strconv.Atoi(strings.TrimSuffix(name, ".bin")); err != nil || index < 0 {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+	}
+	w.Write(o.keyAt(index))
 }
 
 func sequenceOf(r *http.Request) (int, bool) {
@@ -224,6 +317,7 @@ func (o *origin) moved(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o.counts.add("redirect", 1)
+	o.counts.asked("redirect", r)
 	o.counts.redirected(r.PathValue("form"), sequence)
 	http.Redirect(w, r, sibling(r, "key", fmt.Sprintf("/%s/segment/%d.ts", r.PathValue("form"), sequence)), http.StatusFound)
 }
@@ -249,7 +343,7 @@ func (o *origin) segment(w http.ResponseWriter, r *http.Request) {
 	}
 	if !has(r, "clear") {
 		var err error
-		if body, err = encrypt(o.key, sequence, body); err != nil {
+		if body, err = encrypt(o.keyAt(keyIndex(r, sequence)), sequence, body); err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}

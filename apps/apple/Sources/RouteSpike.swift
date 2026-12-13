@@ -18,6 +18,8 @@
 // routed AVPlayer running, so the app can be sent to the background and
 // brought back.
 //
+// The `key-` cases are in KeyRouteSpike.swift (#1641).
+//
 // Logs, the screen and the readout file in the app's own Documents carry
 // states, counts and case names only, never URLs, credentials or keys.
 
@@ -42,6 +44,18 @@ struct RouteSpikeConfiguration {
         case ear
         case key
         case followup
+        // The in-app ways to keep the key on the route (#1641).
+        case keyRoutes = "key-routes"
+        case keyA = "key-a"
+        case keyDE = "key-de"
+        case keyBC = "key-bc"
+        case keyH = "key-h"
+        case keyApp = "key-app"
+        case keySound = "key-sound"
+        case keyLeave = "key-leave"
+        case keyDNS = "key-dns"
+
+        var isKeyRoute: Bool { rawValue.hasPrefix("key-") }
     }
 
     let selection: Case
@@ -54,7 +68,7 @@ struct RouteSpikeConfiguration {
     }
 }
 
-private enum RouteSpikeSource {
+enum RouteSpikeSource {
     static let relayHost = "devstreaming-cdn.apple.com"
     /// Apple's developer HLS example over HTTPS: the routed copy goes through
     /// the peer's relay, and pane B plays it directly.
@@ -75,17 +89,17 @@ private func routeLog(_ message: String) {
     NSLog("TachiaiSpike route %@", message)
 }
 
-private func shortSeconds(_ value: Double) -> String {
+func shortSeconds(_ value: Double) -> String {
     value.isFinite ? String(format: "%.1f", value) : "-"
 }
 
-private struct RouteSpikeFailure: Error {
+struct RouteSpikeFailure: Error {
     let stage: String
 }
 
 /// One lease of the route bridge over the synthetic peer. The Go calls block,
 /// so they run off the main thread; the Go objects are safe to share.
-private final class SpikeLease: @unchecked Sendable {
+final class SpikeLease: @unchecked Sendable {
     let port: Int
     let username: String
     let password: String
@@ -100,7 +114,8 @@ private final class SpikeLease: @unchecked Sendable {
 
     static func open(_ peer: SpikePeer) async throws -> SpikeLease {
         let hosts = RouteSpikeSource.hosts
-            + (peer.domain.isEmpty ? "" : ["media", "seg", "key"].map { ",\($0).\(peer.domain)" }.joined())
+            + [peer.domain, peer.own].filter { !$0.isEmpty }
+                .flatMap { domain in ["media", "seg", "key", "keyblock"].map { ",\($0).\(domain)" } }.joined()
         return try await offMain {
             let parsed = try admitRouteImport(bytes: Data(peer.peer.revealProfile().utf8), offered: [.wireguard])
             let transport = try revealRouteTransport(route: parsed)
@@ -130,23 +145,28 @@ private final class SpikeLease: @unchecked Sendable {
     }
 }
 
-private final class SpikePeer: @unchecked Sendable {
+final class SpikePeer: @unchecked Sendable {
     let peer: RoutespikePeer
     /// The second domain the origin answers for, or nothing.
     let domain: String
+    /// A third one, whose names resolve to this device's own network address
+    /// outside the tunnel, or nothing.
+    let own: String
 
-    private init(_ peer: RoutespikePeer, domain: String) {
+    private init(_ peer: RoutespikePeer, domain: String, own: String) {
         self.peer = peer
         self.domain = domain
+        self.own = own
     }
 
-    static func start(domain: String) async throws -> SpikePeer {
+    static func start(domain: String, own: String = "") async throws -> SpikePeer {
         try await offMain {
             var failure: NSError?
-            guard let peer = RoutespikeStartPeer(RouteSpikeSource.relayHost, domain, &failure) else {
+            let domains = [domain, own].filter { !$0.isEmpty }.joined(separator: ",")
+            guard let peer = RoutespikeStartPeer(RouteSpikeSource.relayHost, domains, &failure) else {
                 throw RouteSpikeFailure(stage: "peer")
             }
-            return SpikePeer(peer, domain: domain)
+            return SpikePeer(peer, domain: domain, own: own)
         }
     }
 
@@ -165,7 +185,7 @@ private final class SpikePeer: @unchecked Sendable {
 }
 
 /// Counts requests that reach this device directly instead of the route.
-private final class SpikeSentinel: @unchecked Sendable {
+final class SpikeSentinel: @unchecked Sendable {
     let sentinel: RoutespikeSentinel
 
     init?() {
@@ -180,9 +200,11 @@ private final class SpikeSentinel: @unchecked Sendable {
     }
 
     func detail() -> String { sentinel.detail() }
+
+    func listenOnOwnAddress() async -> String { await offMainValue { self.sentinel.listenOnOwnAddress() } }
 }
 
-private final class SpikeGateway: @unchecked Sendable {
+final class SpikeGateway: @unchecked Sendable {
     let gateway: RoutespikeGateway
 
     init?(_ lease: SpikeLease, mapURIs: Bool) {
@@ -211,7 +233,7 @@ private func offMainValue<Value: Sendable>(_ work: @escaping @Sendable () -> Val
 }
 
 /// What the test page's state() reports.
-private struct WebState {
+struct WebState {
     var time = -1.0
     var ready = -1
     var error = -1
@@ -226,6 +248,10 @@ private struct WebState {
     var play = "-"
     var audioContext = "-"
     var events = ""
+    /// Seconds from the page's start of a load to its first playing event.
+    var startup = -1.0
+    var hls = ""
+    var source = ""
 
     init() {}
 
@@ -245,21 +271,27 @@ private struct WebState {
         play = raw["play"] as? String ?? "-"
         audioContext = raw["audioContext"] as? String ?? "-"
         events = raw["events"] as? String ?? ""
+        startup = number("startup")
+        hls = raw["hls"] as? String ?? ""
+        source = raw["source"] as? String ?? ""
     }
 
     var line: String {
         "t \(shortSeconds(time)) ready \(ready) err \(error) \(paused ? "paused" : "running") buf \(shortSeconds(bufferedEnd)) "
             + "seek \(shortSeconds(seekStart))-\(shortSeconds(seekEnd)) \(size) play \(play) [\(events)]"
+            + (hls.isEmpty ? "" : " hls \(hls)")
     }
 }
 
 @MainActor
 final class RouteSpikeModel: ObservableObject {
-    @Published private(set) var header = "starting"
+    @Published var header = "starting"
     @Published private(set) var results: [String] = []
-    @Published private(set) var webs: [WKWebView] = []
+    @Published var webs: [WKWebView] = []
     @Published private(set) var cue = ""
     @Published private(set) var done = false
+    /// The AVPlayers of the key-route cases, each with a pane of its own.
+    @Published var players: [AVPlayer] = []
     /// Nobody watches or listens, so the screen may be dimmed.
     var unattended: Bool { configuration.selection != .ear }
     /// Pane A when it is an AVPlayer (the gateway and control cases).
@@ -267,12 +299,12 @@ final class RouteSpikeModel: ObservableObject {
     /// Pane B, always an ordinary AVPlayer that goes direct.
     let direct = AVPlayer()
 
-    private let configuration: RouteSpikeConfiguration
-    private var sentinel: SpikeSentinel?
+    let configuration: RouteSpikeConfiguration
+    var sentinel: SpikeSentinel?
     private var started = false
     private let startedAt = Date()
-    private var directInterruptions = 0
-    private var returns = 0
+    var directInterruptions = 0
+    var returns = 0
     private var observers: [any NSObjectProtocol] = []
 
     init(configuration: RouteSpikeConfiguration) {
@@ -287,7 +319,7 @@ final class RouteSpikeModel: ObservableObject {
         observe()
         setAudioSession(mixing: true)
         direct.volume = 0.3
-        if let url = URL(string: RouteSpikeSource.publicStream) {
+        if !configuration.selection.isKeyRoute, let url = URL(string: RouteSpikeSource.publicStream) {
             direct.replaceCurrentItem(with: AVPlayerItem(url: url))
             direct.actionAtItemEnd = .none
             direct.play()
@@ -300,6 +332,12 @@ final class RouteSpikeModel: ObservableObject {
     private func run() async {
         do {
             let domain = await findSentinelDomain()
+            if configuration.selection.isKeyRoute {
+                try await keyRouteCases(domain: domain)
+                note("matrix done")
+                done = true
+                return
+            }
             let peer = try await SpikePeer.start(domain: domain)
             note("peer started")
             let selection = configuration.selection
@@ -386,7 +424,7 @@ final class RouteSpikeModel: ObservableObject {
         return ""
     }
 
-    private func directRequests() -> String { sentinel?.report() ?? "not counted" }
+    func directRequests() -> String { sentinel?.report() ?? "not counted" }
 
     /// Stops a playing route, then asks for media the player does not have:
     /// past its buffer, in a fresh load, and in a fresh web view.
@@ -681,7 +719,7 @@ final class RouteSpikeModel: ObservableObject {
         await localCase(peer, name: "key, AVPlayer on the gateway, absolute URIs", source: server + "/abs/master.m3u8", web: false)
     }
 
-    private func resetCounts(_ peer: SpikePeer) {
+    func resetCounts(_ peer: SpikePeer) {
         peer.peer.reset()
         sentinel?.sentinel.reset()
     }
@@ -993,7 +1031,7 @@ final class RouteSpikeModel: ObservableObject {
         }
     }
 
-    private func fetch(_ session: URLSession, _ address: String = RouteSpikeSource.origin + "/moved-ping", timeout: Double = 15) async -> String {
+    func fetch(_ session: URLSession, _ address: String = RouteSpikeSource.origin + "/moved-ping", timeout: Double = 15) async -> String {
         defer { session.finishTasksAndInvalidate() }
         guard let url = URL(string: address) else { return "-" }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
@@ -1070,7 +1108,7 @@ final class RouteSpikeModel: ObservableObject {
         }
     }
 
-    private func session(_ lease: SpikeLease) -> URLSession {
+    func session(_ lease: SpikeLease) -> URLSession {
         let proxied = URLSessionConfiguration.ephemeral
         proxied.proxyConfigurations = [lease.proxy]
         return URLSession(configuration: proxied)
@@ -1078,13 +1116,14 @@ final class RouteSpikeModel: ObservableObject {
 
     // MARK: The web pane
 
-    private func makeWeb(_ lease: SpikeLease?) -> WKWebView {
+    func makeWeb(_ lease: SpikeLease?, schemes: [String: any WKURLSchemeHandler] = [:]) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         // A fresh store whose proxy is set before its first load.
         let store = WKWebsiteDataStore.nonPersistent()
         if let lease { store.proxyConfigurations = [lease.proxy] }
         configuration.websiteDataStore = store
         configuration.allowsInlineMediaPlayback = true
+        for (scheme, handler) in schemes { configuration.setURLSchemeHandler(handler, forURLScheme: scheme) }
         configuration.mediaTypesRequiringUserActionForPlayback = []
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.isInspectable = true
@@ -1094,7 +1133,7 @@ final class RouteSpikeModel: ObservableObject {
         return view
     }
 
-    private func endWeb() {
+    func endWeb() {
         for web in webs {
             web.stopLoading()
             web.loadHTMLString("", baseURL: nil)
@@ -1102,7 +1141,7 @@ final class RouteSpikeModel: ObservableObject {
         webs = []
     }
 
-    private func loadPage(_ view: WKWebView, from server: String = RouteSpikeSource.origin) async -> Bool {
+    func loadPage(_ view: WKWebView, from server: String = RouteSpikeSource.origin) async -> Bool {
         guard let url = URL(string: server + "/player.html") else { return false }
         view.load(URLRequest(url: url, timeoutInterval: 20))
         for _ in 0..<40 {
@@ -1112,11 +1151,11 @@ final class RouteSpikeModel: ObservableObject {
         return false
     }
 
-    private func script(_ view: WKWebView, _ body: String, _ arguments: [String: Any] = [:]) async -> Any? {
+    func script(_ view: WKWebView, _ body: String, _ arguments: [String: Any] = [:]) async -> Any? {
         try? await view.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: .page)
     }
 
-    private func webState(_ view: WKWebView) async -> WebState {
+    func webState(_ view: WKWebView) async -> WebState {
         guard let raw = await script(view, "return state()") as? [String: Any] else { return WebState() }
         return WebState(raw)
     }
@@ -1158,7 +1197,7 @@ final class RouteSpikeModel: ObservableObject {
 
     // MARK: AVPlayers
 
-    private func watchRouted(name: String, seconds: Int, played: Double) async -> Double {
+    func watchRouted(name: String, seconds: Int, played: Double) async -> Double {
         var origin: Double?
         var time = 0.0
         for second in 0..<seconds {
@@ -1173,7 +1212,7 @@ final class RouteSpikeModel: ObservableObject {
         return time
     }
 
-    private func playerLine(_ player: AVPlayer) -> String {
+    func playerLine(_ player: AVPlayer) -> String {
         guard let item = player.currentItem else { return "no item" }
         let status = switch item.status {
         case .readyToPlay: "ready"
@@ -1199,7 +1238,7 @@ final class RouteSpikeModel: ObservableObject {
 
     // MARK: Session, lifecycle and notes
 
-    private func setAudioSession(mixing: Bool) {
+    func setAudioSession(mixing: Bool) {
         let audio = AVAudioSession.sharedInstance()
         do {
             try audio.setCategory(.playback, mode: .moviePlayback, options: mixing ? [.mixWithOthers] : [])
@@ -1252,12 +1291,12 @@ final class RouteSpikeModel: ObservableObject {
 
     private func elapsed() -> Int { Int(Date().timeIntervalSince(startedAt)) }
 
-    private func begin(_ name: String) {
+    func begin(_ name: String) {
         header = name
         note("== \(name)")
     }
 
-    private func note(_ text: String) {
+    func note(_ text: String) {
         let line = "t=\(elapsed()) \(text)"
         routeLog(line)
         if let file = try? FileHandle(forWritingTo: Self.readout) {
@@ -1315,9 +1354,12 @@ struct RouteSpikeView: View {
             SwiftUI.Text("Route spike #1563 (developer only)")
                 .font(.caption.bold())
             HStack(spacing: 4) {
-                if model.webs.isEmpty {
+                if model.webs.isEmpty, model.players.isEmpty {
                     RoutePlayerSurface(player: model.routed)
                 } else {
+                    ForEach(model.players, id: \.self) { player in
+                        RoutePlayerSurface(player: player)
+                    }
                     ForEach(model.webs, id: \.self) { web in
                         RouteWebSurface(view: web)
                     }

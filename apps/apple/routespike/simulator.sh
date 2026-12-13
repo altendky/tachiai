@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Runs the route spike's follow-up cases, then its by-ear case, on a booted
-# Simulator and prints the readout, which carries states and counts only.
+# Runs the route spike's key-route cases (#1641) on a booted Simulator, whose
+# HLS key requests do not leave a route as an iPhone's do, and prints the
+# readout, which carries states and counts only.
 set -euo pipefail
 udid="$1"
 app="$(find "$HOME/Library/Developer/Xcode/DerivedData" -path '*Debug-iphonesimulator/Tachiai-iOS.app' -maxdepth 6 -type d | head -n 1)"
 xcrun simctl install "$udid" "$app"
 log="$(mktemp)"
-for case in followup ear; do
+for case in key-a key-de key-bc key-h key-app key-sound; do
   echo "##### $case"
   xcrun simctl launch --console --terminate-running-process "$udid" net.fstab.tachiai.ios \
     -tachiaiSpike route -tachiaiSpikeRouteCase "$case" > "$log" 2>&1 &

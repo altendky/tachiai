@@ -10,6 +10,7 @@
 		7D52CA01ED4FFCA873ED644E /* TachiaiApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472F936563973CFF2268D429 /* TachiaiApp.swift */; };
 		93ADE2511167A9596314159F /* TachiaiApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472F936563973CFF2268D429 /* TachiaiApp.swift */; };
 		5A1C0E3F7D2B4E6A8C9F1563 /* PlayerSpike.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1C0E3F7D2B4E6A8C9F1564 /* PlayerSpike.swift */; };
+		F1641B000000000000000002 /* KeyRouteSpike.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1641B000000000000000001 /* KeyRouteSpike.swift */; };
 		F1563B000000000000000002 /* RouteSpike.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1563B000000000000000001 /* RouteSpike.swift */; };
 		F1563B000000000000000004 /* Routespike.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1563B000000000000000003 /* Routespike.xcframework */; };
 		199CC72030B4B611DBF0FEC1 /* TachiaiUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 144126E5F125B1B96C28C4C1 /* TachiaiUITests.swift */; };
@@ -45,6 +46,7 @@
 		35D604EBCF642BAFF5F89D2A /* Tachiai-iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Tachiai-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		472F936563973CFF2268D429 /* TachiaiApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TachiaiApp.swift; sourceTree = "<group>"; };
 		5A1C0E3F7D2B4E6A8C9F1564 /* PlayerSpike.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerSpike.swift; sourceTree = "<group>"; };
+		F1641B000000000000000001 /* KeyRouteSpike.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyRouteSpike.swift; sourceTree = "<group>"; };
 		F1563B000000000000000001 /* RouteSpike.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteSpike.swift; sourceTree = "<group>"; };
 		F1563B000000000000000003 /* Routespike.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = Routespike.xcframework; path = routespike/build/Routespike.xcframework; sourceTree = SOURCE_ROOT; };
 		F1563B000000000000000005 /* SpikeDebug-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "SpikeDebug-Info.plist"; sourceTree = SOURCE_ROOT; };
@@ -96,6 +98,7 @@
 				472F936563973CFF2268D429 /* TachiaiApp.swift */,
 				5A1C0E3F7D2B4E6A8C9F1564 /* PlayerSpike.swift */,
 				F1563B000000000000000001 /* RouteSpike.swift */,
+				F1641B000000000000000001 /* KeyRouteSpike.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -283,6 +286,7 @@
 				93ADE2511167A9596314159F /* TachiaiApp.swift in Sources */,
 				5A1C0E3F7D2B4E6A8C9F1563 /* PlayerSpike.swift in Sources */,
 				F1563B000000000000000002 /* RouteSpike.swift in Sources */,
+				F1641B000000000000000002 /* KeyRouteSpike.swift in Sources */,
 				2FA5A7D5E7B412101CAFC1D5 /* TachiaiCore.swift in Sources */,
 				7E285DDE8BFFBBC56D5CAFD0 /* TachiaiModel.swift in Sources */,
 			);

@@ -3,6 +3,7 @@ package routespike
 import (
 	"net"
 	"net/http"
+	"strings"
 )
 
 // Sentinel answers direct requests. A public test domain whose names resolve
@@ -18,7 +19,7 @@ type Sentinel struct {
 // StartSentinel listens on port 443, the only port the route carries.
 func StartSentinel() (*Sentinel, error) {
 	s := &Sentinel{loopback: true}
-	origin, err := newOrigin(&s.counts, "")
+	origin, err := newOrigin(&s.counts, "unused.invalid")
 	if err != nil {
 		return nil, errPeer
 	}
@@ -39,6 +40,37 @@ func StartSentinel() (*Sentinel, error) {
 type loopbackListener struct {
 	net.Listener
 	counts *counters
+	// own is the device's own address, when this listener is on it.
+	own net.IP
+}
+
+// ListenOnOwnAddress also answers at the device's own private address on its
+// local network, and returns a public test domain whose names resolve there,
+// or nothing without such an address. Unlike the 127.0.0.1 names, nothing
+// treats these as special, and still no request leaves the device. Callers
+// from other machines are dropped.
+func (s *Sentinel) ListenOnOwnAddress() string {
+	device, err := net.InterfaceByName("en0")
+	if err != nil {
+		return ""
+	}
+	addresses, err := device.Addrs()
+	if err != nil {
+		return ""
+	}
+	for _, address := range addresses {
+		network, ok := address.(*net.IPNet)
+		if !ok || network.IP.To4() == nil || !network.IP.IsPrivate() {
+			continue
+		}
+		listener, err := net.Listen("tcp4", net.JoinHostPort(network.IP.String(), "443"))
+		if err != nil {
+			return ""
+		}
+		go s.server.Serve(&loopbackListener{Listener: listener, counts: &s.counts, own: network.IP})
+		return strings.ReplaceAll(network.IP.String(), ".", "-") + ".nip.io"
+	}
+	return ""
 }
 
 func (l *loopbackListener) Accept() (net.Conn, error) {
@@ -47,7 +79,7 @@ func (l *loopbackListener) Accept() (net.Conn, error) {
 		if err != nil {
 			return nil, err
 		}
-		if address, ok := socket.RemoteAddr().(*net.TCPAddr); ok && address.IP.IsLoopback() {
+		if address, ok := socket.RemoteAddr().(*net.TCPAddr); ok && (address.IP.IsLoopback() || l.own != nil && address.IP.Equal(l.own)) {
 			l.counts.add("connections", 1)
 			return socket, nil
 		}
@@ -63,6 +95,9 @@ func (s *Sentinel) Report() string { return s.counts.report() }
 
 // Detail says who asked directly for what since the last Reset.
 func (s *Sentinel) Detail() string { return s.counts.detail() }
+
+// Forms says what each viewer was given directly since the last Reset.
+func (s *Sentinel) Forms() string { return s.counts.forms() }
 
 // Reset clears the counts.
 func (s *Sentinel) Reset() { s.counts.reset() }

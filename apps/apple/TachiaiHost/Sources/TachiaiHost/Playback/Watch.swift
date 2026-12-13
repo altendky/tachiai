@@ -17,7 +17,7 @@ public protocol PlaybackAudio: AnyObject {
 @MainActor
 public final class Watch {
     /// One chosen stream and what became of it.
-    private final class Feed {
+    final class Feed {
         let stream: ChosenStream
         var session: (any FeedSession)?
         var startedMs: Int64 = 0
@@ -27,6 +27,16 @@ public final class Watch {
         var failure: FeedFailure?
         /// A retried feed that joins the one the user kept watching.
         var rejoins = false
+        /// It is opened again after a failure.
+        var retrying = false
+        /// Where the replay last was in this viewer.
+        var lastMs: Int64?
+        /// The seek to where the replay resumes.
+        var resume: ReplayResumeLoadState?
+        /// It resumes where an earlier viewer left it.
+        var resumedFromSaved = false
+        /// Where it did, for the notice.
+        var resumed: SideResumed?
 
         init(_ stream: ChosenStream) {
             self.stream = stream
@@ -39,33 +49,47 @@ public final class Watch {
     var changed: (() -> Void)?
     /// Playback ended by itself with the notice the streams screen shows.
     var ended: ((PlaybackNotice) -> Void)?
+    /// Something to say briefly.
+    var announced: ((String) -> Void)?
 
     private let open: @MainActor (ChosenStream) -> any FeedSession
     private let audio: any PlaybackAudio
-    private let nowMs: () -> Int64
+    let nowMs: () -> Int64
     private let limits = playbackLimits()
-    private var feeds: [FeedSide: Feed]
-    private var active = false
+    private(set) var feeds: [FeedSide: Feed]
+    private(set) var active = false
     /// The feeds should play: at the start, and from Play until Pause.
-    private var desiredPlaying = false
+    private(set) var desiredPlaying = false
+    /// What last decided that, and how often it was decided.
+    private var intent = PlaybackHealthIntent.startup
+    private(set) var intentRevision: Int64 = 0
     /// The status Play waits with, in place of the transport's.
-    private var waiting: ViewerStatus?
+    var waiting: ViewerStatus?
+    /// Nil: nothing is kept for the next viewer.
+    let memory: (any ViewingMemory)?
+    /// The pair's offset; nil for one feed.
+    let offset: PairOffset?
+    private let positions: WatchedPositions
+    private var announcesResume = false
     private var gains = viewerMixGains(mix: viewerMixDefault(), paired: true)
     private(set) var volumeFailed = false
     private var authorizationMs: Int64 = 0
     private var checkingAuthorization = false
-    private lazy var transport = FeedTransport(
+    private(set) lazy var transport = FeedTransport(
         paired: feeds.count == 2, nowMs: nowMs,
         allowed: { [unowned self] in active && desiredPlaying },
         acquireFocus: { [unowned self] in audio.acquire() })
 
     public init(
-        _ streams: ChosenStreams, audio: any PlaybackAudio, nowMs: @escaping () -> Int64,
+        _ streams: ChosenStreams, audio: any PlaybackAudio, memory: (any ViewingMemory)?, nowMs: @escaping () -> Int64,
         open: @escaping @MainActor (ChosenStream) -> any FeedSession
     ) {
         self.streams = streams
         self.audio = audio
+        self.memory = memory
         self.nowMs = nowMs
+        offset = if let a = streams.a, let b = streams.b { PairOffset(a, b) } else { nil }
+        positions = WatchedPositions(streams, memory: memory, nowMs: nowMs())
         self.open = open
         feeds = [:]
         for side in FeedSide.both { feeds[side] = streams[side].map(Feed.init) }
@@ -81,8 +105,9 @@ public final class Watch {
 
     var requestedPlaying: Bool { transport.playingRequested }
 
-    /// A skip, Live, Start over or Back to live holds the feeds.
-    var busy: Bool { transport.busy }
+    /// A move or an adjustment holds the feeds, or the saved offset is read,
+    /// changed or saved.
+    var busy: Bool { transport.busy || offset?.busy == true }
 
     /// A feed waits for media, also where it was just moved.
     var loading: Bool { transport.players.values.contains { $0.reading.sample?.ready == false && !$0.reading.ended } }
@@ -105,8 +130,10 @@ public final class Watch {
 
     /// Start over leaves a live feed where it is.
     private var startOverMovesReplays: Bool {
-        startOverMovesOnlyReplays(feeds: selected.compactMap { feeds[$0]?.stream.playback == .live ? .live : .replay })
+        startOverMovesOnlyReplays(feeds: playbacks)
     }
+
+    var playbacks: [PlaybackKind] { selected.compactMap { feeds[$0]?.stream.feed.kind } }
 
     /// The feed plays live, which Back to live may return.
     func live(_ side: FeedSide) -> Bool {
@@ -128,7 +155,8 @@ public final class Watch {
                 routeNotice: nil, routeMoving: false, accountCheck: nil, waiting: nil, canRetry: canRetry(side),
                 retrying: false, recovery: FeedPaneRecovery(attempt: nil, pending: false, exhausted: false),
                 failure: feed?.failure, notAiringCheckedAtEpochMs: nil, accountFailure: false,
-                prepared: feed?.prepared ?? false, resumeTargetMs: nil))
+                prepared: feed?.prepared ?? false,
+                resumeTargetMs: feed?.resumedFromSaved == true ? feed?.resume?.targetMs : nil))
     }
 
     // MARK: Running
@@ -136,11 +164,23 @@ public final class Watch {
     func start() {
         guard !active else { return }
         active = true
-        desiredPlaying = true
+        intend(true, .startup)
+        loadOffset()
+        positions.load { [weak self] in self?.tick() }
         audio.lost = { [weak self] in self?.focusLost() }
         for side in selected { prepare(side) }
         changed?()
     }
+
+    /// Whether the feeds should play, and why.
+    func intend(_ playing: Bool, _ reason: PlaybackHealthIntent) {
+        desiredPlaying = playing
+        intent = reason
+        intentRevision += 1
+    }
+
+    /// The user, another app or Stop holds the feeds.
+    var held: Bool { playbackIntentHoldsRecovery(intent: intent) }
 
     private func prepare(_ side: FeedSide) {
         guard let feed = feeds[side] else { return }
@@ -148,6 +188,7 @@ public final class Watch {
         feed.session = session
         feed.startedMs = nowMs()
         feed.liveMoveMs = nil
+        feed.resume = nil
         feed.prepared = false
         feed.failure = nil
         session.changed = { [weak self] in self?.tick() }
@@ -161,6 +202,9 @@ public final class Watch {
         for side in selected {
             guard let feed = feeds[side], let session = feed.session else { continue }
             let reading = session.player?.reading
+            if feed.prepared, feed.stream.playback == .replay, let ms = rememberedReplayPositionMs(sample: reading?.sample) {
+                feed.lastMs = ms
+            }
             if let failure = session.failure {
                 fail(side, failure)
             } else if feed.prepared {
@@ -174,9 +218,12 @@ public final class Watch {
             guard active else { return }
         }
         transport.poll()
+        processOffset()
         playWhenReady()
         checkAuthorization()
         changed?()
+        savePositions(force: false)
+        announceResume()
     }
 
     private func advance(_ side: FeedSide, _ feed: Feed, _ session: any FeedSession, _ sample: TimingSample?) {
@@ -184,10 +231,18 @@ public final class Watch {
         if sample == nil, now - feed.startedMs >= Int64(limits.preparationMs) {
             return fail(side, .reason(.preparationTimeout))
         }
+        var resumeStatus: ReplayResumeStatus?
+        if let resume = feed.resume {
+            let update = replayResumeLoadApply(state: resume, events: [ReplayResumeObservation(nowMs: now, sample: sample)])
+            feed.resume = update.state
+            resumeStatus = update.outcomes.first
+        }
         let step = feedPrepareStep(
             input: FeedPrepareInput(
-                replaySlot: feed.stream.playback == .replay, sample: sample, positionsLoading: false,
-                resumeTargetMs: nil, resumeStatus: nil, liveCatchUpStarted: feed.liveMoveMs != nil,
+                replaySlot: feed.stream.playback == .replay, sample: sample, positionsLoading: positions.loading(side),
+                resumeTargetMs: replayResumeTargetMs(
+                    retrying: feed.retrying, retryPositionMs: feed.lastMs, savedPositionMs: positions.saved[side]),
+                resumeStatus: resumeStatus, liveCatchUpStarted: feed.liveMoveMs != nil,
                 liveCatchUpExpired: feed.liveMoveMs.map { now - $0 >= Int64(limits.liveCatchUpMs) } ?? false))
         switch step {
         case .wait:
@@ -196,13 +251,22 @@ public final class Watch {
             fail(side, .reason(reason))
         case .seekResume(let targetMs):
             move(side, step, session.player?.seek(toMs: targetMs))
+            guard feed.failure == nil else { return }
+            feed.resume = replayResumeLoadStart(targetMs: targetMs, startedAtMs: now)
+            feed.resumedFromSaved = !(feed.retrying && feed.lastMs != nil)
         case .seekLiveDefault:
             feed.liveMoveMs = now
             move(side, step, session.player?.seekLiveDefault())
         case .prepared:
             feed.prepared = true
+            feed.retrying = false
+            if feed.resumedFromSaved, positions.saved[side] != nil, let target = feed.resume?.targetMs {
+                feed.resumed = SideResumed(side: side, positionMs: target, durationMs: sample?.durationMs ?? target)
+                announcesResume = true
+            }
+            positions.resumed(side)
             // It joins a feed that kept playing, also after Back to live.
-            if feed.rejoins, requestedPlaying { desiredPlaying = true }
+            if feed.rejoins, requestedPlaying { intend(true, .retryRejoin) }
             transport.set(session.player, for: side)
             volumeFailed = !transport.setVolume(gains)
         }
@@ -217,7 +281,7 @@ public final class Watch {
 
     private func playWhenReady() {
         let samples = transport.players.values.map(\.reading.sample)
-        guard desiredPlaying, !busy, !samples.isEmpty,
+        guard desiredPlaying, !transport.busy, transport.pair == nil || offset?.busy != true, !samples.isEmpty,
             samples.allSatisfy({ $0.map { $0.ready && !$0.playingAd } ?? false }),
             samples.contains(where: { $0?.playRequested != true })
         else { return }
@@ -226,7 +290,7 @@ public final class Watch {
 
     private func playAttached() {
         waiting = nil
-        guard !transport.players.isEmpty else { return }
+        guard !transport.players.isEmpty, transport.pair == nil || offset?.busy != true else { return }
         let joining = selected.first { feeds[$0]?.rejoins == true && transport.players[$0] != nil }
         let played: Bool
         if let side = joining, let peer = transport.players[side.other]?.reading, peer.sample?.playRequested == true {
@@ -242,8 +306,30 @@ public final class Watch {
                 fail(side, .reason(.liveWindowExpired))
                 return active && desiredPlaying
             }
+            if transport.oldestResume?.keepsOffset == false {
+                offset?.note(.resumedFromOldest, pair: transport.pair?.id)
+            }
         }
-        if !played { desiredPlaying = false }
+        if !played { intend(false, .playRefused) }
+    }
+
+    // MARK: Where the replays were left
+
+    /// Saves where the replays last were: now and then, and at once
+    /// when `force`d.
+    private func savePositions(force: Bool) {
+        positions.save(feeds.compactMapValues(\.lastMs), nowMs: nowMs(), force: force)
+    }
+
+    /// Once the resumed feeds play, says where they resumed.
+    private func announceResume() {
+        guard announcesResume, selected.allSatisfy({ feeds[$0]?.prepared == true || feeds[$0]?.failure != nil }), !busy,
+            transport.players.values.contains(where: { $0.reading.sample?.playing == true })
+        else { return }
+        announcesResume = false
+        if let notice = replayResumeNotice(resumed: selected.compactMap { feeds[$0]?.resumed }, pair: paired) {
+            announced?(replayResumeNoticeText(notice: notice).render())
+        }
     }
 
     private func checkAuthorization() {
@@ -272,8 +358,17 @@ public final class Watch {
 
     private func fail(_ side: FeedSide, _ failure: FeedFailure) {
         guard let feed = feeds[side], feed.failure == nil else { return }
+        let pair = transport.pair?.id
+        offset?.feedFailed(pair: pair)
+        let failed = feedFailurePlan(
+            input: FeedFailurePlanInput(
+                failure: failure, retryAvailable: canRetry(side), resumed: active, closing: false, explicitPlaybackHeld: held))
         feed.failure = failure
+        // Play again starts an ended replay from its beginning.
+        if failed.forgetReplayPosition { feed.lastMs = nil }
+        offset?.note(.baselineLost, pair: pair)
         feed.prepared = false
+        feed.retrying = false
         feed.rejoins = false
         waiting = nil
         transport.set(nil, for: side)
@@ -302,8 +397,14 @@ public final class Watch {
             request: FeedRetryRequest(
                 origin: .pane, failure: feed.failure, waiting: false, retryAvailable: canRetry(side), routeMoving: false,
                 retrying: false))
-        guard case .reopen = plan else { return }
-        feed.rejoins = transport.players[side.other]?.reading.sample?.playRequested == true
+        guard case .reopen(let forgets, let endsRecovery, _) = plan else { return }
+        if forgets { positions.forget([side]) }
+        let sibling = transport.players[side.other]?.reading.sample?.playRequested == true
+        offset?.retried(
+            desiredPlaying: desiredPlaying, siblingRequested: sibling, held: held, setsIncident: endsRecovery,
+            pair: transport.pair?.id)
+        feed.rejoins = sibling
+        feed.retrying = true
         prepare(side)
         changed?()
     }
@@ -311,62 +412,82 @@ public final class Watch {
     // MARK: Commands
 
     func play() {
-        desiredPlaying = true
+        cancelOffset(.play)
+        intend(true, .userPlay)
         playAttached()
         changed?()
     }
 
     func pause() {
-        desiredPlaying = false
-        endRejoins(.pause)
+        cancelOffset(.pause)
+        intend(false, .userPause)
         waiting = nil
         transport.pause()
+        savePositions(force: true)
         changed?()
     }
 
     /// Skips every feed by `deltaMs`, as far as they can together.
-    func skip(_ deltaMs: Int64) -> FeedMove { move(.skip(deltaMs: deltaMs)) { _ in .skip } }
+    func skip(_ deltaMs: Int64) -> FeedMove { move(.skip(deltaMs: deltaMs), drops: nil) { _ in .skip } }
 
     /// Returns the feeds to live: together, or each to its own live position
     /// when one fell out of its window.
     func goLive() -> FeedMove {
-        move(.live) { .live(moved: $0.moved && paired, keepsOffset: $0.plan.keepsOffset) }
+        move(.live, drops: .live) { .live(moved: $0.moved && paired, keepsOffset: $0.plan.keepsOffset) }
     }
 
     /// Back to the start: every feed by as much, or the replays beside a live
-    /// feed alone.
+    /// feed alone. Their saved positions are forgotten.
     func startOver() -> FeedMove {
-        guard startOverMovesReplays else { return skip(-.max) }
-        return move(.replayStart) { .replayStartOver(moved: $0.moved && paired, keepsOffset: $0.plan.keepsOffset) }
+        let moved = startOverMovesReplays
+            ? move(.replayStart, drops: .replayStartOver) {
+                .replayStartOver(moved: $0.moved && paired, keepsOffset: $0.plan.keepsOffset)
+            } : skip(-.max)
+        if moved.moved || moved.plan.outcome == .noChange { positions.forget(selected) }
+        return moved
     }
 
-    private func move(_ movement: PairMoveKind, _ action: (FeedMove) -> FeedRetryBurstAction) -> FeedMove {
+    /// `drops`: what the pair's offset is lost to when the feeds move by
+    /// different amounts.
+    private func move(
+        _ movement: PairMoveKind, drops cause: PairOffsetBaselineDrop?, _ action: (FeedMove) -> FeedRetryBurstAction
+    ) -> FeedMove {
+        guard offset?.busy != true else { return .unavailable() }
         let move = transport.move(movement)
         endRejoins(action(move))
+        if let cause, move.moved, !move.plan.keepsOffset, let pair = transport.pair {
+            offset?.note(.baselineDropped(cause: cause), pair: pair.id)
+        }
         return move
     }
 
     /// Returns one live feed to its live position. The feeds play on once it
     /// is there.
     func returnToLive(_ side: FeedSide) {
-        // Nothing plays them if it fails, as after Pause.
-        desiredPlaying = false
         endRejoins(.backToLive)
+        let before = transport.pair
+        offset?.note(.skipStartup, pair: before?.id)
+        // Nothing plays them if it fails, as after Pause.
+        intend(false, .backToLive)
         transport.catchUp(side)
+        if let before, transport.pair?.id == before.id, transport.pair?.dispatches != before.dispatches {
+            offset?.note(.baselineDropped(cause: .backToLive), pair: before.id)
+        }
         changed?()
     }
 
     /// A retried feed no longer joins the one that plays, if `action` ends
     /// that.
-    private func endRejoins(_ action: FeedRetryBurstAction) {
+    func endRejoins(_ action: FeedRetryBurstAction) {
         guard feedRetryBurstCancelled(action: action) else { return }
+        offset?.note(.burstsCancelled, pair: transport.pair?.id)
         for feed in feeds.values { feed.rejoins = false }
     }
 
     private func focusLost() {
         guard active else { return }
-        desiredPlaying = false
-        endRejoins(.focusLost)
+        cancelOffset(.focusLost)
+        intend(false, .focusLoss)
         waiting = nil
         transport.focusLost()
         for side in selected where transport.players[side]?.reading.sample?.playRequested == true {
@@ -383,8 +504,9 @@ public final class Watch {
 
     /// Ends every feed; the streams screen's line about it, if it has one.
     func stop(_ notice: PlaybackNotice) -> TachiaiCore.Text? {
+        savePositions(force: true)
         active = false
-        desiredPlaying = false
+        intend(false, .stop)
         for side in selected { transport.set(nil, for: side) }
         var confirmed = true
         for feed in feeds.values {

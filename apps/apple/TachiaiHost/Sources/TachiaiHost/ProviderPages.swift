@@ -9,7 +9,7 @@ public final class ProviderPages {
     public let accounts: TwitchAccounts
     public let picker: PickerModel
 
-    private let records: RecordStore
+    public let records: RecordStore
     private let exchange: any TwitchExchange
     private let wallMs: @Sendable () -> Int64
     private let monotonicMs: @Sendable () -> Int64

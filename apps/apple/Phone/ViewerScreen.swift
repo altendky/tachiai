@@ -10,11 +10,6 @@ struct ViewerScreen: View {
     @State private var measures = ViewerModel.Measures()
     /// The scrub bar, from the viewer's top left.
     @State private var scrubBar = CGRect.zero
-    @State private var trace: [String] = []
-
-    private func note(_ what: String) {
-        trace.append("\(Int(Date().timeIntervalSince1970 * 1000) % 100_000) \(what)")
-    }
 
     var body: some View {
         GeometryReader { space in
@@ -152,16 +147,12 @@ struct ViewerScreen: View {
             Slider(
                 value: Binding {
                     Double(position.seconds)
-                } set: { value in
-                    note("set \(value)")
-                    model.scrub(to: value)
+                } set: {
+                    model.scrub(to: $0)
                 }, in: 0...Double(position.end)
             ) {
-                note("held \($0)")
                 model.scrub(held: $0)
             }
-            .onChange(of: position.time) { note("row \($1)") }
-            .accessibilityIdentifier(trace.joined(separator: ";"))
             .tint(Palette.primary)
             .frame(height: 48)
             .onGeometryChange(for: CGRect.self) {

@@ -23,7 +23,9 @@ const NATIVE_FILES: [&str; 6] = [
     "https://abema.tv/_tachiai/native/utilities.js",
     "https://abema.tv/_tachiai/native/initialize.js",
 ];
-/// The historical fixed sample's program.
+/// The historical fixed sample's episode and channel, and its program.
+pub(super) const SAMPLE_EPISODE: &str = "394-72_s10_p8529";
+const SAMPLE_CHANNEL: &str = "abema-news";
 const SAMPLE_PROGRAM: &str = "https://api.abema.io/v1/video/programs/394-72_s10_p8529";
 const MODERN_CHANNELS: &str = "https://api.p-c3-e.abema-tv.com/v1/channels";
 const DEVICE_TYPE: &str = "https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId";
@@ -47,6 +49,65 @@ https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/ https://licen
 img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; \
 object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+/// The historical fixed sample a bootstrap run plays when it names no
+/// configured episode or channel (#1554).
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AbemaSampleIds {
+    pub episode_id: String,
+    pub channel_id: String,
+}
+
+/// The historical fixed sample: episode `394-72_s10_p8529` and channel
+/// `abema-news`.
+#[export]
+pub fn abema_sample_ids() -> AbemaSampleIds {
+    AbemaSampleIds {
+        episode_id: SAMPLE_EPISODE.to_owned(),
+        channel_id: SAMPLE_CHANNEL.to_owned(),
+    }
+}
+
+/// How long Android's cached playback waits on its bootstrap page and how
+/// often it looks (#1554). The page's own requests have
+/// [`crate::abema_request_limits`]; the saved account's acquisition has
+/// [`crate::abema_account_limits`]' `check_ms`.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaPreparationLimits {
+    /// From the start of preparation until the page's source is ready for
+    /// the native player, in milliseconds; later, preparation has timed
+    /// out.
+    pub readiness_ms: i64,
+    /// One read of the page's selected source and its binding, in
+    /// milliseconds.
+    pub source_selection_ms: i64,
+    /// How often a waiting host asks the page for its state, in
+    /// milliseconds.
+    pub helper_poll_ms: i64,
+    /// How often a playing slot's account, Premium and Chase authority are
+    /// checked again, in milliseconds.
+    pub account_monitor_ms: i64,
+    /// The page's source projection (binding, availability and timeline),
+    /// in UTF-16 units as the host receives it.
+    pub projection_units: i32,
+}
+
+/// How long Android's cached playback waits on its bootstrap page: 45 s to
+/// be ready and 10 s for one source read, asking every 100 ms; a playing
+/// slot's account is checked every 200 ms; the source projection is at
+/// most 24,000 units.
+#[export]
+pub fn abema_preparation_limits() -> AbemaPreparationLimits {
+    AbemaPreparationLimits {
+        readiness_ms: 45_000,
+        source_selection_ms: 10_000,
+        helper_poll_ms: 100,
+        account_monitor_ms: 200,
+        projection_units: 24_000,
+    }
+}
+
 /// The provider web app version the page reports as its client and the
 /// media token names.
 #[export]
@@ -54,7 +115,7 @@ pub fn abema_app_version() -> String {
     APP_VERSION.to_owned()
 }
 
-/// A configured ABEMA identity the app plays.
+/// An ABEMA identity: a configured one the app plays, or a series listing's.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AbemaIdentityKind {
@@ -64,10 +125,13 @@ pub enum AbemaIdentityKind {
     Channel,
     /// A broadcast slot, `channel/slot`: two channel identities.
     Slot,
+    /// A series, or a season or episode group under it: the episode
+    /// grammar (Android's `validAbemaSeriesId`).
+    Series,
 }
 
-/// Whether `id` is a configured identity of `kind` (the catalog and import
-/// grammar: an exact identity, never a URL or a recurring collection).
+/// Whether `id` is an identity of `kind` (the catalog and import grammar:
+/// an exact identity, never a URL or a recurring collection).
 #[export]
 pub fn abema_identity_valid(kind: AbemaIdentityKind, id: String) -> bool {
     identity_valid(kind, &id)
@@ -75,7 +139,7 @@ pub fn abema_identity_valid(kind: AbemaIdentityKind, id: String) -> bool {
 
 fn identity_valid(kind: AbemaIdentityKind, id: &str) -> bool {
     match kind {
-        AbemaIdentityKind::Episode => valid_id(id, 128),
+        AbemaIdentityKind::Episode | AbemaIdentityKind::Series => valid_id(id, 128),
         AbemaIdentityKind::Channel => valid_id(id, 64),
         AbemaIdentityKind::Slot => id
             .split_once('/')
@@ -626,6 +690,12 @@ mod tests {
             Some(CSP)
         );
         assert_eq!(abema_bootstrap_csp(run(Some("a"), Some("b"), None)), None);
+    }
+
+    #[test]
+    fn the_sample_program_is_the_sample_episode() {
+        assert!(SAMPLE_PROGRAM.ends_with(&format!("/{SAMPLE_EPISODE}")));
+        assert!(CSP.contains(SAMPLE_PROGRAM));
     }
 
     #[test]

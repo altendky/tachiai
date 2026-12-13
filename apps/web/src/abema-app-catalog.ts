@@ -12,7 +12,6 @@ export class AbemaAppChannelError extends Error {
     super('ABEMA channels unavailable.'); this.name = 'AbemaAppChannelError';
   }
 }
-const channelId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value);
 function fail(category: AbemaAppChannelFailure): never { throw new AbemaAppChannelError(category); }
 
 // The channel list is read by the shared core (#991), as on Android, which
@@ -22,7 +21,7 @@ function fail(category: AbemaAppChannelFailure): never { throw new AbemaAppChann
 // abema-app-series.ts also loads it to classify a refused metadata read.
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type AbemaChannelCore = Pick<Core, 'abemaChannelLookupId' | 'abemaChannelPage' | 'abemaChannelSearch' | 'abemaChannelStatusPlan' |
-  'abemaChannels' | 'abemaJsonContentType' | 'abemaMetadataReadFailure' | 'abemaRequestLimits' | 'abemaRequestUrl' | 'abemaResponseLimits' |
+  'abemaChannels' | 'abemaIdentityValid' | 'abemaJsonContentType' | 'abemaMetadataReadFailure' | 'abemaRequestLimits' | 'abemaRequestUrl' | 'abemaResponseLimits' |
   'abemaRetryAtMs' | 'catalogRetryAtMs' | 'catalogSearchQuery' | 'playbackLimits'>;
 let loadingCore: Promise<AbemaChannelCore> | undefined, loadedCore: AbemaChannelCore | undefined;
 export function loadAbemaChannelCore(): Promise<AbemaChannelCore> {
@@ -187,7 +186,10 @@ export class AbemaAppCatalog {
   }
   async refresh(resource: AppResource, signal?: AbortSignal): Promise<AbemaAppChannelEntry> {
     this.check(signal); this.snapshot = undefined;
-    if (!abemaAppExact(resource, ['kind', 'identity', 'intent']) || resource.kind !== 'channel' || resource.intent !== 'CHANNEL' || !channelId(resource.identity)) fail('INVALID_INPUT');
+    const core = loadedCore ?? await loadAbemaChannelCore(); this.check(signal);
+    // The channel by the shared core's identity grammar (#1554).
+    if (!abemaAppExact(resource, ['kind', 'identity', 'intent']) || resource.kind !== 'channel' || resource.intent !== 'CHANNEL' ||
+      typeof resource.identity !== 'string' || !core.abemaIdentityValid('channel', resource.identity)) fail('INVALID_INPUT');
     const found = (await this.channels(signal)).find(entry => entry.resource.identity === resource.identity); this.check(signal);
     if (!found) fail('NOT_FOUND'); return found;
   }

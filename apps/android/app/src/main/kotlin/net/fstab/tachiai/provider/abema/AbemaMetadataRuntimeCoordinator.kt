@@ -700,21 +700,5 @@ internal class AbemaMetadataRuntimeCoordinator(
         private const val BODY_RAW = 8192 * 6 + 2
         // One body chunk's page result: 262,144 units, each escaped at most 6 characters.
         private const val REPLY_CHUNK_RAW = 262_144 * 6 + 2
-        fun safeEpisodeTitle(title: String): Boolean {
-            if (title.length !in 1..160 || title != title.trim()) return false
-            var at = 0
-            while (at < title.length) {
-                val character = title[at++]
-                val codePoint = if (Character.isHighSurrogate(character)) {
-                    if (at == title.length || !Character.isLowSurrogate(title[at])) return false
-                    Character.toCodePoint(character, title[at++])
-                } else {
-                    if (Character.isLowSurrogate(character)) return false
-                    character.code
-                }
-                if (Character.isISOControl(codePoint) || Character.getType(codePoint) == Character.FORMAT.toInt()) return false
-            }
-            return true
-        }
     }
 }

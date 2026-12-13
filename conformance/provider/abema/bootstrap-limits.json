@@ -1,0 +1,17 @@
+{
+  "function": "abema_bootstrap_limits",
+  "description": "What Android's bootstrap reads back from its page beyond the provider answers (AbemaBootstrapDriver.kt, #1554).",
+  "cases": [
+    {
+      "name": "android",
+      "input": {},
+      "expected": {
+        "contextUnits": 1024,
+        "manifestQueryPairs": 64,
+        "replaySourceUnits": 12800,
+        "sampleChannelBytes": 1048576,
+        "sourceUnits": 2304
+      }
+    }
+  ]
+}

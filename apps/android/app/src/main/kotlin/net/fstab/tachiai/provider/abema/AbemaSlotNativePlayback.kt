@@ -19,7 +19,7 @@ import net.fstab.tachiai.platform.media.DASH_MANIFEST
 internal enum class AbemaSlotUriPolicy { ALLOWED, SIZE, AUTHORITY, USER_INFO, FRAGMENT, PATH, QUERY, SLOT_OWNER, SLOT_SOURCE }
 
 internal fun validAbemaSlotSourceOwner(channelId: String, slotId: String) =
-    validAbemaChannelIdentity(channelId) && Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}").matches(slotId)
+    validAbemaChannelIdentity(channelId) && AbemaSlotRequest.validId(slotId)
 
 // The selected catch-up manifest on the approved CDN family, with the legacy
 // selector's closed query. The owning JS binds t to its fresh media-token

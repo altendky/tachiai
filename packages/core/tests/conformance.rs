@@ -835,6 +835,7 @@ functions! {
     abema_approval_navigation_allowed(url);
     abema_cdn_host(host);
     abema_timeline_geometry();
+    abema_timeline_limits();
     abema_timeline_prefix(raw, kind, id);
     abema_timeline_sheet_url(prefix, index);
     abema_timeline_sprite_allowed(prefix, url);
@@ -913,6 +914,8 @@ functions! {
     abema_series_sections(body_text) -> Result;
     abema_series_contents(body_text) -> Result;
     abema_series_limits();
+    abema_series_child_valid(series_id, id);
+    abema_viewing_types_valid(viewing_types);
     abema_series_parent(resource);
     abema_series_request(parent, group, saved);
     abema_series_answers(request, answer);
@@ -939,8 +942,12 @@ functions! {
     abema_bootstrap_episode_source(url, episode_id, media_token);
     abema_bootstrap_channel_source(url, channel_id, media_token, modern, device_type_id);
     abema_bootstrap_slot_source(url, slot_id, media_token);
+    abema_bootstrap_limits();
     abema_app_version();
+    abema_sample_ids();
+    abema_preparation_limits();
     abema_identity_valid(kind, id);
+    abema_title_valid(text, kind);
     abema_bootstrap_csp(run);
     abema_device_type_id_valid(value);
     abema_modern_channels_url(division, device_type_id);

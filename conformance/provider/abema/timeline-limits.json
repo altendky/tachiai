@@ -1,0 +1,13 @@
+{
+  "function": "abema_timeline_limits",
+  "description": "How much of the timeline thumbnails a host reads (AbemaTimelineThumbnails.kt, #1554).",
+  "cases": [
+    {
+      "name": "android",
+      "input": {},
+      "expected": {
+        "sheetBytes": 2097152
+      }
+    }
+  ]
+}

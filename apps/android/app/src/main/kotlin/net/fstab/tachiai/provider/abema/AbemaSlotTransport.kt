@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.core.AbemaIdentityKind
 import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.provider.catalog.*
@@ -11,7 +12,8 @@ internal class AbemaSlotRequest(val channelId: String, val slotId: String) {
     fun url() = abemaUrl(AbemaRequest.Slot(slotId))
     override fun toString() = "AbemaSlotRequest(redacted)"
     companion object {
-        fun validId(id: String) = id.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}"))
+        // A channel or slot ID: the shared core's channel identity rule.
+        fun validId(id: String) = validAbemaIdentity(AbemaIdentityKind.CHANNEL, id)
         fun from(resource: CatalogResource): AbemaSlotRequest? {
             if (resource.providerId.value != "abema" || resource.kind != "slot" || resource.intent != CatalogIntent.BROADCAST) return null
             val parts = resource.identity.split('/')

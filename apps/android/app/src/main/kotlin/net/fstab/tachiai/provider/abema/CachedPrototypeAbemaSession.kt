@@ -88,8 +88,11 @@ import net.fstab.tachiai.core.abemaAccountFeedFailure
 import net.fstab.tachiai.core.abemaBootstrapFeedFailure
 import net.fstab.tachiai.core.abemaBundleFeedFailure
 import net.fstab.tachiai.core.abemaHelperState
+import net.fstab.tachiai.core.abemaPreparationLimits
+import net.fstab.tachiai.core.abemaSampleIds
 import net.fstab.tachiai.feature.presentation.toPrototype
 import net.fstab.tachiai.provider.catalog.CatalogResource
+import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_LIMITS
 import net.fstab.tachiai.provider.abema.account.AndroidAbemaAccountAccessClient
 import net.fstab.tachiai.provider.abema.account.AbemaAccountAccessIpc
 import net.fstab.tachiai.provider.abema.account.AbemaAccountCheckStats
@@ -109,6 +112,12 @@ import net.fstab.tachiai.platform.diagnostics.FailureCategory
 import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.platform.diagnostics.nativeObserver
 import net.fstab.tachiai.platform.diagnostics.nativeTransportObserver
+
+// How long preparation waits on the page and how often it looks, and the
+// historical sample a run without a configured item plays: the shared
+// core's (#1554).
+private val ABEMA_PREPARATION = abemaPreparationLimits()
+private val ABEMA_SAMPLE = abemaSampleIds()
 
 // Minimal app-owned bootstrap, not a provider player page. Each slot owns its
 // unchanged cached helper, instance account lease and fresh one-exchange CDM.
@@ -174,8 +183,8 @@ internal class CachedPrototypeAbemaSession(
     val channelPreparationDiagnostic get() = helperPreparationDiagnostic.takeIf { observeChannelPreparation }
     @Volatile var nativeReadinessDeadlineReached: Boolean = false
         private set
-    private val episodeId get() = episodeResource?.identity ?: "394-72_s10_p8529"
-    private val channelId get() = if (slotLinearAdmission.linearSelected) slotChannelId else channelResource?.identity ?: "abema-news"
+    private val episodeId get() = episodeResource?.identity ?: ABEMA_SAMPLE.episodeId
+    private val channelId get() = if (slotLinearAdmission.linearSelected) slotChannelId else channelResource?.identity ?: ABEMA_SAMPLE.channelId
     private val effectiveReplay get() = replay && !slotLinearAdmission.linearSelected
     private val modernChannelPreparation get() = observeModernChannelContext ||
         continuousSlotPlayback && accountStatus == AbemaAccountAccessIpc.Status.ACCOUNT
@@ -423,7 +432,7 @@ internal class CachedPrototypeAbemaSession(
                 fail(PrototypeFeedFailure(rememberHeldAccountRefusal(refusal))); return
             }
         }
-        handler.postDelayed({ monitorAccount(run) }, 200)
+        handler.postDelayed({ monitorAccount(run) }, ABEMA_PREPARATION.accountMonitorMs)
     }
 
     private fun emit(event: PrototypeFeedEvent) {
@@ -543,7 +552,7 @@ internal class CachedPrototypeAbemaSession(
         if (!active() || !budget.active) { fail(); return }
         emit(PrototypeFeedEvent.PREPARING)
         val run = revision.incrementAndGet()
-        val readinessDeadline = minOf(deadline, SystemClock.elapsedRealtime() + 45_000)
+        val readinessDeadline = minOf(deadline, SystemClock.elapsedRealtime() + ABEMA_PREPARATION.readinessMs)
         if (budget.isTimeBounded) handler.postDelayed({ if (!closed.get() && revision.get() == run)
             fail(PrototypeFeedFailure(PrototypeFailureReason.PLAYBACK_LIMIT)) }, budget.remainingMs)
         handler.postDelayed({ if (!closed.get() && revision.get() == run && !preparingNative) {
@@ -669,7 +678,7 @@ internal class CachedPrototypeAbemaSession(
                         .joinToString("") { "%02x".format(it.toInt() and 255) }
                     val client = AndroidAbemaAccountAccessClient(application, selectedOwner.instanceId,
                         selectedOwner.ownerProof, proof,
-                        if (budget.isTimeBounded) deadline else minOf(deadline, SystemClock.elapsedRealtime() + 30_000),
+                        if (budget.isTimeBounded) deadline else minOf(deadline, SystemClock.elapsedRealtime() + ABEMA_ACCOUNT_LIMITS.checkMs),
                         playback = true, continuousPlayback = !budget.isTimeBounded, canUse = {
                             !closed.get() && revision.get() == run && active() && budget.active &&
                                 SystemClock.elapsedRealtime() < deadline && selectedOwner.canContinue()
@@ -797,7 +806,7 @@ internal class CachedPrototypeAbemaSession(
             fail(PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_TIMEOUT), readinessDeadline = true); return
         }
         if (!allows(view.url) || !routeCurrent.get()) {
-            handler.postDelayed({ waitForHelper(run, readinessDeadline) }, 100); return
+            handler.postDelayed({ waitForHelper(run, readinessDeadline) }, ABEMA_PREPARATION.helperPollMs); return
         }
         view.evaluateJavascript("window['$name']?.status() || 'UNAVAILABLE'") { raw ->
             if (!current(run) || SystemClock.elapsedRealtime() >= readinessDeadline || !allows(view.url)) return@evaluateJavascript
@@ -815,13 +824,13 @@ internal class CachedPrototypeAbemaSession(
                             hostReadyRecorded = true; record(DiagnosticKey.STARTUP to "HOST_READY")
                         }
                         deliverAccount(run)
-                        handler.postDelayed({ waitForHelper(run, readinessDeadline) }, 100)
+                        handler.postDelayed({ waitForHelper(run, readinessDeadline) }, ABEMA_PREPARATION.helperPollMs)
                     }
                     AbemaHelperState.WAITING_SESSION, AbemaHelperState.WAITING_SOURCE, AbemaHelperState.UNAVAILABLE -> {
                         // The page waits for Kotlin to drive its media token and source.
                         if (state == AbemaHelperState.WAITING_SESSION && metadata?.phase == "MEDIA_TOKEN") bootstrapDriver(run).start()
                         if (!awaitingAccount) emit(PrototypeFeedEvent.WAITING_PROVIDER)
-                        handler.postDelayed({ waitForHelper(run, readinessDeadline) }, 100)
+                        handler.postDelayed({ waitForHelper(run, readinessDeadline) }, ABEMA_PREPARATION.helperPollMs)
                     }
                     else -> fail(helperFailure ?: PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_FAILED))
                 }
@@ -832,7 +841,7 @@ internal class CachedPrototypeAbemaSession(
     private fun bootstrapDriver(run: Long): AbemaBootstrapDriver = bootstrapDriver ?: AbemaBootstrapDriver(
         source = when {
             slotResource != null -> AbemaBootstrapSource.Slot(slotChannelId, slotId, continuousSlotPlayback)
-            !replay -> AbemaBootstrapSource.Channel(channelResource?.identity ?: "abema-news", channelResource != null,
+            !replay -> AbemaBootstrapSource.Channel(channelResource?.identity ?: ABEMA_SAMPLE.channelId, channelResource != null,
                 observeChannelPreparation, observeModernChannelContext)
             else -> AbemaBootstrapSource.Replay(episodeId, episodeResource != null)
         },
@@ -884,7 +893,7 @@ internal class CachedPrototypeAbemaSession(
             try {
                 check(current(run) && workerOwned() && CookieHandler.getDefault() == null)
                 nativePreparationEvidence.observe(AbemaNativePreparationPhase.SOURCE_SELECT, true)
-                val uri = selectedSource(run, minOf(deadline, SystemClock.elapsedRealtime() + 10_000))
+                val uri = selectedSource(run, minOf(deadline, SystemClock.elapsedRealtime() + ABEMA_PREPARATION.sourceSelectionMs))
                     ?: throw IllegalStateException()
                 val requests = BoundedMediaRequests(checkNotNull(budget).child(), { current(run) && it == uri }, { event, code ->
                     record(DiagnosticKey.MANIFEST to event, DiagnosticKey.CODE to code)
@@ -905,7 +914,7 @@ internal class CachedPrototypeAbemaSession(
                     catch (error: Throwable) { failCleanup(CachedCleanupPart.SOURCE_CLOSE); throw error }
                 }
                 nativePreparationEvidence.observe(AbemaNativePreparationPhase.SOURCE_RECHECK, current(run))
-                check(current(run) && workerOwned() && selectedSource(run, minOf(deadline, SystemClock.elapsedRealtime() + 10_000)) == uri)
+                check(current(run) && workerOwned() && selectedSource(run, minOf(deadline, SystemClock.elapsedRealtime() + ABEMA_PREPARATION.sourceSelectionMs)) == uri)
                 nativePreparationEvidence.observe(AbemaNativePreparationPhase.NATIVE_DISPATCH, true)
                 handler.post {
                     if (!current(run) || !allows(view.url)) return@post
@@ -1068,7 +1077,7 @@ internal class CachedPrototypeAbemaSession(
                 "timeline: h?.timelineThumbnails?.() || null}); })()") { raw ->
                 if (!current(run) || SystemClock.elapsedRealtime() >= sourceDeadline || !allows(view.url)) completion.complete(null)
                 else {
-                    val projection = runCatching { org.json.JSONObject(quoted(raw, 24_000) ?: "") }.getOrNull()
+                    val projection = runCatching { org.json.JSONObject(quoted(raw, ABEMA_PREPARATION.projectionUnits) ?: "") }.getOrNull()
                     val selected = projection?.opt("binding") as? String
                     val slotBinding = if (slotResource != null)
                         parseAbemaSlotPlaybackBinding(selected, slotChannelId, slotId,

@@ -1,0 +1,17 @@
+{
+  "function": "abema_preparation_limits",
+  "description": "How long Android's cached playback waits on its bootstrap page and how often it looks (CachedPrototypeAbemaSession.kt, #1554).",
+  "cases": [
+    {
+      "name": "android",
+      "input": {},
+      "expected": {
+        "accountMonitorMs": 200,
+        "helperPollMs": 100,
+        "projectionUnits": 24000,
+        "readinessMs": 45000,
+        "sourceSelectionMs": 10000
+      }
+    }
+  ]
+}

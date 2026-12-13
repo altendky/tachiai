@@ -115,7 +115,7 @@ class AbemaSeriesMetadataDeviceTest {
                 entry.resource.providerId == ProviderId("abema") && (entry.resource.kind == "episode" &&
                     entry.resource.intent == CatalogIntent.VIDEO && validAbemaSeriesId(entry.resource.identity) ||
                     AbemaSlotRequest.from(entry.resource) != null) &&
-                    safeAbemaSeriesText(entry.title, 160) && entry.availability == CatalogAvailability.UNKNOWN &&
+                    safeAbemaSeriesText(entry.title) && entry.availability == CatalogAvailability.UNKNOWN &&
                     entry.scheduledStartEpochMs == null
             }
         val firstPage = (first as? CatalogResult.Value)?.value

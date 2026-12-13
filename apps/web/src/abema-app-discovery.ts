@@ -50,7 +50,6 @@ async function document<T>(read: AbemaAppRead, kind: 'schedule' | 'search', requ
   try { return parse(reply.body); } catch { throw new AppCatalogError('TEMPORARY'); }
 }
 
-const slotId = (value: string) => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value);
 const key = (entry: Entry) => ({ provider: 'abema', kind: entry.resource.kind, identity: entry.resource.identity, intent: entry.resource.intent });
 
 // The timetable's broadcasts, as Android's AbemaScheduleCatalog: one snapshot
@@ -64,9 +63,10 @@ export class AbemaAppScheduleCatalog {
   private readonly life = new AbortController();
   constructor(private readonly reads: AbemaAppGuestReads = abemaAppGuestReads) {}
   async browse(channel: string | undefined, cursor: string | undefined, signal: AbortSignal): Promise<AppCatalogPage> {
-    if (channel !== undefined && !slotId(channel)) { this.clear(); throw new AppCatalogError('INVALID_INPUT'); }
-    if (this.closed || signal.aborted) throw new AppCatalogError('ACCESS_REQUIRED');
+    // A channel by the shared core's identity grammar (#1554).
     const core = await loadAbemaProviderCore();
+    if (channel !== undefined && !core.abemaIdentityValid('channel', channel)) { this.clear(); throw new AppCatalogError('INVALID_INPUT'); }
+    if (this.closed || signal.aborted) throw new AppCatalogError('ACCESS_REQUIRED');
     let snapshot: { entries: Entry[]; offset: number };
     if (cursor === undefined) {
       this.clear(); const local = this.revision;

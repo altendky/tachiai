@@ -51,7 +51,6 @@ const guestPhase = (phase: AbemaAppGuestPhase): PlaybackFailurePhase | undefined
   phase === 'closed' ? undefined : phase === 'ready' || phase === 'source' ? 'source' : phase;
 const user = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(value);
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value);
-const id = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value);
 
 export function validateAbemaAppBrowser(value: unknown): AbemaAppBrowserContext {
   if (!abemaAppExact(value, ['userAgent', 'platform', 'vendor', 'maxTouchPoints', 'osLang', 'osTimezone']) ||
@@ -400,11 +399,13 @@ export class AbemaAppGuest {
   // whole seconds leave.
   async replayLengths(slots: readonly AbemaAppReplaySlot[]): Promise<{ seconds: (number | undefined)[]; unread: number }> {
     this.active();
+    const provider = await loadAbemaProviderCore(); this.active();
+    // Each slot's channel and slot IDs by the shared core's grammar (#1554).
+    const id = (value: unknown) => typeof value === 'string' && provider.abemaIdentityValid('channel', value);
     if (!this.options.lengths || this.sourceUsed || this.state.phase !== 'ready' || !this.#context || !this.#runtime ||
       !slots.length || slots.length > 20 || slots.some(slot => !id(slot.channelId) || !id(slot.slotId)) ||
       new Set(slots.map(slot => slot.channelId + '/' + slot.slotId)).size !== slots.length) throw refused();
     this.sourceUsed = true;
-    const provider = await loadAbemaProviderCore(); this.active();
     const context = this.#context, runtime = this.#runtime, began = this.tokenRequested ?? performance.now();
     const bearer = { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer }, manifestBytes = provider.dashManifestLimits().bytes;
     const requestMs = provider.replayLengthLimits().abemaRequestMs;

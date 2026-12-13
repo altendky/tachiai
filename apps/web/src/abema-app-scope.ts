@@ -4,8 +4,11 @@ export interface AbemaAppReplayScope { readonly mode: 'app'; readonly sourceId: 
 // A configured live channel, or a broadcast slot on its channel (#885).
 export interface AbemaAppLiveScope { readonly mode: 'live'; readonly sourceId: string; readonly channelId: string; readonly slotId?: string }
 export type AbemaAppScope = AbemaAppReplayScope | AbemaAppLiveScope;
-export const abemaAppEpisode = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,255}$/.test(value);
-// Android's configured channel and slot identity grammar.
+// The shared core's configured episode, channel and slot identity grammar
+// (abemaIdentityValid, as Android's): an episode of at most 128 characters,
+// a channel or slot of at most 64 (#1554). Kept here because the provider
+// frame, which cannot run the core, validates its scope with it too.
+export const abemaAppEpisode = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value);
 export const abemaAppLiveId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value);
 const sourceId = (value: unknown): value is string => {
   const id = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';

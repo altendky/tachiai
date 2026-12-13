@@ -4,6 +4,7 @@ import java.net.URI
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.core.abemaTimelineGeometry
+import net.fstab.tachiai.core.abemaTimelineLimits
 import net.fstab.tachiai.core.abemaTimelinePrefix
 import net.fstab.tachiai.core.abemaTimelineSheetUrl
 import net.fstab.tachiai.core.abemaTimelineSpriteAllowed
@@ -18,7 +19,8 @@ import net.fstab.tachiai.presentation.sheets
 // one tile per 10 s. Verified by fetching sprites on 2026-11-24; the host
 // returns them without cookies or tokens (JPEG bytes despite the extension).
 // The prefix check, sheet layout and sprite allowlist are the shared core's
-// (#991); the host's resizer query asks for a 1280-wide sheet of about 80 KB.
+// (#991), and so is the most of a sheet read (#1554); the host's resizer
+// query asks for a 1280-wide sheet of about 80 KB.
 internal typealias AbemaTimelineKind = net.fstab.tachiai.core.AbemaTimelineKind
 
 // The bootstrap's prefix, bound to the selected slot or program, or null.
@@ -36,6 +38,6 @@ internal fun abemaScrubPreviewSource(prefix: String, open: (URL) -> HttpsURLConn
     val sheets = abemaTimelineSheets(prefix)
     return ScrubPreviewSource("abema:$prefix", resolve = { sheets }) { url ->
         require(allowedAbemaTimelineSprite(prefix, url))
-        boundedHttpsGet(open, URI(url), 2 * 1024 * 1024, "image/*")
+        boundedHttpsGet(open, URI(url), abemaTimelineLimits().sheetBytes, "image/*")
     }
 }

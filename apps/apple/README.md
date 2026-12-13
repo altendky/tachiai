@@ -82,6 +82,13 @@ keeps the records.
 | `TwitchGrantStore` | Its encrypted record, changed only from the record it read |
 | `TwitchAccountModel` | What the account's section of the page shows |
 
+`TachiaiHost/Sources/TachiaiHost/Streams/` finds the account's streams and keeps
+the configured ones. The core's session (`findStreamsNext`) decides what is
+read, kept and shown; `StreamManagement` hosts it for the page.
+`TwitchListings` reads its lists: Following, Live channels, a search, a
+channel's videos and Continue watching, which is offered only after Twitch
+refused a made-up token and answered the account's own.
+
 Each request to Twitch has its own connection, as on Android: one kept from
 before iOS suspended the app may be dead, and a sign-in's poll or a refresh sent
 over it would be lost. When the app returns from the browser before its network
@@ -103,8 +110,9 @@ Android, and never a token, code, address or account name. With the phone set up
 lines that begin with `TachiaiTwitchAuth`.
 
 Cancel stops a check like leaving does: a refresh that has begun finishes, and
-every other request stops. The page then shows the saved account, and checks it
-again when the user returns to the page or chooses Validate. The background time a refresh runs in is
+every other request stops. The page then shows the saved account, its lists say
+that it is not verified, and it is checked again when the user returns to the
+page or chooses Validate or a notice's Retry. The background time a refresh runs in is
 `BackgroundTime.phone` (`Phone/BackgroundTime.swift`). `TestPages.swift` has the Debug builds' stand-in for Twitch, which answers
 `-test-accounts <path>`: a UI test then connects, adds streams and watches the
 replay at that path without reaching a provider.
@@ -120,7 +128,7 @@ the device's VPN.
 | --- | --- |
 | `RoutesModel` | What the Routes page shows: an import, its preview and the saved routes |
 | `SavedRoutes` | The model's inventory in its encrypted record |
-| `RouteFile` | Reads a chosen or opened file where it is. A copy that iOS left in the app's inbox is deleted once it is read |
+| `RouteFiles` | Reads a chosen or opened file where it is. A copy that iOS left in one of the app's inboxes is deleted once its import ends; one that stayed is deleted when Routes opens or at the next launch |
 | `RouteEngineOwner`, `OpenRoute` | The started routes, with at most one WireGuard engine for a pair of keys, and one use of a route until it is closed |
 | `RouteBridge` | What the native bridge does; `NativeRoutes` in `RouteBridge/` is the Go one |
 
@@ -152,7 +160,7 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | `PairOffset` | The pair's offset: applied, undone, restored after a retry and saved. `WatchTiming.swift` carries it out on the feeds |
 | `WatchedPositions` | Where each replay was left, to resume there |
 | `ViewingMemory` | Where both are kept: the app's `RecordStore` |
-| `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`, its Timing panel in `ViewerTiming.swift`. `Phone/ViewerScreen.swift` measures and draws it |
+| `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`, its Timing and Status panels in `ViewerTiming.swift` and `ViewerStatusPanel.swift`. `Phone/ViewerScreen.swift` measures and draws it |
 | `ScrubPreviewLoader` | The pictures shown while scrubbing a replay, from a `ScrubPreviewSource` such as `TwitchScrubPreviews` |
 
 Watch opens the viewer with the streams screen's `ChosenStreams` and the

@@ -82,6 +82,13 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertTrue(player.setPlaying(true))
         XCTAssertEqual(sample?.playRequested, true)
         try await wait("playing") { sample?.playing == true && sample?.positionMs ?? 0 > 500 }
+        try await wait("its formats") { player.quality?.video != nil && player.quality?.audio != nil }
+        let quality = try XCTUnwrap(player.quality)
+        print("AVPLAYER replay quality: \(qualityDetailsText(details: qualityDetails(input: quality)).render())")
+        XCTAssertEqual(quality.video?.codec, .avc)
+        XCTAssertEqual(Double(quality.video?.width ?? 0) / Double(quality.video?.height ?? 1), 16.0 / 9, accuracy: 0.01)
+        XCTAssertEqual(quality.audio?.codec, .aac)
+        XCTAssertEqual(quality.audio?.sampleRateHz, 22_050)
 
         XCTAssertEqual(player.seek(toMs: 30_000), .requested(targetMs: 30_000))
         XCTAssertEqual(sample?.ready, false)
@@ -137,6 +144,25 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertNil(player.failure)
     }
 
+    func testAStreamsVariantsAreItsQualityAlternatives() async throws {
+        server = try LiveServer()
+        _ = try await server.start()
+        player = AVFeedPlayer(FeedMedia(address: server.variants, kind: .replay))
+        try await wait("ready") { sample?.ready == true }
+        XCTAssertTrue(player.setPlaying(true))
+        try await wait("its variants and formats") {
+            let quality = player.quality
+            return quality?.controls.first?.options.count == 2 && quality?.video != nil
+        }
+        let quality = try XCTUnwrap(player.quality)
+        print("AVPLAYER variants quality: \(qualityDetailsText(details: qualityDetails(input: quality)).render())")
+        let options = quality.controls.first?.options ?? []
+        XCTAssertEqual(Set(options.map(\.height)), [1_080, 90])
+        XCTAssertEqual(Set(options.map(\.bitrateBps)), [1_200_000, 600_000])
+        XCTAssertTrue(options.allSatisfy { $0.codec == .avc })
+        XCTAssertEqual(quality.video?.height, 90)
+    }
+
     // MARK: Live
 
     func testALiveStreamReadsAsTheCoreTakesIt() async throws {
@@ -171,6 +197,13 @@ final class AVFeedPlayerTests: XCTestCase {
         log("live playing")
 
         // Paused near the window's start, the window leaves it behind.
+        // What it plays is read from its tracks; a playlist of one stream has
+        // no variants.
+        XCTAssertNotNil(player.quality)
+        let until = Date().addingTimeInterval(10)
+        while player.quality?.video == nil, Date() < until { try await Task.sleep(for: .milliseconds(200)) }
+        print("AVPLAYER live quality: \(player.quality.map { qualityDetailsText(details: qualityDetails(input: $0)).render() } ?? "nil")")
+
         XCTAssertNotNil(player.seek(toMs: 2_000).movesToMs)
         try await wait("the seek back") { sample?.ready == true }
         XCTAssertTrue(player.setPlaying(false))

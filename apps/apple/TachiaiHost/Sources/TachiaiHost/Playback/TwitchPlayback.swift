@@ -59,11 +59,14 @@ public struct TwitchAnswer: Sendable, Redacted {
     public let body: String?
     /// Its `Ratelimit-Reset` header.
     public let rateReset: String?
+    /// Its `Content-Type` header.
+    public let contentType: String?
 
-    public init(status: Int32, body: String?, rateReset: String? = nil) {
+    public init(status: Int32, body: String?, rateReset: String? = nil, contentType: String? = nil) {
         self.status = status
         self.body = body
         self.rateReset = rateReset
+        self.contentType = contentType
     }
 }
 

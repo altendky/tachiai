@@ -5,9 +5,12 @@ import TachiaiHost
 /// A page opened from the streams screen.
 enum Page: Hashable {
     case routes
+    /// An import's preview, on the Routes page.
+    case routePreview(UUID)
     case providers
-    /// A Twitch instance's page.
-    case provider(String)
+    /// The open Twitch instance's page: 0, and one more for each listing that
+    /// was opened from another.
+    case provider(step: Int)
     case licenses
     case notice(path: String, label: String)
 }
@@ -30,9 +33,14 @@ struct StreamsScreen: View {
     /// The app is on screen, and the accounts know it.
     @State private var foreground = false
     @State private var pages: [Page] = []
+    /// The provider whose page is open.
+    @State private var provider: ProviderPage?
+    @State private var addingLink = false
     @State private var viewer: ViewerModel?
     /// What playback returned with.
     @State private var returned: String?
+
+    private var routes: RoutesModel { Self.providers.routes }
 
     /// The streams screen itself is in front.
     private var front: Bool { foreground && pages.isEmpty && viewer == nil }
@@ -56,10 +64,18 @@ struct StreamsScreen: View {
             if front { await Self.providers.picker.refresh() }
         }
         // A route's configuration, opened or shared in another app.
-        .onOpenURL { file in
-            guard file.isFileURL else { return }
-            Self.providers.routes.open(file)
-            if pages.last != .routes { pages = [.routes] }
+        .onOpenURL { if $0.isFileURL { importRoute($0) } }
+        .task { await Self.providers.routes.launched() }
+        .onChange(of: pages.contains(.routes)) { _, open in if open { routes.opened() } else { routes.closed() } }
+        // An import's preview is in front until Back discards it.
+        .onChange(of: routes.draft?.id) { before, draft in
+            if let before { pages.removeAll { $0 == .routePreview(before) } }
+            if let draft, pages.contains(.routes) { pages.append(.routePreview(draft)) }
+        }
+        .onChange(of: pages) { before, now in
+            if let draft = routes.draft?.id, before.contains(.routePreview(draft)), !now.contains(.routePreview(draft)) {
+                routes.discard()
+            }
         }
         #if DEBUG
         .onAppear { if let viewing = Viewing.test { watch(viewing) } }
@@ -74,21 +90,67 @@ struct StreamsScreen: View {
         }
     }
 
+    /// Reads the file with the Routes page in front, as Android opens its own
+    /// over whatever is there. That ends the viewer, as leaving the app does.
+    private func importRoute(_ file: URL) {
+        viewer?.background()
+        addingLink = false
+        routes.open(file)
+        if !pages.contains(.routes) { pages.append(.routes) }
+    }
+
     private var picking: some View {
         NavigationStack(path: $pages) {
             streams
                 .navigationDestination(for: Page.self) { page in
                     switch page {
-                    case .routes: RoutesPage(model: Self.providers.routes)
+                    case .routes: RoutesPage(model: routes, previews: false)
+                    case .routePreview(let draft): RoutesPage(model: routes, previews: true).id(draft)
                     case .providers:
-                        ProvidersPage(pages: Self.providers, routes: { pages.append(.routes) }) { pages.append(.provider($0)) }
-                    case .provider(let instance): TwitchPage(page: Self.providers.page(instance)) { pages = [.providers] }
+                        ProvidersPage(pages: Self.providers, routes: { pages.append(.routes) }) {
+                            openProvider(Self.providers.page($0))
+                        }
+                    case .provider(let step): if let provider { steps(provider, step) }
                     case .licenses: LicensesPage()
                     case .notice(let path, let label): NoticePage(path: path, label: label)
                     }
                 }
         }
         .tint(Palette.primary)
+        // The session decides which listings Back returns to.
+        .onChange(of: provider?.streams?.steps ?? 0) { _, steps in
+            guard let first = pages.firstIndex(of: .provider(step: 0)) else { return }
+            // The Routes page may have opened over them for a file.
+            let over: ArraySlice<Page> = pages.firstIndex(of: .routes).map { $0 > first ? pages[$0...] : [] } ?? []
+            pages = Array(pages[..<first]) + (0...steps).map { Page.provider(step: $0) } + over
+        }
+        .onChange(of: pages) { _, now in
+            if case .provider(let step)? = now.last { provider?.streams?.back(to: step) }
+        }
+        .onChange(of: foreground) { _, here in
+            guard let provider else { return }
+            if here { Task { await provider.enter() } } else { provider.leave() }
+        }
+        .onChange(of: provider?.streams?.link != nil) { _, open in addingLink = open }
+        .sheet(isPresented: $addingLink, onDismiss: { provider?.streams?.dismissLink() }) {
+            if let streams = provider?.streams { AddLinkSheet(streams: streams) }
+        }
+    }
+
+    private func openProvider(_ page: ProviderPage) {
+        provider = page
+        pages.append(.provider(step: 0))
+        Task { await page.enter() }
+    }
+
+    private func steps(_ page: ProviderPage, _ step: Int) -> some View {
+        TwitchPage(page: page, step: step) { pages = [.providers] }
+            .onDisappear {
+                // Another step may be in front of this one.
+                if provider === page, pages.contains(.provider(step: 0)) { return }
+                page.closed()
+                if provider === page { provider = nil }
+            }
     }
 
     private var streams: some View {

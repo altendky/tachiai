@@ -9,7 +9,9 @@ import TachiaiCore
 @Observable
 public final class RoutesModel {
     /// An imported route, which is not saved until it has a name.
-    public struct Draft: Redacted, Sendable {
+    public struct Draft: Redacted, Sendable, Identifiable {
+        /// Another for each import.
+        public let id = UUID()
         let route: ParsedRoute
         /// What the preview shows; its keys and credentials stay hidden.
         public let details: String
@@ -30,7 +32,7 @@ public final class RoutesModel {
     public private(set) var message: String?
 
     @ObservationIgnored private let saved: SavedRoutes
-    @ObservationIgnored private let read: @Sendable (URL) async throws -> Data
+    @ObservationIgnored private let files: RouteFiles
     @ObservationIgnored private let importMs: Int64
     @ObservationIgnored private var shown = false
     /// Counts what the user did; an answer to anything earlier is dropped.
@@ -42,12 +44,11 @@ public final class RoutesModel {
     @ObservationIgnored private var listed = 0
 
     init(
-        records: RecordStore, importMs: Int64 = nativeHostLimits().connectionImportMs,
-        read: @escaping @Sendable (URL) async throws -> Data = { try await RouteFile.read($0) }
+        records: RecordStore, files: RouteFiles = .app, importMs: Int64 = nativeHostLimits().connectionImportMs
     ) {
         saved = SavedRoutes(records: records)
+        self.files = files
         self.importMs = importMs
-        self.read = read
     }
 
     /// What the page's help says, and the formats its entry field takes.
@@ -59,10 +60,18 @@ public final class RoutesModel {
 
     // MARK: The page
 
+    /// The app started. Copies of files an earlier launch left are deleted,
+    /// once a file this launch was opened with has been read or given up.
+    public func launched() async {
+        try? await Task.sleep(for: .milliseconds(importMs))
+        files.clearCopies()
+    }
+
     /// The page opened, perhaps for a file that is already being read.
     public func opened() {
         guard !shown else { return }
         shown = true
+        files.clearCopies()
         if !busy, draft == nil, message == nil { message = Self.line(.readyToImport) }
         refresh()
     }
@@ -78,7 +87,8 @@ public final class RoutesModel {
 
     /// Reads a file the user chose, or opened in the app.
     public func open(_ file: URL) {
-        let own = load { [read] in try await read(file) }
+        files.expect(file)
+        let own = load { [files] in try await files.read(file) }
         Task {
             try? await Task.sleep(for: .milliseconds(importMs))
             guard action == own, busy else { return }

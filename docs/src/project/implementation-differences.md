@@ -371,17 +371,19 @@ surfaces.
 
 The iPhone/iPad app, in `apps/apple` (its `README.md` describes the parts), has
 the streams screen, the Routes page, the Providers list, a Twitch provider's
-page with its account and Add link, the viewer, and the Open-source licenses
-pages. Its menu has no Screen sharing or Developer tools, because those pages do
-not exist there yet. Saved routes cannot be chosen for a provider yet, and every
-provider uses the System network. Providers cannot be added,
+page with its account, Add link and Find streams, the viewer, and the
+Open-source licenses pages. There, a listing opened from another is one more page
+of the system's navigation, so that its Back and edge swipe return to the list
+first, as Android's Back does. Its menu has no Screen sharing or Developer tools,
+because those pages do not exist there yet. Saved routes cannot be chosen for a
+provider yet, though the Routes page's help says they can, and every provider
+uses the System network. Providers cannot be added,
 deleted, renamed or reordered, and ABEMA's row does not open. A Twitch
-provider's page has no name editing, Connection, text settings or Find streams,
+provider's page has no name editing, Connection or text settings,
 and its streams are reordered from their menu, not by dragging. Its viewer has
-no frame text or Setup pages, its Playback status and Quality are disabled, a
-Timing step goes back only as far as a live feed's history and builds no further
-delay, and a failed feed is retried only by hand. These
-are temporary gaps of an unfinished app
+no frame text or Setup pages, its Quality is disabled, a Timing step goes back
+only as far as a live feed's history and builds no further delay, and a failed
+feed is retried only by hand. These are temporary gaps of an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
 differences. Stored records follow
 Android's `AndroidPrivateSecretStore`, with each key as a Keychain item instead
@@ -406,8 +408,16 @@ their files. One process owns the engines, where Android's playback process
 leases them from the main one. `route_engine_lease` decides when an engine is
 shared, and one nobody uses is closed after `route_engine_timings`' wait. A file
 opened or shared in another app is read in place; when that app can only hand
-over a copy, the copy is deleted once it is read, where Android reads a content
-URI and has no copy.
+over a copy, the copy is deleted once its import ends, or else when Routes opens
+or at the next launch, where Android reads a content URI and has no copy. An
+import's preview is one more page of the system's navigation, so its Back and
+edge swipe discard it and stay on Routes, as Android's system Back does.
+
+Its lists of streams come from the same requests as Android's. Each request may
+be repeated once after a service error, where Android repeats one for the whole
+list. When Twitch refuses the account's token within a list read in several
+requests, only that request is repeated with the new token, where Android reads
+the list again from its beginning.
 
 It plays a feed with AVPlayer, where Android uses Media3. The core reads
 AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).

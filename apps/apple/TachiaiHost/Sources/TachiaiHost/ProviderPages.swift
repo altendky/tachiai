@@ -14,6 +14,7 @@ public final class ProviderPages {
     public let records: RecordStore
     private let exchange: @Sendable (String) -> any TwitchExchange
     private let wallMs: @Sendable () -> Int64
+    private let monotonicMs: @Sendable () -> Int64
 
     convenience init(
         records: RecordStore, oauth: any TwitchOAuthExchange, api: any TwitchExchange, background: BackgroundTime = .none
@@ -46,6 +47,7 @@ public final class ProviderPages {
         exchange = api
         wallMs = clock.wallMs
         routes = RoutesModel(records: records)
+        monotonicMs = clock.monotonicMs
         picker = PickerModel(
             records: records,
             live: LiveStatuses(wallMs: wallMs) { [wallMs] in
@@ -58,8 +60,12 @@ public final class ProviderPages {
 
     /// One Twitch instance's page.
     public func page(_ instance: String) -> ProviderPage {
-        ProviderPage(instance: instance, accounts: accounts, records: records, wallMs: wallMs) { [exchange, accounts, wallMs] in
-            TwitchCatalog(instance: instance, accounts: accounts, exchange: exchange(instance), checksAccount: $0, wallMs: wallMs)
+        ProviderPage(instance: instance, accounts: accounts, records: records, wallMs: wallMs) {
+            [exchange, accounts, wallMs, monotonicMs] in
+            TwitchListings(
+                catalog: TwitchCatalog(
+                    instance: instance, accounts: accounts, exchange: exchange(instance), checksAccount: $0, wallMs: wallMs),
+                monotonicMs: monotonicMs)
         }
     }
 }
@@ -123,8 +129,9 @@ public final class ProviderPage {
     @ObservationIgnored private let accounts: TwitchAccounts
     @ObservationIgnored private let records: RecordStore
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
-    /// The catalog, and whether reading its access checks the account.
-    @ObservationIgnored private let catalog: (Bool) -> TwitchCatalog
+    /// What the account finds, and whether reading its access checks the
+    /// account.
+    @ObservationIgnored private let listings: (Bool) -> TwitchListings
     @ObservationIgnored private var reads = 0
     @ObservationIgnored private var acting = false
     /// Whether the account is checked again once that action ended.
@@ -133,13 +140,13 @@ public final class ProviderPage {
 
     init(
         instance: String, accounts: TwitchAccounts, records: RecordStore, wallMs: @escaping @Sendable () -> Int64,
-        catalog: @escaping (Bool) -> TwitchCatalog
+        listings: @escaping (Bool) -> TwitchListings
     ) {
         self.instance = instance
         self.accounts = accounts
         self.records = records
         self.wallMs = wallMs
-        self.catalog = catalog
+        self.listings = listings
         account = TwitchAccountModel(instance: instance, accounts: accounts)
         message = settingsText(line: .readingConfiguredStreams).render()
         account.finished = { [weak self] in self?.acted() }
@@ -222,7 +229,9 @@ public final class ProviderPage {
                 message = settingsText(line: .chooseRouteToUse).render()
                 return
             }
-            let streams = StreamManagement(instance: saved, catalog: catalog(checksAccount), records: records, wallMs: wallMs)
+            let streams = StreamManagement(instance: saved, listings: listings(checksAccount), records: records, wallMs: wallMs)
+            // The lists say nothing was checked, and their Retry checks it.
+            if !checksAccount { streams.retries = { [weak self] in Task { await self?.read() } } }
             self.streams = streams
             message = nil
             streams.load()

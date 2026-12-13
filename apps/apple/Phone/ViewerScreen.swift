@@ -200,12 +200,22 @@ struct ViewerScreen: View {
                     }
                     .accessibilityLabel(say(.backToControls))
                     Text(say(.panelTitle(panel: panel)))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if viewerPanelSpace(panel: panel) == .reserve {
+                        Button { model.toggleFit() } label: {
+                            Text(say(.fitVideo(on: model.fitsVideo))).frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(ControlStyle(selected: model.fitsVideo))
+                        .accessibilityLabel(say(.fitVideoDescription))
+                        .accessibilityAddTraits(model.fitsVideo ? .isSelected : [])
+                    }
                 }
-                // The other panels come with later slices (#1607).
+                // The Quality panel comes with a later slice (#1607).
                 switch panel {
                 case .audio: AudioPanel(model: model)
                 case .timing: if let timing = model.timing { TimingPanel(model: model, timing: timing) }
-                case .status, .quality: EmptyView()
+                case .status: if let status = model.status { StatusPanel(status: status) }
+                case .quality: EmptyView()
                 }
             }
             .font(.subheadline)
@@ -509,5 +519,22 @@ private struct TimingPanel: View {
             .lineLimit(nil)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel(line.spoken)
+    }
+}
+
+/// The Status panel, whose whole text Copy copies.
+private struct StatusPanel: View {
+    let status: ViewerModel.Status
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(say(.copy)) { UIPasteboard.general.string = status.copied }
+                .buttonStyle(ControlStyle())
+                .accessibilityLabel(say(.copyStatus))
+            Text(status.details)
+                .accessibilityLabel(status.spoken)
+            Text(status.note)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

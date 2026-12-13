@@ -1,6 +1,14 @@
 import Foundation
 import TachiaiCore
 
+/// Whose account a listing is read with.
+struct TwitchHolder: Sendable, Redacted {
+    let userId: String
+    /// The saved record the token came from: a later one is another.
+    let generation: String
+    let token: TwitchToken
+}
+
 /// The app's Twitch accounts, one for each provider instance: playback and
 /// the Providers pages share them, so their requests take turns.
 public actor TwitchAccounts: TwitchAccess {
@@ -59,6 +67,17 @@ public actor TwitchAccounts: TwitchAccess {
     ) async throws(TwitchAccessRefusal) -> TwitchToken {
         guard await usable(instance) else { throw TwitchAccessRefusal(.loginUnavailable) }
         return try await account(instance).token(refused: refused, playback: playback)
+    }
+
+    /// The connected user, for the lists only they can read.
+    func holder(_ instance: String) async throws(TwitchAccessRefusal) -> TwitchHolder {
+        let token = try await token(for: instance, refused: nil, playback: false)
+        let grants = TwitchGrantStore(instance: instance, records: records, wallMs: clock.wallMs)
+        // Another record may have replaced the token's meanwhile.
+        guard case .pair(let pair)? = try? await grants.read(), pair.access == token else {
+            throw TwitchAccessRefusal(.loginUnavailable)
+        }
+        return TwitchHolder(userId: pair.userId, generation: pair.generation, token: token)
     }
 
     public func connected(_ instance: String) async -> Bool {

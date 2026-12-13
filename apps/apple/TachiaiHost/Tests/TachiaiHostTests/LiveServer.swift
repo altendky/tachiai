@@ -104,6 +104,9 @@ final class LiveServer: @unchecked Sendable {
         return Data(out[..<count])
     }
 
+    /// A choice of two variants, each of which is that recording.
+    var variants: URL { recording.deletingLastPathComponent().appending(path: "variants.m3u8") }
+
     func stop() { listener.cancel() }
 
     /// When the oldest segment of the playlist starts.
@@ -148,6 +151,16 @@ final class LiveServer: @unchecked Sendable {
         }
         if path.hasPrefix("/encrypted/"), let number = Int(path.dropFirst(11).prefix { $0 != "." }), segments.indices.contains(number) {
             return ok("video/mp2t", encrypt(number))
+        }
+        if path == "/variants.m3u8" {
+            let sizes = [(1_200_000, "1920x1080"), (600_000, "160x90")]
+            let lines = ["#EXTM3U"] + sizes.flatMap { bandwidth, size in
+                [
+                    "#EXT-X-STREAM-INF:BANDWIDTH=\(bandwidth),RESOLUTION=\(size),CODECS=\"avc1.42C00C,mp4a.40.2\"",
+                    "recording.m3u8",
+                ]
+            }
+            return ok("application/vnd.apple.mpegurl", Data((lines.joined(separator: "\n") + "\n").utf8))
         }
         if path == "/empty.m3u8" { return ok("application/vnd.apple.mpegurl", Data("nothing".utf8)) }
         let name = path.dropFirst().split(separator: ".")

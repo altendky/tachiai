@@ -5,9 +5,9 @@
 //! report these outcomes, so the account section shows the same state and
 //! failure on both.
 //!
-//! Hosts make the requests, keep the saved record and carry out the
-//! sequencing (locks, markers, revocations). The token answer's tokens are
-//! returned only by [`reveal_twitch_token_answer`].
+//! Hosts make the requests and keep the saved record; `twitch_upkeep_apply`
+//! orders them. The token answer's tokens are returned only by
+//! [`reveal_twitch_token_answer`].
 
 use serde_json::{Map, Value};
 

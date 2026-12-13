@@ -311,7 +311,36 @@ their store's own write revision for compare-and-set: the browser under
 Their transitions are the model's, so Check saves only an earlier
 Twitch-stated expiry, a pair Twitch rejects becomes a record that needs
 reconnecting, and Reconnect and Forget revoke as on Android, clearing the
-retiring token whether or not Twitch confirmed. As on Android, Connect
+retiring token whether or not Twitch confirmed. The order of all of it is the
+core's (`twitch_upkeep_apply`,
+[#1605](https://github.com/altendky/tachiai/issues/1605)), which Android's
+session also drives. These earlier differences remain, without a recorded
+approval; the first three can decide whether a sign-in is lost
+([#1618](https://github.com/altendky/tachiai/issues/1618)), and the last three
+are inputs to that shared order:
+
+- **Reconnect** replaces Android's old pair when it starts and the web's and
+  desktop's when the new sign-in is accepted, so cancelling it there restores
+  the old account.
+- **A refresh in flight** is stopped on Android when its session leaves the
+  foreground; the web and desktop let a sent refresh finish.
+- **A refresh's 30 seconds** count on Android from the start of the check,
+  including its validation, until the new pair is handed out, and a pair saved
+  too late is given up. On the web and desktop they count from taking the
+  refresh lock until the new pair is accepted, and a saved pair is kept.
+- **A forgotten access token** stays in Android's cleared record until its
+  revocation was attempted, so an interrupted Forget leaves it for the next
+  Connect or Forget. The web and desktop store nothing of it and revoke it
+  from memory: they show a cleared record as no account, which could not be
+  forgotten again, and removing a provider instance forgets its account with
+  it. Interrupted there, the token is gone without a revocation, which is
+  never reported as confirmed.
+- **A token an interrupted Reconnect left** beside the new pair is revoked and
+  dropped by the next check on the web and desktop, and by the next Reconnect
+  or Forget on Android. If the pair needs a refresh first, either drops it
+  without a revocation.
+
+As on Android, Connect
 replaces a record the model cannot read; reads keep it. Unlike Android, they
 keep the validated login for display.
 

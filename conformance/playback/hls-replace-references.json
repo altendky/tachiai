@@ -11,7 +11,7 @@
           "http://127.0.0.1:50000/s/2"
         ]
       },
-      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:50000/s/1\n#EXTINF:2.000,live\nhttp://127.0.0.1:50000/s/2\n"
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:50000/s/1\n#EXTINF:2.000,\nhttp://127.0.0.1:50000/s/2\n"
     },
     {
       "name": "a multivariant playlist's playlists",
@@ -139,6 +139,176 @@
         ]
       },
       "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,URI=\"a.key\",IV=0x0000000000000000000000000000000F\n#EXTINF:6.000,\n7\n#EXT-X-DISCONTINUITY\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:5.000,\nad\n#EXT-X-DISCONTINUITY\n#EXT-X-KEY:METHOD=AES-128,URI=\"b.key\",KEYFORMAT=\"identity\",KEYFORMATVERSIONS=\"1\"\n#EXTINF:6.000,\n9\n#EXT-X-ENDLIST\n"
+    },
+    {
+      "name": "a key with spaces around its address's equals sign",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,URI = \"https://provider.example/k\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/a",
+          "http://127.0.0.1:1/s/b.ts"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,URI=\"http://127.0.0.1:1/s/a\"\n#EXTINF:6.000,\nhttp://127.0.0.1:1/s/b.ts\n#EXT-X-ENDLIST\n"
+    },
+    {
+      "name": "a key with a space before its address",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,URI= \"https://provider.example/k\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/a",
+          "http://127.0.0.1:1/s/b.ts"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,URI=\"http://127.0.0.1:1/s/a\"\n#EXTINF:6.000,\nhttp://127.0.0.1:1/s/b.ts\n#EXT-X-ENDLIST\n"
+    },
+    {
+      "name": "a key with a space after its address's name",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,URI =\"https://provider.example/k\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/a",
+          "http://127.0.0.1:1/s/b.ts"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,URI=\"http://127.0.0.1:1/s/a\"\n#EXTINF:6.000,\nhttp://127.0.0.1:1/s/b.ts\n#EXT-X-ENDLIST\n"
+    },
+    {
+      "name": "a key whose other attributes have spaces",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY: METHOD = AES-128 , IV=0x1F , URI=\"https://provider.example/k\" , KEYFORMAT = \"identity\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/a",
+          "http://127.0.0.1:1/s/b.ts"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,IV=0x1F,URI=\"http://127.0.0.1:1/s/a\",KEYFORMAT=\"identity\"\n#EXTINF:6.000,\nhttp://127.0.0.1:1/s/b.ts\n#EXT-X-ENDLIST\n"
+    },
+    {
+      "name": "an initialization with a space before its attribute",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP: URI=\"https://provider.example/m\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/a",
+          "http://127.0.0.1:1/s/b.ts"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"http://127.0.0.1:1/s/a\"\n#EXTINF:6.000,\nhttp://127.0.0.1:1/s/b.ts\n#EXT-X-ENDLIST\n"
+    },
+    {
+      "name": "an initialization with a space after its attribute's name",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI =\"https://provider.example/m\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/a",
+          "http://127.0.0.1:1/s/b.ts"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"http://127.0.0.1:1/s/a\"\n#EXTINF:6.000,\nhttp://127.0.0.1:1/s/b.ts\n#EXT-X-ENDLIST\n"
+    },
+    {
+      "name": "a key with its address inside another attribute",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,KEYFORMATVERSIONS=URI=\"X\",URI=\"X\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/a",
+          "http://127.0.0.1:1/s/b.ts"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "an initialization that is part of a file, with spaces",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:BYTERANGE=\"8@0\", URI=\"https://provider.example/m\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/a",
+          "http://127.0.0.1:1/s/b.ts"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "an interstitial's address, with a space",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-DATERANGE:ID=\"i\",X-ASSET-URI =\"https://provider.example/a\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/b.ts"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "an unknown tag with an address",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-FUTURE:SERVER-URI=\"https://provider.example/f\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/b.ts"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\nhttp://127.0.0.1:1/s/b.ts\n#EXT-X-ENDLIST\n"
+    },
+    {
+      "name": "an unknown tag that is an address",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-FUTURE:https://provider.example/f\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/b.ts"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\nhttp://127.0.0.1:1/s/b.ts\n#EXT-X-ENDLIST\n"
+    },
+    {
+      "name": "a hint alone",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TWITCH-PREFETCH:https://provider.example/h.ts\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/b.ts"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\nhttp://127.0.0.1:1/s/b.ts\n#EXT-X-ENDLIST\n"
+    },
+    {
+      "name": "a comment with an address",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n# https://provider.example/c\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/b.ts"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\nhttp://127.0.0.1:1/s/b.ts\n#EXT-X-ENDLIST\n"
+    },
+    {
+      "name": "a segment's title with an address",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,https://provider.example/t\n7.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/b.ts"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\nhttp://127.0.0.1:1/s/b.ts\n#EXT-X-ENDLIST\n"
+    },
+    {
+      "name": "separate sound and subtitles, and attributes a player does not need",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO, GROUP-ID=\"a\", NAME=\"Main, loud\", DEFAULT=YES, X-OTHER=\"https://provider.example/x\", URI=\"https://provider.example/sound.m3u8\"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"s\",NAME=\"ja\",LANGUAGE=\"ja\",URI=\"subs.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\",SUBTITLES=\"s\",X-OTHER=\"https://provider.example/y\"\na.m3u8\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/1",
+          "http://127.0.0.1:1/s/2",
+          "http://127.0.0.1:1/s/3"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Main, loud\",DEFAULT=YES,URI=\"http://127.0.0.1:1/s/1\"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"s\",NAME=\"ja\",LANGUAGE=\"ja\",URI=\"http://127.0.0.1:1/s/2\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\",SUBTITLES=\"s\"\nhttp://127.0.0.1:1/s/3\n"
+    },
+    {
+      "name": "a name that is an address is left, so nothing is served",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"a\",NAME=\"https://provider.example/n\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\na.m3u8\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/1"
+        ]
+      },
+      "expected": null
     }
   ]
 }

@@ -70,6 +70,8 @@ public final class LiveGateway: @unchecked Sendable {
     private var state = LiveGatewayState(
         recorder: HlsRecorderState(renditions: [], newestEndMs: nil, uses: 0, renditionCount: 0), targetDurationS: 0)
     private var playlists: [URL]
+    /// Those of separate sound, subtitles or another picture.
+    private var alternates: Set<URL> = []
     private var listed: [Int: Listed] = [:]
     private var loads: [URL: Load] = [:]
     private var troubles: [URL: Trouble] = [:]
@@ -275,7 +277,14 @@ public final class LiveGateway: @unchecked Sendable {
     /// A segment still being produced arrives no faster than it is.
     private func finished(_ key: String) -> Bool { !listed.values.contains { $0.producing.contains(key) } }
 
-    private static func type(_ name: String) -> String { name.hasSuffix(".mp4") ? "video/mp4" : "video/mp2t" }
+    private static func type(_ name: String) -> String {
+        switch name.split(separator: ".").last {
+        case "mp4": "video/mp4"
+        case "aac": "audio/aac"
+        case "vtt": "text/vtt"
+        default: "video/mp2t"
+        }
+    }
 
     /// What has arrived of a segment, as it arrives.
     private func pass(_ data: Data, of load: Load, to answer: LoopbackServer.Answer) {
@@ -299,7 +308,7 @@ public final class LiveGateway: @unchecked Sendable {
         switch serve(String(decoding: load.body, as: UTF8.self), number: number, from: load.address) {
         case .success(let text): load.answers.forEach { $0.whole("application/vnd.apple.mpegurl", Data(text.utf8)) }
         case .failure(let refused):
-            end(liveGatewayFeedFailure(failure: refused.failure, live: live), refusing: load.answers, 403)
+            end(liveGatewayFeedFailure(request: .playlist, failure: refused.failure, live: live), refusing: load.answers, 403)
         }
     }
 
@@ -317,7 +326,7 @@ public final class LiveGateway: @unchecked Sendable {
         let status = if case .answered(let status) = failure { Int(status) } else { 502 }
         // The provider no longer has what only the rewind buffer listed.
         if load.playlist != nil || listed.values.contains(where: { $0.provided.contains(key) }) {
-            end(liveGatewayFeedFailure(failure: failure, live: live), refusing: load.answers, status)
+            end(liveGatewayFeedFailure(request: load.request, failure: failure, live: live), refusing: load.answers, status)
         } else {
             load.answers.forEach { $0.fail(status) }
         }
@@ -336,7 +345,8 @@ public final class LiveGateway: @unchecked Sendable {
         switch liveGatewayPlaylist(text: provider, keys: keys) {
         case .refused(let failure):
             return .failure(Refused(failure: failure))
-        case .renditions(let text, let references):
+        case .renditions(let text, let references, let others):
+            alternates.formUnion(resolve(others) ?? [])
             let names = resolve(references)?.map { address in
                 let number = playlists.firstIndex(of: address) ?? playlists.endIndex
                 if number == playlists.endIndex { playlists.append(address) }
@@ -347,13 +357,14 @@ public final class LiveGateway: @unchecked Sendable {
         case .segments(let text, let references, let producing):
             guard let addresses = resolve(references) else { break }
             let provided = addresses.map(\.absoluteString)
+            let alternate = alternates.contains(address)
             let listing = liveGatewayListing(
                 input: LiveGatewayListingInput(
-                    state: state, playlist: Int32(number), address: address.absoluteString, text: text, uris: provided,
-                    cached: store.cached, retentionSpanMs: store.retentionSpanMs, base: base))
+                    state: state, playlist: Int32(number), address: address.absoluteString, alternate: alternate,
+                    text: text, uris: provided, cached: store.cached, retentionSpanMs: store.retentionSpanMs, base: base))
             state = listing.state
             guard let served = listing.text else { break }
-            lock.withLock { timeline = listing.timeline }
+            if !alternate { lock.withLock { timeline = listing.timeline } }
             list(listing.segments, number: number, provided: provided, producing: Int(producing))
             if let publish = listing.publish { record(store.publish(publish, rendition: address.absoluteString)) }
             return .success(served)

@@ -24,7 +24,8 @@
           ],
           "cached": [],
           "retentionSpanMs": 150000,
-          "base": "http://127.0.0.1:49152/secret/"
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": false
         }
       },
       "expected": {
@@ -106,7 +107,7 @@
           },
           "targetDurationS": 2
         },
-        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-101.ts\n",
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-101.ts\n",
         "timeline": [
           {
             "discontinuity": 0,
@@ -204,7 +205,8 @@
             "https://edge.example/v1/low/seg-100.ts"
           ],
           "retentionSpanMs": 150000,
-          "base": "http://127.0.0.1:49152/secret/"
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": false
         }
       },
       "expected": {
@@ -335,7 +337,7 @@
           },
           "targetDurationS": 2
         },
-        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-101.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-102.ts\n",
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-101.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-102.ts\n",
         "timeline": [
           {
             "discontinuity": 0,
@@ -411,7 +413,8 @@
             "https://edge.example/v1/seg-100.ts"
           ],
           "retentionSpanMs": 150000,
-          "base": "http://127.0.0.1:49152/secret/"
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": false
         }
       },
       "expected": {
@@ -514,7 +517,7 @@
           },
           "targetDurationS": 4
         },
-        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-101.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:4.166,live\nhttp://127.0.0.1:49152/secret/s1-102.ts\n",
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-101.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:4.166,\nhttp://127.0.0.1:49152/secret/s1-102.ts\n",
         "timeline": [
           {
             "discontinuity": 0,
@@ -598,7 +601,8 @@
           ],
           "cached": [],
           "retentionSpanMs": 150000,
-          "base": "http://127.0.0.1:49152/secret/"
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": false
         }
       },
       "expected": {
@@ -680,7 +684,7 @@
           },
           "targetDurationS": 4
         },
-        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:102\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-102.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:26.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-103.ts\n",
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:102\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-102.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:26.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-103.ts\n",
         "timeline": [
           {
             "discontinuity": 0,
@@ -751,7 +755,8 @@
             "https://edge.example/v1/seg-101.ts"
           ],
           "retentionSpanMs": 150000,
-          "base": "http://127.0.0.1:49152/secret/"
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": false
         }
       },
       "expected": {
@@ -805,7 +810,7 @@
           },
           "targetDurationS": 2
         },
-        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:102\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-102.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:26.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-103.ts\n#EXT-X-ENDLIST\n",
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:102\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-102.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:26.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-103.ts\n#EXT-X-ENDLIST\n",
         "timeline": [
           {
             "discontinuity": 0,
@@ -854,7 +859,8 @@
           ],
           "cached": [],
           "retentionSpanMs": 150000,
-          "base": "http://127.0.0.1:49152/secret/"
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": false
         }
       },
       "expected": {
@@ -1146,7 +1152,7 @@
           },
           "targetDurationS": 2
         },
-        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-101.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-102.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:26.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-103.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:28.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-104.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:30.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-105.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:32.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-106.ts\n#EXT-X-DISCONTINUITY\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:34.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-107.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:36.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-108.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:38.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-109.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:40.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-110.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:42.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-111.ts\n",
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-101.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-102.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:26.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-103.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:28.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-104.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:30.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-105.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:32.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-106.ts\n#EXT-X-DISCONTINUITY\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:34.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-107.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:36.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-108.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:38.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-109.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:40.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-110.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:42.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-111.ts\n",
         "timeline": [
           {
             "discontinuity": 0,
@@ -1220,7 +1226,8 @@
           ],
           "cached": [],
           "retentionSpanMs": 150000,
-          "base": "http://127.0.0.1:49152/secret/"
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": false
         }
       },
       "expected": {
@@ -1281,7 +1288,7 @@
           },
           "targetDurationS": 2
         },
-        "text": "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-100.ts\n",
+        "text": "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/secret/s1-100.ts\n",
         "timeline": []
       }
     },
@@ -1306,7 +1313,8 @@
           ],
           "cached": [],
           "retentionSpanMs": 150000,
-          "base": "http://127.0.0.1:49152/secret/"
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": false
         }
       },
       "expected": {
@@ -1368,7 +1376,8 @@
           ],
           "cached": [],
           "retentionSpanMs": 0,
-          "base": "http://127.0.0.1:49152/secret/"
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": false
         }
       },
       "expected": {
@@ -1430,7 +1439,8 @@
           ],
           "cached": [],
           "retentionSpanMs": 0,
-          "base": "http://127.0.0.1:49152/secret/"
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": false
         }
       },
       "expected": {
@@ -1493,7 +1503,8 @@
           ],
           "cached": [],
           "retentionSpanMs": 150000,
-          "base": "http://127.0.0.1:49152/secret/"
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": false
         }
       },
       "expected": {
@@ -1527,6 +1538,204 @@
             "startTimeMs": 1795608040000
           }
         ]
+      }
+    },
+    {
+      "name": "a segment before any initialization is MPEG-TS",
+      "input": {
+        "input": {
+          "state": {
+            "recorder": {
+              "renditions": [],
+              "newestEndMs": null,
+              "uses": 0,
+              "renditionCount": 0
+            },
+            "targetDurationS": 0
+          },
+          "playlist": 1,
+          "address": "https://edge.example/v1/live.m3u8",
+          "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:6.000,\n7.ts\n",
+          "uris": [
+            "https://edge.example/7.ts"
+          ],
+          "cached": [],
+          "retentionSpanMs": 0,
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": false
+        }
+      },
+      "expected": {
+        "publish": null,
+        "refresh": null,
+        "segments": [
+          {
+            "name": "s1-7.ts",
+            "uri": "https://edge.example/7.ts"
+          }
+        ],
+        "state": {
+          "recorder": {
+            "renditions": [],
+            "newestEndMs": null,
+            "uses": 0,
+            "renditionCount": 0
+          },
+          "targetDurationS": 6
+        },
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:6.000,\nhttp://127.0.0.1:49152/secret/s1-7.ts\n",
+        "timeline": []
+      }
+    },
+    {
+      "name": "and keeps its name when fragmented MP4 follows",
+      "input": {
+        "input": {
+          "state": {
+            "recorder": {
+              "renditions": [],
+              "newestEndMs": null,
+              "uses": 0,
+              "renditionCount": 0
+            },
+            "targetDurationS": 6
+          },
+          "playlist": 1,
+          "address": "https://edge.example/v1/live.m3u8",
+          "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:6.000,\n7.ts\n#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"m.mp4\"\n#EXTINF:6.000,\n8.mp4\n",
+          "uris": [
+            "https://edge.example/7.ts",
+            "https://edge.example/m.mp4",
+            "https://edge.example/8.mp4"
+          ],
+          "cached": [],
+          "retentionSpanMs": 0,
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": false
+        }
+      },
+      "expected": {
+        "publish": null,
+        "refresh": null,
+        "segments": [
+          {
+            "name": "s1-7.ts",
+            "uri": "https://edge.example/7.ts"
+          },
+          {
+            "name": "i1-b47e6603c61a64aa.mp4",
+            "uri": "https://edge.example/m.mp4"
+          },
+          {
+            "name": "s1-8.mp4",
+            "uri": "https://edge.example/8.mp4"
+          }
+        ],
+        "state": {
+          "recorder": {
+            "renditions": [],
+            "newestEndMs": null,
+            "uses": 0,
+            "renditionCount": 0
+          },
+          "targetDurationS": 6
+        },
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:6.000,\nhttp://127.0.0.1:49152/secret/s1-7.ts\n#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"http://127.0.0.1:49152/secret/i1-b47e6603c61a64aa.mp4\"\n#EXTINF:6.000,\nhttp://127.0.0.1:49152/secret/s1-8.mp4\n",
+        "timeline": []
+      }
+    },
+    {
+      "name": "a live alternate rendition stays out of the picture's history",
+      "input": {
+        "input": {
+          "state": {
+            "recorder": {
+              "renditions": [],
+              "newestEndMs": null,
+              "uses": 0,
+              "renditionCount": 0
+            },
+            "targetDurationS": 2
+          },
+          "playlist": 1,
+          "address": "https://edge.example/v1/live.m3u8",
+          "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:10.000,\n7.vtt?a=1\n",
+          "uris": [
+            "https://edge.example/7.vtt?a=1"
+          ],
+          "cached": [],
+          "retentionSpanMs": 0,
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": true
+        }
+      },
+      "expected": {
+        "publish": null,
+        "refresh": null,
+        "segments": [
+          {
+            "name": "s1-7.vtt",
+            "uri": "https://edge.example/7.vtt?a=1"
+          }
+        ],
+        "state": {
+          "recorder": {
+            "renditions": [],
+            "newestEndMs": null,
+            "uses": 0,
+            "renditionCount": 0
+          },
+          "targetDurationS": 2
+        },
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:10.000,\nhttp://127.0.0.1:49152/secret/s1-7.vtt\n",
+        "timeline": []
+      }
+    },
+    {
+      "name": "separate sound",
+      "input": {
+        "input": {
+          "state": {
+            "recorder": {
+              "renditions": [],
+              "newestEndMs": null,
+              "uses": 0,
+              "renditionCount": 0
+            },
+            "targetDurationS": 6
+          },
+          "playlist": 1,
+          "address": "https://edge.example/v1/live.m3u8",
+          "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXTINF:6.000,\n7.AAC\n",
+          "uris": [
+            "https://edge.example/7.AAC"
+          ],
+          "cached": [],
+          "retentionSpanMs": 0,
+          "base": "http://127.0.0.1:49152/secret/",
+          "alternate": true
+        }
+      },
+      "expected": {
+        "publish": null,
+        "refresh": null,
+        "segments": [
+          {
+            "name": "s1-7.aac",
+            "uri": "https://edge.example/7.AAC"
+          }
+        ],
+        "state": {
+          "recorder": {
+            "renditions": [],
+            "newestEndMs": null,
+            "uses": 0,
+            "renditionCount": 0
+          },
+          "targetDurationS": 6
+        },
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXTINF:6.000,\nhttp://127.0.0.1:49152/secret/s1-7.aac\n",
+        "timeline": []
       }
     }
   ]

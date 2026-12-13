@@ -1,0 +1,214 @@
+import Foundation
+import Observation
+import TachiaiCore
+
+/// The Twitch account section of a provider's page (Android's
+/// `TwitchCatalogConnectionController`): the saved account's status, and
+/// Connect, Validate, Forget and Cancel.
+@MainActor
+@Observable
+public final class TwitchAccountModel {
+    /// The account may be used now: its record and route are, and the app is
+    /// on screen.
+    private var ready = false
+    public private(set) var saved = false
+    private var canForget = false
+    private var accountStatus = TwitchAccountStatus.reading
+    private var operation: TwitchAccountOperation?
+    /// The last sign-in's progress, kept until the next one.
+    private var progress: TwitchSignInProgress?
+    private var code: TwitchActivation?
+    /// What the last operation left to say.
+    public private(set) var message: String?
+
+    /// Called when an operation ended, also one the user cancelled.
+    @ObservationIgnored var finished: (() -> Void)?
+
+    @ObservationIgnored private let instance: String
+    @ObservationIgnored private let accounts: TwitchAccounts
+    /// Cancel, Forget and closing the page end what began before them.
+    @ObservationIgnored private var revision = 0
+    @ObservationIgnored private var running: Task<Void, Never>?
+    @ObservationIgnored private var clearing: Task<Void, Never>?
+    @ObservationIgnored private var foreground = false
+    @ObservationIgnored private var routeUsable = true
+
+    public init(instance: String, accounts: TwitchAccounts) {
+        self.instance = instance
+        self.accounts = accounts
+    }
+
+    // MARK: What the section shows
+
+    public var status: String { twitchAccountStatusText(status: accountStatus).render() }
+
+    public var controls: TwitchAccountControls {
+        twitchAccountControls(ready: ready, saved: saved, canForget: canForget, operation: operation)
+    }
+
+    /// The code and link, while a Connect still needs them.
+    public var activation: TwitchActivation? {
+        operation == .connect && twitchSignInShowsActivation(progress: progress) ? code : nil
+    }
+
+    public var progressLine: String? { progress.map { twitchSignInProgressText(progress: $0).render() } }
+
+    var busy: Bool { operation != nil }
+    var forgetting: Bool { operation == .forget }
+    /// A Forget did not clear the account, and has to be repeated.
+    var unconfirmed: Bool { accountStatus == .notCleared }
+
+    // MARK: The page
+
+    /// The page opened, or the app returned to it: the account is checked
+    /// again, except during a sign-in, which goes on.
+    public func enter() {
+        foreground = true
+        guard operation != .connect, operation != .forget else {
+            ready = operation == .connect
+            return
+        }
+        check()
+    }
+
+    /// The app left the screen.
+    public func leave() {
+        foreground = false
+        ready = false
+        if operation == .validate || operation == .read { cancelOperation() }
+    }
+
+    /// The page closed. An accepted Forget goes on.
+    public func close() {
+        foreground = false
+        if operation != .forget { cancelOperation() }
+    }
+
+    // MARK: Actions
+
+    public func connect() {
+        guard controls.connect else { return }
+        progress = nil
+        start(.connect) { model, account, token in
+            let end = await account.connect { [weak model] update in
+                guard let model, model.revision == token else { return }
+                switch update {
+                case .progress(let progress): model.progress = progress
+                case .activation(let activation): model.code = activation
+                }
+            }
+            let outcome = if case .accepted(let outcome) = end { outcome } else { await account.summary() }
+            guard model.revision == token else { return }
+            model.summary(outcome, token)
+            switch end {
+            case .accepted: break
+            case .failed(let failure):
+                model.progress = .failed(failure: failure)
+                model.message = twitchSignInFailureText(failure: failure).render()
+            case .cancelled:
+                model.progress = .cancelled
+                model.message = twitchAccountNoticeText(notice: .connectionCancelled).render()
+            case .notStarted: model.message = twitchAccountNoticeText(notice: .actionFailed).render()
+            }
+        }
+    }
+
+    public func validate() {
+        guard controls.validate else { return }
+        check()
+    }
+
+    /// Ends the operation and reads the account again: a cancelled Connect
+    /// has already replaced it.
+    public func cancel() {
+        guard controls.cancel else { return }
+        cancelOperation()
+        progress = .cancelled
+        check()
+    }
+
+    public func forget() {
+        guard controls.forget else { return }
+        cancelOperation()
+        operation = .forget
+        ready = false
+        message = nil
+        clearing = Task {
+            let account = await accounts.account(instance)
+            let (cleared, confirmed) = await account.forget()
+            operation = nil
+            ready = cleared && routeUsable && foreground
+            saved = !cleared
+            canForget = !cleared
+            accountStatus = cleared ? twitchAccountStatus(routeUsable: routeUsable, state: .missing) : .notCleared
+            message = twitchForgetNoticeText(notice: twitchForgetNotice(cleared: cleared, revocationConfirmed: confirmed)).render()
+            finished?()
+        }
+    }
+
+    /// The phone has no browser that opened the activation.
+    public func browserUnavailable() {
+        if activation != nil { progress = .browserUnavailable }
+    }
+
+    /// Waits for an accepted Forget.
+    func settled() async { await clearing?.value }
+
+    // MARK: Operations
+
+    private func check() {
+        start(.validate) { model, account, token in model.summary(await account.validate(), token) }
+    }
+
+    private func start(
+        _ kind: TwitchAccountOperation,
+        _ work: @escaping @MainActor (TwitchAccountModel, TwitchAccount, Int) async -> Void
+    ) {
+        guard foreground, operation == nil else { return }
+        revision += 1
+        let token = revision
+        operation = kind
+        code = nil
+        message = nil
+        running = Task {
+            let account = await accounts.account(instance)
+            // A Forget accepted by a page since closed comes first.
+            await account.settled()
+            let usable = await accounts.usable(instance)
+            let clearing = await account.clearing()
+            let stored = await account.summary()
+            guard revision == token else { return }
+            routeUsable = usable
+            if clearing {
+                ready = false
+                canForget = true
+                accountStatus = .notCleared
+            } else {
+                summary(stored, token)
+                if usable { await work(self, account, token) }
+            }
+            guard revision == token else { return }
+            operation = nil
+            code = nil
+            finished?()
+        }
+    }
+
+    private func summary(_ outcome: TwitchSessionOutcome, _ token: Int) {
+        guard revision == token else { return }
+        ready = routeUsable && foreground && outcome.state != .storageFailure
+        saved = outcome.state != .missing
+        canForget = saved
+        accountStatus = twitchAccountStatus(routeUsable: routeUsable, state: outcome.state)
+        message = twitchAccountShowsFailure(state: outcome.state)
+            ? outcome.failure.map { twitchAuthFailureText(failure: $0).render() } : nil
+    }
+
+    private func cancelOperation() {
+        revision += 1
+        running?.cancel()
+        running = nil
+        operation = nil
+        code = nil
+    }
+}

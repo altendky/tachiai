@@ -7,19 +7,25 @@
 //!
 //! Hosts make the requests and keep the saved record; `twitch_upkeep_apply`
 //! orders them. The token answer's tokens are returned only by
-//! [`reveal_twitch_token_answer`].
+//! [`reveal_twitch_token_answer`], and a device code only by
+//! [`reveal_twitch_device_challenge`].
 
 use serde_json::{Map, Value};
 
 use crate::export;
-use crate::provider::json::object;
-use crate::provider::{twitch_access_token_valid, twitch_login_valid, twitch_refresh_token_valid};
+use crate::provider::json::{object, string};
+use crate::provider::{
+    TwitchOauthEndpoint, twitch_access_token_valid, twitch_activation_link,
+    twitch_device_code_valid, twitch_login_valid, twitch_oauth_reads_body,
+    twitch_refresh_token_valid,
+};
 
 use super::twitch::{
     RESPONSE_LIMIT_BYTES, SMART_TV_CLIENT_ID, TwitchAuthFailure, TwitchFieldMatch,
     TwitchNumberField, TwitchResponseOutcome, TwitchTokenResponse, TwitchValidationResponse,
     twitch_auth_failure_reconnects, twitch_token_response, twitch_validation_response,
 };
+use super::twitch_device::{TwitchCodeField, TwitchDeviceTiming, twitch_device_challenge};
 use super::twitch_requests::twitch_grant_user_valid;
 use super::twitch_section::TwitchAccountState;
 
@@ -264,4 +270,85 @@ pub fn reveal_twitch_token_answer(status: i32, body: Option<String>) -> TwitchTo
             failure: TwitchAuthFailure::InvalidResponse,
         },
     }
+}
+
+/// A device challenge: what Twitch answered a device code request with. The
+/// device code is a secret; the user code and link are shown.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TwitchDeviceChallenge {
+    pub device_code: String,
+    pub user_code: String,
+    /// The link and QR code that open Twitch's activation page with the code
+    /// filled in ([`twitch_activation_link`]).
+    pub activation_link: String,
+    pub timing: TwitchDeviceTiming,
+}
+
+/// Read a device code answer (Android's `parseDeviceChallenge`): only a 200
+/// body is read, and it must be a JSON object with a device code, a user
+/// code, Twitch's activation page for it and a timing the core accepts
+/// ([`twitch_device_challenge`]). `None` for any other answer, whose status
+/// `TwitchSignInEvent::DeviceCode` reads first.
+#[export]
+pub fn reveal_twitch_device_challenge(
+    status: i32,
+    body: Option<String>,
+) -> Option<TwitchDeviceChallenge> {
+    if status != 200 {
+        return None;
+    }
+    let fields = answer(status, body.as_deref())?;
+    let device_code = string(&fields, "device_code")?.to_owned();
+    let user_code = string(&fields, "user_code")?.to_owned();
+    let verification_uri = string(&fields, "verification_uri")?.to_owned();
+    if !twitch_device_code_valid(device_code.clone()) {
+        return None;
+    }
+    Some(TwitchDeviceChallenge {
+        activation_link: twitch_activation_link(verification_uri, user_code.clone())?,
+        timing: twitch_device_challenge(
+            number(&fields, "expires_in"),
+            number(&fields, "interval"),
+        )?,
+        device_code,
+        user_code,
+    })
+}
+
+/// A device poll answer's `error` and `message` fields, for
+/// `TwitchSignInEvent::PollAnswer`.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TwitchDevicePollFields {
+    pub error: TwitchCodeField,
+    pub message: TwitchCodeField,
+}
+
+/// Read a device poll answer's error codes. A 200 answer's are read too, and
+/// its tokens by [`reveal_twitch_token_answer`]; a status whose body is not
+/// read ([`twitch_oauth_reads_body`]) has none. `None` when a body that is
+/// read is not a JSON object within the answer limit: the sign-in has failed
+/// with an invalid response.
+#[export]
+pub fn twitch_device_poll_fields(
+    status: i32,
+    body: Option<String>,
+) -> Option<TwitchDevicePollFields> {
+    let fields = if twitch_oauth_reads_body(TwitchOauthEndpoint::Token, status) {
+        object(body.as_deref()?, RESPONSE_LIMIT_BYTES as usize)?
+    } else {
+        Map::new()
+    };
+    let code = |key| match fields.get(key) {
+        None => TwitchCodeField::Omitted,
+        Some(Value::String(value)) => TwitchCodeField::Text {
+            value: value.clone(),
+        },
+        Some(_) => TwitchCodeField::Other,
+    };
+    Some(TwitchDevicePollFields {
+        error: code("error"),
+        message: code("message"),
+    })
 }

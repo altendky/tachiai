@@ -817,6 +817,8 @@ functions! {
     twitch_session_outcome(event);
     twitch_validation_answer(status, body, expected_user_id);
     reveal_twitch_token_answer(status, body);
+    reveal_twitch_device_challenge(status, body);
+    twitch_device_poll_fields(status, body);
     // Provider responses (#991).
     abema_channels(body_text) -> Result;
     abema_playback_window(text, expected_uri, require_expiry, wall_ms);

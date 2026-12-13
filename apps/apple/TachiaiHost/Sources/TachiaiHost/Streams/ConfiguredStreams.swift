@@ -1,0 +1,217 @@
+import Foundation
+import TachiaiCore
+
+extension RecordStore {
+    /// The saved provider setup. The model's default instances, which are not
+    /// written, stand in for one that was never saved.
+    func providers() throws -> ProviderRegistry {
+        guard let record = try read(.providerRegistry) else { return providerRegistryUncommittedDefault() }
+        return try providerRegistryFromJson(json: record)
+    }
+
+    /// The streams chosen for the feeds, or nil when none were saved.
+    func selection() throws -> ViewerSelection? {
+        try read(.viewerSelection).map { try viewerSelectionFromJson(json: $0) }
+    }
+
+    /// Saves the feeds' choices; what a newer version added to the document
+    /// is kept.
+    func save(_ assignments: PickerAssignments) throws {
+        try update(.viewerSelection) { stored in
+            let previous = try stored.get().map { try viewerSelectionFromJson(json: $0) }
+            let saved = viewerSelectionAssignBoth(
+                previous: previous, a: assignments.a.map(FeedChoice.init), b: assignments.b.map(FeedChoice.init))
+            return (try viewerSelectionToJson(selection: saved), ())
+        }
+    }
+}
+
+/// One provider instance's configured streams: the shared model's document in
+/// its encrypted record, changed only by the model's functions (Android's
+/// `ConfiguredSourceStore`).
+struct ConfiguredStreamStore: Sendable {
+    let instance: String
+    let service: Service
+    let records: RecordStore
+
+    init(_ instance: ProviderInstance, records: RecordStore) {
+        self.instance = instance.id
+        service = instance.service
+        self.records = records
+    }
+
+    func read() async throws -> StreamList {
+        try Self.list(try await records.read(.streamList(instance)), instance: instance, service: service)
+    }
+
+    /// Makes one change the streams session asked for, and returns the saved
+    /// list.
+    func write(_ write: FindStreamsWrite) async throws -> StreamList {
+        try await records.update(.streamList(instance)) { [instance, service] stored in
+            let list = try Self.list(stored.get(), instance: instance, service: service)
+            let changed = try Self.change(list, write)
+            return (try streamListToJson(list: changed), changed)
+        }
+    }
+
+    private static func list(_ content: Data?, instance: String, service: Service) throws -> StreamList {
+        guard let content else { return try streamListNew(instance: instance, provider: service) }
+        return try streamListFromJson(json: content, instance: instance, provider: service)
+    }
+
+    private static func change(_ list: StreamList, _ write: FindStreamsWrite) throws -> StreamList {
+        switch write {
+        case .add(let entry):
+            let added = ConfiguredStream(
+                id: UUID().uuidString.lowercased(), entry, quality: QualityPreference(video: nil, audio: nil), extra: [])
+            return try streamListAdd(list: list, stream: added)
+        case .remove(let id): return try streamListRemove(list: list, id: id)
+        case .move(let id, let delta): return try streamListMove(list: list, id: id, delta: Int64(delta))
+        case .reorder(let ids): return try streamListReorderShown(list: list, order: ids)
+        case .refresh(let id, let entry):
+            guard let stored = list.streams.first(where: { $0.id == id }) else { return list }
+            return try streamListRefresh(
+                list: list, entry: ConfiguredStream(id: id, entry, quality: stored.quality, extra: stored.extra))
+        }
+    }
+}
+
+extension StreamList {
+    /// The streams this version can show; the document keeps the others.
+    var shown: [FindStreamsStream] {
+        guard let provider = serviceKey(provider) else { return [] }
+        return streams.compactMap { stream in
+            guard let intent = stream.resource.intent.key else { return nil }
+            return FindStreamsStream(
+                id: stream.id, instance: instance,
+                entry: FindStreamsEntry(
+                    key: CatalogResourceKey(
+                        provider: provider, kind: stream.resource.kind, identity: stream.resource.identity, intent: intent),
+                    title: stream.title, availability: StreamAvailability(stream.availability),
+                    scheduledStartMs: stream.scheduledStartMs, durationSeconds: stream.durationSeconds),
+                replayLengthSeconds: stream.replayLengthSeconds)
+        }
+    }
+}
+
+extension FindStreamsStream {
+    /// Its title on every page, the core's for one Tachiai made itself.
+    var displayTitle: String { configuredStreamDisplayTitle(resource: entry.key, title: entry.title) }
+
+    var picker: PickerStream {
+        PickerStream(id: id, instance: instance, resource: entry.key, availability: entry.availability)
+    }
+}
+
+/// The provider as the core's catalog names it; nil for one this version does
+/// not support.
+func serviceKey(_ service: Service) -> String? {
+    switch service {
+    case .abema: "abema"
+    case .twitch: "twitch"
+    case .unsupported: nil
+    }
+}
+
+// MARK: The core's catalog records and the model's documents
+
+extension Intent {
+    fileprivate var key: String? {
+        switch self {
+        case .channel: "CHANNEL"
+        case .broadcast: "BROADCAST"
+        case .video: "VIDEO"
+        case .collection: "COLLECTION"
+        case .unsupported: nil
+        }
+    }
+
+    fileprivate init(key: String) {
+        switch key {
+        case "CHANNEL": self = .channel
+        case "BROADCAST": self = .broadcast
+        case "VIDEO": self = .video
+        case "COLLECTION": self = .collection
+        default: self = .unsupported(token: key)
+        }
+    }
+}
+
+extension Resource {
+    fileprivate init(_ key: CatalogResourceKey) {
+        self.init(kind: key.kind, identity: key.identity, intent: Intent(key: key.intent))
+    }
+
+    fileprivate func key(provider: String) -> CatalogResourceKey? {
+        intent.key.map { CatalogResourceKey(provider: provider, kind: kind, identity: identity, intent: $0) }
+    }
+}
+
+extension ConfiguredStream {
+    fileprivate init(id: String, _ entry: FindStreamsEntry, quality: QualityPreference, extra: [ExtraField]) {
+        self.init(
+            id: id, resource: Resource(entry.key), title: entry.title, availability: Availability(entry.availability),
+            scheduledStartMs: entry.scheduledStartMs, durationSeconds: entry.durationSeconds, replayLengthSeconds: nil,
+            quality: quality, extra: extra)
+    }
+}
+
+extension Availability {
+    fileprivate init(_ availability: StreamAvailability) {
+        self = switch availability {
+        case .unknown: .unknown
+        case .upcoming: .upcoming
+        case .live: .live
+        case .offline: .offline
+        case .available: .available
+        case .expired: .expired
+        case .unavailable: .unavailable
+        }
+    }
+}
+
+extension StreamAvailability {
+    fileprivate init(_ availability: Availability) {
+        self = switch availability {
+        case .unknown: .unknown
+        case .upcoming: .upcoming
+        case .live: .live
+        case .offline: .offline
+        case .available: .available
+        case .expired: .expired
+        case .unavailable: .unavailable
+        }
+    }
+}
+
+// MARK: The feeds' choices
+
+extension FeedChoice {
+    fileprivate init(_ slot: PickerSlot) {
+        self.init(
+            stream: slot.choice.stream, instance: slot.choice.instance,
+            episode: slot.episode.map {
+                EpisodeChoice(
+                    provider: $0.collection.provider, collection: Resource($0.collection), episode: Resource($0.episode),
+                    title: $0.title)
+            })
+    }
+}
+
+extension PickerAssignments {
+    init(_ selection: ViewerSelection) {
+        self.init(a: selection.a.map(PickerSlot.init), b: selection.b.map(PickerSlot.init))
+    }
+}
+
+extension PickerSlot {
+    fileprivate init(_ choice: FeedChoice) {
+        let episode = choice.episode.flatMap { chosen -> PickerEpisode? in
+            guard let collection = chosen.collection.key(provider: chosen.provider),
+                let episode = chosen.episode.key(provider: chosen.provider)
+            else { return nil }
+            return PickerEpisode(collection: collection, episode: episode, title: chosen.title)
+        }
+        self.init(choice: PickerChoice(stream: choice.stream, instance: choice.instance), episode: episode)
+    }
+}

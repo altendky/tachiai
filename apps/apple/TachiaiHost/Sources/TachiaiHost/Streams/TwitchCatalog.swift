@@ -1,0 +1,162 @@
+import Foundation
+import TachiaiCore
+
+/// Why a catalog request gave nothing, as the streams session reads it.
+struct CatalogRefusal: Error, Equatable {
+    let failure: CatalogPageFailure
+    var retryAtMs: Int64?
+}
+
+/// What one Twitch account's catalog answers: a link's or configured stream's
+/// metadata, and which channels are live (Android's `TwitchProviderCatalog`
+/// and `TwitchLocalVideoImportCatalog`). Finding streams comes later (#1604).
+struct TwitchCatalog: Sendable {
+    /// Requests with a token as long as its hourly validation holds.
+    private struct Access: TwitchAccess {
+        let accounts: TwitchAccounts
+
+        func token(for instance: String, refused: TwitchToken?) async throws(TwitchAccessRefusal) -> TwitchToken {
+            try await accounts.token(for: instance, refused: refused, playback: false)
+        }
+
+        func connected(_ instance: String) async -> Bool { await accounts.connected(instance) }
+    }
+
+    let instance: String
+    let accounts: TwitchAccounts
+    private let helix: TwitchHelix
+    private let wallMs: @Sendable () -> Int64
+
+    init(
+        instance: String, accounts: TwitchAccounts, exchange: any TwitchExchange,
+        wallMs: @escaping @Sendable () -> Int64 = AccountClock.device.wallMs
+    ) {
+        self.instance = instance
+        self.accounts = accounts
+        self.wallMs = wallMs
+        helix = TwitchHelix(access: Access(accounts: accounts), exchange: exchange, wallMs: wallMs)
+    }
+
+    /// What the account allows now.
+    func access() async -> CatalogAccess {
+        guard await accounts.usable(instance) else { return .notVerified }
+        let outcome = await accounts.account(instance).current()
+        guard outcome.state != .connected else { return .available }
+        return twitchCatalogAccess(state: outcome.state, failure: outcome.failure)
+    }
+
+    /// The entry an exact link names. Without a connected account only a
+    /// video's link gives one, since its address carries the video's identity.
+    func lookup(_ link: String, connected: Bool) async throws(CatalogRefusal) -> FindStreamsEntry {
+        guard let input = try? parseTwitchInput(input: link) else { throw CatalogRefusal(failure: .invalidInput) }
+        guard connected else {
+            guard case .videoId(let id) = input else { throw CatalogRefusal(failure: .invalidInput) }
+            return Self.video(id, title: twitchUncheckedVideoTitle(id: id), availability: .unknown)
+        }
+        let found: FindStreamsEntry? = switch input {
+        case .videoId(let id): try await video(id)
+        case .broadcasterId(let id): try await broadcaster(.usersById(ids: [id]), .id(id: id))
+        case .login(let login): try await broadcaster(.userByLogin(login: login), .login(login: login))
+        }
+        guard let found else { throw CatalogRefusal(failure: .notFound) }
+        return found
+    }
+
+    /// A configured stream's metadata again; one Twitch no longer returns is
+    /// unavailable, under Tachiai's own title.
+    func refresh(_ key: CatalogResourceKey) async throws(CatalogRefusal) -> FindStreamsEntry {
+        let found: FindStreamsEntry?
+        let isVideo: Bool
+        switch pickerPlayback(resource: key) {
+        case .twitchVideo:
+            isVideo = true
+            found = try await video(key.identity)
+        case .twitchBroadcaster:
+            isVideo = false
+            found = try await broadcaster(.usersById(ids: [key.identity]), .id(id: key.identity))
+        default: throw CatalogRefusal(failure: .unsupported)
+        }
+        return found
+            ?? FindStreamsEntry(
+                key: key, title: twitchUnavailableTitle(video: isVideo, identity: key.identity), availability: .unavailable,
+                scheduledStartMs: nil, durationSeconds: nil)
+    }
+
+    /// Which of at most 100 broadcasters are live.
+    func live(_ ids: [String]) async throws(CatalogRefusal) -> [String] {
+        var state: TwitchLiveIdsState?
+        var after: String?
+        while true {
+            let page = try await read(.streams(userIds: ids, after: after), twitchHelixStreams)
+            switch twitchLiveIdsStep(ids: ids, state: state, page: page) {
+            case .done(let found): return found
+            case .refused: throw CatalogRefusal(failure: .temporary)
+            case .next(let next, let cursor): (state, after) = (next, cursor)
+            }
+        }
+    }
+
+    /// The broadcaster a login names now; nil when it names none.
+    func broadcasterId(login: String) async throws(CatalogRefusal) -> String? {
+        try await user(.userByLogin(login: login), .login(login: login))?.id
+    }
+
+    // MARK: Entries
+
+    private func video(_ id: String) async throws(CatalogRefusal) -> FindStreamsEntry? {
+        switch twitchHelixExactVideo(page: try await read(.video(id: id), twitchHelixVideos), id: id) {
+        case .found(let video):
+            return Self.video(video.id, title: video.title, availability: .available, seconds: video.durationSeconds)
+        case .missing: return nil
+        case .refused: throw CatalogRefusal(failure: .temporary)
+        }
+    }
+
+    private static func video(
+        _ id: String, title: String, availability: StreamAvailability, seconds: Int64? = nil
+    ) -> FindStreamsEntry {
+        FindStreamsEntry(
+            key: CatalogResourceKey(provider: "twitch", kind: "video", identity: id, intent: "VIDEO"), title: title,
+            availability: availability, scheduledStartMs: nil, durationSeconds: seconds)
+    }
+
+    private func broadcaster(
+        _ query: TwitchHelixQuery, _ key: TwitchHelixUserKey
+    ) async throws(CatalogRefusal) -> FindStreamsEntry? {
+        guard let user = try await user(query, key) else { return nil }
+        let live = try await live([user.id]).contains(user.id)
+        let now = wallMs()
+        let start = try await read(.schedule(broadcasterId: user.id, startEpochMs: now)) { status, body in
+            try twitchHelixScheduleStart(status: status, body: body, broadcasterId: user.id, nowEpochMs: now)
+        }
+        return FindStreamsEntry(
+            key: CatalogResourceKey(provider: "twitch", kind: "broadcaster", identity: user.id, intent: "CHANNEL"),
+            title: user.name, availability: live ? .live : .offline, scheduledStartMs: start, durationSeconds: nil)
+    }
+
+    private func user(
+        _ query: TwitchHelixQuery, _ key: TwitchHelixUserKey
+    ) async throws(CatalogRefusal) -> TwitchHelixBroadcaster? {
+        switch twitchHelixExactUser(page: try await read(query, twitchHelixUsers), key: key) {
+        case .found(let user): return user
+        case .missing: return nil
+        case .refused: throw CatalogRefusal(failure: .temporary)
+        }
+    }
+
+    private func read<Page>(
+        _ query: TwitchHelixQuery, _ parse: @Sendable (Int32, String) throws -> Page
+    ) async throws(CatalogRefusal) -> Page {
+        do {
+            return try await helix.read(query, instance: instance, parse)
+        } catch {
+            switch error {
+            case .unanswered, .cancelled: throw CatalogRefusal(failure: .temporary)
+            case .failed(let failure, let retryAtMs): throw CatalogRefusal(failure: failure, retryAtMs: retryAtMs)
+            case .access:
+                let outcome = await accounts.account(instance).outcome
+                throw CatalogRefusal(failure: twitchCatalogAccountFailure(state: outcome.state))
+            }
+        }
+    }
+}

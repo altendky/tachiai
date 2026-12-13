@@ -149,4 +149,40 @@ final class RecordStoreTests: XCTestCase {
         // Deleting what is not there is not an error.
         try await store.delete(record)
     }
+
+    func testARecordWhoseKeyIsGoneIsNotWrittenOver() async throws {
+        try await store.write(Data("kept".utf8), to: .textSettings)
+        try keys.delete("model-text-settings")
+        do {
+            try await store.write(Data("new".utf8), to: .textSettings)
+            XCTFail("The record was written over")
+        } catch { XCTAssertEqual(error, .keyMissing) }
+
+        // Only a change that may replace it writes another, and is told why.
+        let reason: RecordError? = try await store.update(.textSettings, replacing: true) { stored in
+            if case .failure(let error) = stored { return (Data("new".utf8), error) }
+            return (nil, nil)
+        }
+        XCTAssertEqual(reason, .keyMissing)
+        let content = try await store.read(.textSettings)
+        XCTAssertEqual(content, Data("new".utf8))
+    }
+
+    func testAnUpdateThatGivesNothingWritesNothing() async throws {
+        let count = try await store.update(.textSettings) { (nil, try $0.get()?.count ?? 0) }
+        XCTAssertEqual(count, 0)
+        let content = try await store.read(.textSettings)
+        XCTAssertNil(content)
+    }
+
+    func testTheClearingMarkOutlivesTheApp() async throws {
+        try await store.setClearing(.textSettings, true)
+        let next = RecordStore(directory: directory, keys: keys)
+        var clearing = await next.clearing(.textSettings)
+        XCTAssertTrue(clearing)
+        try await next.setClearing(.textSettings, false)
+        try await next.setClearing(.textSettings, false)
+        clearing = await store.clearing(.textSettings)
+        XCTAssertFalse(clearing)
+    }
 }

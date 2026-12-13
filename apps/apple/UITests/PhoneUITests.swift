@@ -53,9 +53,9 @@ final class PhoneUITests: XCTestCase {
             for feed in ["A", "B"] {
                 XCTAssertTrue(app.descendants(matching: .any)["Twitch: no stream selected for feed \(feed)"].exists)
             }
-            for action in ["Routes", "Providers", "Watch"] {
+            for (action, enabled) in [("Routes", false), ("Providers", true), ("Watch", false)] {
                 XCTAssertTrue(app.buttons[action].exists, action)
-                XCTAssertFalse(app.buttons[action].isEnabled, action)
+                XCTAssertEqual(app.buttons[action].isEnabled, enabled, action)
             }
             let brightness = try capture(app, "Streams, \(dark ? "dark" : "light")")
             if dark { XCTAssertLessThan(brightness, 80) } else { XCTAssertGreaterThan(brightness, 180) }
@@ -89,7 +89,7 @@ final class PhoneUITests: XCTestCase {
     }
 
     /// Two copies of the test replay, opened without Watch, which stays
-    /// disabled until streams can be chosen.
+    /// disabled without a chosen stream.
     @MainActor
     func testTheViewerPlaysTwoFeeds() throws {
         let replay = URL(filePath: #filePath).deletingLastPathComponent()

@@ -79,7 +79,7 @@ public final class AVFeedPlayer: FeedPlayer {
         guard !closed, stopped == nil else { return }
         let failed = avPlayerFailure(errors: errors, reading: raw)
         stopped = .reason(
-            providerMediaFailureReason(event: failed.event, httpStatus: nil),
+            providerMediaFailureReason(event: failed.event, httpStatus: failed.httpStatus), httpStatus: failed.httpStatus,
             player: failed.category.map { PlayerFailure(category: $0, code: nil) })
     }
 
@@ -114,7 +114,6 @@ public final class AVFeedPlayer: FeedPlayer {
         return AvPlayerReading(
             status: status, control: control, currentTimeS: item.currentTime().seconds, durationS: item.duration.seconds,
             seekable: ranges(item.seekableTimeRanges), loaded: ranges(item.loadedTimeRanges),
-            liveOffsetS: kind == .live ? item.configuredTimeOffsetFromLive.seconds : nil,
             currentDateMs: item.currentDate().map { Int64($0.timeIntervalSince1970 * 1000) },
             nowWallMs: Int64(Date().timeIntervalSince1970 * 1000), likelyToKeepUp: item.isPlaybackLikelyToKeepUp,
             bufferFull: item.isPlaybackBufferFull, rate: Double(player.rate), defaultRate: Double(player.defaultRate),

@@ -1,10 +1,11 @@
 //! AVPlayer's clocks as a [`TimingSample`] (#1606), as Android reads Media3's
 //! and the web the browser's.
 //!
-//! Evidence: what each property means is Apple's documentation and SDK
-//! headers only. Nothing here has been observed on a device, in particular
-//! which end of a live playlist `seekableTimeRanges` reaches, and whether
-//! every live item's duration stays indefinite.
+//! Evidence: Apple's documentation and SDK headers, and AVPlayer in the iOS
+//! and tvOS Simulators playing a live playlist of this repository's
+//! (`AVFeedPlayerTests`, #1604): its seekable range starts at the oldest
+//! segment and ends at the live point, and its duration stays indefinite
+//! also after the playlist ended. No device has been observed.
 
 use super::{PlaybackSpeed, TimingSample, playback_speed};
 use crate::export;
@@ -52,9 +53,6 @@ pub struct AvPlayerReading {
     pub duration_s: Option<f64>,
     pub seekable: Vec<AvPlayerRange>,
     pub loaded: Vec<AvPlayerRange>,
-    /// `configuredTimeOffsetFromLive`: how close to the newest content a seek
-    /// to the live point plays.
-    pub live_offset_s: Option<f64>,
     pub current_date_ms: Option<i64>,
     pub now_wall_ms: i64,
     pub likely_to_keep_up: bool,
@@ -127,9 +125,9 @@ impl AvPlayerReading {
 /// is ready to play and after it failed.
 ///
 /// A live window is what can be sought: its positions count from the oldest
-/// such point and its duration reaches the newest. Its default position is
-/// the configured offset before the newest, where a seek to the live point
-/// plays. As Media3 does, the window's start and the live offset come from
+/// such point and its duration reaches the live point, where an item starts:
+/// the seekable range ends there, `configuredTimeOffsetFromLive` before the
+/// newest content, so that end is also its default position. As Media3 does, the window's start and the live offset come from
 /// the playlist's program date-time, and are unknown without one. AVPlayer
 /// aims at no offset on that clock, so a sample gives no target live offset.
 /// It is ready when it could play at its position: not seeking, waiting or
@@ -153,15 +151,7 @@ pub fn av_player_sample(reading: AvPlayerReading) -> Option<TimingSample> {
     let position_ms = time.and_then(relative);
     let duration_ms =
         duration.map_or_else(|| span.and_then(|span| relative(span.end_s)), milliseconds);
-    let default_position_ms = if live {
-        let offset = reading
-            .live_offset_s
-            .filter(|offset| offset.is_finite())
-            .map_or(0.0, |offset| offset.max(0.0));
-        span.and_then(|span| relative((span.end_s - offset).max(span.start_s)))
-    } else {
-        None
-    };
+    let default_position_ms = if live { duration_ms } else { None };
     let window_start_ms = reading
         .current_date_ms
         .zip(position_ms)
@@ -225,7 +215,6 @@ mod tests {
                 end_s: 160.0,
             }],
             loaded: Vec::new(),
-            live_offset_s: Some(f64::NAN),
             current_date_ms: None,
             now_wall_ms: 1_800_000_000_000,
             likely_to_keep_up: true,
@@ -238,11 +227,10 @@ mod tests {
     }
 
     #[test]
-    fn an_indefinite_duration_and_an_invalid_offset_are_a_live_window() {
+    fn an_indefinite_duration_is_a_live_window() {
         for unknown in UNKNOWN {
             let sample = av_player_sample(AvPlayerReading {
                 duration_s: Some(unknown),
-                live_offset_s: Some(unknown),
                 ..reading()
             })
             .unwrap();

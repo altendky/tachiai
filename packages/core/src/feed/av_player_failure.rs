@@ -2,9 +2,11 @@
 //! and the web Shaka's.
 //!
 //! Evidence: the domains, numbers and meanings are Apple's documentation and
-//! SDK headers (`AVError.h`, `NSURLError.h`, iOS 18.1) only. No failure has
-//! been observed on a device. CoreMedia's and the system's own status numbers
-//! are undocumented, so they name no category here.
+//! SDK headers (`AVError.h`, `NSURLError.h`, iOS 18.1). HTTP refusals, a
+//! refused connection and a playlist that is none have also been observed in
+//! the iOS and tvOS Simulators (`AVFeedPlayerTests`, #1604); no failure has on
+//! a device. CoreMedia's and the system's own status numbers are undocumented,
+//! so they name no category here.
 
 use super::{PlayerFailureCategory, ProviderMediaEvent};
 use crate::export;
@@ -21,13 +23,15 @@ pub struct AvPlayerError {
 
 /// An AVPlayer failure as the core's neutral event and player category, as
 /// [`shaka_player_failure`](super::shaka_player_failure) gives the web's. A
-/// license failure has no player category. Apple's numbers are not Media3's
+/// license failure and an HTTP refusal have no player category. `http_status`
+/// is the refusal's, when the error names it. Apple's numbers are not Media3's
 /// and are not passed on.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AvPlayerFailure {
     pub event: ProviderMediaEvent,
     pub category: Option<PlayerFailureCategory>,
+    pub http_status: Option<i32>,
 }
 
 /// The content, or this app, is not authorized, or its key request failed or
@@ -45,6 +49,23 @@ fn license_error(error: &AvPlayerError) -> bool {
 
 const AV_FOUNDATION: &str = "AVFoundationErrorDomain";
 const URL: &str = "NSURLErrorDomain";
+
+/// An HTTP refusal and the status it names: AVPlayer reports every refusal of
+/// a playlist as one of these, and those without a code of their own as
+/// resourceUnavailable.
+fn http_refusal(error: &AvPlayerError) -> Option<Option<i32>> {
+    match (error.domain.as_str(), error.code) {
+        // userAuthenticationRequired
+        (URL, -1013) => Some(Some(401)),
+        // noPermissionsToReadFile
+        (URL, -1102) => Some(Some(403)),
+        // fileDoesNotExist
+        (URL, -1100) => Some(Some(404)),
+        // resourceUnavailable
+        (URL, -1008) => Some(None),
+        _ => None,
+    }
+}
 
 /// A category one error names, and whether an underlying network error says
 /// more.
@@ -84,7 +105,8 @@ fn category(error: &AvPlayerError) -> Option<(PlayerFailureCategory, bool)> {
 /// A license failure anywhere among them is the feed's, as on Android. A live
 /// feed whose playhead was behind its seekable range fell behind the live
 /// window. Otherwise the outermost error that names a category gives it, and
-/// an underlying network error says which one a general loading failure was.
+/// an underlying network error says which one a general loading failure was;
+/// when that is an HTTP refusal, the media request was rejected.
 #[export]
 pub fn av_player_failure(
     errors: Vec<AvPlayerError>,
@@ -95,9 +117,21 @@ pub fn av_player_failure(
         return AvPlayerFailure {
             event: ProviderMediaEvent::LicenseFailed,
             category: None,
+            http_status: None,
         };
     }
-    let category = if reading.is_some_and(|reading| reading.behind_live_window()) {
+    let behind = reading.is_some_and(|reading| reading.behind_live_window());
+    let named = errors
+        .iter()
+        .find(|error| matches!(category(error), Some((_, false))));
+    if let Some(http_status) = named.filter(|_| !behind).and_then(http_refusal) {
+        return AvPlayerFailure {
+            event: ProviderMediaEvent::HttpRejected,
+            category: None,
+            http_status,
+        };
+    }
+    let category = if behind {
         Some(P::BehindLiveWindow)
     } else if errors.is_empty() {
         None
@@ -120,5 +154,6 @@ pub fn av_player_failure(
     AvPlayerFailure {
         event: ProviderMediaEvent::PlayerFailed,
         category,
+        http_status: None,
     }
 }

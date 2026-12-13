@@ -69,8 +69,7 @@ final class LiveServer: @unchecked Sendable {
 
     func stop() { listener.cancel() }
 
-    /// When the newest segment ends.
-    var newest: Date { began.addingTimeInterval(Double(first + Self.window)) }
+    /// When the oldest segment of the playlist starts.
     var oldest: Date { began.addingTimeInterval(Double(first)) }
 
     private var now: Int { min(Int(Date().timeIntervalSince(began)), segments.count - Self.window) }

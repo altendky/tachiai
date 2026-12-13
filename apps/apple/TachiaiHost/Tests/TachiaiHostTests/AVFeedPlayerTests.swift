@@ -42,7 +42,7 @@ final class AVFeedPlayerTests: XCTestCase {
         }
         let raw = player.raw
         return "\(raw.status) \(raw.control) time \(shown(raw.currentTimeS)) duration \(shown(raw.durationS)) seekable "
-            + "[\(spans(raw.seekable))] loaded [\(spans(raw.loaded))] offset \(shown(raw.liveOffsetS)) date "
+            + "[\(spans(raw.seekable))] loaded [\(spans(raw.loaded))] date "
             + "\(raw.currentDateMs.map { String($0) } ?? "nil") keepUp \(raw.likelyToKeepUp) full \(raw.bufferFull) rate \(raw.rate) "
             + "seeking \(raw.seeking) ended \(raw.ended) errors \(codes(player.player.currentItem?.error)) "
             + "failure \(player.failure.map { "\($0.reason) \(String(describing: $0.player))" } ?? "nil")"
@@ -107,23 +107,18 @@ final class AVFeedPlayerTests: XCTestCase {
         try await wait("ready while paused") { sample?.ready == true && sample?.defaultPositionMs ?? 0 > 0 }
         log("live ready")
 
-        // Its duration stays indefinite, and its positions count from the
-        // oldest segment of the playlist.
+        // Its duration is indefinite. Its window starts at the playlist's
+        // oldest segment and ends at the live point, where it starts.
         var now = try XCTUnwrap(sample)
         XCTAssertTrue(now.live && now.dynamic && now.canSeekDefault)
-        XCTAssertFalse(player.raw.durationS?.isFinite ?? false)
-        let date = try XCTUnwrap(player.raw.currentDateMs)
-        let time = try XCTUnwrap(player.raw.currentTimeS)
-        func shownAt(_ seconds: Double) -> Double { Double(date) / 1000 + seconds - time }
-        let span = try XCTUnwrap(player.raw.seekable.first)
-        let start = shownAt(span.startS) - server.oldest.timeIntervalSince1970
-        let end = server.newest.timeIntervalSince1970 - shownAt(span.endS)
-        print("AVPLAYER live window: starts \(start) s after the oldest segment, ends \(end) s before the newest's end")
-        XCTAssertEqual(start, 0, accuracy: 2.5)
-        // A seek to the live position is the configured offset before that end.
         XCTAssertEqual(
-            Double((now.durationMs ?? 0) - (now.defaultPositionMs ?? 0)), Double(twitchLiveTargetOffsetMs()), accuracy: 100)
+            Double(now.durationMs ?? 0), Double(LiveServer.window * 1_000) - Double(twitchLiveTargetOffsetMs()), accuracy: 100)
+        XCTAssertEqual(now.defaultPositionMs, now.durationMs)
+        XCTAssertEqual(Double(now.positionMs ?? 0), Double(now.durationMs ?? 0), accuracy: 100)
+        XCTAssertEqual(Double(now.windowStartMs ?? 0) / 1_000, server.oldest.timeIntervalSince1970, accuracy: 2.5)
 
+        XCTAssertNotNil(player.seek(toMs: 4_000).movesToMs)
+        try await wait("a seek back") { sample?.ready == true }
         XCTAssertNotNil(player.seekLiveDefault().movesToMs)
         try await wait("the live position") { sample?.ready == true }
         log("live at its live position")
@@ -155,46 +150,51 @@ final class AVFeedPlayerTests: XCTestCase {
         log("live back in its window")
     }
 
-    func testWhereTheSeekableRangeEnds() async throws {
+    /// The live point follows the offset asked for, which AVPlayer raises to
+    /// three of the playlist's target durations.
+    func testTheWindowEndsAtTheOffsetFromLive() async throws {
         server = try LiveServer()
         let address = try await server.start()
-        for offset in [nil, 1, 3, 6, 10, 20] as [Double?] {
+        for (asked, kept) in [(1, 3), (10, 10)] as [(Int64, Int)] {
             _ = player?.close()
             player = AVFeedPlayer(FeedMedia(address: address, kind: .live))
-            let item = try XCTUnwrap(player.player.currentItem)
-            item.configuredTimeOffsetFromLive = offset.map { CMTime(seconds: $0, preferredTimescale: 1000) } ?? .invalid
-            try await wait("ready") { sample?.ready == true && player.raw.currentDateMs != nil }
-            let raw = player.raw
-            let end = Double(raw.currentDateMs!) / 1000 + (raw.seekable.first?.endS ?? .nan) - (raw.currentTimeS ?? .nan)
-            print("AVPLAYER offset \(String(describing: offset)) recommended \(item.recommendedTimeOffsetFromLive.seconds): "
-                + "range ends \(server.newest.timeIntervalSince1970 - end) s before the newest's end; \(describe())")
+            player.player.currentItem?.configuredTimeOffsetFromLive = CMTime(value: asked, timescale: 1)
+            try await wait("ready") { sample?.ready == true && sample?.durationMs != nil }
+            log("live \(asked) s from its end")
+            XCTAssertEqual(Double(sample?.durationMs ?? 0), Double(LiveServer.window - kept) * 1_000, accuracy: 100)
         }
     }
 
-    func testALiveStreamThatFinishes() async throws {
+    func testALiveStreamThatFinishesEnds() async throws {
         server = try LiveServer()
         player = AVFeedPlayer(FeedMedia(address: try await server.start(), kind: .live))
         try await wait("ready") { sample?.ready == true }
         XCTAssertTrue(player.setPlaying(true))
         try await wait("playing") { sample?.playing == true }
         server.finish()
-        for _ in 0..<18 where !player.reading.ended && player.failure == nil {
-            try await Task.sleep(for: .seconds(1))
-            log("live finishing")
-        }
+        try await wait("its end") { player.reading.ended }
+        log("live finished")
+        XCTAssertEqual(sample?.live, true)
+        XCTAssertEqual(sample?.ready, false)
+        XCTAssertNil(player.failure)
     }
 
-    func testALiveStreamThatIsRefused() async throws {
+    func testALiveStreamRefusedWhilePlayingWaits() async throws {
         server = try LiveServer()
         player = AVFeedPlayer(FeedMedia(address: try await server.start(), kind: .live))
         try await wait("ready") { sample?.ready == true }
         XCTAssertTrue(player.setPlaying(true))
         try await wait("playing") { sample?.playing == true }
         server.refuse(404)
-        for _ in 0..<25 where !player.reading.ended && player.failure == nil {
+        try await wait("running out") { player.reading.buffering }
+        for second in 0..<90 where player.failure == nil {
             try await Task.sleep(for: .seconds(1))
-            log("live refused")
+            if second % 10 == 0 {
+                log("live refused for \(second) s")
+                print("AVPLAYER error log \((player.player.currentItem?.errorLog()?.events ?? []).map { "\($0.errorDomain) \($0.errorStatusCode)" })")
+            }
         }
+        log("live refused, at last")
     }
 
     // MARK: Failures
@@ -211,16 +211,19 @@ final class AVFeedPlayerTests: XCTestCase {
     func testFailuresNameWhatTheCoreNeeds() async throws {
         server = try LiveServer()
         let live = try await server.start()
-        for path in ["400.m3u8", "401.m3u8", "403.m3u8", "404.m3u8", "410.m3u8", "429.m3u8", "500.m3u8", "503.m3u8", "empty.m3u8"] {
+        for (path, reason, status) in [
+            ("401.m3u8", .httpRejected, 401), ("403.m3u8", .httpRejected, 403), ("404.m3u8", .mediaNotFound, 404),
+            ("503.m3u8", .httpRejected, nil), ("empty.m3u8", .playerFailed, nil),
+        ] as [(String, FeedFailureReason, Int32?)] {
             let failed = try await failure(of: live.deletingLastPathComponent().appending(path: path), .live)
-            XCTAssertEqual(failed.reason, .playerFailed, path)
-            print("AVPLAYER \(path) log \((player.player.currentItem?.errorLog()?.events ?? []).map { "\($0.errorDomain) \($0.errorStatusCode)" })")
+            XCTAssertEqual(failed.reason, reason, path)
+            XCTAssertEqual(failed.httpStatus, status, path)
         }
         let missing = try await failure(of: TestMedia.directory.appending(path: "missing.mp4"), .replay)
         XCTAssertEqual(missing.reason, .playerFailed)
         server.stop()
         let unreachable = try await failure(of: live, .live)
-        XCTAssertEqual(unreachable.reason, .playerFailed)
+        XCTAssertEqual(unreachable.player?.category, .ioConnectionFailed)
         XCTAssertNil(sample)
     }
 }

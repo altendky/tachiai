@@ -1,6 +1,6 @@
 {
   "function": "av_player_failure",
-  "description": "An AVPlayer failure's errors as the core's event and player category. The codes and meanings are Apple's documentation; none has been observed on a device.",
+  "description": "An AVPlayer failure's errors as the core's event and player category, with the HTTP status an error names. The codes and meanings are Apple's documentation; the HTTP refusals have been observed in the Simulators, and none on a device.",
   "cases": [
     {
       "name": "content protected is a license failure",
@@ -15,7 +15,8 @@
       },
       "expected": {
         "event": "licenseFailed",
-        "category": null
+        "category": null,
+        "httpStatus": null
       }
     },
     {
@@ -31,7 +32,8 @@
       },
       "expected": {
         "event": "licenseFailed",
-        "category": null
+        "category": null,
+        "httpStatus": null
       }
     },
     {
@@ -47,7 +49,8 @@
       },
       "expected": {
         "event": "licenseFailed",
-        "category": null
+        "category": null,
+        "httpStatus": null
       }
     },
     {
@@ -63,7 +66,8 @@
       },
       "expected": {
         "event": "licenseFailed",
-        "category": null
+        "category": null,
+        "httpStatus": null
       }
     },
     {
@@ -79,7 +83,8 @@
       },
       "expected": {
         "event": "licenseFailed",
-        "category": null
+        "category": null,
+        "httpStatus": null
       }
     },
     {
@@ -99,7 +104,8 @@
       },
       "expected": {
         "event": "licenseFailed",
-        "category": null
+        "category": null,
+        "httpStatus": null
       }
     },
     {
@@ -128,7 +134,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -141,7 +146,8 @@
       },
       "expected": {
         "event": "licenseFailed",
-        "category": null
+        "category": null,
+        "httpStatus": null
       }
     },
     {
@@ -157,7 +163,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionTimeout"
+        "category": "ioConnectionTimeout",
+        "httpStatus": null
       }
     },
     {
@@ -173,7 +180,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionFailed"
+        "category": "ioConnectionFailed",
+        "httpStatus": null
       }
     },
     {
@@ -189,7 +197,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionFailed"
+        "category": "ioConnectionFailed",
+        "httpStatus": null
       }
     },
     {
@@ -205,7 +214,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionFailed"
+        "category": "ioConnectionFailed",
+        "httpStatus": null
       }
     },
     {
@@ -221,7 +231,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionFailed"
+        "category": "ioConnectionFailed",
+        "httpStatus": null
       }
     },
     {
@@ -237,7 +248,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionFailed"
+        "category": "ioConnectionFailed",
+        "httpStatus": null
       }
     },
     {
@@ -253,7 +265,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionFailed"
+        "category": "ioConnectionFailed",
+        "httpStatus": null
       }
     },
     {
@@ -269,7 +282,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionFailed"
+        "category": "ioConnectionFailed",
+        "httpStatus": null
       }
     },
     {
@@ -285,7 +299,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionFailed"
+        "category": "ioConnectionFailed",
+        "httpStatus": null
       }
     },
     {
@@ -301,7 +316,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionFailed"
+        "category": "ioConnectionFailed",
+        "httpStatus": null
       }
     },
     {
@@ -317,7 +333,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionFailed"
+        "category": "ioConnectionFailed",
+        "httpStatus": null
       }
     },
     {
@@ -333,7 +350,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionFailed"
+        "category": "ioConnectionFailed",
+        "httpStatus": null
       }
     },
     {
@@ -349,7 +367,134 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioUnspecified"
+        "category": "ioUnspecified",
+        "httpStatus": null
+      }
+    },
+    {
+      "name": "HTTP 401",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1013
+          },
+          {
+            "domain": "CoreMediaErrorDomain",
+            "code": -16840
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "httpRejected",
+        "category": null,
+        "httpStatus": 401
+      }
+    },
+    {
+      "name": "HTTP 403",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1102
+          },
+          {
+            "domain": "CoreMediaErrorDomain",
+            "code": -12660
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "httpRejected",
+        "category": null,
+        "httpStatus": 403
+      }
+    },
+    {
+      "name": "HTTP 404",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1100
+          },
+          {
+            "domain": "CoreMediaErrorDomain",
+            "code": -12938
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "httpRejected",
+        "category": null,
+        "httpStatus": 404
+      }
+    },
+    {
+      "name": "another HTTP refusal names no status",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1008
+          },
+          {
+            "domain": "CoreMediaErrorDomain",
+            "code": -16849
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "httpRejected",
+        "category": null,
+        "httpStatus": null
+      }
+    },
+    {
+      "name": "an HTTP refusal under a failed media load",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11849
+          },
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1100
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "httpRejected",
+        "category": null,
+        "httpStatus": 404
+      }
+    },
+    {
+      "name": "a playlist that is none",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1002
+          },
+          {
+            "domain": "CoreMediaErrorDomain",
+            "code": -1002
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioUnspecified",
+        "httpStatus": null
       }
     },
     {
@@ -365,7 +510,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioUnspecified"
+        "category": "ioUnspecified",
+        "httpStatus": null
       }
     },
     {
@@ -381,7 +527,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioUnspecified"
+        "category": "ioUnspecified",
+        "httpStatus": null
       }
     },
     {
@@ -397,7 +544,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioUnspecified"
+        "category": "ioUnspecified",
+        "httpStatus": null
       }
     },
     {
@@ -413,7 +561,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "other"
+        "category": "other",
+        "httpStatus": null
       }
     },
     {
@@ -429,7 +578,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioUnspecified"
+        "category": "ioUnspecified",
+        "httpStatus": null
       }
     },
     {
@@ -453,7 +603,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionFailed"
+        "category": "ioConnectionFailed",
+        "httpStatus": null
       }
     },
     {
@@ -473,7 +624,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionTimeout"
+        "category": "ioConnectionTimeout",
+        "httpStatus": null
       }
     },
     {
@@ -489,7 +641,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "other"
+        "category": "other",
+        "httpStatus": null
       }
     },
     {
@@ -505,7 +658,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "other"
+        "category": "other",
+        "httpStatus": null
       }
     },
     {
@@ -521,7 +675,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "other"
+        "category": "other",
+        "httpStatus": null
       }
     },
     {
@@ -537,7 +692,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "other"
+        "category": "other",
+        "httpStatus": null
       }
     },
     {
@@ -553,7 +709,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "other"
+        "category": "other",
+        "httpStatus": null
       }
     },
     {
@@ -569,7 +726,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "other"
+        "category": "other",
+        "httpStatus": null
       }
     },
     {
@@ -585,7 +743,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "other"
+        "category": "other",
+        "httpStatus": null
       }
     },
     {
@@ -601,7 +760,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "other"
+        "category": "other",
+        "httpStatus": null
       }
     },
     {
@@ -621,7 +781,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "other"
+        "category": "other",
+        "httpStatus": null
       }
     },
     {
@@ -637,7 +798,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "unspecified"
+        "category": "unspecified",
+        "httpStatus": null
       }
     },
     {
@@ -653,7 +815,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "unspecified"
+        "category": "unspecified",
+        "httpStatus": null
       }
     },
     {
@@ -673,7 +836,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "unspecified"
+        "category": "unspecified",
+        "httpStatus": null
       }
     },
     {
@@ -689,7 +853,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "unspecified"
+        "category": "unspecified",
+        "httpStatus": null
       }
     },
     {
@@ -700,7 +865,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": null
+        "category": null,
+        "httpStatus": null
       }
     },
     {
@@ -733,7 +899,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -746,7 +911,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "behindLiveWindow"
+        "category": "behindLiveWindow",
+        "httpStatus": null
       }
     },
     {
@@ -775,7 +941,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -788,7 +953,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionTimeout"
+        "category": "ioConnectionTimeout",
+        "httpStatus": null
       }
     },
     {
@@ -817,7 +983,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -830,7 +995,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "ioConnectionTimeout"
+        "category": "ioConnectionTimeout",
+        "httpStatus": null
       }
     },
     {
@@ -854,7 +1020,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -867,7 +1032,8 @@
       },
       "expected": {
         "event": "playerFailed",
-        "category": "unspecified"
+        "category": "unspecified",
+        "httpStatus": null
       }
     }
   ]

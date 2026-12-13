@@ -136,6 +136,9 @@ final class PhoneUITests: XCTestCase {
         bar("A").coordinate(withNormalizedOffset: CGVector(dx: thumb / track, dy: 0.5)).press(
             forDuration: 0.1, thenDragTo: bar("A").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         XCTAssertTrue(at(24...36, bar("A")))
+        print("TRACE 1 \(bar("A").identifier)")
+        sleep(3)
+        print("TRACE 2 \(bar("A").identifier)")
         _ = try capture(app, "Viewer, scrubbed")
         app.buttons["More"].tap()
         let startOver = app.buttons["Start over"]

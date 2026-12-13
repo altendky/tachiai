@@ -438,10 +438,18 @@ leaves it out.
 The buffer of one feed is Android's 256 MB, or a quarter of the memory iOS
 still grants the app if that is less. When iOS warns of low memory, the oldest
 half goes and the limit halves, both to no less than 32 MiB; the limit doubles
-again with every 5 minutes without another warning. A Twitch playlist that asks for a
-key, or any that names an address the gateway cannot replace, ends the feed. A replay goes through the
-gateway too, which keeps none of it
-([#1623](https://github.com/altendky/tachiai/issues/1623)).
+again with every 5 minutes without another warning.
+
+The gateway writes each playlist anew for AVPlayer, with the tags and attributes
+the core knows and with its own addresses only (`hls_replace_references`).
+Comments, unknown tags and date ranges are left out. An advertisement in the
+stream is among its segments and plays as delivered. One that the player would
+have to load itself (an interstitial) ends the feed as unsupported media, so
+that it is never removed; Android's player ignores it and plays on. A Twitch
+playlist that asks for a key ends the feed, and so does any that uses byte
+ranges, variables or partial segments. Separate sound or subtitles are one more playlist of the
+gateway, without rewind history. A replay goes through the gateway too, which
+keeps none of it ([#1623](https://github.com/altendky/tachiai/issues/1623)).
 
 Losing the device's audio is an audio session
 interruption, where Android loses audio focus. AirPlay takes the whole screen,

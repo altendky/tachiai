@@ -5,13 +5,7 @@ import FoundationNetworking
 import TachiaiCore
 
 /// What a gateway asks a provider for.
-public enum GatewayRequest: Sendable {
-    case playlist
-    /// A segment or its initialization.
-    case segment
-    /// The key of encrypted segments: never logged, counted or kept.
-    case key
-}
+public typealias GatewayRequest = LiveGatewayRequest
 
 /// The gateway's requests to the provider, in memory only, with the core's
 /// limits for media requests. Each address is asked for only when `admit`

@@ -282,7 +282,9 @@ What is retained:
   never logs, so other apps cannot read it. App Transport Security allows plain
   HTTP to local addresses for this (`NSAllowsLocalNetworking`). The gateway's
   own requests to the provider are HTTPS only, admitted one by one and never
-  redirected. A Twitch playlist that asks for a key ends the feed. The gateway
+  redirected. AVPlayer is given no address of the provider's: each playlist is
+  written anew from the tags the core knows, and one with any other address left
+  in it ends the feed. So does a Twitch playlist that asks for a key. The gateway
   closes with the player. A replay goes through it as well, and nothing of it is
   kept ([#1623](https://github.com/altendky/tachiai/issues/1623)).
 

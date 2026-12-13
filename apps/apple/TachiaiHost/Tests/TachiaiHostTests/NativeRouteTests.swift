@@ -128,7 +128,7 @@ final class NativeRouteTests: XCTestCase {
         let gateway = LiveGateway(
             address, configure: { $0.proxyConfigurations = [proxy] }
         ) { address, _ in address.host == host }
-        let player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway))
+        let player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway), joint: nil)
         try await wait("ready", player) { $0.reading.sample?.ready == true }
         XCTAssertTrue(player.setPlaying(true))
         try await wait("playing", player) { $0.reading.sample?.playing == true }

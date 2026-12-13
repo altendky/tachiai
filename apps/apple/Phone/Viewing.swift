@@ -27,6 +27,7 @@ struct Viewing {
     /// and every request on the provider's route.
     static func twitch(_ streams: ChosenStreams, access: TwitchAccounts, routes: ProviderRoutes) -> Viewing {
         let twitch = TwitchPlayback(access: access, exchange: { RoutedTwitch($0, routes: routes) })
+        let joint = JointStart()
         var viewing = Viewing(
             streams: streams,
             open: { stream in
@@ -36,7 +37,7 @@ struct Viewing {
                             try await twitch.media(for: stream)
                         }
                     },
-                    authorized: { await twitch.connected(stream) }, makePlayer: AVFeedPlayer.init)
+                    authorized: { await twitch.connected(stream) }, makePlayer: { AVFeedPlayer($0, joint: joint) })
             }, previews: {
                 TwitchScrubPreviews(
                     $0, exchange: RoutedTwitch($0.instance, routes: routes), files: RoutedFiles($0.instance, routes: routes))
@@ -78,10 +79,11 @@ extension Viewing {
     static let testAccounts = UserDefaults.standard.string(forKey: "test-accounts")
 
     private static func playing(_ path: String, for streams: ChosenStreams) -> Viewing {
-        Viewing(streams: streams) { _ in
+        let joint = JointStart()
+        return Viewing(streams: streams) { _ in
             MediaFeedSession(
                 resolve: { () async throws(FeedRefusal) in FeedMedia(address: URL(filePath: path), kind: .replay) },
-                authorized: { true }, makePlayer: AVFeedPlayer.init)
+                authorized: { true }, makePlayer: { AVFeedPlayer($0, joint: joint) })
         }
     }
 }

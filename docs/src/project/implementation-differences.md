@@ -488,6 +488,12 @@ Losing the device's audio is an audio session
 interruption, where Android loses audio focus. AirPlay takes the whole screen,
 not one feed.
 
+Both feeds of a pair load what they start with and then start at one time on the
+device's clock (`JointStart`,
+[#1637](https://github.com/altendky/tachiai/issues/1637)), 50 ms after the last
+one has loaded. If one is not ready within the core's `joint_start_ms`, a second,
+each starts by itself, as Android's two players always do.
+
 Library choices, feasibility gaps and proposed adapters remain in the
 [platform research](platforms.md) until implemented. Do not turn research
 assumptions into implemented behavior or approved UX exceptions.

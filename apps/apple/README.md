@@ -19,7 +19,7 @@ UX.
 | `RouteBridge/` | The Go route bridge behind `TachiaiHost`'s `RouteBridge`, in the iPhone and iPad app and the host's tests |
 | `Phone-Info.plist` | What the iPhone and iPad app's generated Info.plist cannot say in a build setting: the files it opens |
 | `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, Twitch accounts, routes, what the screens show, and playback, with their unit tests |
-| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)); no app contains them |
+| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)). Debug builds of the iPhone app contain them for `PairStartTrial`; no other app contains any |
 | `build/routebridge/apple` (generated) | `Routebridge.xcframework`, the Go route bridge for iPhone and iPad, and the notices of what it links |
 | `build/core/apple/TachiaiCore` (generated) | A Swift package with the core's bindings as the module `TachiaiCore`, the Rust library they match, and the conformance vectors' texts for the host's tests |
 
@@ -163,6 +163,7 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | `Watch` | The feeds from Watch until playback stops |
 | `FeedTransport` | Plays, pauses and moves the prepared feeds: skips, Live, Start over, Back to live and Timing's adjustments |
 | `PairOffset` | The pair's offset: applied, undone, restored after a retry and saved. `WatchTiming.swift` carries it out on the feeds |
+| `JointStart` | One moment for both feeds to start at, when they are told to play together |
 | `WatchedPositions` | Where each replay was left, to resume there |
 | `ViewingMemory` | Where both are kept: the app's `RecordStore` |
 | `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`, its Timing and Status panels in `ViewerTiming.swift` and `ViewerStatusPanel.swift`. `Phone/ViewerScreen.swift` measures and draws it |
@@ -209,6 +210,20 @@ ffmpeg -f lavfi -i testsrc2=size=160x90:rate=5:duration=60 -f lavfi -i $sound:du
 
 The app's Debug builds take `-test-viewer <path>` to open the viewer on two
 copies of a replay file, which the UI test uses.
+
+`PairStartTrial` measures how far two feeds shift between being held and playing
+on, each started by itself and both by `JointStart`. It plays the replay file
+and, from `LiveServer`, a recording and a live stream over HLS, the live one also
+through the app's gateway. A start whose clocks ran before their time is marked
+`EARLY`. The tests run it briefly; with `TEST_RUNNER_PAIR_START_ROUNDS=8` in
+`xcodebuild`'s environment they also run it whole, which takes about ten minutes.
+On an iPhone, a Debug build launched with `-pair-start-trial 8` runs it, silent
+and dimmed, and leaves only numbers in `Documents/pair-start-trial.txt`, whose
+last line is "finished".
+
+`LiveClockTests` looks for jumps of a live feed's clock after its first start
+([#1653](https://github.com/altendky/tachiai/issues/1653)), which it only prints.
+It runs when `TEST_RUNNER_LIVE_CLOCK_ROUNDS` is set, for example to 6.
 
 ## Continuous integration
 

@@ -12,6 +12,7 @@ public final class ProviderPages {
     private let records: RecordStore
     private let exchange: any TwitchExchange
     private let wallMs: @Sendable () -> Int64
+    private let monotonicMs: @Sendable () -> Int64
 
     public convenience init(records: RecordStore, oauth: any TwitchOAuthExchange, api: any TwitchExchange) {
         self.init(accounts: TwitchAccounts(records: records, exchange: oauth), records: records, api: api, clock: .device)
@@ -22,6 +23,7 @@ public final class ProviderPages {
         self.records = records
         exchange = api
         wallMs = clock.wallMs
+        monotonicMs = clock.monotonicMs
         picker = PickerModel(
             records: records,
             live: LiveStatuses(wallMs: wallMs) { [wallMs] in
@@ -34,8 +36,11 @@ public final class ProviderPages {
 
     /// One Twitch instance's page.
     public func page(_ instance: String) -> ProviderPage {
-        ProviderPage(instance: instance, accounts: accounts, records: records, wallMs: wallMs) { [exchange, accounts, wallMs] in
-            TwitchCatalog(instance: instance, accounts: accounts, exchange: exchange, wallMs: wallMs)
+        ProviderPage(instance: instance, accounts: accounts, records: records, wallMs: wallMs) {
+            [exchange, accounts, wallMs, monotonicMs] in
+            TwitchListings(
+                catalog: TwitchCatalog(instance: instance, accounts: accounts, exchange: exchange, wallMs: wallMs),
+                monotonicMs: monotonicMs)
         }
     }
 }
@@ -98,20 +103,20 @@ public final class ProviderPage {
     @ObservationIgnored private let accounts: TwitchAccounts
     @ObservationIgnored private let records: RecordStore
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
-    @ObservationIgnored private let catalog: () -> TwitchCatalog
+    @ObservationIgnored private let listings: () -> TwitchListings
     @ObservationIgnored private var reads = 0
     @ObservationIgnored private var acting = false
     @ObservationIgnored private var foreground = false
 
     init(
         instance: String, accounts: TwitchAccounts, records: RecordStore, wallMs: @escaping @Sendable () -> Int64,
-        catalog: @escaping () -> TwitchCatalog
+        listings: @escaping () -> TwitchListings
     ) {
         self.instance = instance
         self.accounts = accounts
         self.records = records
         self.wallMs = wallMs
-        self.catalog = catalog
+        self.listings = listings
         account = TwitchAccountModel(instance: instance, accounts: accounts)
         message = settingsText(line: .readingConfiguredStreams).render()
         account.finished = { [weak self] in self?.acted() }
@@ -192,7 +197,7 @@ public final class ProviderPage {
                 message = settingsText(line: .chooseRouteToUse).render()
                 return
             }
-            let streams = StreamManagement(instance: saved, catalog: catalog(), records: records, wallMs: wallMs)
+            let streams = StreamManagement(instance: saved, listings: listings(), records: records, wallMs: wallMs)
             self.streams = streams
             message = nil
             streams.load()

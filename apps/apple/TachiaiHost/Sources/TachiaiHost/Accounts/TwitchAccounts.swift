@@ -56,6 +56,11 @@ public actor TwitchAccounts: TwitchAccess {
         return try await account(instance).token(refused: refused, playback: playback)
     }
 
+    func holder(_ instance: String) async throws(TwitchAccessRefusal) -> TwitchHolder {
+        guard await usable(instance) else { throw TwitchAccessRefusal(.loginUnavailable) }
+        return try await account(instance).holder()
+    }
+
     public func connected(_ instance: String) async -> Bool {
         await account(instance).connected()
     }

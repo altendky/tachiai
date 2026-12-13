@@ -2,9 +2,8 @@ import SwiftUI
 import TachiaiCore
 import TachiaiHost
 
-/// A Twitch provider's page (the header and configured streams of Android's
-/// `StreamManagementScreen`). Its name, routes and text settings, and Find
-/// streams, come later (#1607).
+/// A Twitch provider's page (Android's `StreamManagementScreen` with its
+/// provider header). Its name, routes and text settings come later (#1607).
 struct TwitchPage: View {
     @State private var page: ProviderPage
     private let close: () -> Void
@@ -12,6 +11,28 @@ struct TwitchPage: View {
     @Environment(\.inForeground) private var foreground
     /// The notice the user dismissed.
     @State private var dismissed: String?
+    @State private var places = ListingPlaces()
+    /// Where the page is taken back to.
+    @State private var place: CGFloat = 0
+    @State private var height: CGFloat = 0
+    /// The listing was changed, so it fills the screen whatever its length.
+    @State private var fills = false
+
+    private static let returned = "returned-place"
+
+    /// The shown listing, of one reading of the page.
+    private struct Shown: Equatable {
+        let streams: ObjectIdentifier
+        let privacy: Int64
+        let listing: Int64
+
+        @MainActor
+        init(_ streams: StreamManagement) {
+            self.streams = ObjectIdentifier(streams)
+            privacy = streams.privacy
+            listing = streams.listing
+        }
+    }
 
     init(page: ProviderPage, close: @escaping () -> Void) {
         _page = State(initialValue: page)
@@ -21,27 +42,21 @@ struct TwitchPage: View {
     var body: some View {
         ScrollViewReader { scroll in
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let service = page.names?.service {
-                        Text(service)
-                            .font(.caption)
-                            .foregroundStyle(Palette.muted)
-                    }
-                    if page.accountRead {
-                        TwitchAccountSection(page: page)
-                    } else if page.names != nil {
-                        Text(page.accountPending)
-                    }
-                    if let message = page.message {
-                        Text(message)
-                        if page.offersRetry {
-                            ActionButton(title: settingsText(line: .retry).render()) { Task { await page.read() } }
-                        }
-                    }
-                    if let streams = page.streams { ConfiguredStreamsSection(streams: streams) }
+                sections
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background { scrolled }
+                    .overlay(alignment: .top) { returnPlace }
+            }
+            .coordinateSpace(name: Self.returned)
+            .scrollDismissesKeyboard(.interactively)
+            .background {
+                GeometryReader { area in
+                    Color.clear.onChange(of: area.size.height, initial: true) { _, now in height = now }
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onChange(of: page.streams.map { Shown($0) }) { old, now in
+                show(now, after: old, scroll)
             }
             // Only this page's own Connect shows a code: bring it into view.
             .onChange(of: page.account.activation) { before, now in
@@ -73,6 +88,79 @@ struct TwitchPage: View {
         }
         .task(id: foreground) { if foreground { await page.enter() } else { page.leave() } }
         .onDisappear { page.closed() }
+    }
+
+    private var sections: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let service = page.names?.service {
+                Text(service)
+                    .font(.caption)
+                    .foregroundStyle(Palette.muted)
+            }
+            if page.accountRead {
+                TwitchAccountSection(page: page)
+            } else if page.names != nil {
+                Text(page.accountPending)
+            }
+            if let message = page.message {
+                Text(message)
+                if page.offersRetry {
+                    ActionButton(title: settingsText(line: .retry).render()) { Task { await page.read() } }
+                }
+            }
+            if let streams = page.streams {
+                ConfiguredStreamsSection(streams: streams)
+                FindStreamsSection(streams: streams, listingHeight: fills ? height : nil) { select($0, in: streams) }
+                    .id(ObjectIdentifier(streams))
+            }
+        }
+    }
+
+    // MARK: The page's place
+
+    /// Tells `places` how far the page is scrolled.
+    private var scrolled: some View {
+        GeometryReader { content in
+            Color.clear.onChange(of: -content.frame(in: .named(Self.returned)).minY, initial: true) { _, now in places.offset = now }
+        }
+    }
+
+    /// Stands where the page is taken back to.
+    private var returnPlace: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: max(0, place))
+            Color.clear.frame(height: 1).id(Self.returned)
+        }
+        .frame(width: 1)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Another tab's listing replaces this one in place, and the page stays.
+    private func select(_ tab: String, in streams: StreamManagement) {
+        let before = streams.listing
+        streams.select(tab: tab)
+        fills = true
+        if streams.listing != before { places.tabbed(to: streams.listing) }
+    }
+
+    private func show(_ now: Shown?, after old: Shown?, _ scroll: ScrollViewProxy) {
+        guard let now, let old, now.streams == old.streams, now.privacy == old.privacy else {
+            places.forget()
+            fills = false
+            return
+        }
+        let target: String
+        switch places.move(from: old.listing, to: now.listing) {
+        case .stay: return
+        case .controls: target = FindStreamsSection.controls
+        case .offset(let offset):
+            place = offset
+            target = Self.returned
+        }
+        fills = true
+        // Once the new listing is laid out.
+        Task { scroll.scrollTo(target, anchor: .top) }
     }
 }
 
@@ -184,16 +272,16 @@ private struct ConfiguredStreamRow: View {
             .disabled(!streams.actions || count < 2)
             .accessibilityLabel(settingsText(line: .reorderStream(title: row.title)).render())
             .accessibilityValue(settingsText(line: .listPosition(index: Int64(index), count: Int64(count))).render())
-            VStack(alignment: .leading, spacing: 4) {
-                Text(row.title)
-                    .font(.headline)
-                    .lineLimit(2)
-                Text(row.details)
-                    .font(.caption)
+            if let browse = row.browse {
+                Button { streams.browse(row) } label: { StreamRowText(title: row.title, details: row.details) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(browse)
+                    .accessibilityValue(row.details)
+                    .disabled(!streams.actions)
+            } else {
+                StreamRowText(title: row.title, details: row.details)
+                    .accessibilityElement(children: .combine)
             }
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
             IconButton(icon: "arrow.clockwise", label: .refreshMetadata(title: row.title)) { streams.refresh(row.id) }
                 .disabled(!streams.canRefresh)
             IconButton(icon: "xmark", label: .removeStream(title: row.title), action: remove)
@@ -256,10 +344,7 @@ private struct AddLinkSheet: View {
             .submitLabel(.done)
             .onSubmit { if canSubmit { streams.submit(text) } }
             .disabled(busy || link.title != nil)
-            .onChange(of: text) { _, now in
-                let limit = Int(modelLimits().maxLinkInput)
-                if now.utf16.count > limit { text = String(now.utf16.prefix(limit)) ?? String(now.dropLast()) }
-            }
+            .limited($text, to: Int(modelLimits().maxLinkInput))
         if busy {
             ProgressView()
                 .accessibilityLabel(settingsText(line: link.saving ? .savingStream : .resolvingStream).render())
@@ -279,7 +364,7 @@ private struct StreamsProgress: View {
     let streams: StreamManagement
 
     var body: some View {
-        if streams.loading || streams.saving {
+        if streams.loading || streams.saving || streams.readingPage {
             ProgressView()
                 .accessibilityLabel(settingsText(line: streams.saving ? .savingConfiguredStreams : .readingStreams).render())
                 .padding(8)

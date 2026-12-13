@@ -58,17 +58,52 @@ private actor TestTwitch: TwitchOAuthExchange, TwitchExchange {
 
     func send(_ request: TwitchRequest) async throws(TwitchUnanswered) -> TwitchAnswer {
         switch URLComponents(string: request.url)?.path {
+        case "/helix/channels/followed":
+            TwitchAnswer(
+                status: 200,
+                body: list([(40_934_651, "MidnightSumo"), (2, "Test channel")].map {
+                    #"{"broadcaster_id":"\#($0.0)","broadcaster_login":"c\#($0.0)","broadcaster_name":"\#($0.1)","#
+                        + #""followed_at":"2022-05-24T22:22:08Z"}"#
+                }))
+        case "/helix/streams/followed": TwitchAnswer(status: 200, body: list([live]))
+        case "/helix/search/channels":
+            TwitchAnswer(
+                status: 200,
+                body: list([#"{"id":"2","broadcaster_login":"c2","display_name":"Test channel","is_live":false,"title":"Test"}"#]))
+        case "/helix/videos":
+            // Enough for a second page.
+            TwitchAnswer(
+                status: 200,
+                body: request.url.contains("after=") ? list((21...25).map(video)) : list((1...20).map(video), next: "more"))
+        case "/gql":
+            // Continue watching's made-up token is refused, as Twitch does.
+            if request.headers.contains(where: { $0.value.hasSuffix(twitchContinueWatchingPolicy().sentinelToken) }) {
+                TwitchAnswer(status: 401, body: "{}", contentType: "application/json")
+            } else {
+                TwitchAnswer(
+                    status: 200, body: #"{"data":{"currentUser":{"id":"9000","viewedVideos":{"edges":[]}}}}"#,
+                    contentType: "application/json")
+            }
         case "/helix/users":
             TwitchAnswer(
                 status: 200, body: #"{"data":[{"id":"40934651","login":"midnightsumo","display_name":"MidnightSumo"}]}"#)
-        case "/helix/streams":
-            TwitchAnswer(
-                status: 200,
-                body: #"{"data":[{"id":"1","user_id":"40934651","user_login":"midnightsumo","user_name":"MidnightSumo","#
-                    + #""type":"live","title":"Sumo"}],"pagination":{}}"#)
+        case "/helix/streams": TwitchAnswer(status: 200, body: list([live]))
         case "/helix/schedule": TwitchAnswer(status: 404, body: "{}")
         default: throw TwitchUnanswered()
         }
+    }
+
+    private let live = #"{"id":"1","user_id":"40934651","user_login":"midnightsumo","user_name":"MidnightSumo","type":"live","title":"Sumo"}"#
+
+    private func list(_ rows: [String], next: String? = nil) -> String {
+        let cursor = next.map { #"{"cursor":"\#($0)"}"# } ?? "{}"
+        return #"{"data":[\#(rows.joined(separator: ","))],"pagination":\#(cursor)}"#
+    }
+
+    private func video(_ number: Int) -> String {
+        #"{"id":"\#(2_300_000_000 + number)","stream_id":null,"user_id":"40934651","user_login":"midnightsumo","#
+            + #""user_name":"MidnightSumo","title":"Sumo day \#(number)","created_at":"2026-10-10T00:00:00Z","#
+            + #""published_at":"2026-10-10T00:00:00Z","type":"archive","duration":"1h2m3s"}"#
     }
 }
 #endif

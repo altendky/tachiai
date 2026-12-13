@@ -23,11 +23,11 @@ final class ProviderPageTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private func open(_ server: FakeAccountServer, _ steps: [FakeTwitch.Step] = []) async -> TwitchAccounts {
+    private func open(_ server: FakeAccountServer) async -> TwitchAccounts {
         let records = RecordStore(directory: directory, keys: keys)
         let accounts = TwitchAccounts(records: records, exchange: server, clock: clock.clock, policy: TwitchUpkeepPolicy())
         await accounts.setForeground(true)
-        api = FakeTwitch(steps)
+        api = FakeTwitch([], paths: FakeTwitch.lists)
         page = ProviderPages(accounts: accounts, records: records, api: api, clock: clock.clock).page(twitch.id)
         await page.enter()
         await settle()
@@ -255,7 +255,7 @@ final class ProviderPageTests: XCTestCase {
         XCTAssertEqual(page.streams?.rows, [])
         XCTAssertEqual(page.streams?.canAddLink, true)
         XCTAssertEqual(page.streams?.canRefresh, false)
-        XCTAssertNil(page.streams?.notice)
+        XCTAssertEqual(page.streams?.notice, catalogFailureText(notice: catalogFailureNotice(failure: .accessRequired, retryAtEpochMs: nil)).render())
 
         await addLink("https://www.twitch.tv/midnightsumo")
         XCTAssertNotNil(page.streams?.link?.error)
@@ -293,7 +293,7 @@ final class ProviderPageTests: XCTestCase {
         let row = try XCTUnwrap(page.streams?.rows?.first)
         XCTAssertEqual(row.title, "MidnightSumo")
         let token = try await accounts.token(for: twitch.id, refused: nil)
-        let authorized = await api.sent.allSatisfy { $0.authorization == "Bearer \(token.reveal())" }
+        let authorized = await api.sent.filter { $0.url.contains("/helix/") }.allSatisfy { $0.authorization == "Bearer \(token.reveal())" }
         XCTAssertTrue(authorized)
 
         // Saved for the next launch; Refresh keeps the same stream.

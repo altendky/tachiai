@@ -367,11 +367,11 @@ surfaces.
 
 The iPhone/iPad app, in `apps/apple` (its `README.md` describes the parts), has
 the streams screen, the Providers list, a Twitch provider's page with its
-account and Add link, the viewer, and the Open-source licenses pages. Its
+account, Add link and Find streams, the viewer, and the Open-source licenses pages. Its
 Routes button is disabled, and its menu has no Screen sharing or Developer
 tools, because those pages do not exist there yet. Providers cannot be added,
 deleted, renamed or reordered, and ABEMA's row does not open. A Twitch
-provider's page has no name editing, Connection, text settings or Find streams,
+provider's page has no name editing, Connection or text settings,
 and its streams are reordered from their menu, not by dragging. Its viewer has
 no position row, skips, Live, Start over, Back to live, frame text or Setup pages, its Timing, Playback status and Quality are
 disabled, and a failed feed is retried only by hand. These
@@ -393,6 +393,12 @@ stops a check's request. Here the request goes on, and the next check waits for
 its answer. A sign-in whose polls cannot reach Twitch goes on polling at
 Twitch's interval for up to 30 seconds (`TwitchSignInEvent::PollUnreached`),
 where Android's ends.
+
+Its lists of streams come from the same requests as Android's. Each request may
+be repeated once after a service error, where Android repeats one for the whole
+list. When Twitch refuses the account's token within a list read in several
+requests, only that request is repeated with the new token, where Android reads
+the list again from its beginning.
 
 It plays a feed with AVPlayer, where Android uses Media3. AVPlayer is
 given the media's address and fetches everything itself, so the core admits

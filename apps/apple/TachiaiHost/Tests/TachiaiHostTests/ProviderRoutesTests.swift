@@ -142,7 +142,7 @@ final class ProviderRoutesTests: XCTestCase {
     func testAClaimOutlastsARenameButNoChangeOfRoutes() async throws {
         let id = try await save(TestRoute.socks5, as: "Tokyo")
         try await choose([.saved(route: id, nameSnapshot: "Tokyo")])
-        let claim = routes.claim(instance)
+        let claim = await routes.claim(instance)
         let first = await claim.check()
         XCTAssertEqual(first?.choice, .saved(routeId: id))
         try await choose([.saved(route: id, nameSnapshot: "Osaka")])

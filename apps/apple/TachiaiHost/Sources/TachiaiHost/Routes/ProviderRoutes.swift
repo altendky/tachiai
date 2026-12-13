@@ -42,9 +42,15 @@ final class PlaybackRoute: Sendable {
     func holds() async -> Bool { await check() }
 
     /// Its requests fail from then on.
-    func close() {
-        guard let route = path.route else { return }
-        Task { try? await route.close() }
+    func close() { Task { await ended() } }
+
+    /// Closes it; whether that was confirmed.
+    @discardableResult
+    func ended() async -> Bool {
+        guard let route = path.route else { return true }
+        // A repeated call reports the first one's outcome.
+        do { try await route.close() } catch { return false }
+        return true
     }
 }
 

@@ -20,6 +20,8 @@ public final class Watch {
     final class Feed {
         let stream: ChosenStream
         var session: (any FeedSession)?
+        /// Whether the end of the last session's route was confirmed.
+        var closing: Task<Bool, Never>?
         var startedMs: Int64 = 0
         /// When the move to a live feed's live position was asked for.
         var liveMoveMs: Int64?
@@ -69,6 +71,8 @@ public final class Watch {
     let memory: (any ViewingMemory)?
     /// The pair's offset; nil for one feed.
     let offset: PairOffset?
+    /// The feeds' routes; nil where they have none to move between.
+    let routes: ViewerRoutes?
     private let positions: WatchedPositions
     private var announcesResume = false
     private var gains = viewerMixGains(mix: viewerMixDefault(), paired: true)
@@ -81,12 +85,13 @@ public final class Watch {
         acquireFocus: { [unowned self] in audio.acquire() })
 
     public init(
-        _ streams: ChosenStreams, audio: any PlaybackAudio, memory: (any ViewingMemory)?, nowMs: @escaping () -> Int64,
-        open: @escaping @MainActor (ChosenStream) -> any FeedSession
+        _ streams: ChosenStreams, audio: any PlaybackAudio, memory: (any ViewingMemory)?, routes: ViewerRoutes? = nil,
+        nowMs: @escaping () -> Int64, open: @escaping @MainActor (ChosenStream) -> any FeedSession
     ) {
         self.streams = streams
         self.audio = audio
         self.memory = memory
+        self.routes = routes
         self.nowMs = nowMs
         offset = if let a = streams.a, let b = streams.b { PairOffset(a, b) } else { nil }
         positions = WatchedPositions(streams, memory: memory, nowMs: nowMs())
@@ -152,7 +157,7 @@ public final class Watch {
         let feed = feeds[side]
         return feedPane(
             input: FeedPaneInput(
-                routeNotice: nil, routeMoving: false, accountCheck: nil, waiting: nil, canRetry: canRetry(side),
+                routeNotice: routes?.lines(side).pane, routeMoving: routes?.moving(side) ?? false, accountCheck: nil, waiting: nil, canRetry: canRetry(side),
                 retrying: false, recovery: FeedPaneRecovery(attempt: nil, pending: false, exhausted: false),
                 failure: feed?.failure, notAiringCheckedAtEpochMs: nil, accountFailure: false,
                 prepared: feed?.prepared ?? false,
@@ -168,7 +173,7 @@ public final class Watch {
         loadOffset()
         positions.load { [weak self] in self?.tick() }
         audio.lost = { [weak self] in self?.focusLost() }
-        for side in selected { prepare(side) }
+        if let routes { Task { await startRoutes(routes) } } else { for side in selected { prepare(side) } }
         changed?()
     }
 
@@ -177,12 +182,13 @@ public final class Watch {
         desiredPlaying = playing
         intent = reason
         intentRevision += 1
+        routes?.paused(held)
     }
 
     /// The user, another app or Stop holds the feeds.
     var held: Bool { playbackIntentHoldsRecovery(intent: intent) }
 
-    private func prepare(_ side: FeedSide) {
+    func prepare(_ side: FeedSide) {
         guard let feed = feeds[side] else { return }
         let session = open(feed.stream)
         feed.session = session
@@ -224,6 +230,7 @@ public final class Watch {
         changed?()
         savePositions(force: false)
         announceResume()
+        routes?.tick()
     }
 
     private func advance(_ side: FeedSide, _ feed: Feed, _ session: any FeedSession, _ sample: TimingSample?) {
@@ -260,6 +267,7 @@ public final class Watch {
         case .prepared:
             feed.prepared = true
             feed.retrying = false
+            routes?.ready(side)
             if feed.resumedFromSaved, positions.saved[side] != nil, let target = feed.resume?.targetMs {
                 feed.resumed = SideResumed(side: side, positionMs: target, durationMs: sample?.durationMs ?? target)
                 announcesResume = true
@@ -340,7 +348,11 @@ public final class Watch {
         checkingAuthorization = true
         let sessions = playing.compactMap { side in feeds[side]?.session.map { (side, $0) } }
         Task { [weak self] in
-            for (side, session) in sessions where await !session.authorized() {
+            // A feed whose route changed moves first, and one that waits to
+            // move once playback goes on keeps its route until then.
+            await self?.routes?.observe()
+            for (side, session) in sessions where self?.routes?.moving(side) != true {
+                if await session.authorized() { continue }
                 guard let self, let feed = feeds[side], feed.session === session else { continue }
                 fail(side, .reason(authorizationLostReason(provider: feed.stream.service)))
             }
@@ -350,13 +362,15 @@ public final class Watch {
 
     // MARK: Failures
 
-    private func canRetry(_ side: FeedSide) -> Bool {
+    func canRetry(_ side: FeedSide) -> Bool {
         feedRetryAvailable(
             availability: FeedRetryAvailability(
-                playbackActive: active, routeHeld: true, routesExhausted: false, failure: feeds[side]?.failure))
+                playbackActive: active, routeHeld: routes?.held(side) ?? true, routesExhausted: routes?.exhausted(side) ?? false,
+                failure: feeds[side]?.failure))
     }
 
-    private func fail(_ side: FeedSide, _ failure: FeedFailure) {
+    /// `byRoutes`: the route engine decided it.
+    func fail(_ side: FeedSide, _ failure: FeedFailure, byRoutes: Bool = false) {
         guard let feed = feeds[side], feed.failure == nil else { return }
         let pair = transport.pair?.id
         offset?.feedFailed(pair: pair)
@@ -373,7 +387,14 @@ public final class Watch {
         waiting = nil
         transport.set(nil, for: side)
         let closed = feed.session?.close() ?? true
+        feed.closing = feed.session?.routeClosed
         feed.session = nil
+        if !byRoutes {
+            routes?.failed(
+                side,
+                RouteFeedFailureInput(
+                    failure: failure, transport: nil, decision: .skipped, waiting: false, retryable: canRetry(side)))
+        }
         let plan = feedViewerPlan(
             input: FeedViewerInput(
                 feeds: selected.map { side in
@@ -381,7 +402,7 @@ public final class Watch {
                     return FeedViewerFeed(
                         failed: failure != nil, recoveryOffered: failure.map { feedRecoveryAction(failure: $0) != nil } ?? false,
                         waiting: false)
-                }, cleanupUnconfirmed: !closed, routeSwitching: false))
+                }, cleanupUnconfirmed: !closed, routeSwitching: routes?.switching ?? false))
         if let running = plan.failRunning {
             for other in selected where feeds[other]?.failure == nil { fail(other, running) }
         }
@@ -391,12 +412,13 @@ public final class Watch {
     }
 
     /// The failed pane's button.
-    func retry(_ side: FeedSide) {
+    func retry(_ side: FeedSide, origin: FeedRetryOrigin = .pane) {
         guard let feed = feeds[side] else { return }
         let plan = feedRetryPlan(
             request: FeedRetryRequest(
-                origin: .pane, failure: feed.failure, waiting: false, retryAvailable: canRetry(side), routeMoving: false,
-                retrying: false))
+                origin: origin, failure: feed.failure, waiting: false, retryAvailable: canRetry(side),
+                routeMoving: routes?.moving(side) ?? false, retrying: false))
+        if case .routeRetry = plan { routes?.retry(side) }
         guard case .reopen(let forgets, let endsRecovery, _) = plan else { return }
         if forgets { positions.forget([side]) }
         let sibling = transport.players[side.other]?.reading.sample?.playRequested == true
@@ -506,6 +528,7 @@ public final class Watch {
     func stop(_ notice: PlaybackNotice) -> TachiaiCore.Text? {
         savePositions(force: true)
         active = false
+        routes?.stop()
         intend(false, .stop)
         for side in selected { transport.set(nil, for: side) }
         var confirmed = true

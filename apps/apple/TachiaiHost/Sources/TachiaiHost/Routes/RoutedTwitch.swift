@@ -51,7 +51,12 @@ public struct RoutedTwitch: TwitchExchange, TwitchOAuthExchange {
         do { return try await routes.through(instance, for: purpose, send) } catch {
             switch error {
             case let error as TwitchUnanswered: throw error
-            // A peer may be out of reach for now, like Twitch itself.
+            // A peer may be out of reach for now, like Twitch itself. Nothing
+            // was sent.
+            case RouteRefused.notStarted(.failed):
+                throw TwitchUnanswered(
+                    unreached: true,
+                    transport: RouteTransportEvidence(failure: .connect, phase: .connect, localCancellation: false))
             case RouteRefused.notStarted: throw TwitchUnanswered(unreached: true)
             default: throw TwitchUnanswered()
             }

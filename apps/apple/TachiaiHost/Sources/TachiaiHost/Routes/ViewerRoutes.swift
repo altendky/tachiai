@@ -49,6 +49,10 @@ public final class ViewerRoutes {
     /// How each startup scope ended, and who waits for that.
     private var outcomes: [Int64: ScopeOutcome] = [:]
     private var waiting: CheckedContinuation<Void, Never>?
+    /// Shows what the startup does.
+    private var status: ((String) -> Void)?
+    /// The instances whose feeds started on a route.
+    private var started: Set<String> = []
 
     public convenience init(
         _ streams: ChosenStreams, routes: ProviderRoutes, nowMs: @escaping () -> Int64, attempt: @escaping Attempt
@@ -90,10 +94,11 @@ public final class ViewerRoutes {
             var events: [RouteEvent] = []
             if case .snapshot = read { events.append(.settingsObserved(read: read)) }
             events.append(.scopeOpened(scope: scope, instanceId: instance.id, service: instance.service, deadlineMs: nil, skip: []))
-            events.append(.scopeWalk(scope: scope, mode: .readOnly, read: read))
+            // ABEMA is not asked: its first route is held.
+            events.append(.scopeWalk(scope: scope, mode: instance.service == .twitch ? .readOnly : .holdFirst, read: read))
             apply(events)
             await withTaskCancellationHandler {
-                while outcomes[scope] == nil, !stopped {
+                while outcomes[scope] == nil, !stopped, engine?.scopes.contains(where: { $0.scope == scope && $0.stopped == nil }) == true {
                     await withCheckedContinuation { waiting = $0 }
                 }
             } onCancel: {
@@ -103,8 +108,6 @@ public final class ViewerRoutes {
         status = nil
         return !Task.isCancelled && !stopped
     }
-
-    private var status: ((String) -> Void)?
 
     // MARK: Playback
 
@@ -118,6 +121,7 @@ public final class ViewerRoutes {
                 run: Self.run, feeds: FeedSide.both.compactMap { slots[$0] },
                 scopes: instances.enumerated().map { RunScope(instanceId: $1.id, scope: Int64($0 + 1)) }, read: read)
         ])
+        started = Set(running?.owners.map(\.instanceId) ?? [])
         apply(instances.indices.map { .scopeClosed(scope: Int64($0 + 1)) })
     }
 
@@ -177,6 +181,9 @@ public final class ViewerRoutes {
         guard let running, let slot = slots[side] else { return false }
         return routeFeedMoving(run: running, feed: slot.feed)
     }
+
+    /// The viewer had a route for the feed's provider.
+    func held(_ side: FeedSide) -> Bool { slots[side].map { started.contains($0.instanceId) } ?? false }
 
     /// Any feed does.
     var switching: Bool { running.map { $0.switch != nil || !$0.pending.isEmpty } ?? false }

@@ -80,6 +80,10 @@ public actor TwitchAccounts: TwitchAccess {
         return TwitchHolder(userId: pair.userId, generation: pair.generation, token: token)
     }
 
+    /// Whether an instance can be used on the route it has now, before its
+    /// feeds play there.
+    public func startup(_ instance: String) async -> AttemptOutcome { await account(instance).startup() }
+
     public func connected(_ instance: String) async -> Bool {
         await account(instance).connected()
     }

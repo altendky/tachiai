@@ -78,6 +78,13 @@ public protocol FeedSession: AnyObject {
     func authorized() async -> Bool
     /// Ends the preparation and the player; whether that is confirmed.
     func close() -> Bool
+    /// Once closed, whether the end of its route is confirmed; nil when it had
+    /// none.
+    var routeClosed: Task<Bool, Never>? { get }
+}
+
+extension FeedSession {
+    public var routeClosed: Task<Bool, Never>? { nil }
 }
 
 /// A feed whose source resolves to media that a player plays directly.
@@ -105,6 +112,14 @@ public final class MediaFeedSession: FeedSession {
     }
 
     public var failure: FeedFailure? { refusal ?? player?.failure }
+    public var routeClosed: Task<Bool, Never>? {
+        // One that was still being prepared closes its own when it ends.
+        guard closed, let preparation else { return nil }
+        return Task {
+            await preparation.value
+            return await media?.route?.ended() ?? true
+        }
+    }
 
     public func prepare() {
         guard preparation == nil, !closed else { return }
@@ -119,6 +134,7 @@ public final class MediaFeedSession: FeedSession {
     private func resolved(_ media: Result<FeedMedia, FeedRefusal>) {
         guard !closed else {
             if case .success(let media) = media {
+                self.media = media
                 media.close()
             }
             return

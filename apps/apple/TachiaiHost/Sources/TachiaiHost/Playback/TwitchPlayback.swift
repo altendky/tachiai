@@ -75,9 +75,15 @@ public struct TwitchAnswer: Sendable, Redacted {
 public struct TwitchUnanswered: Error {
     /// The request did not reach Twitch, or its connection broke.
     let unreached: Bool
+    /// What is known of the connection it failed on, which decides whether
+    /// the provider's next route may be tried.
+    let transport: RouteTransportEvidence?
 
     public init() { self.init(unreached: false) }
-    init(unreached: Bool) { self.unreached = unreached }
+    init(unreached: Bool, transport: RouteTransportEvidence? = nil) {
+        self.unreached = unreached
+        self.transport = transport
+    }
 }
 
 /// Sends requests to Twitch.

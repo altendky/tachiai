@@ -37,7 +37,9 @@ struct StreamsScreen: View {
     @State private var provider: ProviderPage?
     @State private var addingLink = false
     @State private var viewer: ViewerModel?
-    /// What playback returned with.
+    /// Tries the providers' routes before the viewer opens.
+    @State private var checking: Task<Void, Never>?
+    /// What playback returned with, or what that is doing.
     @State private var returned: String?
 
     private var routes: RoutesModel { Self.providers.routes }
@@ -61,7 +63,7 @@ struct StreamsScreen: View {
         // Read again each time it is returned to, as Android does.
         .task(id: front) {
             Self.providers.picker.visible(front, watching: viewer != nil)
-            if front { await Self.providers.picker.refresh() }
+            if front { await Self.providers.picker.refresh() } else if viewer == nil { abandon() }
         }
         // A route's configuration, opened or shared in another app.
         .onOpenURL { if $0.isFileURL { importRoute($0) } }
@@ -82,7 +84,31 @@ struct StreamsScreen: View {
         #endif
     }
 
+    /// Opens the viewer once each provider answered on one of its routes, or
+    /// has none that works.
     private func watch(_ viewing: Viewing) {
+        guard checking == nil else { return }
+        guard let routes = viewing.routes else { return open(viewing) }
+        returned = playbackNoticeText(notice: .checkingConnections).render()
+        checking = Task {
+            let ready = await routes.prepare { returned = $0 }
+            guard !Task.isCancelled else { return }
+            checking = nil
+            if ready { open(viewing) }
+        }
+    }
+
+    /// Another page or app came to the front meanwhile.
+    private func abandon() {
+        guard let checking else { return }
+        checking.cancel()
+        self.checking = nil
+        if case .shown(let notice) = watchBackground(phase: .starting).line {
+            returned = playbackNoticeText(notice: notice).render()
+        }
+    }
+
+    private func open(_ viewing: Viewing) {
         returned = nil
         viewer = viewing.viewer(memory: Self.providers.records) { line in
             returned = line

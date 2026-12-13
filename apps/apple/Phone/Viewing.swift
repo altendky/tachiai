@@ -10,9 +10,13 @@ struct Viewing {
     let open: @MainActor (ChosenStream) -> any FeedSession
     /// Where a replay's seek previews come from, if it has any.
     var previews: (ChosenStream) -> (any ScrubPreviewSource)? = { _ in nil }
+    /// What tries the providers' routes before the viewer opens and moves its
+    /// feeds between them; nil where no provider is asked.
+    var routes: ViewerRoutes?
+    private let start = ContinuousClock.now
 
     /// The streams chosen on the streams screen.
-    static func chosen(_ streams: ChosenStreams, access: any TwitchAccess, routes: ProviderRoutes) -> Viewing {
+    static func chosen(_ streams: ChosenStreams, access: TwitchAccounts, routes: ProviderRoutes) -> Viewing {
         #if DEBUG
         if let path = testAccounts { return playing(path, for: streams) }
         #endif
@@ -21,9 +25,9 @@ struct Viewing {
 
     /// Twitch streams, with the tokens of the accounts connected in Providers
     /// and every request on the provider's route.
-    static func twitch(_ streams: ChosenStreams, access: any TwitchAccess, routes: ProviderRoutes) -> Viewing {
+    static func twitch(_ streams: ChosenStreams, access: TwitchAccounts, routes: ProviderRoutes) -> Viewing {
         let twitch = TwitchPlayback(access: access, exchange: { RoutedTwitch($0, routes: routes) })
-        return Viewing(
+        var viewing = Viewing(
             streams: streams,
             open: { stream in
                 MediaFeedSession(
@@ -37,15 +41,17 @@ struct Viewing {
                 TwitchScrubPreviews(
                     $0, exchange: RoutedTwitch($0.instance, routes: routes), files: RoutedFiles($0.instance, routes: routes))
             })
+        viewing.routes = ViewerRoutes(streams, routes: routes, nowMs: viewing.clock) { await access.startup($0) }
+        return viewing
     }
+
+    private var clock: () -> Int64 { { [start] in Int64((ContinuousClock.now - start) / .milliseconds(1)) } }
 
     /// Its viewer, which ends by giving `finished` the line the streams screen
     /// shows. `memory` keeps the pair's offset and the replays' positions.
     func viewer(memory: any ViewingMemory, finished: @escaping (String?) -> Void) -> ViewerModel {
-        let start = ContinuousClock.now
-        let clock: () -> Int64 = { Int64((ContinuousClock.now - start) / .milliseconds(1)) }
         let model = ViewerModel(
-            Watch(streams, audio: DeviceAudio(), memory: memory, nowMs: clock, open: open), turns: Orientation.turns,
+            Watch(streams, audio: DeviceAudio(), memory: memory, routes: routes, nowMs: clock, open: open), turns: Orientation.turns,
             previews: ScrubPreviewLoader(streams.previews(previews), decode: { ScrubSheetImage($0, largest: $1) }), nowMs: clock)
         model.finished = finished
         return model

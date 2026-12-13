@@ -41,7 +41,7 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
         AbemaParts(
             helper: AbemaHelper(
                 control: "control __ABEMA_REQUEST_MS__ __DASH_MANIFEST_BYTES__",
-                initialize: "start('__NONCE__', '__OPERATION__'__ACCOUNT_ARGUMENT__)"),
+                initialize: "start('__NONCE__', '__OPERATION__'__ACCOUNT_ARGUMENT__)", playback: "playback __ABEMA_REQUEST_MS__"),
             code: self, pages: self, connection: self)
     }
 
@@ -136,6 +136,7 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
                 await abema.select(playback)
                 return #"{"uri":"\#(FakeAbema.manifest(slot, token))"}"#
             case .complete: return bound ? "true" : "false"
+            case .next, .locale, .token, .mediaToken, .program, .programSource, .metadata: return nil
             }
         }
 

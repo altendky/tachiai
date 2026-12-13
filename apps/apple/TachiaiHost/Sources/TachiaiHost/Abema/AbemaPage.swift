@@ -1,8 +1,8 @@
 import Foundation
 
 /// A page at ABEMA's own origin, with ABEMA's own unchanged code, that signs a
-/// guest in and reads ABEMA's lists (Android's `AndroidAbemaMetadataRuntime`).
-/// It holds the guest's identity, which ends with it.
+/// guest in and reads ABEMA's lists (Android's `AndroidAbemaMetadataRuntime`)
+/// or prepares what a feed plays (its cached playback session). It holds the guest's identity, which ends with it.
 public protocol AbemaPage: Sendable {
     /// The page's answer as text; nil for none, or once the page has ended.
     func call(_ step: AbemaPageStep) async -> String?
@@ -25,7 +25,8 @@ public struct AbemaPageContents: Sendable, Redacted {
     public let name: String
 }
 
-/// What Android's page script (`metadata-runtime.js`) is asked.
+/// What Android's page scripts are asked: `metadata-runtime.js` for lists, and
+/// `native-bootstrap.js` for playback, whose own steps come last.
 public enum AbemaPageStep: Equatable, Sendable, Redacted {
     case status
     case guest
@@ -37,6 +38,13 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
     case client
     case select(playback: String, drm: Bool, slot: String, mediaToken: String)
     case complete
+    case next
+    case locale
+    case token(url: String, maximum: Int)
+    case mediaToken(String, version: String)
+    case program(url: String, maximum: Int)
+    case programSource(Int, arin: String, expiresAtMs: Int64, timeline: String?, gateway: String)
+    case metadata
 
     public var function: String {
         switch self {
@@ -50,17 +58,88 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .client: "client"
         case .select: "select"
         case .complete: "complete"
+        case .next: "step"
+        case .locale: "locale"
+        case .token: "token"
+        case .mediaToken: "mediaToken"
+        case .program: "program"
+        case .programSource: "programSource"
+        case .metadata: "metadata"
         }
     }
 
     public var arguments: [any Sendable] {
         switch self {
-        case .status, .guest, .client, .complete: []
+        case .status, .guest, .client, .complete, .next, .locale, .metadata: []
         case .bind(let user, let token): [user, token]
         case .fetch(let url, let maximum, let timeoutMs, let item, let bearer): [url, maximum, timeoutMs, item, bearer]
         case .reply(let handle), .release(let handle): [handle]
         case .body(let handle, let from): [handle, from]
         case .select(let playback, let drm, let slot, let mediaToken): [playback, drm, slot, mediaToken]
+        case .token(let url, let maximum), .program(let url, let maximum): [url, maximum]
+        case .mediaToken(let token, let version): [token, version]
+        case .programSource(let handle, let arin, let expiresAtMs, let timeline, let gateway):
+            [handle, arin, expiresAtMs, timeline.map { $0 as any Sendable } ?? NSNull(), gateway]
+        }
+    }
+}
+
+/// Reads a page's answers within a time limit.
+struct AbemaPageReader: Sendable {
+    /// The page has ended, or refused; it says why itself.
+    struct Stopped: Error {}
+    /// The answer was not usable, or did not come in time.
+    struct Unusable: Error {}
+
+    private struct Reply: Decodable {
+        let state: String
+        let length: Int?
+    }
+
+    let page: any AbemaPage
+    let clock: AccountClock
+    /// On the clock's monotonic time.
+    let deadline: Int64
+
+    func call(_ step: AbemaPageStep) async -> String? { await page.call(step) }
+
+    func answer<Value: Decodable>(_ step: AbemaPageStep) async -> Value? {
+        await page.call(step).flatMap { try? JSONDecoder().decode(Value.self, from: Data($0.utf8)) }
+    }
+
+    func wait(_ ms: Int64) async throws {
+        guard clock.monotonicMs() + ms < deadline else { throw Unusable() }
+        try await clock.sleep(ms)
+    }
+
+    /// The answer of a request the page starts with `step`, in its pieces.
+    /// `item` is one of several, whose refusal gives nil. The page keeps the
+    /// answer under its handle if a later step names it.
+    func text(
+        _ step: AbemaPageStep, maximum: Int, item: Bool = false, keep: Bool = false
+    ) async throws -> (handle: Int, text: String)? {
+        guard let handle = await page.call(step).flatMap({ Int($0) }), handle > 0 else { throw Stopped() }
+        while true {
+            guard let reply: Reply = await answer(.reply(handle)) else { throw Stopped() }
+            switch reply.state {
+            case "PENDING": try await wait(20)
+            case "DONE":
+                guard let length = reply.length, (0...maximum).contains(length) else { throw Unusable() }
+                var text = ""
+                var units = 0
+                while units < length {
+                    guard let part = await page.call(.body(handle, from: units)), !part.isEmpty else { throw Stopped() }
+                    text += part
+                    units += part.utf16.count
+                }
+                guard units == length else { throw Unusable() }
+                if !keep { _ = await page.call(.release(handle)) }
+                return (handle, text)
+            case "FAILED" where item:
+                _ = await page.call(.release(handle))
+                return nil
+            default: throw Stopped()
+            }
         }
     }
 }

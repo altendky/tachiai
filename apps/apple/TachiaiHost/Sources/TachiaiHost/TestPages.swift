@@ -15,7 +15,7 @@ extension ProviderPages {
         return ProviderPages(
             records: RecordStore(directory: directory, keys: TestKeys()), oauth: twitch, api: twitch,
             abema: AbemaParts(
-                helper: AbemaHelper(control: TestAbema.answers + helper.control, initialize: helper.initialize), code: abema,
+                helper: AbemaHelper(control: TestAbema.answers + helper.control, initialize: helper.initialize, playback: ""), code: abema,
                 pages: pages, connection: abema))
     }
 }

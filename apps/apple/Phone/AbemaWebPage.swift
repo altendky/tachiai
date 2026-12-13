@@ -4,7 +4,8 @@ import WebKit
 
 extension AbemaHelper {
     /// Android's page scripts, as the app's files hold them.
-    static let bundled = AbemaHelper(control: file("metadata-runtime"), initialize: file("metadata-runtime-initialize"))
+    static let bundled = AbemaHelper(
+        control: file("metadata-runtime"), initialize: file("metadata-runtime-initialize"), playback: file("native-bootstrap"))
 
     private static func file(_ name: String) -> String {
         // Without its scripts a page never answers, and its read fails.

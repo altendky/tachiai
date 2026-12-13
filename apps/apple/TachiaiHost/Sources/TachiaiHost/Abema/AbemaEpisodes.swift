@@ -1,0 +1,175 @@
+import Foundation
+import TachiaiCore
+
+/// What a prepared episode plays, until `expiresAtMs`. Its address carries a
+/// signed token.
+struct AbemaEpisodeSource: Equatable, Sendable, Redacted {
+    let address: String
+    let expiresAtMs: Int64
+    /// Where the pictures shown while scrubbing are.
+    let timeline: String?
+}
+
+/// Prepares a free episode for AVPlayer as a guest, in a page of its own that
+/// ends with it (the replay steps of Android's `AbemaBootstrapDriver`).
+/// ABEMA's own code chooses the stream, among those AVPlayer can play: HLS
+/// whose playlist names an ordinary key. Any other choice ends the
+/// preparation.
+struct AbemaEpisodes: Sendable {
+    static let plays = [AbemaReplayDelivery.hlsCustomRawKey]
+
+    let helper: AbemaHelper
+    let code: any AbemaCodeSource
+    let pages: any AbemaPages
+    let clock: AccountClock
+
+    func source(_ episode: String) async throws(FeedRefusal) -> AbemaEpisodeSource {
+        let run = AbemaBootstrapRun(episodeId: episode, channelId: nil, slotIdentity: nil, modern: false, continuous: false)
+        guard let policy = abemaBootstrapCsp(run: run) else { throw FeedRefusal(.preparationFailed) }
+        let deadline = clock.monotonicMs() + abemaPreparationLimits().readinessMs
+        do {
+            let nonce = (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+            let page = try await pages.open(
+                AbemaPageContents(
+                    address: abemaBootstrapPageUrl(), policy: policy,
+                    scripts: helper.playbackScripts(try await code.code(), nonce: nonce, episode: episode, plays: Self.plays),
+                    name: "__tachiaiNative_\(nonce)"))
+            let preparation = AbemaPreparation(
+                page: AbemaPageReader(page: page, clock: clock, deadline: deadline), run: run, episode: episode)
+            let ended: Result<AbemaEpisodeSource, any Error>
+            do {
+                ended = .success(
+                    try await withTaskCancellationHandler {
+                        try await preparation.source()
+                    } onCancel: {
+                        Task { await page.close() }
+                    })
+            } catch { ended = .failure(await preparation.refusal(error)) }
+            await page.close()
+            return try ended.get()
+        } catch {
+            if Task.isCancelled { throw FeedRefusal(.stopped) }
+            throw error as? FeedRefusal ?? FeedRefusal(.preparationFailed)
+        }
+    }
+}
+
+private struct AbemaPreparation: Sendable {
+    private struct Locale: Decodable {
+        let language: String
+        let timeZone: String
+    }
+
+    private struct Selection: Decodable {
+        struct Stream: Decodable {
+            let technology: String
+            let systemId: String
+            let rawKey: Bool
+            let adMode: String
+        }
+        struct Pair: Decodable {
+            let name: String
+            let value: String
+        }
+
+        let uri: String
+        let advertised: String
+        let manifestQuery: [Pair]
+        let stream: Stream
+    }
+
+    private struct Metadata: Decodable {
+        let phase: String
+        let http: Int32
+        let failure: String
+    }
+
+    let page: AbemaPageReader
+    let run: AbemaBootstrapRun
+    let episode: String
+
+    func source() async throws -> AbemaEpisodeSource {
+        while await page.call(.next) != "token" {
+            // Nil until the guest is ready, and once the page has stopped.
+            if let status = await page.call(.status), abemaHelperState(status: status) != .waitingSession {
+                throw AbemaPageReader.Stopped()
+            }
+            try await page.wait(Int64(abemaPreparationLimits().helperPollMs))
+        }
+        guard let locale: Locale = await page.answer(.locale) else { throw AbemaPageReader.Stopped() }
+        let token = try revealAbemaBootstrapMediaToken(
+            bodyText: try await text(
+                abemaRequestUrl(request: .mediaToken(language: locale.language, timeZone: locale.timeZone)), .mediaToken
+            ) { .token(url: $0, maximum: $1) }.text)
+        guard await page.call(.mediaToken(token, version: abemaAppVersion())) == "ACCEPTED" else { throw AbemaPageReader.Stopped() }
+
+        // The page keeps the answer for ABEMA's own code.
+        let answer = try await text(abemaBootstrapProgramUrl(episodeId: episode), .program, keep: true) {
+            .program(url: $0, maximum: $1)
+        }
+        let program = try abemaBootstrapProgram(
+            bodyText: answer.text, episodeId: episode, configured: true, nowMs: page.clock.wallMs())
+        let limits = abemaBootstrapLimits()
+        let gateway = try admitted(abemaRequestUrl(request: .playbackResources(arin: program.arin)))
+        guard
+            let chosen = try await page.text(
+                .programSource(
+                    answer.handle, arin: program.arin, expiresAtMs: program.expiresAtMs, timeline: program.timelinePrefix,
+                    gateway: gateway), maximum: Int(limits.replaySourceUnits)),
+            let selection = try? JSONDecoder().decode(Selection.self, from: Data(chosen.text.utf8)),
+            selection.manifestQuery.count <= Int(limits.manifestQueryPairs)
+        else { throw AbemaPageReader.Unusable() }
+        let stream = AbemaReplayStream(
+            technology: selection.stream.technology, systemId: selection.stream.systemId, rawKey: selection.stream.rawKey,
+            adMode: selection.stream.adMode)
+        guard let delivery = abemaReplayStreamDelivery(stream: stream, playable: AbemaEpisodes.plays),
+            abemaBootstrapDeliveryEpisodeSource(delivery: delivery, url: selection.uri, episodeId: episode, mediaToken: token),
+            abemaReplayDeliverySourceBound(
+                delivery: delivery, url: selection.uri, advertised: selection.advertised, episodeId: episode, mediaToken: token,
+                manifestQuery: selection.manifestQuery.map { AbemaQueryPair(name: $0.name, value: $0.value) })
+        else { throw AbemaPageReader.Unusable() }
+        return AbemaEpisodeSource(address: selection.uri, expiresAtMs: program.expiresAtMs, timeline: program.timelinePrefix)
+    }
+
+    private func text(
+        _ url: String?, _ operation: AbemaRequestOperation, keep: Bool = false, _ step: (String, Int) -> AbemaPageStep
+    ) async throws -> (handle: Int, text: String) {
+        let maximum = Int(abemaResponseBytes(operation: operation) ?? 0)
+        guard let answer = try await page.text(step(try admitted(url), maximum), maximum: maximum, keep: keep) else {
+            throw AbemaPageReader.Unusable()
+        }
+        return answer
+    }
+
+    /// WKWebView does not show the app a page's requests, so each is asked
+    /// about before the page is told to send it.
+    private func admitted(_ url: String?) throws -> String {
+        guard let url, abemaBootstrapRequestAllowed(url: url, mainFrame: false, method: "GET", run: run) else {
+            throw AbemaPageReader.Unusable()
+        }
+        return url
+    }
+
+    /// Why the preparation ended, from what the page and the core say.
+    func refusal(_ error: any Error) async -> FeedRefusal {
+        let metadata: Metadata? = await page.answer(.metadata)
+        var timedOut = metadata?.failure == "TIMER_EXPIRED" || page.clock.monotonicMs() >= page.deadline
+        var phase = metadata?.phase
+        if let read = error as? AbemaBootstrapReadError {
+            let refused = abemaBootstrapPhaseRefusal(error: read, diagnostic: false)
+            phase = refused.phase ?? phase
+            timedOut = timedOut || refused.failure == "TIMER_EXPIRED"
+        }
+        let request: AbemaSetupRequest? =
+            switch metadata {
+            case let metadata? where metadata.failure == "FETCH_REJECTED_BEFORE_HTTP": .noAnswer
+            case let metadata? where metadata.http != 0: .answered(httpStatus: metadata.http)
+            default: nil
+            }
+        let failure = abemaBootstrapFeedFailure(
+            input: AbemaBootstrapFailureInput(
+                timedOut: timedOut, cancelled: Task.isCancelled, request: request, refusal: phase.map { .phase(phase: $0) },
+                scheduledStartEpochMs: nil))
+        return failure.map { FeedRefusal($0) } ?? FeedRefusal(.preparationFailed)
+    }
+}

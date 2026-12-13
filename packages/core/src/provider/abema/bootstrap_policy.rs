@@ -108,6 +108,13 @@ pub fn abema_preparation_limits() -> AbemaPreparationLimits {
     }
 }
 
+/// The bootstrap page's address. Nothing is loaded from it: the host gives
+/// the page its content.
+#[export]
+pub fn abema_bootstrap_page_url() -> String {
+    PAGE.to_owned()
+}
+
 /// The provider web app version the page reports as its client and the
 /// media token names.
 #[export]

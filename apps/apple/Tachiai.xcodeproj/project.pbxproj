@@ -18,6 +18,7 @@
 		7A1C5E0940D3B82F96E4A705 /* TachiaiTextVectors in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1C5E0940D3B82F96E4A706 /* TachiaiTextVectors */; };
 		7A1C5E0940D3B82F96E4A721 /* metadata-runtime.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */; };
 		7A1C5E0940D3B82F96E4A723 /* metadata-runtime-initialize.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */; };
+		7A1C5E0940D3B82F96E4A725 /* native-bootstrap.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -46,6 +47,7 @@
 		7A1C5E0940D3B82F96E4A711 /* TachiaiHostTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TachiaiHostTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "metadata-runtime.js"; path = "../android/app/src/main/assets/abema/metadata-runtime.js"; sourceTree = SOURCE_ROOT; };
 		7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "metadata-runtime-initialize.js"; path = "../android/app/src/main/assets/abema/metadata-runtime-initialize.js"; sourceTree = SOURCE_ROOT; };
+		7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "native-bootstrap.js"; path = "../android/app/src/main/assets/abema/native-bootstrap.js"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -124,6 +126,7 @@
 				C6DB1B1DC596061DE1DE693B /* Core */,
 				7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */,
 				7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */,
+				7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */,
 				AD38731C9FBEE7D949081D28 /* UITests */,
 				7A1C5E0940D3B82F96E4A712 /* TachiaiHostTests */,
 				0911AA6C4707E2A8EBE2B06F /* Products */,
@@ -309,6 +312,7 @@
 				80204EAC3CEBD66BFB921A6A /* tachiai-core-licenses in Resources */,
 				7A1C5E0940D3B82F96E4A721 /* metadata-runtime.js in Resources */,
 				7A1C5E0940D3B82F96E4A723 /* metadata-runtime-initialize.js in Resources */,
+				7A1C5E0940D3B82F96E4A725 /* native-bootstrap.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

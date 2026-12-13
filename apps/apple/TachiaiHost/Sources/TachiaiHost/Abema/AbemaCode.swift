@@ -2,12 +2,15 @@ import CryptoKit
 import Foundation
 import TachiaiCore
 
-/// Android's page script and the one that starts it, as their files hold them.
+/// Android's page scripts, as their files hold them: the lists' with the one
+/// that starts it, and playback's.
 public struct AbemaHelper: Sendable {
     let control: String
     let initialize: String
+    let playback: String
 
-    public init(control: String, initialize: String) {
+    public init(control: String, initialize: String, playback: String) {
+        self.playback = playback
         self.control = control
         self.initialize = initialize
     }
@@ -23,6 +26,17 @@ public struct AbemaHelper: Sendable {
                 ]),
             code.support, code.utilities, code.application, code.legacy,
             Self.filled(initialize, ["__NONCE__": nonce, "__OPERATION__": operation, "__ACCOUNT_ARGUMENT__": ""]),
+        ]
+    }
+
+    /// The scripts of the page that prepares an episode. The start line is
+    /// Android's, with the streams this app's player plays.
+    func playbackScripts(_ code: AbemaCode, nonce: String, episode: String, plays: [AbemaReplayDelivery]) -> [String] {
+        [
+            Self.filled(playback, ["__ABEMA_REQUEST_MS__": String(abemaRequestLimits().requestMs)]),
+            code.support, code.utilities, code.application, code.legacy,
+            "window.__tachiaiStartNativeBootstrap('\(nonce)', true, '\(episode)', undefined, undefined, undefined, false, false, "
+                + "false, false, false, \(abemaReplayDeliveryArgument(playable: plays)));",
         ]
     }
 

@@ -101,10 +101,11 @@ internal class TwitchCatalogRunOwner(private val followRun: () -> Boolean?) {
 
 // `followRun`: the binding belongs to a playing feed (see TwitchCatalogRunOwner).
 // Its shared maintenance is separate from bindings that fail closed, so their
-// refusal after a route-list edit cannot stop the playing feed.
+// refusal after a route-list edit cannot stop the playing feed, and from other
+// runs', so an ended run's refusal cannot stop the next viewer (#1618).
 internal fun androidTwitchCatalogConnectionBinding(context: Context,
     instanceId: String, canUse: () -> Boolean = { true }, expectedOwnerProof: String? = null,
-    followRun: (() -> Boolean?)? = null): TwitchCatalogConnectionBinding {
+    followRun: RunFollower? = null): TwitchCatalogConnectionBinding {
     val application = context.applicationContext
     AndroidPrivateSecretStore.removeRetiredTwitchRegistration(application)
     val diagnostics = FailureDiagnostics.create(application)
@@ -151,24 +152,21 @@ internal fun androidTwitchCatalogConnectionBinding(context: Context,
     }
     val captured = readOwner()
     if (captured.presentation.routeUsable) pinned.set(captured)
-    // [finishing]: a refresh that may not be stopped outlives its viewer. A
-    // run that ended no longer answers, while a changed route still refuses.
-    fun ownerCurrent(finishing: Boolean): Boolean = if (finishing && runOwner != null) runOwner.follows() != false
-        else readOwner().presentation.let { it.routeUsable && captured.presentation.sameOwnership(it) }
-    fun maintenanceOwner(finishing: Boolean): Boolean = captured.presentation.routeUsable &&
+    fun maintenanceOwner(): Boolean = captured.presentation.routeUsable &&
         !ProviderStartupScopeCleanup.isPoisoned(instanceId) &&
         routeAdmission.canContinue() && sharedMaintenance.get()?.canContinue() != false &&
         !TwitchContinueWatchingAdmission.poisoned(instanceId) &&
         !TwitchCatalogConnectionWrites.isPending(instanceId) && !TwitchCatalogConnectionWrites.isFailed(instanceId) &&
-        runCatching { ownerCurrent(finishing) }.onFailure { throwIfTwitchCatalogReadCancelled(it); diagnostics.report(FailureStage.CATALOG_AUTH_OWNER, it) }.getOrDefault(false)
+        runCatching { readOwner().presentation.let { it.routeUsable && captured.presentation.sameOwnership(it) } }
+            .onFailure { throwIfTwitchCatalogReadCancelled(it); diagnostics.report(FailureStage.CATALOG_AUTH_OWNER, it) }.getOrDefault(false)
     val storage = "${application.packageName}|${application.noBackupFilesDir.canonicalPath}|" +
         twitchCatalogInstanceBindingName(instanceId)
     val maintenance = twitchCatalogMaintenance.acquire(TwitchCatalogMaintenanceScope(storage,
-        captured.presentation, SMART_TV_TWITCH_CLIENT_ID, TWITCH_CATALOG_SCOPE, followsRun = runOwner != null)) { onIdle ->
+        captured.presentation, SMART_TV_TWITCH_CLIENT_ID, TWITCH_CATALOG_SCOPE, run = followRun?.run)) { onIdle ->
         TwitchCatalogMaintenanceCoordinator(androidTwitchCatalogGrantStore(application, instanceId),
-            // canRequest asks canCommit, which knows whether a refresh is finishing.
+            // canRequest asks maintenanceOwner for every request but those of a
+            // refresh that has begun: they go on over the captured route.
             transportFactory = { canRequest ->
-                check(maintenanceOwner(true))
                 lateinit var owned: OwnedTwitchCatalogTransport
                 owned = OwnedTwitchCatalogTransport(captured.profile,
                     canRequest = canRequest,

@@ -12,12 +12,14 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import net.fstab.tachiai.core.TwitchAccountNotice
+import net.fstab.tachiai.core.TwitchAccountOperation
 import net.fstab.tachiai.core.TwitchAccountState
 import net.fstab.tachiai.core.TwitchAccountStatus
 import net.fstab.tachiai.core.TwitchAuthFailure
 import net.fstab.tachiai.core.TwitchSignInFailure
 import net.fstab.tachiai.core.TwitchSignInProgress
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.twitchAccountChecksAfterCancel
 import net.fstab.tachiai.core.twitchAccountNoticeText
 import net.fstab.tachiai.core.twitchAccountShowsFailure
 import net.fstab.tachiai.core.twitchAccountStatus
@@ -264,7 +266,7 @@ internal class TwitchCatalogConnectionController(
         finally { active.compareAndSet(request, null) }
         if (result is TwitchCatalogAuthorizationResult.Approved) {
             check(current(token) && foreground.isForeground && matchesOwner())
-            val accepted = session.accept(result, attempt)
+            val accepted = session.accept(result, attempt) { current(token) }
             try { check(matchesOwner()) }
             catch (error: Exception) {
                 diagnostics.report(FailureStage.CATALOG_AUTH_OWNER, error)
@@ -349,7 +351,8 @@ internal class TwitchCatalogConnectionController(
             runCatching { transport.close() }.onFailure { diagnostics.report(FailureStage.CATALOG_AUTH_CLEANUP, it) }
         }
     }
-    fun cancel() {
+    // Whether the page checks the account again afterwards.
+    fun cancel(): Boolean {
         val cancelled = state.value.operation
         cancelOperation()
         // The check's request stops with it (#1618). A refresh already sent
@@ -365,6 +368,7 @@ internal class TwitchCatalogConnectionController(
             } catch (_: CancellationException) { }
             catch (error: Exception) { diagnostics.report(FailureStage.CATALOG_AUTH_REQUEST, error) }
         }
+        return cancelled != null && twitchAccountChecksAfterCancel(TwitchAccountOperation.valueOf(cancelled.name))
     }
     fun browserUnavailable() {
         publish { if (it.operation == TwitchCatalogConnectionOperation.CONNECT && it.activation != null)

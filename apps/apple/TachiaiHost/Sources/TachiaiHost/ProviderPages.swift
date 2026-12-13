@@ -79,7 +79,8 @@ public struct ProviderList: Equatable, Sendable {
 /// One Twitch instance's page (the provider part of Android's
 /// `ManageStreamsActivity`): its account and its configured streams. The
 /// account's own actions close the streams; once one ends, the account and the
-/// streams are read again.
+/// streams are read again. After a cancelled check the account is not checked
+/// again until the user returns to the page or chooses Validate.
 @MainActor
 @Observable
 public final class ProviderPage {
@@ -105,6 +106,8 @@ public final class ProviderPage {
     @ObservationIgnored private let catalog: () -> TwitchCatalog
     @ObservationIgnored private var reads = 0
     @ObservationIgnored private var acting = false
+    /// Whether the account is checked again once that action ended.
+    @ObservationIgnored private var checksAgain = true
     @ObservationIgnored private var foreground = false
 
     init(
@@ -174,10 +177,12 @@ public final class ProviderPage {
     }
 
     /// Reads the instance, then its account and its streams.
-    public func read() async {
+    public func read() async { await read(checksAccount: true) }
+
+    private func read(checksAccount: Bool) async {
         guard foreground, !acting, !leaving else { return }
         closeStreams()
-        account.reset()
+        if checksAccount { account.reset() }
         accountRead = false
         reading = true
         let read = reads
@@ -201,7 +206,7 @@ public final class ProviderPage {
             message = nil
             streams.load()
             accountRead = true
-            account.enter()
+            if checksAccount { account.enter() } else { account.showSaved() }
         } catch {
             guard reads == read else { return }
             reading = false
@@ -214,11 +219,12 @@ public final class ProviderPage {
     public func connect() { act { $0.connect() } }
     public func validate() { act { $0.validate() } }
     public func forget() { act { $0.forget() } }
-    public func cancel() { act { $0.cancel() } }
+    public func cancel() { act { checksAgain = $0.cancel() } }
 
     private func act(_ action: (TwitchAccountModel) -> Void) {
         guard accountEnabled else { return }
         acting = true
+        checksAgain = true
         closeStreams()
         message = settingsText(line: .updatingProviderAccess).render()
         action(account)
@@ -228,7 +234,8 @@ public final class ProviderPage {
     private func acted() {
         guard acting else { return }
         acting = false
-        if foreground { Task { await read() } }
+        let checks = checksAgain
+        if foreground { Task { await read(checksAccount: checks) } }
     }
 
     private func closeStreams() {

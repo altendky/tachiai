@@ -71,10 +71,12 @@ struct TwitchGrantStore: Sendable {
 
     /// Connect: an accepted sign-in's pair in place of the record, in one
     /// write, so a sign-in that ends before it changes nothing. It keeps the
-    /// record's access token for revocation.
+    /// record's access token for revocation. Nil, with nothing written, when
+    /// the sign-in is no longer `wanted` at that write.
     func saveConnection(
-        token: TwitchTokenGrant, userId: String, lifetimeMs: Int64?, savedAtMs: Int64, expiresAtMs: Int64?
-    ) async throws(TwitchGrantStoreError) -> TwitchPair {
+        token: TwitchTokenGrant, userId: String, lifetimeMs: Int64?, savedAtMs: Int64, expiresAtMs: Int64?,
+        wanted: @escaping @Sendable () -> Bool
+    ) async throws(TwitchGrantStoreError) -> TwitchPair? {
         guard await !records.clearing(record) else { throw .storage }
         let now = wallMs()
         guard now >= savedAtMs, expiresAtMs.map({ now < $0 }) ?? true else { throw .refused(.expired) }
@@ -88,7 +90,9 @@ struct TwitchGrantStore: Sendable {
                     // As on Android, no login is kept.
                     validation: TwitchValidation(userId: userId, login: nil, expiresInMs: lifetimeMs),
                     savedAtMs: savedAtMs, providerExpiresAtMs: expiresAtMs)
-            })
+            },
+            wanted: wanted)
+        guard let saved else { return nil }
         guard case .pair(let pair) = try Self.contents(saved) else { throw .storage }
         return pair
     }
@@ -205,13 +209,16 @@ struct TwitchGrantStore: Sendable {
     }
 
     /// The user's Connect or Forget replaces any record; one that cannot be
-    /// read, or that the model refuses, by a new one.
+    /// read, or that the model refuses, by a new one. Nil, with nothing
+    /// written, when it is no longer `wanted`.
     private func replace(
         _ transition: @escaping @Sendable (TwitchGrantRecord) throws -> TwitchGrantRecord,
         else fresh: @escaping @Sendable () throws -> TwitchGrantRecord,
-        then complete: @escaping @Sendable (TwitchGrantRecord) throws -> TwitchGrantRecord = { $0 }
-    ) async throws(TwitchGrantStoreError) -> TwitchGrantRecord {
+        then complete: @escaping @Sendable (TwitchGrantRecord) throws -> TwitchGrantRecord = { $0 },
+        wanted: @escaping @Sendable () -> Bool = { true }
+    ) async throws(TwitchGrantStoreError) -> TwitchGrantRecord? {
         try await update(replacing: true) { [instance] content in
+            guard wanted() else { return (nil, nil) }
             let previous = try? Self.grant(content.get(), instance: instance)
             let next = try complete(previous.flatMap { try? transition($0) } ?? fresh())
             return (try twitchGrantToStorageBytes(grant: next), next)

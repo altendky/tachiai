@@ -85,14 +85,14 @@ class TwitchProviderCatalogTest {
             override fun close() = Unit
         } }, { 1_000_000L }, { 10_000L }, { publish })
         val catalog = createCatalog()
-        fun createCatalog() = TwitchProviderCatalog(instance, session, { gate -> object : TwitchHelixTransport {
+        fun createCatalog(checksAccount: Boolean = true) = TwitchProviderCatalog(instance, session, { gate -> object : TwitchHelixTransport {
             override fun execute(accessToken: String, request: TwitchHelixRequest): TwitchHelixResponse {
                 check(gate()); calls.add(request); tokens.add(accessToken)
                 return execute(request)
             }
             override fun cancelActiveRequest() { cancels.incrementAndGet() }
             override fun close() { closes.incrementAndGet() }
-        } }, { publish }, { now }, { waits.add(it) })
+        } }, { publish }, { now }, { waits.add(it) }, checksAccount = checksAccount)
         init { if (saved) seed() }
         fun seed(user: String = "9000") {
             authUser = user
@@ -100,6 +100,17 @@ class TwitchProviderCatalogTest {
                 TwitchCatalogCredentials("initial-access", "initial-refresh", 7200_000L),
                 TwitchCatalogValidation(user, setOf(TWITCH_CATALOG_SCOPE), 7200_000L), 7200_000L))!!
         }
+    }
+
+    @Test fun aCatalogOpenedAfterACancelledCheckReadsItsAccessWithoutAskingTwitch() {
+        val fixture = Fixture(); val catalog = fixture.createCatalog(checksAccount = false)
+        val saved = catalog.capabilities()
+        assertEquals(CatalogAccess.NOT_VERIFIED, saved.browse); assertEquals(CatalogAccess.NOT_VERIFIED, saved.lookup)
+        assertEquals("following", saved.initialCollectionId)
+        assertEquals(0, fixture.authValidations.get()); assertTrue(fixture.calls.isEmpty())
+        val missing = Fixture(saved = false)
+        assertEquals(CatalogAccess.AUTHORIZATION_REQUIRED, missing.createCatalog(checksAccount = false).capabilities().browse)
+        assertEquals(0, missing.authValidations.get())
     }
 
     @Test fun connectedCapabilitiesValidateWithoutHelixAndTruthfullyDistinguishMissingReconnectAndBlockedRoute() {

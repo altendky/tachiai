@@ -8,9 +8,12 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
+import net.fstab.tachiai.core.TwitchAccountStatus
 import net.fstab.tachiai.core.TwitchAuthFailure
 import net.fstab.tachiai.core.TwitchSignInFailure
 import net.fstab.tachiai.core.TwitchSignInProgress
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.twitchAccountStatusText
 import net.fstab.tachiai.provider.twitch.*
 import net.fstab.tachiai.platform.diagnostics.*
 import org.junit.Assert.*
@@ -22,7 +25,8 @@ class TwitchCatalogConnectionControllerTest {
         var failWrites = false
         var reads = 0
         var beforeWrite: () -> Unit = {}
-        override fun read(): ByteArray? { reads++; return bytes?.copyOf() }
+        var onRead: () -> Unit = {}
+        override fun read(): ByteArray? { reads++; onRead(); return bytes?.copyOf() }
         override fun write(plaintext: ByteArray) {
             beforeWrite()
             if (failWrites) throw java.io.IOException()
@@ -495,7 +499,7 @@ class TwitchCatalogConnectionControllerTest {
                 }
                 fixture.pollOverrides = fixture.pollOverrides + ("access_token" to "fixture-second")
                 controller.connect()
-                if (hold) { controller.state.first { it.activation != null }; controller.cancel(); wait.complete(Unit) }
+                if (hold) { controller.state.first { it.activation != null }; assertTrue(controller.cancel()); wait.complete(Unit) }
                 val state = idle(controller)
                 assertArrayEquals(ending, saved, fixture.storage.bytes)
                 assertFalse(ending, "fixture-access" in fixture.revoked)
@@ -509,6 +513,36 @@ class TwitchCatalogConnectionControllerTest {
         }
     }
 
+    // The approved sign-in has the record and looks at it before its write: it
+    // may have waited there for a refresh of the earlier account.
+    private fun Fixture.beforeTheSignInIsSaved(action: () -> Unit) {
+        onValidation = { storage.onRead = { storage.onRead = {}; action() } }
+    }
+    @Test fun cancelWhileAnApprovedSignInWaitsToBeSavedKeepsTheAccountAndRevokesTheNewToken() = runBlocking {
+        val fixture = Fixture()
+        fixture.saveProviderBounded()
+        fixture.pollOverrides = mapOf("access_token" to "connected-access", "refresh_token" to "connected-refresh")
+        val controller = fixture.controller(this)
+        idle(controller)
+        val saved = fixture.storage.bytes!!.copyOf()
+        fixture.beforeTheSignInIsSaved { assertTrue(controller.cancel()) }
+        controller.connect(); idle(controller)
+        assertArrayEquals(saved, fixture.storage.bytes)
+        withTimeout(5_000) { while (fixture.revoked.isEmpty()) kotlinx.coroutines.delay(1) }
+        assertEquals(listOf("connected-access"), fixture.revoked.toList())
+        controller.close()
+    }
+    @Test fun anApprovedSignInDoesNotExpireWhileItWaitsForARefreshOfTheEarlierAccount() = runBlocking {
+        val fixture = Fixture()
+        fixture.saveProviderBounded()
+        val controller = fixture.controller(this)
+        idle(controller)
+        fixture.beforeTheSignInIsSaved { fixture.clock += 60_000 }
+        controller.connect(); idle(controller)
+        assertNull(controller.state.value.message)
+        assertEquals(twitchAccountStatusText(TwitchAccountStatus.CONNECTED).render(), controller.state.value.status)
+        controller.close()
+    }
     @Test fun cancelDuringValidateStopsItsRequestAndKeepsTheAccount() = runBlocking {
         val fixture = Fixture().apply { sharedMaintenance = true }
         val controller = fixture.controller(this, Dispatchers.Default)
@@ -520,13 +554,15 @@ class TwitchCatalogConnectionControllerTest {
             fixture.onClose = { closed.countDown() }
             controller.revalidate()
             assertTrue(entered.await(5, TimeUnit.SECONDS))
-            controller.cancel()
+            assertFalse("The page would check again", controller.cancel())
             assertTrue("The request was not stopped", closed.await(5, TimeUnit.SECONDS))
             assertNull(controller.state.value.operation)
             withTimeout(5_000) { controller.state.first { it.status == connected.status } }
             assertTrue(fixture.createdSession.hasLocallyCurrentLease())
             assertArrayEquals(saved, fixture.storage.bytes)
             assertEquals(validations + 1, fixture.validations.get())
+            // Nothing is left to cancel, so a late Cancel starts no check either.
+            assertFalse(controller.cancel())
             fixture.onValidation = {}
             controller.revalidate()
             withTimeout(5_000) { controller.state.first { !it.busy && it.status == connected.status } }

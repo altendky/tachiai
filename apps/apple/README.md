@@ -96,7 +96,8 @@ Android, and never a token, code, address or account name. With the phone set up
 lines that begin with `TachiaiTwitchAuth`.
 
 Cancel stops a check like leaving does: a refresh that has begun finishes, and
-every other request stops. The background time a refresh runs in is
+every other request stops. The page then shows the saved account, and checks it
+again when the user returns to the page or chooses Validate. The background time a refresh runs in is
 `BackgroundTime.phone` (`Phone/BackgroundTime.swift`). `TestPages.swift` has the Debug builds' stand-in for Twitch, which answers
 `-test-accounts <path>`: a UI test then connects, adds streams and watches the
 replay at that path without reaching a provider.

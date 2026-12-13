@@ -244,6 +244,110 @@ final class TwitchAccountTests: XCTestCase {
         }
     }
 
+    /// Connects again, up to the sign-in's save of its pair.
+    private func reconnectHeldAtItsSave(
+        _ app: AccountLaunch, _ server: FakeAccountServer, skipping: Int
+    ) async -> Task<TwitchConnectEnd, Never> {
+        await server.next(.validate, .heldAfter)
+        let held = await server.holds
+        let account = await app.account
+        let end = Task { await account.connect { _ in } }
+        await eventually { await server.holds == held + 1 }
+        keys.hold(skipping: skipping)
+        await server.release()
+        await eventually { self.keys.holds }
+        return end
+    }
+
+    /// Twitch accepted the sign-in, whose save waits while the user cancels.
+    func testCancellingBeforeTheSaveKeepsTheEarlierAccountAndRevokesTheNewToken() async throws {
+        let server = FakeAccountServer()
+        let app = await connected(server)
+        let record = try Data(contentsOf: file)
+        let end = await reconnectHeldAtItsSave(app, server, skipping: 0)
+        end.cancel()
+        keys.release()
+        let result = await end.value
+        XCTAssertEqual(result, .cancelled)
+        XCTAssertEqual(try Data(contentsOf: file), record)
+        await eventually { await server.wasRevoked(2) }
+        let earlier = await server.wasRevoked(1)
+        XCTAssertFalse(earlier)
+        let state = await state(app)
+        XCTAssertEqual(state, .connected)
+    }
+
+    func testForgettingWhileASignInIsSavedLeavesNothingUsable() async {
+        // Before its write, and during it.
+        for skipping in [0, 1] {
+            let server = FakeAccountServer()
+            let app = await connected(server)
+            let end = await reconnectHeldAtItsSave(app, server, skipping: skipping)
+            let account = await app.account
+            let forgotten = Task { await account.forget() }
+            // Forget is accepted at once, and then waits its turn.
+            await eventually { await !account.connected() }
+            keys.release()
+            let cleared = await forgotten.value.cleared
+            XCTAssertTrue(cleared)
+            let result = await end.value
+            XCTAssertEqual(result, .cancelled)
+            let connected = await account.connected()
+            XCTAssertFalse(connected)
+            if case .success = await app.token() { XCTFail("A forgotten account's token was given") }
+            await eventually { await server.wasRevoked(2) }
+        }
+    }
+
+    func testForgettingWhileACheckHandsOutThePairLeavesNothingUsable() async {
+        // While the check reads its pair again, and the token left to revoke.
+        for skipping in [0, 1] {
+            let server = FakeAccountServer()
+            let app = await connected(server)
+            await server.next(.validate, .heldAfter)
+            let held = await server.holds
+            let account = await app.account
+            let check = Task { await account.validate() }
+            await eventually { await server.holds == held + 1 }
+            keys.hold(skipping: skipping)
+            await server.release()
+            await eventually { self.keys.holds }
+            let forgotten = Task { await account.forget() }
+            await eventually { await !account.connected() }
+            keys.release()
+            let outcome = await check.value
+            XCTAssertNotEqual(outcome.state, .connected)
+            let cleared = await forgotten.value.cleared
+            XCTAssertTrue(cleared)
+            let connected = await account.connected()
+            XCTAssertFalse(connected)
+        }
+    }
+
+    /// A refresh of the earlier account may take longer than a sign-in's own
+    /// time limit.
+    func testASignInDoesNotExpireWhileItWaitsForItsTurn() async {
+        let server = FakeAccountServer()
+        let app = await connected(server)
+        let account = await app.account
+        await server.next(.validate, .heldAfter)
+        let held = await server.holds
+        let end = Task { await account.connect { _ in } }
+        await eventually { await server.holds == held + 1 }
+        // A check takes the turn first, and waits in the record store.
+        keys.hold()
+        let check = Task { await account.validate() }
+        await eventually { self.keys.holds }
+        await server.release()
+        // The sign-in's pair was accepted, and its turn has not come.
+        try? await Task.sleep(for: .milliseconds(50))
+        clock.advance(40_000)
+        keys.release()
+        _ = await check.value
+        let result = await end.value
+        XCTAssertEqual(result, .accepted(TwitchSessionOutcome(state: .connected, failure: nil)))
+    }
+
     /// A sign-in begins while the earlier account is refreshed, and replaces
     /// the pair that refresh saved.
     func testASignInDoesNotStopARefreshOfTheEarlierAccount() async {

@@ -123,10 +123,16 @@ internal class TwitchCatalogSession(
     private var ownedMarker: TwitchCatalogStoredGrant? = null
     // The revision of the pair whose refresh may no longer be stopped without
     // losing the sign-in (the core's `finishing`): its requests outlive Cancel,
-    // leaving the foreground and close; only a replaced or forgotten record
-    // ends them.
+    // leaving the foreground, close and the route's owner; only a replaced or
+    // forgotten record ends them.
+    private val finishLock = Any()
     @Volatile private var finishingRevision: Long? = null
     private fun isFinishing() = finishingRevision?.let(store::isRevisionCurrent) == true
+    // The request that may be stopped, taken in one step with that: a refresh
+    // that begins next has a transport of its own.
+    private fun takeStoppable(): TwitchCatalogTransport? = synchronized(finishLock) {
+        if (isFinishing()) null else active.getAndSet(null)
+    }
     // When the lease's pair was validated.
     private var leaseValidatedMs: Long? = null
     @Volatile internal var cleanupUncertain = false
@@ -153,8 +159,7 @@ internal class TwitchCatalogSession(
         viewerPredecessor = null
         lease = null
         attachment.getAndSet(null)?.close()
-        if (isFinishing()) return
-        active.getAndSet(null)?.let {
+        takeStoppable()?.let {
             try { it.close() } catch (error: Throwable) { retainUncertain(it); throw error }
         }
     }
@@ -168,8 +173,9 @@ internal class TwitchCatalogSession(
     }
 
     fun invalidate() {
-        clearGeneration = lease?.grant?.generation ?: observedGeneration
         clearRevision = store.invalidate()
+        // Read after it: a sign-in saved before it has set its generation.
+        clearGeneration = lease?.grant?.generation ?: observedGeneration
         endLocalLease()
         lastSummary = TwitchCatalogSessionSummary(TwitchCatalogSessionState.SUPERSEDED)
     }
@@ -329,7 +335,10 @@ internal class TwitchCatalogSession(
         TwitchCatalogSessionResult(it, lease, signInFailure = failure)
     }
 
-    fun accept(approved: TwitchCatalogAuthorizationResult.Approved, attempt: TwitchCatalogConnectionAttempt): TwitchCatalogSessionResult =
+    // [wanted]: whether the user still wants the sign-in, asked just before
+    // its save. One cancelled while it waited for the record changes nothing.
+    fun accept(approved: TwitchCatalogAuthorizationResult.Approved, attempt: TwitchCatalogConnectionAttempt,
+        wanted: () -> Boolean = { true }): TwitchCatalogSessionResult =
         synchronized(operationLock) {
             val local = localRevision.get()
             var grant: TwitchCatalogStoredGrant? = null
@@ -355,7 +364,9 @@ internal class TwitchCatalogSession(
                 try {
                     replaceRecord(TwitchUpkeepOperation.Connect, checkNotNull(attempt.upkeep),
                         { !closed && foreground }) {
-                        grant = store.commitConnection(attempt, replacement) { connecting(local, attempt) && timely() }
+                        grant = store.commitConnection(attempt, replacement,
+                            onSaved = { lease = null; observedGeneration = it },
+                            canCommit = { connecting(local, attempt) && timely() && wanted() })
                         // The new pair ends this session's use of the old one.
                         if (grant != null) endLocalLease()
                         grant != null
@@ -364,8 +375,7 @@ internal class TwitchCatalogSession(
                     // The new pair is saved, with the old token still to be dropped.
                     if (grant == null) throw error
                 }
-                val accepted = grant ?: return@synchronized if (timely()) stopped() else notAccepted(TwitchAuthFailure.EXPIRED)
-                observedGeneration = accepted.generation
+                val accepted = grant ?: return@synchronized if (timely() || !wanted()) stopped() else notAccepted(TwitchAuthFailure.EXPIRED)
                 // Leaving the app, or closing, ended the lease only.
                 val current = localRevision.get()
                 if (!allowed(current, accepted.revision)) return@synchronized stopped()
@@ -731,7 +741,7 @@ internal class TwitchCatalogSession(
     // finishing keeps. A check begun afterwards is not affected.
     fun cancelCheck() {
         attachment.getAndSet(null)?.cancel()
-        if (maintenance == null && !isFinishing()) active.getAndSet(null)?.let {
+        if (maintenance == null) takeStoppable()?.let {
             try { it.close() } catch (error: Throwable) { retainUncertain(it); throw error }
         }
     }
@@ -921,8 +931,9 @@ internal class TwitchCatalogSession(
         private fun finishing() = state?.finishing == true
 
         // Whether the pair is still this session's. While the core finishes a
-        // refresh, Cancel and leaving the foreground don't count.
-        private fun owned(): Boolean = if (finishing()) store.isRevisionCurrent(pair().revision) && canCommit()
+        // refresh, Cancel, leaving the foreground and the route's owner don't
+        // count: its requests keep the route they began with.
+        private fun owned(): Boolean = if (finishing()) store.isRevisionCurrent(pair().revision)
             else wanted() && allowed(local, pair().revision)
         private fun now(current: Boolean = true) = moment(local, current, finishing(), wanted())
 
@@ -933,13 +944,15 @@ internal class TwitchCatalogSession(
             val before = finishing()
             val applied = twitchUpkeepApply(state, listOf(event)).also { state = it.state }
             finishing().let {
-                finishingRevision = if (it) pair().revision else null
+                synchronized(finishLock) { finishingRevision = if (it) pair().revision else null }
                 if (it != before) onFinishing(it)
             }
             return applied.actions.single()
         }
 
-        fun run(began: Long): TwitchCatalogSessionResult = try { steps(began) } finally { finishingRevision = null }
+        fun run(began: Long): TwitchCatalogSessionResult = try { steps(began) } finally {
+            synchronized(finishLock) { finishingRevision = null }
+        }
 
         private fun steps(began: Long): TwitchCatalogSessionResult {
             var action = apply(TwitchUpkeepEvent.Start(now().copy(nowMs = began),

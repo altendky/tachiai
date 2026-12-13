@@ -248,7 +248,7 @@ after expiry, new access needs validation through a normal consumer action.
 Failed ownership or cleanup admission blocks access earlier.
 Foreground withdrawal, Forget, route/owner
 replacement and final detachment cancel stale authority; a refresh that has
-begun still saves its pair, except after a Forget or route change (#1618). Uncertain cleanup
+begun still saves its pair, except after a Forget (#1618). Uncertain cleanup
 retains the original resources and blocks publication or reuse.
 
 Providers adopts already-published private receipts on its guarded worker and
@@ -299,9 +299,15 @@ user, client and scope before atomic pair rotation. A lost response, process dea
 failed commit or interrupted single-use refresh requires reconnect; the old refresh
 token is not retried. A refresh that has begun finishes although its viewer or page
 cancels or the app leaves the foreground, within 30 seconds of taking the lock, and a
-saved pair is kept; only Forget or a changed route stops it
+saved pair is kept. Its requests keep the route it began with, and only Forget or
+another saved record stops it: no later check of the viewer or its route does
 ([user decision, 2026-12-13](https://github.com/altendky/tachiai/issues/1618#issuecomment-7674281161)).
-Until a Connect's new sign-in is accepted, the saved account stays as it was. Stale unauthorized callbacks cannot revoke a replacement lease.
+Until a Connect's new sign-in is accepted, the saved account stays as it was.
+After the user cancels a check, the provider's page shows the saved account and
+its streams without asking Twitch
+([#1618](https://github.com/altendky/tachiai/issues/1618#issuecomment-7676132071)).
+It checks the account again when the user returns to the page, chooses Validate
+or retries a list that needs the account. Stale unauthorized callbacks cannot revoke a replacement lease.
 
 ## Forget and recovery
 

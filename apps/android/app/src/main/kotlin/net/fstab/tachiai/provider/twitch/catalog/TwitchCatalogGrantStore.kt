@@ -373,10 +373,12 @@ internal class TwitchCatalogGrantStore(
     // Saves an accepted sign-in in place of the earlier record in one write,
     // keeping that record's access token for revocation (decision Q4). Null
     // without a write when the sign-in no longer holds, and null after one when
-    // a Forget was accepted meanwhile, which then clears the new pair.
+    // a Forget was accepted meanwhile, which then clears the new pair. A Forget
+    // accepted later finds what [onSaved] made of the new generation.
     fun commitConnection(
         attempt: TwitchCatalogConnectionAttempt,
         replacement: TwitchCatalogReplacement,
+        onSaved: (generation: String) -> Unit = {},
         canCommit: () -> Boolean = { true },
     ): TwitchCatalogStoredGrant? = locked {
         checkPendingClear()
@@ -392,6 +394,7 @@ internal class TwitchCatalogGrantStore(
             }
             val revision = replaced()
             allowRevision(revision)
+            onSaved(generation)
             TwitchCatalogStoredGrant(generation, ready.state, revision, ready.userId, ready.savedAtMs, ready.expiresAtMs,
                 ready.credentials)
         }

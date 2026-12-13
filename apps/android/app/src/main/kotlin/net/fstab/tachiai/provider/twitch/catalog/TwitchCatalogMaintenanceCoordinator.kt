@@ -50,12 +50,12 @@ internal class TwitchCatalogMaintenanceOutcome(
 // One instance is supplied by the Android registry for an exact storage/route
 // owner. A check runs on a thread of its own, so an interrupted or closing
 // caller cannot break a refresh that must finish (#1618); callers wait for it
-// on their workers, and the monitor owns memory only. [canCommit] is asked
-// whether that refresh is finishing, when only its route's owner counts.
+// on their workers, and the monitor owns memory only. [canCommit] is not
+// asked about such a refresh: it finishes on the route it began with.
 internal class TwitchCatalogMaintenanceCoordinator(
     val store: TwitchCatalogGrantStore,
     private val transportFactory: (() -> Boolean) -> TwitchCatalogTransport,
-    private val canCommit: (finishing: Boolean) -> Boolean,
+    private val canCommit: () -> Boolean,
     private val wallMs: () -> Long = System::currentTimeMillis,
     private val monotonicMs: () -> Long = { System.nanoTime() / 1_000_000 },
     private val onIdle: () -> Unit = {},
@@ -182,12 +182,11 @@ internal class TwitchCatalogMaintenanceCoordinator(
         @Volatile var origin: TwitchCatalogMaintenanceOrigin? = expected
         @Volatile var validationStarted: Long? = null
         @Volatile var refreshing = unauthorized
-        // The refresh may not be stopped, and once it began the check's time
-        // is the refresh's own (the core's), which its waiters wait out too.
-        @Volatile var finishing = false
+        // Once a refresh began, the check's time is the refresh's own (the
+        // core's), which its waiters wait out too.
         @Volatile var finishes = false
         @Volatile var ended: Long? = null
-        var stopped = false
+        @Volatile var stopped = false
         @Volatile var outcome: TwitchCatalogMaintenanceOutcome? = null
         val waiters = mutableSetOf<Attachment>()
     }
@@ -315,10 +314,12 @@ internal class TwitchCatalogMaintenanceCoordinator(
 
     private fun perform(value: Flight) {
         fun allowed(): Boolean {
-            if (value.finishing) return canPublishLocally && runCatching { canCommit(true) }.getOrDefault(false)
+            // Also a check stopped before its worker could be told. A refresh
+            // that began is not stopped, and its pair is for every holder.
+            if (value.stopped && !value.finishes) return false
             if (!timeCurrent(value) || !canPublishLocally || !interested(value)) return false
             if (!timeCurrent(value) || !canPublishLocally) return false
-            if (!runCatching { canCommit(false) }.getOrDefault(false)) return false
+            if (!runCatching(canCommit).getOrDefault(false)) return false
             if (!timeCurrent(value) || !canPublishLocally) return false
             val stillInterested = interested(value)
             return stillInterested && canPublishLocally && timeCurrent(value)
@@ -330,7 +331,7 @@ internal class TwitchCatalogMaintenanceCoordinator(
             val response = worker.maintainExpected(value.expected, value.unauthorized,
                 onOrigin = { grant -> value.origin = grant?.let(::TwitchCatalogMaintenanceOrigin) },
                 onValidation = { value.validationStarted = it }, onRefresh = { value.refreshing = true },
-                onFinishing = { value.finishing = it; if (it) value.finishes = true })
+                onFinishing = { if (it) value.finishes = true })
             result = TwitchCatalogMaintenanceOutcome(response.summary, value.origin, response.lease?.grant,
                 response.validationStartedMs, response.lease?.deadlineMs, response.ownedMarker)
         } catch (_: Throwable) { result = temporary() }
@@ -485,7 +486,7 @@ internal class TwitchCatalogMaintenanceCoordinator(
                 if (queuedTimer !== ticket || timerProof !== ticket.proof || poisoned) emptyList() else attachments.toList()
             }
             val attached = eligible.firstOrNull { it.admitted() && timerInterest(it, ticket.proof) } ?: return
-            if (!admitted() || !runCatching { canCommit(false) }.getOrDefault(false) ||
+            if (!admitted() || !runCatching(canCommit).getOrDefault(false) ||
                 !admitted() || !store.isStoredCurrent(ticket.proof.grant) || !admitted()) return
             val current = synchronized(lock) {
                 if (queuedTimer !== ticket || timerProof !== ticket.proof || poisoned || ticket.proof.attempted) false

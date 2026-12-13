@@ -6,10 +6,11 @@ import FoundationNetworking
 import os
 import TachiaiCore
 
-/// A server inside the app, between AVPlayer and one live Twitch feed (#1630).
+/// A server inside the app, between AVPlayer and one Twitch feed (#1630).
 /// AVPlayer gives the app no say in the requests it makes, so this makes them:
 /// the core admits each one, retries it and names its failure as on Android,
-/// and the segments recorded for the rewind buffer are served from memory.
+/// and the segments recorded for a live feed's rewind buffer are served from
+/// memory. A replay needs no buffer.
 /// What is served, and when the feed fails, is the core's (`liveGateway…`).
 ///
 /// Only AVPlayer is given the address, whose path other apps cannot guess.
@@ -81,15 +82,16 @@ public final class LiveGateway: @unchecked Sendable {
     private var failed: FeedFailure?
     private var timeline: [HlsTimelineSample] = []
 
-    /// A gateway for the live Twitch stream at `address`.
-    public convenience init(_ address: URL) {
+    /// A gateway for the Twitch stream at `address`.
+    public convenience init(_ address: URL, kind: FeedPlaybackKind) {
         #if targetEnvironment(simulator)
         let available: Int64? = nil
         #else
         let available: Int64? = Int64(os_proc_available_memory())
         #endif
-        self.init(address, maxBytes: liveCacheAvailableBytes(availableBytes: available)) {
-            twitchMediaAdmitted(kind: .live, url: $0.absoluteString)
+        let live = kind == .live
+        self.init(address, maxBytes: live ? liveCacheAvailableBytes(availableBytes: available) : 0) {
+            twitchMediaAdmitted(kind: live ? .live : .replay, url: $0.absoluteString)
         }
     }
 

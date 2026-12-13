@@ -159,10 +159,13 @@
         "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "producing": 0,
+        "references": [
+          "init.mp4",
+          "https://edge.example/v1/seg-100.ts"
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n"
       }
     },
     {
@@ -219,6 +222,35 @@
       "name": "no address",
       "input": {
         "text": "#EXTM3U\n#EXT-X-TARGETDURATION:6\n"
+      },
+      "expected": {
+        "failure": {
+          "kind": "unsupported"
+        },
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a replay's segments",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"init-a.mp4\"\n#EXTINF:10.000,\n0.mp4\n#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"init-b.mp4\"\n#EXTINF:4.500,\n1.mp4\n#EXT-X-ENDLIST\n"
+      },
+      "expected": {
+        "kind": "segments",
+        "producing": 0,
+        "references": [
+          "init-a.mp4",
+          "0.mp4",
+          "init-b.mp4",
+          "1.mp4"
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"init-a.mp4\"\n#EXTINF:10.000,\n0.mp4\n#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"init-b.mp4\"\n#EXTINF:4.500,\n1.mp4\n#EXT-X-ENDLIST\n"
+      }
+    },
+    {
+      "name": "an initialization that is part of a file",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"all.mp4\",BYTERANGE=\"800@0\"\n#EXTINF:10.000,\n0.mp4\n#EXT-X-ENDLIST\n"
       },
       "expected": {
         "failure": {

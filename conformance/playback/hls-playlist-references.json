@@ -73,7 +73,14 @@
       "input": {
         "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
       },
-      "expected": null
+      "expected": {
+        "kind": "segments",
+        "references": [
+          "init.mp4",
+          "https://edge.example/v1/seg-100.ts",
+          "https://edge.example/v1/seg-101.ts"
+        ]
+      }
     },
     {
       "name": "a partial segment",
@@ -149,6 +156,28 @@
       "name": "not a playlist",
       "input": {
         "text": "<html>"
+      },
+      "expected": null
+    },
+    {
+      "name": "two initializations",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"init-a.mp4\"\n#EXTINF:10.000,\n0.mp4\n#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"init-b.mp4\"\n#EXTINF:4.500,\n1.mp4\n#EXT-X-ENDLIST\n"
+      },
+      "expected": {
+        "kind": "segments",
+        "references": [
+          "init-a.mp4",
+          "0.mp4",
+          "init-b.mp4",
+          "1.mp4"
+        ]
+      }
+    },
+    {
+      "name": "an initialization that is part of a file",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"all.mp4\",BYTERANGE=\"800@0\"\n#EXTINF:10.000,\n0.mp4\n#EXT-X-ENDLIST\n"
       },
       "expected": null
     }

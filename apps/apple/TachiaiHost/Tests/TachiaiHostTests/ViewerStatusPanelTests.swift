@@ -26,7 +26,9 @@ final class ViewerStatusPanelTests: XCTestCase {
         XCTAssertEqual(status.copied, "\(status.details)\n\(status.note)")
 
         // It follows the viewer, which shows no notice of what it shows.
+        viewer.player("Two").quality = viewer.player("One").quality
         viewer.tick(after: viewerNoticeTiming().shownMs)
+        XCTAssertTrue(viewer.model.status?.details.contains("\nB quality:\nVideo: 1280×720 AVC") == true)
         viewer.model.playOrPause()
         XCTAssertNotEqual(viewer.model.status?.details, status.details)
         XCTAssertNil(viewer.model.notice)

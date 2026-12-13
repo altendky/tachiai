@@ -9,6 +9,8 @@ public protocol PlaybackAudio: AnyObject {
     func giveUp()
     /// Called when another app takes it.
     var lost: (() -> Void)? { get set }
+    /// Called when its output changes: headphones unplugged or connected.
+    var outputChanged: ((AudioOutputEvent) -> Void)? { get set }
 }
 
 /// The chosen streams from Watch until playback stops (Android's
@@ -189,6 +191,7 @@ public final class Watch {
         loadOffset()
         positions.load { [weak self] in self?.tick() }
         audio.lost = { [weak self] in self?.focusLost() }
+        audio.outputChanged = { [weak self] in self?.outputChanged($0) }
         for side in selected { prepare(side) }
         changed?()
     }
@@ -526,9 +529,11 @@ public final class Watch {
         changed?()
     }
 
-    func pause() {
+    func pause() { pause(.userPause) }
+
+    private func pause(_ reason: PlaybackHealthIntent) {
         cancelOffset(.pause)
-        intend(false, .userPause)
+        intend(false, reason)
         waiting = nil
         transport.pause()
         savePositions(force: true)
@@ -608,6 +613,17 @@ public final class Watch {
         changed?()
     }
 
+    /// Both feeds at once: what AVPlayer does by itself when headphones are
+    /// unplugged is its own feed's only.
+    private func outputChanged(_ event: AudioOutputEvent) {
+        guard active else { return }
+        switch audioOutputAction(event: event, intent: intent) {
+        case .keep: break
+        case .hold: intend(false, .outputLoss)
+        case .pause: pause(.outputLoss)
+        }
+    }
+
     func setGains(_ gains: ViewerMixGains) {
         self.gains = gains
         volumeFailed = !transport.setVolume(gains)
@@ -628,6 +644,7 @@ public final class Watch {
             feed.waiting.cancel()
         }
         audio.lost = nil
+        audio.outputChanged = nil
         audio.giveUp()
         return playbackStoppedText(notice: notice, cleanupFailed: !confirmed)
     }

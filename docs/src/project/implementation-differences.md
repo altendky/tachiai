@@ -445,7 +445,11 @@ gateway too, which keeps none of it
 
 Losing the device's audio is an audio session
 interruption, where Android loses audio focus. AirPlay takes the whole screen,
-not one feed.
+not one feed. Headphones unplugged or a Bluetooth device gone is a route change
+(`oldDeviceUnavailable`) on iPhone and the becoming-noisy broadcast on Android
+([#1659](https://github.com/altendky/tachiai/issues/1659)); both pause the pair
+as the core's `audio_output_action` says. AVPlayer may pause its own feed first;
+Media3's own handling stays off.
 
 Both feeds of a pair load what they start with and then start at one time on the
 device's clock (`JointStart`,

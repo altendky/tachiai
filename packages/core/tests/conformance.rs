@@ -481,6 +481,7 @@ functions! {
     abema_helper_state(status);
     media_failure_replaces_fatal_evidence(http_status, transport);
     playback_intent_holds_recovery(intent);
+    audio_output_action(event, intent);
     abema_readiness_failure_category(readiness);
     failure_journal_transport_category(transport);
     failure_journal_media_category(failure);

@@ -81,6 +81,64 @@
     audio.resume();
     return audio.state;
   }
+  // A page-side player's loads: every part of an HLS clip by the page's own
+  // fetch. Only the routing matters, so the key's bytes are never read.
+  async function pageLoads(source) {
+    const seen = [];
+    const get = async (name, address) => {
+      try {
+        const answer = await fetch(address, { cache: "no-store" });
+        seen.push(name + " " + answer.status);
+        return answer;
+      } catch (failure) {
+        seen.push(name + " " + failure.name);
+        throw failure;
+      }
+    };
+    const uris = (text, base) =>
+      text.split("\n").filter((line) => line && !line.startsWith("#")).map((line) => new URL(line, base).href);
+    try {
+      const master = await get("master", source);
+      const media = uris(await master.text(), master.url)[0];
+      const playlist = await get("playlist", media);
+      const text = await playlist.text();
+      const key = text.match(/URI="([^"]+)"/);
+      if (key) await (await get("key", new URL(key[1], media).href)).body.cancel();
+      for (const segment of uris(text, media).slice(0, 3)) await (await get("segment", segment)).arrayBuffer();
+    } catch {
+      // The outcome list already says which load failed.
+    }
+    return seen.join(", ");
+  }
+  // Clear media fed to the video by the page, as such a player would.
+  async function playManaged(address) {
+    const Source = window.ManagedMediaSource || window.MediaSource;
+    const type = 'video/mp4; codecs="avc1.42c01e,mp4a.40.2"';
+    if (!Source) return "no media source";
+    if (!Source.isTypeSupported(type)) return "type unsupported";
+    const once = (target, name) =>
+      new Promise((resolve, reject) => {
+        target.addEventListener(name, resolve, { once: true });
+        setTimeout(() => reject(new Error(name)), 10000);
+      });
+    try {
+      const source = new Source();
+      video.disableRemotePlayback = true;
+      const opened = once(source, "sourceopen");
+      video.src = URL.createObjectURL(source);
+      await opened;
+      const buffer = source.addSourceBuffer(type);
+      const data = await (await fetch(address, { cache: "no-store" })).arrayBuffer();
+      const appended = once(buffer, "updateend");
+      buffer.appendBuffer(data);
+      await appended;
+      source.endOfStream();
+      play();
+      return window.ManagedMediaSource ? "ManagedMediaSource" : "MediaSource";
+    } catch (failure) {
+      return "failed " + failure.name + " " + failure.message.slice(0, 40);
+    }
+  }
   // Whether the page can reach a public host at all.
   async function reach(address) {
     try {

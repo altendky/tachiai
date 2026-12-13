@@ -225,3 +225,55 @@ func TestSecondDomainIsServedInsideTheTunnel(t *testing.T) {
 		t.Errorf("redirects: %s", peer.Report())
 	}
 }
+
+func TestFormsMoveTheKeyAndLeaveTheClipClear(t *testing.T) {
+	const domain = "loopback.example"
+	peer, err := StartPeer("", domain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	route, err := routebridge.NewWireGuard(transport(t, peer.RevealProfile()), testUser, testPassword, testRealm,
+		strings.Join([]string{MediaHost, SegmentHost, KeyHost, PublicKeyHost, "key." + domain}, ","))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer route.Close()
+	gateway := NewGateway(route.Port(), testUser, testPassword, false)
+	defer gateway.Close()
+	for form, want := range map[string]string{
+		"abs":          at(KeyHost, "/abs/key.bin"),
+		"abs-keyloop":  at("key."+domain, "/abs-keyloop/key.bin"),
+		"abs-keynet":   at(PublicKeyHost, "/abs-keynet/key.bin"),
+		"abs-keyhttps": httpsKey,
+	} {
+		_, playlist := get(t, gateway.Local(at(MediaHost, "/"+form+"/media.m3u8")))
+		segments, key := uris(playlist)
+		if key != want {
+			t.Errorf("%s: unexpected key host", form)
+		}
+		for _, segment := range segments {
+			if !strings.HasPrefix(segment, at(SegmentHost, "/")) {
+				t.Errorf("%s: a segment moved", form)
+			}
+		}
+	}
+	peer.Reset()
+	for _, host := range []string{"key." + domain, PublicKeyHost} {
+		if status, _ := get(t, gateway.Local(at(host, "/abs/key.bin"))); status != 200 {
+			t.Errorf("key status %d", status)
+		}
+	}
+	if detail := peer.Detail(); !strings.HasPrefix(detail, "key by Go-http-client on ") {
+		t.Errorf("detail %q", detail)
+	}
+	_, playlist := get(t, gateway.Local(at(MediaHost, "/rel-clear-low/media.m3u8")))
+	if strings.Contains(playlist, "EXT-X-KEY") {
+		t.Error("the clear form names a key")
+	}
+	_, body := get(t, gateway.Local(at(MediaHost, "/rel-clear-low/segment/4.ts")))
+	want, err := media.ReadFile("media/low-0.mpegts")
+	if err != nil || body != string(want) {
+		t.Error("the clear low segment is not the clip itself")
+	}
+}

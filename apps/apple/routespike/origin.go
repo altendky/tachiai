@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,7 +24,12 @@ import (
 //	  -c:a aac -b:a 48k -ac 2 -f hls -hls_time 4 -hls_playlist_type vod
 //	  -hls_segment_type mpegts -hls_segment_filename segment-%d.mpegts clip.m3u8
 //
-//go:embed media/*.mpegts
+// The low-* segments are the same with a 330 Hz beep and -vf hue=h=120, to
+// tell two videos apart by ear and eye. fragmented.mp4 is the first clip again
+// for Media Source: -c copy into an ordinary .mp4, then -c copy
+// -movflags frag_keyframe+empty_moov+default_base_moof.
+//
+//go:embed media/*.mpegts media/fragmented.mp4
 var media embed.FS
 
 const (
@@ -38,17 +44,37 @@ var playerPage []byte
 // origin serves the clip as endless AES-128 live HLS in two spellings: a form
 // starting "rel" uses only relative URIs, one starting "abs" only absolute
 // ones on three hosts. In both, every third segment is a redirect to another
-// host. The rest of a form's name only tells viewers apart in the counts.
-// Absolute URIs stay in the domain the playlist was asked for in.
+// host. Absolute URIs stay in the domain the playlist was asked for in.
+//
+// Further words in a form: "clear" leaves the clip unencrypted, "low" plays
+// the low beep, and "keyloop", "keynet" and "keyhttps" move only the key, to a
+// name that resolves to this device, to a public address nobody answers at, or
+// to a public HTTPS host. Any other word only tells viewers apart in the
+// counts.
 type origin struct {
 	server  *http.Server
 	counts  *counters
+	domain  string
 	key     []byte
 	clip    [clipSegments][]byte
+	low     [clipSegments][]byte
 	started time.Time
 }
 
+const (
+	// PublicKeyHost resolves everywhere to 192.0.2.1, an address reserved for
+	// documentation, so a direct request for it reaches nobody.
+	PublicKeyHost = "key.192.0.2.1.nip.io"
+	// An ordinary small file on the public test host. It is not a key: only
+	// the way it is asked for matters.
+	httpsKey = "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8"
+)
+
 func absolute(r *http.Request) bool { return strings.HasPrefix(r.PathValue("form"), "abs") }
+
+func has(r *http.Request, word string) bool {
+	return slices.Contains(strings.Split(r.PathValue("form"), "-"), word)
+}
 
 // sibling is another of the origin's hosts, in the request's own domain.
 func sibling(r *http.Request, name, path string) string {
@@ -57,17 +83,23 @@ func sibling(r *http.Request, name, path string) string {
 	return at(name+"."+domain, path)
 }
 
-func newOrigin(counts *counters) (*origin, error) {
-	o := &origin{counts: counts, key: make([]byte, 16), started: time.Now()}
+func newOrigin(counts *counters, domain string) (*origin, error) {
+	o := &origin{counts: counts, domain: domain, key: make([]byte, 16), started: time.Now()}
 	if _, err := rand.Read(o.key); err != nil {
 		return nil, err
 	}
 	for index := range o.clip {
-		data, err := media.ReadFile(fmt.Sprintf("media/segment-%d.mpegts", index))
-		if err != nil {
+		var err error
+		if o.clip[index], err = media.ReadFile(fmt.Sprintf("media/segment-%d.mpegts", index)); err != nil {
 			return nil, err
 		}
-		o.clip[index] = data
+		if o.low[index], err = media.ReadFile(fmt.Sprintf("media/low-%d.mpegts", index)); err != nil {
+			return nil, err
+		}
+	}
+	fragmented, err := media.ReadFile("media/fragmented.mp4")
+	if err != nil {
+		return nil, err
 	}
 	mux := http.NewServeMux()
 	for pattern, handler := range map[string]http.HandlerFunc{
@@ -79,6 +111,7 @@ func newOrigin(counts *counters) (*origin, error) {
 	} {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			o.counts.add("form-"+r.PathValue("form"), 1)
+			w.Header().Set("Access-Control-Allow-Origin", "*")
 			handler(w, r)
 		})
 	}
@@ -86,6 +119,12 @@ func newOrigin(counts *counters) (*origin, error) {
 		o.counts.add("page", 1)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(playerPage)
+	})
+	mux.HandleFunc("GET /fragmented.mp4", func(w http.ResponseWriter, r *http.Request) {
+		o.counts.add("fragmented", 1)
+		o.counts.asked("fragmented", r)
+		w.Header().Set("Content-Type", "video/mp4")
+		w.Write(fragmented)
 	})
 	mux.HandleFunc("GET /ping", func(w http.ResponseWriter, r *http.Request) {
 		o.counts.add("ping", 1)
@@ -115,6 +154,7 @@ func (o *origin) hls(w http.ResponseWriter, body string) {
 
 func (o *origin) master(w http.ResponseWriter, r *http.Request) {
 	o.counts.add("master", 1)
+	o.counts.asked("playlist", r)
 	uri := "media.m3u8"
 	if absolute(r) {
 		uri = sibling(r, "media", "/"+r.PathValue("form")+"/media.m3u8")
@@ -126,15 +166,26 @@ func (o *origin) playlist(w http.ResponseWriter, r *http.Request) {
 	o.counts.add("variant", 1)
 	first := int(time.Since(o.started) / (segmentSeconds * time.Second))
 	key := "key.bin"
-	if absolute(r) {
+	switch {
+	case has(r, "keyloop"):
+		key = at("key."+o.domain, "/"+r.PathValue("form")+"/key.bin")
+	case has(r, "keynet"):
+		key = at(PublicKeyHost, "/"+r.PathValue("form")+"/key.bin")
+	case has(r, "keyhttps"):
+		key = httpsKey
+	case absolute(r):
 		key = sibling(r, "key", "/"+r.PathValue("form")+"/key.bin")
+	}
+	protection := fmt.Sprintf("#EXT-X-KEY:METHOD=AES-128,URI=\"%s\"\n", key)
+	if has(r, "clear") {
+		protection = ""
 	}
 	var text strings.Builder
 	// A discontinuity opens every repeat of the clip. The sequence counts the
 	// ones that have already left the window.
 	gone := (first + clipSegments - 1) / clipSegments
-	fmt.Fprintf(&text, "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:%d\n#EXT-X-MEDIA-SEQUENCE:%d\n#EXT-X-DISCONTINUITY-SEQUENCE:%d\n#EXT-X-KEY:METHOD=AES-128,URI=\"%s\"\n",
-		segmentSeconds+1, first, gone, key)
+	fmt.Fprintf(&text, "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:%d\n#EXT-X-MEDIA-SEQUENCE:%d\n#EXT-X-DISCONTINUITY-SEQUENCE:%d\n%s",
+		segmentSeconds+1, first, gone, protection)
 	for sequence := first; sequence < first+windowSegments; sequence++ {
 		if sequence%clipSegments == 0 {
 			text.WriteString("#EXT-X-DISCONTINUITY\n")
@@ -152,8 +203,9 @@ func (o *origin) playlist(w http.ResponseWriter, r *http.Request) {
 	o.hls(w, text.String())
 }
 
-func (o *origin) keyResponse(w http.ResponseWriter, _ *http.Request) {
+func (o *origin) keyResponse(w http.ResponseWriter, r *http.Request) {
 	o.counts.add("key", 1)
+	o.counts.asked("key", r)
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(o.key)
@@ -190,10 +242,17 @@ func (o *origin) segment(w http.ResponseWriter, r *http.Request) {
 		o.counts.followed(r.PathValue("form"), sequence)
 	}
 	o.counts.add(kind, 1)
-	body, err := encrypt(o.key, sequence, o.clip[sequence%clipSegments])
-	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
+	o.counts.asked("segment", r)
+	body := o.clip[sequence%clipSegments]
+	if has(r, "low") {
+		body = o.low[sequence%clipSegments]
+	}
+	if !has(r, "clear") {
+		var err error
+		if body, err = encrypt(o.key, sequence, body); err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 	}
 	w.Header().Set("Content-Type", "video/mp2t")
 	w.Header().Set("Cache-Control", "no-store")

@@ -10,9 +10,11 @@
 // route bridge.
 //
 // Optional launch argument: `-tachiaiSpikeRouteCase` with one of
-// all|web|closed|two|detect|gateway|control|hold|ear. `all` runs every case but
-// the last two. `ear` steps the web video's volume against a steady tone from
-// the AVPlayer, for a person to judge. `hold` keeps a routed web video and a
+// all|followup|key|web|closed|two|detect|gateway|control|hold|ear. `followup`
+// is key, closed and two. `key` asks which way an HLS key request goes. `all`
+// runs every case but the last two. `ear` steps the web video's volume against
+// a steady tone from the AVPlayer, then plays two web videos together, for a
+// person to judge. The screen is dimmed in all the others. `hold` keeps a routed web video and a
 // routed AVPlayer running, so the app can be sent to the background and
 // brought back.
 //
@@ -38,6 +40,8 @@ struct RouteSpikeConfiguration {
         case two
         case detect
         case ear
+        case key
+        case followup
     }
 
     let selection: Case
@@ -58,7 +62,8 @@ private enum RouteSpikeSource {
     static let origin = "http://media.spike.test:443"
     static let relative = origin + "/rel/master.m3u8"
     static let absolute = origin + "/abs/master.m3u8"
-    static let hosts = "media.spike.test,seg.spike.test,key.spike.test," + relayHost
+    static let clear = origin + "/rel-clear/master.m3u8"
+    static let hosts = "media.spike.test,seg.spike.test,key.spike.test," + RoutespikePublicKeyHost + "," + relayHost
     /// Public test domains whose names all resolve to 127.0.0.1. Inside the
     /// tunnel the peer's origin answers for them; outside, the sentinel does.
     static let loopbackDomains = ["localtest.me", "lvh.me", "127.0.0.1.nip.io"]
@@ -152,6 +157,8 @@ private final class SpikePeer: @unchecked Sendable {
         return text.isEmpty ? "nothing" : text
     }
 
+    func detail() -> String { peer.detail() }
+
     func setUp(_ up: Bool) async -> Bool {
         await offMainValue { (try? self.peer.setUp(up)) != nil }
     }
@@ -171,6 +178,8 @@ private final class SpikeSentinel: @unchecked Sendable {
         let text = sentinel.report()
         return text.isEmpty ? "none" : text
     }
+
+    func detail() -> String { sentinel.detail() }
 }
 
 private final class SpikeGateway: @unchecked Sendable {
@@ -250,6 +259,9 @@ final class RouteSpikeModel: ObservableObject {
     @Published private(set) var results: [String] = []
     @Published private(set) var webs: [WKWebView] = []
     @Published private(set) var cue = ""
+    @Published private(set) var done = false
+    /// Nobody watches or listens, so the screen may be dimmed.
+    var unattended: Bool { configuration.selection != .ear }
     /// Pane A when it is an AVPlayer (the gateway and control cases).
     let routed = AVPlayer()
     /// Pane B, always an ordinary AVPlayer that goes direct.
@@ -299,22 +311,28 @@ final class RouteSpikeModel: ObservableObject {
                 await hold(peer)
                 return
             }
+            let followup = selection == .all || selection == .followup
+            if followup || selection == .key {
+                await keyCases(peer)
+            }
             if selection == .all || selection == .web {
                 await webCase(peer, name: "web abs", source: RouteSpikeSource.absolute, stop: .route, controls: false)
                 await webCase(peer, name: "web rel", source: RouteSpikeSource.relative, stop: .tunnel, controls: true)
                 await unmixedCase(peer)
             }
-            if selection == .all || selection == .closed {
+            if followup || selection == .closed {
                 if !domain.isEmpty {
-                    for form in ["abs", "rel"] {
+                    for form in ["abs-clear", "rel-clear"] {
                         await closedCase(peer, name: "closed \(form)", source: RouteSpikeSource.originServer(in: domain) + "/\(form)/master.m3u8", stop: .route)
                     }
-                    await closedCase(peer, name: "closed abs, tunnel dark", source: RouteSpikeSource.originServer(in: domain) + "/abs/master.m3u8", stop: .tunnel)
+                    await closedCase(peer, name: "closed abs-clear, tunnel dark", source: RouteSpikeSource.originServer(in: domain) + "/abs-clear/master.m3u8", stop: .tunnel)
                 }
+            }
+            if selection == .all {
                 await closedCase(peer, name: "closed public https", source: RouteSpikeSource.publicStream, stop: .route)
                 await closedCase(peer, name: "closed public https, tunnel dark", source: RouteSpikeSource.publicStream, stop: .tunnel)
             }
-            if selection == .all || selection == .two {
+            if followup || selection == .two {
                 await twoCase(peer)
             }
             if selection == .all || selection == .detect {
@@ -334,6 +352,7 @@ final class RouteSpikeModel: ObservableObject {
         }
         note("direct pane at the end: \(directLine())")
         note("matrix done")
+        done = true
     }
 
     private enum Stop {
@@ -459,7 +478,7 @@ final class RouteSpikeModel: ObservableObject {
                 note("\(name), \(label): peer 1 \(first.report()) | peer 2 \(second.report()) | direct requests \(directRequests()); direct \(directLine())")
             }
 
-            for (index, form) in ["abs-one", "abs-two"].enumerated() {
+            for (index, form) in ["abs-clear-one", "abs-clear-two"].enumerated() {
                 guard await loadPage(views[index]) else { throw RouteSpikeFailure(stage: "page \(index + 1)") }
                 _ = await script(views[index], "return setMuted(true)")
                 _ = await script(views[index], "return start(source)", ["source": "\(base)/\(form)/master.m3u8"])
@@ -588,7 +607,7 @@ final class RouteSpikeModel: ObservableObject {
             let lease = try await SpikeLease.open(peer)
             let view = makeWeb(lease)
             guard await loadPage(view) else { throw RouteSpikeFailure(stage: "page") }
-            _ = await script(view, "return start(source)", ["source": RouteSpikeSource.relative])
+            _ = await script(view, "return start(source)", ["source": RouteSpikeSource.clear])
             _ = await watchWeb(view, name: "ear", seconds: 30, played: 1)
             direct.play()
             for round in 1...2 {
@@ -599,14 +618,173 @@ final class RouteSpikeModel: ObservableObject {
                     try? await Task.sleep(for: .seconds(8))
                 }
             }
+            direct.pause()
+
+            // A second web video with a lower beep, on its own lease.
+            let other = try await SpikeLease.open(peer)
+            let low = makeWeb(other)
+            guard await loadPage(low) else { throw RouteSpikeFailure(stage: "second page") }
+            var types: [String] = []
+            for view in [view, low] {
+                types.append(await script(view, "return setSessionType('ambient')") as? String ?? "-")
+            }
+            _ = await script(low, "return setMuted(true)")
+            _ = await script(low, "return start(source)", ["source": RouteSpikeSource.origin + "/rel-clear-low/master.m3u8"])
+            _ = await watchWeb(low, name: "ear two", seconds: 30, played: 1)
+            note("ear two: page audio types \(types.joined(separator: "/"))")
+            for (label, high, lows, tone) in [
+                ("HIGH BEEP", true, false, false), ("LOW BEEP", false, true, false),
+                ("HIGH + LOW", true, true, false), ("HIGH + LOW + TONE", true, true, true),
+            ] {
+                _ = await script(view, "setMuted(!on); return play()", ["on": high])
+                _ = await script(low, "setMuted(!on); return play()", ["on": lows])
+                if tone { direct.play() }
+                cue = label
+                let before = [await webState(view).time, await webState(low).time]
+                try? await Task.sleep(for: .seconds(8))
+                let after = [await webState(view), await webState(low)]
+                note("ear two, \(label): high moved \(shortSeconds(after[0].time - before[0])) s muted \(after[0].muted), "
+                    + "low moved \(shortSeconds(after[1].time - before[1])) s muted \(after[1].muted), AVPlayer \(directLine())")
+            }
             cue = "DONE"
             direct.pause()
             endWeb()
             _ = await lease.close()
+            _ = await other.close()
             note("ear done")
         } catch {
             note("ear: failed at \((error as? RouteSpikeFailure)?.stage ?? "unexpected")")
         }
+    }
+
+    // MARK: Where the key goes
+
+    /// Plays the encrypted clip with the key at one kind of address after
+    /// another, then by other means, and records who asked for the key where.
+    private func keyCases(_ peer: SpikePeer) async {
+        let tunnel = RouteSpikeSource.origin
+        let loopback = peer.domain.isEmpty ? nil : RouteSpikeSource.originServer(in: peer.domain)
+        await keyCase(peer, name: "key, every name only in the tunnel", source: tunnel + "/abs/master.m3u8")
+        if let loopback {
+            await keyCase(peer, name: "key, every name resolves to this device", source: loopback + "/abs/master.m3u8")
+            await keyCase(peer, name: "key, only its name resolves to this device", source: tunnel + "/abs-keyloop/master.m3u8")
+        }
+        await keyCase(peer, name: "key, public address nobody answers at", source: tunnel + "/abs-keynet/master.m3u8", seconds: 90)
+        await keyCase(peer, name: "key, public https host", source: tunnel + "/abs-keyhttps/master.m3u8")
+        if let loopback {
+            await keyCase(peer, name: "key, process default proxy set too", source: loopback + "/abs/master.m3u8", processProxy: true)
+        }
+        let server = loopback ?? tunnel
+        await pageCase(peer, server: server)
+        await localCase(peer, name: "key, web view on the gateway", source: server + "/rel/master.m3u8", web: true)
+        await localCase(peer, name: "key, AVPlayer on the gateway", source: server + "/rel/master.m3u8", web: false)
+        await localCase(peer, name: "key, AVPlayer on the gateway, absolute URIs", source: server + "/abs/master.m3u8", web: false)
+    }
+
+    private func resetCounts(_ peer: SpikePeer) {
+        peer.peer.reset()
+        sentinel?.sentinel.reset()
+    }
+
+    private func noteAskers(_ peer: SpikePeer, _ name: String) {
+        note("\(name): route \(peer.report()) | direct \(directRequests())")
+        note("\(name): through the route: \(peer.detail())")
+        note("\(name): directly: \(sentinel?.detail() ?? "not counted")")
+    }
+
+    private func keyCase(_ peer: SpikePeer, name: String, source: String, seconds: Int = 30, processProxy: Bool = false) async {
+        begin(name)
+        do {
+            let lease = try await SpikeLease.open(peer)
+            if processProxy { NWParameters.PrivacyContext.default.proxyConfigurations = [lease.proxy] }
+            let view = makeWeb(lease)
+            if await loadPage(view) {
+                resetCounts(peer)
+                let begun = Date()
+                _ = await script(view, "return start(source)", ["source": source])
+                let playing = await watchWeb(view, name: name, seconds: seconds, played: 6)
+                let took = Date().timeIntervalSince(begun)
+                try? await Task.sleep(for: .seconds(3))
+                note("\(name): \(playing.played > 3 ? "PLAYING" : "NOT PLAYING") after \(shortSeconds(took)) s, \(playing.state.line)")
+                noteAskers(peer, name)
+            } else {
+                note("\(name): page did not load")
+            }
+            if processProxy { NWParameters.PrivacyContext.default.proxyConfigurations = [] }
+            _ = await lease.close()
+        } catch {
+            note("\(name): failed at \((error as? RouteSpikeFailure)?.stage ?? "unexpected")")
+        }
+        endWeb()
+    }
+
+    /// The page loads the clip's parts with its own fetch, and plays a clear
+    /// copy through Media Source. It does not decrypt anything.
+    private func pageCase(_ peer: SpikePeer, server: String) async {
+        let name = "key, fetched by the page"
+        begin(name)
+        do {
+            let lease = try await SpikeLease.open(peer)
+            let view = makeWeb(lease)
+            if await loadPage(view, from: server) {
+                resetCounts(peer)
+                let loads = await script(view, "return await pageLoads(source)", ["source": server + "/abs/master.m3u8"]) as? String ?? "-"
+                note("\(name): \(loads)")
+                noteAskers(peer, name)
+                resetCounts(peer)
+                let kind = await script(view, "return await playManaged(address)", ["address": server + "/fragmented.mp4"]) as? String ?? "-"
+                let playing = await watchWeb(view, name: name, seconds: 15, played: 4)
+                note("\(name), media source: \(kind), \(playing.played > 3 ? "PLAYING" : "NOT PLAYING") \(playing.state.line)")
+                noteAskers(peer, "\(name), media source")
+                _ = await lease.close()
+                resetCounts(peer)
+                let stopped = await script(view, "return await pageLoads(source)", ["source": server + "/abs/master.m3u8"]) as? String ?? "-"
+                note("\(name), route stopped: \(stopped) | route \(peer.report()) | direct \(directRequests())")
+            } else {
+                note("\(name): page did not load")
+                _ = await lease.close()
+            }
+        } catch {
+            note("\(name): failed at \((error as? RouteSpikeFailure)?.stage ?? "unexpected")")
+        }
+        endWeb()
+    }
+
+    /// The same clip from the app's loopback gateway, whose only way out is
+    /// the route. The player has no proxy of its own here, and the gateway
+    /// changes no playlist.
+    private func localCase(_ peer: SpikePeer, name: String, source: String, web: Bool) async {
+        begin(name)
+        do {
+            let lease = try await SpikeLease.open(peer)
+            guard let gateway = SpikeGateway(lease, mapURIs: false), let url = gateway.local(source),
+                  let page = gateway.local(RouteSpikeSource.origin) else {
+                throw RouteSpikeFailure(stage: "gateway")
+            }
+            resetCounts(peer)
+            if web {
+                let view = makeWeb(nil)
+                guard await loadPage(view, from: page.absoluteString) else { throw RouteSpikeFailure(stage: "page") }
+                resetCounts(peer)
+                _ = await script(view, "return start(source)", ["source": url.absoluteString])
+                let playing = await watchWeb(view, name: name, seconds: 30, played: 6)
+                note("\(name): \(playing.played > 3 ? "PLAYING" : "NOT PLAYING") \(playing.state.line)")
+            } else {
+                routed.volume = 0.3
+                routed.replaceCurrentItem(with: AVPlayerItem(url: url))
+                routed.play()
+                let played = await watchRouted(name: name, seconds: 20, played: 6)
+                note("\(name): \(played > 3 ? "PLAYING" : "NOT PLAYING") \(playerLine(routed))")
+            }
+            noteAskers(peer, name)
+            note("\(name): gateway \(gateway.report())")
+            routed.replaceCurrentItem(with: nil)
+            gateway.gateway.close()
+            _ = await lease.close()
+        } catch {
+            note("\(name): failed at \((error as? RouteSpikeFailure)?.stage ?? "unexpected")")
+        }
+        endWeb()
     }
 
     private static func writeTone(hertz: Double, seconds: Double) throws -> URL {
@@ -900,11 +1078,11 @@ final class RouteSpikeModel: ObservableObject {
 
     // MARK: The web pane
 
-    private func makeWeb(_ lease: SpikeLease) -> WKWebView {
+    private func makeWeb(_ lease: SpikeLease?) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         // A fresh store whose proxy is set before its first load.
         let store = WKWebsiteDataStore.nonPersistent()
-        store.proxyConfigurations = [lease.proxy]
+        if let lease { store.proxyConfigurations = [lease.proxy] }
         configuration.websiteDataStore = store
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
@@ -956,7 +1134,7 @@ final class RouteSpikeModel: ObservableObject {
             if second % 5 == 4 { routeLog("t=\(elapsed()) \(name): \(state.line); direct \(directLine())") }
             if origin == nil, state.ready >= 3, !state.paused { origin = state.time }
             progress = state.time - (origin ?? state.time)
-            if progress >= played { break }
+            if progress >= played || state.error > 0 { break }
         }
         return (state, progress)
     }
@@ -1124,6 +1302,9 @@ private struct RouteWebSurface: UIViewRepresentable {
 
 struct RouteSpikeView: View {
     @StateObject private var model: RouteSpikeModel
+    /// The user's brightness, while the screen is dimmed.
+    @State private var brightness: CGFloat?
+    @Environment(\.scenePhase) private var phase
 
     init(configuration: RouteSpikeConfiguration) {
         _model = StateObject(wrappedValue: RouteSpikeModel(configuration: configuration))
@@ -1170,6 +1351,19 @@ struct RouteSpikeView: View {
         .padding(.horizontal, 6)
         .preferredColorScheme(.dark)
         .onAppear { model.start() }
+        .onChange(of: dims, initial: true) { _, dims in dim(dims) }
+    }
+
+    private var dims: Bool { phase == .active && model.unattended && !model.done }
+
+    private func dim(_ dims: Bool) {
+        if dims {
+            if brightness == nil { brightness = UIScreen.main.brightness }
+            UIScreen.main.brightness = 0.05
+        } else if let before = brightness {
+            UIScreen.main.brightness = before
+            brightness = nil
+        }
     }
 }
 #endif

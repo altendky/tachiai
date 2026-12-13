@@ -13,8 +13,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
+	"net/http"
 	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -49,6 +52,67 @@ type counters struct {
 	mu        sync.Mutex
 	counts    map[string]int64
 	redirects map[string]bool
+	askers    map[string]map[string]bool
+}
+
+// asked records who asked for one kind of thing: the first word of the user
+// agent, the socket it came on and the names of its headers, never a value.
+func (c *counters) asked(kind string, r *http.Request) {
+	agent := r.UserAgent()
+	if end := strings.IndexFunc(agent, func(letter rune) bool {
+		return letter != '.' && letter != '-' && letter != '%' && (letter < '0' || letter > '9') &&
+			(letter < 'A' || letter > 'Z') && (letter < 'a' || letter > 'z')
+	}); end >= 0 {
+		agent = agent[:end]
+	}
+	if agent == "" {
+		agent = "none"
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.askers == nil {
+		c.askers = make(map[string]map[string]bool)
+	}
+	seen := func(name string) {
+		if c.askers[kind] == nil {
+			c.askers[kind] = make(map[string]bool)
+		}
+		c.askers[kind][name] = true
+	}
+	seen("agent " + agent)
+	seen("socket " + r.RemoteAddr)
+	for name := range r.Header {
+		seen("header " + name)
+	}
+}
+
+// detail lists who asked for what: agents, how many sockets and, for a key,
+// the header names.
+func (c *counters) detail() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var parts []string
+	for _, kind := range slices.Sorted(maps.Keys(c.askers)) {
+		sockets := 0
+		var agents, headers []string
+		for _, name := range slices.Sorted(maps.Keys(c.askers[kind])) {
+			what, value, _ := strings.Cut(name, " ")
+			switch what {
+			case "agent":
+				agents = append(agents, value)
+			case "header":
+				headers = append(headers, value)
+			default:
+				sockets++
+			}
+		}
+		text := fmt.Sprintf("%s by %s on %d socket(s)", kind, strings.Join(agents, "+"), sockets)
+		if kind == "key" {
+			text += " with " + strings.Join(headers, ",")
+		}
+		parts = append(parts, text)
+	}
+	return strings.Join(parts, "; ")
 }
 
 func (c *counters) redirected(form string, sequence int) { c.redirect(form, sequence, false) }
@@ -82,7 +146,7 @@ func (c *counters) get(name string) int64 {
 func (c *counters) reset() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.counts, c.redirects = nil, nil
+	c.counts, c.redirects, c.askers = nil, nil, nil
 }
 
 func (c *counters) report() string {
@@ -144,7 +208,9 @@ func StartPeer(relayHosts, originDomain string) (*Peer, error) {
 	if err != nil {
 		return nil, errPeer
 	}
-	p := &Peer{names: map[string]netip.Addr{MediaHost: originAddress, SegmentHost: originAddress, KeyHost: originAddress}}
+	p := &Peer{names: map[string]netip.Addr{
+		MediaHost: originAddress, SegmentHost: originAddress, KeyHost: originAddress, PublicKeyHost: originAddress,
+	}}
 	if originDomain != "" {
 		for _, name := range []string{"media.", "seg.", "key."} {
 			p.names[name+originDomain] = originAddress
@@ -181,7 +247,7 @@ func StartPeer(relayHosts, originDomain string) (*Peer, error) {
 	p.profile = fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = %s/32\nDNS = %s\nMTU = 1280\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 127.0.0.1:%d\n",
 		base64.StdEncoding.EncodeToString(clientPrivate), clientAddress, dnsAddress,
 		base64.StdEncoding.EncodeToString(peerPublic), port)
-	if p.origin, err = newOrigin(&p.counts); err != nil {
+	if p.origin, err = newOrigin(&p.counts, originDomain); err != nil {
 		p.Close()
 		return nil, errPeer
 	}
@@ -213,6 +279,9 @@ func (p *Peer) RevealProfile() string { return p.profile }
 
 // Report lists the counts since the last Reset.
 func (p *Peer) Report() string { return p.counts.report() }
+
+// Detail says who asked the origin for what since the last Reset.
+func (p *Peer) Detail() string { return p.counts.detail() }
 
 // Count is one count from the report.
 func (p *Peer) Count(name string) int64 { return p.counts.get(name) }

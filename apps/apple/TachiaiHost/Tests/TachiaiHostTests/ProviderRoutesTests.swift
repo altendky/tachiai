@@ -193,6 +193,31 @@ final class ProviderRoutesTests: XCTestCase {
         return session
     }
 
+    #if canImport(Network)
+    /// AVPlayer makes a replay's requests itself and takes no route (#1658).
+    func testAFeedWithoutAGatewayPlaysOnlyOnTheDevicesOwnConnection() async throws {
+        let address = URL(string: "https://media.invalid/")!
+        func play() async -> Result<FeedMedia, FeedRefusal> {
+            do throws(FeedRefusal) {
+                return .success(
+                    try await routes.playback(instance, service: .twitch) { () async throws(FeedRefusal) in
+                        FeedMedia(address: address, kind: .replay)
+                    })
+            } catch { return .failure(error) }
+        }
+        let direct = try await play().get()
+        XCTAssertEqual(direct.address, address)
+        try await choose([.saved(route: try await save(TestRoute.socks5, as: "Tokyo"), nameSnapshot: nil)])
+        let refused = await play()
+        XCTAssertThrowsError(try refused.get())
+        var events: [String] = []
+        await eventually {
+            events += bridge.take()
+            return events == ["listen socks5", "close socks5"]
+        }
+    }
+    #endif
+
     func testAFeedKeepsItsRouteUntilItIsClosed() async throws {
         let id = try await save(TestRoute.socks5, as: "Tokyo")
         try await choose([.saved(route: id, nameSnapshot: nil)])

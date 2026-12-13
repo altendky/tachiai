@@ -606,7 +606,9 @@ const PEAK_HELD_MS: i64 = 5_000;
 /// Adds one transfer from the provider: `bytes` in `elapsed_ms`, over every
 /// request that ran meanwhile, ended at `now_ms`. Leave out segments still
 /// being produced ([`LiveGatewayPlaylist::Segments`]), which arrive at their
-/// own bitrate.
+/// own bitrate. Without any time passed, they belong to the transfer that ended
+/// at `now_ms`; when none did, they are not added, and the caller adds them
+/// with the next.
 #[export]
 pub fn live_gateway_speed_add(
     speed: LiveGatewaySpeed,
@@ -615,6 +617,14 @@ pub fn live_gateway_speed_add(
     now_ms: i64,
 ) -> LiveGatewaySpeed {
     let mut transfers = speed.transfers;
+    let (mut bytes, mut elapsed_ms) = (bytes, elapsed_ms);
+    if bytes > 0
+        && elapsed_ms == 0
+        && let Some(last) = transfers.pop_if(|last| last.ended_ms == now_ms)
+    {
+        bytes = bytes.saturating_add(last.bytes);
+        elapsed_ms = last.elapsed_ms;
+    }
     if bytes <= 0 || elapsed_ms <= 0 {
         return LiveGatewaySpeed { transfers };
     }

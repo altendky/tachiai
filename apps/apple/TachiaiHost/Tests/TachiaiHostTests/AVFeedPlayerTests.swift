@@ -308,6 +308,22 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertEqual(feedRecoveryAction(failure: failure), .retry)
     }
 
+    /// AVPlayer may report its own error before anybody asks for the reason.
+    func testTheGatewaysReasonComesBeforeAVPlayersError() async throws {
+        server = try LiveServer()
+        let source = try await server.start()
+        server.refuse(403)
+        let gateway = LiveGateway(source) { address, _ in address.host == source.host && address.port == source.port }
+        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway))
+        let end = Date().addingTimeInterval(20)
+        while gateway.failure == nil, Date() < end { try await Task.sleep(for: .milliseconds(20)) }
+        NotificationCenter.default.post(
+            name: AVPlayerItem.failedToPlayToEndTimeNotification, object: player.player.currentItem,
+            userInfo: [AVPlayerItemFailedToPlayToEndTimeErrorKey: NSError(domain: AVFoundationErrorDomain, code: AVError.Code.unknown.rawValue)])
+        XCTAssertEqual(player.failure, try XCTUnwrap(gateway.failure))
+        XCTAssertEqual(player.failure?.httpStatus, 403)
+    }
+
     // MARK: Failures
 
     private func failure(of address: URL, _ kind: FeedPlaybackKind) async throws -> FeedFailure {

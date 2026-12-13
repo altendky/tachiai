@@ -21,7 +21,7 @@ struct StreamsScreen: View {
         #endif
         return ProviderPages(
             records: RecordStore(directory: .applicationSupportDirectory.appending(path: "records"), keys: KeychainRecordKeys()),
-            oauth: TwitchOAuthConnection(), api: TwitchConnection())
+            oauth: TwitchOAuthConnection(), api: TwitchConnection(), background: .phone)
     }()
 
     @Environment(\.scenePhase) private var scenePhase

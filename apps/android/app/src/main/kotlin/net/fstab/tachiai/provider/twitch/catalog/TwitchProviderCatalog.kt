@@ -61,6 +61,9 @@ internal class TwitchProviderCatalog(
     private val wallMs: () -> Long = System::currentTimeMillis,
     private val waitMs: (Long) -> Unit = Thread::sleep,
     private val canPublishLocally: () -> Boolean = { true },
+    // After a cancelled check (#1618) the lists' access comes from the saved
+    // account alone.
+    private val checksAccount: Boolean = true,
 ) : ProviderCatalog, TwitchLiveIdentityResolver {
     init {
         require(validProviderInstanceId(instanceId))
@@ -120,7 +123,8 @@ internal class TwitchProviderCatalog(
 
     override fun capabilities(): CatalogCapabilities = synchronized(operationLock) {
         val access = if (!available()) CatalogAccess.NOT_VERIFIED else try {
-            val result = session.validate()
+            val result = if (checksAccount) session.validate()
+                else TwitchCatalogSessionResult(session.readSummary())
             when {
                 !available() -> CatalogAccess.NOT_VERIFIED
                 result.lease != null && session.isCurrent(result.lease) -> {

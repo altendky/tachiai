@@ -314,20 +314,22 @@ reconnecting, and Reconnect and Forget revoke as on Android, clearing the
 retiring token whether or not Twitch confirmed. The order of all of it is the
 core's (`twitch_upkeep_apply`,
 [#1605](https://github.com/altendky/tachiai/issues/1605)), which Android's
-session also drives. These earlier differences remain, without a recorded
-approval; the first three can decide whether a sign-in is lost
-([#1618](https://github.com/altendky/tachiai/issues/1618)), and the last three
-are inputs to that shared order:
+session and the iPhone's account also drive. Every platform keeps a sign-in in
+the same cases
+([user decisions, 2026-12-13](https://github.com/altendky/tachiai/issues/1618#issuecomment-7674281161)):
+Reconnect replaces the old pair only with an accepted new one, a refresh that
+has begun finishes although its caller cancels or leaves the app, and its 30
+seconds count from taking the refresh lock until the new pair is accepted, with
+a saved pair always kept. The mechanisms differ:
 
-- **Reconnect** replaces Android's old pair when it starts and the web's and
-  desktop's when the new sign-in is accepted, so cancelling it there restores
-  the old account.
-- **A refresh in flight** is stopped on Android when its session leaves the
-  foreground; the web and desktop let a sent refresh finish.
-- **A refresh's 30 seconds** count on Android from the start of the check,
-  including its validation, until the new pair is handed out, and a pair saved
-  too late is given up. On the web and desktop they count from taking the
-  refresh lock until the new pair is accepted, and a saved pair is kept.
+- **Reconnect** writes nothing on Android and the iPhone until Twitch accepted
+  the new sign-in, whose pair then replaces the record in one write. The web and
+  desktop first write the old record again, which takes its revision, and once
+  more when the sign-in fails.
+- **A refresh after leaving the app** runs on in Android's process until the
+  system freezes or ends it, and on the iPhone in the background time iOS gives
+  (`beginBackgroundTask`, tens of seconds). A refresh too slow for that is lost
+  and needs reconnecting, which the user accepted.
 - **A forgotten access token** stays in Android's cleared record until its
   revocation was attempted, so an interrupted Forget leaves it for the next
   Connect or Forget. The web and desktop store nothing of it and revoke it
@@ -335,10 +337,10 @@ are inputs to that shared order:
   forgotten again, and removing a provider instance forgets its account with
   it. Interrupted there, the token is gone without a revocation, which is
   never reported as confirmed.
-- **A token an interrupted Reconnect left** beside the new pair is revoked and
-  dropped by the next check on the web and desktop, and by the next Reconnect
-  or Forget on Android. If the pair needs a refresh first, either drops it
-  without a revocation.
+
+A token an interrupted Reconnect left beside the new pair is revoked and
+dropped by the next check, or dropped without a revocation if the pair needs a
+refresh first.
 
 As on Android, Connect
 replaces a record the model cannot read; reads keep it. Unlike Android, they
@@ -387,15 +389,13 @@ leaves the Keystore. A write also refuses to replace a record whose key is gone.
 
 One process owns an instance's Twitch account there, so its checks, Connect and
 Forget take turns in memory, where Android also locks a file against its other
-processes. It passes Android's inputs to `twitch_upkeep_apply`: the same time
-limit, no revocation of a leftover token at a check, and a Forget whose cleared
-record keeps its token until it is revoked. Leaving the app stops a check as on
-Android, so a refresh already sent then needs reconnecting
-([#1618](https://github.com/altendky/tachiai/issues/1618)). Android's Cancel also
-stops a check's request. Here the request goes on, and the next check waits for
-its answer. A sign-in whose polls cannot reach Twitch goes on polling at
-Twitch's interval for up to 30 seconds (`TwitchSignInEvent::PollUnreached`),
-where Android's ends.
+processes. As on Android, a Forget's cleared record keeps its token until it is
+revoked, and Cancel or leaving the app stops a check's request unless it has
+begun a refresh. Callers who ask for the same account together make their checks
+one after another here and share one check on Android; cancelling one never
+fails another's. On both, a sign-in whose polls cannot reach Twitch goes on
+polling at Twitch's interval for up to 30 seconds, but not past its code's
+expiry (`TwitchSignInEvent::PollUnreached`).
 
 Its routes ([#1640](https://github.com/altendky/tachiai/issues/1640)) run in the
 same Go route bridge as Android's, linked into the app. It runs WireGuard,

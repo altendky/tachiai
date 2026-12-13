@@ -8,9 +8,12 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
+import net.fstab.tachiai.core.TwitchAccountStatus
 import net.fstab.tachiai.core.TwitchAuthFailure
 import net.fstab.tachiai.core.TwitchSignInFailure
 import net.fstab.tachiai.core.TwitchSignInProgress
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.twitchAccountStatusText
 import net.fstab.tachiai.provider.twitch.*
 import net.fstab.tachiai.platform.diagnostics.*
 import org.junit.Assert.*
@@ -22,7 +25,8 @@ class TwitchCatalogConnectionControllerTest {
         var failWrites = false
         var reads = 0
         var beforeWrite: () -> Unit = {}
-        override fun read(): ByteArray? { reads++; return bytes?.copyOf() }
+        var onRead: () -> Unit = {}
+        override fun read(): ByteArray? { reads++; onRead(); return bytes?.copyOf() }
         override fun write(plaintext: ByteArray) {
             beforeWrite()
             if (failWrites) throw java.io.IOException()
@@ -73,7 +77,9 @@ class TwitchCatalogConnectionControllerTest {
         var validationNetworkFailure = false
         var validationStatus = 200
         var onValidation: () -> Unit = {}
-        var closed = false
+        var onClose: () -> Unit = {}
+        var onRevoke: () -> Unit = {}
+        @Volatile var closed = false
         var ownerFailure = false
         // Legacy recreation cases reuse this fixture after close; that flag
         // records teardown, not the admission of a newly created binding.
@@ -105,15 +111,15 @@ class TwitchCatalogConnectionControllerTest {
                     "scopes" to listOf(TWITCH_CATALOG_SCOPE), "expires_in" to 3600) + validationOverrides)
             }
             override fun refresh(refreshToken: String): DeviceAuthResponse = error("No refresh in this fixture")
-            override fun revoke(accessToken: String): DeviceAuthResponse { revoked.add(accessToken); return DeviceAuthResponse(200, emptyMap()) }
-            override fun close() { if (closeFailure) throw java.io.IOException("fixture-cleanup") }
+            override fun revoke(accessToken: String): DeviceAuthResponse { revoked.add(accessToken); onRevoke(); return DeviceAuthResponse(200, emptyMap()) }
+            override fun close() { onClose(); if (closeFailure) throw java.io.IOException("fixture-cleanup") }
         }
         override fun close() { closed = true }
         fun controller(scope: CoroutineScope, io: CoroutineDispatcher = Dispatchers.Unconfined,
             wait: suspend (Long) -> Unit = { clock += it }, diagnostics: FailureReporter = FailureReporter.NONE,
-            debugLog: (String) -> Unit = {}) =
+            debugLog: (String) -> Unit = {}, signInEndMs: Long = 5_000) =
             TwitchCatalogConnectionController(this, selected, session(), scope, io, { clock }, wait,
-                initiallyForeground = true, diagnostics = diagnostics, debugLog = debugLog)
+                initiallyForeground = true, diagnostics = diagnostics, debugLog = debugLog, signInEndMs = signInEndMs)
     }
     private suspend fun idle(controller: TwitchCatalogConnectionController) = withTimeout(5_000) {
         controller.state.first { !it.busy && it.ready }
@@ -321,7 +327,7 @@ class TwitchCatalogConnectionControllerTest {
             val logs = mutableListOf<String>(); val controller = fixture.controller(this, debugLog = { logs.add(it) })
             idle(controller); controller.connect(); val state = idle(controller)
             assertEquals(phase, state.progress); assertEquals(message, state.message)
-            assertNull(state.activation); assertEquals(TwitchCatalogGrantState.RECONNECT, fixture.store.read()!!.state)
+            assertNull(state.activation); assertNull(fixture.store.read())
             assertTrue(logs.any { it.startsWith("endpoint=TOKEN lifetime=") })
             assertTrue(logs.any { it.startsWith("phase=AUTH failure=") })
             listOf("fixture-access", "fixture-refresh", "fixture-user", "FIXTURE123", "fixture-device").forEach { value ->
@@ -394,7 +400,7 @@ class TwitchCatalogConnectionControllerTest {
         controller.setForeground(true)
         withTimeout(5_000) { controller.state.first { !it.busy && it.message != null } }
         assertFalse(controller.state.value.ready); assertNull(controller.state.value.activation)
-        assertEquals(0, fixture.polls.get()); assertEquals(TwitchCatalogGrantState.RECONNECT, fixture.store.read()!!.state)
+        assertEquals(0, fixture.polls.get()); assertNull(fixture.store.read())
         release.complete(Unit); controller.close()
     }
 
@@ -466,8 +472,7 @@ class TwitchCatalogConnectionControllerTest {
     @Test fun failedPostCommitOwnerReadPreservesGrantButEndsAccessUntilReopen() = runBlocking {
         val fixture = Fixture(); val controller = fixture.controller(this)
         idle(controller)
-        var writes = 0
-        fixture.storage.beforeWrite = { if (++writes == 2) fixture.ownerFailure = true }
+        fixture.storage.beforeWrite = { fixture.ownerFailure = true }
         controller.connect()
         withTimeout(5_000) { controller.state.first { !it.busy && it.message != null } }
         assertEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
@@ -477,5 +482,115 @@ class TwitchCatalogConnectionControllerTest {
         controller.setForeground(true); controller.revalidate()
         assertFalse(controller.state.value.ready)
         controller.close()
+    }
+
+    // #1618: the saved account stays until Twitch accepted another one.
+    @Test fun connectThatFailsIsCancelledOrIsNotSavedKeepsAndShowsTheSavedAccount() = runBlocking {
+        for (ending in listOf("declined", "unvalidated", "cancelled", "not saved")) {
+            val fixture = Fixture(); val wait = CompletableDeferred<Unit>(); var hold = false
+            val controller = fixture.controller(this, wait = { if (hold) wait.await(); fixture.clock += it })
+            try {
+                idle(controller); controller.connect(); val connected = idle(controller)
+                val saved = fixture.storage.bytes!!.copyOf()
+                when (ending) {
+                    "declined" -> { fixture.pollStatus = 400; fixture.pollOverrides = mapOf("error" to "access_denied") }
+                    "unvalidated" -> fixture.validationOverrides = mapOf("client_id" to "other-client")
+                    "cancelled" -> hold = true
+                    else -> fixture.storage.failWrites = true
+                }
+                fixture.pollOverrides = fixture.pollOverrides + ("access_token" to "fixture-second")
+                controller.connect()
+                if (hold) { controller.state.first { it.activation != null }; assertTrue(controller.cancel()); wait.complete(Unit) }
+                val state = idle(controller)
+                assertArrayEquals(ending, saved, fixture.storage.bytes)
+                assertFalse(ending, "fixture-access" in fixture.revoked)
+                assertTrue(ending, state.hasSavedGrant)
+                assertEquals(ending, connected.status, state.status)
+                if (ending != "cancelled") assertNotNull(ending, state.message)
+                fixture.validationOverrides = emptyMap(); fixture.storage.failWrites = false
+                controller.revalidate()
+                assertEquals(ending, connected.status, idle(controller).status)
+            } finally { controller.close() }
+        }
+    }
+
+    // The approved sign-in has the record and looks at it before its write: it
+    // may have waited there for a refresh of the earlier account.
+    private fun Fixture.beforeTheSignInIsSaved(action: () -> Unit) {
+        onValidation = { storage.onRead = { storage.onRead = {}; action() } }
+    }
+    @Test fun cancelWhileAnApprovedSignInWaitsToBeSavedKeepsTheAccountAndRevokesTheNewToken() = runBlocking {
+        val fixture = Fixture()
+        fixture.saveProviderBounded()
+        fixture.pollOverrides = mapOf("access_token" to "connected-access", "refresh_token" to "connected-refresh")
+        val controller = fixture.controller(this)
+        idle(controller)
+        val saved = fixture.storage.bytes!!.copyOf()
+        fixture.beforeTheSignInIsSaved { assertTrue(controller.cancel()) }
+        controller.connect(); idle(controller)
+        assertArrayEquals(saved, fixture.storage.bytes)
+        withTimeout(5_000) { while (fixture.revoked.isEmpty()) kotlinx.coroutines.delay(1) }
+        assertEquals(listOf("connected-access"), fixture.revoked.toList())
+        controller.close()
+    }
+    // The page leaves the screen for good while the dropped sign-in ends.
+    @Test fun aPageClosedAfterCancelLetsTheUnsavedTokensRevocationFinishWithinItsLimit() = runBlocking {
+        for (answered in listOf(true, false)) {
+            val fixture = Fixture()
+            fixture.saveProviderBounded()
+            fixture.pollOverrides = mapOf("access_token" to "connected-access", "refresh_token" to "connected-refresh")
+            val entered = CountDownLatch(1); val release = CountDownLatch(1)
+            fixture.onRevoke = { entered.countDown(); release.await(5, TimeUnit.SECONDS) }
+            val page = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val controller = fixture.controller(page, Dispatchers.IO, signInEndMs = if (answered) 5_000 else 100)
+            idle(controller)
+            val saved = fixture.storage.bytes!!.copyOf()
+            fixture.beforeTheSignInIsSaved { controller.cancel(); controller.close(); page.cancel() }
+            try {
+                controller.connect()
+                assertTrue("The token was not revoked", withContext(Dispatchers.IO) { entered.await(5, TimeUnit.SECONDS) })
+                assertEquals(listOf("connected-access"), fixture.revoked.toList())
+                if (answered) { delay(50); assertFalse(fixture.closed); release.countDown() }
+                withTimeout(5_000) { while (!fixture.closed) delay(1) }
+                assertArrayEquals(saved, fixture.storage.bytes)
+            } finally { release.countDown() }
+        }
+    }
+    @Test fun theSignInsTimeLimitAlreadyEndedWithItsApproval() = runBlocking {
+        val fixture = Fixture()
+        fixture.saveProviderBounded()
+        val controller = fixture.controller(this)
+        idle(controller)
+        fixture.beforeTheSignInIsSaved { fixture.clock += 60_000 }
+        controller.connect(); idle(controller)
+        assertNull(controller.state.value.message)
+        assertEquals(twitchAccountStatusText(TwitchAccountStatus.CONNECTED).render(), controller.state.value.status)
+        controller.close()
+    }
+    @Test fun cancelDuringValidateStopsItsRequestAndKeepsTheAccount() = runBlocking {
+        val fixture = Fixture().apply { sharedMaintenance = true }
+        val controller = fixture.controller(this, Dispatchers.Default)
+        try {
+            idle(controller); controller.connect(); val connected = idle(controller)
+            val saved = fixture.storage.bytes!!.copyOf(); val validations = fixture.validations.get()
+            val entered = CountDownLatch(1); val closed = CountDownLatch(1)
+            fixture.onValidation = { entered.countDown(); check(closed.await(5, TimeUnit.SECONDS)) }
+            fixture.onClose = { closed.countDown() }
+            controller.revalidate()
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            assertFalse("The page would check again", controller.cancel())
+            assertTrue("The request was not stopped", closed.await(5, TimeUnit.SECONDS))
+            assertNull(controller.state.value.operation)
+            withTimeout(5_000) { controller.state.first { it.status == connected.status } }
+            assertTrue(fixture.createdSession.hasLocallyCurrentLease())
+            assertArrayEquals(saved, fixture.storage.bytes)
+            assertEquals(validations + 1, fixture.validations.get())
+            // Nothing is left to cancel, so a late Cancel starts no check either.
+            assertFalse(controller.cancel())
+            fixture.onValidation = {}
+            controller.revalidate()
+            withTimeout(5_000) { controller.state.first { !it.busy && it.status == connected.status } }
+            assertEquals(validations + 2, fixture.validations.get())
+        } finally { controller.close() }
     }
 }

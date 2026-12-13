@@ -45,7 +45,11 @@
       globalThis.window = globalThis; globalThis.self = globalThis;
       globalThis.__LOADABLE_LOADED_CHUNKS__ = [];
       if (episodeMode) {
-        if (!exact(input, ['episodeId', 'metadata', 'gateway', 'context', 'navigator', 'nonce', 'expiresAtMs']) ||
+        // The provider app version and the gateway URL are the shared core's,
+        // handed in by the app page (#1554); the worker checks only their shape.
+        if (!exact(input, ['episodeId', 'metadata', 'gateway', 'context', 'navigator', 'nonce', 'expiresAtMs', 'appVersion', 'gatewayUri']) ||
+            typeof input.appVersion !== 'string' || !/^v[0-9]{1,4}\.[0-9]{1,8}\.[0-9]{1,4}$/.test(input.appVersion) ||
+            typeof input.gatewayUri !== 'string' || !/^https:\/\/[a-z0-9.-]{1,253}(\/[A-Za-z0-9_-]{1,64}){1,8}\/[A-Za-z0-9_:.~-]{1,256}$/.test(input.gatewayUri) ||
             typeof input.episodeId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,255}$/.test(input.episodeId) || !exact(input.context, ['deviceId', 'userId', 'mediaToken']) ||
             !uuid(input.context.deviceId) || !bounded(input.context.mediaToken) ||
             !/^[A-Za-z0-9_-]{1,256}$/.test(input.context.userId) || !/^[a-f0-9]{32}$/.test(input.nonce) ||
@@ -61,7 +65,7 @@
           !metadata.terms.length || metadata.terms.length > 64 || metadata.terms.some(term => !exact(term, ['endAt', 'onDemandType']) ||
             ![3, 'VIDEO_ON_DEMAND_TYPE_ADVERTISING'].includes(term.onDemandType)) ||
           ends.some(end => !Number.isSafeInteger(end) || end <= 0 || end >= 100000000000 || end * 1000 <= Date.now()) ||
-          Math.min(...ends) * 1000 !== input.expiresAtMs) throw Error();
+          Math.min(...ends) * 1000 !== input.expiresAtMs || !input.gatewayUri.endsWith('/' + metadata.playback.arin)) throw Error();
       } else if (liveMode) {
         // Android's guest legacy channel/slot selection (native-bootstrap.js
         // prepareChannelSource, prepareSlotSource): advertised playlists only.
@@ -83,7 +87,7 @@
             !Number.isSafeInteger(actual.maxTouchPoints) || actual.maxTouchPoints < 0 || actual.maxTouchPoints > 64) throw Error();
         Object.defineProperty(globalThis, 'navigator', { value: Object.freeze({ ...actual }), configurable: false });
       } else if (!exact(input, [])) throw Error();
-      const gatewayUri = episodeMode && 'https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/' + input.metadata?.playback?.arin;
+      const gatewayUri = episodeMode && input.gatewayUri;
       // The live selector performs no I/O: it has no fetch at all.
       Object.defineProperty(globalThis, 'fetch', { configurable: false, writable: false, value: episodeMode ? async (uri, options) => {
         if (message.phase !== 'selection' || ++gatewayCalls !== 1 || String(uri) !== gatewayUri ||
@@ -172,7 +176,7 @@
         if (message.phase === 'metadata') result = common;
         else {
           const content = { source: { type: 'program', programId: program.id, arin: program.playback.arin } }, identity = input.context;
-          const info = { app: { type: 'web', version: 'v26.1126.0', environment: 'production' },
+          const info = { app: { type: 'web', version: input.appVersion, environment: 'production' },
             appEngine: { name: browser.browser.name, version: browser.browser.version }, os: { name: browser.os.name, version: browser.os.version },
             device: { id: identity.deviceId, mode: 'normal' }, user: { id: identity.userId, mediaToken: identity.mediaToken } };
           // Android's stream choice (native-bootstrap.js nativeFilter, #1373):

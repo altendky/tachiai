@@ -11,7 +11,7 @@ import net.fstab.tachiai.core.AbemaQueryPair
 import net.fstab.tachiai.core.AbemaReplayStream
 import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.core.AbemaRequestOperation
-import net.fstab.tachiai.core.AbemaSlotAccess
+import net.fstab.tachiai.core.AbemaBootstrapSlotAccount
 import net.fstab.tachiai.core.abemaAppVersion
 import net.fstab.tachiai.core.abemaBootstrapLimits
 import net.fstab.tachiai.core.abemaBootstrapChannel
@@ -44,13 +44,6 @@ internal sealed class AbemaBootstrapSource {
     /** A broadcast slot; [continuous] plays an airing slot's live channel. */
     data class Slot(val channelId: String, val slotId: String, val continuous: Boolean) : AbemaBootstrapSource()
 }
-
-/**
- * The slot authority the saved account handed the page: its Premium expiry
- * and its Chase candidate. Held in memory for the run only.
- */
-internal class AbemaBootstrapSlotAccount(val premiumExpiresAtMs: Long?, val chaseExpiresAtMs: Long?,
-    val chaseAuthorityIds: List<String>)
 
 /** The page's phase and failure category for a refused answer. */
 internal data class AbemaBootstrapPageRefusal(val phase: String?, val failure: String)
@@ -304,13 +297,10 @@ internal class AbemaBootstrapDriver(
 
     private fun slot(slot: AbemaBootstrapSource.Slot) = start("slot", listOf(abemaUrl(AbemaRequest.Slot(slot.slotId)), SLOT_BYTES)) { handle ->
         read(handle, SLOT_BYTES) { text ->
+            // The saved account's slot authority, held in memory for the run
+            // only; the shared core tests its expiries (#1554).
             val at = now()
-            val account = slotAccount()
-            val premium = account?.premiumExpiresAtMs
-            val chase = account?.takeIf { (it.chaseExpiresAtMs ?: return@takeIf false) > at }?.chaseAuthorityIds
-            val access = AbemaSlotAccess(slot.continuous, premium != null)
-            val lapsed = slot.continuous && premium != null && premium <= at
-            parse(read = { abemaBootstrapSlot(text, slot.channelId, slot.slotId, access, chase, lapsed, at) }) { plan ->
+            parse(read = { abemaBootstrapSlot(text, slot.channelId, slot.slotId, slot.continuous, slotAccount(), at) }) { plan ->
                 when (plan) {
                     is AbemaBootstrapSlot.NotStarted ->
                         refuse(AbemaBootstrapPageRefusal("SLOT_NOT_STARTED", UNKNOWN), plan.startMs / 1000)

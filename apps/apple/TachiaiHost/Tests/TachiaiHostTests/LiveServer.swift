@@ -17,7 +17,11 @@ final class LiveServer: @unchecked Sendable {
     /// How many segments the window holds, unless a test asks for more.
     static let window = 15
     private let window: Int
-    private let segments: [Data]
+    private var segments: [Data]
+    /// A segment of three seconds instead of one.
+    private let longer: Int?
+    /// Whether a segment is gone once it left the playlist a moment ago.
+    private let forgets: Bool
     private let queue = DispatchQueue(label: "live-server")
     private let listener: NWListener
     private let began: Date
@@ -37,15 +41,21 @@ final class LiveServer: @unchecked Sendable {
     func refuse(_ status: Int) { lock.withLock { ending = .refused(status) } }
 
     /// `first` is the window's oldest segment when it starts.
-    init(window: Int = LiveServer.window, first: Int = 0) throws {
+    init(window: Int = LiveServer.window, first: Int = 0, longer: Int? = nil, forgets: Bool = false) throws {
         self.window = window
         began = Date().addingTimeInterval(-Double(first))
+        self.forgets = forgets
+        self.longer = longer
         let media = try Data(contentsOf: TestMedia.directory.appending(path: "live.mpegts"))
         let playlist = try String(contentsOf: TestMedia.directory.appending(path: "live.m3u8"), encoding: .utf8)
         segments = playlist.split(separator: "\n").compactMap { line in
             guard let range = line.split(separator: ":").last, line.hasPrefix("#EXT-X-BYTERANGE:") else { return nil }
             let parts = range.split(separator: "@").compactMap { Int($0) }
             return media.subdata(in: parts[1]..<parts[0] + parts[1])
+        }
+        if let longer {
+            segments[longer] += segments[longer + 1] + segments[longer + 2]
+            segments.removeSubrange(longer + 1...longer + 2)
         }
         let parameters = NWParameters.tcp
         parameters.requiredInterfaceType = .loopback
@@ -124,6 +134,7 @@ final class LiveServer: @unchecked Sendable {
         guard let number = name.first.flatMap({ Int($0) }) else { return refusal(404) }
         // A playlist named after a status is answered with it.
         guard name.last == "ts", segments.indices.contains(number) else { return refusal(number) }
+        if forgets, number < first - 2 { return refusal(404) }
         return ok("video/mp2t", segments[number])
     }
 
@@ -142,10 +153,11 @@ final class LiveServer: @unchecked Sendable {
         let dates = ISO8601DateFormatter()
         dates.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         var lines = [
-            "#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-MEDIA-SEQUENCE:\(first)",
+            "#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:\(longer == nil ? 1 : 3)",
+            "#EXT-X-MEDIA-SEQUENCE:\(first)",
             "#EXT-X-PROGRAM-DATE-TIME:\(dates.string(from: began.addingTimeInterval(Double(first))))",
         ]
-        for index in first..<first + window { lines += ["#EXTINF:1.000,", "\(index).ts"] }
+        for index in first..<first + window { lines += ["#EXTINF:\(index == longer ? 3 : 1).000,", "\(index).ts"] }
         if case .finished = lock.withLock({ ending }) { lines.append("#EXT-X-ENDLIST") }
         return lines.joined(separator: "\n") + "\n"
     }

@@ -29,10 +29,24 @@ extension FeedFailure {
 public struct FeedMedia: Sendable, Redacted {
     public let address: URL
     public let kind: FeedPlaybackKind
+    /// What serves the address, if this app does. The player closes it.
+    let gateway: LiveGateway?
 
-    public init(address: URL, kind: FeedPlaybackKind) {
+    public init(address: URL, kind: FeedPlaybackKind) { self.init(address: address, kind: kind, gateway: nil) }
+
+    init(address: URL, kind: FeedPlaybackKind, gateway: LiveGateway?) {
         self.address = address
         self.kind = kind
+        self.gateway = gateway
+    }
+
+    /// A live feed through the app's own gateway, which a player then plays
+    /// from; a replay as it is.
+    public func throughGateway() async throws(FeedRefusal) -> FeedMedia {
+        guard kind == .live else { return self }
+        let gateway = LiveGateway(address)
+        guard let local = try? await gateway.start() else { throw FeedRefusal(.playerFailed) }
+        return FeedMedia(address: local, kind: kind, gateway: gateway)
     }
 }
 
@@ -89,7 +103,10 @@ public final class MediaFeedSession: FeedSession {
     }
 
     private func resolved(_ media: Result<FeedMedia, FeedRefusal>) {
-        guard !closed else { return }
+        guard !closed else {
+            if case .success(let media) = media { media.gateway?.close() }
+            return
+        }
         switch media {
         case .success(let media):
             let player = makePlayer(media)

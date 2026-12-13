@@ -11,6 +11,9 @@ public struct FeedReading: Equatable, Sendable {
     public var buffering: Bool
     /// Its media played to the end.
     public var ended: Bool
+    /// The newest segments of a live playlist, if the player names them. They
+    /// tell whether a marked timeline goes on; never logged.
+    public var liveSegments: [HlsTimelineSample] = []
 
     public init(sample: TimingSample? = nil, aspect: Double? = nil, buffering: Bool = false, ended: Bool = false) {
         self.sample = sample

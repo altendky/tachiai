@@ -17,6 +17,9 @@ public final class AVFeedPlayer: FeedPlayer {
     private var closed = false
     private var stopped: FeedFailure?
     private var notifications: [any NSObjectProtocol] = []
+    private let gateway: LiveGateway?
+    private var following: Task<Void, Never>?
+    private var playedSinceSeek = true
     private var variants: [AvPlayerVariant] = []
     private var loadingVariants: Task<Void, Never>?
     /// The formats of the tracks that played when they were last read.
@@ -32,6 +35,7 @@ public final class AVFeedPlayer: FeedPlayer {
     public init(_ media: FeedMedia, joint: JointStart? = nil) {
         kind = media.kind
         self.joint = joint
+        gateway = media.gateway
         item = AVPlayerItem(url: media.address)
         if kind == .live {
             // As on Android, the feed is not moved by itself after it waited.
@@ -43,6 +47,7 @@ public final class AVFeedPlayer: FeedPlayer {
         player.allowsExternalPlayback = false
         player.actionAtItemEnd = .pause
         observe()
+        if let gateway { follow(gateway) }
     }
 
     /// The player's and the item's status are read at each viewer tick; only
@@ -69,6 +74,7 @@ public final class AVFeedPlayer: FeedPlayer {
     }
 
     public var failure: FeedFailure? {
+        if stopped == nil, !closed, let refused = gateway?.failure { stopped = refused }
         if stopped == nil, !closed, item.status == .failed || player.status == .failed {
             fail(Self.errors((item.error ?? player.error) as NSError?))
         }
@@ -100,10 +106,12 @@ public final class AVFeedPlayer: FeedPlayer {
     public var reading: FeedReading {
         guard !closed else { return FeedReading() }
         let size = item.presentationSize
-        return FeedReading(
+        var reading = FeedReading(
             sample: failure == nil ? avPlayerSample(reading: raw) : nil,
             aspect: size.width > 0 && size.height > 0 ? Double(size.width / size.height) : nil,
             buffering: player.timeControlStatus == .waitingToPlayAtSpecifiedRate, ended: ended)
+        if reading.sample?.live == true { reading.liveSegments = gateway?.newestSegments ?? [] }
+        return reading
     }
 
     /// What AVFoundation says now.
@@ -302,6 +310,7 @@ public final class AVFeedPlayer: FeedPlayer {
         let target = nowS + Double(targetMs - positionMs) / 1000
         seeks += 1
         ended = false
+        playedSinceSeek = false
         player.seek(
             to: CMTime(seconds: target, preferredTimescale: 600_000), toleranceBefore: .zero, toleranceAfter: .zero
         ) { [weak self] _ in
@@ -313,9 +322,45 @@ public final class AVFeedPlayer: FeedPlayer {
         return plan
     }
 
+    /// Keeps the gateway's rewind buffer and the player to each other, as
+    /// Android's player does at the same interval.
+    private func follow(_ gateway: LiveGateway) {
+        following = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(nativePlayerTuning().tickMs))
+                guard let self, usable else { return }
+                let sample = avPlayerSample(reading: raw)
+                let peak = await gateway.follow(
+                    behindLiveMs: behindLiveMs(
+                        liveOffsetMs: sample?.liveOffsetMs, durationMs: sample?.durationMs, positionMs: sample?.positionMs))
+                guard usable else { return }
+                if item.preferredPeakBitRate != peak { item.preferredPeakBitRate = peak }
+                resumeWhenStale()
+            }
+        }
+    }
+
+    /// A playing feed whose footage is no longer listed goes on at the oldest
+    /// that is, instead of failing behind live; not while it waits to start
+    /// with the other feed, which a seek would undo.
+    private func resumeWhenStale() {
+        guard seeks == 0, starting == nil, let sample = avPlayerSample(reading: raw), let positionMs = sample.positionMs
+        else { return }
+        if sample.playing { playedSinceSeek = true }
+        let resume = staleLiveResume(
+            positionMs: positionMs, bufferedMs: sample.bufferedMs, durationMs: sample.durationMs,
+            playRequested: sample.playRequested, playingAd: sample.playingAd, playedSinceSeek: playedSinceSeek)
+        switch resume {
+        case .oldest(let targetMs): _ = seek(toMs: targetMs)
+        case .liveDefault: _ = seekLiveDefault()
+        case nil: break
+        }
+    }
+
     public func close() -> Bool {
         guard !closed else { return true }
         closed = true
+        following?.cancel()
         changed = nil
         notifications.forEach { NotificationCenter.default.removeObserver($0) }
         notifications = []
@@ -325,6 +370,7 @@ public final class AVFeedPlayer: FeedPlayer {
         player.pause()
         item.cancelPendingSeeks()
         player.replaceCurrentItem(with: nil)
+        gateway?.close()
         return player.currentItem == nil
     }
 }

@@ -1,0 +1,357 @@
+#if canImport(Network)
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+import os
+import TachiaiCore
+
+/// A server inside the app, between AVPlayer and one live Twitch feed (#1630).
+/// AVPlayer gives the app no say in the requests it makes, so this makes them:
+/// the core admits each one, retries it and names its failure as on Android,
+/// and the segments recorded for the rewind buffer are served from memory.
+/// What is served, and when the feed fails, is the core's (`liveGateway…`).
+///
+/// Only AVPlayer is given the address, whose path other apps cannot guess.
+/// Nothing is written to disk or logged, and a playlist that asks for a key
+/// ends the feed: ABEMA and other protected streams never pass through.
+public final class LiveGateway: @unchecked Sendable {
+    /// One request to the provider for what the player waits for. Used on
+    /// `queue`.
+    private final class Load: @unchecked Sendable {
+        let address: URL
+        /// The playlist's number, or none for a segment.
+        let playlist: Int?
+        var body = Data()
+        var answers: [LoopbackServer.Answer]
+        var task: URLSessionTask?
+
+        init(_ address: URL, playlist: Int?, for answer: LoopbackServer.Answer) {
+            self.address = address
+            self.playlist = playlist
+            answers = [answer]
+        }
+    }
+
+    /// The failures in a row of one address, and when it may be asked again.
+    private struct Trouble {
+        var attempts: Int32
+        var until: DispatchTime
+    }
+
+    /// What one rendition's newest playlist names.
+    private struct Listed {
+        /// What each name stands for, with how many refreshes ago it left.
+        var names: [String: (address: URL, left: Int)] = [:]
+        /// The provider's own segments, and which are still being produced.
+        var provided: Set<String> = []
+        var producing: Set<String> = []
+    }
+
+    /// The player may ask a little later for what left its playlist.
+    private static let refreshesKept = 15
+    private static let segmentType = "video/mp2t"
+
+    private let source: URL
+    private let queue = DispatchQueue(label: "live-gateway")
+    /// Only who was given this path gets an answer.
+    private let secret = (0..<4).map { _ in String(UInt64.random(in: .min ... .max), radix: 36) }.joined()
+    private let upstream: GatewayUpstream
+    private let store: LiveSegmentStore
+    private var server: LoopbackServer!
+
+    private var state = LiveGatewayState(
+        recorder: HlsRecorderState(renditions: [], newestEndMs: nil, uses: 0, renditionCount: 0), targetDurationS: 0)
+    private var playlists: [URL]
+    private var listed: [Int: Listed] = [:]
+    private var loads: [URL: Load] = [:]
+    private var troubles: [URL: Trouble] = [:]
+    private var recordings: Set<String> = []
+    private var waiting: [String] = []
+    /// When the player last asked for a recorded segment, and for one still
+    /// being produced.
+    private var memoryReadMs: Int64?
+    private var liveReadMs: Int64?
+    private var peak: LiveGatewayPeak?
+    private var memoryWarnings: (any DispatchSourceProtocol)?
+    /// It was closed, or the feed failed.
+    private var stopped = false
+    /// Read outside `queue`, which may be busy.
+    private let lock = NSLock()
+    private var failed: FeedFailure?
+    private var timeline: [HlsTimelineSample] = []
+
+    /// A gateway for the live Twitch stream at `address`.
+    public convenience init(_ address: URL) {
+        #if targetEnvironment(simulator)
+        let available: Int64? = nil
+        #else
+        let available: Int64? = Int64(os_proc_available_memory())
+        #endif
+        self.init(address, maxBytes: liveCacheAvailableBytes(availableBytes: available)) {
+            twitchMediaAdmitted(kind: .live, url: $0.absoluteString)
+        }
+    }
+
+    init(_ address: URL, maxBytes: Int64 = liveCacheLimits().maxBytes, admit: @escaping @Sendable (URL) -> Bool) {
+        source = address
+        playlists = [address]
+        upstream = GatewayUpstream(queue: queue, admit: admit)
+        store = LiveSegmentStore(maxBytes: maxBytes)
+        server = LoopbackServer(queue: queue) { [weak self] in self?.answer($0, $1) }
+        #if canImport(Darwin)
+        let warnings = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: queue)
+        warnings.setEventHandler { [weak self] in self?.store.memoryWarning() }
+        warnings.activate()
+        memoryWarnings = warnings
+        #endif
+    }
+
+    deinit {
+        queue.async { [server, upstream] in
+            server?.stop()
+            upstream.close()
+        }
+    }
+
+    /// Starts it and gives the address for the player.
+    public func start() async throws -> URL {
+        try await server.start()
+        return queue.sync {
+            server.failed = { [weak self] in self?.end(.reason(.playerFailed)) }
+            return URL(string: base + "p0.m3u8")!
+        }
+    }
+
+    /// Ends it and drops everything it held.
+    public func close() {
+        queue.sync(execute: stop)
+    }
+
+    /// Why the feed failed, once a request could not be made good.
+    public var failure: FeedFailure? { lock.withLock { failed } }
+
+    /// The newest segments the player was last given, which tell whether a
+    /// marked live timeline goes on.
+    var newestSegments: [HlsTimelineSample] { lock.withLock { timeline } }
+
+    /// Takes the player's distance behind live, which sizes the rewind buffer;
+    /// gives the peak bitrate the player may choose, or 0 for no limit.
+    public func follow(behindLiveMs: Int64?) async -> Double {
+        await withCheckedContinuation { answer in
+            queue.async { [self] in
+                if let behindLiveMs { store.behindLiveMs = max(0, behindLiveMs) }
+                peak = liveGatewayPeakBitRate(
+                    input: LiveGatewayPeakInput(
+                        speed: upstream.speed, nowMs: upstream.nowMs, memoryReadMs: memoryReadMs, liveReadMs: liveReadMs,
+                        peak: peak))
+                answer.resume(returning: peak.map { Double($0.bitsPerSecond) } ?? 0)
+            }
+        }
+    }
+
+    /// What the rewind buffer holds, for the tests.
+    var heldBytes: Int { queue.sync { store.heldBytes } }
+    var speed: LiveGatewaySpeed { queue.sync { upstream.speed } }
+    func warnOfMemory() { queue.sync(execute: store.memoryWarning) }
+    /// Nothing is being asked for or recorded.
+    var idle: Bool { queue.sync { loads.isEmpty && recordings.isEmpty && waiting.isEmpty } }
+
+    private var base: String { "http://127.0.0.1:\(server.port)/\(secret)/" }
+
+    private func stop() {
+        stopped = true
+        memoryWarnings?.cancel()
+        server.stop()
+        upstream.close()
+        for load in loads.values { load.answers.forEach { $0.fail(503) } }
+        loads = [:]
+        troubles = [:]
+        recordings = []
+        waiting = []
+        listed = [:]
+        store.clear()
+    }
+
+    /// Fails the feed. Whoever waited is told only once the reason is known.
+    private func end(_ failure: FeedFailure, refusing answers: [LoopbackServer.Answer] = [], _ status: Int = 503) {
+        guard !stopped else { return }
+        lock.withLock { failed = failure }
+        answers.forEach { $0.fail(status) }
+        stop()
+    }
+
+    // MARK: Requests
+
+    private func answer(_ path: String, _ answer: LoopbackServer.Answer) {
+        guard !stopped, path.hasPrefix("/\(secret)/") else { return answer.refuse(404) }
+        let name = String(path.dropFirst(secret.count + 2))
+        if let number = playlists.indices.first(where: { name == "p\($0).m3u8" }) {
+            load(playlists[number], playlist: number, for: answer)
+        } else if let address = listed.values.lazy.compactMap({ $0.names[name]?.address }).first {
+            if let body = store.body(address.absoluteString) {
+                memoryReadMs = upstream.nowMs
+                return answer.whole(Self.segmentType, body)
+            }
+            if !finished(address.absoluteString) { liveReadMs = upstream.nowMs }
+            load(address, playlist: nil, for: answer)
+        } else {
+            answer.refuse(404)
+        }
+    }
+
+    private func load(_ address: URL, playlist: Int?, for answer: LoopbackServer.Answer) {
+        answer.abandoned = { [weak self, weak answer] in
+            guard let self, let load = loads[address] else { return }
+            load.answers.removeAll { $0 === answer }
+            guard load.answers.isEmpty else { return }
+            loads[address] = nil
+            load.task?.cancel()
+        }
+        if let load = loads[address] {
+            load.answers.append(answer)
+            if load.playlist == nil { pass(load.body, to: answer) }
+            return
+        }
+        let load = Load(address, playlist: playlist, for: answer)
+        loads[address] = load
+        request(load)
+    }
+
+    /// Asks the provider, once the wait after an earlier failure is over.
+    private func request(_ load: Load) {
+        if let until = troubles[load.address]?.until, until > .now() {
+            queue.asyncAfter(deadline: until) { [weak self] in
+                guard let self, loads[load.address] === load else { return }
+                request(load)
+            }
+            return
+        }
+        load.task = upstream.get(
+            load.address, manifest: load.playlist != nil, measured: load.playlist == nil && finished(load.address.absoluteString)
+        ) { [weak self] data in
+            guard let self, loads[load.address] === load else { return }
+            load.body.append(data)
+            if load.playlist == nil { load.answers.forEach { self.pass(data, to: $0) } }
+        } done: { [weak self] failure in
+            guard let self, loads[load.address] === load else { return }
+            if let failure { failing(load, failure) } else { loaded(load) }
+        }
+    }
+
+    /// A segment still being produced arrives no faster than it is.
+    private func finished(_ key: String) -> Bool { !listed.values.contains { $0.producing.contains(key) } }
+
+    /// What has arrived of a segment, as it arrives.
+    private func pass(_ data: Data, to answer: LoopbackServer.Answer) {
+        guard !data.isEmpty else { return }
+        answer.begin(Self.segmentType)
+        answer.send(data)
+    }
+
+    private func loaded(_ load: Load) {
+        loads[load.address] = nil
+        troubles[load.address] = nil
+        guard let number = load.playlist else {
+            // An empty one had nothing to pass on.
+            load.answers.forEach { load.body.isEmpty ? $0.whole(Self.segmentType, Data()) : $0.finish() }
+            return record(store.put(load.address.absoluteString, load.body))
+        }
+        switch serve(String(decoding: load.body, as: UTF8.self), number: number, from: load.address) {
+        case .success(let text): load.answers.forEach { $0.whole("application/vnd.apple.mpegurl", Data(text.utf8)) }
+        case .failure(let refused):
+            end(liveGatewayFeedFailure(failure: refused.failure), refusing: load.answers, 403)
+        }
+    }
+
+    private func failing(_ load: Load, _ failure: LiveGatewayFailure) {
+        let key = load.address.absoluteString
+        let attempts = (troubles[load.address]?.attempts ?? 0) + 1
+        if let wait = liveGatewayRetryMs(
+            request: load.playlist == nil ? .media : .manifest, failure: failure, failedAttempts: attempts)
+        {
+            troubles[load.address] = Trouble(attempts: attempts, until: .now() + .milliseconds(Int(wait)))
+            return request(load)
+        }
+        loads[load.address] = nil
+        troubles[load.address] = nil
+        let status = if case .answered(let status) = failure { Int(status) } else { 502 }
+        // The provider no longer has what only the rewind buffer listed.
+        if load.playlist != nil || listed.values.contains(where: { $0.provided.contains(key) }) {
+            end(liveGatewayFeedFailure(failure: failure), refusing: load.answers, status)
+        } else {
+            load.answers.forEach { $0.fail(status) }
+        }
+    }
+
+    // MARK: Playlists
+
+    private struct Refused: Error { let failure: LiveGatewayFailure }
+
+    /// The playlist the player gets for the provider's.
+    private func serve(_ provider: String, number: Int, from address: URL) -> Result<String, Refused> {
+        func resolve(_ references: [String]) -> [URL]? {
+            let addresses = references.compactMap { URL(string: $0, relativeTo: address)?.absoluteURL }
+            return addresses.count == references.count ? addresses : nil
+        }
+        switch liveGatewayPlaylist(text: provider) {
+        case .refused(let failure):
+            return .failure(Refused(failure: failure))
+        case .renditions(let text, let references):
+            let names = resolve(references)?.map { address in
+                let number = playlists.firstIndex(of: address) ?? playlists.endIndex
+                if number == playlists.endIndex { playlists.append(address) }
+                return base + "p\(number).m3u8"
+            }
+            guard let names, let served = hlsReplaceReferences(text: text, addresses: names) else { break }
+            return .success(served)
+        case .segments(let text, let references, let producing):
+            guard let addresses = resolve(references) else { break }
+            let provided = addresses.map(\.absoluteString)
+            let listing = liveGatewayListing(
+                input: LiveGatewayListingInput(
+                    state: state, playlist: Int32(number), address: address.absoluteString, text: text, uris: provided,
+                    cached: store.cached, retentionSpanMs: store.retentionSpanMs, base: base))
+            state = listing.state
+            guard let served = listing.text else { break }
+            lock.withLock { timeline = listing.timeline }
+            list(listing.segments, number: number, provided: provided, producing: Int(producing))
+            if let publish = listing.publish { record(store.publish(publish, rendition: address.absoluteString)) }
+            return .success(served)
+        }
+        return .failure(Refused(failure: .unsupported))
+    }
+
+    private func list(_ segments: [LiveGatewaySegment], number: Int, provided: [String], producing: Int) {
+        var now = Listed(provided: Set(provided), producing: Set(provided.suffix(producing)))
+        for (name, known) in listed[number]?.names ?? [:] where known.left < Self.refreshesKept {
+            now.names[name] = (known.address, known.left + 1)
+        }
+        for segment in segments { now.names[segment.name] = URL(string: segment.uri).map { ($0, 0) } }
+        listed[number] = now
+    }
+
+    // MARK: Recording
+
+    private func record(_ addresses: [String]) {
+        waiting += addresses
+        while !waiting.isEmpty, recordings.count < liveCacheLimits().recordingThreads {
+            let key = waiting.removeFirst()
+            // The player may be loading it already.
+            guard store.keeps(key), !store.holds(key), let address = URL(string: key), loads[address] == nil else {
+                store.recorded(key)
+                continue
+            }
+            recordings.insert(key)
+            var body = Data()
+            _ = upstream.get(address, manifest: false, measured: finished(key)) { body.append($0) } done: { [weak self] failure in
+                guard let self, recordings.remove(key) != nil else { return }
+                // A missed recording only narrows the window, as on Android.
+                let next = failure == nil ? store.put(key, body) : []
+                store.recorded(key)
+                record(next)
+            }
+        }
+    }
+}
+#endif

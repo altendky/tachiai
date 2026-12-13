@@ -17,6 +17,13 @@ extension View {
             if let now { AccessibilityNotification.Announcement(now).post() }
         }
     }
+
+    /// Keeps a field's text within the core's limit, in UTF-16 units.
+    func limited(_ text: Binding<String>, to units: Int) -> some View {
+        onChange(of: text.wrappedValue) { _, now in
+            if now.utf16.count > units { text.wrappedValue = String(now.utf16.prefix(units)) ?? String(now.dropLast()) }
+        }
+    }
 }
 
 /// A section's heading with its help and, before that, its action.
@@ -86,10 +93,11 @@ struct TextAction: View {
 struct IconButton: View {
     let icon: String
     let label: SettingsLine
+    var tint = Palette.text
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { IconLabel(icon: icon) }
+        Button(action: action) { IconLabel(icon: icon, tint: tint) }
             .accessibilityLabel(settingsText(line: label).render())
     }
 }
@@ -98,10 +106,11 @@ struct IconButton: View {
 struct IconLabel: View {
     @Environment(\.isEnabled) private var enabled
     let icon: String
+    var tint = Palette.text
 
     var body: some View {
         Image(systemName: icon)
-            .foregroundStyle(Palette.text)
+            .foregroundStyle(tint)
             .opacity(enabled ? 1 : 0.38)
             .frame(width: 48, height: 48)
             .contentShape(Rectangle())

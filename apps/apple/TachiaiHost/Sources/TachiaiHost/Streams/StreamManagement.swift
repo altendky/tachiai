@@ -2,11 +2,10 @@ import Foundation
 import Observation
 import TachiaiCore
 
-/// One Twitch instance's configured streams and its Add link dialog. The
-/// core's session (`findStreamsNext`, Android's `StreamManagementController`)
-/// decides what waits, what an answer means and which message shows; this
-/// reads and writes for it. Finding streams is not offered yet (#1604), so
-/// the session is told this catalog has nothing to browse or search.
+/// One Twitch instance's configured streams, its Add link dialog and its Find
+/// streams (`FindStreams.swift`). The core's session (`findStreamsNext`,
+/// Android's `StreamManagementController`) decides what waits, what an answer
+/// means and which message shows; this reads and writes for it.
 @MainActor
 @Observable
 public final class StreamManagement {
@@ -15,6 +14,9 @@ public final class StreamManagement {
         public let id: String
         public let title: String
         public let details: String
+        /// Browses what the stream lists, when it lists anything: the
+        /// button's label for VoiceOver.
+        public let browse: String?
     }
 
     /// The Add link dialog.
@@ -29,27 +31,41 @@ public final class StreamManagement {
         public let canSubmit: Bool
     }
 
-    private var session: FindStreamsState
+    private(set) var session: FindStreamsState
     /// Passes when a refusal's stated time to try again has come.
     private var nowMs: Int64
+    /// Find streams' tabs as last read. Their names stay while the access is
+    /// read again.
+    private(set) var tabLabels: FindStreamsCapabilities?
+    /// The listing Back last left.
+    private(set) var left: FindStreamsListing?
+    /// What is searched for, on every step of the page. It is never saved.
+    public var searched = ""
+    /// The notice the user dismissed.
+    private var dismissed: String?
 
-    @ObservationIgnored private let catalog: TwitchCatalog
+    /// Retries in place of the session, whose lists say the account was not
+    /// Retry, in place of the session's, while the account is unchecked.
+    @ObservationIgnored var retries: (() -> Void)?
+
+    @ObservationIgnored private let listings: TwitchListings
     @ObservationIgnored private let store: ConfiguredStreamStore
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
-    /// Whether the account was connected when the capabilities were read.
-    @ObservationIgnored private var connected = false
+    /// The furthest entry of each listing that was on screen; -1 is the
+    /// listing's beginning.
+    @ObservationIgnored var reached: [Int64: Int] = [:]
     @ObservationIgnored private var calls: [Int64: Task<Void, Never>] = [:]
     @ObservationIgnored private var write: Task<Void, Never>?
     @ObservationIgnored private var waiting: Task<Void, Never>?
 
-    init(instance: ProviderInstance, catalog: TwitchCatalog, records: RecordStore, wallMs: @escaping @Sendable () -> Int64) {
-        self.catalog = catalog
+    init(instance: ProviderInstance, listings: TwitchListings, records: RecordStore, wallMs: @escaping @Sendable () -> Int64) {
+        self.listings = listings
         self.wallMs = wallMs
         store = ConfiguredStreamStore(instance, records: records)
         nowMs = wallMs()
         session = findStreamsStart(
             setup: FindStreamsSetup(
-                provider: "twitch", instance: instance.id, allTab: "@all", maxStreams: Int32(modelLimits().maxStreamsPerProvider),
+                provider: "twitch", instance: instance.id, allTab: Self.browseTab, maxStreams: Int32(modelLimits().maxStreamsPerProvider),
                 privacy: 0, context: 0))
     }
 
@@ -58,7 +74,14 @@ public final class StreamManagement {
     /// Nil until they are read.
     public var rows: [Row]? {
         session.streams.map { streams in
-            streams.map { Row(id: $0.id, title: $0.displayTitle, details: $0.entry.details(replayLength: $0.replayLengthSeconds)) }
+            streams.map { stream in
+                let title = stream.displayTitle
+                let action = childAction(stream.entry.key)
+                return Row(
+                    id: stream.id, title: title,
+                    details: stream.entry.details(action: action, replayLength: stream.replayLengthSeconds),
+                    browse: action.map { settingsText(line: .actionFor(action: $0, title: title)).render() })
+            }
         }
     }
 
@@ -85,13 +108,13 @@ public final class StreamManagement {
     public var notice: String? {
         if let notice = session.notice { return catalogNoticeText(notice: notice).render() }
         if session.streamsUnreadable { return catalogNoticeText(notice: .streamsUnreadableRetry).render() }
-        return failure.map(Self.text)
+        return listingFailure.map(Self.text)
     }
 
     /// Retry's label, when the notice offers it.
     public var retryLabel: String? {
         catalogRetryLine(
-            streamsUnreadable: session.streamsUnreadable, failure: failure?.failure, capabilitiesKnown: session.capabilities != nil)
+            streamsUnreadable: session.streamsUnreadable, failure: listingFailure?.failure, capabilitiesKnown: session.capabilities != nil)
             .map { settingsText(line: $0).render() }
     }
 
@@ -101,6 +124,9 @@ public final class StreamManagement {
 
     /// The notice can be dismissed.
     public var canDismissNotice: Bool { !session.streamsUnreadable }
+    /// The notice was dismissed. Another one shows again.
+    public var noticeDismissed: Bool { notice != nil && notice == dismissed }
+    public func dismissNotice() { dismissed = notice }
 
     /// The Add link dialog, while it is open.
     public var link: Link? {
@@ -112,17 +138,17 @@ public final class StreamManagement {
             ?? catalogLinkNotice(alreadyConfigured: duplicate, atLimit: full).map { catalogNoticeText(notice: $0).render() }
         return Link(
             title: link.entry.map { configuredStreamDisplayTitle(resource: $0.key, title: $0.title) },
-            details: link.entry.map { $0.details(replayLength: nil) }, loading: link.loading, saving: link.saving, error: error,
+            details: link.entry.map { $0.details() }, loading: link.loading, saving: link.saving, error: error,
             canSubmit: actions && !link.loading && !link.saving && due(link.failure) && (link.entry == nil || !duplicate && !full))
     }
 
-    /// The failure to show. There is no listing to say that browsing it is
-    /// unsupported.
-    private var failure: FindStreamsFailure? { session.shown.failure.flatMap { $0.failure == .unsupported ? nil : $0 } }
+    /// The shown listing's failure, unless it is its next page's, which shows
+    /// at the listing's end.
+    private var listingFailure: FindStreamsFailure? { pageFailure(shown) == nil ? session.shown.failure : nil }
 
-    private func due(_ failure: FindStreamsFailure?) -> Bool { failure?.retryAtMs.map { nowMs >= $0 } ?? true }
+    func due(_ failure: FindStreamsFailure?) -> Bool { failure?.retryAtMs.map { nowMs >= $0 } ?? true }
 
-    private static func text(_ failure: FindStreamsFailure) -> String {
+    static func text(_ failure: FindStreamsFailure) -> String {
         catalogFailureText(notice: catalogFailureNotice(failure: failure.failure, retryAtEpochMs: failure.retryAtMs)).render()
     }
 
@@ -135,7 +161,9 @@ public final class StreamManagement {
     public func refresh(_ id: String) { apply(.refresh(id: id, nowMs: wallMs())) }
     public func remove(_ id: String) { apply(.remove(id: id)) }
     public func move(_ id: String, by delta: Int) { apply(.move(id: id, delta: Int32(delta))) }
-    public func retry() { apply(.retry(nowMs: wallMs())) }
+    public func retry() {
+        if let retries { retries() } else { apply(.retry(nowMs: wallMs())) }
+    }
 
     /// Add in the dialog: first finds the link's stream, then adds it.
     public func submit(_ input: String) {
@@ -155,11 +183,19 @@ public final class StreamManagement {
 
     // MARK: The session
 
-    private func apply(_ event: FindStreamsEvent) {
+    func nowWallMs() -> Int64 { wallMs() }
+
+    func apply(_ event: FindStreamsEvent) {
         let update = findStreamsNext(state: session, event: event)
+        if update.state.parents.count < session.parents.count { left = session.shown }
+        if update.state.privacy != session.privacy { searched = "" }
         session = update.state
+        if notice != dismissed { dismissed = nil }
+        if let capabilities = session.capabilities, capabilities != tabLabels { tabLabels = capabilities }
+        if session.shown.entries.isEmpty, reached[shown.id] != nil { reached[shown.id] = -1 }
         for effect in update.effects { perform(effect) }
         awaitRetry()
+        if event != .nearEnd { readOn() }
     }
 
     private func perform(_ effect: FindStreamsEffect) {
@@ -167,17 +203,19 @@ public final class StreamManagement {
         case .readStreams(let call):
             read(call, failed: .unreadable) { model in .streams(streams: try await model.store.read().shown) }
         case .readCapabilities(let call):
-            read(call) { model in
-                let access = await model.catalog.access()
-                model.connected = access == .available
-                return .capabilities(capabilities: Self.capabilities(access))
-            }
+            read(call) { model in .capabilities(capabilities: await model.listings.capabilities()) }
         case .lookup(let call, let input):
-            read(call) { model in .entry(entry: try await model.catalog.lookup(input, connected: model.connected)) }
+            read(call) { model in
+                let connected = model.session.capabilities?.refresh == .available
+                return .entry(entry: try await model.listings.catalog.lookup(input, connected: connected))
+            }
         case .refresh(let call, let key):
-            read(call) { model in .entry(entry: try await model.catalog.refresh(key)) }
-        case .browse(let call, _, _):
-            read(call) { _ in .failed(failure: .unsupported, retryAtMs: nil) }
+            read(call) { model in .entry(entry: try await model.listings.catalog.refresh(key)) }
+        case .browse(let call, let query, let cursor):
+            read(call) { model in
+                let page = try await model.listings.browse(query, cursor: cursor)
+                return .page(entries: page.entries, nextCursor: page.nextCursor, groups: [], group: nil)
+            }
         case .cancel(let call): calls.removeValue(forKey: call)?.cancel()
         case .write(let mutation, let change, _): write(mutation, change)
         case .lookUpLengths: apply(.knownLengths(lengths: []))
@@ -213,14 +251,6 @@ public final class StreamManagement {
         }
     }
 
-    private static func capabilities(_ access: CatalogAccess) -> FindStreamsCapabilities {
-        FindStreamsCapabilities(
-            browse: .unsupported, search: .unsupported,
-            // A video's link is enough without an account, as on Android.
-            lookup: .available, refresh: access, collections: [], children: [],
-            browseTitle: twitchCatalogLabels().browseTitle, initialCollection: nil)
-    }
-
     /// Enables what waits for a refusal's stated time, when that comes.
     private func awaitRetry() {
         nowMs = wallMs()
@@ -230,7 +260,7 @@ public final class StreamManagement {
         guard let next = times.filter({ $0 > nowMs }).min() else { return }
         waiting = Task { [weak self] in
             while let self, !Task.isCancelled, self.wallMs() < next {
-                try? await Task.sleep(for: .milliseconds(min(next - self.wallMs(), 1000)))
+                try? await Task.sleep(for: .milliseconds(min(next - self.wallMs(), catalogLimits().retryTickMs)))
             }
             if !Task.isCancelled { self?.awaitRetry() }
         }
@@ -238,9 +268,9 @@ public final class StreamManagement {
 }
 
 extension FindStreamsEntry {
-    /// The line below its title on the provider's page. A broadcast shows its
-    /// replay's real length when one is known.
-    fileprivate func details(replayLength: Int64?) -> String {
+    /// The line below its title on the provider's page: what choosing it does
+    /// first. A broadcast shows its replay's real length when one is known.
+    func details(action: String? = nil, replayLength: Int64? = nil) -> String {
         let intent: CatalogEntryIntent = switch key.intent {
         case "CHANNEL": .channel
         case "BROADCAST": .broadcast
@@ -249,7 +279,7 @@ extension FindStreamsEntry {
         }
         return catalogEntryDetailsText(
             details: CatalogEntryDetails(
-                intent: intent, action: nil, availability: availability, scheduledStartEpochMs: scheduledStartMs,
+                intent: intent, action: action, availability: availability, scheduledStartEpochMs: scheduledStartMs,
                 durationSeconds: replayLength ?? durationSeconds)
         ).render()
     }

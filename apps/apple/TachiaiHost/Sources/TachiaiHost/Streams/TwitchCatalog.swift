@@ -9,7 +9,7 @@ struct CatalogRefusal: Error, Equatable {
 
 /// What one Twitch account's catalog answers: a link's or configured stream's
 /// metadata, and which channels are live (Android's `TwitchProviderCatalog`
-/// and `TwitchLocalVideoImportCatalog`). Finding streams comes later (#1604).
+/// and `TwitchLocalVideoImportCatalog`). `TwitchListings` lists its streams.
 struct TwitchCatalog: Sendable {
     /// Requests with a token as long as its hourly validation holds.
     private struct Access: TwitchAccess {
@@ -25,10 +25,10 @@ struct TwitchCatalog: Sendable {
     let instance: String
     let accounts: TwitchAccounts
     /// Off after a cancelled check: what the account allows then comes from
-    /// the saved account and its last check alone, as on Android.
+    /// the saved account alone, and nothing is available, as on Android.
     private let checksAccount: Bool
-    private let helix: TwitchHelix
-    private let wallMs: @Sendable () -> Int64
+    let helix: TwitchHelix
+    let wallMs: @Sendable () -> Int64
 
     init(
         instance: String, accounts: TwitchAccounts, exchange: any TwitchExchange, checksAccount: Bool = true,
@@ -46,7 +46,7 @@ struct TwitchCatalog: Sendable {
         guard await accounts.usable(instance) else { return .notVerified }
         let account = await accounts.account(instance)
         let outcome = checksAccount ? await account.current() : await account.summary()
-        guard outcome.state != .connected else { return .available }
+        if checksAccount, outcome.state == .connected { return .available }
         return twitchCatalogAccess(state: outcome.state, failure: outcome.failure)
     }
 
@@ -117,12 +117,18 @@ struct TwitchCatalog: Sendable {
         }
     }
 
-    private static func video(
+    static func video(
         _ id: String, title: String, availability: StreamAvailability, seconds: Int64? = nil
     ) -> FindStreamsEntry {
         FindStreamsEntry(
             key: CatalogResourceKey(provider: "twitch", kind: "video", identity: id, intent: "VIDEO"), title: title,
             availability: availability, scheduledStartMs: nil, durationSeconds: seconds)
+    }
+
+    static func channel(_ user: TwitchHelixBroadcaster, _ availability: StreamAvailability, startMs: Int64? = nil) -> FindStreamsEntry {
+        FindStreamsEntry(
+            key: CatalogResourceKey(provider: "twitch", kind: "broadcaster", identity: user.id, intent: "CHANNEL"),
+            title: user.name, availability: availability, scheduledStartMs: startMs, durationSeconds: nil)
     }
 
     private func broadcaster(
@@ -134,9 +140,7 @@ struct TwitchCatalog: Sendable {
         let start = try await read(.schedule(broadcasterId: user.id, startEpochMs: now)) { status, body in
             try twitchHelixScheduleStart(status: status, body: body, broadcasterId: user.id, nowEpochMs: now)
         }
-        return FindStreamsEntry(
-            key: CatalogResourceKey(provider: "twitch", kind: "broadcaster", identity: user.id, intent: "CHANNEL"),
-            title: user.name, availability: live ? .live : .offline, scheduledStartMs: start, durationSeconds: nil)
+        return Self.channel(user, live ? .live : .offline, startMs: start)
     }
 
     private func user(
@@ -149,7 +153,7 @@ struct TwitchCatalog: Sendable {
         }
     }
 
-    private func read<Page>(
+    func read<Page>(
         _ query: TwitchHelixQuery, _ parse: @Sendable (Int32, String) throws -> Page
     ) async throws(CatalogRefusal) -> Page {
         do {
@@ -158,10 +162,13 @@ struct TwitchCatalog: Sendable {
             switch error {
             case .unanswered, .cancelled: throw CatalogRefusal(failure: .temporary)
             case .failed(let failure, let retryAtMs): throw CatalogRefusal(failure: failure, retryAtMs: retryAtMs)
-            case .access:
-                let outcome = await accounts.account(instance).outcome
-                throw CatalogRefusal(failure: twitchCatalogAccountFailure(state: outcome.state))
+            case .access: throw await accountRefusal()
             }
         }
+    }
+
+    /// Why the account gave no token.
+    func accountRefusal() async -> CatalogRefusal {
+        CatalogRefusal(failure: twitchCatalogAccountFailure(state: await accounts.account(instance).outcome.state))
     }
 }

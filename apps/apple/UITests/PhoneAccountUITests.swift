@@ -150,8 +150,12 @@ final class PhoneAccountUITests: XCTestCase {
         func handle(_ row: XCUIElement) -> XCUICoordinate {
             app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.maxX - 30, dy: row.frame.midY))
         }
-        handle(actions).press(forDuration: 0.3, thenDragTo: handle(other), withVelocity: .slow, thenHoldForDuration: 0.5)
+        // Past the other row's middle, where the two change places.
+        handle(actions).press(
+            forDuration: 0.3, thenDragTo: handle(other).withOffset(CGVector(dx: 0, dy: other.frame.height / 2)), withVelocity: .slow,
+            thenHoldForDuration: 0.5)
         for _ in 0..<25 where actions.frame.minY < other.frame.minY { usleep(200_000) }
+        _ = capture(app, "Providers, dragged")
         XCTAssertGreaterThan(actions.frame.minY, other.frame.minY)
         actions.tap()
         app.buttons["Delete…"].tap()

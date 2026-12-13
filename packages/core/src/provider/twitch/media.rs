@@ -5,6 +5,7 @@
 //! read them (`TwitchNativePlayback.kt`, `TwitchLowLatencyPlaylist.kt`).
 
 use crate::export;
+use crate::feed::resolve_reference;
 use crate::playback::hls_lines;
 use crate::provider::route_hosts::storage_host;
 use crate::provider::strict::{self, Bounds, Strict};
@@ -130,10 +131,23 @@ fn in_families(host: &str) -> bool {
     MEDIA_FAMILIES.iter().any(|family| in_family(host, family))
 }
 
+/// Whether a path means the same to everyone who reads it: no `.` or `..`
+/// segment, also not with its dots escaped, and no escaped `/` or `\`.
+fn plain_path(path: &str) -> bool {
+    let path = path.to_ascii_lowercase();
+    !path.contains("%2f")
+        && !path.contains("%5c")
+        && !path
+            .replace("%2e", ".")
+            .split('/')
+            .any(|segment| matches!(segment, "." | ".."))
+}
+
 /// The directory of a URL's path on a replay storage host, as
-/// `https://{host}{path through its last /}`; none for any other host.
+/// `https://{host}{path through its last /}`; none for any other host, or a
+/// path that is not plain.
 fn place(host: &str, path: &str) -> Option<String> {
-    storage_host(host).then(|| {
+    (storage_host(host) && plain_path(path)).then(|| {
         let directory = path.rfind('/').map_or("/", |last| &path[..=last]);
         format!("https://{host}{directory}")
     })
@@ -171,28 +185,39 @@ fn replay_admitted(url: &str, places: &[String]) -> bool {
 }
 
 /// Whether `url` may be a Twitch feed's media at all: one
-/// [`twitch_media_admitted`] admits, or any address on a host of replay
-/// storage's form. Only for a layer that sees addresses without the
+/// [`twitch_media_admitted`] admits, or any address with a plain path on a
+/// host of replay storage's form. Only for a layer that sees addresses without the
 /// playlists they came from (the desktop app's request relief), beneath a
 /// player that asks [`twitch_replay_media_admitted`].
 #[export]
 pub fn twitch_media_possible(url: String) -> bool {
-    media_parts(&url).is_some_and(|(host, _)| in_families(host) || storage_host(host))
+    media_parts(&url).is_some_and(|(host, path)| in_families(host) || place(host, path).is_some())
 }
 
 /// The addresses a playlist names: its own-line references and its tags'
 /// `URI` attributes, as written.
-fn references(text: &str) -> Vec<&str> {
-    hls_lines(text)
+fn references(playlist: &str) -> Vec<&str> {
+    hls_lines(playlist)
         .into_iter()
         .filter_map(|line| {
             if !line.starts_with('#') {
                 return Some(line);
             }
-            let at = [":URI=\"", ",URI=\""]
-                .iter()
-                .find_map(|name| line.find(name).map(|at| at + name.len()))?;
-            line[at..].split_once('"').map(|(uri, _)| uri)
+            let mut quoted = false;
+            line.split_once(':')?
+                .1
+                .split(|c| {
+                    quoted ^= c == '"';
+                    c == ',' && !quoted
+                })
+                .find_map(|attribute| {
+                    let (name, value) = attribute.split_once('=')?;
+                    (name.trim_matches(text::kotlin_space) == "URI").then_some(value)
+                })
+                .and_then(|value| {
+                    let value = value.trim_matches(text::kotlin_space);
+                    value.strip_prefix('"')?.strip_suffix('"')
+                })
         })
         .collect()
 }
@@ -202,9 +227,9 @@ fn references(text: &str) -> Vec<&str> {
 /// then those of this playlist's addresses. Storage hosts are `d` and 8 to 32
 /// lowercase letters or digits, then `.cloudfront.net`. The playlist must
 /// itself be one the replay may request, so every place leads back to the
-/// replay's first address. A relative address counts on the playlist's own
-/// place; one with a `.` or `..` segment is left out, as are places past the
-/// 64th. A host starts with none for each replay, gives every playlist's text
+/// replay's first address. An address is resolved against the playlist's as RFC
+/// 3986 says, then left out if its path still has a `.` or `..` segment or an
+/// escaped separator; so are places past the 64th. A host starts with none for each replay, gives every playlist's text
 /// before its player parses it, and keeps the answer.
 #[export]
 pub fn twitch_replay_places(
@@ -215,31 +240,20 @@ pub fn twitch_replay_places(
     if !text.starts_with("#EXTM3U") || !replay_admitted(&playlist_url, &places) {
         return places;
     }
-    let own = media_parts(&playlist_url)
-        .and_then(|(host, path)| Some((format!("https://{host}"), place(host, path)?)));
     let mut places = places;
     for reference in references(&text) {
-        let absolute = if reference.starts_with("https://") {
-            reference.to_owned()
-        } else if reference.starts_with("//") || reference.contains("://") {
+        let Some(absolute) = resolve_reference(&playlist_url, reference) else {
             continue;
-        } else if let Some((origin, directory)) = &own {
-            let base = if reference.starts_with('/') {
-                origin
-            } else {
-                directory
-            };
-            format!("{base}{reference}")
-        } else {
-            continue;
+        };
+        // A scheme means the same in any case; the rules above want it in this.
+        let absolute = match absolute.split_once(':') {
+            Some((scheme, rest)) => format!("{}:{rest}", scheme.to_ascii_lowercase()),
+            None => continue,
         };
         let Some(named) = media_parts(&absolute).and_then(|(host, path)| place(host, path)) else {
             continue;
         };
-        let dotted = named
-            .split('/')
-            .any(|segment| matches!(segment, "." | ".."));
-        if !dotted && places.len() < MAX_PLACES && !places.contains(&named) {
+        if places.len() < MAX_PLACES && !places.contains(&named) {
             places.push(named);
         }
     }

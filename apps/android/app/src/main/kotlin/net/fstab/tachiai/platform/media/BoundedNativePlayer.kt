@@ -4,8 +4,6 @@ import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.MediaAttemptOutcome
-import net.fstab.tachiai.core.HlsPlaylistAdmission
-import net.fstab.tachiai.core.hlsPlaylistAdmission
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -350,29 +348,17 @@ internal class BoundedNativePlayer(
                     budget.check()
                     val bytes = input.readBytes() // Transport has a 512 KiB manifest bound.
                     val text = bytes.toString(Charsets.UTF_8)
-                    when (hlsPlaylistAdmission(text)) {
-                        HlsPlaylistAdmission.ACCEPTED -> Unit
-                        HlsPlaylistAdmission.NOT_PLAYLIST -> {
-                            requests.report(NativeMediaEvent.PLAYLIST_UNSUPPORTED)
-                            throw IOException()
-                        }
-                        HlsPlaylistAdmission.ENCRYPTED -> {
-                            requests.report(NativeMediaEvent.ENCRYPTION_UNSUPPORTED)
-                            throw IOException()
-                        }
+                    val playlist = admittedPlaylist(text, requests::report,
+                        onPlaylist = { onPlaylist(uri.toString(), it) },
+                        // A provider adapter may normalize its own playlist tags;
+                        // a live feed's recorder then keeps its retained segments.
+                        rewrite = { playlistRewrite(it).let { normalized ->
+                            liveRecorder?.rewrite(uri.toString(), normalized) ?: normalized
+                        } },
+                    ) { rewritten ->
+                        parser.parse(uri, ByteArrayInputStream(
+                            if (rewritten === text) bytes else rewritten.toByteArray(Charsets.UTF_8)))
                     }
-                    onPlaylist(uri.toString(), text)
-                    // A provider adapter may normalize its own playlist tags;
-                    // a live feed's recorder then keeps its retained segments.
-                    val rewritten = playlistRewrite(text).let { normalized ->
-                        liveRecorder?.rewrite(uri.toString(), normalized) ?: normalized
-                    }
-                    if (rewritten !== text && (rewritten.length > TUNING.playlistMaxChars || !unencryptedHls(rewritten))) {
-                        requests.report(NativeMediaEvent.PLAYLIST_UNSUPPORTED)
-                        throw IOException()
-                    }
-                    val playlist = parser.parse(uri, ByteArrayInputStream(
-                        if (rewritten === text) bytes else rewritten.toByteArray(Charsets.UTF_8)))
                     budget.check()
                     if (!acceptedPlaylist.get() && System.nanoTime() / 1_000_000 >= acceptanceDeadlineMs) throw IOException()
                     acceptedPlaylist.set(true)

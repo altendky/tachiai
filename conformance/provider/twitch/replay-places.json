@@ -120,7 +120,7 @@
       "input": {
         "places": [],
         "playlistUrl": "https://usher.ttvnw.net/vod/v2/1.m3u8?token=x",
-        "text": "#EXTM3U\nhttps://D2VI6TRRDONGQN.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://D2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6trrdongqn.CLOUDFRONT.net/abc_sumo_1_2/chunked/0.ts\nhttps://x.d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6trrdongqn.cloudfront.net.other.example/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6trrdongqn.evilcloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6trrdongqncloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://e2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d1234567.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6-rrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6trrdongqn.cloudfront.net./abc_sumo_1_2/chunked/0.ts\nhttp://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6trrdongqn.cloudfront.net:8443/abc_sumo_1_2/chunked/0.ts\nhttps://u@d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts#x\nhttps://cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://example.com/a/0.ts\n//d2vi6trrdongqn.cloudfront.net/a/0.ts\ndata:,x\n"
+        "text": "#EXTM3U\nhttps://D2VI6TRRDONGQN.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://D2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6trrdongqn.CLOUDFRONT.net/abc_sumo_1_2/chunked/0.ts\nhttps://x.d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6trrdongqn.cloudfront.net.other.example/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6trrdongqn.evilcloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6trrdongqncloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://e2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d1234567.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6-rrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6trrdongqn.cloudfront.net./abc_sumo_1_2/chunked/0.ts\nhttp://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6trrdongqn.cloudfront.net:8443/abc_sumo_1_2/chunked/0.ts\nhttps://u@d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts#x\nhttps://cloudfront.net/abc_sumo_1_2/chunked/0.ts\nhttps://example.com/a/0.ts\ndata:,x\n"
       },
       "expected": []
     },
@@ -134,7 +134,7 @@
       "expected": []
     },
     {
-      "name": "a climb is left out",
+      "name": "a climb is resolved",
       "input": {
         "places": [
           "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
@@ -143,7 +143,8 @@
         "text": "#EXTM3U\n../x/0.ts\n./0.ts\n"
       },
       "expected": [
-        "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+        "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/x/"
       ]
     },
     {
@@ -214,6 +215,122 @@
         ],
         "playlistUrl": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/index-dvr.m3u8",
         "text": "#EXTM3U\n#EXTINF:10,\n0.ts\n#EXTINF:10,\n1-muted.ts\n#EXTINF:10,\n2-unmuted.ts\n"
+      },
+      "expected": [
+        "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+      ]
+    },
+    {
+      "name": "a climb above the root",
+      "input": {
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ],
+        "playlistUrl": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/index-dvr.m3u8",
+        "text": "#EXTM3U\n../../../../x/0.ts\n"
+      },
+      "expected": [
+        "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+        "https://d2vi6trrdongqn.cloudfront.net/x/"
+      ]
+    },
+    {
+      "name": "a climb within an absolute address",
+      "input": {
+        "places": [],
+        "playlistUrl": "https://usher.ttvnw.net/vod/v2/1.m3u8?token=x",
+        "text": "#EXTM3U\nhttps://d2vi6trrdongqn.cloudfront.net/a/../b/./0.ts\n"
+      },
+      "expected": [
+        "https://d2vi6trrdongqn.cloudfront.net/b/"
+      ]
+    },
+    {
+      "name": "an address without a scheme",
+      "input": {
+        "places": [],
+        "playlistUrl": "https://usher.ttvnw.net/vod/v2/1.m3u8?token=x",
+        "text": "#EXTM3U\n//d1m7jfoe9zdc1j.cloudfront.net/a/0.ts\n"
+      },
+      "expected": [
+        "https://d1m7jfoe9zdc1j.cloudfront.net/a/"
+      ]
+    },
+    {
+      "name": "an uppercase scheme",
+      "input": {
+        "places": [],
+        "playlistUrl": "https://usher.ttvnw.net/vod/v2/1.m3u8?token=x",
+        "text": "#EXTM3U\nHTTPS://d1m7jfoe9zdc1j.cloudfront.net/a/0.ts\nHttps://d1m7jfoe9zdc1j.cloudfront.net/b/0.ts\nHTTP://d1m7jfoe9zdc1j.cloudfront.net/c/0.ts\n"
+      },
+      "expected": [
+        "https://d1m7jfoe9zdc1j.cloudfront.net/a/",
+        "https://d1m7jfoe9zdc1j.cloudfront.net/b/"
+      ]
+    },
+    {
+      "name": "spaces around attributes",
+      "input": {
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ],
+        "playlistUrl": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/index-dvr.m3u8",
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO, URI=\"audio/0.m3u8\" ,NAME=\"a\"\n#EXT-X-MAP: URI = \"init/0.mp4\"\n"
+      },
+      "expected": [
+        "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+        "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/audio/",
+        "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/init/"
+      ]
+    },
+    {
+      "name": "a comma and an address inside another attribute",
+      "input": {
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ],
+        "playlistUrl": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/index-dvr.m3u8",
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,NAME=\"a,URI=x/0.ts\",URI=\"audio/0.m3u8\"\n"
+      },
+      "expected": [
+        "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+        "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/audio/"
+      ]
+    },
+    {
+      "name": "an address without quotes",
+      "input": {
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ],
+        "playlistUrl": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/index-dvr.m3u8",
+        "text": "#EXTM3U\n#EXT-X-MAP:URI=init/0.mp4\n"
+      },
+      "expected": [
+        "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+      ]
+    },
+    {
+      "name": "only a query",
+      "input": {
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ],
+        "playlistUrl": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/index-dvr.m3u8",
+        "text": "#EXTM3U\n?x=/y/\n"
+      },
+      "expected": [
+        "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+      ]
+    },
+    {
+      "name": "escaped dots and separators",
+      "input": {
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ],
+        "playlistUrl": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/index-dvr.m3u8",
+        "text": "#EXTM3U\n%2e%2e/x/0.ts\n.%2E/x/0.ts\na%2fb/0.ts\na%5Cb/0.ts\nx/%2e%2e%2f0.ts\n"
       },
       "expected": [
         "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"

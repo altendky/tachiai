@@ -260,7 +260,8 @@ const CDN_ENTRIES: [&str; 5] = [
 /// `*-abematv.akamaized.net` family. Any CloudFront customer's host may
 /// match the `d*.cloudfront.net` pattern, so it names no provider and its
 /// hosts are [`Other`]. A route that carries a replay permits that pattern,
-/// so no refusal is about storage the replay's own playlists named.
+/// so no `NOT_ALLOWED` or `BAD_PORT` refusal is about storage the replay's own
+/// playlists named.
 ///
 /// [`Other`]: RouteHostClass::Other
 #[export]

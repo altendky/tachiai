@@ -62,8 +62,7 @@ run against real providers yet.
   rather than a CORS failure (#1185). Everything else keeps ordinary CORS. The rules are in `src/policy.ts`:
   - Twitch media: GET/HEAD to `ttvnw.net`, `twitchcdn.net` (and subdomains)
     and hosts of the form Twitch stores replays on (`d` and 8 to 32 lowercase
-    letters or digits under `cloudfront.net`, #1658), the rule the browser
-    trials used through Headerly and the trial driver. This layer cannot see
+    letters or digits under `cloudfront.net`, #1658). This layer cannot see
     which playlist named an address; the page's player checks that. OAuth, Helix and GraphQL are unchanged.
   - ABEMA setup and metadata: the guest login POST, profile, media-token and
     program GETs, playback resources and the channel list, and Find streams'

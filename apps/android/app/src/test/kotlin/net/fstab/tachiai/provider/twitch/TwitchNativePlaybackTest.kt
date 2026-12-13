@@ -11,8 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.json.JSONObject
 
-// The replay CDN host the core admits for a replay (core route_hosts).
-
 class TwitchNativePlaybackTest {
     @Test fun `live URI uses fixed v2 path and separately encoded values`() {
         val value = "{\"sample\":\"a+b /&=?\"}"

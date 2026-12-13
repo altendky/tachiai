@@ -396,9 +396,16 @@ the same evidence. What each platform enforces:
 | Platform | Own playlists | Host form |
 | --- | --- | --- |
 | Android | The player's request check, for each player | The same check, and the playback route's CONNECT list |
-| Web page (also the desktop app's) | Each feed's media route | The same check; the page's Content-Security-Policy still names only `dgeft87wbj63p.cloudfront.net`, so replays on other hosts stay blocked there |
+| Web page (also the desktop app's) | Each feed's media route | The same check. The page's Content-Security-Policy is wider, see below |
 | Desktop main process | Cannot: it sees addresses, not the playlists they came from | `twitch_media_possible`, for removing `Origin` and granting the app's origin |
 | iPhone | Not yet: the system player fetches replays itself | Not yet |
+
+The user also [approved](https://github.com/altendky/tachiai/issues/1658#issuecomment-7682514683)
+`https://*.cloudfront.net` in the `connect-src` of `apps/web/app.html`, which
+the desktop app uses too. **That policy is wider than the rule**: it lets the
+page connect to every CloudFront customer, because a policy cannot express the
+host form. The limit is the app's own check above. The approval covers replay
+video only, and the diagnostic pages keep their single host.
 
 The preview images of 48 public replays from six channels were on three hosts
 of this form, none of them the admitted one. The video hosts themselves were
@@ -412,6 +419,7 @@ not recorded then.
 | 2026-11-24 | `https://image.p-c2-x.abema-tv.com` | Approved by user | Scrub-preview timeline sprites of the selected slot or program only ([#673](https://github.com/altendky/tachiai/issues/673)). |
 | 2026-11-24 | Twitch storyboard host from `seekPreviewsURL` (`https://d….cloudfront.net`) | Approved by user | That video's storyboard JSON and sheets only ([#673](https://github.com/altendky/tachiai/issues/673)); not a general CloudFront approval. Playback route admits `d*.cloudfront.net` (`d` + 8–32 lowercase alphanumerics, one label) at the user's request ([#683](https://github.com/altendky/tachiai/issues/683)). |
 | 2026-12-13 | Twitch replay storage (`https://d….cloudfront.net`, `d` + 8–32 lowercase alphanumerics, one label) | Approved by user | Replay video named by that replay's own playlists only, never a live feed's ([#1658](https://github.com/altendky/tachiai/issues/1658)); not a general CloudFront approval. |
+| 2026-12-13 | `https://*.cloudfront.net` in the web page's `connect-src` (web and desktop) | Approved by user | Twitch replay video only ([#1658](https://github.com/altendky/tachiai/issues/1658#issuecomment-7682514683)). Wider than the rule: the app's own check keeps the limit. |
 
 The observed domain is **akamaized.net**, not **akamized.net**. The wildcard
 means a nonempty ASCII DNS prefix in that single label, not nested subdomains,
@@ -422,7 +430,7 @@ independent restrictions. Approving an origin does not approve every URL on it.
 API, license, public-bundle and browser navigation boundaries are unchanged.
 
 No additional exact media origin has been approved or rejected for the cached
-CDN policy yet; the 2026-11-24 rows are scrub-preview image hosts and the 2026-12-13 row is
+CDN policy yet; the 2026-11-24 rows are scrub-preview image hosts and the 2026-12-13 rows are
 Twitch's, all outside it.
 
 ## Review workflow

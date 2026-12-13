@@ -603,6 +603,164 @@
         ]
       },
       "expected": false
+    },
+    {
+      "name": "an escaped climb",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/..%2f..%2fother%2f0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped climb in uppercase",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/..%2F0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped backslash",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/a%5c0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped backslash in uppercase",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/a%5C0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped separator",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/a%2f0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "escaped dots as the name",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/%2e%2e",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "half escaped dots as the name",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/.%2E",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped dot as the name",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/%2e",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "dots as the name",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/..",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a dot as the name",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/.",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped dot in a name",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/a%2e0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "dots in a name",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/a..b...ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "an escaped percent sign",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/%252e%252e",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "escaped dots from the root",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/%2e%2e%2fx.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a place with escaped dots",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/%2e%2e/x/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/%2e%2e/x/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped separator on Twitch's own host",
+      "input": {
+        "url": "https://usher.ttvnw.net/a%2fb",
+        "places": []
+      },
+      "expected": true
     }
   ]
 }

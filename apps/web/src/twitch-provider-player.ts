@@ -171,7 +171,10 @@ export class TwitchProviderPlayer implements PlayerSession {
           const observe = ownedMediaObserver(current, this.evidence, () => {},
             (http, gaveUp) => { this.mediaHttp ??= httpStatus(http); this.requestRefused(http, gaveUp); });
           route.bind(request, observe, context?.type); observe({ checkpoint: 'request-filter', ...identity });
-          if (!current() || !request.uris.length || request.uris.some(value => !route.admits(value))) throw refused();
+          if (!current() || !request.uris.length || request.uris.some(value => !route.admits(value))) {
+            observe({ checkpoint: 'request-filter', refusal: 'policy', ...identity });
+            throw refused();
+          }
           request.allowCrossSiteCredentials = false;
           request.headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => name.toLowerCase() === 'range'));
         });

@@ -1,4 +1,5 @@
 #if canImport(AVFoundation)
+import AVFoundation
 @testable import TachiaiHost
 import XCTest
 
@@ -45,6 +46,18 @@ final class JointStartTests: XCTestCase {
         try await wait("B plays") { plays(b) }
         XCTAssertEqual(a.reading.sample?.positionMs, 0)
         XCTAssertEqual(a.player.rate, 0)
+    }
+
+    /// AVPlayer stops a feed that runs out while it may not wait, which is done
+    /// for it here.
+    func testAFeedThatStopsRightAfterTheStartPlaysOn() async throws {
+        let feed = open(JointStart())
+        try await wait("ready") { feed.reading.sample?.ready == true }
+        feed.start(at: CMClock.hostTimeClock.time)
+        XCTAssertFalse(feed.player.automaticallyWaitsToMinimizeStalling)
+        feed.player.rate = 0
+        try await wait("it plays on") { plays(feed) }
+        XCTAssertTrue(feed.player.automaticallyWaitsToMinimizeStalling)
     }
 
     /// Neither has loaded anything when they are told to play.

@@ -258,8 +258,11 @@ public final class AVFeedPlayer: FeedPlayer {
         player.setRate(player.defaultRate, time: .invalid, atHostTime: time)
         settling = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled else { return }
-            self?.player.automaticallyWaitsToMinimizeStalling = true
+            guard !Task.isCancelled, let self else { return }
+            player.automaticallyWaitsToMinimizeStalling = true
+            // It stopped if it ran out meanwhile. Nobody paused it, as that ends
+            // this task.
+            if player.rate == 0, usable, !ended { player.play() }
         }
         changed?()
     }

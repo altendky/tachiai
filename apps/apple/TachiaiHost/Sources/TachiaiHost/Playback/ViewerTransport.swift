@@ -226,7 +226,9 @@ extension ViewerModel {
 
     /// VoiceOver's step on the scrub bar.
     public func scrub(forward: Bool) {
-        nextScrub(.step(forward: forward, heldMs: 0))
+        guard let bar, let position = transport.position else { return }
+        let stepMs = viewerScrubAssistiveStepMs(durationMs: bar.target.durationMs)
+        nextScrub(.set(valueMs: position.seconds * 1000 + (forward ? stepMs : -stepMs)))
         showScrub()
     }
 

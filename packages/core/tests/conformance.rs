@@ -691,6 +691,7 @@ functions! {
     valid_replay_position_key(candidate);
     viewer_hidden_key(key, skippable);
     viewer_media_skip_ms(key);
+    viewer_scrub_assistive_step_ms(duration_ms);
     viewer_scrub_step_ms(held_ms, duration_ms);
     viewer_tap_apply(state, events);
     // Account schedules (#991 phase 3).

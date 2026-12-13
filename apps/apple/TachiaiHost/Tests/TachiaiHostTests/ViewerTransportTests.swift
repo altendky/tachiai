@@ -209,11 +209,11 @@ final class ViewerTransportTests: XCTestCase {
         viewer.model.scrub(forward: true)
         viewer.model.scrub(forward: false)
         viewer.model.scrub(forward: false)
-        XCTAssertEqual(viewer.model.transport.position?.time, "→ 0:20 / 1:00")
+        XCTAssertEqual(viewer.model.transport.position?.time, "→ 0:27 / 1:00")
         viewer.tick(after: steps.scrubCommitIdleMs - 1)
         XCTAssertEqual(viewer.player("One").seeks, [])
         viewer.tick(after: 1)
-        XCTAssertEqual(viewer.player("One").seeks, [20_000])
+        XCTAssertEqual(viewer.player("One").seeks, [27_000])
     }
 
     func testHidingTheControlsAbandonsAScrub() {

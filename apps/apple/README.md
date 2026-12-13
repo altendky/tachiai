@@ -6,8 +6,8 @@ slices ([#1607](https://github.com/altendky/tachiai/issues/1607)) with Android's
 UX and iOS's own controls
 ([UX-030](../../docs/src/project/ux-variations.md)). So far it has the streams
 screen, the Routes page, the Providers page, a Twitch provider's page, the
-viewer and the Open-source licenses pages. No provider can use a saved route yet
-([#1640](https://github.com/altendky/tachiai/issues/1640)), and ABEMA's row in
+viewer and the Open-source licenses pages. A Twitch provider's page cannot choose
+its routes yet ([#1640](https://github.com/altendky/tachiai/issues/1640)), and ABEMA's row in
 Providers is disabled until its page exists. The Apple TV app has no product
 screens: its single screen is a build and loading check, not the common Tachiai
 UX.
@@ -131,10 +131,15 @@ the device's VPN.
 | `RouteFiles` | Reads a chosen or opened file where it is. A copy that iOS left in one of the app's inboxes is deleted once its import ends; one that stayed is deleted when Routes opens or at the next launch |
 | `RouteEngineOwner`, `OpenRoute` | The started routes, with at most one WireGuard engine for a pair of keys, and one use of a route until it is closed |
 | `RouteBridge` | What the native bridge does; `NativeRoutes` in `RouteBridge/` is the Go one |
+| `ProviderRoutes`, `RouteClaim` | The routes a provider's instances name, and one operation's claim on the route it uses |
+| `RoutedTwitch`, `RoutedFiles` | Twitch's requests and preview pictures on their provider's route |
+| `ViewerRoutes` | Tries each provider's routes before the viewer opens and carries out the core's route engine while it plays; `Playback/WatchRoutes.swift` moves the feeds |
 
 A started route is a proxy on the loopback interface with its own credentials
 and the hosts of one purpose. A request told to use it fails once the route is
-closed and never goes out directly. The bridge runs WireGuard, SOCKS5 and HTTP
+closed and never goes out directly. A provider whose route is gone, changed or does
+not start sends nothing. Each route's `URLSession` has the proxy as its only way out, without
+failover. The bridge runs WireGuard, SOCKS5 and HTTP
 CONNECT. OpenVPN and OpenConnect need native libraries that are not built for
 iOS: the page does not name them and saves none, and leaves a stored one out of
 its list. The model reads such a file before it refuses it, so the message is

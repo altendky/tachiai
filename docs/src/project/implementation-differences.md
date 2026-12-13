@@ -30,8 +30,8 @@ provider setup again every three seconds while it plays, and by any other
 settings read in the process (a provider page's startup, a media request's
 owner check); a stream removed from its provider's list is noticed by the same
 check. Desktop keeps its interim playback hold until it adopts the engine. The
-web viewer and Apple give no provider a route yet; the approved common UX
-applies when they do.
+web viewer gives no provider a route yet; the approved common UX
+applies when it does. The iPhone/iPad app's part is [below](#other-implementations).
 
 Android native Twitch live playback requests Twitch's low-latency playlists,
 plays the trailing prefetch hints as ordinary segments, and targets 6 s behind
@@ -375,9 +375,8 @@ page with its account, Add link and Find streams, the viewer, and the
 Open-source licenses pages. There, a listing opened from another is one more page
 of the system's navigation, so that its Back and edge swipe return to the list
 first, as Android's Back does. Its menu has no Screen sharing or Developer tools,
-because those pages do not exist there yet. Saved routes cannot be chosen for a
-provider yet, though the Routes page's help says they can, and every provider
-uses the System network. Providers cannot be added,
+because those pages do not exist there yet. A saved route cannot be chosen for a
+provider on its page yet, though the Routes page's help says it can. Providers cannot be added,
 deleted, renamed or reordered, and ABEMA's row does not open. A Twitch
 provider's page has no name editing, Connection or text settings,
 and its streams are reordered from their menu, not by dragging. Its viewer has
@@ -414,6 +413,19 @@ over a copy, the copy is deleted once its import ends, or else when Routes opens
 or at the next launch, where Android reads a content URI and has no copy. An
 import's preview is one more page of the system's navigation, so its Back and
 edge swipe discard it and stay on Routes, as Android's system Back does.
+
+A provider's requests there use the route its instance names. `RouteClaim`
+checks it with the core's route binding before and after each request. `ViewerRoutes` runs the
+core's route engine from Watch until playback ends, where Android's startup
+scopes and playback run are separate owners. Each feed starts the route for
+itself, and the feeds share its engine. An attempt asks Twitch to validate the
+saved account and changes nothing there, as Android's read-only attempt does. A
+live feed's and a replay's requests go through the app's gateway, so a feed is
+moved by closing its gateway and route and opening it again. The app starts new
+engines whenever it returns to the foreground, because iOS may have closed their
+sockets while it was away. When a feed fails while it plays, its route is not
+changed yet, because the app does not say yet how a request failed; a changed or
+removed route does move its feeds. This is a temporary gap.
 
 Its lists of streams come from the same requests as Android's. Each request may
 be repeated once after a service error, where Android repeats one for the whole

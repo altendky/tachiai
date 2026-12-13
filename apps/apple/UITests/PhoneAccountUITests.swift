@@ -206,11 +206,11 @@ final class PhoneAccountUITests: XCTestCase {
         // and then to the streams screen, which chooses and plays it.
         manageProviders(app)
         app.navigationBars.buttons.firstMatch.tap()
-        let a = app.descendants(matching: .any)["Assign MidnightSumo to feed A"]
+        let a = app.descendants(matching: .any)["Assign MidnightSumo using Sumo · Twitch to feed A"]
         XCTAssertTrue(a.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Watch"].isEnabled)
         a.tap()
-        let b = app.descendants(matching: .any)["Assign Sumo day 1 to feed B"]
+        let b = app.descendants(matching: .any)["Assign Sumo day 1 using Sumo · Twitch to feed B"]
         reveal(b, app)
         b.tap()
         XCTAssertTrue(app.buttons["Watch"].wait(for: \.isEnabled, toEqual: true, timeout: 5))

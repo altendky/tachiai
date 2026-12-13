@@ -1,6 +1,6 @@
 import Observation
 
-/// Where a provider's page is scrolled to as Find streams' listing changes
+/// Where one step of a provider's page is scrolled to as its listing changes
 /// (Android's `DiscoveryListPosition` and `DiscoveryTabTransition`). The page
 /// reports its measures, in points from its top, and goes to `place` whenever
 /// `moves` changes.
@@ -14,8 +14,8 @@ public final class ListingPlaces {
         let listing: Int64
 
         @MainActor
-        public init(_ streams: StreamManagement) {
-            self.init(streams: ObjectIdentifier(streams), privacy: streams.privacy, listing: streams.listing)
+        public init(_ streams: StreamManagement, listing: Int64) {
+            self.init(streams: ObjectIdentifier(streams), privacy: streams.privacy, listing: listing)
         }
 
         init(streams: ObjectIdentifier, privacy: Int64, listing: Int64) {
@@ -37,12 +37,17 @@ public final class ListingPlaces {
     /// The page is on its way there.
     @ObservationIgnored private var target: Double?
     @ObservationIgnored private var shown: Shown?
-    /// The listings left, and where the controls were then.
-    @ObservationIgnored private var left: [Int64: (offset: Double, controls: Double?)] = [:]
     /// The listing a tab replaced the shown one with, in place.
     @ObservationIgnored private var tabbed: Int64?
 
-    public init() {}
+    /// The page starts at the controls, not at its top.
+    @ObservationIgnored private let atControls: Bool
+
+    /// `step` is the page's; one opened from a listing starts at the controls.
+    public init(step: Int = 0) { atControls = step > 0 }
+
+    /// The page still has to go to `place`.
+    public var pending: Bool { target != nil }
 
     /// The page's least height on a screen that shows `height` of it.
     public func leastHeight(_ height: Double) -> Double? { floor.map { $0 + height } }
@@ -61,45 +66,38 @@ public final class ListingPlaces {
     public func controls(at now: Double) {
         let before = controls
         controls = now
-        if let before, now != before, target == nil, offset >= before - 1 { go(to: offset + now - before) }
+        guard let before else {
+            if atControls { go(to: now) }
+            return
+        }
+        let at = target ?? offset
+        if now != before, at >= before - 1 { go(to: at + now - before) }
     }
 
     /// Another tab's listing replaces the shown one in place.
     public func select(tab: String, in streams: StreamManagement) {
-        let before = streams.listing
+        let before = streams.shown.id
         streams.select(tab: tab)
-        if streams.listing != before { tabbed = streams.listing }
+        if streams.shown.id != before { tabbed = streams.shown.id }
     }
 
-    /// `now` is shown. A listing starts at the controls, and one returned to
-    /// is where it was left. A link's stream, a new reading of the page or
-    /// changed access shows the page from its top.
+    /// `now` is shown. A listing starts at the controls. A link's stream, a
+    /// new reading of the page or changed access shows the page from its top.
     public func show(_ now: Shown?) {
         let before = shown
         shown = now
         guard let now, let before, now.streams == before.streams, now.privacy == before.privacy else {
-            left = [:]
             tabbed = nil
-            if now == nil { controls = nil } else { go(to: 0) }
+            if now == nil { controls = nil } else { go(to: before == nil && atControls ? controls ?? 0 : 0) }
             return
         }
         guard now.listing != before.listing else { return }
-        left[before.listing] = (offset, controls)
-        let place = left.removeValue(forKey: now.listing)
         if tabbed == now.listing {
             go(to: offset)
-        } else if let place {
-            go(to: place.offset + shift(since: place))
         } else if let controls {
             go(to: controls)
         }
         tabbed = nil
-    }
-
-    /// How far the controls moved, when the place is below their beginning.
-    private func shift(since place: (offset: Double, controls: Double?)) -> Double {
-        guard let before = place.controls, let controls, place.offset >= before - 1 else { return 0 }
-        return controls - before
     }
 
     private func go(to place: Double) {

@@ -37,13 +37,19 @@ public final class StreamManagement {
     /// Find streams' tabs as last read. Their names stay while the access is
     /// read again.
     private(set) var tabLabels: FindStreamsCapabilities?
+    /// The listing Back last left.
+    private(set) var left: FindStreamsListing?
+    /// What is searched for, on every step of the page. It is never saved.
+    public var searched = ""
+    /// The notice the user dismissed.
+    private var dismissed: String?
 
     @ObservationIgnored private let listings: TwitchListings
     @ObservationIgnored private let store: ConfiguredStreamStore
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
-    /// The furthest entry of the shown listing that was on screen; -1 is the
+    /// The furthest entry of each listing that was on screen; -1 is the
     /// listing's beginning.
-    @ObservationIgnored var reached: (listing: Int64, index: Int)?
+    @ObservationIgnored var reached: [Int64: Int] = [:]
     @ObservationIgnored private var calls: [Int64: Task<Void, Never>] = [:]
     @ObservationIgnored private var write: Task<Void, Never>?
     @ObservationIgnored private var waiting: Task<Void, Never>?
@@ -114,6 +120,9 @@ public final class StreamManagement {
 
     /// The notice can be dismissed.
     public var canDismissNotice: Bool { !session.streamsUnreadable }
+    /// The notice was dismissed. Another one shows again.
+    public var noticeDismissed: Bool { notice != nil && notice == dismissed }
+    public func dismissNotice() { dismissed = notice }
 
     /// The Add link dialog, while it is open.
     public var link: Link? {
@@ -131,7 +140,7 @@ public final class StreamManagement {
 
     /// The shown listing's failure, unless it is its next page's, which shows
     /// at the listing's end.
-    private var listingFailure: FindStreamsFailure? { pageFailure == nil ? session.shown.failure : nil }
+    private var listingFailure: FindStreamsFailure? { pageFailure(shown) == nil ? session.shown.failure : nil }
 
     func due(_ failure: FindStreamsFailure?) -> Bool { failure?.retryAtMs.map { nowMs >= $0 } ?? true }
 
@@ -172,9 +181,12 @@ public final class StreamManagement {
 
     func apply(_ event: FindStreamsEvent) {
         let update = findStreamsNext(state: session, event: event)
+        if update.state.parents.count < session.parents.count { left = session.shown }
+        if update.state.privacy != session.privacy { searched = "" }
         session = update.state
+        if notice != dismissed { dismissed = nil }
         if let capabilities = session.capabilities, capabilities != tabLabels { tabLabels = capabilities }
-        if session.shown.entries.isEmpty, reached?.listing == listing { reached?.index = -1 }
+        if session.shown.entries.isEmpty, reached[shown.id] != nil { reached[shown.id] = -1 }
         for effect in update.effects { perform(effect) }
         awaitRetry()
         if event != .nearEnd { readOn() }

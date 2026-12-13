@@ -104,14 +104,14 @@ final class FindStreamsTests: XCTestCase {
         await follow()
         await api.answer("/helix/videos", [Self.list([Self.video(11, of: 3), Self.video(12, of: 3)])])
         await open()
-        let root = streams.listing
+        let root = streams.shown.id
         let alpha = streams.entries[1]
         XCTAssertNotNil(streams.result(alpha).action)
         streams.browse(alpha)
         await settle()
-        XCTAssertNotEqual(streams.listing, root)
+        XCTAssertNotEqual(streams.shown.id, root)
         XCTAssertEqual(streams.heading, "Videos from Alpha")
-        XCTAssertNotNil(streams.backLabel)
+        XCTAssertNotNil(streams.shown.backLabel)
         XCTAssertEqual(titles(), ["Day 11", "Day 12"])
         let video = streams.entries[0]
         XCTAssertNil(streams.result(video).action)
@@ -121,11 +121,21 @@ final class FindStreamsTests: XCTestCase {
         XCTAssertEqual(streams.rows?.map(\.title), ["Day 11"])
         XCTAssertNil(streams.rows?.first?.browse)
 
-        streams.back()
+        // The list stays below it, and it goes off screen as it is.
+        XCTAssertEqual(streams.steps, 1)
+        let videos = streams.shown
+        XCTAssertEqual(streams.listing(at: 0).id, root)
+        XCTAssertEqual(streams.listing(at: 1), videos)
+        streams.back(to: 1)
+        XCTAssertEqual(streams.steps, 1)
+        streams.back(to: 0)
         await settle()
-        XCTAssertEqual(streams.listing, root)
+        XCTAssertEqual(streams.steps, 0)
+        XCTAssertEqual(streams.listing(at: 0), streams.shown)
+        XCTAssertEqual(streams.listing(at: 1).id, videos.id)
+        XCTAssertEqual(streams.shown.id, root)
         XCTAssertEqual(titles(), ["Gamma", "Alpha", "Beta"])
-        XCTAssertNil(streams.backLabel)
+        XCTAssertNil(streams.shown.backLabel)
         let reads = await api.queries("/helix/channels/followed").count
         XCTAssertEqual(reads, 1)
 
@@ -157,15 +167,15 @@ final class FindStreamsTests: XCTestCase {
         let places = ListingPlaces()
         places.scrolled(to: 0)
         places.controls(at: 400)
-        places.show(ListingPlaces.Shown(streams))
+        places.show(ListingPlaces.Shown(streams, listing: streams.shown.id))
         places.scrolled(to: 700)
         places.select(tab: StreamManagement.browseTab, in: streams)
-        places.show(ListingPlaces.Shown(streams))
+        places.show(ListingPlaces.Shown(streams, listing: streams.shown.id))
         XCTAssertEqual(places.leastHeight(600), 1300)
         await settle()
         XCTAssertEqual(titles(), ["One"])
         streams.browse(streams.entries[0])
-        places.show(ListingPlaces.Shown(streams))
+        places.show(ListingPlaces.Shown(streams, listing: streams.shown.id))
         XCTAssertEqual(places.place, 400)
         XCTAssertEqual(places.moves, 1)
     }
@@ -183,7 +193,7 @@ final class FindStreamsTests: XCTestCase {
         streams.select(tab: StreamManagement.browseTab)
         await settle()
         XCTAssertEqual(streams.entries.count, 12)
-        streams.appeared(nil)
+        streams.appeared(streams.shown)
         streams.appeared(streams.entries[0])
         await settle()
         XCTAssertNil(streams.end)
@@ -231,12 +241,14 @@ final class FindStreamsTests: XCTestCase {
         await open()
         await api.answer("/helix/search/channels", [Self.list([Self.found(5, "Sumo", live: false), Self.found(6, "Sumo two", live: true)])])
         XCTAssertFalse(streams.canSearch("  "))
-        let before = streams.listing
+        let before = streams.shown.id
         streams.search(" sumo ")
         await settle()
         XCTAssertNil(streams.selectedTab)
-        XCTAssertNotEqual(streams.listing, before)
+        XCTAssertNotEqual(streams.shown.id, before)
         XCTAssertEqual(streams.heading, "Search results")
+        // As on Android, the results are no step: Back leaves the page.
+        XCTAssertEqual(streams.steps, 0)
         XCTAssertEqual(titles(), ["Sumo", "Sumo two"])
         let asked = await api.queries("/helix/search/channels").map { $0.first { $0.name == "query" }?.value }
         XCTAssertEqual(asked, ["sumo"])
@@ -366,4 +378,11 @@ final class FindStreamsTests: XCTestCase {
         dump(holder, to: &shown)
         XCTAssertFalse(shown.contains(canaryToken))
     }
+}
+
+extension StreamManagement {
+    fileprivate var heading: String? { heading(shown) }
+    fileprivate var empty: String? { empty(shown) }
+    fileprivate var entries: [Listed] { entries(shown) }
+    fileprivate var end: End? { end(shown) }
 }

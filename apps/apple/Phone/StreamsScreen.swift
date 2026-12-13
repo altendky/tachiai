@@ -5,8 +5,9 @@ import TachiaiHost
 /// A page opened from the streams screen.
 enum Page: Hashable {
     case providers
-    /// A Twitch instance's page.
-    case provider(String)
+    /// The open Twitch instance's page: 0, and one more for each listing that
+    /// was opened from another.
+    case provider(step: Int)
     case licenses
     case notice(path: String, label: String)
 }
@@ -28,6 +29,9 @@ struct StreamsScreen: View {
     /// The app is on screen, and the accounts know it.
     @State private var foreground = false
     @State private var pages: [Page] = []
+    /// The provider whose page is open.
+    @State private var provider: ProviderPage?
+    @State private var addingLink = false
     @State private var viewer: ViewerModel?
     /// What playback returned with.
     @State private var returned: String?
@@ -69,14 +73,46 @@ struct StreamsScreen: View {
             streams
                 .navigationDestination(for: Page.self) { page in
                     switch page {
-                    case .providers: ProvidersPage(pages: Self.providers) { pages.append(.provider($0)) }
-                    case .provider(let instance): TwitchPage(page: Self.providers.page(instance)) { pages = [.providers] }
+                    case .providers: ProvidersPage(pages: Self.providers) { openProvider(Self.providers.page($0)) }
+                    case .provider(let step): if let provider { steps(provider, step) }
                     case .licenses: LicensesPage()
                     case .notice(let path, let label): NoticePage(path: path, label: label)
                     }
                 }
         }
         .tint(Palette.primary)
+        // The session decides which listings Back returns to.
+        .onChange(of: provider?.streams?.steps ?? 0) { _, steps in
+            guard let first = pages.firstIndex(of: .provider(step: 0)) else { return }
+            pages = Array(pages[..<first]) + (0...steps).map { Page.provider(step: $0) }
+        }
+        .onChange(of: pages) { _, now in
+            if case .provider(let step)? = now.last { provider?.streams?.back(to: step) }
+        }
+        .onChange(of: foreground) { _, here in
+            guard let provider else { return }
+            if here { Task { await provider.enter() } } else { provider.leave() }
+        }
+        .onChange(of: provider?.streams?.link != nil) { _, open in addingLink = open }
+        .sheet(isPresented: $addingLink, onDismiss: { provider?.streams?.dismissLink() }) {
+            if let streams = provider?.streams { AddLinkSheet(streams: streams) }
+        }
+    }
+
+    private func openProvider(_ page: ProviderPage) {
+        provider = page
+        pages.append(.provider(step: 0))
+        Task { await page.enter() }
+    }
+
+    private func steps(_ page: ProviderPage, _ step: Int) -> some View {
+        TwitchPage(page: page, step: step) { pages = [.providers] }
+            .onDisappear {
+                // Another step may be in front of this one.
+                if provider === page, pages.contains(.provider(step: 0)) { return }
+                page.closed()
+                if provider === page { provider = nil }
+            }
     }
 
     private var streams: some View {

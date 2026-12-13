@@ -93,10 +93,19 @@ final class PhoneAccountUITests: XCTestCase {
         last.tap()
         XCTAssertTrue(back.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Add Sumo day 3"].waitForExistence(timeout: 10))
-        back.tap()
+        // The bar's Back and the edge swipe return to the list, too.
+        app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(last.waitForExistence(timeout: 10))
         stays(last, at: place, app)
         _ = capture(app, "Find streams, back further down")
+        last.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Add Sumo day 3"].waitForExistence(timeout: 10))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        XCTAssertTrue(last.waitForExistence(timeout: 10))
+        stays(last, at: place, app)
+        XCTAssertFalse(back.exists)
 
         let search = app.textFields["Search streams"]
         for _ in 0..<8 where !(search.exists && search.isHittable) { app.swipeDown() }
@@ -148,7 +157,8 @@ final class PhoneAccountUITests: XCTestCase {
         _ = capture(app, "Twitch, connected")
         findStreams(app)
 
-        // Back to the streams screen, which chooses and plays it.
+        // Back leaves the page from a search, as on Android: to the streams
+        // screen, which chooses and plays it.
         for _ in 0..<2 { app.navigationBars.buttons.firstMatch.tap() }
         let a = app.descendants(matching: .any)["Assign MidnightSumo to feed A"]
         XCTAssertTrue(a.waitForExistence(timeout: 10))

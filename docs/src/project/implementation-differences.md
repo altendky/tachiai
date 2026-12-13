@@ -367,7 +367,9 @@ surfaces.
 
 The iPhone/iPad app, in `apps/apple` (its `README.md` describes the parts), has
 the streams screen, the Providers list, a Twitch provider's page with its
-account, Add link and Find streams, the viewer, and the Open-source licenses pages. Its
+account, Add link and Find streams, the viewer, and the Open-source licenses pages.
+There, a listing opened from another is one more page of the system's navigation,
+so that its Back and edge swipe return to the list first, as Android's Back does. Its
 Routes button is disabled, and its menu has no Screen sharing or Developer
 tools, because those pages do not exist there yet. Providers cannot be added,
 deleted, renamed or reordered, and ABEMA's row does not open. A Twitch

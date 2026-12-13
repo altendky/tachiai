@@ -4,19 +4,21 @@ import TachiaiHost
 
 /// A Twitch provider's page (Android's `StreamManagementScreen` with its
 /// provider header). Its name, routes and text settings come later (#1607).
+/// A listing opened from another shows the page once more, as its next step,
+/// so that Back and the edge swipe return from it.
 struct TwitchPage: View {
-    @State private var page: ProviderPage
+    private let page: ProviderPage
+    private let step: Int
     private let close: () -> Void
 
-    @Environment(\.inForeground) private var foreground
-    /// The notice the user dismissed.
-    @State private var dismissed: String?
-    @State private var places = ListingPlaces()
+    @State private var places: ListingPlaces
     @State private var height: CGFloat = 0
 
-    init(page: ProviderPage, close: @escaping () -> Void) {
-        _page = State(initialValue: page)
+    init(page: ProviderPage, step: Int, close: @escaping () -> Void) {
+        self.page = page
+        self.step = step
         self.close = close
+        _places = State(initialValue: ListingPlaces(step: step))
     }
 
     var body: some View {
@@ -33,11 +35,12 @@ struct TwitchPage: View {
                     Color.clear.onChange(of: area.size.height, initial: true) { _, now in height = now }
                 }
             }
-            .onChange(of: page.streams.map { ListingPlaces.Shown($0) }, initial: true) { _, now in places.show(now) }
-            .onChange(of: places.moves) {
-                // Once the new listing is laid out.
-                Task { scroll.scrollTo(ListingPlace.place, anchor: .top) }
+            .onChange(of: page.streams.map { ListingPlaces.Shown($0, listing: $0.listing(at: step).id) }, initial: true) { _, now in
+                places.show(now)
             }
+            .onChange(of: places.moves) { arrive(scroll) }
+            // It may have moved behind a later step.
+            .onAppear { if places.pending { arrive(scroll) } }
             // Only this page's own Connect shows a code: bring it into view.
             .onChange(of: page.account.activation) { before, now in
                 if before == nil, now != nil { withAnimation { scroll.scrollTo(TwitchAccountSection.activation) } }
@@ -45,11 +48,10 @@ struct TwitchPage: View {
         }
         .overlay(alignment: .top) { if let streams = page.streams { StreamsProgress(streams: streams) } }
         .safeAreaInset(edge: .bottom) {
-            if let streams = page.streams, let notice = streams.notice, notice != dismissed {
-                NoticeBar(streams: streams, text: notice) { dismissed = notice }
+            if let streams = page.streams, streams.steps == step, let notice = streams.notice, !streams.noticeDismissed {
+                NoticeBar(streams: streams, text: notice)
             }
         }
-        .onChange(of: page.streams?.notice) { _, notice in if notice != dismissed { dismissed = nil } }
         .page(page.names?.primary ?? settingsText(line: .providerDetails).render())
         // An accepted change holds the page until it is saved.
         .navigationBarBackButtonHidden(page.holds)
@@ -57,17 +59,30 @@ struct TwitchPage: View {
             if page.holds {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        Task { if await page.close() { close() } }
+                        leave()
                     } label: {
                         Image(systemName: "chevron.backward")
                     }
-                    .accessibilityLabel(settingsText(line: .backToProviders).render())
+                    .accessibilityLabel(
+                        settingsText(line: page.streams?.listing(at: step).backLabel ?? .backToProviders).render())
                     .disabled(page.leaving)
                 }
             }
         }
-        .task(id: foreground) { if foreground { await page.enter() } else { page.leave() } }
-        .onDisappear { page.closed() }
+    }
+
+    /// Back, while an accepted change is being saved.
+    private func leave() {
+        guard step == 0 else {
+            page.streams?.back()
+            return
+        }
+        Task { if await page.close() { close() } }
+    }
+
+    /// Goes to the listing's place, once it is laid out.
+    private func arrive(_ scroll: ScrollViewProxy) {
+        Task { scroll.scrollTo(ListingPlace.place, anchor: .top) }
     }
 
     private var sections: some View {
@@ -90,7 +105,7 @@ struct TwitchPage: View {
             }
             if let streams = page.streams {
                 ConfiguredStreamsSection(streams: streams)
-                FindStreamsSection(streams: streams, places: places)
+                FindStreamsSection(streams: streams, step: step, places: places)
                     .id(ObjectIdentifier(streams))
             }
         }
@@ -149,7 +164,6 @@ private struct TwitchAccountSection: View {
 
 private struct ConfiguredStreamsSection: View {
     let streams: StreamManagement
-    @State private var adding = false
     /// The stream whose removal is asked about.
     @State private var removing: StreamManagement.Row?
     @State private var asking = false
@@ -171,8 +185,6 @@ private struct ConfiguredStreamsSection: View {
                 }
             }
         }
-        .onChange(of: streams.link != nil) { _, open in adding = open }
-        .sheet(isPresented: $adding, onDismiss: { streams.dismissLink() }) { AddLinkSheet(streams: streams) }
         .alert(settingsText(line: .removeStreamQuestion).render(), isPresented: $asking, presenting: removing) { row in
             Button(settingsText(line: .remove).render(), role: .destructive) {
                 if streams.actions { streams.remove(row.id) }
@@ -231,7 +243,7 @@ private struct ConfiguredStreamRow: View {
 
 /// Add by link. Its text is never saved: an address may hold a secret until
 /// the core has read it.
-private struct AddLinkSheet: View {
+struct AddLinkSheet: View {
     let streams: StreamManagement
     @State private var text = ""
 
@@ -309,7 +321,6 @@ private struct StreamsProgress: View {
 private struct NoticeBar: View {
     let streams: StreamManagement
     let text: String
-    let dismiss: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -321,7 +332,7 @@ private struct NoticeBar: View {
                     .frame(minHeight: 48)
                     .disabled(!streams.canRetry)
             }
-            if streams.canDismissNotice { IconButton(icon: "xmark", label: .dismissStreamNotice, action: dismiss) }
+            if streams.canDismissNotice { IconButton(icon: "xmark", label: .dismissStreamNotice) { streams.dismissNotice() } }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)

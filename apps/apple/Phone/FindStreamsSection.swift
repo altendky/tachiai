@@ -3,15 +3,14 @@ import TachiaiCore
 import TachiaiHost
 
 /// Find streams, below the configured streams: the account's lists, a search
-/// and the shown listing (Android's `StreamManagementScreen`).
+/// and the listing of the page's step (Android's `StreamManagementScreen`).
 struct FindStreamsSection: View {
-    let streams: StreamManagement
+    @Bindable var streams: StreamManagement
+    let step: Int
     let places: ListingPlaces
 
-    /// What is searched for. It is never saved.
-    @State private var text = ""
-
     var body: some View {
+        let shown = streams.listing(at: step)
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 SettingsSection(title: settingsText(line: .findStreams).render(), help: streams.findHelp)
@@ -24,40 +23,39 @@ struct FindStreamsSection: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 Color.clear
                     .frame(height: 0)
-                    .onAppear { streams.appeared(nil) }
-                    .id(streams.listing)
-                heading
-                if let empty = streams.empty { Text(empty) }
-                ForEach(streams.entries) { listed in
+                    .onAppear { streams.appeared(shown) }
+                    .id(shown.id)
+                heading(shown)
+                if let empty = streams.empty(shown) { Text(empty) }
+                ForEach(streams.entries(shown)) { listed in
                     ListedRow(streams: streams, listed: listed)
                         .onAppear { streams.appeared(listed) }
                 }
-                if let end = streams.end { ending(end) }
+                if let end = streams.end(shown) { ending(end) }
             }
         }
-        .onChange(of: streams.privacy) { text = "" }
     }
 
     private var search: some View {
         HStack(spacing: 0) {
-            TextField(settingsText(line: .searchStreams).render(), text: $text)
+            TextField(settingsText(line: .searchStreams).render(), text: $streams.searched)
                 .textFieldStyle(.roundedBorder)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
-                .onSubmit { streams.search(text) }
+                .onSubmit { streams.search(streams.searched) }
                 .disabled(!streams.canTypeSearch)
-                .limited($text, to: Int(catalogLimits().searchUnits))
-            IconButton(icon: "magnifyingglass", label: .searchStreams) { streams.search(text) }
-                .disabled(!streams.canSearch(text))
+                .limited($streams.searched, to: Int(catalogLimits().searchUnits))
+            IconButton(icon: "magnifyingglass", label: .searchStreams) { streams.search(streams.searched) }
+                .disabled(!streams.canSearch(streams.searched))
         }
     }
 
     @ViewBuilder
-    private var heading: some View {
-        if let heading = streams.heading {
+    private func heading(_ shown: FindStreamsListing) -> some View {
+        if let heading = streams.heading(shown) {
             HStack(spacing: 0) {
-                if let back = streams.backLabel {
+                if let back = shown.backLabel {
                     IconButton(icon: "chevron.backward", label: back) { streams.back() }
                 }
                 Text(heading)

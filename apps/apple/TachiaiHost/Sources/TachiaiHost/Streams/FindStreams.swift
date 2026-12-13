@@ -19,6 +19,7 @@ extension StreamManagement {
     /// An entry of the shown listing. `result` says what its row shows.
     public struct Listed: Equatable, Sendable, Identifiable {
         public let id: String
+        let listing: Int64
         let index: Int
         let entry: FindStreamsEntry
     }
@@ -81,14 +82,24 @@ extension StreamManagement {
     /// Changes whenever a typed search has to be forgotten.
     public var privacy: Int64 { session.privacy }
 
-    // MARK: The listing
+    // MARK: The listings
 
-    /// Which listing is shown: the page keeps its scroll position under this.
-    public var listing: Int64 { session.shown.id }
+    /// The listing the last of the page's steps shows.
+    public var shown: FindStreamsListing { session.shown }
 
-    /// The listing's heading, when it has one.
-    public var heading: String? {
-        let shown = session.shown
+    /// How many listings Back returns through before it leaves the page.
+    public var steps: Int { session.parents.count }
+
+    /// The listing of one of the page's steps: 0 is the page's own, and each
+    /// further one was opened from the one before it. A step that Back has
+    /// left keeps its listing while it goes off screen.
+    public func listing(at step: Int) -> FindStreamsListing {
+        if step < steps { return session.parents[step] }
+        return step == steps ? shown : left ?? shown
+    }
+
+    /// A listing's heading, when it has one.
+    public func heading(_ shown: FindStreamsListing) -> String? {
         if let heading = shown.heading { return heading }
         if let parent = shown.query.parent {
             return catalogChildHeadingText(headingPrefix: children(parent)?.headingPrefix, title: parent.identity).render()
@@ -97,20 +108,18 @@ extension StreamManagement {
         return shown.backLabel == nil ? nil : settingsText(line: .findStreams).render()
     }
 
-    /// Goes back to the listing this one was opened from.
-    public var backLabel: SettingsLine? { session.shown.backLabel }
-
     /// The listing was read and has nothing.
-    public var empty: String? {
-        guard !session.loading, session.shown.failure == nil, session.streams != nil, session.shown.entries.isEmpty else { return nil }
+    public func empty(_ shown: FindStreamsListing) -> String? {
+        guard !session.loading, shown.failure == nil, session.streams != nil, shown.entries.isEmpty else { return nil }
         return catalogNoticeText(notice: .noItems).render()
     }
 
-    public var entries: [Listed] {
-        session.shown.entries.enumerated().map { index, entry in
+    public func entries(_ shown: FindStreamsListing) -> [Listed] {
+        shown.entries.enumerated().map { index, entry in
             let key = entry.key
             return Listed(
-                id: "\(session.shown.id):\(key.provider):\(key.kind):\(key.identity):\(key.intent)", index: index, entry: entry)
+                id: "\(shown.id):\(key.provider):\(key.kind):\(key.identity):\(key.intent)", listing: shown.id, index: index,
+                entry: entry)
         }
     }
 
@@ -127,10 +136,10 @@ extension StreamManagement {
     /// The next page is being read; the rows stay usable.
     public var readingPage: Bool { session.shown.requested != nil }
 
-    public var end: End? {
-        switch tail {
+    public func end(_ shown: FindStreamsListing) -> End? {
+        switch tail(shown) {
         case .failed(let failure, let retry):
-            return End(text: Self.text(pageFailure ?? FindStreamsFailure(failure: failure, retryAtMs: nil)), failed: true, retry: retry)
+            return End(text: Self.text(pageFailure(shown) ?? FindStreamsFailure(failure: failure, retryAtMs: nil)), failed: true, retry: retry)
         case .ended(let end): return End(text: catalogPageEndText(end: end).render(), failed: false, retry: false)
         default: return nil
         }
@@ -139,13 +148,12 @@ extension StreamManagement {
     public var canRetryPage: Bool { actions && due(session.shown.failure) }
 
     /// The next page's failure, with its time to try again.
-    var pageFailure: FindStreamsFailure? {
-        session.shown.failure.flatMap { $0.failure == session.shown.pageFailure ? $0 : nil }
+    func pageFailure(_ shown: FindStreamsListing) -> FindStreamsFailure? {
+        shown.failure.flatMap { $0.failure == shown.pageFailure ? $0 : nil }
     }
 
-    private var tail: CatalogPageTail {
-        let shown = session.shown
-        return catalogPageTail(
+    private func tail(_ shown: FindStreamsListing) -> CatalogPageTail {
+        catalogPageTail(
             state: CatalogPageState(
                 keys: shown.entries.map(\.key), nextCursor: shown.nextCursor, truncated: shown.truncated, rebuild: nil,
                 requested: shown.requested, failed: shown.pageFailure))
@@ -174,25 +182,33 @@ extension StreamManagement {
         guard actions, let stream = session.streams?.first(where: { $0.id == row.id }) else { return }
         apply(.children(key: stream.entry.key))
     }
+    /// Returns to the listing the shown one was opened from.
     public func back() { apply(.back) }
+    /// The user left every step after `step`.
+    public func back(to step: Int) {
+        for _ in 0..<max(0, steps - step) { back() }
+    }
     public func add(_ listed: Listed) { apply(.add(entry: listed.entry)) }
     public func retryPage() { apply(.retryPage(nowMs: nowWallMs())) }
 
     // MARK: The next page
 
-    /// `listed` came on screen; nil is the listing's beginning. The next page
-    /// is read once the user is near the listing's end.
-    public func appeared(_ listed: Listed?) {
-        let index = listed?.index ?? -1
-        if let reached, reached.listing == listing, reached.index >= index { return }
-        reached = (listing, index)
+    /// The beginning of a listing came on screen. The next page is read once
+    /// the user is near the listing's end.
+    public func appeared(_ shown: FindStreamsListing) { appeared(shown.id, -1) }
+    /// `listed` came on screen.
+    public func appeared(_ listed: Listed) { appeared(listed.listing, listed.index) }
+
+    private func appeared(_ listing: Int64, _ index: Int) {
+        if let reached = reached[listing], reached >= index { return }
+        reached[listing] = index
         readOn()
     }
 
     func readOn() {
-        guard actions, tail == .more, let reached, reached.listing == listing else { return }
-        let count = session.shown.entries.count
+        guard actions, tail(shown) == .more, let reached = reached[shown.id] else { return }
+        let count = shown.entries.count
         let near = count == 0 ? -1 : max(0, count - Int(catalogLimits().nearEndEntries))
-        if reached.index >= near { apply(.nearEnd) }
+        if reached >= near { apply(.nearEnd) }
     }
 }

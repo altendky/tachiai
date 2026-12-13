@@ -21,7 +21,7 @@ final class ListingPlacesTests: XCTestCase {
         show(1)
     }
 
-    func testAListingStartsAtTheControlsAndBackReturns() async {
+    func testAListingStartsAtTheControls() async {
         XCTAssertEqual(places.moves, 0)
         XCTAssertNil(places.leastHeight(600))
         places.scrolled(to: 950)
@@ -32,13 +32,35 @@ final class ListingPlacesTests: XCTestCase {
         // The page is still on its way: that is no scrolling by the user.
         places.scrolled(to: 350)
         XCTAssertEqual(places.leastHeight(600), 1000)
-        arrive()
-        // A stream was added meanwhile, which the page allowed for.
+        XCTAssertTrue(places.pending)
+        // A stream was added meanwhile, which the page allows for.
         places.controls(at: 472)
         XCTAssertEqual(places.place, 472)
         arrive()
-        show(1)
+        XCTAssertFalse(places.pending)
+    }
+
+    func testAPageOpenedFromAListingStartsAtTheControls() async {
+        for shownFirst in [true, false] {
+            let places = ListingPlaces(step: 1)
+            let shown = ListingPlaces.Shown(streams: ObjectIdentifier(streams), privacy: 0, listing: 2)
+            places.scrolled(to: 0)
+            if shownFirst { places.show(shown) }
+            places.controls(at: 400)
+            if !shownFirst { places.show(shown) }
+            XCTAssertEqual(places.place, 400)
+            XCTAssertEqual(places.leastHeight(600), 1000)
+            places.scrolled(to: 400)
+            XCTAssertFalse(places.pending)
+        }
+    }
+
+    func testAStepBackFindsItsPlaceThoughAStreamWasAdded() async {
+        // Its listing stayed the same while another page was in front of it.
+        places.scrolled(to: 950)
+        places.controls(at: 472)
         XCTAssertEqual(places.place, 1022)
+        XCTAssertEqual(places.moves, 1)
     }
 
     func testTheSpaceBelowAShortListGoesAsTheUserScrollsUp() async {
@@ -73,13 +95,10 @@ final class ListingPlacesTests: XCTestCase {
         XCTAssertEqual(places.moves, 1)
         XCTAssertNil(places.leastHeight(600))
         arrive()
-        // The same listing, and what was left is forgotten.
+        // The same listing.
         places.scrolled(to: 500)
         show(2, privacy: 2)
         XCTAssertEqual(places.moves, 2)
-        arrive()
-        show(1, privacy: 2)
-        XCTAssertEqual(places.place, 400)
     }
 
     func testANewReadingOfThePageShowsItsTop() async {

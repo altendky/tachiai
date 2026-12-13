@@ -33,13 +33,10 @@ public actor TwitchAccounts: TwitchAccess {
     func account(_ instance: String) -> TwitchAccount {
         if let account = accounts[instance] { return account }
         let account = TwitchAccount(
-            grants: grants(instance), exchange: exchange, clock: clock, policy: policy, foreground: foreground)
+            grants: TwitchGrantStore(instance: instance, records: records, wallMs: clock.wallMs), exchange: exchange,
+            clock: clock, policy: policy, foreground: foreground)
         accounts[instance] = account
         return account
-    }
-
-    private func grants(_ instance: String) -> TwitchGrantStore {
-        TwitchGrantStore(instance: instance, records: records, wallMs: clock.wallMs)
     }
 
     /// Whether the app is on screen. Away, no account is checked.
@@ -70,8 +67,9 @@ public actor TwitchAccounts: TwitchAccess {
     /// The connected user, for the lists only they can read.
     func holder(_ instance: String) async throws(TwitchAccessRefusal) -> TwitchHolder {
         let token = try await token(for: instance, refused: nil, playback: false)
+        let grants = TwitchGrantStore(instance: instance, records: records, wallMs: clock.wallMs)
         // Another record may have replaced the token's meanwhile.
-        guard case .pair(let pair)? = try? await grants(instance).read(), pair.access == token else {
+        guard case .pair(let pair)? = try? await grants.read(), pair.access == token else {
             throw TwitchAccessRefusal(.loginUnavailable)
         }
         return TwitchHolder(userId: pair.userId, generation: pair.generation, token: token)

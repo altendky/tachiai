@@ -616,7 +616,7 @@ private final class SigninExtensionProbe: NSObject, WKWebExtensionControllerDele
       "name": "Tachiai sign-in spike",
       "description": "Observes one made-up header on a local page.",
       "version": "1.0",
-      "background": { "service_worker": "background.js" },
+      "background": { "scripts": ["background.js"], "persistent": false },
       "permissions": ["webRequest", "nativeMessaging"],
       "host_permissions": ["http://127.0.0.1/*"]
     }
@@ -625,6 +625,7 @@ private final class SigninExtensionProbe: NSObject, WKWebExtensionControllerDele
     /// Sends only comparisons and counts, never a header value.
     private static let background = """
     const send = message => browser.runtime.sendNativeMessage('spike', message);
+    send({ event: 'ready', api: typeof browser.webRequest });
     const listen = (event, name) => event.addListener(details => {
       const headers = details.requestHeaders || [];
       const header = headers.find(item => item.name.toLowerCase() === 'authorization');
@@ -640,13 +641,15 @@ private final class SigninExtensionProbe: NSObject, WKWebExtensionControllerDele
     }, { urls: ['http://127.0.0.1/*'] }, ['requestHeaders']);
     listen(browser.webRequest.onBeforeSendHeaders, 'onBeforeSendHeaders');
     listen(browser.webRequest.onSendHeaders, 'onSendHeaders');
-    send({ event: 'ready' });
+    send({ event: 'listening' });
     """
 
     private let guardian = SigninGuard { url, _, _ in url.hasPrefix(SigninLoopback.origin + "/") }
     private var controller: WKWebExtensionController?
     private var tab: Tab?
-    private var ready = false
+    private var ready = "no"
+    private var listening = false
+    private var loading = "pending"
     private var observed: [String] = []
     private var outside = 0
 
@@ -692,10 +695,19 @@ private final class SigninExtensionProbe: NSObject, WKWebExtensionControllerDele
             controller.didFocusWindow(window)
 
             line("window and tab announced")
-            try await context.loadBackgroundContent()
-            line("background loaded")
-            for _ in 0..<50 where !ready { await pause(100) }
-            line("background ready message \(ready)")
+            // Not awaited: in the iOS 26.5 Simulator this never returned for a
+            // service worker, so the manifest uses a background page instead.
+            Task { [weak self] in
+                do {
+                    try await context.loadBackgroundContent()
+                    self?.loading = "loaded"
+                } catch {
+                    self?.loading = errorCode(error)
+                }
+            }
+            for _ in 0..<100 where !listening { await pause(100) }
+            line("background \(loading), webRequest \(ready), listening \(listening)"
+                + ", errors [\(context.errors.map(errorCode).joined(separator: ","))]")
 
             view.load(URLRequest(url: URL(string: SigninLoopback.origin + "/header.html?slot=extension")!))
             for _ in 0..<100 where server.report("extension") == nil { await pause(100) }
@@ -723,7 +735,11 @@ private final class SigninExtensionProbe: NSObject, WKWebExtensionControllerDele
         defer { replyHandler(nil, nil) }
         guard let values = message as? [String: Any], let event = values["event"] as? String else { return }
         if event == "ready" {
-            ready = true
+            ready = values["api"] as? String ?? "unknown"
+            return
+        }
+        if event == "listening" {
+            listening = true
             return
         }
         guard values["host"] as? String == "127.0.0.1" else {

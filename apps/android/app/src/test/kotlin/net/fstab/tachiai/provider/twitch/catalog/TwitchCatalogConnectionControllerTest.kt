@@ -78,7 +78,8 @@ class TwitchCatalogConnectionControllerTest {
         var validationStatus = 200
         var onValidation: () -> Unit = {}
         var onClose: () -> Unit = {}
-        var closed = false
+        var onRevoke: () -> Unit = {}
+        @Volatile var closed = false
         var ownerFailure = false
         // Legacy recreation cases reuse this fixture after close; that flag
         // records teardown, not the admission of a newly created binding.
@@ -110,15 +111,15 @@ class TwitchCatalogConnectionControllerTest {
                     "scopes" to listOf(TWITCH_CATALOG_SCOPE), "expires_in" to 3600) + validationOverrides)
             }
             override fun refresh(refreshToken: String): DeviceAuthResponse = error("No refresh in this fixture")
-            override fun revoke(accessToken: String): DeviceAuthResponse { revoked.add(accessToken); return DeviceAuthResponse(200, emptyMap()) }
+            override fun revoke(accessToken: String): DeviceAuthResponse { revoked.add(accessToken); onRevoke(); return DeviceAuthResponse(200, emptyMap()) }
             override fun close() { onClose(); if (closeFailure) throw java.io.IOException("fixture-cleanup") }
         }
         override fun close() { closed = true }
         fun controller(scope: CoroutineScope, io: CoroutineDispatcher = Dispatchers.Unconfined,
             wait: suspend (Long) -> Unit = { clock += it }, diagnostics: FailureReporter = FailureReporter.NONE,
-            debugLog: (String) -> Unit = {}) =
+            debugLog: (String) -> Unit = {}, signInEndMs: Long = 5_000) =
             TwitchCatalogConnectionController(this, selected, session(), scope, io, { clock }, wait,
-                initiallyForeground = true, diagnostics = diagnostics, debugLog = debugLog)
+                initiallyForeground = true, diagnostics = diagnostics, debugLog = debugLog, signInEndMs = signInEndMs)
     }
     private suspend fun idle(controller: TwitchCatalogConnectionController) = withTimeout(5_000) {
         controller.state.first { !it.busy && it.ready }
@@ -532,7 +533,30 @@ class TwitchCatalogConnectionControllerTest {
         assertEquals(listOf("connected-access"), fixture.revoked.toList())
         controller.close()
     }
-    @Test fun anApprovedSignInDoesNotExpireWhileItWaitsForARefreshOfTheEarlierAccount() = runBlocking {
+    // The page leaves the screen for good while the dropped sign-in ends.
+    @Test fun aPageClosedAfterCancelLetsTheUnsavedTokensRevocationFinishWithinItsLimit() = runBlocking {
+        for (answered in listOf(true, false)) {
+            val fixture = Fixture()
+            fixture.saveProviderBounded()
+            fixture.pollOverrides = mapOf("access_token" to "connected-access", "refresh_token" to "connected-refresh")
+            val entered = CountDownLatch(1); val release = CountDownLatch(1)
+            fixture.onRevoke = { entered.countDown(); release.await(5, TimeUnit.SECONDS) }
+            val page = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val controller = fixture.controller(page, Dispatchers.IO, signInEndMs = if (answered) 5_000 else 100)
+            idle(controller)
+            val saved = fixture.storage.bytes!!.copyOf()
+            fixture.beforeTheSignInIsSaved { controller.cancel(); controller.close(); page.cancel() }
+            try {
+                controller.connect()
+                assertTrue("The token was not revoked", withContext(Dispatchers.IO) { entered.await(5, TimeUnit.SECONDS) })
+                assertEquals(listOf("connected-access"), fixture.revoked.toList())
+                if (answered) { delay(50); assertFalse(fixture.closed); release.countDown() }
+                withTimeout(5_000) { while (!fixture.closed) delay(1) }
+                assertArrayEquals(saved, fixture.storage.bytes)
+            } finally { release.countDown() }
+        }
+    }
+    @Test fun theSignInsTimeLimitAlreadyEndedWithItsApproval() = runBlocking {
         val fixture = Fixture()
         fixture.saveProviderBounded()
         val controller = fixture.controller(this)

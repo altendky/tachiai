@@ -39,7 +39,7 @@ public final class ProviderPages {
     /// One Twitch instance's page.
     public func page(_ instance: String) -> ProviderPage {
         ProviderPage(instance: instance, accounts: accounts, records: records, wallMs: wallMs) { [exchange, accounts, wallMs] in
-            TwitchCatalog(instance: instance, accounts: accounts, exchange: exchange, wallMs: wallMs)
+            TwitchCatalog(instance: instance, accounts: accounts, exchange: exchange, checksAccount: $0, wallMs: wallMs)
         }
     }
 }
@@ -103,7 +103,8 @@ public final class ProviderPage {
     @ObservationIgnored private let accounts: TwitchAccounts
     @ObservationIgnored private let records: RecordStore
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
-    @ObservationIgnored private let catalog: () -> TwitchCatalog
+    /// The catalog, and whether reading its access checks the account.
+    @ObservationIgnored private let catalog: (Bool) -> TwitchCatalog
     @ObservationIgnored private var reads = 0
     @ObservationIgnored private var acting = false
     /// Whether the account is checked again once that action ended.
@@ -112,7 +113,7 @@ public final class ProviderPage {
 
     init(
         instance: String, accounts: TwitchAccounts, records: RecordStore, wallMs: @escaping @Sendable () -> Int64,
-        catalog: @escaping () -> TwitchCatalog
+        catalog: @escaping (Bool) -> TwitchCatalog
     ) {
         self.instance = instance
         self.accounts = accounts
@@ -201,7 +202,7 @@ public final class ProviderPage {
                 message = settingsText(line: .chooseRouteToUse).render()
                 return
             }
-            let streams = StreamManagement(instance: saved, catalog: catalog(), records: records, wallMs: wallMs)
+            let streams = StreamManagement(instance: saved, catalog: catalog(checksAccount), records: records, wallMs: wallMs)
             self.streams = streams
             message = nil
             streams.load()

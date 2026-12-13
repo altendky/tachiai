@@ -315,7 +315,7 @@ internal class TwitchCatalogMaintenanceCoordinator(
     private fun perform(value: Flight) {
         fun allowed(): Boolean {
             // Also a check stopped before its worker could be told. A refresh
-            // that began is not stopped, and its pair is for every holder.
+            // that began is not stopped, so its pair may still be handed out.
             if (value.stopped && !value.finishes) return false
             if (!timeCurrent(value) || !canPublishLocally || !interested(value)) return false
             if (!timeCurrent(value) || !canPublishLocally) return false

@@ -23,14 +23,14 @@ final class ProviderPageTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private func open(_ server: FakeAccountServer, _ steps: [FakeTwitch.Step] = []) async -> TwitchAccounts {
+    private func open(_ server: FakeAccountServer, _ steps: [FakeTwitch.Step] = [], settles: Bool = true) async -> TwitchAccounts {
         let records = RecordStore(directory: directory, keys: keys)
         let accounts = TwitchAccounts(records: records, exchange: server, clock: clock.clock)
         await accounts.setForeground(true)
         api = FakeTwitch(steps)
         page = ProviderPages(accounts: accounts, records: records, api: api, clock: clock.clock).page(twitch.id)
         await page.enter()
-        await settle()
+        if settles { await settle() }
         return accounts
     }
 
@@ -146,6 +146,32 @@ final class ProviderPageTests: XCTestCase {
         after = await server.count(.validate)
         XCTAssertEqual(after, before + 1)
         XCTAssertNil(page.account.progressLine)
+    }
+
+    /// The first check after a launch: no earlier one says what is allowed.
+    func testCancellingTheFirstCheckAfterALaunchSendsNoOther() async {
+        let server = FakeAccountServer()
+        _ = await open(server)
+        await connect()
+        page.closed()
+        let before = await server.count(.validate)
+        await server.next(.validate, .heldBefore)
+        _ = await open(server, settles: false)
+        await eventually { await server.holds == 1 }
+        page.cancel()
+        await settle()
+        try? await Task.sleep(for: .milliseconds(50))
+        let after = await server.count(.validate)
+        XCTAssertEqual(after, before)
+        XCTAssertTrue(page.account.saved)
+        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .needsValidation).render())
+        XCTAssertEqual(page.streams?.canRefresh, false)
+        XCTAssertEqual(page.streams?.canAddLink, true)
+
+        page.validate()
+        await settle()
+        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+        XCTAssertEqual(page.streams?.canRefresh, true)
     }
 
     func testCancellingASignInChecksTheEarlierAccountAgain() async {

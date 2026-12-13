@@ -99,6 +99,9 @@ internal class TwitchCatalogConnectionController(
     initiallyForeground: Boolean = false,
     private val diagnostics: FailureReporter = FailureReporter.NONE,
     private val debugLog: (String) -> Unit = { Log.d(DiagnosticTag.TWITCH_ACCOUNT.logTag, it) },
+    // How long a closed page's sign-in may take to end: a refresh it waits
+    // for, then its own token's revocation.
+    private val signInEndMs: Long = 60_000,
 ) : AutoCloseable {
     private val lock = Any()
     private val mutable = MutableStateFlow(TwitchCatalogConnectionState(owner.name, owner.routeTitle))
@@ -108,6 +111,8 @@ internal class TwitchCatalogConnectionController(
     private val active = AtomicReference<TwitchCatalogTransport?>()
     private var operation: Job? = null
     private var resumeJob: Job? = null
+    // One child for each sign-in until it, and its token's revocation, ended.
+    private val signIns = SupervisorJob()
     private val adoptingMaintenance = AtomicBoolean()
     private val maintenanceObservation: AutoCloseable
     private data class MaintenanceSignal(val revision: Long, val began: Long)
@@ -246,10 +251,15 @@ internal class TwitchCatalogConnectionController(
     }
     fun connect() = start(TwitchCatalogConnectionOperation.CONNECT) { token ->
         // Twitch is asked to revoke an issued token this Connect did not keep,
-        // however it ended (#1245); Cancel does not stop that request.
+        // however it ended (#1245); Cancel does not stop that request, and
+        // the closing page waits for it.
+        val ending = Job(signIns)
         var issued: String? = null
         try { connect(token) { issued = it } }
-        finally { issued?.let { value -> CoroutineScope(SupervisorJob() + io).launch { runCatching { session.revokeUnsaved(value) } } } }
+        finally {
+            issued?.let { value -> CoroutineScope(SupervisorJob() + io).launch { runCatching { session.revokeUnsaved(value) } } }
+                .also { if (it == null) ending.complete() else it.invokeOnCompletion { ending.complete() } }
+        }
     }
     private suspend fun connect(token: Long, issued: (String) -> Unit) {
         val attempt = session.beginConnection()
@@ -382,6 +392,8 @@ internal class TwitchCatalogConnectionController(
         resumeJob?.cancel(); cancelOperation()
         CoroutineScope(SupervisorJob() + io).launch {
             TwitchCatalogConnectionWrites.await(owner.instanceId)
+            // The route and session a sign-in still needs to revoke its token.
+            withTimeoutOrNull(signInEndMs) { signIns.children.forEach { it.join() } }
             runCatching { session.close() }.onFailure { diagnostics.report(FailureStage.CATALOG_AUTH_CLEANUP, it) }
             runCatching { binding.close() }.onFailure { diagnostics.report(FailureStage.CATALOG_AUTH_CLEANUP, it) }
         }

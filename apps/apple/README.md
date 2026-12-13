@@ -115,6 +115,7 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | `Watch` | The feeds from Watch until playback stops |
 | `FeedTransport` | Plays, pauses and moves the prepared feeds: skips, Live, Start over, Back to live and Timing's adjustments |
 | `PairOffset` | The pair's offset: applied, undone, restored after a retry and saved. `WatchTiming.swift` carries it out on the feeds |
+| `JointStart` | One moment for both feeds to start at, when they are told to play together |
 | `WatchedPositions` | Where each replay was left, to resume there |
 | `ViewingMemory` | Where both are kept: the app's `RecordStore` |
 | `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`, its Timing and Status panels in `ViewerTiming.swift` and `ViewerStatusPanel.swift`. `Phone/ViewerScreen.swift` measures and draws it |
@@ -149,6 +150,13 @@ ffmpeg -f lavfi -i testsrc2=size=160x90:rate=5:duration=60 -f lavfi -i $sound:du
 
 The app's Debug builds take `-test-viewer <path>` to open the viewer on two
 copies of a replay file, which the UI test uses.
+
+`PairStartTrial` measures how far two feeds shift between being held and playing
+on, each started by itself and both by `JointStart`. The tests run it briefly;
+with `TEST_RUNNER_PAIR_START_ROUNDS=8` in `xcodebuild`'s environment they also
+run it whole, which takes a few minutes. On an iPhone, a Debug build launched
+with `-pair-start-trial 8` runs it on the replay, silent and dimmed, and leaves
+only numbers in `Documents/pair-start-trial.txt`, whose last line is "finished".
 
 ## Continuous integration
 

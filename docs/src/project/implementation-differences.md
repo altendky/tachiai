@@ -404,6 +404,12 @@ request. The core reads AVPlayer's clocks and errors (`av_player_sample`,
 interruption, where Android loses audio focus. AirPlay takes the whole screen,
 not one feed.
 
+Both feeds of a pair load what they start with and then start at one time on the
+device's clock (`JointStart`,
+[#1637](https://github.com/altendky/tachiai/issues/1637)), about 50 ms after they
+were told to. If one is not ready within a second, each starts by itself, as
+Android's two players always do.
+
 Library choices, feasibility gaps and proposed adapters remain in the
 [platform research](platforms.md) until implemented. Do not turn research
 assumptions into implemented behavior or approved UX exceptions.

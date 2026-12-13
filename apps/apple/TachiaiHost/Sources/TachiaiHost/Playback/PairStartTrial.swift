@@ -7,7 +7,7 @@ import TachiaiCore
 /// Simulator's tests and, unattended, on a phone, and writes only numbers.
 @MainActor
 public final class PairStartTrial {
-    private enum Way: String, CaseIterable {
+    public enum Way: String, CaseIterable, Sendable {
         case apart
         case joint
     }
@@ -29,6 +29,9 @@ public final class PairStartTrial {
         let bMs: Double
         /// The same a second later, when the player waits by itself again.
         let laterMs: Double
+        /// That shift on the streams' own clocks, if they have one: it tells
+        /// whether the content moved or only the player's count of it.
+        let laterDatesMs: Double?
         var shiftMs: Double { bMs - aMs }
     }
 
@@ -48,14 +51,14 @@ public final class PairStartTrial {
     /// Writes its lines to `report` as they come.
     public init(report: URL?) {
         self.report = report
-        line("clip way move: shift in ms, shift a second later, when A's and B's clocks ran")
+        line("clip way move: shift in ms, shift a second later, by the streams' clocks, when A's and B's ran")
     }
 
     /// Plays two of a clip `rounds` times each way, in turn, as both ways then
     /// meet the same conditions.
-    public func run(_ clip: String, _ media: FeedMedia, rounds: Int) async {
+    public func run(_ clip: String, _ media: FeedMedia, rounds: Int, ways: [Way] = Way.allCases) async {
         for round in 1...rounds {
-            for way in Way.allCases {
+            for way in ways {
                 do { try await measure(media, way, "\(clip) \(way.rawValue)") } catch {
                     line("\(clip) \(way.rawValue) round \(round) stopped: \(describe())")
                 }
@@ -84,7 +87,7 @@ public final class PairStartTrial {
         changed?()
     }
 
-    private func ms(_ value: Double) -> String { String(Int(value.rounded())) }
+    private nonisolated func ms(_ value: Double) -> String { String(Int(value.rounded())) }
 
     private func describe() -> String {
         FeedSide.both.map { side in
@@ -159,8 +162,15 @@ public final class PairStartTrial {
         return ((first + last) / 2 * 1000, other * 1000)
     }
 
+    /// How far A is ahead of B by the streams' own clocks.
+    private func dates() -> Double? {
+        guard let a = players[.a]?.player.currentItem?.currentDate(), let b = players[.b]?.player.currentItem?.currentDate()
+        else { return nil }
+        return a.timeIntervalSince(b) * 1000
+    }
+
     private func start(_ name: String) async throws -> Start {
-        let (held, told) = (times(), ContinuousClock.now)
+        let (held, heldDates, told) = (times(), dates(), ContinuousClock.now)
         /// When each clock ran: what passed less what it played.
         func started() -> (a: Double, b: Double) {
             let (now, passed) = (times(), (ContinuousClock.now - told) / .milliseconds(1))
@@ -172,9 +182,12 @@ public final class PairStartTrial {
         }
         let first = started()
         try await Task.sleep(for: .seconds(1))
-        let later = started()
-        let start = Start(name: name, aMs: first.a, bMs: first.b, laterMs: later.b - later.a)
-        line("\(name): \(ms(start.shiftMs)), \(ms(start.laterMs)), \(ms(start.aMs)) \(ms(start.bMs))")
+        let (later, laterDates) = (started(), dates())
+        let moved = heldDates.flatMap { held in laterDates.map { $0 - held } }
+        let start = Start(name: name, aMs: first.a, bMs: first.b, laterMs: later.b - later.a, laterDatesMs: moved)
+        line(
+            "\(name): \(ms(start.shiftMs)), \(ms(start.laterMs)), \(moved.map(ms) ?? "-"), "
+                + "\(ms(start.aMs)) \(ms(start.bMs))")
         return start
     }
 }

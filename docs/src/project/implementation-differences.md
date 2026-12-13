@@ -448,9 +448,9 @@ not one feed.
 
 Both feeds of a pair load what they start with and then start at one time on the
 device's clock (`JointStart`,
-[#1637](https://github.com/altendky/tachiai/issues/1637)), about 50 ms after they
-were told to. If one is not ready within a second, each starts by itself, as
-Android's two players always do.
+[#1637](https://github.com/altendky/tachiai/issues/1637)), 50 ms after the last
+one has loaded. If one is not ready within the core's `joint_start_ms`, a second,
+each starts by itself, as Android's two players always do.
 
 Library choices, feasibility gaps and proposed adapters remain in the
 [platform research](platforms.md) until implemented. Do not turn research

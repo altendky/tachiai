@@ -6,11 +6,11 @@ import XCTest
 @MainActor
 final class PairStartTrialTests: XCTestCase {
     func testFeedsStartTogether() async throws {
-        let starts = try await measure(rounds: 1, ways: [.joint]).starts
-        XCTAssertEqual(starts.count, 10)
+        let starts = await measure(rounds: 1, ways: [.joint]).starts
+        XCTAssertEqual(starts.count, 20)
         // One start may meet a busy machine.
-        let shifts = starts.map { abs($0.shiftMs) }.sorted()
-        XCTAssertLessThan(shifts[shifts.count / 2], 10, "\(shifts)")
+        let apart = starts.filter { $0.plannedMs == nil || abs($0.shiftMs) > 10 }
+        XCTAssertLessThanOrEqual(apart.count, 1, "\(apart)")
     }
 
     /// The whole measurement, both ways, for `TEST_RUNNER_PAIR_START_ROUNDS`.
@@ -18,18 +18,12 @@ final class PairStartTrialTests: XCTestCase {
         guard let rounds = ProcessInfo.processInfo.environment["PAIR_START_ROUNDS"].flatMap(Int.init), rounds > 0 else {
             throw XCTSkip("PAIR_START_ROUNDS is not set")
         }
-        _ = try await measure(rounds: rounds, ways: PairStartTrial.Way.allCases)
+        _ = await measure(rounds: rounds, ways: PairStartTrial.Way.allCases)
     }
 
-    private func measure(rounds: Int, ways: [PairStartTrial.Way]) async throws -> PairStartTrial {
+    private func measure(rounds: Int, ways: [PairStartTrial.Way]) async -> PairStartTrial {
         let trial = PairStartTrial(report: nil)
-        await trial.run("replay", FeedMedia(address: TestMedia.replay, kind: .replay), rounds: rounds, ways: ways)
-        for _ in 1...rounds {
-            // The live clip is too short for more than one round.
-            let server = try LiveServer(window: 30)
-            await trial.run("live", FeedMedia(address: try await server.start(), kind: .live), rounds: 1, ways: ways)
-            server.stop()
-        }
+        await trial.run(clips: TestMedia.directory, rounds: rounds, ways: ways)
         trial.finish()
         return trial
     }

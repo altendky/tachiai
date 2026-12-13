@@ -6,7 +6,7 @@ import TachiaiCore
 /// core's reading of what AVFoundation reports (`avPlayerSample`,
 /// `avPlayerFailure`).
 @MainActor
-public final class AVFeedPlayer: FeedPlayer {
+public final class AVFeedPlayer: FeedPlayer, JointFeed {
     public let player: AVPlayer
     public var changed: (() -> Void)?
 
@@ -29,10 +29,16 @@ public final class AVFeedPlayer: FeedPlayer {
     /// The start it was told to make and waits for; `starts` counts them.
     private var starting: Int?
     private var starts = 0
+    /// Runs while the player may not wait by itself yet after a shared start.
     private var settling: Task<Void, Never>?
+    /// Whether no start is being made, so that the feed may be moved.
+    private var startOver: Bool { starting == nil && settling == nil }
+    /// When it last started together with others, on the host's clock; none
+    /// when it started by itself.
+    private(set) var sharedStartS: Double?
 
     /// `joint` starts it at one moment with the other feeds that have it.
-    public init(_ media: FeedMedia, joint: JointStart? = nil) {
+    public init(_ media: FeedMedia, joint: JointStart?) {
         kind = media.kind
         self.joint = joint
         gateway = media.gateway
@@ -127,6 +133,8 @@ public final class AVFeedPlayer: FeedPlayer {
         }
         let control: AvPlayerControlStatus = switch player.timeControlStatus {
         case _ where starting != nil: .waitingToPlay
+        // It ran out right after a shared start and is started again.
+        case .paused where settling != nil && !ended: .waitingToPlay
         case .paused: .paused
         case .playing: .playing
         case .waitingToPlayAtSpecifiedRate: .waitingToPlay
@@ -230,7 +238,7 @@ public final class AVFeedPlayer: FeedPlayer {
             endStart()
             player.pause()
         } else if let joint, player.timeControlStatus == .paused {
-            guard starting == nil else { return true }
+            guard startOver else { return true }
             starts += 1
             starting = starts
             joint.ask(self, start: starts)
@@ -242,13 +250,17 @@ public final class AVFeedPlayer: FeedPlayer {
 
     // MARK: Starting with another feed
 
-    /// Whether it still waits for this start.
+    var hostNowS: Double { CMClock.hostTimeClock.time.seconds }
+
     func awaits(_ start: Int) -> Bool { starting == start && usable }
 
-    /// Loads what it starts with; whether it did.
     func preroll() async -> Bool {
-        guard starting != nil, usable, player.status == .readyToPlay, item.status == .readyToPlay, player.rate == 0
-        else { return false }
+        // It starts with what is where it is sent.
+        while seeks > 0, usable, starting != nil {
+            do { try await Task.sleep(for: .milliseconds(5)) } catch { return false }
+        }
+        guard !Task.isCancelled, starting != nil, usable else { return false }
+        guard player.status == .readyToPlay, item.status == .readyToPlay, player.rate == 0 else { return false }
         return await withCheckedContinuation { answer in
             player.preroll(atRate: player.defaultRate) { @Sendable done in answer.resume(returning: done) }
         }
@@ -256,28 +268,35 @@ public final class AVFeedPlayer: FeedPlayer {
 
     func cancelPreroll() { player.cancelPendingPrerolls() }
 
-    /// Plays from `time` on the host's clock, or as soon as it can.
-    func start(at time: CMTime?) {
+    func start(atS time: Double?) {
+        endSettling()
         starting = nil
+        sharedStartS = time
         guard let time else { return player.play() }
         // A player that waits by itself takes no time to start at. It waits
         // again soon after, so that it plays on by itself once it ran out.
         player.automaticallyWaitsToMinimizeStalling = false
-        player.setRate(player.defaultRate, time: .invalid, atHostTime: time)
+        player.setRate(
+            player.defaultRate, time: .invalid, atHostTime: CMTime(seconds: time, preferredTimescale: 1_000_000_000))
         settling = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled, let self else { return }
-            player.automaticallyWaitsToMinimizeStalling = true
+            endSettling()
             // It stopped if it ran out meanwhile. Nobody paused it, as that ends
             // this task.
             if player.rate == 0, usable, !ended { player.play() }
         }
-        changed?()
     }
+
+    func started() { changed?() }
 
     private func endStart() {
         if starting != nil { player.cancelPendingPrerolls() }
         starting = nil
+        endSettling()
+    }
+
+    private func endSettling() {
         settling?.cancel()
         settling = nil
         player.automaticallyWaitsToMinimizeStalling = true
@@ -343,7 +362,8 @@ public final class AVFeedPlayer: FeedPlayer {
     /// A playing feed whose footage is no longer listed goes on at the oldest
     /// that is, instead of failing behind live.
     private func resumeWhenStale() {
-        guard seeks == 0, let sample = avPlayerSample(reading: raw), let positionMs = sample.positionMs else { return }
+        guard seeks == 0, startOver else { return }
+        guard let sample = avPlayerSample(reading: raw), let positionMs = sample.positionMs else { return }
         if sample.playing { playedSinceSeek = true }
         let resume = staleLiveResume(
             positionMs: positionMs, bufferedMs: sample.bufferedMs, durationMs: sample.durationMs,

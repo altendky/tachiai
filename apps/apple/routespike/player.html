@@ -61,6 +61,12 @@
   }
   function setVolume(value) { video.volume = value; return video.volume; }
   function setMuted(value) { video.muted = value; return video.muted; }
+  // The page's own audio type, a web standard: "ambient" asks to mix.
+  function setSessionType(value) {
+    if (!navigator.audioSession) return "unsupported";
+    navigator.audioSession.type = value;
+    return navigator.audioSession.type;
+  }
   function seekBy(seconds) { video.currentTime += seconds; return video.currentTime; }
   function seekToEnd() { video.currentTime = video.seekable.end(video.seekable.length - 1); return video.currentTime; }
   // Whether Web Audio can carry this element's sound, as a gain control would.

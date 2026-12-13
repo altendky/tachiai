@@ -433,9 +433,9 @@ final class RouteSpikeModel: ObservableObject {
 
     /// Two web videos on two routes to two peers, beside the direct AVPlayer.
     /// Both ask for the same host names, so only the route decides which peer
-    /// answers; the form in each path shows whose request it was. WebKit on iOS
-    /// pauses a playing web video when another one with sound starts, so the
-    /// two start muted and sound is added a step at a time. A page's clock can
+    /// answers; the form in each path shows whose request it was. WebKit can
+    /// pause one web video when another with sound starts, so the two start
+    /// muted and each step adds sound in one arrangement. A page's clock can
     /// run on without media, so each step also records what each peer served.
     private func twoCase(_ first: SpikePeer) async {
         let name = "two routes"
@@ -464,11 +464,32 @@ final class RouteSpikeModel: ObservableObject {
                 _ = await script(views[index], "return setMuted(true)")
                 _ = await script(views[index], "return start(source)", ["source": "\(base)/\(form)/master.m3u8"])
             }
+            /// Both muted and playing, then sound on, web 1 first.
+            func sound(_ label: String, both: Bool) async {
+                for view in views {
+                    _ = await script(view, "setMuted(true); return play()")
+                }
+                direct.play()
+                try? await Task.sleep(for: .seconds(4))
+                let interruptions = directInterruptions
+                _ = await script(views[0], "return setMuted(false)")
+                try? await Task.sleep(for: .seconds(4))
+                if both { _ = await script(views[1], "return setMuted(false)") }
+                await step(label, seconds: 16)
+                note("\(name), \(label): \(directInterruptions - interruptions) interruption notices to the app")
+            }
+
             await step("both muted", seconds: 30)
-            _ = await script(views[0], "return setMuted(false)")
-            await step("web 1 audible", seconds: 20)
-            _ = await script(views[1], "return setMuted(false)")
-            await step("both audible", seconds: 20)
+            await sound("web 1 with sound, web 2 muted", both: false)
+            await sound("both with sound, app session mixing", both: true)
+            setAudioSession(mixing: false)
+            await sound("both with sound, app session not mixing", both: true)
+            setAudioSession(mixing: true)
+            var types: [String] = []
+            for view in views {
+                types.append(await script(view, "return setSessionType('ambient')") as? String ?? "-")
+            }
+            await sound("both with sound, page audio type \(types.joined(separator: "/"))", both: true)
             for view in views {
                 _ = await script(view, "setMuted(true); return play()")
             }

@@ -55,14 +55,6 @@ enum TwitchConnectEnd: Equatable, Sendable {
     case notStarted
 }
 
-/// Whose account a listing is read with.
-struct TwitchHolder: Sendable, Redacted {
-    let userId: String
-    /// The saved record the token came from: a later one is another.
-    let generation: String
-    let token: TwitchToken
-}
-
 /// One provider instance's saved Twitch account: its sign-in, checks, refresh
 /// and Forget (Android's `TwitchCatalogSession`). The app has one for each
 /// instance, so its operations take turns: a refresh token is sent by one
@@ -81,7 +73,6 @@ public actor TwitchAccount {
         /// The record it came from, and its deadline on the wall clock, where
         /// a pair's own expiry does not move with each reading of the clocks.
         let generation: String
-        let userId: String
         let wallDeadlineMs: Int64
     }
 
@@ -250,26 +241,16 @@ public actor TwitchAccount {
     /// until its hourly validation. `refused` is one Twitch answered 401 to,
     /// which is never given again.
     func token(refused: TwitchToken?, playback: Bool) async throws(TwitchAccessRefusal) -> TwitchToken {
-        try await leased(refused: refused, playback: playback).token
-    }
-
-    /// The connected user, for the lists only they can read.
-    func holder() async throws(TwitchAccessRefusal) -> TwitchHolder {
-        let lease = try await leased(refused: nil, playback: false)
-        return TwitchHolder(userId: lease.userId, generation: lease.generation, token: lease.token)
-    }
-
-    private func leased(refused: TwitchToken?, playback: Bool) async throws(TwitchAccessRefusal) -> Lease {
-        let result: Result<Lease, TwitchAccessRefusal> = await asking { account, asker in
+        let result: Result<TwitchToken, TwitchAccessRefusal> = await asking { account, asker in
             var unauthorized = false
             if let lease = account.lease {
                 let now = account.clock.monotonicMs()
                 unauthorized = lease.token == refused
                 let fresh = !playback || now - lease.validatedAtMs < Int64(playbackLimits().preparationMs)
-                if !unauthorized, fresh, now < lease.deadlineMs { return .success(lease) }
+                if !unauthorized, fresh, now < lease.deadlineMs { return .success(lease.token) }
             }
             let outcome = await account.check(unauthorized: unauthorized, asker)
-            if outcome.state == .connected, let lease = account.lease { return .success(lease) }
+            if outcome.state == .connected, let token = account.lease?.token { return .success(token) }
             return .failure(
                 TwitchAccessRefusal(twitchAccountPreparationStep(state: outcome.state, failure: outcome.failure) ?? .loginExpired))
         }
@@ -493,7 +474,7 @@ public actor TwitchAccount {
         } ?? false
         lease = Lease(
             token: pair.access, validatedAtMs: validatedAtMs, deadlineMs: deadline, generation: pair.generation,
-            userId: pair.userId, wallDeadlineMs: wallDeadline)
+            wallDeadlineMs: wallDeadline)
         maintenanceDueMs = twitchMaintenanceDueMs(validatedMs: validatedAtMs, deadlineMs: deadline)
         return TwitchSessionOutcome(state: .connected, failure: nil)
     }

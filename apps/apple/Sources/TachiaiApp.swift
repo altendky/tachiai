@@ -14,10 +14,15 @@ struct TachiaiApp: App {
     var body: some Scene {
         WindowGroup {
             #if os(iOS)
+            #if DEBUG
+            if let trial = GatewayTrialScreen.asked {
+                trial
+            } else {
+                StreamsScreen().preferredColorScheme(Self.testAppearance)
+            }
+            #else
             StreamsScreen()
-                #if DEBUG
-                .preferredColorScheme(Self.testAppearance)
-                #endif
+            #endif
             #else
             SeedScreen()
             #endif

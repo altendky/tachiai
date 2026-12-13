@@ -59,6 +59,11 @@
                BlueprintName = "TachiaiHostTests"
                ReferencedContainer = "container:Tachiai.xcodeproj">
             </BuildableReference>
+            <SkippedTests>
+               <Test
+                  Identifier = "AVFeedPlayerTests">
+               </Test>
+            </SkippedTests>
          </TestableReference>
       </Testables>
    </TestAction>

@@ -952,7 +952,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   const sayLicenses = (line: LicensesLine) => renderText(picker!.licensesText(line));
   const ownLicenses = () => picker!.licenseSource().own;
   const licenseLabel = (path: string) => picker!.licenseLabel(path);
-  const licenseEntry = (path: string) => button(licenseLabel(path), () => { void navigate(`licenses/${encodeURIComponent(path)}`); }, undefined, 'license-entry');
+  // The opened notice keeps the label it was listed under, as Android's.
+  let openLicense: { path: string; label: string } | undefined;
+  const licenseEntry = (path: string, label: string) => button(label, () => { openLicense = { path, label }; void navigate(`licenses/${encodeURIComponent(path)}`); }, undefined, 'license-entry');
   const awaitLicenses = (container: HTMLElement, show: (value: { groups: LicenseGroup[]; source?: string }) => void) => {
     const version = navigationVersion; licenses ??= loadLicenses(); const pending = licenses;
     container.append(node('p', sayLicenses({ kind: 'loading' }), 'muted'));
@@ -963,7 +965,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   };
   const renderLicenses = (container: HTMLElement) => {
     const own = node('section', undefined, 'settings-section'); own.append(node('h2', sayLicenses({ kind: 'tachiai' })), node('p', sayLicenses({ kind: 'tachiaiLicensed' })));
-    for (const path of ownLicenses()) own.append(licenseEntry(path));
+    for (const path of ownLicenses()) own.append(licenseEntry(path, licenseLabel(path)));
     const source = node('section', undefined, 'settings-section'), sourceBody = node('div');
     source.append(node('h2', sayLicenses({ kind: 'sourceCode' })), sourceBody);
     const notices = node('section', undefined, 'settings-section'), noticeBody = node('div');
@@ -974,7 +976,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       if (source !== undefined) sourceBody.append(node('p', sayLicenses({ kind: 'correspondingSource', url: source })));
       for (const group of groups) {
         noticeBody.append(node('h3', group.name));
-        for (const file of group.files) noticeBody.append(licenseEntry(file.path));
+        for (const file of group.files) noticeBody.append(licenseEntry(file.path, file.label));
       }
     });
   };
@@ -1044,7 +1046,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // The heading's words wait for the core; the page starts with the picker's.
     if (picker) {
       element('app-title').textContent = picking(screen) ? sayPicker({ kind: 'tachiai' }) : screen === 'providers' ? say({ kind: 'providers' }) :
-        screen === 'routes' ? say({ kind: 'routes' }) : screen === 'licenses' ? sayLicenses({ kind: 'title' }) : license !== undefined ? licenseLabel(license) :
+        screen === 'routes' ? say({ kind: 'routes' }) : screen === 'licenses' ? sayLicenses({ kind: 'title' }) : license !== undefined ? openLicense?.path === license ? openLicense.label : licenseLabel(license) :
           detail ? providerNames(detail).primary : sayShell('providerUnavailable');
       element('app-back').setAttribute('aria-label', screen === 'routes' ? say({ kind: 'back' }) : screen.startsWith('provider/') ? say({ kind: 'backToProviders' }) :
         license !== undefined ? sayLicenses({ kind: 'backToLicenses' }) : say({ kind: 'backToStreams' }));

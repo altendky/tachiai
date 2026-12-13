@@ -115,8 +115,7 @@ private struct TwitchAccountSection: View {
     }
 
     private func action(_ line: SettingsLine, _ enabled: Bool, _ act: @escaping () -> Void) -> some View {
-        Button(settingsText(line: line).render(), action: act)
-            .frame(minHeight: 48)
+        TextAction(line: line, action: act)
             .disabled(!enabled)
     }
 }
@@ -131,13 +130,8 @@ private struct ConfiguredStreamsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsSection(title: settingsText(line: .configuredStreams).render(), help: streams.help) {
-                Button {
-                    streams.openLink()
-                } label: {
-                    Label(settingsText(line: .addLink).render(), systemImage: "link")
-                        .frame(minHeight: 48)
-                }
-                .disabled(!streams.canAddLink)
+                TextAction(line: .addLink, icon: "link") { streams.openLink() }
+                    .disabled(!streams.canAddLink)
             }
             if let rows = streams.rows {
                 if rows.isEmpty { Text(settingsText(line: .noConfiguredStreams).render()) }
@@ -267,8 +261,7 @@ private struct AddLinkSheet: View {
             Text(title)
                 .font(.headline)
             if let details = link.details { Text(details) }
-            Button(settingsText(line: .editLink).render()) { streams.editLink() }
-                .frame(minHeight: 48)
+            TextAction(line: .editLink) { streams.editLink() }
                 .disabled(busy)
         }
         if let error = link.error { Text(error) }
@@ -299,6 +292,7 @@ private struct NoticeBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let retry = streams.retryLabel {
                 Button(retry) { streams.retry() }
+                    .foregroundStyle(streams.canRetry ? Palette.primary : Palette.muted)
                     .frame(minHeight: 48)
                     .disabled(!streams.canRetry)
             }

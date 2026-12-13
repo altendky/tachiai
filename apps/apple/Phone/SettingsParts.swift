@@ -52,6 +52,26 @@ struct SettingsHelp: View {
     }
 }
 
+/// A secondary action shown as its text (Android's `TextButton`).
+struct TextAction: View {
+    @Environment(\.isEnabled) private var enabled
+    let line: SettingsLine
+    var icon: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if let icon { Image(systemName: icon) }
+                Text(settingsText(line: line).render())
+            }
+            .foregroundStyle(enabled ? Palette.primary : Palette.muted)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+    }
+}
+
 /// A 48-point button showing only an icon.
 struct IconButton: View {
     let icon: String
@@ -66,10 +86,13 @@ struct IconButton: View {
 
 /// An icon with the area of a control.
 struct IconLabel: View {
+    @Environment(\.isEnabled) private var enabled
     let icon: String
 
     var body: some View {
         Image(systemName: icon)
+            .foregroundStyle(Palette.text)
+            .opacity(enabled ? 1 : 0.38)
             .frame(width: 48, height: 48)
             .contentShape(Rectangle())
     }

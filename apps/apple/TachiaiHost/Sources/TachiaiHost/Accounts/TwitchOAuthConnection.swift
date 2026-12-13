@@ -19,7 +19,7 @@ public struct TwitchOAuthConnection: TwitchOAuthExchange {
         // URLSession times no connection apart: both waits are one.
         return try await sendAlone(
             sent, timeoutMs: max(policy.connectTimeoutMs, policy.readTimeoutMs), budgetMs: policy.responseBudgetMs,
-            answerBytes: Int(policy.responseLimitBytes), patienceMs: request.patienceMs
+            answerBytes: Int(policy.responseLimitBytes)
         ) { twitchOauthReadsBody(endpoint: request.endpoint, status: $0) }
     }
 }

@@ -44,26 +44,27 @@ final class LoneRequestTests: XCTestCase {
     }
 }
 
-/// The app returned before its network did: nothing listens at first.
-final class LateServerTests: XCTestCase {
-    func testOnlyAPatientRequestWaitsForTheServer() async throws {
-        let first = try KeepingServer()
-        let url = try await first.start().appending(path: "200")
-        first.stop()
+/// The app returned before its network did: nothing listens.
+final class NoServerTests: XCTestCase {
+    func testAServerThatIsNotThereIsUnreached() async throws {
+        let gone = try KeepingServer()
+        let url = try await gone.start()
+        gone.stop()
         try await Task.sleep(for: .milliseconds(200))
-        @Sendable func send(_ patienceMs: Int64) async -> TwitchAnswer? {
-            try? await sendAlone(
-                URLRequest(url: url), timeoutMs: 5000, budgetMs: 5000, answerBytes: 100, patienceMs: patienceMs)
-        }
-        let impatient = await send(0)
-        XCTAssertNil(impatient)
-        async let patient = send(20_000)
-        try await Task.sleep(for: .milliseconds(500))
-        let late = try KeepingServer(port: url.port)
-        _ = try await late.start()
-        let answer = await patient
-        XCTAssertEqual(answer?.body, "answer")
-        late.stop()
+        do throws(TwitchUnanswered) {
+            _ = try await sendAlone(URLRequest(url: url), timeoutMs: 5000, budgetMs: 5000, answerBytes: 100)
+            XCTFail("It answered")
+        } catch { XCTAssertTrue(error.unreached) }
+    }
+
+    func testARedirectReachedTheServer() async throws {
+        let server = try KeepingServer()
+        let url = try await server.start().appending(path: "302")
+        do throws(TwitchUnanswered) {
+            _ = try await sendAlone(URLRequest(url: url), timeoutMs: 5000, budgetMs: 5000, answerBytes: 100)
+            XCTFail("It was followed")
+        } catch { XCTAssertFalse(error.unreached) }
+        server.stop()
     }
 }
 
@@ -78,11 +79,10 @@ private final class KeepingServer: @unchecked Sendable {
     /// How many connections brought a request.
     var connections: Int { lock.withLock { opened.count } }
 
-    init(port: Int? = nil) throws {
+    init() throws {
         let parameters = NWParameters.tcp
         parameters.requiredInterfaceType = .loopback
-        parameters.allowLocalEndpointReuse = true
-        listener = try NWListener(using: parameters, on: port.flatMap { NWEndpoint.Port(rawValue: UInt16($0)) } ?? .any)
+        listener = try NWListener(using: parameters, on: .any)
     }
 
     func start() async throws -> URL {

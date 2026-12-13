@@ -138,6 +138,31 @@ public actor TwitchAccount {
         return await operation(self)
     }
 
+    /// Who asked for a check: the account's revision then, and whether they
+    /// still want it.
+    private final class Asker: @unchecked Sendable {
+        let revision: Int
+        private let lock = NSLock()
+        private var left = false
+
+        init(revision: Int) { self.revision = revision }
+        var gone: Bool { lock.withLock { left } }
+        func leave() { lock.withLock { left = true } }
+    }
+
+    /// A turn for an operation that may check the account. A caller cancelled
+    /// before that turn comes needs no check; one that began goes on.
+    private func asking<T: Sendable>(
+        _ operation: @escaping @Sendable (isolated TwitchAccount, Asker) async -> T
+    ) async -> T {
+        let asker = Asker(revision: revision)
+        return await withTaskCancellationHandler {
+            await turn { account in await operation(account, asker) }
+        } onCancel: {
+            asker.leave()
+        }
+    }
+
     /// Waits for the operations accepted so far.
     func settled() async { await turn { _ in } }
 
@@ -196,19 +221,17 @@ public actor TwitchAccount {
 
     /// Validates the saved pair with Twitch, refreshing it when it has to be.
     func validate() async -> TwitchSessionOutcome {
-        let began = revision
-        return await turn { account in await account.check(unauthorized: false, began: began) }
+        await asking { account, asker in await account.check(unauthorized: false, asker) }
     }
 
     /// The account as its last check left it while that still holds, else as
     /// a new one does.
     func current() async -> TwitchSessionOutcome {
-        let began = revision
-        return await turn { account in
+        await asking { account, asker in
             if let lease = account.lease, account.clock.monotonicMs() < lease.deadlineMs {
                 return TwitchSessionOutcome(state: .connected, failure: nil)
             }
-            return await account.check(unauthorized: false, began: began)
+            return await account.check(unauthorized: false, asker)
         }
     }
 
@@ -218,8 +241,7 @@ public actor TwitchAccount {
     /// until its hourly validation. `refused` is one Twitch answered 401 to,
     /// which is never given again.
     func token(refused: TwitchToken?, playback: Bool) async throws(TwitchAccessRefusal) -> TwitchToken {
-        let began = revision
-        let result: Result<TwitchToken, TwitchAccessRefusal> = await turn { account in
+        let result: Result<TwitchToken, TwitchAccessRefusal> = await asking { account, asker in
             var unauthorized = false
             if let lease = account.lease {
                 let now = account.clock.monotonicMs()
@@ -227,7 +249,7 @@ public actor TwitchAccount {
                 let fresh = !playback || now - lease.validatedAtMs < Int64(playbackLimits().preparationMs)
                 if !unauthorized, fresh, now < lease.deadlineMs { return .success(lease.token) }
             }
-            let outcome = await account.check(unauthorized: unauthorized, began: began)
+            let outcome = await account.check(unauthorized: unauthorized, asker)
             if outcome.state == .connected, let token = account.lease?.token { return .success(token) }
             return .failure(
                 TwitchAccessRefusal(twitchAccountPreparationStep(state: outcome.state, failure: outcome.failure) ?? .loginExpired))
@@ -259,9 +281,9 @@ public actor TwitchAccount {
     /// The caller has the turn, so no other operation reads or writes the
     /// record between these steps: it holds the core's lock throughout. A
     /// check asked for before a Connect or Forget, whose turn comes after it
-    /// was accepted, sends nothing.
-    private func check(unauthorized: Bool, began: Int) async -> TwitchSessionOutcome {
-        guard revision == began else { return TwitchSessionOutcome(state: .superseded, failure: nil) }
+    /// was accepted, sends nothing, and neither does one nobody waits for.
+    private func check(unauthorized: Bool, _ asker: Asker) async -> TwitchSessionOutcome {
+        guard revision == asker.revision, !asker.gone else { return TwitchSessionOutcome(state: .superseded, failure: nil) }
         checking = true
         defer { checking = false }
         let outcome = await checked(unauthorized: unauthorized)
@@ -551,16 +573,15 @@ public actor TwitchAccount {
                 try? await clock.sleep(max(0, untilMs - clock.monotonicMs()))
                 event = .tick(at: signInMoment())
             case .poll:
-                // The app may just have returned from the browser, with no
-                // network yet.
-                let patienceMs = min(
-                    twitchAccountPolicy().responseBudgetMs, applied.state.deadlineMs - clock.monotonicMs())
-                guard let code = challenge?.deviceCode, let request = TwitchOAuthRequest.poll(code, patienceMs: patienceMs) else {
+                guard let code = challenge?.deviceCode, let request = TwitchOAuthRequest.poll(code) else {
                     event = .failed(failure: .auth(failure: .invalidResponse))
                     continue
                 }
-                guard let answer = try? await exchange.send(request) else {
-                    event = .pollUnanswered(at: signInMoment(), held: false)
+                let answer: TwitchAnswer
+                do { answer = try await exchange.send(request) } catch {
+                    // The app may just have returned from the browser, with no
+                    // network yet: the core then asks for another poll.
+                    event = error.unreached ? .pollUnreached(at: signInMoment()) : .pollUnanswered(at: signInMoment(), held: false)
                     continue
                 }
                 granted = answer

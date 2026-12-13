@@ -70,7 +70,11 @@ public struct TwitchAnswer: Sendable, Redacted {
 /// Twitch gave no answer: the connection, TLS or a time limit failed, or the
 /// answer redirected elsewhere.
 public struct TwitchUnanswered: Error {
-    public init() {}
+    /// The request did not reach Twitch, or its connection broke.
+    let unreached: Bool
+
+    public init() { self.init(unreached: false) }
+    init(unreached: Bool) { self.unreached = unreached }
 }
 
 /// Sends requests to Twitch.

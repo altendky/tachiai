@@ -390,8 +390,9 @@ record keeps its token until it is revoked. Leaving the app stops a check as on
 Android, so a refresh already sent then needs reconnecting
 ([#1618](https://github.com/altendky/tachiai/issues/1618)). Android's Cancel also
 stops a check's request. Here the request goes on, and the next check waits for
-its answer. A sign-in's poll that could not reach Twitch is sent again for up to
-30 seconds, where Android's ends the sign-in.
+its answer. A sign-in whose polls cannot reach Twitch goes on polling at
+Twitch's interval for up to 30 seconds (`TwitchSignInEvent::PollUnreached`),
+where Android's ends.
 
 It plays a feed with AVPlayer, where Android uses Media3. AVPlayer is
 given the media's address and fetches everything itself, so the core admits

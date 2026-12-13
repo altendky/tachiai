@@ -78,8 +78,9 @@ keeps the records.
 Each request to Twitch has its own connection, as on Android: one kept from
 before iOS suspended the app may be dead, and a sign-in's poll or a refresh sent
 over it would be lost. When the app returns from the browser before its network
-does, a poll is sent again for up to 30 seconds; a refresh never is. Twitch's refresh tokens may work only once. A marker is stored before one is
-sent, so it is never sent again, whatever stops the app:
+does, a sign-in goes on polling at Twitch's interval for up to 30 seconds. A
+refresh is never repeated: Twitch's refresh tokens may work only once. A marker
+is stored before one is sent, so it is never sent again, whatever stops the app:
 
 | The app ends or leaves | Afterwards |
 | --- | --- |

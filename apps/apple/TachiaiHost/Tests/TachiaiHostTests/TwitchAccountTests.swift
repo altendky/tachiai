@@ -91,6 +91,58 @@ final class TwitchAccountTests: XCTestCase {
         XCTAssertEqual(result, .accepted(TwitchSessionOutcome(state: .connected, failure: nil)))
     }
 
+    /// Back from the browser before the network is, and gone again while a
+    /// poll is repeated: the next poll waits for the return.
+    func testLeavingWhileAPollIsRepeatedWaitsForTheReturn() async throws {
+        let server = FakeAccountServer(pending: ["authorization_pending"])
+        for fault in [FakeAccountServer.Fault.unreached, .heldUnreached, .unreached] { await server.next(.token, fault) }
+        let app = await launch(server)
+        let account = await app.account
+        let end = Task { await account.connect { _ in } }
+        await eventually { await server.tokenTries == 2 }
+        await app.accounts.setForeground(false)
+        clock.advance(40_000)
+        await server.release()
+        try await Task.sleep(for: .milliseconds(50))
+        let away = await server.tokenTries
+        XCTAssertEqual(away, 2)
+
+        // Its first poll then does not reach Twitch either.
+        await app.accounts.setForeground(true)
+        let result = await end.value
+        XCTAssertEqual(result, .accepted(TwitchSessionOutcome(state: .connected, failure: nil)))
+        let tries = await server.tokenTries
+        XCTAssertEqual(tries, 5)
+    }
+
+    /// The core's time to accept a token begins with the poll that got it.
+    func testATokenFromARepeatedPollIsSaved() async {
+        let server = FakeAccountServer()
+        await server.next(.token, .unreached)
+        await server.next(.token, .heldAfter)
+        let app = await launch(server)
+        let account = await app.account
+        let end = Task { await account.connect { _ in } }
+        await eventually { await server.count(.token) == 1 }
+        clock.advance(28_000)
+        await server.release()
+        let result = await end.value
+        XCTAssertEqual(result, .accepted(TwitchSessionOutcome(state: .connected, failure: nil)))
+        let state = await state(app)
+        XCTAssertEqual(state, .connected)
+    }
+
+    func testPollsThatNeverReachTwitchEndTheSignIn() async {
+        let server = FakeAccountServer()
+        for _ in 0..<20 { await server.next(.token, .unreached) }
+        let app = await launch(server)
+        let result = await app.account.connect { _ in }
+        XCTAssertEqual(result, .failed(.auth(failure: .network)))
+        // One every five seconds, for thirty.
+        let tries = await server.tokenTries
+        XCTAssertEqual(tries, 7)
+    }
+
     func testASignInTheAppDidNotSurviveNeedsReconnecting() async {
         let server = FakeAccountServer()
         await server.next(.token, .heldBefore)
@@ -187,6 +239,29 @@ final class TwitchAccountTests: XCTestCase {
         XCTAssertNotEqual(first, token)
         let refreshes = await server.count(.token) - before
         XCTAssertEqual(refreshes, 1)
+    }
+
+    func testACheckNobodyWaitsForAnyMoreIsNotMade() async {
+        let server = FakeAccountServer()
+        let app = await connected(server)
+        let account = await app.account
+        let before = await server.count(.validate)
+        await server.next(.validate, .heldAfter)
+        let started = Task { await account.validate() }
+        await eventually { await server.count(.validate) == before + 1 }
+        let queued = (0..<3).map { _ in Task { await account.validate() } }
+        for check in queued { check.cancel() }
+        // One that began goes on.
+        started.cancel()
+        await server.release()
+        let first = await started.value
+        XCTAssertEqual(first.state, .connected)
+        for check in queued {
+            let state = await check.value.state
+            XCTAssertEqual(state, .superseded)
+        }
+        let after = await server.count(.validate)
+        XCTAssertEqual(after, before + 1)
     }
 
     func testACallerThatGaveUpDoesNotStopTheRefresh() async {

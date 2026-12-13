@@ -34,10 +34,15 @@ actor FakeAccountServer: TwitchOAuthExchange {
         case heldAfter
         /// Twitch acts on it, and the answer is lost.
         case lostAnswer
+        /// The network is not there, at once or once `release` was called.
+        case unreached
+        case heldUnreached
         case status(Int32)
     }
 
     private(set) var sent: [TwitchOauthEndpoint] = []
+    /// Token requests the app made, whether or not they reached Twitch.
+    private(set) var tokenTries = 0
     private(set) var reused = false
     private(set) var revoked: [String] = []
     private var issued = 0
@@ -62,10 +67,16 @@ actor FakeAccountServer: TwitchOAuthExchange {
     func send(_ request: TwitchOAuthRequest) async throws(TwitchUnanswered) -> TwitchAnswer {
         var fault: Fault?
         if let index = faults.firstIndex(where: { $0.endpoint == request.endpoint }) { fault = faults.remove(at: index).fault }
-        if case .heldBefore = fault { try await hold() }
+        if request.endpoint == .token { tokenTries += 1 }
+        switch fault {
+        case .heldBefore: try await hold()
+        case .unreached: throw TwitchUnanswered(unreached: true)
+        case .heldUnreached:
+            try await hold()
+            throw TwitchUnanswered(unreached: true)
+        default: break
+        }
         sent.append(request.endpoint)
-        // Only a poll may be sent again.
-        XCTAssertEqual(request.patienceMs > 0, request.form?.contains("device_code=") == true && request.endpoint == .token)
         if case .status(let status) = fault { return TwitchAnswer(status: status, body: #"{"message":"fault"}"#) }
         let answer = answer(request)
         switch fault {

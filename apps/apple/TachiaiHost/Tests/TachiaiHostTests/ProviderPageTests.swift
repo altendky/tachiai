@@ -186,6 +186,28 @@ final class ProviderPageTests: XCTestCase {
         XCTAssertFalse(page.holds)
     }
 
+    func testCancellingAgainAndAgainLeavesOneCheck() async {
+        let server = FakeAccountServer()
+        _ = await open(server)
+        await connect()
+        let before = await server.count(.validate)
+        await server.next(.validate, .heldAfter)
+        page.validate()
+        await eventually { await server.count(.validate) == before + 1 }
+        for _ in 0..<4 {
+            page.cancel()
+            await eventually { page.streams != nil && page.account.controls.cancel }
+            // The page's new check has had time to ask for its turn.
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        await server.release()
+        await settle()
+        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+        // The stopped check, and the one the page shows.
+        let after = await server.count(.validate)
+        XCTAssertEqual(after, before + 2)
+    }
+
     func testForgetDoesNotWaitForACancelledCheck() async {
         let server = FakeAccountServer()
         _ = await open(server)

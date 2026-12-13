@@ -5,25 +5,19 @@ import Foundation
 /// app knowing, and a sign-in's poll or a refresh sent over it would be lost.
 /// Nothing is cached, no cookie is sent or kept, and a redirect is not
 /// followed. The answer has a body only when `reads` its status and it is no
-/// longer than `answerBytes`. For `patienceMs` a request that did not reach the
-/// server, or whose connection broke, is sent again each second.
+/// longer than `answerBytes`.
 func sendAlone(
-    _ request: URLRequest, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int, patienceMs: Int64 = 0,
+    _ request: URLRequest, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int,
     reads: (Int32) -> Bool = { _ in true }
 ) async throws(TwitchUnanswered) -> TwitchAnswer {
-    let patience = ContinuousClock.now + .milliseconds(patienceMs)
-    while true {
-        do {
-            return try await sendOnce(request, timeoutMs: timeoutMs, budgetMs: budgetMs, answerBytes: answerBytes, reads: reads)
-        } catch {
-            guard let failure = error as? URLError, unreached.contains(failure.code), ContinuousClock.now < patience,
-                (try? await Task.sleep(for: .seconds(1))) != nil
-            else { throw TwitchUnanswered() }
-        }
+    do {
+        return try await sendOnce(request, timeoutMs: timeoutMs, budgetMs: budgetMs, answerBytes: answerBytes, reads: reads)
+    } catch {
+        throw TwitchUnanswered(unreached: (error as? URLError).map { unreached.contains($0.code) } ?? false)
     }
 }
 
-/// The network is not there, or not yet.
+/// The network is not there, or not yet, or the connection broke.
 private let unreached: Set<URLError.Code> = [
     .notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .networkConnectionLost, .timedOut,
 ]

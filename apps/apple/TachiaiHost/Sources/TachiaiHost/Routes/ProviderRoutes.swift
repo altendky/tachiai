@@ -60,18 +60,42 @@ public enum RouteRefused: Error, Equatable {
 /// The routes the saved providers use (Android's `ProviderRoutePool`): which
 /// one an operation may use is the shared core's, from what is saved now.
 public struct ProviderRoutes: Sendable {
+    /// Each provider instance has routes of its own, as on Android.
+    static let capabilities = RoutingCapabilities(
+        abema: ServiceRouting(granularity: .perInstance, sharedEffectiveRoute: true),
+        twitch: ServiceRouting(granularity: .perInstance, sharedEffectiveRoute: false))
+
     private let records: RecordStore
     private let owner: RouteEngineOwner
+    private let chosen = Chosen()
+
+    /// The routes an open viewer uses.
+    private final class Chosen: @unchecked Sendable {
+        private let lock = NSLock()
+        private var routes: [String: RouteCandidate] = [:]
+        subscript(instance: String) -> RouteCandidate? {
+            get { lock.withLock { routes[instance] } }
+            set { lock.withLock { routes[instance] = newValue } }
+        }
+    }
 
     public init(records: RecordStore, owner: RouteEngineOwner) {
         self.records = records
         self.owner = owner
     }
 
-    /// A claim on a route of `instance`: the one whose proof is `expected`, or
-    /// its first one.
-    func claim(_ instance: String, expected: String? = nil) -> RouteClaim {
-        RouteClaim(instance, expected: expected) { await settings(of: instance) }
+    /// What `instance` uses from now on in place of its first route.
+    func choose(_ candidate: RouteCandidate?, for instance: String) { chosen[instance] = candidate }
+
+    /// A claim on the route chosen for `instance`, which a change of its other
+    /// routes keeps, or on its first one.
+    func claim(_ instance: String) async -> RouteClaim {
+        var expected: String?
+        if let candidate = chosen[instance] {
+            // One that is gone is refused.
+            expected = await current(candidate, of: instance)?.proof ?? candidate.proof
+        }
+        return RouteClaim(instance, expected: expected) { await settings(of: [instance]) }
     }
 
     /// Runs `operation` with a route of `instance`, which is checked before
@@ -80,7 +104,7 @@ public struct ProviderRoutes: Sendable {
     func through<T: Sendable>(
         _ instance: String, for purpose: RouteHostPurpose, _ operation: (RoutePath) async throws -> T
     ) async throws -> T {
-        let claim = claim(instance)
+        let claim = await claim(instance)
         guard let candidate = await claim.check() else { throw RouteRefused.denied }
         let path = try await open(candidate, for: purpose)
         do {
@@ -97,19 +121,20 @@ public struct ProviderRoutes: Sendable {
     }
 
     /// Prepares a feed of `instance` whose requests all use the provider's
-    /// first route until the feed is closed. `serve` gives the player a source
+    /// route until the feed is closed. `serve` gives the player a source
     /// whose requests take that path.
     func playback(
         _ instance: String, service: FeedProvider, prepare: @Sendable () async throws(FeedRefusal) -> FeedMedia,
         serve: @Sendable (FeedMedia, RoutePath) async throws(FeedRefusal) -> FeedMedia
     ) async throws(FeedRefusal) -> FeedMedia {
         guard let candidate = await claim(instance).check() else {
-            throw Self.refusal(service, await pool(of: instance)?.candidates.first?.name)
+            let route = if let chosen = chosen[instance] { chosen } else { await pool(of: instance)?.candidates.first }
+            throw Self.refusal(service, route?.name)
         }
         let path: RoutePath
         do { path = try await open(candidate, for: .playback) } catch { throw Self.refusal(service, candidate.name) }
         let route = PlaybackRoute(path, failure: Self.refusal(service, candidate.name).failure) {
-            await keeps(candidate, of: instance)
+            await current(candidate, of: instance) != nil
         }
         do throws(FeedRefusal) {
             let media = try await prepare()
@@ -141,17 +166,16 @@ public struct ProviderRoutes: Sendable {
     }
 
     private func pool(of instance: String) async -> RoutePool? {
-        guard case .snapshot(let settings) = await settings(of: instance) else { return nil }
+        guard case .snapshot(let settings) = await settings(of: [instance]) else { return nil }
         return settings.instances.first.map { routePool(instance: $0) }
     }
 
-    /// Whether a playing feed may go on with its route: changes to the
-    /// provider's other routes do not stop it.
-    private func keeps(_ candidate: RouteCandidate, of instance: String) async -> Bool {
-        guard case .snapshot(let settings) = await settings(of: instance), let saved = settings.instances.first else {
-            return false
+    /// The route as it is saved now, if the instance still has it unchanged.
+    private func current(_ candidate: RouteCandidate, of instance: String) async -> RouteCandidate? {
+        guard case .snapshot(let settings) = await settings(of: [instance]), let saved = settings.instances.first else {
+            return nil
         }
-        return routePoolRepin(instance: saved, choice: candidate.choice, configuration: candidate.configuration) != nil
+        return routePoolRepin(instance: saved, choice: candidate.choice, configuration: candidate.configuration)
     }
 
     /// Starts what the core chose, if the saved route is still that one.
@@ -166,32 +190,37 @@ public struct ProviderRoutes: Sendable {
         }
     }
 
-    /// What is saved for `instance`, as the core compares it. The saved routes
-    /// are read only when the instance uses one.
-    private func settings(of instance: String) async -> OwnerRead {
+    /// What is saved for the instances, as the core compares it; a removed one
+    /// is left out. The saved routes are read only when one of them uses any.
+    func settings(of instances: [String]) async -> OwnerRead {
         do {
-            guard let saved = try await records.providers().instances.first(where: { $0.id == instance }),
-                let service = Self.service(saved.service)
-            else { return .snapshot(settings: RouteSettings(instances: [])) }
-            let uses = saved.routes.contains { if case .saved = $0 { true } else { false } }
+            let saved = try await records.providers().instances.filter { instances.contains($0.id) }
+            let uses = saved.contains { $0.routes.contains { if case .saved = $0 { true } else { false } } }
             let inventory = uses ? try await SavedRoutes(records: records).inventory() : routeInventoryEmpty()
             let names = routeInventorySummaries(inventory: inventory)
-            let routes = saved.routes.map { route in
-                switch route {
-                case .system:
-                    return ConfiguredRoute(choice: .systemNetwork, config: .systemNetwork, runnable: true, name: "")
-                case .saved(let id, let snapshot):
-                    let info = (try? routeInventoryRoute(inventory: inventory, id: id)).map { parsedRouteInfo(route: $0) }
-                    return ConfiguredRoute(
-                        choice: .saved(routeId: id), config: info.map { .key(key: $0.configurationKey) } ?? .missing,
-                        runnable: info.map { SavedRoutes.kinds.contains($0.kind) } ?? false,
-                        name: names.first { $0.id == id }?.name ?? snapshot ?? "")
-                }
-            }
             return .snapshot(
-                settings: RouteSettings(instances: [InstanceRoutes(instanceId: instance, service: service, routes: routes)]))
+                settings: RouteSettings(
+                    instances: saved.compactMap { instance in
+                        Self.service(instance.service).map {
+                            InstanceRoutes(
+                                instanceId: instance.id, service: $0,
+                                routes: instance.routes.map { Self.configured($0, inventory, names) })
+                        }
+                    }))
         } catch {
             return .failed
+        }
+    }
+
+    private static func configured(_ route: RouteRef, _ inventory: RouteInventory, _ names: [RouteSummary]) -> ConfiguredRoute {
+        switch route {
+        case .system: return ConfiguredRoute(choice: .systemNetwork, config: .systemNetwork, runnable: true, name: "")
+        case .saved(let id, let snapshot):
+            let info = (try? routeInventoryRoute(inventory: inventory, id: id)).map { parsedRouteInfo(route: $0) }
+            return ConfiguredRoute(
+                choice: .saved(routeId: id), config: info.map { .key(key: $0.configurationKey) } ?? .missing,
+                runnable: info.map { SavedRoutes.kinds.contains($0.kind) } ?? false,
+                name: names.first { $0.id == id }?.name ?? snapshot ?? "")
         }
     }
 
@@ -209,10 +238,6 @@ public struct ProviderRoutes: Sendable {
 /// own. Once the provider's routes changed or could not be read it refuses for
 /// good, and the next operation makes a new claim.
 actor RouteClaim {
-    /// Each provider instance has routes of its own, as on Android.
-    private static let capabilities = RoutingCapabilities(
-        abema: ServiceRouting(granularity: .perInstance, sharedEffectiveRoute: true),
-        twitch: ServiceRouting(granularity: .perInstance, sharedEffectiveRoute: false))
     private static let binding: Int64 = 0
 
     private let read: @Sendable () async -> OwnerRead
@@ -221,7 +246,7 @@ actor RouteClaim {
     init(_ instance: String, expected: String?, read: @escaping @Sendable () async -> OwnerRead) {
         self.read = read
         engine = routeEngineApply(
-            capabilities: Self.capabilities, state: nil,
+            capabilities: ProviderRoutes.capabilities, state: nil,
             steps: [
                 RouteStep(
                     nowMs: 0,
@@ -236,7 +261,7 @@ actor RouteClaim {
     func check() async -> RouteCandidate? {
         let read = await read()
         let applied = routeEngineApply(
-            capabilities: Self.capabilities, state: engine,
+            capabilities: ProviderRoutes.capabilities, state: engine,
             steps: [
                 RouteStep(
                     nowMs: 0, event: .bindingChecked(binding: Self.binding, read: read, remainActive: true),

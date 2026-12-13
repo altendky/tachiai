@@ -25,9 +25,11 @@ struct Viewing {
         let joint = JointStart()
         return Viewing(
             streams: streams,
-            open: { stream in
+            open: { stream, asksStart in
                 MediaFeedSession(
-                    resolve: { () async throws(FeedRefusal) in try await twitch.media(for: stream).throughGateway() },
+                    resolve: { () async throws(FeedRefusal) in
+                        try await twitch.media(for: stream, asksStart: asksStart).throughGateway()
+                    },
                     authorized: { await twitch.connected(stream) }, makePlayer: { AVFeedPlayer($0, joint: joint) })
             }, previews: { TwitchScrubPreviews($0, exchange: TwitchConnection(), files: PublicDownloads()) })
     }

@@ -338,6 +338,8 @@ functions! {
     reveal_clear_key_license(answer, request);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
+    feed_playback_sample(sample, ended, failed, now_ms);
+    media_transport_evidence(record, stage, age_ms);
     feed_configuration_change(change);
     feed_ended_reason(player_ended, playing_ad, kind);
     feed_prepare_resumes(replay_slot, sample);
@@ -488,6 +490,8 @@ functions! {
     waiting_remaining(remaining_ms);
     chromium_transport_evidence(error);
     transport_error_record(kind);
+    url_error_kind(code);
+    url_session_call_phase(times);
     transport_record_evidence(record);
     route_connect_answer(status);
     routed_request_failure(input);

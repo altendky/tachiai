@@ -81,6 +81,8 @@ public final class AVFeedPlayer: FeedPlayer {
         return stopped
     }
 
+    public var evidence: RequestEvidence? { gateway?.evidence }
+
     /// The error and those beneath it, outermost first: their domains and
     /// codes only, since their texts may name the address.
     private nonisolated static func errors(_ error: NSError?) -> [AvPlayerError] {

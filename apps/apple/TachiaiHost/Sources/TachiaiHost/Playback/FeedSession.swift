@@ -4,15 +4,19 @@ import TachiaiCore
 /// A feed's failure, thrown while its source is prepared.
 public struct FeedRefusal: Error, Equatable {
     public let failure: FeedFailure
+    /// How the request that failed did, if one did.
+    let evidence: RequestEvidence?
 
     public init(_ failure: FeedFailure) {
         self.failure = failure
+        evidence = nil
     }
 
     /// A failure with its reason, and the status of the HTTP refusal it
     /// names, if it names one.
-    init(_ reason: FeedFailureReason, httpStatus: Int32? = nil) {
+    init(_ reason: FeedFailureReason, httpStatus: Int32? = nil, evidence: RequestEvidence? = nil) {
         failure = .reason(reason, httpStatus: httpStatus)
+        self.evidence = evidence
     }
 }
 
@@ -58,6 +62,8 @@ public protocol FeedSession: AnyObject {
     var player: (any FeedPlayer)? { get }
     /// Why the source or the player stopped, if one did.
     var failure: FeedFailure? { get }
+    /// How the request behind the failure failed, if one is known.
+    var evidence: RequestEvidence? { get }
     /// Called when the player, its reading or the failure changed.
     var changed: (() -> Void)? { get set }
 
@@ -77,7 +83,7 @@ public final class MediaFeedSession: FeedSession {
     private let resolve: @Sendable () async throws(FeedRefusal) -> FeedMedia
     private let stillAuthorized: @Sendable () async -> Bool
     private let makePlayer: @MainActor (FeedMedia) -> any FeedPlayer
-    private var refusal: FeedFailure?
+    private var refusal: FeedRefusal?
     private var preparation: Task<Void, Never>?
     private var closed = false
 
@@ -91,7 +97,8 @@ public final class MediaFeedSession: FeedSession {
         self.makePlayer = makePlayer
     }
 
-    public var failure: FeedFailure? { refusal ?? player?.failure }
+    public var failure: FeedFailure? { refusal?.failure ?? player?.failure }
+    public var evidence: RequestEvidence? { refusal.map(\.evidence) ?? player?.evidence }
 
     public func prepare() {
         guard preparation == nil, !closed else { return }
@@ -114,7 +121,7 @@ public final class MediaFeedSession: FeedSession {
             player.changed = { [weak self] in self?.changed?() }
             self.player = player
         case .failure(let refused):
-            refusal = refused.failure
+            refusal = refused
         }
         changed?()
     }

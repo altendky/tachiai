@@ -27,6 +27,9 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         var refusal: LiveGatewayFailure?
         var deadline: DispatchWorkItem?
         var answered = false
+        /// Its deadline passed.
+        var late = false
+        var metrics: URLSessionTaskMetrics?
     }
 
     private let queue: DispatchQueue
@@ -39,6 +42,9 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
     private var measuring = 0
     private var measuredSince: Int64 = 0
     private var measuredBytes: Int64 = 0
+    /// How the request whose `done` is called with a failure failed, if the
+    /// connection or the provider's status did.
+    private(set) var evidence: RequestEvidence?
     private(set) var speed = LiveGatewaySpeed(transfers: [])
     /// The clock of `speed`.
     private let clock: () -> Int64
@@ -103,7 +109,11 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
 
     private func wait(for task: URLSessionTask, ms: Int32) {
         transfers[task.taskIdentifier]?.deadline?.cancel()
-        let deadline = DispatchWorkItem { [weak task] in task?.cancel() }
+        let deadline = DispatchWorkItem { [weak self, weak task] in
+            guard let task else { return }
+            self?.transfers[task.taskIdentifier]?.late = true
+            task.cancel()
+        }
         transfers[task.taskIdentifier]?.deadline = deadline
         queue.asyncAfter(deadline: .now() + .milliseconds(Int(ms)), execute: deadline)
     }
@@ -168,12 +178,31 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         transfer.data(data)
     }
 
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        transfers[task.taskIdentifier]?.metrics = metrics
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         guard let transfer = transfers.removeValue(forKey: task.taskIdentifier) else { return }
         transfer.deadline?.cancel()
         if transfer.measured, transfer.answered { measured() }
+        evidence = Self.evidence(of: transfer, error)
         transfer.done(
             transfer.refusal ?? (error == nil ? nil : transfer.received > 0 ? .partialBody : .noAnswer))
+        evidence = nil
+    }
+
+    private static func evidence(of transfer: Transfer, _ error: (any Error)?) -> RequestEvidence? {
+        if let refusal = transfer.refusal {
+            guard case .answered(let status) = refusal else { return nil }
+            return RequestEvidence(httpStatus: status)
+        }
+        guard let code = (error as? URLError)?.code else { return nil }
+        return RequestEvidence(
+            transport: TransportRecord(
+                urlError: (transfer.late ? .timedOut : code).rawValue, metrics: transfer.metrics,
+                bodyReadStarted: transfer.answered, localCancellation: code == .cancelled && !transfer.late),
+            stage: transfer.answered ? .requestRead : .requestOpen)
     }
 
     private func measured() {

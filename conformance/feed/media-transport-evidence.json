@@ -1,0 +1,374 @@
+{
+  "function": "media_transport_evidence",
+  "description": "A failed request's record as automatic recovery takes it (Android's FeedAutoRecoveryState).",
+  "cases": [
+    {
+      "name": "unknown",
+      "input": {
+        "record": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "unknown",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "unknown",
+        "cause": "other",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "tlsHandshake",
+      "input": {
+        "record": {
+          "failure": "tls",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "tlsHandshake",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "tls",
+        "cause": "tls",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "tlsPeer",
+      "input": {
+        "record": {
+          "failure": "tls",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "tlsPeer",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "tls",
+        "cause": "tls",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "tlsOther",
+      "input": {
+        "record": {
+          "failure": "tls",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "tlsOther",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "tls",
+        "cause": "tls",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "dns",
+      "input": {
+        "record": {
+          "failure": "dns",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "dns",
+        "cause": "other",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "connect",
+      "input": {
+        "record": {
+          "failure": "connect",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "connect",
+        "cause": "other",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "socketTimeout",
+      "input": {
+        "record": {
+          "failure": "timeout",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "timeout",
+        "cause": "other",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "protocol",
+      "input": {
+        "record": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "protocol",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "unknown",
+        "cause": "other",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "eof",
+      "input": {
+        "record": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "eof",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "unknown",
+        "cause": "other",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "socket",
+      "input": {
+        "record": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "socket",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "unknown",
+        "cause": "other",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "channelClosed",
+      "input": {
+        "record": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "channelClosed",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "unknown",
+        "cause": "other",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "interruptedIo",
+      "input": {
+        "record": {
+          "failure": "cancelled",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "interruptedIo",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "cancelled",
+        "cause": "interrupted",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "io",
+      "input": {
+        "record": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "unknown",
+        "cause": "io",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "other",
+      "input": {
+        "record": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "other",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "unknown",
+        "cause": "other",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "routeRefused",
+      "input": {
+        "record": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "routeRefused",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestOpen",
+        "ageMs": 10
+      },
+      "expected": {
+        "stage": "requestOpen",
+        "ageMs": 10,
+        "failure": "unknown",
+        "cause": "routeRefused",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "the host cancelled it while reading",
+      "input": {
+        "record": {
+          "failure": "cancelled",
+          "phase": "unknown",
+          "localCancellation": true,
+          "exceptionKind": "io",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": false
+        },
+        "stage": "requestRead",
+        "ageMs": 0
+      },
+      "expected": {
+        "stage": "requestRead",
+        "ageMs": 0,
+        "failure": "cancelled",
+        "cause": "io",
+        "localCancellation": true
+      }
+    }
+  ]
+}

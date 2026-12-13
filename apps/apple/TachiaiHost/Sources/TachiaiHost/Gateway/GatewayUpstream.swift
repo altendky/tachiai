@@ -21,18 +21,24 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
 
     private let queue: DispatchQueue
     private let admit: @Sendable (URL) -> Bool
-    private let limits = mediaRequestLimits()
+    private let limits: MediaRequestLimits
     private var session: URLSession!
     private var transfers: [Int: Transfer] = [:]
     /// What the measured transfers brought since the last one ended, as
     /// Media3's bandwidth meter counts it.
     private var measuring = 0
-    private var measuredSince = ContinuousClock.now
+    private var measuredSince: Int64 = 0
     private var measuredBytes: Int64 = 0
-    private(set) var speed = LiveGatewaySpeed(transfers: [], bytes: 0, elapsedMs: 0)
+    private(set) var speed = LiveGatewaySpeed(transfers: [])
+    private let began = ContinuousClock.now
+    /// The session raises an exception when it is asked once it ended.
+    private var closed = false
 
-    init(queue: DispatchQueue, admit: @escaping @Sendable (URL) -> Bool) {
+    init(
+        queue: DispatchQueue, limits: MediaRequestLimits = mediaRequestLimits(), admit: @escaping @Sendable (URL) -> Bool
+    ) {
         self.queue = queue
+        self.limits = limits
         self.admit = admit
         super.init()
         let configuration = URLSessionConfiguration.ephemeral
@@ -50,12 +56,13 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
     }
 
     /// Asks for `address`, giving its body as it arrives, and calls `done`
-    /// with what went wrong, if anything did. `measured` transfers count for
-    /// the network's speed.
+    /// with what went wrong, if anything did; nothing after `close()`.
+    /// `measured` transfers count for the network's speed.
     func get(
         _ address: URL, manifest: Bool, measured: Bool = false, data: @escaping (Data) -> Void,
         done: @escaping (LiveGatewayFailure?) -> Void
     ) -> URLSessionTask? {
+        guard !closed else { return nil }
         guard admit(address) else {
             done(.notAdmitted)
             return nil
@@ -69,8 +76,12 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         return task
     }
 
+    /// The clock of `speed`.
+    var nowMs: Int64 { Int64((.now - began) / .milliseconds(1)) }
+
     /// Ends every request; none calls back any more.
     func close() {
+        closed = true
         transfers.values.forEach { $0.deadline?.cancel() }
         transfers = [:]
         session.invalidateAndCancel()
@@ -112,7 +123,7 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         case .accepted:
             transfers[dataTask.taskIdentifier]?.answered = true
             if transfer.measured {
-                if measuring == 0 { measuredSince = .now }
+                if measuring == 0 { measuredSince = nowMs }
                 measuring += 1
             }
             wait(for: dataTask, ms: limits.stallMs)
@@ -146,9 +157,8 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
     }
 
     private func measured() {
-        let now = ContinuousClock.now
-        speed = liveGatewaySpeedAdd(
-            speed: speed, bytes: measuredBytes, elapsedMs: Int64((now - measuredSince) / .milliseconds(1)))
+        let now = nowMs
+        speed = liveGatewaySpeedAdd(speed: speed, bytes: measuredBytes, elapsedMs: now - measuredSince, nowMs: now)
         measuring -= 1
         measuredSince = now
         measuredBytes = 0

@@ -16,12 +16,24 @@ final class LiveGatewayTests: XCTestCase {
         private var answers: [String: String] = [:]
         private var status = 404
         private var paths: [String] = []
+        private var slow = false
+        private var held: [String: LoopbackServer.Answer] = [:]
+        private var holding: Set<String> = []
 
         init() {
             server = LoopbackServer(queue: queue) { [weak self] path, answer in
                 guard let self else { return }
                 paths.append(path)
-                if let text = answers[path] { answer.whole("text/plain", Data(text.utf8)) } else { answer.refuse(status) }
+                if holding.contains(path) {
+                    held[path] = answer
+                } else if slow, path.hasSuffix(".mpegts"), let text = answers[path] {
+                    answer.begin(200, type: "video/mp2t", length: nil)
+                    answer.send(Data(text.utf8))
+                    queue.asyncAfter(deadline: .now() + .milliseconds(30)) {
+                        answer.send(Data(text.utf8))
+                        answer.finish()
+                    }
+                } else if let text = answers[path] { answer.whole("text/plain", Data(text.utf8)) } else { answer.refuse(status) }
             }
         }
 
@@ -39,10 +51,19 @@ final class LiveGatewayTests: XCTestCase {
                 self.status = status
             }
         }
+        /// Takes its time over each segment from now on, and sends it twice.
+        func slowDown() { queue.sync { slow = true } }
+        /// Leaves this path without an answer until it is refused.
+        func hold(_ path: String) { queue.sync { _ = holding.insert(path) } }
+        func refuse(held path: String, _ status: Int) { queue.sync { held.removeValue(forKey: path)?.refuse(status) } }
         func stop() { queue.sync { server.stop() } }
     }
 
-    private let requests = URLSession(configuration: .ephemeral)
+    private let requests = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 10
+        return URLSession(configuration: configuration)
+    }()
     private var provider: Provider!
     private var gateway: LiveGateway!
     private var entry: URL!
@@ -77,7 +98,7 @@ final class LiveGatewayTests: XCTestCase {
     }
 
     private func rest() async throws {
-        while !gateway.idle { try await Task.sleep(for: .milliseconds(5)) }
+        try await eventually("the end of every request") { gateway.idle }
     }
 
     private func playlist(from first: Int, _ count: Int = 4, tag: String = "", name: String = "") -> String {
@@ -256,11 +277,92 @@ final class LiveGatewayTests: XCTestCase {
         provider.answer("/live.m3u8", playlist(from: 3))
         let later = addresses(try await get(entry).text)
         for address in later.suffix(4) { _ = try await get(address) }
-        while !small.idle { try await Task.sleep(for: .milliseconds(5)) }
+        try await eventually("the end of every request") { small.idle }
         provider.refuse(404)
+        let before = provider.asked.count
         let gone = await refused(first[0])
         XCTAssertTrue(gone)
+        XCTAssertEqual(provider.asked.dropFirst(before), ["/1.mpegts"])
         XCTAssertNil(small.failure)
+    }
+
+    /// A segment nobody waits for any more is not loaded on, and its refusal
+    /// is no failure of the stream.
+    func testARequestThePlayerAbandonsIsDropped() async throws {
+        let (gateway, entry) = try await started(maxBytes: 0)
+        defer { gateway.close() }
+        provider.answer("/live.m3u8", playlist(from: 1))
+        provider.hold("/1.mpegts")
+        let segment = addresses(try await get(entry).text)[0]
+        let request = Task { [requests] in try? await requests.data(from: segment) }
+        try await eventually("the request") { provider.asked.contains("/1.mpegts") }
+        XCTAssertFalse(gateway.idle)
+        request.cancel()
+        try await eventually("the request to the provider to end") { gateway.idle }
+        provider.refuse(held: "/1.mpegts", 404)
+        let again = try await get(entry).status
+        XCTAssertEqual(again, 200)
+        XCTAssertNil(gateway.failure)
+    }
+
+    /// Whatever is under way, nothing is asked for once it is closed.
+    func testClosingWhileThePlayerLoads() async throws {
+        provider.answer("/live.m3u8", playlist(from: 1))
+        for number in 1..<5 { provider.hold("/\(number).mpegts") }
+        for round in 0..<20 {
+            let (closing, entry) = try await started()
+            let listed = addresses(try await get(entry).text)
+            let loads = (listed + [entry, entry]).map { address in Task { [requests] in try? await requests.data(from: address) } }
+            if round.isMultiple(of: 2) { try await Task.sleep(for: .milliseconds(round)) }
+            closing.close()
+            XCTAssertTrue(closing.idle)
+            for load in loads { _ = await load.value }
+            let withheld = await refused(entry)
+            XCTAssertTrue(withheld)
+            XCTAssertTrue(closing.idle)
+            XCTAssertNil(closing.failure)
+        }
+    }
+
+    func testAnEmptySegmentIsAnswered() async throws {
+        provider.answer("/live.m3u8", playlist(from: 1))
+        provider.answer("/1.mpegts", "")
+        let segment = try await get(addresses(try await get(entry).text)[0])
+        XCTAssertEqual(segment.status, 200)
+        XCTAssertEqual(segment.text, "")
+        XCTAssertNil(gateway.failure)
+    }
+
+    /// What is still being produced arrives no faster than that, and tells
+    /// nothing of the network.
+    func testOnlyFinishedSegmentsAreMeasured() async throws {
+        for number in 1..<4 { provider.answer("/\(number).mpegts", "segment \(number)") }
+        provider.answer("/live.m3u8", playlist(from: 1, 2) + "#EXT-X-TWITCH-PREFETCH:3.mpegts\n")
+        provider.slowDown()
+        let listed = addresses(try await get(entry).text)
+        XCTAssertEqual(listed.count, 3)
+        try await rest()
+        _ = try await get(listed[2])
+        XCTAssertTrue(provider.asked.contains("/3.mpegts"))
+        XCTAssertFalse(gateway.speed.transfers.isEmpty)
+        XCTAssertEqual(gateway.speed.transfers.reduce(0) { $0 + $1.bytes }, 2 * 2 * 9)
+    }
+
+    func testAMemoryWarningDropsTheOldest() async throws {
+        for number in 1..<5 { provider.answer("/\(number).mpegts", "segment \(number)") }
+        provider.answer("/live.m3u8", playlist(from: 1))
+        let listed = addresses(try await get(entry).text)
+        try await rest()
+        // All but the newest, which the player itself is about to ask for.
+        XCTAssertEqual(gateway.heldBytes, 3 * 9)
+        gateway.warnOfMemory()
+        XCTAssertEqual(gateway.heldBytes, 9)
+        // The newest is still there, and the rest is not recorded again.
+        let before = provider.asked.count
+        _ = try await get(entry)
+        try await rest()
+        _ = try await get(listed[2])
+        XCTAssertEqual(provider.asked.dropFirst(before), ["/live.m3u8"])
     }
 }
 #endif

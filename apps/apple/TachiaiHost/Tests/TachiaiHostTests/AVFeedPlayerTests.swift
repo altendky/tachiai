@@ -181,7 +181,7 @@ final class AVFeedPlayerTests: XCTestCase {
     /// provider drops, and fails the feed as soon as it is refused where
     /// AVPlayer alone gives up after about half a minute.
     func testALiveStreamThroughTheGateway() async throws {
-        server = try LiveServer(longer: 17)
+        server = try LiveServer(longer: 17, forgets: true)
         let source = try await server.start()
         let gateway = LiveGateway(source) { $0.host == source.host && $0.port == source.port }
         player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway))
@@ -199,10 +199,17 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertEqual(
             compareTimelineEvidence(saved: .hls(samples: segments), current: .hls(samples: player.reading.liveSegments)), .consistent)
         XCTAssertNotNil(player.seek(toMs: 1_000).movesToMs)
-        try await wait("a seek to the oldest") { sample?.playing == true && sample?.positionMs ?? 0 > 1_500 }
+        // Playing on from there, which the provider's playlist no longer has.
+        try await wait("a seek to the oldest") { sample?.playing == true && (1_500..<6_000).contains(sample?.positionMs ?? 0) }
         log("gateway playing the oldest")
+        let oldest = try XCTUnwrap(sample)
+        let played = try Double(XCTUnwrap(oldest.windowStartMs) + XCTUnwrap(oldest.positionMs)) / 1_000
+        XCTAssertLessThan(played, server.oldest.timeIntervalSince1970)
         XCTAssertNotNil(player.seekLiveDefault().movesToMs)
-        try await wait("live again") { sample?.playing == true }
+        try await wait("live again") {
+            guard let now = sample, now.playing, let position = now.positionMs, let live = now.defaultPositionMs else { return false }
+            return abs(position - live) < 3_000
+        }
         log("gateway live again")
 
         server.refuse(403)
@@ -212,6 +219,19 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertEqual(player.failure?.reason, .httpRejected)
         XCTAssertEqual(player.failure?.httpStatus, 403)
         XCTAssertLessThan(Date().timeIntervalSince(began), 8)
+    }
+
+    /// Android's feed does not say either that a live playlist is missing.
+    func testAMissingLiveStreamThroughTheGateway() async throws {
+        server = try LiveServer()
+        let source = try await server.start()
+        server.refuse(404)
+        let gateway = LiveGateway(source) { $0.host == source.host && $0.port == source.port }
+        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway))
+        let end = Date().addingTimeInterval(20)
+        while player.failure == nil, Date() < end { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(player.failure?.reason, .playerFailed)
+        XCTAssertNil(player.failure?.httpStatus)
     }
 
     // MARK: Failures

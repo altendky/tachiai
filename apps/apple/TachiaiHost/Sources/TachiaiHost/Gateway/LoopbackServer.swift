@@ -8,17 +8,37 @@ import Network
 final class LoopbackServer: @unchecked Sendable {
     typealias Handler = (_ path: String, _ answer: Answer) -> Void
 
+    /// One of the player's connections, also read while a request is answered:
+    /// that is how the player is seen to leave.
+    private final class Connection: @unchecked Sendable {
+        let link: NWConnection
+        var received = Data()
+        /// The answer under way. A refusal stays, so that nothing follows it.
+        var answer: Answer?
+        /// Since when it waits for a request.
+        var idle = DispatchTime.now()
+
+        init(_ link: NWConnection) { self.link = link }
+    }
+
+    private static let requestBytes = 32_768
+
     private let queue: DispatchQueue
     private let handler: Handler
+    private let most: Int
+    private let idleMs: Int
     private var listener: NWListener?
-    private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private var connections: [ObjectIdentifier: Connection] = [:]
     private var starting: CheckedContinuation<Void, any Error>?
     private(set) var port: UInt16 = 0
     /// Called when it stopped listening by itself.
     var failed: (() -> Void)?
 
-    init(queue: DispatchQueue, handler: @escaping Handler) {
+    /// Keeps at most `connections`, and each for `idleMs` without a request.
+    init(queue: DispatchQueue, connections: Int = 32, idleMs: Int = 30_000, handler: @escaping Handler) {
         self.queue = queue
+        most = connections
+        self.idleMs = idleMs
         self.handler = handler
     }
 
@@ -61,57 +81,81 @@ final class LoopbackServer: @unchecked Sendable {
         }
     }
 
-    /// Closes the listener and every connection.
+    /// Closes the listener and every connection, and answers nothing more.
     func stop() {
         failed = nil
         listener?.cancel()
         listener = nil
-        connections.values.forEach { $0.cancel() }
+        connections.values.forEach { $0.link.cancel() }
         connections = [:]
     }
 
-    private func accept(_ connection: NWConnection) {
-        guard listener != nil else { return connection.cancel() }
+    private func accept(_ link: NWConnection) {
+        guard listener != nil, room() else { return link.cancel() }
+        let connection = Connection(link)
         connections[ObjectIdentifier(connection)] = connection
-        connection.start(queue: queue)
-        receive(connection, Data())
+        link.start(queue: queue)
+        wait(for: connection)
+        read(connection)
     }
 
-    private func close(_ connection: NWConnection) {
+    /// Whether another connection fits, if need be instead of the one that
+    /// waited longest for a request.
+    private func room() -> Bool {
+        guard connections.count >= most else { return true }
+        guard let oldest = connections.values.filter({ $0.answer == nil }).min(by: { $0.idle < $1.idle }) else { return false }
+        close(oldest)
+        return true
+    }
+
+    private func open(_ connection: Connection) -> Bool { connections[ObjectIdentifier(connection)] != nil }
+
+    private func close(_ connection: Connection) {
         connections[ObjectIdentifier(connection)] = nil
-        connection.cancel()
+        connection.link.cancel()
+        connection.answer?.left()
     }
 
-    private func receive(_ connection: NWConnection, _ received: Data) {
-        if let end = received.range(of: Data("\r\n\r\n".utf8)) {
-            respond(
-                connection, request: String(decoding: received[..<end.lowerBound], as: UTF8.self),
-                rest: Data(received[end.upperBound...]))
-        } else if received.count > 32_768 {
+    /// Closes it if no request comes in time.
+    private func wait(for connection: Connection) {
+        let since = DispatchTime.now()
+        connection.idle = since
+        queue.asyncAfter(deadline: since + .milliseconds(idleMs)) { [weak self, weak connection] in
+            guard let self, let connection, open(connection), connection.answer == nil, connection.idle == since else { return }
             close(connection)
-        } else {
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 32_768) { [weak self] data, _, done, error in
-                guard let self else { return }
-                if let data, !data.isEmpty {
-                    receive(connection, received + data)
-                } else if done || error != nil {
-                    close(connection)
-                }
-            }
         }
     }
 
-    private func respond(_ connection: NWConnection, request: String, rest: Data) {
-        let lines = request.components(separatedBy: "\r\n")
+    private func read(_ connection: Connection) {
+        connection.link.receive(minimumIncompleteLength: 1, maximumLength: Self.requestBytes) { [weak self] data, _, done, error in
+            guard let self, open(connection) else { return }
+            connection.received += data ?? Data()
+            guard !done, error == nil, connection.received.count <= Self.requestBytes else { return close(connection) }
+            next(connection)
+            read(connection)
+        }
+    }
+
+    /// Takes the next request, if it is there and the last one is answered.
+    private func next(_ connection: Connection) {
+        guard open(connection), connection.answer == nil, let end = connection.received.range(of: Data("\r\n\r\n".utf8))
+        else { return }
+        let lines = String(decoding: connection.received[..<end.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+        connection.received = Data(connection.received[end.upperBound...])
         let parts = lines[0].split(separator: " ")
         // A page in a browser could reach this port under a name of its own.
         let named = lines.dropFirst().contains {
             $0.lowercased().replacingOccurrences(of: " ", with: "") == "host:127.0.0.1:\(port)"
         }
-        let answer = Answer(connection) { [weak self] reusable in
-            guard let self else { return }
-            if reusable { receive(connection, rest) } else { close(connection) }
+        let answer = Answer(connection.link) { [weak self, weak connection] reusable in
+            guard let self, let connection, open(connection) else { return }
+            guard reusable else { return close(connection) }
+            connection.answer = nil
+            wait(for: connection)
+            // Not at once: what it already sent may hold a great many more.
+            queue.async { [weak self] in self?.next(connection) }
         }
+        connection.answer = answer
         guard parts.count == 3, parts[0] == "GET", named else { return answer.refuse(400) }
         handler(String(parts[1]), answer)
     }
@@ -131,9 +175,11 @@ final class LoopbackServer: @unchecked Sendable {
             self.finished = finished
         }
 
+        /// The connection closes after it.
         func refuse(_ status: Int) {
-            begin(status, type: "text/plain", length: 0)
-            finish()
+            guard !began, !over else { return }
+            over = true
+            write(head(status, type: "text/plain", length: 0, more: "Connection: close\r\n"), closing: true)
         }
 
         func whole(_ type: String, _ body: Data) {
@@ -147,8 +193,14 @@ final class LoopbackServer: @unchecked Sendable {
             guard !began, !over else { return }
             began = true
             chunked = length == nil
+            write(head(status, type: type, length: length))
+        }
+
+        private func head(_ status: Int, type: String, length: Int?, more: String = "") -> Data {
             let size = length.map { "Content-Length: \($0)" } ?? "Transfer-Encoding: chunked"
-            write(Data("HTTP/1.1 \(status) \(status == 200 ? "OK" : "Refused")\r\nContent-Type: \(type)\r\n\(size)\r\nCache-Control: no-store\r\n\r\n".utf8))
+            return Data(
+                "HTTP/1.1 \(status) \(status == 200 ? "OK" : "Refused")\r\nContent-Type: \(type)\r\n\(size)\r\nCache-Control: no-store\r\n\(more)\r\n"
+                    .utf8)
         }
 
         func send(_ body: Data) {
@@ -171,12 +223,17 @@ final class LoopbackServer: @unchecked Sendable {
             finished(false)
         }
 
-        private func write(_ data: Data) {
-            connection.send(content: data, completion: .contentProcessed { [weak self] error in
-                guard let self, error != nil, !over else { return }
-                over = true
-                abandoned?()
-                finished(false)
+        /// The connection closed.
+        fileprivate func left() {
+            guard !over else { return }
+            over = true
+            abandoned?()
+        }
+
+        /// A connection that fails is closed, and the answer with it.
+        private func write(_ data: Data, closing: Bool = false) {
+            connection.send(content: data, completion: .contentProcessed { [self] error in
+                if closing || error != nil { finished(false) }
             })
         }
     }

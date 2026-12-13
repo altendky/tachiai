@@ -324,8 +324,8 @@ functions! {
     live_gateway_listing(input);
     live_gateway_retry_ms(request, failure, failed_attempts);
     live_gateway_feed_failure(failure);
-    live_gateway_speed_add(speed, bytes, elapsed_ms);
-    live_gateway_peak_bit_rate(speed, since_memory_read_ms);
+    live_gateway_speed_add(speed, bytes, elapsed_ms, now_ms);
+    live_gateway_peak_bit_rate(input);
     quality_track_of_format(format);
     quality_codec_of_codecs(kind, codecs);
     quality_format_limits();

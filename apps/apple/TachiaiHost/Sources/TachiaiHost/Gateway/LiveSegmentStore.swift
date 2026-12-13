@@ -7,6 +7,7 @@ import TachiaiCore
 /// addresses, which it knows by the ids given here. Used on one queue.
 final class LiveSegmentStore {
     private let index: LiveCacheIndex
+    private let records: Bool
     private var declared: [String: LiveDeclaredSegment] = [:]
     private var addresses: [Int64: String] = [:]
     private var bodies: [String: Data] = [:]
@@ -17,6 +18,7 @@ final class LiveSegmentStore {
     var behindLiveMs: Int64 = 0
 
     init(maxBytes: Int64) {
+        records = maxBytes > 0
         index = liveCacheIndexNew(maxBytes: maxBytes, recordMarginMs: liveCacheLimits().recordMarginMs)
     }
 
@@ -57,7 +59,7 @@ final class LiveSegmentStore {
         }
         guard case .work(let work) = apply(.publish(
             added: added, departed: departed, windowMs: windowMs, rendition: rendition, behindLiveMs: behindLiveMs,
-            recording: true))
+            recording: records))
         else { return [] }
         return follow(work)
     }
@@ -75,6 +77,12 @@ final class LiveSegmentStore {
     /// A recording ended, however it did.
     func recorded(_ address: String) {
         if let id = recording.removeValue(forKey: address) { apply(.recordingDone(id: id)) }
+    }
+
+    /// Drops the oldest, which the system asks for before it ends the app.
+    func memoryWarning() {
+        guard case .work(let work) = apply(.memoryWarning(behindLiveMs: behindLiveMs)) else { return }
+        _ = follow(work)
     }
 
     /// Drops everything, and keeps nothing more.

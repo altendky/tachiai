@@ -67,8 +67,11 @@ public final class LiveGateway: @unchecked Sendable {
     private var troubles: [URL: Trouble] = [:]
     private var recordings: Set<String> = []
     private var waiting: [String] = []
-    private var memoryRead: ContinuousClock.Instant?
-    private var closed = false
+    private var memoryReadMs: Int64?
+    private var peak: LiveGatewayPeak?
+    private var memoryWarnings: (any DispatchSourceProtocol)?
+    /// It was closed, or the feed failed.
+    private var stopped = false
     /// Read outside `queue`, which may be busy.
     private let lock = NSLock()
     private var failed: FeedFailure?
@@ -76,8 +79,12 @@ public final class LiveGateway: @unchecked Sendable {
 
     /// A gateway for the live Twitch stream at `address`.
     public convenience init(_ address: URL) {
-        let available = Int64(os_proc_available_memory())
-        self.init(address, maxBytes: liveCacheAvailableBytes(availableBytes: available > 0 ? available : nil)) {
+        #if targetEnvironment(simulator)
+        let available: Int64? = nil
+        #else
+        let available: Int64? = Int64(os_proc_available_memory())
+        #endif
+        self.init(address, maxBytes: liveCacheAvailableBytes(availableBytes: available)) {
             twitchMediaAdmitted(kind: .live, url: $0.absoluteString)
         }
     }
@@ -88,6 +95,12 @@ public final class LiveGateway: @unchecked Sendable {
         upstream = GatewayUpstream(queue: queue, admit: admit)
         store = LiveSegmentStore(maxBytes: maxBytes)
         server = LoopbackServer(queue: queue) { [weak self] in self?.answer($0, $1) }
+        #if canImport(Darwin)
+        let warnings = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: queue)
+        warnings.setEventHandler { [weak self] in self?.store.memoryWarning() }
+        warnings.activate()
+        memoryWarnings = warnings
+        #endif
     }
 
     deinit {
@@ -108,10 +121,7 @@ public final class LiveGateway: @unchecked Sendable {
 
     /// Ends it and drops everything it held.
     public func close() {
-        queue.sync {
-            closed = true
-            stop()
-        }
+        queue.sync(execute: stop)
     }
 
     /// Why the feed failed, once a request could not be made good.
@@ -127,21 +137,26 @@ public final class LiveGateway: @unchecked Sendable {
         await withCheckedContinuation { answer in
             queue.async { [self] in
                 if let behindLiveMs { store.behindLiveMs = max(0, behindLiveMs) }
-                let since = memoryRead.map { Int64((.now - $0) / .milliseconds(1)) }
-                let peak = liveGatewayPeakBitRate(speed: upstream.speed, sinceMemoryReadMs: since)
-                answer.resume(returning: peak.map(Double.init) ?? 0)
+                peak = liveGatewayPeakBitRate(
+                    input: LiveGatewayPeakInput(
+                        speed: upstream.speed, nowMs: upstream.nowMs, memoryReadMs: memoryReadMs, peak: peak))
+                answer.resume(returning: peak.map { Double($0.bitsPerSecond) } ?? 0)
             }
         }
     }
 
     /// What the rewind buffer holds, for the tests.
     var heldBytes: Int { queue.sync { store.heldBytes } }
+    var speed: LiveGatewaySpeed { queue.sync { upstream.speed } }
+    func warnOfMemory() { queue.sync(execute: store.memoryWarning) }
     /// Nothing is being asked for or recorded.
     var idle: Bool { queue.sync { loads.isEmpty && recordings.isEmpty && waiting.isEmpty } }
 
     private var base: String { "http://127.0.0.1:\(server.port)/\(secret)/" }
 
     private func stop() {
+        stopped = true
+        memoryWarnings?.cancel()
         server.stop()
         upstream.close()
         for load in loads.values { load.answers.forEach { $0.fail(503) } }
@@ -154,7 +169,7 @@ public final class LiveGateway: @unchecked Sendable {
     }
 
     private func end(_ failure: FeedFailure) {
-        guard !closed, self.failure == nil else { return }
+        guard !stopped else { return }
         lock.withLock { failed = failure }
         stop()
     }
@@ -162,13 +177,13 @@ public final class LiveGateway: @unchecked Sendable {
     // MARK: Requests
 
     private func answer(_ path: String, _ answer: LoopbackServer.Answer) {
-        guard path.hasPrefix("/\(secret)/") else { return answer.refuse(404) }
+        guard !stopped, path.hasPrefix("/\(secret)/") else { return answer.refuse(404) }
         let name = String(path.dropFirst(secret.count + 2))
         if let number = playlists.indices.first(where: { name == "p\($0).m3u8" }) {
             load(playlists[number], playlist: number, for: answer)
         } else if let address = listed.values.lazy.compactMap({ $0.names[name]?.address }).first {
             if let body = store.body(address.absoluteString) {
-                memoryRead = .now
+                memoryReadMs = upstream.nowMs
                 return answer.whole("video/mp2t", body)
             }
             load(address, playlist: nil, for: answer)
@@ -204,9 +219,9 @@ public final class LiveGateway: @unchecked Sendable {
             }
             return
         }
-        let key = load.address.absoluteString
-        let finished = load.playlist == nil && !listed.values.contains { $0.producing.contains(key) }
-        load.task = upstream.get(load.address, manifest: load.playlist != nil, measured: finished) { [weak self] data in
+        load.task = upstream.get(
+            load.address, manifest: load.playlist != nil, measured: load.playlist == nil && finished(load.address.absoluteString)
+        ) { [weak self] data in
             guard let self, loads[load.address] === load else { return }
             load.body.append(data)
             if load.playlist == nil { load.answers.forEach { self.pass(data, to: $0) } }
@@ -215,6 +230,9 @@ public final class LiveGateway: @unchecked Sendable {
             if let failure { failing(load, failure) } else { loaded(load) }
         }
     }
+
+    /// A segment still being produced arrives no faster than it is.
+    private func finished(_ key: String) -> Bool { !listed.values.contains { $0.producing.contains(key) } }
 
     /// What has arrived of a segment, as it arrives.
     private func pass(_ data: Data, to answer: LoopbackServer.Answer) {
@@ -227,7 +245,11 @@ public final class LiveGateway: @unchecked Sendable {
         loads[load.address] = nil
         troubles[load.address] = nil
         guard let number = load.playlist else {
-            load.answers.forEach { $0.finish() }
+            load.answers.forEach {
+                // An empty one began with nothing to pass on.
+                $0.begin(200, type: "video/mp2t", length: 0)
+                $0.finish()
+            }
             return record(store.put(load.address.absoluteString, load.body))
         }
         switch serve(String(decoding: load.body, as: UTF8.self), number: number, from: load.address) {
@@ -317,7 +339,7 @@ public final class LiveGateway: @unchecked Sendable {
             }
             recordings.insert(key)
             var body = Data()
-            _ = upstream.get(address, manifest: false, measured: true) { body.append($0) } done: { [weak self] failure in
+            _ = upstream.get(address, manifest: false, measured: finished(key)) { body.append($0) } done: { [weak self] failure in
                 guard let self, recordings.remove(key) != nil else { return }
                 // A missed recording only narrows the window, as on Android.
                 let next = failure == nil ? store.put(key, body) : []

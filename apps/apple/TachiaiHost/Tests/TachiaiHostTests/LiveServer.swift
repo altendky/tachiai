@@ -20,6 +20,8 @@ final class LiveServer: @unchecked Sendable {
     private var segments: [Data]
     /// A segment of three seconds instead of one.
     private let longer: Int?
+    /// Whether a segment is gone once it left the playlist a moment ago.
+    private let forgets: Bool
     private let queue = DispatchQueue(label: "live-server")
     private let listener: NWListener
     private let began = Date()
@@ -38,8 +40,9 @@ final class LiveServer: @unchecked Sendable {
     func finish() { lock.withLock { ending = .finished(first: now) } }
     func refuse(_ status: Int) { lock.withLock { ending = .refused(status) } }
 
-    init(window: Int = LiveServer.window, longer: Int? = nil) throws {
+    init(window: Int = LiveServer.window, longer: Int? = nil, forgets: Bool = false) throws {
         self.window = window
+        self.forgets = forgets
         self.longer = longer
         let media = try Data(contentsOf: TestMedia.directory.appending(path: "live.mpegts"))
         let playlist = try String(contentsOf: TestMedia.directory.appending(path: "live.m3u8"), encoding: .utf8)
@@ -116,6 +119,7 @@ final class LiveServer: @unchecked Sendable {
         guard let number = name.first.flatMap({ Int($0) }) else { return refusal(404) }
         // A playlist named after a status is answered with it.
         guard name.last == "ts", segments.indices.contains(number) else { return refusal(number) }
+        if forgets, number < first - 2 { return refusal(404) }
         return ok("video/mp2t", segments[number])
     }
 

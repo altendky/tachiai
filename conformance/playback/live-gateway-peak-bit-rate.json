@@ -5,119 +5,272 @@
     {
       "name": "reading recorded segments",
       "input": {
-        "speed": {
-          "transfers": [
-            {
-              "weight": 500,
-              "bitsPerSecond": 2000000
-            },
-            {
-              "weight": 1000,
-              "bitsPerSecond": 3000000
-            },
-            {
-              "weight": 500,
-              "bitsPerSecond": 90000000
-            }
-          ],
-          "bytes": 3000000,
-          "elapsedMs": 4000
-        },
-        "sinceMemoryReadMs": 0
+        "input": {
+          "speed": {
+            "transfers": [
+              {
+                "weight": 500,
+                "bytes": 250000,
+                "elapsedMs": 1000,
+                "endedMs": 100000
+              },
+              {
+                "weight": 1000,
+                "bytes": 1000000,
+                "elapsedMs": 2667,
+                "endedMs": 102000
+              },
+              {
+                "weight": 500,
+                "bytes": 250000,
+                "elapsedMs": 22,
+                "endedMs": 104000
+              }
+            ]
+          },
+          "nowMs": 104000,
+          "memoryReadMs": 104000,
+          "peak": null
+        }
       },
-      "expected": 2100000
+      "expected": {
+        "bitsPerSecond": 2099720,
+        "sinceMs": 104000
+      }
     },
     {
-      "name": "just after",
+      "name": "within a minute after",
       "input": {
-        "speed": {
-          "transfers": [
-            {
-              "weight": 500,
-              "bitsPerSecond": 2000000
-            },
-            {
-              "weight": 1000,
-              "bitsPerSecond": 3000000
-            },
-            {
-              "weight": 500,
-              "bitsPerSecond": 90000000
-            }
-          ],
-          "bytes": 3000000,
-          "elapsedMs": 4000
-        },
-        "sinceMemoryReadMs": 59999
+        "input": {
+          "speed": {
+            "transfers": [
+              {
+                "weight": 500,
+                "bytes": 250000,
+                "elapsedMs": 1000,
+                "endedMs": 100000
+              },
+              {
+                "weight": 1000,
+                "bytes": 1000000,
+                "elapsedMs": 2667,
+                "endedMs": 102000
+              },
+              {
+                "weight": 500,
+                "bytes": 250000,
+                "elapsedMs": 22,
+                "endedMs": 104000
+              }
+            ]
+          },
+          "nowMs": 104000,
+          "memoryReadMs": 44001,
+          "peak": null
+        }
       },
-      "expected": 2100000
+      "expected": {
+        "bitsPerSecond": 2099720,
+        "sinceMs": 104000
+      }
     },
     {
       "name": "a minute after",
       "input": {
-        "speed": {
-          "transfers": [
-            {
-              "weight": 500,
-              "bitsPerSecond": 2000000
-            },
-            {
-              "weight": 1000,
-              "bitsPerSecond": 3000000
-            },
-            {
-              "weight": 500,
-              "bitsPerSecond": 90000000
-            }
-          ],
-          "bytes": 3000000,
-          "elapsedMs": 4000
-        },
-        "sinceMemoryReadMs": 60000
+        "input": {
+          "speed": {
+            "transfers": [
+              {
+                "weight": 500,
+                "bytes": 250000,
+                "elapsedMs": 1000,
+                "endedMs": 100000
+              },
+              {
+                "weight": 1000,
+                "bytes": 1000000,
+                "elapsedMs": 2667,
+                "endedMs": 102000
+              },
+              {
+                "weight": 500,
+                "bytes": 250000,
+                "elapsedMs": 22,
+                "endedMs": 104000
+              }
+            ]
+          },
+          "nowMs": 104000,
+          "memoryReadMs": 44000,
+          "peak": null
+        }
       },
       "expected": null
     },
     {
       "name": "never",
       "input": {
-        "speed": {
-          "transfers": [
-            {
-              "weight": 500,
-              "bitsPerSecond": 2000000
-            },
-            {
-              "weight": 1000,
-              "bitsPerSecond": 3000000
-            },
-            {
-              "weight": 500,
-              "bitsPerSecond": 90000000
-            }
-          ],
-          "bytes": 3000000,
-          "elapsedMs": 4000
-        },
-        "sinceMemoryReadMs": null
+        "input": {
+          "speed": {
+            "transfers": [
+              {
+                "weight": 500,
+                "bytes": 250000,
+                "elapsedMs": 1000,
+                "endedMs": 100000
+              },
+              {
+                "weight": 1000,
+                "bytes": 1000000,
+                "elapsedMs": 2667,
+                "endedMs": 102000
+              },
+              {
+                "weight": 500,
+                "bytes": 250000,
+                "elapsedMs": 22,
+                "endedMs": 104000
+              }
+            ]
+          },
+          "nowMs": 104000,
+          "memoryReadMs": null,
+          "peak": null
+        }
       },
       "expected": null
     },
     {
       "name": "too little measured",
       "input": {
-        "speed": {
-          "transfers": [
-            {
-              "weight": 300,
-              "bitsPerSecond": 2000000
-            }
-          ],
-          "bytes": 90000,
-          "elapsedMs": 360
-        },
-        "sinceMemoryReadMs": 0
+        "input": {
+          "speed": {
+            "transfers": [
+              {
+                "weight": 300,
+                "bytes": 90000,
+                "elapsedMs": 360,
+                "endedMs": 104000
+              }
+            ]
+          },
+          "nowMs": 104000,
+          "memoryReadMs": 104000,
+          "peak": null
+        }
       },
       "expected": null
+    },
+    {
+      "name": "what was measured half a minute ago no longer counts",
+      "input": {
+        "input": {
+          "speed": {
+            "transfers": [
+              {
+                "weight": 500,
+                "bytes": 250000,
+                "elapsedMs": 1000,
+                "endedMs": 100000
+              },
+              {
+                "weight": 1000,
+                "bytes": 1000000,
+                "elapsedMs": 2667,
+                "endedMs": 102000
+              },
+              {
+                "weight": 500,
+                "bytes": 250000,
+                "elapsedMs": 22,
+                "endedMs": 104000
+              }
+            ]
+          },
+          "nowMs": 134000,
+          "memoryReadMs": 134000,
+          "peak": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a limit stays for 5 s",
+      "input": {
+        "input": {
+          "speed": {
+            "transfers": [
+              {
+                "weight": 500,
+                "bytes": 250000,
+                "elapsedMs": 1000,
+                "endedMs": 100000
+              },
+              {
+                "weight": 1000,
+                "bytes": 1000000,
+                "elapsedMs": 2667,
+                "endedMs": 102000
+              },
+              {
+                "weight": 500,
+                "bytes": 250000,
+                "elapsedMs": 22,
+                "endedMs": 104000
+              }
+            ]
+          },
+          "nowMs": 104000,
+          "memoryReadMs": 104000,
+          "peak": {
+            "bitsPerSecond": 700000,
+            "sinceMs": 99001
+          }
+        }
+      },
+      "expected": {
+        "bitsPerSecond": 700000,
+        "sinceMs": 99001
+      }
+    },
+    {
+      "name": "then follows the transfers",
+      "input": {
+        "input": {
+          "speed": {
+            "transfers": [
+              {
+                "weight": 500,
+                "bytes": 250000,
+                "elapsedMs": 1000,
+                "endedMs": 100000
+              },
+              {
+                "weight": 1000,
+                "bytes": 1000000,
+                "elapsedMs": 2667,
+                "endedMs": 102000
+              },
+              {
+                "weight": 500,
+                "bytes": 250000,
+                "elapsedMs": 22,
+                "endedMs": 104000
+              }
+            ]
+          },
+          "nowMs": 104000,
+          "memoryReadMs": 104000,
+          "peak": {
+            "bitsPerSecond": 700000,
+            "sinceMs": 99000
+          }
+        }
+      },
+      "expected": {
+        "bitsPerSecond": 2099720,
+        "sinceMs": 104000
+      }
     }
   ]
 }

@@ -280,9 +280,12 @@ What is retained:
   ([#1630](https://github.com/altendky/tachiai/issues/1630)) that listens on
   127.0.0.1 only and answers only requests under a random 256-bit path, which it
   never logs, so other apps cannot read it. App Transport Security allows plain
-  HTTP to local addresses for this (`NSAllowsLocalNetworking`); provider
-  requests stay HTTPS and admitted one by one. A playlist that asks for a key
-  ends the feed. The gateway closes with the player.
+  HTTP to local addresses for this (`NSAllowsLocalNetworking`). The gateway's
+  own requests to the provider are HTTPS only, admitted one by one and never
+  redirected. A playlist that asks for a key ends the feed. The gateway closes
+  with the player. A replay does not go through it: AVPlayer makes those
+  requests itself, the core admits only the first address, and App Transport
+  Security decides on the rest, including plain HTTP to local addresses.
 
 ## Failure journal writer — #757
 

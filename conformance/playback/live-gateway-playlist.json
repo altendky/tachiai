@@ -190,6 +190,20 @@
       }
     },
     {
+      "name": "what the server does for a player that reloads differently is left out",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,HOLD-BACK=18.0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n"
+      },
+      "expected": {
+        "kind": "segments",
+        "producing": 0,
+        "references": [
+          "https://edge.example/v1/seg-100.ts"
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n"
+      }
+    },
+    {
       "name": "no playlist",
       "input": {
         "text": "<html></html>"

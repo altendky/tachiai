@@ -38,14 +38,16 @@ const DISCONTINUITY: &str = "#EXT-X-DISCONTINUITY";
 
 /// Tags playback does not need, whose addresses the player would ask for
 /// itself: trick-play renditions, session data, steering and other renditions'
-/// reports. `#EXT-X-KEY:` is only `METHOD=NONE` once the playlist was
+/// reports, and what the provider's server does for a player that reloads
+/// differently. `#EXT-X-KEY:` is only `METHOD=NONE` once the playlist was
 /// admitted.
-const DROPPED: [&str; 5] = [
+const DROPPED: [&str; 6] = [
     "#EXT-X-KEY:",
     "#EXT-X-I-FRAME-STREAM-INF:",
     "#EXT-X-SESSION-DATA:",
     "#EXT-X-CONTENT-STEERING:",
     "#EXT-X-RENDITION-REPORT:",
+    "#EXT-X-SERVER-CONTROL:",
 ];
 /// `#EXT-X-DATERANGE` attributes that name an interstitial to load. Android's
 /// player loads none.
@@ -506,7 +508,10 @@ fn with_target_duration(text: &str, seconds: i32) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LiveGatewayTransfer {
     pub weight: i32,
-    pub bits_per_second: i64,
+    pub bytes: i64,
+    pub elapsed_ms: i64,
+    /// When it ended, on the host's clock.
+    pub ended_ms: i64,
 }
 
 /// The speed a feed's provider requests were measured at. Start with the
@@ -516,8 +521,6 @@ pub struct LiveGatewayTransfer {
 pub struct LiveGatewaySpeed {
     /// Oldest first.
     pub transfers: Vec<LiveGatewayTransfer>,
-    pub bytes: i64,
-    pub elapsed_ms: i64,
 }
 
 // Media3's `DefaultBandwidthMeter` and `AdaptiveTrackSelection`, by which
@@ -528,51 +531,86 @@ const SPEED_BYTES: i64 = 512 * 1024;
 const SPEED_ELAPSED_MS: i64 = 2_000;
 const SPEED_PERCENT: i64 = 70;
 
+/// How long a transfer tells the network's speed. Near live the player asks
+/// only for segments still being produced, so no other may follow it for long;
+/// behind live the gateway records one every few seconds.
+const SPEED_AGE_MS: i64 = 30_000;
+
 /// How long after the player last read recorded segments its choice of quality
 /// stays limited. On an iPhone its choices follow about the last 20 s (#1624).
 const MEMORY_READ_LIMIT_MS: i64 = 60_000;
 
+/// How long a limit stays before another takes its place.
+const PEAK_HELD_MS: i64 = 5_000;
+
 /// Adds one transfer from the provider: `bytes` in `elapsed_ms`, over every
-/// request that ran meanwhile. Leave out segments still being produced
-/// ([`LiveGatewayPlaylist::Segments`]), which arrive at their own bitrate.
+/// request that ran meanwhile, ended at `now_ms`. Leave out segments still
+/// being produced ([`LiveGatewayPlaylist::Segments`]), which arrive at their
+/// own bitrate.
 #[export]
 pub fn live_gateway_speed_add(
     speed: LiveGatewaySpeed,
     bytes: i64,
     elapsed_ms: i64,
+    now_ms: i64,
 ) -> LiveGatewaySpeed {
-    let mut speed = speed;
+    let mut transfers = recent(speed.transfers, now_ms);
     if bytes <= 0 || elapsed_ms <= 0 {
-        return speed;
+        return LiveGatewaySpeed { transfers };
     }
-    speed.bytes = speed.bytes.saturating_add(bytes);
-    speed.elapsed_ms = speed.elapsed_ms.saturating_add(elapsed_ms);
     #[expect(
         clippy::cast_possible_truncation,
         reason = "at most the greatest weight"
     )]
     let weight = bytes.isqrt().clamp(1, i64::from(SPEED_WEIGHT)) as i32;
-    speed.transfers.push(LiveGatewayTransfer {
+    transfers.push(LiveGatewayTransfer {
         weight,
-        bits_per_second: bytes.saturating_mul(8_000) / elapsed_ms,
+        bytes,
+        elapsed_ms,
+        ended_ms: now_ms,
     });
-    let mut excess = speed
-        .transfers
+    let mut excess = transfers
         .iter()
         .map(|transfer| transfer.weight)
         .sum::<i32>()
         - SPEED_WEIGHT;
     while excess > 0 {
-        let oldest = &mut speed.transfers[0];
+        let oldest = &mut transfers[0];
         if oldest.weight <= excess {
             excess -= oldest.weight;
-            speed.transfers.remove(0);
+            transfers.remove(0);
         } else {
             oldest.weight -= excess;
             excess = 0;
         }
     }
-    speed
+    LiveGatewaySpeed { transfers }
+}
+
+fn recent(mut transfers: Vec<LiveGatewayTransfer>, now_ms: i64) -> Vec<LiveGatewayTransfer> {
+    transfers.retain(|transfer| now_ms.saturating_sub(transfer.ended_ms) < SPEED_AGE_MS);
+    transfers
+}
+
+/// A limit on the player's choice of quality.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LiveGatewayPeak {
+    pub bits_per_second: i64,
+    /// Since when it is this, on the host's clock.
+    pub since_ms: i64,
+}
+
+/// What [`live_gateway_peak_bit_rate`] goes by. Times are on the host's clock.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LiveGatewayPeakInput {
+    pub speed: LiveGatewaySpeed,
+    pub now_ms: i64,
+    /// When the player last read a recorded segment; none if it never did.
+    pub memory_read_ms: Option<i64>,
+    /// The last answer.
+    pub peak: Option<LiveGatewayPeak>,
 }
 
 /// The peak bitrate the player may choose, or none for no limit. Segments
@@ -580,28 +618,42 @@ pub fn live_gateway_speed_add(
 /// player would take that for its connection, pick a quality the network does
 /// not carry, and fall to the lowest once it is back near live (#1624).
 /// Android's player does not count such reads. So while the player reads
-/// recorded segments, and for a minute after (`since_memory_read_ms`; none if
-/// it never did), it is limited to what the provider's own transfers carry.
+/// recorded segments, and for a minute after, it is limited to what the
+/// provider's own recent transfers carry. A limit stays for at least 5 s before
+/// another replaces it.
 #[export]
-pub fn live_gateway_peak_bit_rate(
-    speed: LiveGatewaySpeed,
-    since_memory_read_ms: Option<i64>,
-) -> Option<i64> {
-    since_memory_read_ms.filter(|since| *since < MEMORY_READ_LIMIT_MS)?;
-    if speed.bytes < SPEED_BYTES && speed.elapsed_ms < SPEED_ELAPSED_MS {
+pub fn live_gateway_peak_bit_rate(input: LiveGatewayPeakInput) -> Option<LiveGatewayPeak> {
+    let now_ms = input.now_ms;
+    input
+        .memory_read_ms
+        .filter(|read| now_ms.saturating_sub(*read) < MEMORY_READ_LIMIT_MS)?;
+    let mut transfers = recent(input.speed.transfers, now_ms);
+    if transfers.iter().map(|transfer| transfer.bytes).sum::<i64>() < SPEED_BYTES
+        && transfers
+            .iter()
+            .map(|transfer| transfer.elapsed_ms)
+            .sum::<i64>()
+            < SPEED_ELAPSED_MS
+    {
         return None;
     }
-    let mut transfers = speed.transfers;
-    transfers.sort_by_key(|transfer| transfer.bits_per_second);
+    let rate = |transfer: &LiveGatewayTransfer| {
+        transfer.bytes.saturating_mul(8_000) / transfer.elapsed_ms.max(1)
+    };
+    transfers.sort_by_key(rate);
     let total: i32 = transfers.iter().map(|transfer| transfer.weight).sum();
     let mut weight = 0;
-    transfers
-        .iter()
-        .find(|transfer| {
-            weight += transfer.weight;
-            weight * 2 >= total
-        })
-        .map(|transfer| (transfer.bits_per_second / 100 * SPEED_PERCENT).max(1))
+    let median = transfers.iter().find(|transfer| {
+        weight += transfer.weight;
+        weight * 2 >= total
+    })?;
+    let held = input
+        .peak
+        .filter(|peak| now_ms.saturating_sub(peak.since_ms) < PEAK_HELD_MS);
+    Some(held.unwrap_or(LiveGatewayPeak {
+        bits_per_second: (rate(median) / 100 * SPEED_PERCENT).max(1),
+        since_ms: now_ms,
+    }))
 }
 
 #[cfg(test)]
@@ -610,37 +662,46 @@ mod tests {
 
     #[test]
     fn the_speed_is_the_weighted_median_of_recent_transfers() {
-        let add = |speed, bytes, elapsed| live_gateway_speed_add(speed, bytes, elapsed);
-        let mut speed = LiveGatewaySpeed::default();
+        let peak = |speed: &LiveGatewaySpeed, now_ms, memory_read_ms, peak| {
+            live_gateway_peak_bit_rate(LiveGatewayPeakInput {
+                speed: speed.clone(),
+                now_ms,
+                memory_read_ms,
+                peak,
+            })
+            .map(|peak| peak.bits_per_second)
+        };
         // Too little to judge by.
-        speed = add(speed, 100_000, 100);
-        assert_eq!(live_gateway_peak_bit_rate(speed.clone(), Some(0)), None);
-        speed = add(speed, 1_000_000, 1_000);
-        assert_eq!(
-            live_gateway_peak_bit_rate(speed.clone(), Some(0)),
-            Some(5_600_000)
-        );
+        let mut speed = live_gateway_speed_add(LiveGatewaySpeed::default(), 100_000, 100, 100);
+        assert_eq!(peak(&speed, 100, Some(100), None), None);
+        speed = live_gateway_speed_add(speed, 1_000_000, 1_000, 1_100);
+        assert_eq!(peak(&speed, 1_100, Some(1_100), None), Some(5_600_000));
         // Old transfers make way for new ones.
-        for _ in 0..4 {
-            speed = add(speed, 1_000_000, 4_000);
+        for at in 1..=4 {
+            speed = live_gateway_speed_add(speed, 1_000_000, 4_000, 1_100 + at * 4_000);
         }
-        assert!(
-            speed
-                .transfers
-                .iter()
-                .map(|transfer| transfer.weight)
-                .sum::<i32>()
-                <= SPEED_WEIGHT
-        );
+        let weight = |speed: &LiveGatewaySpeed| -> i32 {
+            speed.transfers.iter().map(|transfer| transfer.weight).sum()
+        };
+        assert!(weight(&speed) <= SPEED_WEIGHT);
+        let now = 17_100;
+        assert_eq!(peak(&speed, now, Some(now), None), Some(1_400_000));
+        assert_eq!(peak(&speed, now, Some(now - 60_000), None), None);
+        assert_eq!(peak(&speed, now, None, None), None);
+        // A limit stays a while, and is not made of old transfers.
+        let held = |since_ms| {
+            Some(LiveGatewayPeak {
+                bits_per_second: 9,
+                since_ms,
+            })
+        };
+        assert_eq!(peak(&speed, now, Some(now), held(now - 4_999)), Some(9));
         assert_eq!(
-            live_gateway_peak_bit_rate(speed.clone(), Some(59_999)),
+            peak(&speed, now, Some(now), held(now - 5_000)),
             Some(1_400_000)
         );
-        assert_eq!(
-            live_gateway_peak_bit_rate(speed.clone(), Some(60_000)),
-            None
-        );
-        assert_eq!(live_gateway_peak_bit_rate(speed, None), None);
+        let later = now + SPEED_AGE_MS;
+        assert_eq!(peak(&speed, later, Some(later), held(later)), None);
     }
 
     #[test]

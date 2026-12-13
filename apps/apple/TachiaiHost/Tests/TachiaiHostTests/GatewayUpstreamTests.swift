@@ -1,0 +1,156 @@
+#if canImport(Network)
+import Foundation
+import Network
+import TachiaiCore
+@testable import TachiaiHost
+import XCTest
+
+/// The gateway's requests to a provider that answers badly.
+final class GatewayUpstreamTests: XCTestCase {
+    /// Answers each path with the given bytes, and then closes or goes silent.
+    private final class Provider: @unchecked Sendable {
+        private let queue = DispatchQueue(label: "raw-provider")
+        private let listener: NWListener
+        private let answers: [String: (text: String, closes: Bool)]
+        private let lock = NSLock()
+        private var paths: [String] = []
+        private var links: [NWConnection] = []
+
+        init(_ answers: [String: (text: String, closes: Bool)]) throws {
+            self.answers = answers
+            let parameters = NWParameters.tcp
+            parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+            listener = try NWListener(using: parameters)
+        }
+
+        var asked: [String] { lock.withLock { paths } }
+
+        func start() async -> URL {
+            listener.newConnectionHandler = { [self] link in
+                links.append(link)
+                link.start(queue: queue)
+                link.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [self] data, _, _, _ in
+                    let path = data.flatMap { String(decoding: $0, as: UTF8.self).split(separator: " ").dropFirst().first }
+                    guard let path = path.map(String.init), let answer = answers[path] else { return link.cancel() }
+                    lock.withLock { paths.append(path) }
+                    link.send(content: Data(answer.text.utf8), completion: .contentProcessed { _ in
+                        if answer.closes { link.cancel() }
+                    })
+                }
+            }
+            await withCheckedContinuation { started in
+                listener.stateUpdateHandler = { [listener] state in
+                    guard case .ready = state else { return }
+                    listener.stateUpdateHandler = nil
+                    started.resume()
+                }
+                listener.start(queue: queue)
+            }
+            return URL(string: "http://127.0.0.1:\(listener.port!.rawValue)")!
+        }
+
+        func stop() {
+            listener.cancel()
+            queue.sync { links.forEach { $0.cancel() } }
+        }
+    }
+
+    private struct Outcome: Equatable {
+        var body = ""
+        var failure: LiveGatewayFailure?
+    }
+
+    private let queue = DispatchQueue(label: "upstream")
+
+    /// With limits a test reaches, and waiting no longer than `waitMs`.
+    private func upstream(waitMs: Int32? = nil) -> GatewayUpstream {
+        var limits = mediaRequestLimits()
+        limits.headersMs = waitMs ?? limits.headersMs
+        limits.stallMs = waitMs ?? limits.stallMs
+        limits.manifestBytes = 100
+        limits.responseBytes = 200
+        return GatewayUpstream(queue: queue, limits: limits) { $0.host == "127.0.0.1" }
+    }
+
+    private func get(_ upstream: GatewayUpstream, _ address: URL, manifest: Bool = false) async -> Outcome {
+        await withCheckedContinuation { ended in
+            queue.async {
+                var body = Data()
+                _ = upstream.get(address, manifest: manifest) { body.append($0) } done: {
+                    ended.resume(returning: Outcome(body: String(decoding: body, as: UTF8.self), failure: $0))
+                }
+            }
+        }
+    }
+
+    func testABadAnswerIsNamed() async throws {
+        let ok = "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\n"
+        let many = String(repeating: "x", count: 150)
+        let provider = try Provider([
+            "/whole": (ok + "Content-Length: 5\r\n\r\nwhole", true),
+            "/empty": (ok + "Content-Length: 0\r\n\r\n", true),
+            "/elsewhere": ("HTTP/1.1 302 Found\r\nConnection: close\r\nLocation: /whole\r\nContent-Length: 0\r\n\r\n", true),
+            "/declared": (ok + "Content-Length: 150\r\n\r\n\(many)", true),
+            "/undeclared": (ok + "\r\n\(many)", true),
+            "/cut": (ok + "Content-Length: 100\r\n\r\nhalf", true),
+            "/nothing": ("", true),
+            "/silent": ("", false),
+            "/stalls": (ok + "Content-Length: 100\r\n\r\nhalf", false),
+            "/stallsatonce": (ok + "Content-Length: 100\r\n\r\n", false),
+        ])
+        let base = await provider.start()
+        defer { provider.stop() }
+        let patient = upstream()
+        let impatient = upstream(waitMs: 1_000)
+        for (path, manifest, body, failure) in [
+            ("whole", true, "whole", nil), ("empty", false, "", nil),
+            // A redirect is never followed.
+            ("elsewhere", false, "", .noAnswer),
+            // A playlist's limit is smaller than a segment's.
+            ("declared", true, "", .tooLarge), ("undeclared", true, nil, .tooLarge), ("declared", false, many, nil),
+            ("cut", false, nil, .partialBody), ("nothing", false, "", .noAnswer),
+            ("silent", false, "", .noAnswer), ("stalls", false, "half", .partialBody), ("stallsatonce", false, "", .noAnswer),
+        ] as [(String, Bool, String?, LiveGatewayFailure?)] {
+            let before = provider.asked.count
+            let began = Date()
+            let silent = path.hasPrefix("s")
+            let outcome = await get(silent ? impatient : patient, base.appending(path: path), manifest: manifest)
+            XCTAssertEqual(outcome.failure, failure, path)
+            if let body { XCTAssertEqual(outcome.body, body, path) }
+            XCTAssertLessThan(outcome.body.count, 151, path)
+            XCTAssertLessThan(Date().timeIntervalSince(began), 5, path)
+            XCTAssertEqual(Set(provider.asked.dropFirst(before)), ["/\(path)"])
+        }
+        queue.sync {
+            patient.close()
+            impatient.close()
+        }
+    }
+
+    func testWhatIsNotAdmittedIsNotAskedFor() async throws {
+        let upstream = upstream()
+        let outcome = await get(upstream, URL(string: "http://localhost:9/")!)
+        XCTAssertEqual(outcome, Outcome(failure: .notAdmitted))
+        queue.sync { upstream.close() }
+    }
+
+    /// Asking a session that ended would end the app.
+    func testNothingIsAskedForOnceClosed() async throws {
+        let provider = try Provider(["/silent": ("", false)])
+        let base = await provider.start()
+        defer { provider.stop() }
+        let upstream = upstream(waitMs: 300)
+        let called = NSLock()
+        nonisolated(unsafe) var calls = 0
+        queue.sync {
+            _ = upstream.get(base.appending(path: "silent"), manifest: false) { _ in } done: { _ in called.withLock { calls += 1 } }
+            upstream.close()
+            let task = upstream.get(base.appending(path: "silent"), manifest: false) { _ in } done: { _ in called.withLock { calls += 1 } }
+            XCTAssertNil(task)
+            upstream.close()
+        }
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(called.withLock { calls }, 0)
+    }
+}
+#endif

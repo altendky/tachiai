@@ -19,7 +19,7 @@ public final class AVFeedPlayer: FeedPlayer {
     private var notifications: [any NSObjectProtocol] = []
     private let gateway: LiveGateway?
     private var following: Task<Void, Never>?
-    private var playedSinceSeek = false
+    private var playedSinceSeek = true
 
     public init(_ media: FeedMedia) {
         kind = media.kind

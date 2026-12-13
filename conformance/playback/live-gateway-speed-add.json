@@ -1,24 +1,23 @@
 {
   "function": "live_gateway_speed_add",
-  "description": "The measured speed of a live gateway's provider requests after one more transfer (#1630), as Media3's bandwidth meter keeps it.",
+  "description": "The measured speed of a live gateway's provider requests after one more transfer (#1630), as Media3's bandwidth meter keeps it, for half a minute.",
   "cases": [
     {
       "name": "the first transfer",
       "input": {
         "speed": {
-          "transfers": [],
-          "bytes": 0,
-          "elapsedMs": 0
+          "transfers": []
         },
         "bytes": 1000000,
-        "elapsedMs": 1000
+        "elapsedMs": 1000,
+        "nowMs": 5000
       },
       "expected": {
-        "bytes": 1000000,
-        "elapsedMs": 1000,
         "transfers": [
           {
-            "bitsPerSecond": 8000000,
+            "bytes": 1000000,
+            "elapsedMs": 1000,
+            "endedMs": 5000,
             "weight": 1000
           }
         ]
@@ -31,34 +30,81 @@
           "transfers": [
             {
               "weight": 900,
-              "bitsPerSecond": 1000000
+              "bytes": 810000,
+              "elapsedMs": 6480,
+              "endedMs": 20000
             },
             {
               "weight": 900,
-              "bitsPerSecond": 2000000
+              "bytes": 810000,
+              "elapsedMs": 3240,
+              "endedMs": 24000
             }
-          ],
-          "bytes": 1620000,
-          "elapsedMs": 9000
+          ]
         },
         "bytes": 1000000,
-        "elapsedMs": 2000
+        "elapsedMs": 2000,
+        "nowMs": 26000
       },
       "expected": {
-        "bytes": 2620000,
-        "elapsedMs": 11000,
         "transfers": [
           {
-            "bitsPerSecond": 1000000,
+            "bytes": 810000,
+            "elapsedMs": 6480,
+            "endedMs": 20000,
             "weight": 100
           },
           {
-            "bitsPerSecond": 2000000,
+            "bytes": 810000,
+            "elapsedMs": 3240,
+            "endedMs": 24000,
             "weight": 900
           },
           {
-            "bitsPerSecond": 4000000,
+            "bytes": 1000000,
+            "elapsedMs": 2000,
+            "endedMs": 26000,
             "weight": 1000
+          }
+        ]
+      }
+    },
+    {
+      "name": "one of half a minute ago is dropped",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 10,
+              "bytes": 100,
+              "elapsedMs": 160,
+              "endedMs": 1000
+            },
+            {
+              "weight": 10,
+              "bytes": 100,
+              "elapsedMs": 160,
+              "endedMs": 1001
+            }
+          ]
+        },
+        "bytes": 100,
+        "elapsedMs": 10,
+        "nowMs": 31000
+      },
+      "expected": {
+        "transfers": [
+          {
+            "bytes": 100,
+            "elapsedMs": 160,
+            "endedMs": 1001,
+            "weight": 10
+          },
+          {
+            "bytes": 100,
+            "elapsedMs": 10,
+            "endedMs": 31000,
+            "weight": 10
           }
         ]
       }
@@ -70,21 +116,22 @@
           "transfers": [
             {
               "weight": 10,
-              "bitsPerSecond": 5
+              "bytes": 100,
+              "elapsedMs": 160,
+              "endedMs": 1000
             }
-          ],
-          "bytes": 100,
-          "elapsedMs": 160
+          ]
         },
         "bytes": 0,
-        "elapsedMs": 10
+        "elapsedMs": 10,
+        "nowMs": 2000
       },
       "expected": {
-        "bytes": 100,
-        "elapsedMs": 160,
         "transfers": [
           {
-            "bitsPerSecond": 5,
+            "bytes": 100,
+            "elapsedMs": 160,
+            "endedMs": 1000,
             "weight": 10
           }
         ]
@@ -97,21 +144,22 @@
           "transfers": [
             {
               "weight": 10,
-              "bitsPerSecond": 5
+              "bytes": 100,
+              "elapsedMs": 160,
+              "endedMs": 1000
             }
-          ],
-          "bytes": 100,
-          "elapsedMs": 160
+          ]
         },
         "bytes": 10,
-        "elapsedMs": 0
+        "elapsedMs": 0,
+        "nowMs": 2000
       },
       "expected": {
-        "bytes": 100,
-        "elapsedMs": 160,
         "transfers": [
           {
-            "bitsPerSecond": 5,
+            "bytes": 100,
+            "elapsedMs": 160,
+            "endedMs": 1000,
             "weight": 10
           }
         ]

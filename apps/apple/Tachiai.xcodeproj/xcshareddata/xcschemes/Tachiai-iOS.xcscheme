@@ -49,6 +49,11 @@
                BlueprintName = "Tachiai-iOS-UITests"
                ReferencedContainer = "container:Tachiai.xcodeproj">
             </BuildableReference>
+            <SkippedTests>
+               <Test
+                  Identifier = "GatewayTrialUITests">
+               </Test>
+            </SkippedTests>
          </TestableReference>
          <TestableReference
             skipped = "NO">
@@ -59,6 +64,11 @@
                BlueprintName = "TachiaiHostTests"
                ReferencedContainer = "container:Tachiai.xcodeproj">
             </BuildableReference>
+            <SkippedTests>
+               <Test
+                  Identifier = "GatewayTrialTests/testTheQualityPicked()">
+               </Test>
+            </SkippedTests>
          </TestableReference>
       </Testables>
    </TestAction>

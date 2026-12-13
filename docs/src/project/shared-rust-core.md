@@ -656,6 +656,7 @@ follow its buffer policy and playlist admission.
 | Player tuning | `native_player_tuning` (buffer durations, the live target range and catch-up speeds, the rewritten playlist cap, the DRM keepalive, playback budgets and the media setup limit), `quality_track_of_format`, `quality_format_limits`, `quality_codec_of_codecs` (a codecs string, for the web's players, #1495) | `BoundedNativePlayer.kt`, `BoundedNativeDashPlayer.kt`, `NativePlaybackBudget.kt`, `BoundedMediaDataSource.kt`, `NativePlayerQuality.kt` |
 | Buffering (#1497) | `player_buffer_policy` (media kept ahead, to start and after a rebuffer; `native_player_tuning`'s buffer durations come from it) | `NativePlaybackBudget.kt` through `native_player_tuning`; the web Twitch player and the ABEMA provider frame's player (`player-buffer.ts`, the frame receiving the policy from the app) |
 | Playlist admission (#1497) | `hls_playlist_admission` (a playlist starts `#EXTM3U` and asks for no key but `METHOD=NONE`) | `BoundedNativePlayer.kt`'s playlist parser and `NativePlaybackBudget.kt` (`unencryptedHls`); the web Twitch transport (`twitch-shaka-transport.ts`), which fails the feed with unsupported media as Android does |
+| Playlist addresses (#1624, trial) | `hls_playlist_references` (every address of an unencrypted playlist, or none when a tag may name another), `hls_replace_references` | iPhone's trial gateway, `LiveGateway.swift`, so that the player asks only the gateway |
 
 ## Failure journal
 

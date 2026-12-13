@@ -317,6 +317,8 @@ functions! {
     native_player_tuning();
     player_buffer_policy();
     hls_playlist_admission(text);
+    hls_playlist_references(text);
+    hls_replace_references(text, addresses);
     quality_track_of_format(format);
     quality_codec_of_codecs(kind, codecs);
     quality_format_limits();

@@ -51,6 +51,11 @@
 			path = UITests;
 			sourceTree = "<group>";
 		};
+		5B0D9E7A41C62F83D7A1E094 /* Phone */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Phone;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -90,6 +95,7 @@
 			isa = PBXGroup;
 			children = (
 				C22650AEF625CD09B84F6178 /* Sources */,
+				5B0D9E7A41C62F83D7A1E094 /* Phone */,
 				C6DB1B1DC596061DE1DE693B /* Core */,
 				AD38731C9FBEE7D949081D28 /* UITests */,
 				0911AA6C4707E2A8EBE2B06F /* Products */,
@@ -146,6 +152,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				C22650AEF625CD09B84F6178 /* Sources */,
+				5B0D9E7A41C62F83D7A1E094 /* Phone */,
 			);
 			name = "Tachiai-iOS";
 			packageProductDependencies = (

@@ -26,9 +26,6 @@ public struct Record: Sendable {
     public static let pairOffsets = Record("model-pair-offsets", limit: documentByteLimits().pairOffsets)
     public static let replayPositions = Record("model-replay-positions", limit: documentByteLimits().replayPositions)
     public static let routeInventory = Record("model-route-inventory", limit: documentByteLimits().routeInventory)
-
-    /// The seed screen's own check that records survive, not a product record.
-    public static let storageCheck = Record("storage-check", limit: 32)
 }
 
 /// Why a record could not be read or written. It says nothing about the

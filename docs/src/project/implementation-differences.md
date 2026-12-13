@@ -336,8 +336,13 @@ surfaces.
 
 ## Other implementations
 
-The iPhone/iPad app has no product screens yet; its foundations are in
-`apps/apple` (its `README.md` describes the parts). Stored records follow
+The iPhone/iPad app, in `apps/apple` (its `README.md` describes the parts), has
+only the streams screen without any streams and the Open-source licenses pages.
+Its Routes and Providers buttons are disabled, and its menu has no Screen
+sharing or Developer tools, because those pages do not exist there yet. These
+are temporary gaps of an unfinished app
+([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
+differences. Stored records follow
 Android's `AndroidPrivateSecretStore`, with each key as a Keychain item instead
 of an Android Keystore key: the app itself can read it, where Android's never
 leaves the Keystore.

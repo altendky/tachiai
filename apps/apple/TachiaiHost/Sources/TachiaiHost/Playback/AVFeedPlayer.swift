@@ -335,7 +335,7 @@ public final class AVFeedPlayer: FeedPlayer {
                         liveOffsetMs: sample?.liveOffsetMs, durationMs: sample?.durationMs, positionMs: sample?.positionMs))
                 guard usable else { return }
                 if item.preferredPeakBitRate != peak { item.preferredPeakBitRate = peak }
-                resumeWhenStale()
+                if kind == .live { resumeWhenStale() }
             }
         }
     }

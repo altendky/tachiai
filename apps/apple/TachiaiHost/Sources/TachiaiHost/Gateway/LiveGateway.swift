@@ -6,15 +6,17 @@ import FoundationNetworking
 import os
 import TachiaiCore
 
-/// A server inside the app, between AVPlayer and one live Twitch feed (#1630).
+/// A server inside the app, between AVPlayer and one feed (#1630).
 /// AVPlayer gives the app no say in the requests it makes, so this makes them:
 /// the core admits each one, retries it and names its failure as on Android,
-/// and the segments recorded for the rewind buffer are served from memory.
+/// and the segments recorded for a live feed's rewind buffer are served from
+/// memory. A replay needs no buffer.
 /// What is served, and when the feed fails, is the core's (`liveGateway…`).
 ///
 /// Only AVPlayer is given the address, whose path other apps cannot guess.
-/// Nothing is written to disk or logged, and a playlist that asks for a key
-/// ends the feed: ABEMA and other protected streams never pass through.
+/// Nothing is written to disk or logged. A Twitch playlist that asks for a key
+/// ends the feed. Another feed may be allowed AES-128 (`HlsKeys`), whose keys
+/// pass through memory each time the player asks, and no further.
 public final class LiveGateway: @unchecked Sendable {
     /// One request to the provider for what the player waits for. Used on
     /// `queue`.
@@ -22,13 +24,17 @@ public final class LiveGateway: @unchecked Sendable {
         let address: URL
         /// The playlist's number, or none for a segment.
         let playlist: Int?
+        /// The name the player asked for, whose ending tells the format.
+        let name: String
+        var request: GatewayRequest { playlist != nil ? .playlist : name.hasSuffix(".key") ? .key : .segment }
         var body = Data()
         var answers: [LoopbackServer.Answer]
         var task: URLSessionTask?
 
-        init(_ address: URL, playlist: Int?, for answer: LoopbackServer.Answer) {
+        init(_ address: URL, playlist: Int?, name: String, for answer: LoopbackServer.Answer) {
             self.address = address
             self.playlist = playlist
+            self.name = name
             answers = [answer]
         }
     }
@@ -50,9 +56,9 @@ public final class LiveGateway: @unchecked Sendable {
 
     /// The player may ask a little later for what left its playlist.
     private static let refreshesKept = 15
-    private static let segmentType = "video/mp2t"
 
     private let source: URL
+    private let keys: HlsKeys
     private let queue = DispatchQueue(label: "live-gateway")
     /// Only who was given this path gets an answer.
     private let secret = (0..<4).map { _ in String(UInt64.random(in: .min ... .max), radix: 36) }.joined()
@@ -81,22 +87,47 @@ public final class LiveGateway: @unchecked Sendable {
     private var failed: FeedFailure?
     private var timeline: [HlsTimelineSample] = []
 
-    /// A gateway for the live Twitch stream at `address`.
-    public convenience init(_ address: URL) {
-        #if targetEnvironment(simulator)
-        let available: Int64? = nil
-        #else
-        let available: Int64? = Int64(os_proc_available_memory())
-        #endif
-        self.init(address, maxBytes: liveCacheAvailableBytes(availableBytes: available)) {
-            twitchMediaAdmitted(kind: .live, url: $0.absoluteString)
+    /// A gateway for the Twitch stream at `address`. `configure` gives the
+    /// session of all its requests the feed's route.
+    public convenience init(
+        _ address: URL, kind: FeedPlaybackKind, configure: (URLSessionConfiguration) -> Void = { _ in }
+    ) {
+        self.init(address, maxBytes: Self.history(kind), configure: configure) { address, _ in
+            twitchMediaAdmitted(kind: kind == .live ? .live : .replay, url: address.absoluteString)
         }
     }
 
-    init(_ address: URL, maxBytes: Int64 = liveCacheLimits().maxBytes, admit: @escaping @Sendable (URL) -> Bool) {
+    /// A gateway for another provider's stream, with that provider's rules:
+    /// `admit` allows or refuses each address, which must be HTTPS besides, and
+    /// `keys` says which encryption is served. `configure` gives the session of
+    /// all its requests the feed's route.
+    public convenience init(
+        _ address: URL, kind: FeedPlaybackKind, keys: HlsKeys, configure: (URLSessionConfiguration) -> Void = { _ in },
+        admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
+    ) {
+        self.init(address, maxBytes: Self.history(kind), keys: keys, configure: configure) {
+            $0.scheme == "https" && admit($0, $1)
+        }
+    }
+
+    /// How much of a feed is kept: nothing of a replay.
+    private static func history(_ kind: FeedPlaybackKind) -> Int64 {
+        guard kind == .live else { return 0 }
+        #if targetEnvironment(simulator)
+        return liveCacheAvailableBytes(availableBytes: nil)
+        #else
+        return liveCacheAvailableBytes(availableBytes: Int64(os_proc_available_memory()))
+        #endif
+    }
+
+    init(
+        _ address: URL, maxBytes: Int64 = liveCacheLimits().maxBytes, keys: HlsKeys = .refused,
+        configure: (URLSessionConfiguration) -> Void = { _ in }, admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
+    ) {
         source = address
+        self.keys = keys
         playlists = [address]
-        upstream = GatewayUpstream(queue: queue, admit: admit)
+        upstream = GatewayUpstream(queue: queue, configure: configure, admit: admit)
         store = LiveSegmentStore(maxBytes: maxBytes)
         server = LoopbackServer(queue: queue) { [weak self] in self?.answer($0, $1) }
         #if canImport(Darwin)
@@ -187,20 +218,20 @@ public final class LiveGateway: @unchecked Sendable {
         guard !stopped, path.hasPrefix("/\(secret)/") else { return answer.refuse(404) }
         let name = String(path.dropFirst(secret.count + 2))
         if let number = playlists.indices.first(where: { name == "p\($0).m3u8" }) {
-            load(playlists[number], playlist: number, for: answer)
+            load(playlists[number], playlist: number, name: name, for: answer)
         } else if let address = listed.values.lazy.compactMap({ $0.names[name]?.address }).first {
             if let body = store.body(address.absoluteString) {
                 memoryReadMs = upstream.nowMs
-                return answer.whole(Self.segmentType, body)
+                return answer.whole(Self.type(name), body)
             }
             if !finished(address.absoluteString) { liveReadMs = upstream.nowMs }
-            load(address, playlist: nil, for: answer)
+            load(address, playlist: nil, name: name, for: answer)
         } else {
             answer.refuse(404)
         }
     }
 
-    private func load(_ address: URL, playlist: Int?, for answer: LoopbackServer.Answer) {
+    private func load(_ address: URL, playlist: Int?, name: String, for answer: LoopbackServer.Answer) {
         answer.abandoned = { [weak self, weak answer] in
             guard let self, let load = loads[address] else { return }
             load.answers.removeAll { $0 === answer }
@@ -210,10 +241,10 @@ public final class LiveGateway: @unchecked Sendable {
         }
         if let load = loads[address] {
             load.answers.append(answer)
-            if load.playlist == nil { pass(load.body, to: answer) }
+            if load.request == .segment { pass(load.body, of: load, to: answer) }
             return
         }
-        let load = Load(address, playlist: playlist, for: answer)
+        let load = Load(address, playlist: playlist, name: name, for: answer)
         loads[address] = load
         request(load)
     }
@@ -228,11 +259,11 @@ public final class LiveGateway: @unchecked Sendable {
             return
         }
         load.task = upstream.get(
-            load.address, manifest: load.playlist != nil, measured: load.playlist == nil && finished(load.address.absoluteString)
+            load.address, as: load.request, measured: load.request == .segment && finished(load.address.absoluteString)
         ) { [weak self] data in
             guard let self, loads[load.address] === load else { return }
             load.body.append(data)
-            if load.playlist == nil { load.answers.forEach { self.pass(data, to: $0) } }
+            if load.request == .segment { load.answers.forEach { self.pass(data, of: load, to: $0) } }
         } done: { [weak self] failure in
             guard let self, loads[load.address] === load else { return }
             if let failure { failing(load, failure) } else { loaded(load) }
@@ -242,19 +273,25 @@ public final class LiveGateway: @unchecked Sendable {
     /// A segment still being produced arrives no faster than it is.
     private func finished(_ key: String) -> Bool { !listed.values.contains { $0.producing.contains(key) } }
 
+    private static func type(_ name: String) -> String { name.hasSuffix(".mp4") ? "video/mp4" : "video/mp2t" }
+
     /// What has arrived of a segment, as it arrives.
-    private func pass(_ data: Data, to answer: LoopbackServer.Answer) {
+    private func pass(_ data: Data, of load: Load, to answer: LoopbackServer.Answer) {
         guard !data.isEmpty else { return }
-        answer.begin(Self.segmentType)
+        answer.begin(Self.type(load.name))
         answer.send(data)
     }
 
     private func loaded(_ load: Load) {
         loads[load.address] = nil
         troubles[load.address] = nil
+        if load.request == .key {
+            guard load.body.count == hlsKeyBytes() else { return failing(load, .unsupported) }
+            return load.answers.forEach { $0.whole("application/octet-stream", load.body) }
+        }
         guard let number = load.playlist else {
             // An empty one had nothing to pass on.
-            load.answers.forEach { load.body.isEmpty ? $0.whole(Self.segmentType, Data()) : $0.finish() }
+            load.answers.forEach { load.body.isEmpty ? $0.whole(Self.type(load.name), Data()) : $0.finish() }
             return record(store.put(load.address.absoluteString, load.body))
         }
         switch serve(String(decoding: load.body, as: UTF8.self), number: number, from: load.address) {
@@ -294,7 +331,7 @@ public final class LiveGateway: @unchecked Sendable {
             let addresses = references.compactMap { URL(string: $0, relativeTo: address)?.absoluteURL }
             return addresses.count == references.count ? addresses : nil
         }
-        switch liveGatewayPlaylist(text: provider) {
+        switch liveGatewayPlaylist(text: provider, keys: keys) {
         case .refused(let failure):
             return .failure(Refused(failure: failure))
         case .renditions(let text, let references):
@@ -344,7 +381,7 @@ public final class LiveGateway: @unchecked Sendable {
             }
             recordings.insert(key)
             var body = Data()
-            _ = upstream.get(address, manifest: false, measured: finished(key)) { body.append($0) } done: { [weak self] failure in
+            _ = upstream.get(address, as: .segment, measured: finished(key)) { body.append($0) } done: { [weak self] failure in
                 guard let self, recordings.remove(key) != nil else { return }
                 // A missed recording only narrows the window, as on Android.
                 let next = failure == nil ? store.put(key, body) : []

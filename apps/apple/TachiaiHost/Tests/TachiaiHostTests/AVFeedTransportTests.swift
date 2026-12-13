@@ -110,18 +110,20 @@ final class AVFeedTransportTests: XCTestCase {
     }
 
     func testALivePairMovesOnItsContentsClock() async throws {
-        server = try LiveServer()
+        // A skip stays 5 s inside the window, so it needs a longer one.
+        server = try LiveServer(window: 30)
         let live = FeedMedia(address: try await server.start(), kind: .live)
-        try await play([.a: (live, nil), .b: (live, 5_000)])
-        // Past the last playlist's live point, it is at live and can skip.
+        try await play([.a: (live, nil), .b: (live, 16_000)])
         let before = offset
         log("live pair playing")
         XCTAssertGreaterThan(before, 1_000)
-        let movement = transport.move(.skip(deltaMs: -2_000))
+        let from = clock(.a) ?? 0
+        let movement = transport.move(.skip(deltaMs: -6_000))
         log("live pair held")
-        XCTAssertTrue(movement.moved, "\(movement.plan)")
+        XCTAssertEqual(movement.plan.outcome, .requested, "\(movement.plan)")
         try await wait("the skip") { !transport.busy }
         log("live pair resumed")
+        XCTAssertEqual(Double(clock(.a) ?? 0), Double(from) - 6_000, accuracy: 300)
         try await wait("playing on") { both(\.playing) }
         XCTAssertEqual(Double(offset), Double(before), accuracy: 300)
 
@@ -132,14 +134,21 @@ final class AVFeedTransportTests: XCTestCase {
         log("live pair at live")
         try await wait("playing on") { both(\.playing) }
         XCTAssertEqual(Double(offset), Double(before), accuracy: 300)
-        XCTAssertLessThan(behindLivePointMs(sample: sample(.a)!) ?? .max, 2_500)
+        XCTAssertTrue(atLive(.a) && !atLive(.b))
 
         // Back to live moves the other alone.
         transport.catchUp(.b)
         try await wait("Back to live") { !transport.busy }
         log("live pair after Back to live")
         try await wait("playing on") { both(\.playing) }
-        XCTAssertEqual(Double(offset), 0, accuracy: 2_000)
+        // Its live point may be a playlist reload or two old when it is sent
+        // there, which still reads as live.
+        XCTAssertTrue(atLive(.a) && atLive(.b))
+    }
+
+    /// Whether the position row would show it at live.
+    private func atLive(_ side: FeedSide) -> Bool {
+        sample(side).flatMap { behindLivePointMs(sample: $0) }.map { $0 <= timingConstants().liveEdgeMs } ?? false
     }
 
     /// A recording is loaded where it is sought, and only the last of two

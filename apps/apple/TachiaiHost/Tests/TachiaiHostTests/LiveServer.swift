@@ -14,8 +14,9 @@ enum TestMedia {
 /// window that moves on each second. Beside it, at `recording`, the whole clip
 /// as a finished recording.
 final class LiveServer: @unchecked Sendable {
-    /// How many segments the window holds.
+    /// How many segments the window holds, unless a test asks for more.
     static let window = 15
+    private let window: Int
     private let segments: [Data]
     private let queue = DispatchQueue(label: "live-server")
     private let listener: NWListener
@@ -35,7 +36,8 @@ final class LiveServer: @unchecked Sendable {
     func finish() { lock.withLock { ending = .finished(first: now) } }
     func refuse(_ status: Int) { lock.withLock { ending = .refused(status) } }
 
-    init() throws {
+    init(window: Int = LiveServer.window) throws {
+        self.window = window
         let media = try Data(contentsOf: TestMedia.directory.appending(path: "live.mpegts"))
         let playlist = try String(contentsOf: TestMedia.directory.appending(path: "live.m3u8"), encoding: .utf8)
         segments = playlist.split(separator: "\n").compactMap { line in
@@ -76,7 +78,7 @@ final class LiveServer: @unchecked Sendable {
     /// When the oldest segment of the playlist starts.
     var oldest: Date { began.addingTimeInterval(Double(first)) }
 
-    private var now: Int { min(Int(Date().timeIntervalSince(began)), segments.count - Self.window) }
+    private var now: Int { min(Int(Date().timeIntervalSince(began)), segments.count - window) }
     private var first: Int { if case .finished(let first) = lock.withLock({ ending }) { first } else { now } }
 
     private func receive(_ connection: NWConnection, _ received: Data) {
@@ -128,7 +130,7 @@ final class LiveServer: @unchecked Sendable {
             "#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-MEDIA-SEQUENCE:\(first)",
             "#EXT-X-PROGRAM-DATE-TIME:\(dates.string(from: began.addingTimeInterval(Double(first))))",
         ]
-        for index in first..<first + Self.window { lines += ["#EXTINF:1.000,", "\(index).ts"] }
+        for index in first..<first + window { lines += ["#EXTINF:1.000,", "\(index).ts"] }
         if case .finished = lock.withLock({ ending }) { lines.append("#EXT-X-ENDLIST") }
         return lines.joined(separator: "\n") + "\n"
     }

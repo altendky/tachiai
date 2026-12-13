@@ -146,15 +146,19 @@ public final class AVFeedPlayer: FeedPlayer {
 
     private func seek(_ planned: (SeekContext?) -> SeekPlan) -> SeekPlan {
         guard usable else { return .unavailable }
-        let sample = reading.sample
+        // One reading for both: an earlier seek may land between two.
+        let now = raw
+        let sample = avPlayerSample(reading: now)
         let plan = planned(sample?.seekContext)
         guard let targetMs = plan.movesToMs, let positionMs = sample?.positionMs else { return plan }
         // The sample's positions count from its window's start, so the move is
         // the same on AVPlayer's own timeline.
-        let move = CMTime(value: targetMs - positionMs, timescale: 1000)
+        let target = now.currentTimeS + Double(targetMs - positionMs) / 1000
         seeks += 1
         ended = false
-        player.seek(to: item.currentTime() + move, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        player.seek(
+            to: CMTime(seconds: target, preferredTimescale: 600_000), toleranceBefore: .zero, toleranceAfter: .zero
+        ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.seeks -= 1
                 self?.changed?()

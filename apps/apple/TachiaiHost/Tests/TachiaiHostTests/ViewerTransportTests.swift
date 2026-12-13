@@ -178,6 +178,11 @@ final class ViewerTransportTests: XCTestCase {
         viewer.model.scrub(held: false)
         XCTAssertEqual(viewer.player("One").seeks, [45_000])
         XCTAssertEqual(viewer.player("Two").seeks, [35_000])
+        // The slider may report its value once more.
+        viewer.model.scrub(to: 46)
+        viewer.tick(after: steps.scrubCommitIdleMs)
+        XCTAssertEqual(viewer.model.transport.position?.time, "0:45 / 1:00")
+        XCTAssertEqual(viewer.player("One").seeks, [45_000])
     }
 
     func testAStepOnTheBarMovesTheFeedAfterAPause() {

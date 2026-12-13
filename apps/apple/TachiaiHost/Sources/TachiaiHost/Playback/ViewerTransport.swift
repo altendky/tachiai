@@ -201,9 +201,11 @@ extension ViewerModel {
         }
     }
 
-    /// The scrub bar was moved to `seconds`.
+    /// The finger moved the scrub bar to `seconds`. The system's slider also
+    /// reports its value after the finger left, when the scrub is over.
     public func scrub(to seconds: Int64) {
-        nextScrub(scrub.touch ? .touchMove(valueMs: seconds * 1000) : .set(valueMs: seconds * 1000))
+        guard scrub.touch else { return }
+        nextScrub(.touchMove(valueMs: seconds * 1000))
         showScrub()
     }
 

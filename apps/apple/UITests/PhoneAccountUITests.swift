@@ -1,0 +1,92 @@
+import CoreImage
+import XCTest
+
+#if os(iOS)
+/// Connecting an account, adding streams and watching them, with answers the
+/// app makes itself (`-test-accounts`): nothing reaches a provider.
+final class PhoneAccountUITests: XCTestCase {
+    @MainActor
+    private func capture(_ app: XCUIApplication, _ name: String) -> XCUIScreenshot {
+        let screenshot = app.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        return screenshot
+    }
+
+    @MainActor
+    private func add(_ link: String, _ app: XCUIApplication) {
+        let open = app.buttons["Add link"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        XCTAssertTrue(open.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        open.tap()
+        let field = app.textFields["Provider URL or channel"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(link)
+        let add = app.navigationBars.buttons["Add"]
+        add.tap()
+        XCTAssertTrue(app.buttons["Edit link"].waitForExistence(timeout: 10))
+        _ = capture(app, "Add by link")
+        add.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testConnectingAddingAndWatching() throws {
+        let replay = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../TestMedia/replay.mp4").standardizedFileURL
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "dark", "-test-accounts", replay.path]
+        app.launch()
+        let providers = app.buttons["Providers"]
+        XCTAssertTrue(providers.waitForExistence(timeout: 30))
+        XCTAssertTrue(providers.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        providers.tap()
+
+        let twitch = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Twitch'")).firstMatch
+        XCTAssertTrue(twitch.waitForExistence(timeout: 10))
+        _ = capture(app, "Providers")
+        twitch.tap()
+
+        // The code, the link's button and a QR code that holds the link.
+        let connect = app.buttons["Connect Twitch"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 10))
+        XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        _ = capture(app, "Twitch, not connected")
+        connect.tap()
+        XCTAssertTrue(app.buttons["Open Twitch activation"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ABCDWXYZ'")).firstMatch.exists)
+        let detector = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil))
+        var links: [String?] = []
+        for _ in 0..<5 where links.isEmpty {
+            let image = try XCTUnwrap(CIImage(image: capture(app, "Twitch, connecting").image))
+            links = detector.features(in: image).map { ($0 as? CIQRCodeFeature)?.messageString }
+        }
+        XCTAssertEqual(links, ["https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ"])
+
+        // Approved at the second poll, about ten seconds later.
+        XCTAssertTrue(app.buttons["Reconnect Twitch"].waitForExistence(timeout: 30))
+        XCTAssertFalse(app.buttons["Open Twitch activation"].exists)
+        add("https://www.twitch.tv/midnightsumo", app)
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'MidnightSumo'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        _ = capture(app, "Twitch, connected")
+
+        // Back to the streams screen, which chooses and plays it.
+        for _ in 0..<2 { app.navigationBars.buttons.firstMatch.tap() }
+        let a = app.descendants(matching: .any)["Assign MidnightSumo to feed A"]
+        XCTAssertTrue(a.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Watch"].isEnabled)
+        a.tap()
+        app.descendants(matching: .any)["Assign MidnightSumo to feed B"].tap()
+        XCTAssertTrue(app.buttons["Watch"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["Twitch: a stream is selected for feed A"].exists)
+        _ = capture(app, "Streams, chosen")
+        app.buttons["Watch"].tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 30))
+        _ = capture(app, "Watching")
+    }
+}
+#endif

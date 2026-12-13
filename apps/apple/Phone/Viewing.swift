@@ -9,6 +9,14 @@ struct Viewing {
     let streams: ChosenStreams
     let open: @MainActor (ChosenStream) -> any FeedSession
 
+    /// The streams chosen on the streams screen.
+    static func chosen(_ streams: ChosenStreams, access: any TwitchAccess) -> Viewing {
+        #if DEBUG
+        if let path = testAccounts { return playing(path, for: streams) }
+        #endif
+        return twitch(streams, access: access)
+    }
+
     /// Twitch streams, with the tokens of the accounts connected in Providers.
     static func twitch(_ streams: ChosenStreams, access: any TwitchAccess) -> Viewing {
         let twitch = TwitchPlayback(access: access, exchange: TwitchConnection())
@@ -43,7 +51,15 @@ extension Viewing {
                     stream: 0, resource: CatalogResourceKey(provider: "twitch", kind: "video", identity: "1", intent: "VIDEO"),
                     playback: .twitchVideo, kind: .replay, collection: nil, episodeTitle: nil))
         }
-        return Viewing(streams: ChosenStreams(a: stream("Test A"), b: stream("Test B"))!) { _ in
+        return playing(path, for: ChosenStreams(a: stream("Test A"), b: stream("Test B"))!)
+    }
+
+    /// The replay that stands in for every stream when a UI test asks for
+    /// accounts that reach no provider, with `-test-accounts <path>`.
+    static let testAccounts = UserDefaults.standard.string(forKey: "test-accounts")
+
+    private static func playing(_ path: String, for streams: ChosenStreams) -> Viewing {
+        Viewing(streams: streams) { _ in
             MediaFeedSession(
                 resolve: { () async throws(FeedRefusal) in FeedMedia(address: URL(filePath: path), kind: .replay) },
                 authorized: { true }, makePlayer: AVFeedPlayer.init)

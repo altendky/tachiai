@@ -1714,12 +1714,12 @@ turned into vectors under `conformance/accounts`:
 | ABEMA foreground retries | `abema_renewal_retry_reason`, `abema_renewal_retry_apply` | `AbemaRenewalRetryLoop` |
 | ABEMA renewal admission (#1553) | `abema_renewal_admission_apply`, `abema_renewal_admission_config` (`AbemaRenewalAdmissionState`: the readiness memo, each instance's foreground retries and each work's scope in one state; a request's facts in Android's order: a quarantined instance, claimed work to join, the route owner, the record's revision, the record, its consistency, the renewal lead, the snapshot, then the retries, then the memo) | `AbemaRenewalReadinessCoordinator` (one lock; values, tickets and diagnostics by work number, scopes by opaque id), `AbemaRenewalRetryLoop`, `AndroidAbemaRenewalReadiness.reserve` (reads each fact when asked) |
 | ABEMA renewal timer | `abema_renewal_timer_result` (an attempt's result from the readiness status it observed, #1374), `abema_renewal_timer_retries`, `abema_renewal_timer_wait_ms` | `AbemaRenewalTimer` |
-| Twitch schedule and limits | `twitch_account_policy`, `twitch_maintenance_due_ms`, `twitch_maintenance_retry_at_ms`, `twitch_validation_proof`, `twitch_validation_deadline_ms`, `twitch_admission_deadline_ms` | `TwitchCatalogMaintenanceCoordinator`, `TwitchCatalogSession`, the HTTP transports |
+| Twitch schedule and limits | `twitch_account_policy`, `twitch_maintenance_due_ms`, `twitch_maintenance_retry_at_ms`, `twitch_maintenance_attempted` (#1604), `twitch_validation_proof`, `twitch_validation_deadline_ms`, `twitch_admission_deadline_ms` | `TwitchCatalogMaintenanceCoordinator`, `TwitchCatalogSession`, the HTTP transports |
 | Twitch grant expiry (#1552) | `twitch_refresh_acceptance` (a refreshed token's deadlines, the refresh twin of `twitch_device_acceptance`), `twitch_validated_expiry` (the earlier of the token's and the validation's stated expiry, whether it has passed, the same moment on the wall clock and how long the validation keeps the grant fresh; also the sign-in's), `twitch_expiry_tightens` (a validation saves only a sooner bound) | `TwitchCatalogSession.accept`; the web's `acceptedExpiry` for a sign-in (`twitch-app-account.ts`), which passes the wall clock for both clocks; a saved pair's through `twitch_upkeep_apply` (#1605) |
 | Twitch account upkeep (#1605) | `twitch_upkeep_apply` (`TwitchUpkeepState`, `TwitchUpkeepEvent`, `TwitchUpkeepAction`): the order of a saved account's validation, refresh and revocation, of the markers and other writes between them, and what each answer, lost request or failed write leaves | `TwitchCatalogSession` (`validateInternal`, `refreshed`, `revokeRetiring`) and `TwitchCatalogGrantStore` (`refresh`, `tightenProviderExpiry`, `revokeRetiring`); the web's account (`twitch-app-account.ts`) |
 | Twitch validation and refresh | `twitch_validation_plan`, `twitch_validation_status`, `twitch_auth_failure_reconnects` | `TwitchCatalogSession` |
 | Twitch account session (#1491) | `TwitchSessionEvent`, `TwitchSessionOutcome`, `twitch_session_outcome`: the state and failure each way a check, a refresh or an accepted sign-in ends leaves the account | `TwitchCatalogSession`, `TwitchCatalogMaintenanceCoordinator`; the web's account (`twitch-app-account.ts`), whose failed refresh now keeps its failure as Android's does |
-| Twitch answers | `twitch_token_response`, `twitch_validation_response`, `twitch_lifetime_shape`; the bodies read by `twitch_validation_answer` and `reveal_twitch_token_answer` (#1491) | `parseTwitchCatalogToken`, `parseTwitchCatalogValidation` (the transport's decoded fields, all of them since #1552), `deviceLifetimeShape`; the web's account (`twitch-app-account.ts`) |
+| Twitch answers | `twitch_token_response`, `twitch_validation_response`, `twitch_lifetime_shape`; the bodies read by `twitch_validation_answer` and `reveal_twitch_token_answer` (#1491), and by `reveal_twitch_device_challenge` and `twitch_device_poll_fields` (#1604), which only the iPhone app uses so far | `parseTwitchCatalogToken`, `parseTwitchCatalogValidation` (the transport's decoded fields, all of them since #1552), `deviceLifetimeShape`; the web's account (`twitch-app-account.ts`) |
 | Twitch account checks and request limits (#1372) | `twitch_grant_user_valid`, `twitch_request_limits` | `validCatalogUserId`, `TwitchHelixTransport`, `TwitchContinueWatchingTransport`; the web's account (`twitch-app-account.ts`) |
 | Twitch request headers (#1552) | `reveal_twitch_helix_headers` (JSON, the public client and the token as a bearer), `reveal_twitch_gql_headers` (`TwitchGqlRequest`: playback access with a blank client, seek previews without a token, Continue watching with the account's or the sentinel token, each as Twitch's `OAuth` scheme) | `TwitchHelixHttpTransport`, `TwitchContinueWatchingHttpTransport`, `AccessProbeHttp` (which keeps its explicit client for seek previews); the web's account requests (`twitch-app-account.ts`) and the dev-only diagnostic's playback access (`twitch-proof.ts`) |
 | Twitch device authorization | `twitch_device_challenge`, `twitch_device_deadline_ms`, `twitch_device_wait`, `twitch_device_poll`, `twitch_device_next_interval_ms`, `twitch_device_acceptance` | `parseDeviceChallenge` and the catalog device flow (the legacy diagnostic flow was removed in #1372); on the web, the app's Connect (`twitch-app-account.ts`) and the dev-only diagnostic session (`twitch-proof.ts`, #1372), which also takes the core's answers, OAuth requests and playback access request and usher URI (`twitch_playback_access_request`, `twitch_playback_access_answer`, `reveal_twitch_playback_uri`) but not `twitch_device_acceptance` |
@@ -1747,7 +1747,9 @@ turned into vectors under `conformance/accounts`:
   when an attempt ended in a temporary failure, a stop or a timeout.
 - **Twitch maintenance.** A validated grant is fresh for an hour or until the
   provider's own deadline. Scheduled validation is due 5 minutes before (at
-  most half the span) and retries a minute after a temporary failure. A
+  most half the span) and retries a minute after a temporary failure. A pair
+  whose own expiry a validation left in place is not validated on schedule
+  again. A
   passed provider expiry or a 401 refreshes; other statuses than 200, 400 and
   401 are temporary and never retire a grant. Rejections, expiry and client,
   user or scope mismatches require reconnecting.
@@ -1784,7 +1786,9 @@ Web and desktop use the same exports:
   clock gives a pair up. Where the hosts still differ, the operation says so:
   `TwitchUpkeepLimit` (what a refresh's 30 seconds cover), `revoke_leftover`
   and Forget's `keeps_token`
-  ([ledger](implementation-differences.md)).
+  ([ledger](implementation-differences.md)). A Forget asks for at most two
+  revocations, as many tokens as a record can hold (#1604). A host whose
+  inputs would name the same token forever ends with it unconfirmed.
 - **Twitch (web and desktop).** `twitch-app-account.ts`, which both run in
   the page, loads the browser module and takes the device challenge's
   timing, poll pacing and answers, token and

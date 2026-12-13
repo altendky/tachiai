@@ -1,0 +1,86 @@
+{
+  "function": "reveal_twitch_device_challenge",
+  "description": "Reading a device code answer's body (parseDeviceChallenge).",
+  "cases": [
+    {
+      "name": "a challenge gives its codes, link and timing",
+      "input": {"status":200,"body":"{\"device_code\":\"device-code-0123456789\",\"expires_in\":1800,\"interval\":5,\"user_code\":\"ABCDWXYZ\",\"verification_uri\":\"https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ\"}"},
+      "expected": {"deviceCode":"device-code-0123456789","userCode":"ABCDWXYZ","activationLink":"https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ","timing":{"expiresMs":1800000,"intervalMs":5000}}
+    },
+    {
+      "name": "a page without the code gets it",
+      "input": {"status":200,"body":"{\"device_code\":\"device-code-0123456789\",\"expires_in\":1800,\"interval\":5,\"user_code\":\"ABCDWXYZ\",\"verification_uri\":\"https://www.twitch.tv/activate\"}"},
+      "expected": {"deviceCode":"device-code-0123456789","userCode":"ABCDWXYZ","activationLink":"https://www.twitch.tv/activate?device-code=ABCDWXYZ","timing":{"expiresMs":1800000,"intervalMs":5000}}
+    },
+    {
+      "name": "an absent interval is five seconds",
+      "input": {"status":200,"body":"{\"device_code\":\"device-code-0123456789\",\"expires_in\":1800,\"user_code\":\"ABCDWXYZ\",\"verification_uri\":\"https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ\"}"},
+      "expected": {"deviceCode":"device-code-0123456789","userCode":"ABCDWXYZ","activationLink":"https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ","timing":{"expiresMs":1800000,"intervalMs":5000}}
+    },
+    {
+      "name": "unknown fields are ignored",
+      "input": {"status":200,"body":"{\"device_code\":\"device-code-0123456789\",\"expires_in\":1800,\"interval\":5,\"user_code\":\"ABCDWXYZ\",\"verification_uri\":\"https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ\",\"extra\":[1]}"},
+      "expected": {"deviceCode":"device-code-0123456789","userCode":"ABCDWXYZ","activationLink":"https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ","timing":{"expiresMs":1800000,"intervalMs":5000}}
+    },
+    {
+      "name": "another page is not followed",
+      "input": {"status":200,"body":"{\"device_code\":\"device-code-0123456789\",\"expires_in\":1800,\"interval\":5,\"user_code\":\"ABCDWXYZ\",\"verification_uri\":\"https://example.com/activate\"}"},
+      "expected": null
+    },
+    {
+      "name": "a page for another code is not shown",
+      "input": {"status":200,"body":"{\"device_code\":\"device-code-0123456789\",\"expires_in\":1800,\"interval\":5,\"user_code\":\"ABCDWXYA\",\"verification_uri\":\"https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ\"}"},
+      "expected": null
+    },
+    {
+      "name": "a user code Twitch may not show",
+      "input": {"status":200,"body":"{\"device_code\":\"device-code-0123456789\",\"expires_in\":1800,\"interval\":5,\"user_code\":\"A B\",\"verification_uri\":\"https://www.twitch.tv/activate\"}"},
+      "expected": null
+    },
+    {
+      "name": "a device code with a space",
+      "input": {"status":200,"body":"{\"device_code\":\"device code\",\"expires_in\":1800,\"interval\":5,\"user_code\":\"ABCDWXYZ\",\"verification_uri\":\"https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ\"}"},
+      "expected": null
+    },
+    {
+      "name": "a device code that is not a string",
+      "input": {"status":200,"body":"{\"device_code\":7,\"expires_in\":1800,\"interval\":5,\"user_code\":\"ABCDWXYZ\",\"verification_uri\":\"https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ\"}"},
+      "expected": null
+    },
+    {
+      "name": "no device code",
+      "input": {"status":200,"body":"{\"expires_in\":1800,\"interval\":5,\"user_code\":\"ABCDWXYZ\",\"verification_uri\":\"https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ\"}"},
+      "expected": null
+    },
+    {
+      "name": "no lifetime",
+      "input": {"status":200,"body":"{\"device_code\":\"device-code-0123456789\",\"interval\":5,\"user_code\":\"ABCDWXYZ\",\"verification_uri\":\"https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ\"}"},
+      "expected": null
+    },
+    {
+      "name": "an interval that is not a number",
+      "input": {"status":200,"body":"{\"device_code\":\"device-code-0123456789\",\"expires_in\":1800,\"interval\":\"5\",\"user_code\":\"ABCDWXYZ\",\"verification_uri\":\"https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ\"}"},
+      "expected": null
+    },
+    {
+      "name": "a body that is not an object",
+      "input": {"status":200,"body":"[]"},
+      "expected": null
+    },
+    {
+      "name": "malformed JSON",
+      "input": {"status":200,"body":"{"},
+      "expected": null
+    },
+    {
+      "name": "no body",
+      "input": {"status":200,"body":null},
+      "expected": null
+    },
+    {
+      "name": "another status reads no challenge",
+      "input": {"status":400,"body":"{\"device_code\":\"device-code-0123456789\",\"expires_in\":1800,\"interval\":5,\"user_code\":\"ABCDWXYZ\",\"verification_uri\":\"https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ\"}"},
+      "expected": null
+    }
+  ]
+}

@@ -207,6 +207,15 @@ export class PairOffsetSession {
     this.apply({ kind: 'observe', pair: this.pairId, settlementRevision: this.revision, settlementDeltaMs: value.deltaMs, busy: false });
   }
 
+  // Play canceled the held command, as Android's cancelPending. A command the
+  // feeds are still held for had its seeks accepted; the browser otherwise
+  // reports that as it settles.
+  cancelPending(token: object): void {
+    if (this.core.pairOffsetSessionIsCurrent(this.state_, this.commandInstance))
+      this.apply({ kind: 'dispatched', instance: this.commandInstance, outcome: 'requested', movementUncertain: false });
+    this.apply({ kind: 'cancelPending', pair: this.idOf(token), reason: { kind: 'adjustmentCanceled' } });
+  }
+
   saveCompleted(id: number, success: boolean): void { this.apply({ kind: 'saveCompleted', id, success }); }
 }
 
@@ -354,6 +363,8 @@ export class PairOffsetRun {
   }
   // An explicit Play, Pause, move or cancelled command supersedes an automatic restore.
   skipStartup(): void { this.apply({ kind: 'skipStartup' }); }
+  // An explicit Play also ends the command whose movement it cancels.
+  cancelPending(): void { if (this.token) this.session?.cancelPending(this.token); }
   // A timing change or toggle supersedes it too; its own plan skips the session's startup.
   timingRequested(): void { this.apply({ kind: 'timingRequested' }); }
   // The retry bursts were cancelled (the core's feed_retry_burst_cancelled):

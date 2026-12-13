@@ -1280,7 +1280,11 @@ marked target with `timing_target_problem` before resuming, as
 it reads the feeds, resumes one at its oldest recorded point, has the host
 retire a feed outside its live window and starts again for the other, requests
 audio focus, checks admission again right before the players, and pauses every
-feed if one refuses. The web has no audio focus to request and answers that
+feed if one refuses. Play during a Timing step, marked alignment or move
+first cancels it and pauses both feeds on both hosts (#1599); a feed still
+seeking then refuses the Play as not ready. The web reports the cancellation
+to `timing_step_next` (`Canceled`), which says whether a marked alignment's
+requested total still stands. The web has no audio focus to request and answers that
 step at once; it asks both browser players together, inside the user's
 gesture. Play's checks are `play_plan` (#1377): every
 feed the transport controls must be ready, so a pair does not play one feed

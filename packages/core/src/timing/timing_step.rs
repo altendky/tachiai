@@ -168,6 +168,9 @@ pub enum TimingStepEvent {
     /// The step lost its authority over the feeds (another command, a
     /// replaced feed, the pair no longer admitted).
     Lost,
+    /// Play took over the held feeds before the step ended: it ends with no
+    /// status of its own (Android's `NativeMixedPair.pause`).
+    Canceled,
     /// A settle poll begins; `check` as of now, its time since `Settle`.
     SettlePoll { check: TransportCheck },
     /// The reply to `SettleRead`: both feeds as sampled, the sides whose
@@ -799,6 +802,16 @@ fn marked(state: &TimingStepState) -> bool {
     matches!(state.kind, TimingStepKind::Align { .. })
 }
 
+/// A marked alignment's dispatched seeks may have moved either feed, so the
+/// requested total is no longer known.
+fn canceled(state: TimingStepState) -> TimingStepUpdate {
+    let moved = marked(&state) && state.dispatched > 0;
+    TimingStepUpdate {
+        adjustment_valid: moved.then_some(false),
+        ..fail(state, None, false)
+    }
+}
+
 /// Polling stops without a status once the step no longer owns the feeds.
 fn abandoned(state: TimingStepState) -> TimingStepUpdate {
     fail(state, None, false)
@@ -973,6 +986,7 @@ pub fn timing_step_next(
             return refuse(state, result(SeekOutcome::Unavailable), None);
         }
         (Some(state), event) => match (state.step, event) {
+            (_, TimingStepEvent::Canceled) => return canceled(state),
             (TimingStepStep::Sampling, TimingStepEvent::Sampled { feeds, admitted }) => {
                 return sampled(state, feeds, admitted);
             }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged with the generated Info.plist. -->
 <plist version="1.0">
 <dict>
 	<!-- Route configurations opened or shared in another app, as Android's
@@ -44,5 +45,12 @@
 			</dict>
 		</dict>
 	</array>
+	<!-- AVPlayer loads live feeds over HTTP from the app's own gateway on this
+	     device (TachiaiHost's LiveGateway). -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

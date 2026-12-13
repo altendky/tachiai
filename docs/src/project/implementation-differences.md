@@ -37,8 +37,9 @@ Android native Twitch live playback requests Twitch's low-latency playlists,
 plays the trailing prefetch hints as ordinary segments, and targets 6 s behind
 the live edge
 ([approval](security-and-privacy.md#twitch-live-low-latency--2026-11-22)). It
-changes how far behind live the Twitch feed plays, not the controls or flow. No
-equivalent mechanism is established for the web viewer or Apple.
+changes how far behind live the Twitch feed plays, not the controls or flow. The
+iPhone/iPad app does the same ([below](#other-implementations)); no equivalent
+mechanism is established for the web viewer.
 
 Android native live ABEMA and Twitch playback keeps an in-memory rewind buffer per feed,
 sized to the feed's delay up to a 6:00 delay or 256 MB
@@ -48,7 +49,8 @@ recorder is format specific: ABEMA's DASH manifest normalizer keeps retained
 timeline entries, and Twitch's HLS playlist recorder keeps retained segments in
 the live media playlist. The 6:00 delay limit, its refusal message and resuming a feed
 paused past its oldest recorded point are the common UX the user approved on
-2026-11-25; no equivalent buffer is established for the web viewer or Apple.
+2026-11-25. The iPhone/iPad app has the same buffer for Twitch, with the same
+limits ([below](#other-implementations)); none is established for the web viewer.
 Building a delay longer than the recorded history (#618, user 2026-11-25) is
 Android-only as well: the held Media3 player first seeks back into its
 recorded history, then is paused while the other plays. The countdown comes
@@ -377,9 +379,8 @@ deleted, renamed or reordered, and ABEMA's row does not open. A Twitch
 provider's page has no name editing, Connection, text settings or Find streams,
 and its streams are reordered from their menu, not by dragging. Its viewer has
 no frame text or Setup pages, its Playback status and Quality are disabled, a
-live feed goes back only as far as the provider's own playlist, also for a
-Timing step, which builds no further delay, and a failed feed is retried only by
-hand. These
+Timing step goes back only as far as a live feed's history and builds no further
+delay, and a failed feed is retried only by hand. These
 are temporary gaps of an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
 differences. Stored records follow
@@ -408,11 +409,43 @@ opened or shared in another app is read in place; when that app can only hand
 over a copy, the copy is deleted once it is read, where Android reads a content
 URI and has no copy.
 
-It plays a feed with AVPlayer, where Android uses Media3. AVPlayer is
-given the media's address and fetches everything itself, so the core admits
-only that first address; Android's data source also checks each later
-request. The core reads AVPlayer's clocks and errors (`av_player_sample`,
-`av_player_failure`). Losing the device's audio is an audio session
+It plays a feed with AVPlayer, where Android uses Media3. The core reads
+AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).
+
+AVPlayer makes its requests itself and gives the app no say in them, where
+Media3 asks Android's own data source. So a live Twitch feed goes through a
+server inside the app, `LiveGateway`, on the loopback interface
+([#1630](https://github.com/altendky/tachiai/issues/1630)). It makes each
+request with Android's admission, limits, refused redirects, retries and
+failures, lists the rewind buffer's history before the provider's playlist, and
+keeps its segments in memory (`live_gateway_*`, `LiveCacheIndex`). AVPlayer
+needs three things Media3 does not:
+
+- A segment keeps its name when another quality's recording stands in for it,
+  since AVPlayer refuses a playlist in which a sequence number's address
+  changes.
+- The target duration is the longest listed segment's, 2 s instead of Twitch's
+  6 s, since AVPlayer stays three target durations behind the newest footage.
+  On an iPhone it then played about 7 s behind live, where Android aims at 6 s.
+- While recorded footage is played and for at most a minute after, the quality
+  is limited to what the gateway's own transfers of the last 30 s carry
+  (`live_gateway_peak_bit_rate`), since AVPlayer takes reads from memory for
+  the network's speed. Media3 leaves them out of its measurement. Without enough
+  recent transfers the last known speed stands in, until enough is measured
+  anew or the player is back near live.
+
+Twitch also offers sound alone as a quality. Media3 never plays it beside
+qualities with video, and AVPlayer might on a slow connection, so the gateway
+leaves it out.
+
+The buffer of one feed is Android's 256 MB, or a quarter of the memory iOS
+still grants the app if that is less. When iOS warns of low memory, the oldest
+half goes and the limit halves, both to no less than 32 MiB; the limit doubles
+again with every 5 minutes without another warning. A playlist that asks for a key, or names
+an address the gateway cannot replace, ends the feed. A replay is still given to
+AVPlayer directly, so the core admits only its first address.
+
+Losing the device's audio is an audio session
 interruption, where Android loses audio focus. AirPlay takes the whole screen,
 not one feed.
 

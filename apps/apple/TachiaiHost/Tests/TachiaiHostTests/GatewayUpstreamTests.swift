@@ -1,5 +1,8 @@
 #if canImport(Network)
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Network
 import TachiaiCore
 @testable import TachiaiHost
@@ -146,6 +149,41 @@ final class GatewayUpstreamTests: XCTestCase {
         let speed = queue.sync { upstream.speed }
         XCTAssertEqual(speed.transfers.map(\.bytes), [30])
         XCTAssertEqual(speed.transfers.map(\.elapsedMs), [3])
+        queue.sync { upstream.close() }
+    }
+
+    /// Stands in for a route: it answers every request of its session.
+    private final class Route: URLProtocol {
+        private static let lock = NSLock()
+        nonisolated(unsafe) private static var asked: [String] = []
+        static var paths: [String] { lock.withLock { asked } }
+
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            Self.lock.withLock { Self.asked.append(request.url!.path) }
+            let answer = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:])!
+            client?.urlProtocol(self, didReceive: answer, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data("routed".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        override func stopLoading() {}
+    }
+
+    func testEveryRequestTakesTheRouteItIsGiven() async {
+        let upstream = GatewayUpstream(queue: queue, configure: { $0.protocolClasses = [Route.self] }) { _ in true }
+        for manifest in [true, false] {
+            let body: String = await withCheckedContinuation { ended in
+                queue.async {
+                    var body = Data()
+                    _ = upstream.get(URL(string: "https://provider.invalid/\(manifest)")!, manifest: manifest) { body.append($0) } done: {
+                        ended.resume(returning: $0 == nil ? String(decoding: body, as: UTF8.self) : "")
+                    }
+                }
+            }
+            XCTAssertEqual(body, "routed")
+        }
+        XCTAssertEqual(Route.paths, ["/true", "/false"])
         queue.sync { upstream.close() }
     }
 

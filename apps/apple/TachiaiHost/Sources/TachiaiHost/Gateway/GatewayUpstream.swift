@@ -6,7 +6,8 @@ import TachiaiCore
 
 /// The gateway's requests to the provider, in memory only, with the core's
 /// limits for media requests. Each address is asked for only when `admit`
-/// allows it, and a redirect is not followed. Everything runs on `queue`.
+/// allows it, and a redirect is not followed. Everything runs on `queue`, and
+/// through one session, which `configure` gives the feed's route.
 final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private struct Transfer {
         let manifest: Bool
@@ -37,7 +38,7 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
 
     init(
         queue: DispatchQueue, limits: MediaRequestLimits = mediaRequestLimits(), clock: (() -> Int64)? = nil,
-        admit: @escaping @Sendable (URL) -> Bool
+        configure: (URLSessionConfiguration) -> Void = { _ in }, admit: @escaping @Sendable (URL) -> Bool
     ) {
         let began = ContinuousClock.now
         self.clock = clock ?? { Int64((.now - began) / .milliseconds(1)) }
@@ -46,6 +47,7 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         self.admit = admit
         super.init()
         let configuration = URLSessionConfiguration.ephemeral
+        configure(configuration)
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false

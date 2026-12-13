@@ -84,23 +84,29 @@ public final class LiveGateway: @unchecked Sendable {
     private var failed: FeedFailure?
     private var timeline: [HlsTimelineSample] = []
 
-    /// A gateway for the Twitch stream at `address`.
-    public convenience init(_ address: URL, kind: FeedPlaybackKind) {
+    /// A gateway for the Twitch stream at `address`. `configure` gives the
+    /// session of all its requests the feed's route.
+    public convenience init(
+        _ address: URL, kind: FeedPlaybackKind, configure: (URLSessionConfiguration) -> Void = { _ in }
+    ) {
         #if targetEnvironment(simulator)
         let available: Int64? = nil
         #else
         let available: Int64? = Int64(os_proc_available_memory())
         #endif
         let live = kind == .live
-        self.init(address, maxBytes: live ? liveCacheAvailableBytes(availableBytes: available) : 0) {
+        self.init(address, maxBytes: live ? liveCacheAvailableBytes(availableBytes: available) : 0, configure: configure) {
             twitchMediaAdmitted(kind: live ? .live : .replay, url: $0.absoluteString)
         }
     }
 
-    init(_ address: URL, maxBytes: Int64 = liveCacheLimits().maxBytes, admit: @escaping @Sendable (URL) -> Bool) {
+    init(
+        _ address: URL, maxBytes: Int64 = liveCacheLimits().maxBytes, configure: (URLSessionConfiguration) -> Void = { _ in },
+        admit: @escaping @Sendable (URL) -> Bool
+    ) {
         source = address
         playlists = [address]
-        upstream = GatewayUpstream(queue: queue, admit: admit)
+        upstream = GatewayUpstream(queue: queue, configure: configure, admit: admit)
         store = LiveSegmentStore(maxBytes: maxBytes)
         server = LoopbackServer(queue: queue) { [weak self] in self?.answer($0, $1) }
         #if canImport(Darwin)

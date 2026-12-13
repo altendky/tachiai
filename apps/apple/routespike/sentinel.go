@@ -3,7 +3,6 @@ package routespike
 import (
 	"net"
 	"net/http"
-	"strings"
 )
 
 // Sentinel answers direct requests. A public test domain whose names resolve
@@ -40,37 +39,6 @@ func StartSentinel() (*Sentinel, error) {
 type loopbackListener struct {
 	net.Listener
 	counts *counters
-	// own is the device's own address, when this listener is on it.
-	own net.IP
-}
-
-// ListenOnOwnAddress also answers at the device's own private address on its
-// local network, and returns a public test domain whose names resolve there,
-// or nothing without such an address. Unlike the 127.0.0.1 names, nothing
-// treats these as special, and still no request leaves the device. Callers
-// from other machines are dropped.
-func (s *Sentinel) ListenOnOwnAddress() string {
-	device, err := net.InterfaceByName("en0")
-	if err != nil {
-		return ""
-	}
-	addresses, err := device.Addrs()
-	if err != nil {
-		return ""
-	}
-	for _, address := range addresses {
-		network, ok := address.(*net.IPNet)
-		if !ok || network.IP.To4() == nil || !network.IP.IsPrivate() {
-			continue
-		}
-		listener, err := net.Listen("tcp4", net.JoinHostPort(network.IP.String(), "443"))
-		if err != nil {
-			return ""
-		}
-		go s.server.Serve(&loopbackListener{Listener: listener, counts: &s.counts, own: network.IP})
-		return strings.ReplaceAll(network.IP.String(), ".", "-") + ".nip.io"
-	}
-	return ""
 }
 
 func (l *loopbackListener) Accept() (net.Conn, error) {
@@ -79,7 +47,7 @@ func (l *loopbackListener) Accept() (net.Conn, error) {
 		if err != nil {
 			return nil, err
 		}
-		if address, ok := socket.RemoteAddr().(*net.TCPAddr); ok && (address.IP.IsLoopback() || l.own != nil && address.IP.Equal(l.own)) {
+		if address, ok := socket.RemoteAddr().(*net.TCPAddr); ok && address.IP.IsLoopback() {
 			l.counts.add("connections", 1)
 			return socket, nil
 		}

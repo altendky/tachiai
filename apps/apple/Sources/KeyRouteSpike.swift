@@ -312,28 +312,14 @@ extension RouteSpikeModel {
     func keyRouteCases(domain: String) async throws {
         let selection = configuration.selection
         let available = os_proc_available_memory()
-        var own = ""
-        if selection != .keyDNS, let sentinel {
-            own = await sentinel.listenOnOwnAddress()
-            if !own.isEmpty {
-                resetDirect()
-                let answer = await fetch(URLSession(configuration: .ephemeral), RouteSpikeSource.originServer(in: own) + "/ping", timeout: 10)
-                let reached = answer.hasPrefix("http 200") && sentinel.report().contains("ping=")
-                note("own address: \(reached ? "ready, a direct request was counted" : "not usable (\(answer))")")
-                if !reached { own = "" }
-                resetDirect()
-            } else {
-                note("own address: none to listen on")
-            }
-        }
         // The DNS profile names one fixed host, so that case has a fixed domain.
         let keyDomain = selection == .keyDNS ? "localtest.me" : domain
-        let peers = [try await SpikePeer.start(domain: keyDomain, own: own), try await SpikePeer.start(domain: keyDomain, own: own)]
+        let peers = [try await SpikePeer.start(domain: keyDomain), try await SpikePeer.start(domain: keyDomain)]
         note("two peers started; audio types and volumes are as each case sets them")
 
         let all = selection == .keyRoutes
         if selection == .keyDNS { await dnsCase(peers[0]) }
-        if selection != .keyDNS, selection != .keyLeave { await controlCases(peers[0]) }
+        if selection != .keyDNS, selection != .keyLeave { await controlCase(peers[0]) }
         if all || selection == .keyA {
             await twoGateways(peers)
             await wayCase(peers[0], .gateway, live: true)
@@ -368,12 +354,11 @@ extension RouteSpikeModel {
 
     private func resetDirect() { sentinel?.sentinel.reset() }
 
-    /// Replays use the names that resolve to 127.0.0.1 and live clips the ones
-    /// that resolve to the device's own address, so each way is seen with both.
-    private func server(_ peer: SpikePeer, live: Bool) -> (base: String, domain: String, name: String) {
-        if live, !peer.own.isEmpty { return (RouteSpikeSource.originServer(in: peer.own), peer.own, "own address") }
-        if !peer.domain.isEmpty { return (RouteSpikeSource.originServer(in: peer.domain), peer.domain, "loopback address") }
-        return (RouteSpikeSource.origin, "spike.test", "tunnel only, direct requests invisible")
+    /// Where the clip is: names that resolve to 127.0.0.1, where the sentinel
+    /// answers a direct request, or ones that exist only in the tunnel.
+    private func server(_ peer: SpikePeer) -> (base: String, domain: String) {
+        if peer.domain.isEmpty { return (RouteSpikeSource.origin, "spike.test") }
+        return (RouteSpikeSource.originServer(in: peer.domain), peer.domain)
     }
 
     // MARK: One feed
@@ -382,7 +367,7 @@ extension RouteSpikeModel {
         let feed = KeyFeed(way: way, live: live, peer: peer, lease: try await SpikeLease.open(peer), tag: tag, extra: extra)
         // The tunnel's handshake is not part of any start-up time.
         _ = await fetch(session(feed.lease), RouteSpikeSource.origin + "/ping")
-        let server = server(peer, live: live)
+        let server = server(peer)
         feed.source = "\(server.base)/\(feed.form)/master.m3u8"
         if way == .gateway {
             guard let gateway = SpikeGateway(feed.lease, mapURIs: true), let url = gateway.local(feed.source) else {
@@ -555,7 +540,7 @@ extension RouteSpikeModel {
 
     private func wayCase(_ peer: SpikePeer, _ way: KeyFeed.Way, live: Bool) async {
         let name = "\(way.label) \(live ? "live" : "replay")"
-        begin("\(name), \(server(peer, live: live).name)")
+        begin(name)
         let available = os_proc_available_memory()
         do {
             let feed = try await open(way, live: live, peer: peer, tag: "one")
@@ -604,10 +589,8 @@ extension RouteSpikeModel {
     }
 
     /// The known leak, so that a count of none below means something.
-    private func controlCases(_ peer: SpikePeer) async {
-        for live in [false, true] {
-            await playOnly(peer, .unchanged, live: live, name: "control: unchanged clip, \(server(peer, live: live).name)")
-        }
+    private func controlCase(_ peer: SpikePeer) async {
+        await playOnly(peer, .unchanged, live: true, name: "control: unchanged clip")
     }
 
     // MARK: A twice at once

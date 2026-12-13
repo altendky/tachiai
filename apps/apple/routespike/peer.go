@@ -238,10 +238,9 @@ func newKey() (private, public []byte, err error) {
 
 // StartPeer starts a peer on a free loopback UDP port. relayHosts is a
 // comma-separated list of public names the peer relays on port 443; it dials
-// them over the ordinary network, as a real exit would. originDomains, when
-// given, are further comma-separated domains the origin answers for inside the
-// tunnel; the first one holds the keys that a form moves to another host.
-func StartPeer(relayHosts, originDomains string) (*Peer, error) {
+// them over the ordinary network, as a real exit would. originDomain, when
+// given, is a second domain the origin answers for inside the tunnel.
+func StartPeer(relayHosts, originDomain string) (*Peer, error) {
 	clientPrivate, clientPublic, err := newKey()
 	if err != nil {
 		return nil, errPeer
@@ -253,12 +252,9 @@ func StartPeer(relayHosts, originDomains string) (*Peer, error) {
 	p := &Peer{names: map[string]netip.Addr{
 		MediaHost: originAddress, SegmentHost: originAddress, KeyHost: originAddress, PublicKeyHost: originAddress,
 	}}
-	originDomain, _, _ := strings.Cut(originDomains, ",")
-	for _, domain := range strings.Split(originDomains, ",") {
+	if originDomain != "" {
 		for _, name := range []string{"media.", "seg.", "key.", "keyblock."} {
-			if domain != "" {
-				p.names[name+domain] = originAddress
-			}
+			p.names[name+originDomain] = originAddress
 		}
 	}
 	addresses := []netip.Addr{originAddress, dnsAddress}

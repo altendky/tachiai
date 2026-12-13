@@ -114,8 +114,7 @@ final class SpikeLease: @unchecked Sendable {
 
     static func open(_ peer: SpikePeer) async throws -> SpikeLease {
         let hosts = RouteSpikeSource.hosts
-            + [peer.domain, peer.own].filter { !$0.isEmpty }
-                .flatMap { domain in ["media", "seg", "key", "keyblock"].map { ",\($0).\(domain)" } }.joined()
+            + (peer.domain.isEmpty ? "" : ["media", "seg", "key", "keyblock"].map { ",\($0).\(peer.domain)" }.joined())
         return try await offMain {
             let parsed = try admitRouteImport(bytes: Data(peer.peer.revealProfile().utf8), offered: [.wireguard])
             let transport = try revealRouteTransport(route: parsed)
@@ -149,24 +148,19 @@ final class SpikePeer: @unchecked Sendable {
     let peer: RoutespikePeer
     /// The second domain the origin answers for, or nothing.
     let domain: String
-    /// A third one, whose names resolve to this device's own network address
-    /// outside the tunnel, or nothing.
-    let own: String
 
-    private init(_ peer: RoutespikePeer, domain: String, own: String) {
+    private init(_ peer: RoutespikePeer, domain: String) {
         self.peer = peer
         self.domain = domain
-        self.own = own
     }
 
-    static func start(domain: String, own: String = "") async throws -> SpikePeer {
+    static func start(domain: String) async throws -> SpikePeer {
         try await offMain {
             var failure: NSError?
-            let domains = [domain, own].filter { !$0.isEmpty }.joined(separator: ",")
-            guard let peer = RoutespikeStartPeer(RouteSpikeSource.relayHost, domains, &failure) else {
+            guard let peer = RoutespikeStartPeer(RouteSpikeSource.relayHost, domain, &failure) else {
                 throw RouteSpikeFailure(stage: "peer")
             }
-            return SpikePeer(peer, domain: domain, own: own)
+            return SpikePeer(peer, domain: domain)
         }
     }
 
@@ -200,8 +194,6 @@ final class SpikeSentinel: @unchecked Sendable {
     }
 
     func detail() -> String { sentinel.detail() }
-
-    func listenOnOwnAddress() async -> String { await offMainValue { self.sentinel.listenOnOwnAddress() } }
 }
 
 final class SpikeGateway: @unchecked Sendable {

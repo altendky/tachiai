@@ -200,7 +200,7 @@ func TestPeerReturnsOnTheSamePort(t *testing.T) {
 
 func TestSecondDomainIsServedInsideTheTunnel(t *testing.T) {
 	const domain = "loopback.example"
-	peer, err := StartPeer("", "first.example,"+domain)
+	peer, err := StartPeer("", domain)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,181 @@
+{
+  "function": "twitch_media_possible",
+  "description": "Whether a URL may be a Twitch feed's media at all, for a layer that cannot see the playlists it came from (the desktop app's request relief): the ttvnw.net and twitchcdn.net families, or any host of replay storage's form (#1658).",
+  "cases": [
+    {
+      "name": "usher",
+      "input": {
+        "url": "https://usher.ttvnw.net/vod/v2/1.m3u8?token=x"
+      },
+      "expected": true
+    },
+    {
+      "name": "twitchcdn.net",
+      "input": {
+        "url": "https://vod-secure.twitchcdn.net/a.ts"
+      },
+      "expected": true
+    },
+    {
+      "name": "a storage host",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": true
+    },
+    {
+      "name": "a storage host on port 443",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net:443/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": true
+    },
+    {
+      "name": "the shortest label",
+      "input": {
+        "url": "https://d12345678.cloudfront.net/a"
+      },
+      "expected": true
+    },
+    {
+      "name": "the longest label",
+      "input": {
+        "url": "https://daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cloudfront.net/a"
+      },
+      "expected": true
+    },
+    {
+      "name": "uppercase host",
+      "input": {
+        "url": "https://D2VI6TRRDONGQN.cloudfront.net/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "uppercase label",
+      "input": {
+        "url": "https://D2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "uppercase domain",
+      "input": {
+        "url": "https://d2vi6trrdongqn.CLOUDFRONT.net/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "a nested host",
+      "input": {
+        "url": "https://x.d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "the host as a prefix",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net.other.example/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "a lookalike domain",
+      "input": {
+        "url": "https://d2vi6trrdongqn.evilcloudfront.net/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "a lookalike without its dot",
+      "input": {
+        "url": "https://d2vi6trrdongqncloudfront.net/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "a label without d",
+      "input": {
+        "url": "https://e2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "a label of d and 7",
+      "input": {
+        "url": "https://d1234567.cloudfront.net/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "a label of d and 33",
+      "input": {
+        "url": "https://daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cloudfront.net/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "a label with a hyphen",
+      "input": {
+        "url": "https://d2vi6-rrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "a trailing dot",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net./abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "http",
+      "input": {
+        "url": "http://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "another port",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net:8443/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "user information",
+      "input": {
+        "url": "https://u@d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts#x"
+      },
+      "expected": false
+    },
+    {
+      "name": "the domain itself",
+      "input": {
+        "url": "https://cloudfront.net/abc_sumo_1_2/chunked/0.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "GraphQL",
+      "input": {
+        "url": "https://gql.twitch.tv/gql"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "url": ""
+      },
+      "expected": false
+    }
+  ]
+}

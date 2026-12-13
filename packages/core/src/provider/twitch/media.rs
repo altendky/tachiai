@@ -5,6 +5,8 @@
 //! read them (`TwitchNativePlayback.kt`, `TwitchLowLatencyPlaylist.kt`).
 
 use crate::export;
+use crate::playback::hls_lines;
+use crate::provider::route_hosts::storage_host;
 use crate::provider::strict::{self, Bounds, Strict};
 use crate::provider::text;
 
@@ -12,9 +14,9 @@ use super::TwitchPlaybackKind;
 
 /// Provider-owned media host families: the name itself or any subdomain.
 const MEDIA_FAMILIES: [&str; 2] = ["ttvnw.net", "twitchcdn.net"];
-/// The one replay distribution observed in an accepted replay master (Pixel
-/// 6, 2026-10-06). An explicit replay host, not a CloudFront-family rule.
-const OBSERVED_REPLAY_CDN: &str = "dgeft87wbj63p.cloudfront.net";
+/// The most places a replay's playlists may name; its master names one for
+/// each quality.
+const MAX_PLACES: usize = 64;
 
 /// The low-latency hint tag Twitch adds with `fast_bread=true`.
 const PREFETCH: &str = "#EXT-X-TWITCH-PREFETCH:";
@@ -94,13 +96,13 @@ fn default_port(port: Option<&str>) -> bool {
     })
 }
 
-fn media_admitted(kind: TwitchPlaybackKind, url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://") else {
-        return false;
-    };
+/// A media URL's host and path, when its shape is one a feed may request:
+/// `https` without user information or fragment, and no port but 443.
+fn media_parts(url: &str) -> Option<(&str, &str)> {
+    let rest = url.strip_prefix("https://")?;
     // Any fragment, even an empty one, is refused.
     if rest.contains('#') {
-        return false;
+        return None;
     }
     let (rest, query) = match rest.split_once('?') {
         Some((rest, query)) => (rest, Some(query)),
@@ -112,32 +114,136 @@ fn media_admitted(kind: TwitchPlaybackKind, url: &str) -> bool {
     };
     // No user information.
     if authority.contains('@') {
-        return false;
+        return None;
     }
     let (host, port) = match authority.split_once(':') {
         Some((host, port)) => (host, Some(port)),
         None => (authority, None),
     };
-    if !default_port(port)
-        || !java_part(path, b";/")
-        || !query.is_none_or(|query| java_part(query, b";/?[]"))
-    {
-        return false;
-    }
-    MEDIA_FAMILIES.iter().any(|family| in_family(host, family))
-        || (kind == TwitchPlaybackKind::Replay && host == OBSERVED_REPLAY_CDN)
+    (default_port(port)
+        && java_part(path, b";/")
+        && query.is_none_or(|query| java_part(query, b";/?[]")))
+    .then_some((host, path))
 }
 
-/// Whether a Twitch feed of `kind` may request the media `url`: `https`
-/// without user information or fragment, no port but 443, on Twitch's
-/// `ttvnw.net` or `twitchcdn.net` families, or for a replay also the one
-/// observed replay distribution. No general CloudFront permission. The host
-/// is compared as written. Every replay-admitted URL is admitted for a live
-/// feed's families or the replay host, so a layer that cannot tell the kind
-/// (the desktop app's request relief) asks for a replay.
+fn in_families(host: &str) -> bool {
+    MEDIA_FAMILIES.iter().any(|family| in_family(host, family))
+}
+
+/// The directory of a URL's path on a replay storage host, as
+/// `https://{host}{path through its last /}`; none for any other host.
+fn place(host: &str, path: &str) -> Option<String> {
+    storage_host(host).then(|| {
+        let directory = path.rfind('/').map_or("/", |last| &path[..=last]);
+        format!("https://{host}{directory}")
+    })
+}
+
+/// Whether a Twitch feed of `kind` may request the media `url` whatever its
+/// playlists say: `https` without user information or fragment, no port but
+/// 443, on Twitch's `ttvnw.net` or `twitchcdn.net` families. The host is
+/// compared as written. A replay's video is also elsewhere, but only where
+/// its own playlists say: [`twitch_replay_media_admitted`].
 #[export]
 pub fn twitch_media_admitted(kind: TwitchPlaybackKind, url: String) -> bool {
-    media_admitted(kind, &url)
+    match kind {
+        TwitchPlaybackKind::Live | TwitchPlaybackKind::Replay => {
+            media_parts(&url).is_some_and(|(host, _)| in_families(host))
+        }
+    }
+}
+
+/// Whether a Twitch replay may request the media `url`: one
+/// [`twitch_media_admitted`] admits, or a file directly in one of `places`,
+/// the directories on Twitch's replay storage its own playlists named
+/// ([`twitch_replay_places`]). Other CloudFront customers' hosts look the
+/// same (user approval, 2026-12-13, #1658), so a replay's host must never be
+/// admitted by its form alone.
+#[export]
+pub fn twitch_replay_media_admitted(url: String, places: Vec<String>) -> bool {
+    replay_admitted(&url, &places)
+}
+
+fn replay_admitted(url: &str, places: &[String]) -> bool {
+    media_parts(url).is_some_and(|(host, path)| {
+        in_families(host) || place(host, path).is_some_and(|place| places.contains(&place))
+    })
+}
+
+/// Whether `url` may be a Twitch feed's media at all: one
+/// [`twitch_media_admitted`] admits, or any address on a host of replay
+/// storage's form. Only for a layer that sees addresses without the
+/// playlists they came from (the desktop app's request relief), beneath a
+/// player that asks [`twitch_replay_media_admitted`].
+#[export]
+pub fn twitch_media_possible(url: String) -> bool {
+    media_parts(&url).is_some_and(|(host, _)| in_families(host) || storage_host(host))
+}
+
+/// The addresses a playlist names: its own-line references and its tags'
+/// `URI` attributes, as written.
+fn references(text: &str) -> Vec<&str> {
+    hls_lines(text)
+        .into_iter()
+        .filter_map(|line| {
+            if !line.starts_with('#') {
+                return Some(line);
+            }
+            let at = [":URI=\"", ",URI=\""]
+                .iter()
+                .find_map(|name| line.find(name).map(|at| at + name.len()))?;
+            line[at..].split_once('"').map(|(uri, _)| uri)
+        })
+        .collect()
+}
+
+/// The directories on Twitch's replay storage that a replay's playlists have
+/// named, once the playlist at `playlist_url` was read too: `places` so far,
+/// then those of this playlist's addresses. Storage hosts are `d` and 8 to 32
+/// lowercase letters or digits, then `.cloudfront.net`. The playlist must
+/// itself be one the replay may request, so every place leads back to the
+/// replay's first address. A relative address counts on the playlist's own
+/// place; one with a `.` or `..` segment is left out, as are places past the
+/// 64th. A host starts with none for each replay, gives every playlist's text
+/// before its player parses it, and keeps the answer.
+#[export]
+pub fn twitch_replay_places(
+    places: Vec<String>,
+    playlist_url: String,
+    text: String,
+) -> Vec<String> {
+    if !text.starts_with("#EXTM3U") || !replay_admitted(&playlist_url, &places) {
+        return places;
+    }
+    let own = media_parts(&playlist_url)
+        .and_then(|(host, path)| Some((format!("https://{host}"), place(host, path)?)));
+    let mut places = places;
+    for reference in references(&text) {
+        let absolute = if reference.starts_with("https://") {
+            reference.to_owned()
+        } else if reference.starts_with("//") || reference.contains("://") {
+            continue;
+        } else if let Some((origin, directory)) = &own {
+            let base = if reference.starts_with('/') {
+                origin
+            } else {
+                directory
+            };
+            format!("{base}{reference}")
+        } else {
+            continue;
+        };
+        let Some(named) = media_parts(&absolute).and_then(|(host, path)| place(host, path)) else {
+            continue;
+        };
+        let dotted = named
+            .split('/')
+            .any(|segment| matches!(segment, "." | ".."));
+        if !dotted && places.len() < MAX_PLACES && !places.contains(&named) {
+            places.push(named);
+        }
+    }
+    places
 }
 
 /// How far behind the live edge a Twitch live feed plays, in milliseconds
@@ -305,19 +411,35 @@ pub fn twitch_manifest_rejection(status: i32, body: String) -> TwitchManifestRej
 mod tests {
     use super::*;
 
+    const MASTER: &str = "https://usher.ttvnw.net/vod/v2/1.m3u8?token=x";
+
     #[test]
-    fn replay_admits_everything_live_does() {
-        for url in [
-            "https://usher.ttvnw.net/a.m3u8",
-            "https://A.ttvnw.net:443/a",
-            "https://dgeft87wbj63p.cloudfront.net/a",
-            "https://other.cloudfront.net/a",
-        ] {
-            assert!(
-                !media_admitted(TwitchPlaybackKind::Live, url)
-                    || media_admitted(TwitchPlaybackKind::Replay, url)
-            );
+    fn a_replay_follows_its_own_playlists() {
+        let video = "https://d2vi6trrdongqn.cloudfront.net/abc/chunked/";
+        let segment = || format!("{video}0.ts");
+        assert!(!twitch_replay_media_admitted(segment(), Vec::new()));
+        let master = format!("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n{video}index-dvr.m3u8\n");
+        let places = twitch_replay_places(Vec::new(), MASTER.to_owned(), master.clone());
+        assert_eq!(places, [video]);
+        assert!(twitch_replay_media_admitted(segment(), places.clone()));
+        assert!(twitch_media_possible(segment()));
+        assert!(!twitch_media_admitted(
+            TwitchPlaybackKind::Replay,
+            segment()
+        ));
+        // A playlist nothing of the replay's led to names nothing.
+        let other = "https://d8aaaaaaaa.cloudfront.net/a/b.m3u8".to_owned();
+        assert_eq!(twitch_replay_places(places.clone(), other, master), places);
+    }
+
+    #[test]
+    fn places_are_bounded() {
+        let mut text = "#EXTM3U\n".to_owned();
+        for at in 0..MAX_PLACES + 5 {
+            text += &format!("https://d2vi6trrdongqn.cloudfront.net/{at}/a.m3u8\n");
         }
+        let places = twitch_replay_places(Vec::new(), MASTER.to_owned(), text);
+        assert_eq!(places.len(), MAX_PLACES);
     }
 
     #[test]

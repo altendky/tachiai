@@ -22,7 +22,9 @@
   timeout, explicit restart and Stop cleared/recreated the player as expected;
   background/return kept it stopped without automatic restart. Startup network
   cancellation and sustained decoding still need device tests.
-  Do not broadly allow a multi-tenant CDN on assumption.
+  Do not broadly allow a multi-tenant CDN on assumption: since 2026-12-13 a
+  replay's own playlists must name the storage host
+  ([approval](media-origin-approvals.md#twitch-replay-video-hosts--2026-12-13)).
   Single-stream success does not establish Turbo, provider permission, sustained dual
   decoding/mixing or the terms/distribution gate.
   See [prototype boundaries](native-access-experiments.md#additive-native-twitch-playback-prototype).

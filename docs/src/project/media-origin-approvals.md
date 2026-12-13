@@ -368,9 +368,41 @@ digits under `cloudfront.net`: the storyboard host shape the app already
 accepts. Other CloudFront names, nested subdomains, lookalike suffixes and
 uppercase or invalid hostnames are refused; only port 443 is eligible, as for
 every route host. This is not a general CloudFront approval: the app's own
-check still admits only that video's storyboard JSON and sheets, and Twitch
-media keeps its existing origin policy. The user kept the CONNECT allow-list
-for now, although they are not sure it is needed long term.
+check still admits only that video's storyboard JSON and sheets. Twitch media
+kept its own origin policy until
+[2026-12-13](#twitch-replay-video-hosts--2026-12-13). The user kept the CONNECT
+allow-list for now, although they are not sure it is needed long term.
+
+### Twitch replay video hosts — 2026-12-13
+
+On 2026-12-13 the user approved Twitch replay video from CloudFront hosts of
+the same form, on Android, iPhone, web and desktop
+([#1658](https://github.com/altendky/tachiai/issues/1658)). Until then only
+`dgeft87wbj63p.cloudfront.net`, seen in one accepted replay, was admitted. The
+approval's limits:
+
+- The host is `d` followed by 8–32 lowercase ASCII letters or digits, then
+  `.cloudfront.net`, with no further labels; HTTPS only.
+- Only addresses that come from the replay's own playlists.
+- Replays only. Live feeds keep the `ttvnw.net` and `twitchcdn.net` families.
+
+Other companies' CloudFront hosts have the same form, so the form alone admits
+nothing: this is not a general CloudFront approval. The shared core keeps the
+directories a replay's playlists named, starting from its first playlist on a
+Twitch host (`twitch_replay_places`), and admits only files directly in one of
+them (`twitch_replay_media_admitted`). `dgeft87wbj63p.cloudfront.net` now needs
+the same evidence. What each platform enforces:
+
+| Platform | Own playlists | Host form |
+| --- | --- | --- |
+| Android | The player's request check, for each player | The same check, and the playback route's CONNECT list |
+| Web page (also the desktop app's) | Each feed's media route | The same check; the page's Content-Security-Policy still names only `dgeft87wbj63p.cloudfront.net`, so replays on other hosts stay blocked there |
+| Desktop main process | Cannot: it sees addresses, not the playlists they came from | `twitch_media_possible`, for removing `Origin` and granting the app's origin |
+| iPhone | Not yet: the system player fetches replays itself | Not yet |
+
+The preview images of 48 public replays from six channels were on three hosts
+of this form, none of them the admitted one. The video hosts themselves were
+not recorded then.
 
 ## Decisions
 
@@ -379,6 +411,7 @@ for now, although they are not sure it is needed long term.
 | 2026-10-07 | `https://*-abematv.akamaized.net` | Approved by user | One DNS label ending in `-abematv`, including the observed `linear-abematv`, `ds-vod-abematv` and gateway-selected `vod-abematv` hosts. Cached native News/replay only. |
 | 2026-11-24 | `https://image.p-c2-x.abema-tv.com` | Approved by user | Scrub-preview timeline sprites of the selected slot or program only ([#673](https://github.com/altendky/tachiai/issues/673)). |
 | 2026-11-24 | Twitch storyboard host from `seekPreviewsURL` (`https://d….cloudfront.net`) | Approved by user | That video's storyboard JSON and sheets only ([#673](https://github.com/altendky/tachiai/issues/673)); not a general CloudFront approval. Playback route admits `d*.cloudfront.net` (`d` + 8–32 lowercase alphanumerics, one label) at the user's request ([#683](https://github.com/altendky/tachiai/issues/683)). |
+| 2026-12-13 | Twitch replay storage (`https://d….cloudfront.net`, `d` + 8–32 lowercase alphanumerics, one label) | Approved by user | Replay video named by that replay's own playlists only, never a live feed's ([#1658](https://github.com/altendky/tachiai/issues/1658)); not a general CloudFront approval. |
 
 The observed domain is **akamaized.net**, not **akamized.net**. The wildcard
 means a nonempty ASCII DNS prefix in that single label, not nested subdomains,
@@ -389,7 +422,8 @@ independent restrictions. Approving an origin does not approve every URL on it.
 API, license, public-bundle and browser navigation boundaries are unchanged.
 
 No additional exact media origin has been approved or rejected for the cached
-CDN policy yet; the 2026-11-24 rows are scrub-preview image hosts outside it.
+CDN policy yet; the 2026-11-24 rows are scrub-preview image hosts and the 2026-12-13 row is
+Twitch's, all outside it.
 
 ## Review workflow
 

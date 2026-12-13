@@ -793,6 +793,8 @@ observation that excludes arbitrary hosts and all URL/path/query data. Manifest
 404 classification reads at most 4 KiB and logs no body/error text. The strict
 destination case remains intact; a separate recorded comparison permits exactly
 the distribution advertised by the accepted replay master, not `*.cloudfront.net`.
+Since 2026-12-13 a replay may use the storage hosts its own playlists name, of
+[one approved form](media-origin-approvals.md#twitch-replay-video-hosts--2026-12-13).
 Public channel/replay inputs are bounded and not persisted/logged. These private
 experiments do not settle identity-sharing/account risk, Turbo or provider terms.
 

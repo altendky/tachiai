@@ -48,6 +48,9 @@ internal class BoundedNativePlayer(
     allowedUri: (URI) -> Boolean,
     private val onEvent: (NativeMediaEvent, Int) -> Unit,
     onManifestRejection: (Int, String) -> Unit = { _, _ -> },
+    // Each accepted playlist's address and text as received, before anything
+    // it names is requested. Called on loader threads.
+    private val onPlaylist: (String, String) -> Unit = { _, _ -> },
     // Provider-supplied normalization of a media playlist's text before parsing.
     private val playlistRewrite: (String) -> String = { it },
     private val onTimingDiscontinuity: (NativeTimingSnapshot, Int) -> Unit = { _, _ -> },
@@ -358,6 +361,7 @@ internal class BoundedNativePlayer(
                             throw IOException()
                         }
                     }
+                    onPlaylist(uri.toString(), text)
                     // A provider adapter may normalize its own playlist tags;
                     // a live feed's recorder then keeps its retained segments.
                     val rewritten = playlistRewrite(text).let { normalized ->

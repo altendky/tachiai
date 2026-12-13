@@ -1,0 +1,608 @@
+{
+  "function": "twitch_replay_media_admitted",
+  "description": "Whether a Twitch replay may request a media URL (Android, web and the iPhone gateway): the ttvnw.net and twitchcdn.net families, or a file directly in a directory its own playlists named on a storage host (d and 8 to 32 lowercase letters or digits, then .cloudfront.net; user approval 2026-12-13, #1658). A lookalike stays refused even when its own directory is among the places.",
+  "cases": [
+    {
+      "name": "usher without places",
+      "input": {
+        "url": "https://usher.ttvnw.net/vod/v2/1.m3u8?token=x",
+        "places": []
+      },
+      "expected": true
+    },
+    {
+      "name": "a segment in a named place",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "the playlist in a named place",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/index-dvr.m3u8",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "a muted segment",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/12-muted.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "an unmuted segment",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/12-unmuted.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "a segment by another name",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/x-000012.mp4",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "a highlight's playlist",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/highlight-2080217716.m3u8",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "with a query",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts?a=b/c",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "on port 443",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net:443/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "in the second place",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d1m7jfoe9zdc1j.cloudfront.net/x/",
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "no place named",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": []
+      },
+      "expected": false
+    },
+    {
+      "name": "the host seen in 2026-10's replay, not named",
+      "input": {
+        "url": "https://dgeft87wbj63p.cloudfront.net/abc/chunked/index-dvr.m3u8",
+        "places": []
+      },
+      "expected": false
+    },
+    {
+      "name": "another directory on the host",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/other/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a directory beneath the place",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/deeper/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a directory above the place",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a climb out of the place",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/../0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "the same directory on another host",
+      "input": {
+        "url": "https://d1m7jfoe9zdc1j.cloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a storyboard outside the places",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/storyboards/1-info.json",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "uppercase host",
+      "input": {
+        "url": "https://D2VI6TRRDONGQN.cloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://D2VI6TRRDONGQN.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "uppercase label",
+      "input": {
+        "url": "https://D2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://D2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "uppercase domain",
+      "input": {
+        "url": "https://d2vi6trrdongqn.CLOUDFRONT.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://d2vi6trrdongqn.CLOUDFRONT.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a nested host",
+      "input": {
+        "url": "https://x.d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://x.d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "the host as a prefix",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net.other.example/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://d2vi6trrdongqn.cloudfront.net.other.example/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a lookalike domain",
+      "input": {
+        "url": "https://d2vi6trrdongqn.evilcloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://d2vi6trrdongqn.evilcloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a lookalike without its dot",
+      "input": {
+        "url": "https://d2vi6trrdongqncloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://d2vi6trrdongqncloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a label without d",
+      "input": {
+        "url": "https://e2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://e2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a label of d and 7",
+      "input": {
+        "url": "https://d1234567.cloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://d1234567.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a label of d and 33",
+      "input": {
+        "url": "https://daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a label with a hyphen",
+      "input": {
+        "url": "https://d2vi6-rrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://d2vi6-rrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a trailing dot",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net./abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://d2vi6trrdongqn.cloudfront.net./abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "http",
+      "input": {
+        "url": "http://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "http://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "another port",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net:8443/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://d2vi6trrdongqn.cloudfront.net:8443/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "user information",
+      "input": {
+        "url": "https://u@d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://u@d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "url": "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/0.ts#x",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "the domain itself",
+      "input": {
+        "url": "https://cloudfront.net/abc_sumo_1_2/chunked/0.ts",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/",
+          "https://cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "http on Twitch's own host",
+      "input": {
+        "url": "http://usher.ttvnw.net/a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "uppercase scheme",
+      "input": {
+        "url": "HTTPS://usher.ttvnw.net/a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "another port on Twitch's own host",
+      "input": {
+        "url": "https://usher.ttvnw.net:8443/a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a non-numeric port",
+      "input": {
+        "url": "https://usher.ttvnw.net:44a/a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "user information on Twitch's own host",
+      "input": {
+        "url": "https://user@usher.ttvnw.net/a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "user and password",
+      "input": {
+        "url": "https://u:p@usher.ttvnw.net/a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a fragment on Twitch's own host",
+      "input": {
+        "url": "https://usher.ttvnw.net/a#x",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty fragment",
+      "input": {
+        "url": "https://usher.ttvnw.net/a#",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a lookalike family",
+      "input": {
+        "url": "https://evilttvnw.net/a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a family as a subdomain",
+      "input": {
+        "url": "https://ttvnw.net.evil.example/a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "GraphQL",
+      "input": {
+        "url": "https://gql.twitch.tv/gql",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty label",
+      "input": {
+        "url": "https://a..ttvnw.net/a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a label starting with a hyphen",
+      "input": {
+        "url": "https://-a.ttvnw.net/a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a label ending with a hyphen",
+      "input": {
+        "url": "https://a-.ttvnw.net/a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an underscore in the host",
+      "input": {
+        "url": "https://a_b.ttvnw.net/a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a trailing dot on Twitch's own host",
+      "input": {
+        "url": "https://usher.ttvnw.net./a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a space in the path",
+      "input": {
+        "url": "https://usher.ttvnw.net/a b",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a bad escape",
+      "input": {
+        "url": "https://usher.ttvnw.net/a%zz",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a bracket in the path",
+      "input": {
+        "url": "https://usher.ttvnw.net/a[1]",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a backslash",
+      "input": {
+        "url": "https://usher.ttvnw.net/a\\b",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a non-ASCII space",
+      "input": {
+        "url": "https://usher.ttvnw.net/a b",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "no host",
+      "input": {
+        "url": "https:///a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a file URL",
+      "input": {
+        "url": "file:///a",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "url": "",
+        "places": [
+          "https://d2vi6trrdongqn.cloudfront.net/abc_sumo_1_2/chunked/"
+        ]
+      },
+      "expected": false
+    }
+  ]
+}

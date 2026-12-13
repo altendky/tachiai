@@ -116,18 +116,21 @@ export interface CorsRule {
 
 // Twitch media: the shared core's media admission (#1372), the rule the
 // page's Twitch player and Android's player use. This layer cannot tell a
-// live feed's request from a replay's, so it admits what a replay may
-// request: the live families and the one replay distribution. The page's
-// player still refuses that distribution for a live feed. OAuth, Helix and
-// GraphQL are untouched.
-export type TwitchMediaCore = Pick<TachiaiCore, 'twitchMediaAdmitted'>;
+// live feed's request from a replay's, nor which playlist named an address,
+// so it relieves what any replay may request: the live families and every
+// host of replay storage's form (#1658). The page's player refuses those
+// hosts for a live feed, and for a replay whose own playlists do not name
+// them; the page's policy limits them further. OAuth, Helix and GraphQL are
+// untouched.
+export type TwitchMediaCore = Pick<TachiaiCore, 'twitchMediaPossible'>;
 export const twitchMediaRule = (core: TwitchMediaCore): CorsRule => ({
   name: 'twitch-media',
-  // Electron's request filter: every URL the core may admit, and more.
-  patterns: ['https://*.ttvnw.net/*', 'https://*.twitchcdn.net/*', 'https://dgeft87wbj63p.cloudfront.net/*'],
+  // Electron's request filter: every URL the core may admit, and more. It
+  // cannot say replay storage's form; matches does.
+  patterns: ['https://*.ttvnw.net/*', 'https://*.twitchcdn.net/*', 'https://*.cloudfront.net/*'],
   methods: ['GET', 'HEAD'],
   headers: [],
-  matches: url => core.twitchMediaAdmitted('replay', url.href),
+  matches: url => core.twitchMediaPossible(url.href),
 });
 
 // ABEMA setup and metadata: the requests the app's ABEMA adapter makes from

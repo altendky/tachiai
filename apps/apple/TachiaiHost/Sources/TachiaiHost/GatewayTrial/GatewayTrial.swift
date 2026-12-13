@@ -83,6 +83,7 @@ public final class GatewayTrial {
             } catch {
                 note("FAILED \(type(of: error)) \((error as NSError).code)")
             }
+            noteErrors()
             unload()
         }
         noteWritten()
@@ -245,6 +246,10 @@ public final class GatewayTrial {
             + "\(largest.map { "\($0.0) \($0.1)" } ?? "none")")
     }
 
+    private func noteErrors() {
+        note("errors \(player.currentItem?.errorLog()?.events.map { "\($0.errorStatusCode)" }.joined(separator: ",") ?? "none")")
+    }
+
     // MARK: Driving
 
     /// Plays on for a while, noting the reading, time spent waiting, and any
@@ -284,6 +289,7 @@ public final class GatewayTrial {
         while !condition() {
             guard Date().timeIntervalSince(start) < seconds, player.currentItem?.status != .failed else {
                 note("\(what) NOT reached: \(reading)")
+                noteErrors()
                 throw CancellationError()
             }
             try await Task.sleep(for: .milliseconds(20))
@@ -445,7 +451,7 @@ public final class GatewayTrial {
         try await gateway?.restartListener()
         let date = player.currentItem?.currentDate()
         try await watch("listener back on its port", 8)
-        note("errors \(player.currentItem?.errorLog()?.events.map { "\($0.errorStatusCode)" }.joined(separator: ",") ?? "-")")
+        noteErrors()
         // A new item on the same gateway still has the history.
         load(entry)
         try await until("a new item ready") { player.currentItem?.status == .readyToPlay && range != nil }

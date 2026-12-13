@@ -85,9 +85,9 @@ public final class LiveGateway: @unchecked Sendable {
 
     private var recorder = HlsRecorderState(renditions: [], newestEndMs: nil, uses: 0, renditionCount: 0)
     private var playlists: [URL] = []
-    private var segments: [Int: URL] = [:]
-    private var segmentNumbers: [String: Int] = [:]
-    private var nextSegment = 0
+    /// What each segment name given to the player stands for now, by the
+    /// core's number of its quality and then its sequence number.
+    private var segments: [Int32: [Int64: URL]] = [:]
     private var flights: [String: Flight] = [:]
     private var waiting: [String] = []
     private var refusal: Refusal?
@@ -122,7 +122,6 @@ public final class LiveGateway: @unchecked Sendable {
             flights = [:]
             waiting = []
             segments = [:]
-            segmentNumbers = [:]
         }
     }
 
@@ -155,11 +154,11 @@ public final class LiveGateway: @unchecked Sendable {
     private func answer(_ path: String, _ answer: LoopbackServer.Answer) {
         guard path.hasPrefix("/\(secret)/") else { return answer.refuse(404) }
         guard refusal == nil else { return answer.refuse(403) }
-        let name = path.dropFirst(secret.count + 2)
+        let name = String(path.dropFirst(secret.count + 2))
         let number = Int(name.dropFirst().prefix { $0.isNumber }) ?? -1
         if name == "p\(number).m3u8", playlists.indices.contains(number) {
             playlist(playlists[number], answer)
-        } else if name == "s\(number).mpegts", let address = segments[number] {
+        } else if let address = segment(named: name) {
             segment(address, answer)
         } else {
             answer.refuse(404)
@@ -193,7 +192,7 @@ public final class LiveGateway: @unchecked Sendable {
     /// The playlist AVPlayer gets for the provider's.
     private func serve(_ provider: String, key: URL, from: URL) throws(Refusal) -> String {
         guard hlsPlaylistAdmission(text: provider) == .accepted else { throw .encrypted }
-        var text = options.hints ? twitchLowLatencyPlaylist(text: provider) : provider
+        let text = options.hints ? twitchLowLatencyPlaylist(text: provider) : provider
         guard let found = hlsPlaylistReferences(text: text) else { throw .unsupported }
         func resolve(_ references: [String]) throws(Refusal) -> [URL] {
             var addresses: [URL] = []
@@ -213,48 +212,58 @@ public final class LiveGateway: @unchecked Sendable {
             }
             replaced = hlsReplaceReferences(text: text, addresses: addresses.map { local("p\($0).m3u8").absoluteString })
         case .segments:
-            // A playlist of another shape has no recorded history and is
-            // served as the provider's, as on Android.
+            let provided = try resolve(found.references)
             if let references = hlsRecorderReferences(text: text) {
                 let rewritten = hlsRecorderRewrite(input: HlsRecorderInput(
                     state: recorder, rendition: key.absoluteString, text: text,
                     uris: try resolve(references).map(\.absoluteString), cached: store.cached,
                     retentionSpanMs: store.retentionSpanMs))
                 recorder = rewritten.state
-                text = rewritten.text ?? text
-                lastRefresh = rewritten.refresh ?? lastRefresh
-                if let publish = rewritten.publish {
+                if let listing = rewritten.text, let publish = rewritten.publish, let refresh = rewritten.refresh {
+                    lastRefresh = refresh
                     record(store.publish(publish, rendition: key.absoluteString))
-                    forget(publish)
+                    replaced = hlsReplaceReferences(text: listing, addresses: names(publish, refresh))
+                    break
                 }
             }
-            guard let listed = hlsPlaylistReferences(text: text)?.references else { throw .unsupported }
-            replaced = hlsReplaceReferences(
-                text: text,
-                addresses: try resolve(listed).map { local("s\(number($0)).mpegts").absoluteString })
+            // A playlist of another shape, such as one that ended, has no
+            // recorded history and is served as the provider's, as on Android.
+            replaced = hlsReplaceReferences(text: text, addresses: provided.map(name))
         }
         guard let replaced else { throw .unsupported }
         return replaced
     }
 
-    private func number(_ address: URL) -> Int {
-        if let known = segmentNumbers[address.absoluteString] { return known }
-        defer { nextSegment += 1 }
-        segmentNumbers[address.absoluteString] = nextSegment
-        segments[nextSegment] = address
-        return nextSegment
+    /// The addresses for a listing. A recording in another quality stands in
+    /// for a segment once the provider drops it, and AVPlayer refuses a
+    /// playlist whose sequence number changes its address. So the name stays
+    /// and what it stands for changes.
+    private func names(_ publish: HlsRecorderPublish, _ refresh: HlsRecorderRefresh) -> [String] {
+        // The player may still ask for what left the listing just now.
+        var known = (segments[refresh.rendition] ?? [:]).filter { $0.key >= refresh.firstSequence - 64 }
+        for segment in publish.segments { known[segment.sequence] = URL(string: segment.uri) }
+        segments[refresh.rendition] = known
+        return publish.segments.map { local("s\(refresh.rendition)-\($0.sequence).mpegts").absoluteString }
     }
 
-    /// Drops the numbers of segments that left long ago.
-    private func forget(_ publish: HlsRecorderPublish) {
-        guard segments.count > 4096 else { return }
-        let listed = Set(publish.segments.map(\.uri))
-        for (number, address) in segments where number < nextSegment - 2048 {
-            let key = address.absoluteString
-            guard !listed.contains(key), !store.keeps(key) else { continue }
-            segments[number] = nil
-            segmentNumbers[key] = nil
+    /// The name of one segment outside a recorded listing: the one it has, or
+    /// a new one.
+    private func name(_ address: URL) -> String {
+        for (rendition, known) in segments {
+            if let sequence = known.first(where: { $0.value == address })?.key {
+                return local("s\(rendition)-\(sequence).mpegts").absoluteString
+            }
         }
+        let next = (segments[0]?.keys.max() ?? -1) + 1
+        segments[0, default: [:]][next] = address
+        return local("s0-\(next).mpegts").absoluteString
+    }
+
+    private func segment(named name: String) -> URL? {
+        guard name.hasPrefix("s"), name.hasSuffix(".mpegts") else { return nil }
+        let parts = name.dropFirst().dropLast(7).split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 2, let rendition = Int32(parts[0]), let sequence = Int64(parts[1]) else { return nil }
+        return segments[rendition]?[sequence]
     }
 
     // MARK: Segments

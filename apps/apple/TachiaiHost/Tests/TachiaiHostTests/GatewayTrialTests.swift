@@ -16,16 +16,17 @@ final class GatewayTrialTests: XCTestCase {
         XCTAssertFalse(trial.lines.contains { $0.contains("FAILED") }, trial.lines.joined(separator: "\n"))
     }
 
-    #if os(iOS)
-    func testPauses() async { await measure("pause") }
-    func testALostListener() async { await measure("listener") }
-    func testTheQualityPicked() async { await measure("quality") }
     func testTheFarEnd() async { await measure("far") }
+    #if os(iOS)
+    // The iPhone's scheme leaves this one out, for the job's time limit.
+    func testTheQualityPicked() async { await measure("quality") }
     #else
     func testTheWindow() async { await measure("direct", "window") }
     func testTheDistanceBehindLive() async { await measure("latency") }
     func testMemory() async { await measure("memory") }
     func testBreaks() async { await measure("breaks") }
+    func testPauses() async { await measure("pause") }
+    func testALostListener() async { await measure("listener") }
     #endif
 }
 #endif

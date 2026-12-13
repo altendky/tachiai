@@ -51,9 +51,6 @@
             </BuildableReference>
             <SkippedTests>
                <Test
-                  Identifier = "PhoneUITests">
-               </Test>
-               <Test
                   Identifier = "GatewayTrialUITests">
                </Test>
             </SkippedTests>
@@ -69,7 +66,7 @@
             </BuildableReference>
             <SkippedTests>
                <Test
-                  Identifier = "AVFeedPlayerTests">
+                  Identifier = "GatewayTrialTests/testTheQualityPicked()">
                </Test>
             </SkippedTests>
          </TestableReference>

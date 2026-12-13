@@ -57,8 +57,8 @@ final class LiveGatewayTests: XCTestCase {
         return ((answer as? HTTPURLResponse)?.statusCode ?? 0, String(decoding: body, as: UTF8.self))
     }
 
-    private func playlist(from first: Int, _ count: Int = 4, tag: String = "") -> String {
-        let segments = (first..<first + count).map { "\(tag)#EXTINF:2.000,live\n\($0).mpegts\n" }.joined()
+    private func playlist(from first: Int, _ count: Int = 4, tag: String = "", name: String = "") -> String {
+        let segments = (first..<first + count).map { "\(tag)#EXTINF:2.000,live\n\(name)\($0).mpegts\n" }.joined()
         return "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:\(first)\n\(segments)"
     }
 
@@ -87,6 +87,47 @@ final class LiveGatewayTests: XCTestCase {
         XCTAssertEqual(again.text, "segment 1")
         XCTAssertEqual(provider.asked.filter { $0 == "/1.mpegts" }.count, 1)
         XCTAssertEqual(gateway.read.counts.fromMemory, 1)
+    }
+
+    /// AVPlayer refuses a playlist in which a sequence number changes its
+    /// address, also when a recording in another quality now stands in.
+    func testASegmentKeepsItsAddressWhenAnotherQualityStandsIn() async throws {
+        provider.answer("/live.m3u8", """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=2000000
+            high.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=1000000
+            low.m3u8
+
+            """)
+        let qualities = addresses(try await get(entry).text)
+        for number in 1..<20 { provider.answer("/low\(number).mpegts", "low \(number)") }
+        func refresh(from first: Int) async throws -> [URL] {
+            for name in ["low", "high"] {
+                provider.answer("/\(name).m3u8", playlist(from: first, name: name))
+            }
+            _ = try await get(qualities[1])
+            while !gateway.idle { try await Task.sleep(for: .milliseconds(5)) }
+            return addresses(try await get(qualities[0]).text)
+        }
+        let first = try await refresh(from: 1)
+        while !gateway.idle { try await Task.sleep(for: .milliseconds(5)) }
+        let later = try await refresh(from: 3)
+        XCTAssertEqual(later.prefix(4), first[...])
+        // The high quality's own segments were never to be had.
+        let body = try await get(later[0])
+        XCTAssertEqual(body.text, "low 1")
+    }
+
+    /// A stream that ended is the provider's own playlist, without history.
+    func testTheEndIsServed() async throws {
+        provider.answer("/live.m3u8", playlist(from: 1))
+        let first = addresses(try await get(entry).text)
+        provider.answer("/live.m3u8", playlist(from: 2, 3) + "#EXT-X-ENDLIST\n")
+        let ended = try await get(entry)
+        XCTAssertEqual(ended.status, 200)
+        XCTAssertTrue(ended.text.contains("#EXT-X-ENDLIST"))
+        XCTAssertEqual(addresses(ended.text)[...], first[1...])
     }
 
     /// Any key ends the gateway, whatever it is, and nothing else of the

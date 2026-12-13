@@ -784,6 +784,7 @@ functions! {
     abema_renewal_timer_wait_ms(remaining_ms, maximum_wait_ms);
     abema_renewal_verdict(outcome, attempt_current, transport_retryable);
     twitch_account_policy();
+    twitch_account_checks_after_cancel(operation);
     twitch_account_controls(ready, saved, can_forget, operation);
     twitch_account_preparation_step(state, failure);
     twitch_activation_qr();
@@ -1115,6 +1116,7 @@ functions! {
     quality_choices(readback, control);
     quality_field(input);
     quality_details(input);
+    av_player_quality(reading);
     quality_sdk_default_text(requested, message);
     quality_sdk_default_details_text(kind, requested);
     skip_hold_refusal(plan);

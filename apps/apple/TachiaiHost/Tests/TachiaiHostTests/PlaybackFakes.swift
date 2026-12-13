@@ -9,6 +9,7 @@ let canarySignature = "CANARY-signature"
 @MainActor
 final class FakePlayer: FeedPlayer {
     var reading: FeedReading
+    var quality: QualityDetailsInput?
     var failure: FeedFailure?
     var changed: (() -> Void)?
     var volumes: [Double] = []

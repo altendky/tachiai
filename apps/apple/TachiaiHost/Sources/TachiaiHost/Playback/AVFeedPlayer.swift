@@ -20,6 +20,11 @@ public final class AVFeedPlayer: FeedPlayer {
     private let gateway: LiveGateway?
     private var following: Task<Void, Never>?
     private var playedSinceSeek = true
+    private var variants: [AvPlayerVariant] = []
+    private var loadingVariants: Task<Void, Never>?
+    /// The formats of the tracks that played when they were last read.
+    private var formats: (tracks: [CMPersistentTrackID], read: [AvPlayerFormat]) = ([], [])
+    private var loadingFormats: Task<Void, Never>?
 
     public init(_ media: FeedMedia) {
         kind = media.kind
@@ -128,6 +133,85 @@ public final class AVFeedPlayer: FeedPlayer {
             seeking: seeks > 0, ended: ended)
     }
 
+    // MARK: Quality
+
+    /// The variants and formats load when they are first asked for, so the
+    /// first answers lack them.
+    public var quality: QualityDetailsInput? {
+        guard !closed, failure == nil else { return nil }
+        loadVariants()
+        loadFormats()
+        // Its addresses stay unread.
+        let event = item.accessLog()?.events.last
+        return avPlayerQuality(
+            reading: AvPlayerQualityReading(
+                playing: formats.read, variants: variants, indicatedBps: event?.indicatedBitrate,
+                observedBps: event?.observedBitrate))
+    }
+
+    private func loadVariants() {
+        guard loadingVariants == nil, item.status == .readyToPlay, let asset = item.asset as? AVURLAsset else { return }
+        loadingVariants = Task { [weak self] in
+            guard let found = try? await asset.load(.variants) else { return }
+            self?.variants = found.map { variant in
+                AvPlayerVariant(
+                    video: variant.videoAttributes.map { video in
+                        let size = video.presentationSize
+                        return AvPlayerFormat(
+                            kind: .video, codec: video.codecTypes.first.map(Self.name) ?? "", width: Double(size.width),
+                            height: Double(size.height), channelCount: nil, sampleRateHz: nil)
+                    }, peakBps: variant.peakBitRate, averageBps: variant.averageBitRate)
+            }
+            self?.changed?()
+        }
+    }
+
+    /// Reads the tracks' formats again when other tracks play or the video's
+    /// size changed, as it does with the variant.
+    private func loadFormats() {
+        let tracks = item.tracks.filter(\.isEnabled).compactMap(\.assetTrack)
+        let size = item.presentationSize
+        if let video = formats.read.firstIndex(where: { $0.kind == .video }), size.width > 0, size.height > 0 {
+            formats.read[video].width = Double(size.width)
+            formats.read[video].height = Double(size.height)
+        }
+        guard loadingFormats == nil, tracks.map(\.trackID) != formats.tracks else { return }
+        loadingFormats = Task { [weak self] in
+            var read: [AvPlayerFormat] = []
+            for track in tracks {
+                for format in (try? await track.load(.formatDescriptions)) ?? [] {
+                    if let found = Self.format(format) { read.append(found) }
+                }
+            }
+            guard let self else { return }
+            formats = (tracks.map(\.trackID), read)
+            loadingFormats = nil
+            changed?()
+        }
+    }
+
+    private nonisolated static func format(_ format: CMFormatDescription) -> AvPlayerFormat? {
+        let codec = name(format.mediaSubType.rawValue)
+        switch format.mediaType {
+        case .video:
+            let size = format.dimensions
+            return AvPlayerFormat(
+                kind: .video, codec: codec, width: Double(size.width), height: Double(size.height), channelCount: nil,
+                sampleRateHz: nil)
+        case .audio:
+            let sound = format.audioStreamBasicDescription
+            return AvPlayerFormat(
+                kind: .audio, codec: codec, width: nil, height: nil, channelCount: sound.map { Int64($0.mChannelsPerFrame) },
+                sampleRateHz: sound?.mSampleRate)
+        default: return nil
+        }
+    }
+
+    /// A four-character code's characters.
+    private nonisolated static func name(_ code: FourCharCode) -> String {
+        String(decoding: withUnsafeBytes(of: code.bigEndian, Array.init), as: UTF8.self)
+    }
+
     // MARK: Commands
 
     private var usable: Bool { !closed && failure == nil }
@@ -217,6 +301,8 @@ public final class AVFeedPlayer: FeedPlayer {
         changed = nil
         notifications.forEach { NotificationCenter.default.removeObserver($0) }
         notifications = []
+        loadingVariants?.cancel()
+        loadingFormats?.cancel()
         player.pause()
         item.cancelPendingSeeks()
         player.replaceCurrentItem(with: nil)

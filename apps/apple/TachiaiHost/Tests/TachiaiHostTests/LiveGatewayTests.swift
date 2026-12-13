@@ -265,6 +265,7 @@ final class LiveGatewayTests: XCTestCase {
             1.mpegts
 
             """)
+        provider.slowDown()
         let listing = try await get(entry).text
         XCTAssertTrue(listing.contains(",IV=0x01\n"), listing)
         XCTAssertFalse(listing.contains("key0"), listing)
@@ -272,13 +273,13 @@ final class LiveGatewayTests: XCTestCase {
         XCTAssertEqual(found.count, 4, listing)
         var bodies: [String] = []
         for address in found { bodies.append(try await get(address).text) }
-        XCTAssertEqual(bodies, [keys[0], "segment 0", keys[1], "segment 1"])
+        XCTAssertEqual(bodies, [keys[0], "segment 0segment 0", keys[1], "segment 1segment 1"])
         let (_, answer) = try await requests.data(from: found[0])
         XCTAssertEqual((answer as? HTTPURLResponse)?.value(forHTTPHeaderField: "Cache-Control"), "no-store")
         XCTAssertEqual(provider.asked.filter { $0 == "/key0" }.count, 2)
         try await eventually("the end of every request") { keyed.idle }
         XCTAssertEqual(keyed.heldBytes, 0)
-        XCTAssertTrue(keyed.speed.transfers.allSatisfy { $0.bytes == Int64("segment 0".utf8.count) })
+        XCTAssertEqual(keyed.speed.transfers.reduce(0) { $0 + $1.bytes }, 2 * 2 * 9, "only the segments")
         XCTAssertNil(keyed.failure)
 
         // What is not as long as a key is none, and ends the feed.

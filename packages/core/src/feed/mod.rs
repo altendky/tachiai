@@ -10,6 +10,7 @@
 mod abema_admission;
 mod airing;
 mod auto_recovery;
+mod av_player_failure;
 mod dash_admission;
 mod dash_loads;
 mod dash_model;
@@ -29,6 +30,7 @@ mod waiting;
 pub use abema_admission::*;
 pub use airing::*;
 pub use auto_recovery::*;
+pub use av_player_failure::*;
 pub use dash_admission::*;
 pub use dash_loads::*;
 pub use dash_model::*;

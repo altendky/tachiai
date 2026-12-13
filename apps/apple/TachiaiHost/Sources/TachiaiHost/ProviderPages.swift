@@ -3,7 +3,7 @@ import Observation
 import TachiaiCore
 
 /// What the app's pages share: the encrypted records, the Twitch accounts and
-/// the connections to Twitch.
+/// the ways to the providers.
 @MainActor
 public final class ProviderPages {
     public let accounts: TwitchAccounts
@@ -11,26 +11,29 @@ public final class ProviderPages {
 
     public let records: RecordStore
     private let exchange: any TwitchExchange
-    private let wallMs: @Sendable () -> Int64
-    private let monotonicMs: @Sendable () -> Int64
+    private let abema: AbemaParts
+    private let lengths = ReplayLengths()
+    private let clock: AccountClock
 
     public convenience init(
-        records: RecordStore, oauth: any TwitchOAuthExchange, api: any TwitchExchange, background: BackgroundTime = .none
+        records: RecordStore, oauth: any TwitchOAuthExchange, api: any TwitchExchange, abema: AbemaParts,
+        background: BackgroundTime = .none
     ) {
         self.init(
             accounts: TwitchAccounts(records: records, exchange: oauth, background: background), records: records, api: api,
-            clock: .device)
+            abema: abema, clock: .device)
     }
 
-    init(accounts: TwitchAccounts, records: RecordStore, api: any TwitchExchange, clock: AccountClock) {
+    init(accounts: TwitchAccounts, records: RecordStore, api: any TwitchExchange, abema: AbemaParts, clock: AccountClock) {
         self.accounts = accounts
         self.records = records
         exchange = api
-        wallMs = clock.wallMs
-        monotonicMs = clock.monotonicMs
+        self.abema = abema
+        self.clock = clock
+        let wallMs = clock.wallMs
         picker = PickerModel(
             records: records,
-            live: LiveStatuses(wallMs: wallMs) { [wallMs] in
+            live: LiveStatuses(wallMs: wallMs) {
                 TwitchCatalog(instance: $0, accounts: accounts, exchange: api, wallMs: wallMs)
             })
     }
@@ -38,14 +41,45 @@ public final class ProviderPages {
     /// The Providers page (Android's `ProvidersActivity`).
     public func list() async -> ProviderList { await ProviderList(records) }
 
-    /// One Twitch instance's page.
-    public func page(_ instance: String) -> ProviderPage {
-        ProviderPage(instance: instance, accounts: accounts, records: records, wallMs: wallMs) {
-            [exchange, accounts, wallMs, monotonicMs] in
-            TwitchListings(
-                catalog: TwitchCatalog(instance: instance, accounts: accounts, exchange: exchange, checksAccount: $0, wallMs: wallMs),
-                monotonicMs: monotonicMs)
+    /// A row's page; nil for one that does not open.
+    public func page(_ row: ProviderList.Row) -> ProviderPage? { row.opens ? page(row.id, row.service) : nil }
+
+    func page(_ instance: String, _ service: Service) -> ProviderPage {
+        ProviderPage(
+            instance: instance, account: service == .twitch ? TwitchAccountModel(instance: instance, accounts: accounts) : nil,
+            records: records, lengths: lengths, wallMs: clock.wallMs
+        ) { [exchange, accounts, abema, clock] checksAccount in
+            guard service == .twitch else { return abema.listings(clock) }
+            return TwitchListings(
+                catalog: TwitchCatalog(
+                    instance: instance, accounts: accounts, exchange: exchange, checksAccount: checksAccount, wallMs: clock.wallMs),
+                monotonicMs: clock.monotonicMs)
         }
+    }
+}
+
+/// How the app reaches ABEMA.
+public struct AbemaParts: Sendable {
+    let helper: AbemaHelper
+    let code: any AbemaCodeSource
+    let pages: any AbemaPages
+    let connection: any AbemaConnecting
+
+    init(helper: AbemaHelper, code: any AbemaCodeSource, pages: any AbemaPages, connection: any AbemaConnecting) {
+        self.helper = helper
+        self.code = code
+        self.pages = pages
+        self.connection = connection
+    }
+
+    /// ABEMA's public code is kept in `directory`, in the caches.
+    public init(helper: AbemaHelper, pages: any AbemaPages, connection: any AbemaConnecting, directory: URL) {
+        self.init(helper: helper, code: AbemaBundles(directory: directory, connection: connection), pages: pages, connection: connection)
+    }
+
+    func listings(_ clock: AccountClock) -> AbemaListings {
+        AbemaListings(
+            guests: AbemaGuests(helper: helper, code: code, pages: pages, clock: clock), connection: connection, wallMs: clock.wallMs)
     }
 }
 
@@ -57,8 +91,9 @@ public struct ProviderList: Equatable, Sendable {
         public let route: String
         /// What choosing the row does, for VoiceOver.
         public let action: String
-        /// The instance has a page here. ABEMA's comes later (#1607).
-        public let opens: Bool
+        let service: Service
+        /// The instance has a page here.
+        public var opens: Bool { serviceKey(service) != nil }
     }
 
     public let rows: [Row]
@@ -71,7 +106,7 @@ public struct ProviderList: Equatable, Sendable {
                 let name = instance.names.primary
                 return Row(
                     id: instance.id, name: instance.inlineName, route: instance.routeTitle,
-                    action: settingsText(line: .configureProvider(name: name)).render(), opens: instance.service == .twitch)
+                    action: settingsText(line: .configureProvider(name: name)).render(), service: instance.service)
             }
             message = nil
         } catch {
@@ -81,7 +116,7 @@ public struct ProviderList: Equatable, Sendable {
     }
 }
 
-/// One Twitch instance's page (the provider part of Android's
+/// One instance's page (the provider part of Android's
 /// `ManageStreamsActivity`): its account and its configured streams. The
 /// account's own actions close the streams; once one ends, the account and the
 /// streams are read again. After a cancelled check the account is not checked
@@ -89,7 +124,8 @@ public struct ProviderList: Equatable, Sendable {
 @MainActor
 @Observable
 public final class ProviderPage {
-    public let account: TwitchAccountModel
+    /// Nil for ABEMA, whose accounts come later (#1607).
+    public let account: TwitchAccountModel?
     /// The instance's names; nil until it is read.
     public private(set) var names: ProviderDisplayNames?
     /// The instance was read since the page opened or an action ended, so its
@@ -105,12 +141,12 @@ public final class ProviderPage {
     private var reading = true
 
     @ObservationIgnored private let instance: String
-    @ObservationIgnored private let accounts: TwitchAccounts
     @ObservationIgnored private let records: RecordStore
+    @ObservationIgnored private let lengths: ReplayLengths
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
-    /// What the account finds, and whether reading its access checks the
+    /// What the instance finds, and whether reading its access checks the
     /// account.
-    @ObservationIgnored private let listings: (Bool) -> TwitchListings
+    @ObservationIgnored private let catalog: (Bool) -> any StreamCatalog
     @ObservationIgnored private var reads = 0
     @ObservationIgnored private var acting = false
     /// Whether the account is checked again once that action ended.
@@ -118,17 +154,17 @@ public final class ProviderPage {
     @ObservationIgnored private var foreground = false
 
     init(
-        instance: String, accounts: TwitchAccounts, records: RecordStore, wallMs: @escaping @Sendable () -> Int64,
-        listings: @escaping (Bool) -> TwitchListings
+        instance: String, account: TwitchAccountModel?, records: RecordStore, lengths: ReplayLengths,
+        wallMs: @escaping @Sendable () -> Int64, catalog: @escaping (Bool) -> any StreamCatalog
     ) {
         self.instance = instance
-        self.accounts = accounts
+        self.account = account
         self.records = records
+        self.lengths = lengths
         self.wallMs = wallMs
-        self.listings = listings
-        account = TwitchAccountModel(instance: instance, accounts: accounts)
+        self.catalog = catalog
         message = settingsText(line: .readingConfiguredStreams).render()
-        account.finished = { [weak self] in self?.acted() }
+        account?.finished = { [weak self] in self?.acted() }
     }
 
     /// Retry stands beside the message, except while the page is read. As on
@@ -146,20 +182,22 @@ public final class ProviderPage {
     /// The page is on screen: it opened, or the app returned to it.
     public func enter() async {
         foreground = true
-        if acting { account.enter() } else { await read() }
+        if acting { account?.enter() } else { await read() }
     }
 
     /// The app left the screen. A sign-in goes on when the app returns.
     public func leave() {
         foreground = false
-        account.leave()
-        if !account.busy { acting = false }
+        account?.leave()
+        if account?.busy != true { acting = false }
         if !acting { closeStreams() }
     }
 
     /// Closing the page waits for an accepted change, and is refused while a
     /// Forget has not cleared the account.
-    public var holds: Bool { leaving || account.forgetting || account.unconfirmed || streams?.saving == true }
+    public var holds: Bool {
+        leaving || account?.forgetting == true || account?.unconfirmed == true || streams?.saving == true
+    }
 
     /// Waits for accepted changes; false when the page must stay.
     public func close() async -> Bool {
@@ -167,8 +205,8 @@ public final class ProviderPage {
         defer { leaving = false }
         message = settingsText(line: .savingBeforeReturning).render()
         await streams?.settled()
-        await account.settled()
-        guard !account.unconfirmed else {
+        await account?.settled()
+        guard account?.unconfirmed != true else {
             closeStreams()
             message = settingsText(line: .accountChangesUnconfirmed).render()
             return false
@@ -179,7 +217,7 @@ public final class ProviderPage {
     /// The page closed.
     public func closed() {
         foreground = false
-        account.close()
+        account?.close()
         closeStreams()
     }
 
@@ -189,7 +227,7 @@ public final class ProviderPage {
     private func read(checksAccount: Bool) async {
         guard foreground, !acting, !leaving else { return }
         closeStreams()
-        if checksAccount { account.reset() }
+        if checksAccount { account?.reset() }
         accountRead = false
         reading = true
         let read = reads
@@ -208,14 +246,20 @@ public final class ProviderPage {
                 message = settingsText(line: .chooseRouteToUse).render()
                 return
             }
-            let streams = StreamManagement(instance: saved, listings: listings(checksAccount), records: records, wallMs: wallMs)
+            guard
+                let streams = StreamManagement(
+                    instance: saved, catalog: catalog(checksAccount), lengths: lengths, records: records, wallMs: wallMs)
+            else {
+                message = settingsText(line: .instanceUnavailableReturn).render()
+                return
+            }
             // The lists say nothing was checked, and their Retry checks it.
             if !checksAccount { streams.retries = { [weak self] in Task { await self?.read() } } }
             self.streams = streams
             message = nil
             streams.load()
             accountRead = true
-            if checksAccount { account.enter() } else { account.showSaved() }
+            if checksAccount { account?.enter() } else { account?.showSaved() }
         } catch {
             guard reads == read else { return }
             reading = false
@@ -231,7 +275,7 @@ public final class ProviderPage {
     public func cancel() { act { checksAgain = $0.cancel() } }
 
     private func act(_ action: (TwitchAccountModel) -> Void) {
-        guard accountEnabled else { return }
+        guard accountEnabled, let account else { return }
         acting = true
         checksAgain = true
         closeStreams()

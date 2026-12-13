@@ -4,10 +4,10 @@ import TachiaiHost
 
 /// The Providers page (Android's `ProviderInstancesScreen`): the provider
 /// instances, whose rows open their pages. Adding, deleting and reordering
-/// them, their routes and ABEMA's page come later (#1607).
+/// them and their routes come later (#1607).
 struct ProvidersPage: View {
     let pages: ProviderPages
-    let open: (String) -> Void
+    let open: (ProviderList.Row) -> Void
 
     @Environment(\.inForeground) private var foreground
     @State private var list: ProviderList?
@@ -21,7 +21,7 @@ struct ProvidersPage: View {
                 if let rows = list?.rows {
                     VStack(spacing: 0) {
                         ForEach(rows) { row in
-                            Button { open(row.id) } label: { ProviderRow(row: row) }
+                            Button { open(row) } label: { ProviderRow(row: row) }
                                 .buttonStyle(.plain)
                                 .accessibilityHint(row.action)
                                 .disabled(!row.opens)

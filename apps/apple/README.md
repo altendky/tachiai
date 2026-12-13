@@ -5,11 +5,11 @@ SwiftUI applications for iPhone/iPad (`Tachiai-iOS`) and Apple TV
 slices ([#1607](https://github.com/altendky/tachiai/issues/1607)) with Android's
 UX and iOS's own controls
 ([UX-030](../../docs/src/project/ux-variations.md)). So far it has the streams
-screen, the Providers page, a Twitch provider's page, the viewer and the
-Open-source licenses pages. Routes is disabled until its page exists, as is
-ABEMA's row in Providers. The Apple TV app has no product
-screens: its single screen is a build and loading check, not the common Tachiai
-UX.
+screen, the Providers page, a Twitch and an ABEMA provider's page, the viewer
+and the Open-source licenses pages. ABEMA's streams can be found and added, but
+not watched yet. Routes is disabled until its page exists. The Apple TV app has
+no product screens: its single screen is a build and loading check, not the
+common Tachiai UX.
 
 | Part | Contents |
 | --- | --- |
@@ -78,7 +78,7 @@ keeps the records.
 `TachiaiHost/Sources/TachiaiHost/Streams/` finds the account's streams and keeps
 the configured ones. The core's session (`findStreamsNext`) decides what is
 read, kept and shown; `StreamManagement` hosts it for the page.
-`TwitchListings` reads its lists: Following, Live channels, a search, a
+`TwitchListings` (a `StreamCatalog`) reads its lists: Following, Live channels, a search, a
 channel's videos and Continue watching, which is offered only after Twitch
 refused a made-up token and answered the account's own.
 
@@ -109,6 +109,27 @@ page or chooses Validate or a notice's Retry. The background time a refresh runs
 `BackgroundTime.phone` (`Phone/BackgroundTime.swift`). `TestPages.swift` has the Debug builds' stand-in for Twitch, which answers
 `-test-accounts <path>`: a UI test then connects, adds streams and watches the
 replay at that path without reaching a provider.
+
+## ABEMA's lists
+
+`TachiaiHost/Sources/TachiaiHost/Abema/` reads ABEMA as a guest, through
+Android's [metadata runtime](../../docs/src/project/abema-metadata-runtime.md):
+the project takes `metadata-runtime.js` and the script that starts it from the
+Android app's assets.
+
+| Type | What it does |
+| --- | --- |
+| `AbemaListings` | What the provider page lists (`Streams/`): channels, their programs, the schedule, a search, a series' episodes in their groups, links and titles |
+| `AbemaGuests`, `AbemaRun` | One read: a page, its guest, and the core's requests and answers. The page ends with the read |
+| `AbemaBundles` | ABEMA's public code, kept in the caches and used only when its SHA-256 is the one the core knows |
+| `AbemaWebPage` (`Phone/`) | The page: a `WKWebView` that shows and keeps nothing |
+
+A finished broadcast's length is read once and saved with its stream, as on
+Android. Nothing of a guest is logged or stored.
+
+In Debug builds, `TestPages.swift` also stands in for ABEMA under
+`-test-accounts`: a UI test opens a series' episodes through the real web view
+and page script, with made-up code and answers inside the page.
 
 ## Playback
 

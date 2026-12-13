@@ -2,11 +2,12 @@ import SwiftUI
 import TachiaiCore
 import TachiaiHost
 
-/// A Twitch provider's page (Android's `StreamManagementScreen` with its
-/// provider header). Its name, routes and text settings come later (#1607).
+/// A provider instance's page (Android's `StreamManagementScreen` with its
+/// provider header). Its name, routes and text settings, and ABEMA's account,
+/// come later (#1607).
 /// A listing opened from another shows the page once more, as its next step,
 /// so that Back and the edge swipe return from it.
-struct TwitchPage: View {
+struct ProviderInstancePage: View {
     private let page: ProviderPage
     private let step: Int
     private let close: () -> Void
@@ -42,7 +43,7 @@ struct TwitchPage: View {
             // It may have moved behind a later step.
             .onAppear { if places.pending { arrive(scroll) } }
             // Only this page's own Connect shows a code: bring it into view.
-            .onChange(of: page.account.activation) { before, now in
+            .onChange(of: page.account?.activation) { before, now in
                 if before == nil, now != nil { withAnimation { scroll.scrollTo(TwitchAccountSection.activation) } }
             }
         }
@@ -93,7 +94,7 @@ struct TwitchPage: View {
                     .foregroundStyle(Palette.muted)
             }
             if page.accountRead {
-                TwitchAccountSection(page: page)
+                if let account = page.account { TwitchAccountSection(page: page, account: account) }
             } else if page.names != nil {
                 Text(page.accountPending)
             }
@@ -118,10 +119,10 @@ private struct TwitchAccountSection: View {
     static let activation = "activation"
 
     let page: ProviderPage
+    let account: TwitchAccountModel
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        let account = page.account
         let controls = account.controls
         let enabled = page.accountEnabled
         VStack(alignment: .leading, spacing: 4) {

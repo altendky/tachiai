@@ -23,7 +23,7 @@ final class FindStreamsTests: XCTestCase {
         let records = RecordStore(directory: directory, keys: FakeKeys())
         let accounts = TwitchAccounts(records: records, exchange: server, clock: clock.clock)
         await accounts.setForeground(true)
-        page = ProviderPages(accounts: accounts, records: records, api: api, clock: clock.clock).page(twitch.id)
+        page = ProviderPages(accounts: accounts, records: records, api: api, clock: clock.clock).page(twitch.id, .twitch)
     }
 
     override func tearDown() async throws {
@@ -41,7 +41,7 @@ final class FindStreamsTests: XCTestCase {
 
     private func settle(file: StaticString = #filePath, line: UInt = #line) async {
         await eventually(
-            { !page.account.busy && page.streams.map { $0.actions && !$0.readingPage } ?? false }, file: file, line: line)
+            { !page.account!.busy && page.streams.map { $0.actions && !$0.readingPage } ?? false }, file: file, line: line)
     }
 
     private func titles() -> [String] { streams.entries.map { streams.result($0).title } }
@@ -111,7 +111,7 @@ final class FindStreamsTests: XCTestCase {
         page.cancel()
         await settle()
         // As on Android: though the check before it still holds.
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .connected).render())
         XCTAssertEqual(streams.tabs.map(\.available), [false, false, false, false])
         XCTAssertEqual(streams.notice, catalogFailureText(notice: catalogFailureNotice(failure: .notVerified, retryAtEpochMs: nil)).render())
         XCTAssertNil(streams.retryLabel)
@@ -366,7 +366,7 @@ final class FindStreamsTests: XCTestCase {
             await settle()
             XCTAssertEqual(streams.tabs.map(\.available), [true, true, false, false])
             // The account itself is as before.
-            XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+            XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .connected).render())
             XCTAssertNil(streams.notice)
         }
     }
@@ -381,7 +381,7 @@ final class FindStreamsTests: XCTestCase {
         streams.retry()
         await settle()
         XCTAssertEqual(streams.notice, StreamManagement.text(FindStreamsFailure(failure: .notVerified, retryAtMs: nil)))
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .connected).render())
     }
 
     // MARK: Access

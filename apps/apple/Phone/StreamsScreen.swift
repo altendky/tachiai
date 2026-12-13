@@ -5,7 +5,7 @@ import TachiaiHost
 /// A page opened from the streams screen.
 enum Page: Hashable {
     case providers
-    /// The open Twitch instance's page: 0, and one more for each listing that
+    /// The open provider instance's page: 0, and one more for each listing that
     /// was opened from another.
     case provider(step: Int)
     case licenses
@@ -18,11 +18,17 @@ enum Page: Hashable {
 struct StreamsScreen: View {
     private static let providers: ProviderPages = {
         #if DEBUG
-        if Viewing.testAccounts != nil || Viewing.test != nil { return .test() }
+        if Viewing.testAccounts != nil || Viewing.test != nil {
+            return .test(helper: .bundled, pages: AbemaWebPages())
+        }
         #endif
         return ProviderPages(
             records: RecordStore(directory: .applicationSupportDirectory.appending(path: "records"), keys: KeychainRecordKeys()),
-            oauth: TwitchOAuthConnection(), api: TwitchConnection(), background: .phone)
+            oauth: TwitchOAuthConnection(), api: TwitchConnection(),
+            abema: AbemaParts(
+                helper: .bundled, pages: AbemaWebPages(), connection: AbemaConnection(),
+                directory: .cachesDirectory.appending(path: "abema")),
+            background: .phone)
     }()
 
     @Environment(\.scenePhase) private var scenePhase
@@ -73,7 +79,9 @@ struct StreamsScreen: View {
             streams
                 .navigationDestination(for: Page.self) { page in
                     switch page {
-                    case .providers: ProvidersPage(pages: Self.providers) { openProvider(Self.providers.page($0)) }
+                    case .providers: ProvidersPage(pages: Self.providers) { row in
+                        if let page = Self.providers.page(row) { openProvider(page) }
+                    }
                     case .provider(let step): if let provider { steps(provider, step) }
                     case .licenses: LicensesPage()
                     case .notice(let path, let label): NoticePage(path: path, label: label)
@@ -106,7 +114,7 @@ struct StreamsScreen: View {
     }
 
     private func steps(_ page: ProviderPage, _ step: Int) -> some View {
-        TwitchPage(page: page, step: step) { pages = [.providers] }
+        ProviderInstancePage(page: page, step: step) { pages = [.providers] }
             .onDisappear {
                 // Another step may be in front of this one.
                 if provider === page, pages.contains(.provider(step: 0)) { return }

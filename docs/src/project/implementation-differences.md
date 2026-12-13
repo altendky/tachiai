@@ -369,12 +369,14 @@ surfaces.
 
 The iPhone/iPad app, in `apps/apple` (its `README.md` describes the parts), has
 the streams screen, the Providers list, a Twitch provider's page with its
-account, Add link and Find streams, the viewer, and the Open-source licenses pages.
+account, Add link and Find streams, an ABEMA provider's page with Add link and
+Find streams, the viewer, and the Open-source licenses pages.
 There, a listing opened from another is one more page of the system's navigation,
 so that its Back and edge swipe return to the list first, as Android's Back does. Its
 Routes button is disabled, and its menu has no Screen sharing or Developer
 tools, because those pages do not exist there yet. Providers cannot be added,
-deleted, renamed or reordered, and ABEMA's row does not open. A Twitch
+deleted, renamed or reordered. ABEMA's page has no account, so it lists what a
+guest finds, and its streams cannot be watched. A
 provider's page has no name editing, Connection or text settings,
 and its streams are reordered from their menu, not by dragging. Its viewer has
 no frame text or Setup pages, its Playback status and Quality are disabled, a
@@ -403,6 +405,16 @@ be repeated once after a service error, where Android repeats one for the whole
 list. When Twitch refuses the account's token within a list read in several
 requests, only that request is repeated with the new token, where Android reads
 the list again from its beginning.
+
+It reads ABEMA's lists with Android's page script (`metadata-runtime.js`) and
+the same public code, in a `WKWebView` for each read where Android has a
+process for them. A `WKWebView` answers no `https` request from the app, so the
+scripts are user scripts instead of files of the page, the page's text is the
+app's and the core's content security policy (`abema_metadata_csp`) is an
+element of it. Nor does it show the app its requests: the core admits each
+(`abema_metadata_admit`) before the app asks the page to send it, where Android
+checks what the page sends, and a CORS preflight is not seen. WebKit's own user
+agent is used unchanged.
 
 It plays a feed with AVPlayer, where Android uses Media3. AVPlayer is
 given the media's address and fetches everything itself, so the core admits

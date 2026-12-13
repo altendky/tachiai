@@ -5,12 +5,18 @@ import TachiaiCore
 
 extension ProviderPages {
     /// For UI tests: records and keys that end with the launch, and answers
-    /// made here in place of Twitch's, which approve a sign-in at its second
-    /// poll.
-    public static func test() -> ProviderPages {
+    /// made here in place of the providers', which approve a Twitch sign-in at
+    /// its second poll. ABEMA's `pages` are real, with code and answers made
+    /// here: nothing they ask leaves them.
+    public static func test(helper: AbemaHelper, pages: any AbemaPages) -> ProviderPages {
         let twitch = TestTwitch()
         let directory = FileManager.default.temporaryDirectory.appending(path: "test-\(UUID().uuidString)")
-        return ProviderPages(records: RecordStore(directory: directory, keys: TestKeys()), oauth: twitch, api: twitch)
+        let abema = TestAbema()
+        return ProviderPages(
+            records: RecordStore(directory: directory, keys: TestKeys()), oauth: twitch, api: twitch,
+            abema: AbemaParts(
+                helper: AbemaHelper(control: TestAbema.answers + helper.control, initialize: helper.initialize), code: abema,
+                pages: pages, connection: abema))
     }
 }
 
@@ -111,5 +117,61 @@ private actor TestTwitch: TwitchOAuthExchange, TwitchExchange {
             + #""user_name":"MidnightSumo","title":"Sumo day \#(number)","created_at":"2026-10-10T00:00:00Z","#
             + #""published_at":"2026-10-10T00:00:00Z","type":"archive","duration":"1h2m3s"}"#
     }
+}
+
+/// The parts of ABEMA's code a guest's page uses, and ABEMA's answers.
+private struct TestAbema: AbemaCodeSource, AbemaConnecting {
+    func code() async throws -> AbemaCode {
+        AbemaCode(
+            application: Self.chunk(
+                """
+                2833: (m, e) => { e.B9 = () => 0; e.b2 = async () => 'test-key'; },
+                24968: (m, e) => { e.T = { LOGIN_GUEST: '/api/auth/login/guest' }; },
+                74284: (m, e) => { e.FH = { apiOrigin: 'https://api.p-c3-e.abema-tv.com' }; }
+                """),
+            support: Self.chunk(
+                """
+                5304: (m, e) => {
+                  e.rM = { toJSON: value => value };
+                  e.V8 = { fromJSON: value => ({ userId: value.user_id, accessToken: value.access_token }) };
+                }
+                """),
+            legacy: Self.chunk("50052: (m, e) => { e.bq = { DEVICE_TYPE_WEB: 3 }; }"),
+            utilities: Self.chunk(
+                """
+                60506: (m, e) => { e.N = {}; },
+                68610: (m, e) => { e.Y1 = { Streaming: 1 }; },
+                21470: (m, e) => { e.tw = () => undefined; }
+                """))
+    }
+
+    private static func chunk(_ modules: String) -> String { "window.__LOADABLE_LOADED_CHUNKS__.push([[], {\(modules)}]);" }
+
+    func get(_ request: AbemaPublicRequest) async throws -> AbemaPublicAnswer {
+        AbemaPublicAnswer(
+            status: 200, contentType: "application/json",
+            body: Data(#"{"channels":[{"id":"test-news","name":"Test news"},{"id":"test-sumo","name":"Test sumo"}]}"#.utf8))
+    }
+
+    /// The page asks these in place of the network.
+    static let answers = """
+        window.fetch = async (address, options) => {
+          const { pathname, searchParams } = new URL(address);
+          const guest = options.headers?.authorization === 'Bearer test-access';
+          const contents = name => ({ episodeGroupContents: [1, 2, 3].map(number => ({ type: 1,
+            id: `test-1_${name}_${number}`, episode: { title: `${name} ${number}` }, info: { duration: 3600 } })) });
+          const body = pathname === '/api/auth/login/guest' ? { user_id: 'test-guest', access_token: 'test-access' } :
+            !guest ? undefined :
+            pathname.includes('search') ? { modules: [{ id: 'package', moduleType: 'MODULE_TYPE_CONTENT', displayName: 'Series',
+              items: { content: { results: [{ contentId: 'test-1', contentType: 3,
+                contentData: { videoSeries: { title: 'Test series' } } }] } }, totalItemCount: 1 }] } :
+            /\\/series\\/test-1$/.test(pathname) ? { id: 'test-1', seasons: [{ id: 'test-1_s1', name: 'One', episodeGroups: [
+              { id: 'test-1_eg1', name: 'Bouts' }, { id: 'test-1_eg2', name: 'Highlights' }] }] } :
+            searchParams.has('offset') ? contents(pathname.includes('test-1_eg2') ? 'Highlights' : 'Bouts') :
+            { sections: [{ viewingTypes: [1] }] };
+          return new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 403 });
+        };
+
+        """
 }
 #endif

@@ -11,7 +11,11 @@ func sendAlone(
     reads: (Int32) -> Bool = { _ in true }
 ) async throws(TwitchUnanswered) -> TwitchAnswer {
     do {
-        return try await sendOnce(request, timeoutMs: timeoutMs, budgetMs: budgetMs, answerBytes: answerBytes, reads: reads)
+        let answer = try await sendOnce(request, timeoutMs: timeoutMs, budgetMs: budgetMs, answerBytes: answerBytes, reads: reads)
+        return TwitchAnswer(
+            status: Int32(answer.response.statusCode), body: answer.body.flatMap { String(data: $0, encoding: .utf8) },
+            rateReset: answer.response.value(forHTTPHeaderField: "Ratelimit-Reset"),
+            contentType: answer.response.value(forHTTPHeaderField: "Content-Type"))
     } catch {
         throw TwitchUnanswered(unreached: (error as? URLError).map { unreached.contains($0.code) } ?? false)
     }
@@ -22,9 +26,15 @@ private let unreached: Set<URLError.Code> = [
     .notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .networkConnectionLost, .timedOut,
 ]
 
-private func sendOnce(
+struct LoneAnswer {
+    let response: HTTPURLResponse
+    let body: Data?
+}
+
+/// `sendAlone` for any service, with the error as it came.
+func sendOnce(
     _ request: URLRequest, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int, reads: (Int32) -> Bool
-) async throws -> TwitchAnswer {
+) async throws -> LoneAnswer {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.httpCookieStorage = nil
     configuration.httpShouldSetCookies = false
@@ -39,11 +49,10 @@ private func sendOnce(
     request.httpShouldHandleCookies = false
     let (bytes, response) = try await session.bytes(for: request, delegate: NoRedirects())
     guard let response = response as? HTTPURLResponse, !(300..<400).contains(response.statusCode) else {
-        throw TwitchUnanswered()
+        throw URLError(.badServerResponse)
     }
-    let status = Int32(response.statusCode)
     var body: Data?
-    if reads(status) {
+    if reads(Int32(response.statusCode)) {
         var read = Data()
         for try await byte in bytes {
             read.append(byte)
@@ -51,10 +60,7 @@ private func sendOnce(
         }
         if read.count <= answerBytes { body = read }
     }
-    return TwitchAnswer(
-        status: status, body: body.flatMap { String(data: $0, encoding: .utf8) },
-        rateReset: response.value(forHTTPHeaderField: "Ratelimit-Reset"),
-        contentType: response.value(forHTTPHeaderField: "Content-Type"))
+    return LoneAnswer(response: response, body: body)
 }
 
 private final class NoRedirects: NSObject, URLSessionTaskDelegate {

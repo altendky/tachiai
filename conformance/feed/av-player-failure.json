@@ -1,0 +1,874 @@
+{
+  "function": "av_player_failure",
+  "description": "An AVPlayer failure's errors as the core's event and player category. The codes and meanings are Apple's documentation; none has been observed on a device.",
+  "cases": [
+    {
+      "name": "content protected is a license failure",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11831
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "licenseFailed",
+        "category": null
+      }
+    },
+    {
+      "name": "content not authorized is a license failure",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11835
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "licenseFailed",
+        "category": null
+      }
+    },
+    {
+      "name": "the app not authorized is a license failure",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11836
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "licenseFailed",
+        "category": null
+      }
+    },
+    {
+      "name": "a content key request that could not be made is a license failure",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11860
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "licenseFailed",
+        "category": null
+      }
+    },
+    {
+      "name": "a content key request that was cancelled is a license failure",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11879
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "licenseFailed",
+        "category": null
+      }
+    },
+    {
+      "name": "a license failure under an unknown error",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11800
+          },
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11835
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "licenseFailed",
+        "category": null
+      }
+    },
+    {
+      "name": "a license failure behind the live window is still one",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11835
+          }
+        ],
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 90.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "event": "licenseFailed",
+        "category": null
+      }
+    },
+    {
+      "name": "a timeout",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1001
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionTimeout"
+      }
+    },
+    {
+      "name": "host not found",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1003
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionFailed"
+      }
+    },
+    {
+      "name": "host not reachable",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1004
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionFailed"
+      }
+    },
+    {
+      "name": "connection lost",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1005
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionFailed"
+      }
+    },
+    {
+      "name": "DNS lookup failed",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1006
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionFailed"
+      }
+    },
+    {
+      "name": "no Internet connection",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1009
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionFailed"
+      }
+    },
+    {
+      "name": "roaming off",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1018
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionFailed"
+      }
+    },
+    {
+      "name": "a call is active",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1019
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionFailed"
+      }
+    },
+    {
+      "name": "cellular data not allowed",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1020
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionFailed"
+      }
+    },
+    {
+      "name": "secure connection failed",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1200
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionFailed"
+      }
+    },
+    {
+      "name": "server certificate untrusted",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1202
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionFailed"
+      }
+    },
+    {
+      "name": "client certificate required",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1206
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionFailed"
+      }
+    },
+    {
+      "name": "a bad server response",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1011
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioUnspecified"
+      }
+    },
+    {
+      "name": "a cancelled request",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -999
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioUnspecified"
+      }
+    },
+    {
+      "name": "an unknown URL error",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioUnspecified"
+      }
+    },
+    {
+      "name": "a URL error this table does not know",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -9999
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioUnspecified"
+      }
+    },
+    {
+      "name": "a request the app may not make without TLS",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1022
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "other"
+      }
+    },
+    {
+      "name": "media data that could not be loaded",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11849
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioUnspecified"
+      }
+    },
+    {
+      "name": "media data that could not be loaded, with the network error underneath",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11849
+          },
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1009
+          },
+          {
+            "domain": "NSOSStatusErrorDomain",
+            "code": -12888
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionFailed"
+      }
+    },
+    {
+      "name": "an unknown error with the network error underneath",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11800
+          },
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1001
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionTimeout"
+      }
+    },
+    {
+      "name": "decoding failed",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11821
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "other"
+      }
+    },
+    {
+      "name": "an unrecognized format",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11828
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "other"
+      }
+    },
+    {
+      "name": "a file that cannot be parsed",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11829
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "other"
+      }
+    },
+    {
+      "name": "an unsupported format",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11864
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "other"
+      }
+    },
+    {
+      "name": "a server configured incorrectly",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11850
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "other"
+      }
+    },
+    {
+      "name": "a decoder that is unavailable",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11839
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "other"
+      }
+    },
+    {
+      "name": "content no longer playable",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11867
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "other"
+      }
+    },
+    {
+      "name": "an AVFoundation error this table does not know",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -19999
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "other"
+      }
+    },
+    {
+      "name": "the outermost named error wins",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11821
+          },
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1009
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "other"
+      }
+    },
+    {
+      "name": "an unknown error",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11800
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "unspecified"
+      }
+    },
+    {
+      "name": "media services were reset",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11819
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "unspecified"
+      }
+    },
+    {
+      "name": "undocumented CoreMedia and system numbers name no category",
+      "input": {
+        "errors": [
+          {
+            "domain": "CoreMediaErrorDomain",
+            "code": -12938
+          },
+          {
+            "domain": "NSOSStatusErrorDomain",
+            "code": -12880
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "unspecified"
+      }
+    },
+    {
+      "name": "an unknown domain",
+      "input": {
+        "errors": [
+          {
+            "domain": "Example",
+            "code": -1001
+          }
+        ],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "unspecified"
+      }
+    },
+    {
+      "name": "no error",
+      "input": {
+        "errors": [],
+        "reading": null
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": null
+      }
+    },
+    {
+      "name": "a live playhead behind the seekable range",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11849
+          },
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1001
+          }
+        ],
+        "reading": {
+          "status": "failed",
+          "control": "playing",
+          "currentTimeS": 99.5,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "behindLiveWindow"
+      }
+    },
+    {
+      "name": "a live playhead at the oldest seekable point",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1001
+          }
+        ],
+        "reading": {
+          "status": "failed",
+          "control": "playing",
+          "currentTimeS": 100.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionTimeout"
+      }
+    },
+    {
+      "name": "a replay is never behind a live window",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1001
+          }
+        ],
+        "reading": {
+          "status": "failed",
+          "control": "playing",
+          "currentTimeS": 0.0,
+          "durationS": 600.0,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionTimeout"
+      }
+    },
+    {
+      "name": "a live item that cannot be sought yet",
+      "input": {
+        "errors": [
+          {
+            "domain": "AVFoundationErrorDomain",
+            "code": -11800
+          }
+        ],
+        "reading": {
+          "status": "failed",
+          "control": "playing",
+          "currentTimeS": 0.0,
+          "durationS": null,
+          "seekable": [],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "liveOffsetS": null,
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "unspecified"
+      }
+    }
+  ]
+}

@@ -118,7 +118,8 @@ two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
 build retains their notices (`packages/core-ffi/collect-licenses.py`). The
 Apple build collects them again for the Apple targets and the FFI library
 alone, and both apps bundle the tree as `tachiai-core-licenses/`, Android's
-asset path; nothing presents it in the Apple apps yet.
+asset path; the iPhone and iPad app lists it under Open-source licenses, and
+the Apple TV app does not present it yet.
 
 The core's release build is optimized for size in one codegen unit
 (`[profile.release.package.tachiai-core]`): its exported types'
@@ -383,7 +384,9 @@ of the message; a pair offset message the host words itself has no core text.
 Each platform has one generic renderer: Android's is `Text.render` in `:core`
 (`TextRendering.kt`), with `LocalTextFormats` for the device's zone and
 locale, and the web's (also the desktop app's) is `renderText` in
-`apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. A few
+`apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. The Apple
+apps' is `Text.render` in `apps/apple/TachiaiHost`, with `LocalTextFormats`
+built on `DateFormatter`. A few
 web lines can show before the core module has loaded, or when it could not
 load (`BEFORE_CORE`: the waiting route status, the two unreadable-setup lines,
 the stopping route, the unsaved streams, the catalog and episode lines that
@@ -397,7 +400,10 @@ names its text function, and the Rust runner
 (`packages/core/tests/conformance.rs`), Android's `TextConformanceTest`
 (`:core`) and the Node binding test (`packages/core-web/tests`, through the
 browser and Node modules and the web's renderer) render every case's
-`expected` through it and compare it with `text`. The vectors keep the
+`expected` through it and compare it with `text`. Swift can neither call a
+function nor build a value by name, so `tools/core-exports` writes these cases
+as Swift calls with literal values (`build/core/bindings/swift-texts`) and the
+Apple host's `TextRenderingTests` renders those. The vectors keep the
 English, so a wording change shows in the cases where it appears. The Find
 streams, Episodes, playback notice and settings line functions take a plain
 or data enum, so their suites (`conformance/catalog/*-text.json`,
@@ -1189,6 +1195,7 @@ those tests assert:
 | Area | Exports | Android adapter |
 | --- | --- | --- |
 | Neutral input | `TimingSample` (ready, play requested, playing, a `PlaybackSpeed` category, live/dynamic window, clocks), `FeedSample`, `FeedSide`, `SeekOutcome` | `TimingCore.kt` maps `NativeTimingSnapshot` (Media3 state 3 is `ready`) |
+| AVPlayer's clocks (#1606) | `av_player_sample` (`AvPlayerReading` to `TimingSample`), from Apple's documentation only: see [AVPlayer](#avplayer) | none; for the iPhone app (#1607) |
 | Live windows and the 6:00 limit (#618, #895) | `live_rewind_span_ms`, `behind_live_ms`, `live_delay_ms`, `live_delay_room_ms`, `live_delay_exceeded`, `configured_live_start_ms`, `stale_live_resume`, `oldest_resume_plan`, `oldest_resume_notice`, `outside_live_window`, `play_plan` (#1377) | `NativeLiveRewind.kt` |
 | Play (#1558) | `play_next` | `NativePlay.kt`, `NativeMixedPair.play`, `PrototypePlaybackController.play` |
 | Advance (#660, #707) | `relative_nudge_plan`, `nudge_delay_limited`, `live_forward_room_ms`, `live_forward_exceeded`, `full_step_available` (#1377) | `NativeRelativeNudge.kt`, `NativeMixedPair.shift` |
@@ -1861,6 +1868,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA channel not airing (#557, #1553) | `abema_channel_not_airing` (a channel's refused first manifest declares no protection at all) | `AbemaChannelNativePlayback.kt` | not yet: open web parity work |
 | ABEMA channel catalog refusals (#1553) | `abema_channel_browse_refusal` (a browse that is not the channel listing), `abema_metadata_catalog_failure` (which metadata failures the channel catalog passes on) | `AbemaChannelCatalog.kt` | not used: the web's catalog routes My List, History and parents itself (`app-accounts.ts`) |
 | ABEMA HTTP rules | `abema_json_content_type`, `abema_retry_at_ms`, `abema_response_limits`, `abema_collection_continuation_valid`, `abema_collection_title_valid` | `AbemaChannelHttpTransport`, `AbemaMyListHttpTransport`, `AbemaCollectionTransport.kt` | `abema-app-catalog.ts`, `abema-my-list.ts` |
+| AVPlayer failures (#1606) | `av_player_failure` (its `NSError` chain and, for a playhead behind the live window, its reading) | none: Android maps Media3's codes (`NativePlayerFailure.kt`) | none; for the iPhone app (#1607). From Apple's documentation only: see [AVPlayer](#avplayer) |
 | Media request limits | `media_request_limits` (manifests and segments, ABEMA's and Twitch's, #1263; and the most bytes a segment's and a manifest's or playlist's response may carry, refused by its requested range, declared length or bytes received, #1357) | `BoundedMediaDataSource.kt` (connect, read and response size) | `media-request-timer.ts` (headers and stall), used by `abema-dash-policy.ts` and `twitch-shaka-transport.ts` |
 | Translation source script | `text_may_be_in_language` (whether text may be in a fixed source language written in its own script, by each character's Unicode 17.0 Script property, #1357) | `ProviderTextTranslation.kt` (`languageRequest`) | not used (no translation) |
 | DASH admission limits | `dash_admission_limits` (what one manifest may declare: segments of one representation, distinct files and their URLs' characters, #1276) | `DeclaredDashMediaPolicy.kt`, `BoundedDashManifestParser.kt` | `abema-dash-policy.ts` (sent by `abema-provider-frame.ts`; `abema-playback.ts` reads it) |
@@ -2473,6 +2481,54 @@ when it is the sole resource asked for; the desktop's provider frames use the
 same rule. A configured feed's events name it by
 `configured_feed_source_name`.
 
+### AVPlayer
+
+The core also reads AVFoundation's values for the iPhone app
+([#1606](https://github.com/altendky/tachiai/issues/1606)), so that no Swift
+rule is needed. The host passes them as AVFoundation gives them.
+
+**Evidence: Apple's documentation and SDK headers only** (`AVError.h`,
+`NSURLError.h` and `AVPlayerItem.h`, iOS 18.1). No failure, clock or range has
+been observed on a device, a Simulator or with either provider.
+
+`av_player_failure` takes a failure's `NSError` and its underlying errors, as
+domains and codes without text, URL or user info:
+
+- An `AVError` for protected or unauthorized content, an unauthorized app, or
+  a content key request that failed or was cancelled is the license failure.
+- A live playhead before the oldest seekable point fell behind the live
+  window, as the web reads Shaka's seek range.
+- `NSURLErrorDomain` gives the I/O categories Media3 has: a timeout, a failed
+  connection (with the TLS failures, which Media3 also counts there), and any
+  other as unspecified. A request App Transport Security refused is no
+  category, like Media3's refused cleartext request.
+- `AVError`'s failed media load is unspecified I/O unless a network error is
+  underneath. An unknown error and reset media services are unspecified, which
+  offers Retry. Every other `AVError` is no category, as Media3's parsing,
+  decoding and format codes are none.
+- CoreMedia's and the system's own status numbers are undocumented, so they
+  name nothing, even where they appear to carry an HTTP status. Apple's numbers
+  are not passed on as a player number.
+
+`av_player_sample` makes a `TimingSample` from the item's status, time,
+duration, seekable and loaded ranges, configured live offset and date, and the
+player's control status and rates:
+
+- An indefinite duration is a live window, which is the span of the seekable
+  ranges. Apple documents that a live item's duration may stay indefinite, not
+  that it always does, nor how close to the newest segment the ranges reach.
+- The window's start and the live offset come from the playlist's program
+  date-time (`currentDate()`), as Media3's do, and are unknown without one.
+  Skips on a live window then stay unavailable, as on Android.
+- The live point is the configured offset before the window's end, where Apple
+  documents that a seek to the live point plays.
+- A paused player's rate is 0, so its speed is the default rate it will play
+  at. AVPlayer reports no advertisement stitched into a playlist.
+
+Before the iPhone app relies on this, a device or Simulator needs to confirm
+the live window, the errors of a lost connection, an expired live window and a
+refused key, and which of them AVPlayer reports as an item failure at all.
+
 ## Compatibility choices
 
 The user requested that migration cost not determine the shared language, and
@@ -2583,7 +2639,8 @@ This does not publish an external package or establish an artifact registry.
 Swift source/header/module-map generation runs on Linux; Apple target
 compilation and packaging need macOS/Xcode. There, `scripts/build-core-apple.sh`
 builds iOS and tvOS device and Simulator static libraries into an XCFramework
-with matching bindings. The `apps/apple` seed calls both the core and model
+and packages it with matching bindings as one Swift module, `TachiaiCore`, in
+the generated package `build/core/apple/TachiaiCore`. The `apps/apple` seed calls both the core and model
 namespaces; on 2026-12-05 CI checked their results on iPhone 17 and Apple TV 4K
 Simulators (Xcode 26.6, iOS/tvOS 26.5) and compiled and linked unsigned device
 apps. No physical Apple device has run the library.

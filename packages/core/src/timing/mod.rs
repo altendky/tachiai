@@ -16,6 +16,7 @@ use crate::{
     SeekContext, SeekPlan, content_time_ms, export, plan_absolute_seek, plan_relative_seek,
 };
 
+mod av_player;
 mod delay_build;
 mod delay_build_session;
 mod mark_receipt;
@@ -34,6 +35,7 @@ mod skip;
 mod timing_step;
 mod transport;
 
+pub use av_player::*;
 pub use delay_build::*;
 pub use delay_build_session::*;
 pub use mark_receipt::*;

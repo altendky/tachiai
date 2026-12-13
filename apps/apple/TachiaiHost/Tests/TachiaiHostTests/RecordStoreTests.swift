@@ -1,0 +1,152 @@
+import Foundation
+@testable import TachiaiHost
+import XCTest
+
+final class RecordStoreTests: XCTestCase {
+    private let record = Record("test-record", limit: 64)
+    private let other = Record("test-other", limit: 64)
+    private let keys = FakeKeys()
+    private var directory: URL!
+    private var store: RecordStore!
+
+    override func setUp() {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            .appendingPathComponent("records")
+        store = RecordStore(directory: directory, keys: keys)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: directory.deletingLastPathComponent())
+    }
+
+    private func file(_ record: Record) -> URL { directory.appendingPathComponent("\(record.name).enc") }
+
+    private func assertReadFails(_ expected: RecordError, line: UInt = #line) async {
+        do {
+            let content = try await store.read(record)
+            XCTFail("read \(String(describing: content))", line: line)
+        } catch {
+            XCTAssertEqual(error, expected, line: line)
+        }
+    }
+
+    func testNothingStoredIsNoRecord() async throws {
+        let content = try await store.read(record)
+        XCTAssertNil(content)
+    }
+
+    func testARecordIsReadBackByAnotherStore() async throws {
+        for content in [Data("first".utf8), Data(), Data(repeating: 7, count: 64)] {
+            try await store.write(content, to: record)
+            let read = try await RecordStore(directory: directory, keys: keys).read(record)
+            XCTAssertEqual(read, content)
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["test-record.enc"])
+    }
+
+    func testTheFileIsEncryptedAndOutsideBackups() async throws {
+        let content = Data("recognizable".utf8)
+        try await store.write(content, to: record)
+        let first = try Data(contentsOf: file(record))
+        XCTAssertEqual(first.count, content.count + 29)
+        XCTAssertEqual(first.first, 1)
+        XCTAssertNil(first.range(of: content))
+        try await store.write(content, to: record)
+        XCTAssertNotEqual(try Data(contentsOf: file(record)), first, "each write needs its own nonce")
+        XCTAssertEqual(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+    }
+
+    func testAMissingKeyIsAnErrorAndChangesNothing() async throws {
+        try await store.write(Data("kept".utf8), to: record)
+        let stored = try Data(contentsOf: file(record))
+        try keys.delete(record.name)
+        await assertReadFails(.keyMissing)
+        XCTAssertNil(try keys.find(record.name))
+        XCTAssertEqual(try Data(contentsOf: file(record)), stored)
+    }
+
+    func testAnUnavailableKeyIsNotAMissingOne() async throws {
+        try await store.write(Data("kept".utf8), to: record)
+        keys.refuse(.keyUnavailable(status: -25308))
+        await assertReadFails(.keyUnavailable(status: -25308))
+        do {
+            try await store.write(Data("lost".utf8), to: record)
+            XCTFail("written without a key")
+        } catch {
+            XCTAssertEqual(error, .keyUnavailable(status: -25308))
+        }
+        keys.refuse(nil)
+        let content = try await store.read(record)
+        XCTAssertEqual(content, Data("kept".utf8))
+    }
+
+    func testAnUnreadableFileIsAnErrorAndIsKept() async throws {
+        try await store.write(Data("kept".utf8), to: record)
+        let stored = try Data(contentsOf: file(record))
+        var flipped = stored
+        flipped[flipped.count - 1] ^= 1
+        var versioned = stored
+        versioned[0] = 2
+        for damaged in [flipped, versioned, stored.dropLast(), Data(), Data([1]), Data(repeating: 1, count: 94)] {
+            try damaged.write(to: file(record))
+            await assertReadFails(.unreadable)
+            XCTAssertEqual(try Data(contentsOf: file(record)), damaged)
+        }
+    }
+
+    func testOneRecordsFileCannotStandInForAnother() async throws {
+        try await store.write(Data("other".utf8), to: other)
+        try await store.write(Data("kept".utf8), to: record)
+        try FileManager.default.removeItem(at: file(record))
+        try FileManager.default.copyItem(at: file(other), to: file(record))
+        await assertReadFails(.unreadable)
+    }
+
+    func testContentOverTheLimitIsRefusedAndTheRecordKept() async throws {
+        try await store.write(Data("kept".utf8), to: record)
+        do {
+            try await store.write(Data(repeating: 0, count: 65), to: record)
+            XCTFail("over the limit")
+        } catch {
+            XCTAssertEqual(error, .tooLarge)
+        }
+        let content = try await store.read(record)
+        XCTAssertEqual(content, Data("kept".utf8))
+    }
+
+    func testAnInterruptedWriteLeavesTheEarlierRecord() async throws {
+        try await store.write(Data("kept".utf8), to: record)
+        let temporary = directory.appendingPathComponent("test-record.enc.new")
+        try Data("partial".utf8).write(to: temporary)
+        let kept = try await store.read(record)
+        XCTAssertEqual(kept, Data("kept".utf8))
+        try await store.write(Data("next".utf8), to: record)
+        let next = try await store.read(record)
+        XCTAssertEqual(next, Data("next".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: temporary.path))
+    }
+
+    func testAnUnwritableDirectoryIsAnError() async throws {
+        try FileManager.default.createDirectory(at: directory.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: directory)
+        do {
+            try await store.write(Data("lost".utf8), to: record)
+            XCTFail("written into a file")
+        } catch {
+            XCTAssertEqual(error, .fileUnavailable)
+        }
+    }
+
+    func testDeletingRemovesTheRecordAndItsKey() async throws {
+        try await store.write(Data("gone".utf8), to: record)
+        try await store.write(Data("kept".utf8), to: other)
+        try await store.delete(record)
+        let content = try await store.read(record)
+        XCTAssertNil(content)
+        XCTAssertNil(try keys.find(record.name))
+        let kept = try await store.read(other)
+        XCTAssertEqual(kept, Data("kept".utf8))
+        // Deleting what is not there is not an error.
+        try await store.delete(record)
+    }
+}

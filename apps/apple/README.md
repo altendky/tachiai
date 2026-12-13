@@ -1,10 +1,24 @@
-# Apple seed
+# Apple applications
 
-A minimal SwiftUI application for iPhone/iPad (`Tachiai-iOS`) and Apple TV
-(`Tachiai-tvOS`), sharing `Sources/`. It links the shared Rust core and shows
-values computed by its core and model libraries. It has no product screens,
-providers or playback; its single screen is a build and loading check, not the
-common Tachiai UX.
+SwiftUI applications for iPhone/iPad (`Tachiai-iOS`) and Apple TV
+(`Tachiai-tvOS`), sharing `Sources/`. The iPhone and iPad app is being built in
+slices ([#1607](https://github.com/altendky/tachiai/issues/1607)) with Android's
+UX and iOS's own controls
+([UX-030](../../docs/src/project/ux-variations.md)). So far it has the streams
+screen without any streams and the Open-source licenses pages; Routes and
+Providers are disabled until their pages exist. The Apple TV app has no product
+screens: its single screen is a build and loading check, not the common Tachiai
+UX.
+
+| Part | Contents |
+| --- | --- |
+| `Sources/`, `UITests/` | Both apps' and their UI tests' sources. The project uses these folders as they are, so adding a file needs no project edit |
+| `Phone/` | The iPhone and iPad app's screens, used the same way |
+| `TachiaiHost/` | A Swift package for host code that needs no UI framework, media or web view: the renderer for the core's text, the encrypted record storage and what the screens show, with their unit tests |
+| `build/core/apple/TachiaiCore` (generated) | A Swift package with the core's bindings as the module `TachiaiCore`, the Rust library they match, and the conformance vectors' texts for the host's tests |
+
+The core's `Text` is its own type. In the apps a plain `Text` is SwiftUI's, by
+a module-wide alias, and the core's is `TachiaiCore.Text`.
 
 ## Building on a Mac
 
@@ -14,24 +28,40 @@ Build the Rust library and its Swift bindings first; Xcode does not run Cargo:
 mise run core-apple   # or: bash scripts/build-core-apple.sh [rust-target ...]
 ```
 
-This writes `build/core/apple/TachiaiCoreFFI.xcframework`,
-`build/core/apple/licenses/` and `build/core/bindings/swift/`, which
-`Tachiai.xcodeproj` references. Rebuild them
-together after any core change; UniFFI checks that the library and bindings
-match. Then open `Tachiai.xcodeproj` and run a scheme on a Simulator.
+This writes the `TachiaiCore` package and `build/core/apple/licenses/`, which
+`Tachiai.xcodeproj` references. Run it again
+after any core change; UniFFI checks that the library and bindings
+match. Then open `Tachiai.xcodeproj` and run a scheme on a Simulator. A
+scheme's tests are its UI tests and `TachiaiHost`'s unit tests (the
+`TachiaiHostTests` target).
 
 Each app bundles the notices of the Rust dependencies its slices link, the
 standard library's and Tachiai's own licenses as `tachiai-core-licenses/`, the
-path the Android app ships them under. No screen presents them yet.
+path the Android app ships them under. The iPhone and iPad app lists them under
+Open-source licenses; the Apple TV app does not present them yet.
 
 The project file is maintained by hand. XcodeGen generated it once; it is not a
 build dependency.
 
+## Stored records
+
+`RecordStore` keeps each record as Android does: one AES-256-GCM file per
+record, under its own key and bound to its name, replaced atomically. The
+files are in the app's Application Support directory, which is excluded from
+backups. The keys are Keychain items for this device only, usable from the
+first unlock after a restart. A missing key, a key that cannot be used now and
+an unreadable file are three different errors; none of them resets or replaces
+the record. Only an absent file means that nothing is stored.
+
+The iPhone Simulator's Keychain refuses the unsigned apps CI builds, so the
+unit tests use a stand-in for it. The app reads the saved provider setup and
+writes nothing yet.
+
 ## Continuous integration
 
 The `apple-device` job in `.github/workflows/ci.yml` builds the Simulator and
-device slices of its platform, runs the UI tests on an iPhone or Apple TV
-Simulator in dark mode and compiles an unsigned device build, checking that
+device slices of its platform, runs the unit and UI tests on an iPhone or Apple TV
+Simulator and compiles an unsigned device build, checking that
 the app bundles the notices unchanged. Nothing is
 signed or installed on hardware.
 

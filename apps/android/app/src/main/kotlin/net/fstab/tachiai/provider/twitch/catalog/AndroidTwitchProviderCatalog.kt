@@ -25,7 +25,8 @@ internal fun androidTwitchProviderCatalog(context: Context, instanceId: String,
     canUse: () -> Boolean = { true }, expectedOwnerProof: String? = null,
     preparedOwner: TwitchCatalogRouteOwner? = null,
     preparedBinding: TwitchCatalogConnectionBinding? = null,
-    preparedSession: TwitchCatalogSession? = null): ProviderCatalog {
+    preparedSession: TwitchCatalogSession? = null,
+    checksAccount: Boolean = true): ProviderCatalog {
     val application = context.applicationContext
     val diagnostics = FailureDiagnostics.create(application)
     require((preparedOwner == null) == (preparedBinding == null) && (preparedOwner == null) == (preparedSession == null))
@@ -58,7 +59,7 @@ internal fun androidTwitchProviderCatalog(context: Context, instanceId: String,
                 canRequest = { gate() && current() },
                 onCleanupFailure = { synchronized(lock) { cleanupFailed = true } }, diagnostics = diagnostics,
                 instanceId = instanceId) },
-            canPublish = ::current)
+            canPublish = ::current, checksAccount = checksAccount)
         val catalog = TwitchContinueWatchingCatalog(helix, session,
             transportFactory = { gate -> OwnedTwitchContinueWatchingTransport(instanceId, route?.profile,
                 canRequest = { gate() && current() }, diagnostics = diagnostics) }, canUse = ::current)

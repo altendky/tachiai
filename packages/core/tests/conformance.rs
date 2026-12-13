@@ -324,7 +324,7 @@ functions! {
     live_gateway_playlist(text, keys);
     live_gateway_listing(input);
     live_gateway_retry_ms(request, failure, failed_attempts);
-    live_gateway_feed_failure(failure);
+    live_gateway_feed_failure(failure, live);
     live_gateway_speed_add(speed, bytes, elapsed_ms, now_ms);
     live_gateway_peak_bit_rate(input);
     quality_track_of_format(format);
@@ -449,6 +449,7 @@ functions! {
     playback_health_journal_decode(text) -> Result;
     media_retry_delay_ms(request, outcome, failed_attempts);
     media_retry_gave_up_reason(outcome);
+    live_stream_missing(outcome, live);
     media_retry_table();
     media_response_admission(check);
     media_attempt_outcome(failure, http_status, bytes_loaded);
@@ -785,6 +786,7 @@ functions! {
     abema_renewal_timer_wait_ms(remaining_ms, maximum_wait_ms);
     abema_renewal_verdict(outcome, attempt_current, transport_retryable);
     twitch_account_policy();
+    twitch_account_checks_after_cancel(operation);
     twitch_account_controls(ready, saved, can_forget, operation);
     twitch_account_preparation_step(state, failure);
     twitch_activation_qr();
@@ -1116,6 +1118,7 @@ functions! {
     quality_choices(readback, control);
     quality_field(input);
     quality_details(input);
+    av_player_quality(reading);
     quality_sdk_default_text(requested, message);
     quality_sdk_default_details_text(kind, requested);
     skip_hold_refusal(plan);

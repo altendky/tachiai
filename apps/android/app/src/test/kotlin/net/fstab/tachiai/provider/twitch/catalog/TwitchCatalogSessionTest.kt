@@ -561,16 +561,108 @@ class TwitchCatalogSessionTest {
         }
     }
 
-    @Test fun ownerChangeBeforeRequestDeniesTransportAndOwnerChangeDuringRefreshDeniesLatePair() {
+    @Test fun ownerChangeBeforeRequestDeniesTransportAndOwnerChangeDuringRefreshSavesThePairWithoutUsingIt() {
         val fixture = Fixture(); fixture.connect(); val session = fixture.session()
         fixture.ownerMatches = false
         assertNull(session.validate().lease); assertEquals(0, fixture.requests.validations.get())
         fixture.ownerMatches = true
-        fixture.requests.validate = { DeviceAuthResponse(401, emptyMap()) }
+        fixture.requests.validate = { if (it == "initial-access") DeviceAuthResponse(401, emptyMap()) else validation() }
         fixture.requests.refresh = { fixture.ownerMatches = false; token() }
         assertNull(session.validate().lease)
-        assertEquals(1, fixture.requests.refreshes.get()); assertEquals(1, fixture.requests.validations.get())
-        assertEquals(TwitchCatalogGrantState.REFRESHING, fixture.store.read()!!.state)
+        assertEquals(1, fixture.requests.refreshes.get()); assertEquals(2, fixture.requests.validations.get())
+        assertEquals("rotated-access", fixture.store.read()!!.credentials!!.accessToken)
+    }
+
+    // #1618: the route's owner may stop answering for good, once, or fail,
+    // before the answer or before the save. The refresh still finishes.
+    @Test fun aRefreshThatBeganIgnoresItsRoutesOwnerUntilItsPairIsSaved() {
+        for (ending in listOf("changed", "refused once", "failed once")) for (atValidation in listOf(false, true)) {
+            val label = "$ending, validating $atValidation"
+            val fixture = Fixture(); fixture.connect()
+            var began = false; var asked = 0
+            val maintenance = TwitchCatalogMaintenanceCoordinator(fixture.store, { fixture.requests.transport() }, {
+                if (!began) true else {
+                    asked++
+                    if (ending == "failed once" && asked == 1) throw IOException("fixture settings")
+                    ending != "changed" && asked > 1
+                }
+            }, wallMs = { fixture.clock.wall }, monotonicMs = { fixture.clock.mono })
+            fixture.requests.validate = {
+                if (it == "initial-access") DeviceAuthResponse(401, emptyMap()) else { if (atValidation) began = true; validation() }
+            }
+            fixture.requests.refresh = { if (!atValidation) began = true; token() }
+            TwitchCatalogSession(fixture.store, { fixture.requests.transport() }, { fixture.clock.wall },
+                { fixture.clock.mono }, { fixture.ownerMatches }, maintenance).use { it.validate() }
+            assertEquals(label, "rotated-access", fixture.store.read()!!.credentials?.accessToken)
+            assertEquals(label, 1, fixture.requests.refreshes.get())
+        }
+    }
+
+    // #1618: a viewer reopened while the closed one's refresh finishes has
+    // maintenance of its own, which waits for the saved pair.
+    @Test fun aReopenedViewerWaitsForTheClosedOnesRefreshAndStarts() {
+        val fixture = Fixture(); fixture.connect()
+        var firstRun = true
+        fun viewer(owner: () -> Boolean) = TwitchCatalogSession(fixture.store, { fixture.requests.transport() },
+            { fixture.clock.wall }, { fixture.clock.mono }, owner, TwitchCatalogMaintenanceCoordinator(fixture.store,
+                { fixture.requests.transport() }, owner, wallMs = { fixture.clock.wall }, monotonicMs = { fixture.clock.mono }))
+        val entered = CountDownLatch(1); val release = CountDownLatch(1); val workers = Executors.newFixedThreadPool(2)
+        fixture.requests.validate = { if (it == "initial-access") DeviceAuthResponse(401, emptyMap()) else validation() }
+        fixture.requests.refresh = { entered.countDown(); check(release.await(5, TimeUnit.SECONDS)); token() }
+        val closing = viewer { firstRun }; val reopened = viewer { true }
+        try {
+            workers.submit<TwitchCatalogSessionResult> { closing.validate() }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            firstRun = false; closing.close()
+            val start = workers.submit<TwitchCatalogSessionResult> { reopened.readSummary(); reopened.validate(force = true) }
+            assertThrows(java.util.concurrent.TimeoutException::class.java) { start.get(100, TimeUnit.MILLISECONDS) }
+            release.countDown()
+            assertEquals("rotated-access", start.get(5, TimeUnit.SECONDS).lease!!.accessToken)
+            assertEquals(1, fixture.requests.refreshes.get())
+        } finally { release.countDown(); workers.shutdownNow(); closing.close(); reopened.close() }
+    }
+
+    // Another page holds the pair, but nobody else waits for the check.
+    @Test fun cancelBeforeTheChecksThreadBeganStopsIt() {
+        val fixture = Fixture(); fixture.connect()
+        val queued = java.util.concurrent.LinkedBlockingQueue<() -> Unit>()
+        var hold = false
+        val maintenance = TwitchCatalogMaintenanceCoordinator(fixture.store, { fixture.requests.transport() },
+            { fixture.ownerMatches }, wallMs = { fixture.clock.wall }, monotonicMs = { fixture.clock.mono },
+            runCheck = { if (hold) queued.add(it) else it() })
+        fun open() = TwitchCatalogSession(fixture.store, { fixture.requests.transport() }, { fixture.clock.wall },
+            { fixture.clock.mono }, { fixture.ownerMatches }, maintenance)
+        val session = open(); val holder = open(); val workers = Executors.newSingleThreadExecutor()
+        try {
+            holder.validate()
+            val before = fixture.requests.validations.get()
+            hold = true
+            val work = workers.submit<TwitchCatalogSessionResult> { session.validate(force = true) }
+            val check = checkNotNull(queued.poll(5, TimeUnit.SECONDS))
+            session.cancelCheck(); check()
+            assertNull(work.get(5, TimeUnit.SECONDS).lease)
+            assertEquals(before, fixture.requests.validations.get())
+        } finally { workers.shutdownNow(); session.close(); holder.close() }
+    }
+
+    // The old token's revocation may take a while after the new pair's save.
+    @Test fun forgetRightAfterAReconnectWasSavedClearsIt() {
+        val fixture = Fixture(); fixture.connect(); val page = fixture.session()
+        assertNotNull(page.validate().lease)
+        val entered = CountDownLatch(1); val release = CountDownLatch(1); val workers = Executors.newSingleThreadExecutor()
+        fixture.requests.revoke = { entered.countDown(); release.await(5, TimeUnit.SECONDS); DeviceAuthResponse(200, emptyMap()) }
+        try {
+            val attempt = page.beginConnection()
+            val accepted = workers.submit<TwitchCatalogSessionResult> { page.accept(TwitchCatalogAuthorizationResult.Approved(
+                TwitchCatalogCredentials("connected-access", "connected-refresh", 7200_000L),
+                TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), 7200_000L),
+                fixture.clock.mono + 7200_000L, fixture.clock.mono), attempt) }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            page.invalidate(); release.countDown()
+            assertNull(accepted.get(5, TimeUnit.SECONDS).lease)
+            assertEquals(TwitchCatalogSessionState.MISSING, page.forget().summary.state)
+            assertEquals(TwitchCatalogGrantState.CLEARED, fixture.store.read()!!.state)
+        } finally { release.countDown(); workers.shutdownNow(); page.close() }
     }
 
     @Test fun forgetInvalidatesOtherControllerAndStaleConnectCannotResurrectAfterClearOrReplacement() {
@@ -617,21 +709,127 @@ class TwitchCatalogSessionTest {
         } finally { release.countDown(); workers.shutdownNow() }
     }
 
-    @Test fun backgroundDuringRefreshLeavesNoOldPairToRetryAndReconnectRequiredOnResume() {
-        val fixture = Fixture(); fixture.connect(); val session = fixture.session()
-        val entered = CountDownLatch(1); val release = CountDownLatch(1); val workers = Executors.newSingleThreadExecutor()
+    // #1618: from the marker on only a Forget or another record stops it.
+    @Test fun aRefreshThatBeganFinishesAfterTheAppLeavesCancelCloseOrAnInterruptedCaller() {
+        for (ending in listOf("leave", "cancel", "close", "interrupt")) for (atValidation in listOf(false, true)) {
+            val label = "$ending, validating $atValidation"
+            val fixture = Fixture(); fixture.connect()
+            val maintenance = TwitchCatalogMaintenanceCoordinator(fixture.store, { fixture.requests.transport() },
+                { fixture.ownerMatches }, wallMs = { fixture.clock.wall }, monotonicMs = { fixture.clock.mono })
+            fun open() = TwitchCatalogSession(fixture.store, { fixture.requests.transport() }, { fixture.clock.wall },
+                { fixture.clock.mono }, { fixture.ownerMatches }, maintenance)
+            val session = open()
+            val entered = CountDownLatch(1); val release = CountDownLatch(1)
+            fun hold() { entered.countDown(); check(release.await(5, TimeUnit.SECONDS)) }
+            fixture.requests.validate = {
+                if (it == "initial-access") DeviceAuthResponse(401, emptyMap()) else { if (atValidation) hold(); validation() }
+            }
+            fixture.requests.refresh = { if (!atValidation) hold(); token() }
+            val workers = Executors.newSingleThreadExecutor()
+            try {
+                val work = workers.submit<TwitchCatalogSessionResult> { session.validate() }
+                assertTrue(label, entered.await(5, TimeUnit.SECONDS))
+                val closes = fixture.requests.closes.get()
+                when (ending) {
+                    "leave" -> session.setForeground(false)
+                    "cancel" -> session.cancelCheck()
+                    "close" -> session.close()
+                    else -> work.cancel(true)
+                }
+                assertEquals(label, closes, fixture.requests.closes.get())
+                release.countDown()
+                open().use { assertEquals(label, TwitchCatalogSessionState.CONNECTED, it.validate().summary.state) }
+                assertEquals(label, "rotated-access", fixture.store.read()!!.credentials!!.accessToken)
+                assertEquals(label, 1, fixture.requests.refreshes.get())
+            } finally { release.countDown(); workers.shutdownNow(); session.close() }
+        }
+    }
+
+    @Test fun forgetWinsOverARefreshThatMayNotBeStopped() {
+        val fixture = Fixture(); fixture.connect(); val session = fixture.session(); val other = fixture.session()
+        val entered = CountDownLatch(1); val release = CountDownLatch(1); val workers = Executors.newFixedThreadPool(2)
         fixture.requests.validate = { DeviceAuthResponse(401, emptyMap()) }
         fixture.requests.refresh = { entered.countDown(); check(release.await(5, TimeUnit.SECONDS)); token() }
         try {
             val work = workers.submit<TwitchCatalogSessionResult> { session.validate() }
-            assertTrue(entered.await(5, TimeUnit.SECONDS)); session.setForeground(false)
-            assertTrue(fixture.requests.closes.get() >= 2)
-            release.countDown(); assertNull(work.get(5, TimeUnit.SECONDS).lease)
-            session.setForeground(true)
-            assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, session.validate().summary.state)
-            assertEquals(TwitchCatalogGrantState.REFRESHING, fixture.store.read()!!.state)
-            assertEquals(1, fixture.requests.refreshes.get())
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            other.invalidate()
+            val forgotten = workers.submit<TwitchCatalogSessionResult> { other.forget() }
+            release.countDown()
+            assertNull(work.get(5, TimeUnit.SECONDS).lease)
+            assertEquals(TwitchCatalogSessionState.MISSING, forgotten.get(5, TimeUnit.SECONDS).summary.state)
+            assertEquals(TwitchCatalogGrantState.CLEARED, fixture.store.read()!!.state)
+            assertFalse(fixture.holds("rotated-access"))
         } finally { release.countDown(); workers.shutdownNow() }
+    }
+
+    @Test fun aPageThatStoppedWaitingForARefreshCanForgetItsPair() {
+        val fixture = Fixture(); fixture.connect(); val page = fixture.session()
+        assertEquals(TwitchCatalogSessionState.UNVERIFIED, page.readSummary().state)
+        fixture.requests.validate = { if (it == "initial-access") DeviceAuthResponse(401, emptyMap()) else validation() }
+        assertNotNull(fixture.session().validate().lease)
+        page.invalidate()
+        assertEquals(TwitchCatalogSessionState.MISSING, page.forget().summary.state)
+        assertEquals(TwitchCatalogGrantState.CLEARED, fixture.store.read()!!.state)
+    }
+
+    @Test fun aRefreshHasItsOwnThirtySecondsAfterASlowValidation() {
+        val fixture = Fixture(); fixture.connect()
+        fixture.requests.validate = {
+            if (it == "initial-access") { fixture.clock.advance(29_000); DeviceAuthResponse(401, emptyMap()) } else validation()
+        }
+        fixture.requests.refresh = { fixture.clock.advance(29_000); token() }
+        assertEquals(TwitchCatalogSessionState.CONNECTED, fixture.session().validate().summary.state)
+        assertEquals("rotated-access", fixture.store.read()!!.credentials!!.accessToken)
+    }
+
+    // Cancel stops one consumer's check; another that waits keeps it.
+    @Test fun cancellingOneCheckKeepsTheLeaseAndNeverFailsAnotherCheck() {
+        for (joined in listOf(false, true)) {
+            val fixture = Fixture(); fixture.connect()
+            val maintenance = TwitchCatalogMaintenanceCoordinator(fixture.store, { fixture.requests.transport() },
+                { fixture.ownerMatches }, wallMs = { fixture.clock.wall }, monotonicMs = { fixture.clock.mono })
+            fun open() = TwitchCatalogSession(fixture.store, { fixture.requests.transport() }, { fixture.clock.wall },
+                { fixture.clock.mono }, { fixture.ownerMatches }, maintenance)
+            val session = open(); val other = open()
+            val lease = session.validate().lease!!
+            val entered = CountDownLatch(1); val release = CountDownLatch(1); val workers = Executors.newFixedThreadPool(2)
+            fixture.requests.validate = { entered.countDown(); release.await(5, TimeUnit.SECONDS); validation() }
+            fixture.requests.onClose = { if (!joined) release.countDown() }
+            try {
+                val wanted = java.util.concurrent.atomic.AtomicBoolean(true)
+                val work = workers.submit<TwitchCatalogSessionResult> { session.validate(force = true, wanted = wanted::get) }
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                val waiting = if (joined) java.util.concurrent.FutureTask { other.validate() } else null
+                // It waits for the check under way.
+                waiting?.let { task -> Thread(task).apply { start(); while (state != Thread.State.TIMED_WAITING) Thread.sleep(1) } }
+                val before = fixture.requests.validations.get()
+                wanted.set(false); session.cancelCheck()
+                assertNull(work.get(5, TimeUnit.SECONDS).lease)
+                assertTrue(session.isCurrent(lease))
+                assertEquals(TwitchCatalogSessionState.CONNECTED, session.readSummary().state)
+                release.countDown()
+                if (waiting != null) {
+                    assertEquals(TwitchCatalogSessionState.CONNECTED, waiting.get(5, TimeUnit.SECONDS).summary.state)
+                    assertEquals(before, fixture.requests.validations.get())
+                } else assertEquals(TwitchCatalogSessionState.CONNECTED, other.validate().summary.state)
+                assertEquals(0, fixture.requests.refreshes.get())
+            } finally { release.countDown(); workers.shutdownNow(); session.close(); other.close() }
+        }
+    }
+
+    // An interrupted Connect leaves its replaced token beside the new pair.
+    @Test fun aCheckRevokesTheTokenAnInterruptedConnectLeft() {
+        val fixture = Fixture(); fixture.connect()
+        fixture.store.commitConnection(fixture.store.beginConnection(), TwitchCatalogReplacement(
+            TwitchCatalogCredentials("second-access", "second-refresh", 7_200_000L),
+            TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), 7_200_000L), 7_200_000L))!!
+        assertEquals("initial-access", fixture.store.retiringAccessToken())
+        val session = fixture.session()
+        assertEquals(TwitchCatalogSessionState.CONNECTED, session.validate().summary.state)
+        assertEquals(1, fixture.requests.revoked.size); assertNull(fixture.store.retiringAccessToken())
+        session.validate(force = true)
+        assertEquals(1, fixture.requests.revoked.size)
     }
 
     @Test fun corruptionAndClockRollbackNeverIssueLeaseOrOverwriteUnrelatedDataAndAllSecretObjectsAreRedacted() {
@@ -753,13 +951,21 @@ class TwitchCatalogSessionTest {
                     else fixture.memory.onRead = { fixture.memory.onRead = {}; loseAdmission() }
                 }
             }
-            val refused = session.onUnauthorized(old)
-            assertNull(refused.lease)
-            // A rollback first seen after publication leaves the new pair for
-            // the next validation's rollback check, which requires reconnect.
-            if (seam != 5) assertNotEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
+            val result = session.onUnauthorized(old)
             assertEquals(1, fixture.requests.refreshes.get())
-            assertNull(fixture.session().validate().lease); assertEquals(1, fixture.requests.refreshes.get())
+            if (seam == 1) {
+                assertNull(result.lease)
+                assertNotEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
+                assertNull(fixture.session().validate().lease)
+            } else {
+                // Saved, the new pair is kept, however late that was (#1618).
+                assertEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
+                assertEquals("rotated-access", fixture.store.read()!!.credentials!!.accessToken)
+                assertEquals(seam % 2 == 0, result.lease != null)
+                // A clock rolled back before the save is the next check's to find.
+                assertEquals(seam % 2 == 0, fixture.session().validate().lease != null)
+            }
+            assertEquals(1, fixture.requests.refreshes.get())
         }
     }
 
@@ -780,7 +986,7 @@ class TwitchCatalogSessionTest {
             val expired = if (deferredFactory) {
                 delayFactory = true; session.onUnauthorized(old)
             } else session.maintainExpected(TwitchCatalogMaintenanceOrigin(old.grant), true, {},
-                { fixture.clock.mono += 30_000 }, {})
+                { fixture.clock.mono += 30_000 }, {}, {})
             assertNull(expired.lease); assertEquals(TwitchCatalogAuthFailure.EXPIRED, expired.summary.failure)
             assertEquals(1, fixture.requests.validations.get())
             assertEquals(if (deferredFactory) 0 else 1, fixture.requests.refreshes.get())
@@ -900,8 +1106,9 @@ class TwitchCatalogSessionTest {
                 assertEquals(started + 1000, accepted.lease!!.deadlineMs)
             } else {
                 assertEquals(TwitchCatalogAuthFailure.EXPIRED, accepted.summary.failure); assertNull(accepted.lease)
-                assertEquals(TwitchCatalogGrantState.RECONNECT, fixture.store.read()!!.state)
-                assertNull(fixture.store.read()!!.credentials)
+                // Saved, it is kept, and the next check refreshes it.
+                assertEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
+                assertEquals("rotated-access", session.validate().lease!!.accessToken)
             }
         }
     }
@@ -981,8 +1188,10 @@ class TwitchCatalogSessionTest {
             val expired = fixture.session().validate()
             assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, expired.summary.state)
             assertEquals(TwitchCatalogAuthFailure.EXPIRED, expired.summary.failure); assertNull(expired.lease)
-            assertEquals(TwitchCatalogGrantState.RECONNECT, fixture.store.read()!!.state)
-            assertNull(fixture.store.read()!!.credentials)
+            // The pair is kept, and its refresh token still works (#1618).
+            assertEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
+            fixture.requests.validate = { validation() }
+            assertEquals("rotated-access", fixture.session().validate().lease!!.accessToken)
         }
         // Replace the pair while the expired tightening operation is unwinding.
         val fixture = Fixture(); fixture.connectUnknown(); fixture.requests.validate = { validation(seconds = 1) }
@@ -1040,7 +1249,7 @@ class TwitchCatalogSessionTest {
         }
     }
 
-    @Test fun postWriteTimedOutRefreshCanImmediatelyForgetOnlyItsOwnedMarkerWithoutSummaryOrReopen() {
+    @Test fun lateSavedRefreshIsKeptAndCanImmediatelyForgetOnlyItsOwnPairWithoutSummaryOrReopen() {
         for (externalReplacement in listOf(false, true)) {
             val fixture = Fixture(); val original = fixture.connectUnknown()
             fixture.requests.validate = { validation(seconds = 0) }
@@ -1051,12 +1260,10 @@ class TwitchCatalogSessionTest {
                     fixture.memory.onWrite = {}; fixture.clock.mono += 30_000
                 }
             }
-            val expired = session.onUnauthorized(old)
-            assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, expired.summary.state)
-            assertEquals(TwitchCatalogAuthFailure.EXPIRED, expired.summary.failure); assertNull(expired.lease)
-            val marker = fixture.store.read()!!
-            assertEquals(TwitchCatalogGrantState.RECONNECT, marker.state); assertNull(marker.credentials)
-            assertNotEquals(original.generation, marker.generation)
+            val late = session.onUnauthorized(old)
+            assertEquals(TwitchCatalogSessionState.CONNECTED, late.summary.state)
+            assertEquals("rotated-access", late.lease!!.accessToken)
+            assertNotEquals(original.generation, fixture.store.read()!!.generation)
             val newer = if (externalReplacement) fixture.connectUnknown() else null
             val bytes = fixture.memory.bytes!!.copyOf()
             session.invalidate()
@@ -1073,7 +1280,7 @@ class TwitchCatalogSessionTest {
         }
     }
 
-    @Test fun postWriteOwnerRefusalStillStopsWhileRetainingOnlyItsExactSecretlessReceipt() {
+    @Test fun postWriteOwnerRefusalStillStopsAndKeepsTheSavedPair() {
         val fixture = Fixture(); fixture.connectUnknown()
         fixture.requests.validate = { validation(seconds = 0) }
         val session = fixture.session(); val old = session.validate().lease!!
@@ -1085,11 +1292,11 @@ class TwitchCatalogSessionTest {
         }
         val refused = session.onUnauthorized(old)
         assertNull(refused.lease); assertEquals(TwitchCatalogSessionState.SUPERSEDED, refused.summary.state)
-        assertEquals(TwitchCatalogGrantState.RECONNECT, fixture.store.read()!!.state)
-        assertNull(fixture.store.read()!!.credentials)
+        assertEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
+        assertEquals("rotated-access", fixture.store.read()!!.credentials!!.accessToken)
     }
 
-    @Test fun postWriteRolledBackRefreshCanForgetItsOwnedRotationMarkerWithoutAdoptingExternalReplacement() {
+    @Test fun postWriteRolledBackRefreshCanForgetItsOwnPairWithoutAdoptingExternalReplacement() {
         listOf(false, true).forEach { externalReplacement ->
             val fixture = Fixture(); val original = fixture.connectUnknown()
             fixture.requests.validate = { validation(seconds = 0) }
@@ -1098,22 +1305,14 @@ class TwitchCatalogSessionTest {
             fixture.memory.onWrite = {
                 if (String(fixture.memory.bytes!!, Charsets.ISO_8859_1).contains("rotated-access")) {
                     fixture.clock.wall = original.savedAtMs!! - 1
-                    fixture.memory.onWrite = if (externalReplacement) {
-                        {
-                            fixture.memory.onWrite = {}
-                            newer = fixture.connectUnknown()
-                        }
-                    } else ({})
+                    fixture.memory.onWrite = {}
                 }
             }
             val expired = session.onUnauthorized(old)
-            // An external replacement supersedes this operation's outcome.
-            if (externalReplacement) assertEquals(TwitchCatalogSessionState.SUPERSEDED, expired.summary.state)
-            else {
-                assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, expired.summary.state)
-                assertEquals(TwitchCatalogAuthFailure.EXPIRED, expired.summary.failure)
-            }
+            assertEquals(TwitchCatalogSessionState.SUPERSEDED, expired.summary.state)
             assertNull(expired.lease)
+            // Another sign-in, once the refresh no longer writes.
+            if (externalReplacement) { fixture.clock.wall = original.savedAtMs!!; newer = fixture.connectUnknown() }
             val current = fixture.store.read()!!
             assertNotEquals(original.generation, current.generation)
             val bytes = fixture.memory.bytes!!.copyOf()
@@ -1126,8 +1325,7 @@ class TwitchCatalogSessionTest {
                 assertEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
                 assertArrayEquals(bytes, fixture.memory.bytes)
             } else {
-                assertEquals(TwitchCatalogGrantState.RECONNECT, current.state)
-                assertNull(current.credentials)
+                assertEquals(TwitchCatalogGrantState.READY, current.state)
                 assertEquals(TwitchCatalogSessionState.MISSING, forgotten.summary.state)
                 assertEquals(TwitchCatalogGrantState.CLEARED, fixture.store.read()!!.state)
             }
@@ -1174,9 +1372,15 @@ class TwitchCatalogSessionTest {
     @Test fun reconnectRevokesTheReplacedAccessTokenAndForgetRevokesEvenWhenTwitchRefuses() {
         val fixture = Fixture(); fixture.connect()
         fixture.session().use { session ->
-            session.beginConnection()
+            val attempt = session.beginConnection()
+            assertTrue(fixture.requests.revoked.isEmpty())
+            val accepted = session.accept(TwitchCatalogAuthorizationResult.Approved(
+                TwitchCatalogCredentials("connected-access", "connected-refresh", 7200_000L),
+                TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), 7200_000L),
+                fixture.clock.mono + 7200_000L, fixture.clock.mono), attempt)
+            assertEquals(TwitchCatalogSessionState.CONNECTED, accepted.summary.state)
             assertEquals(listOf("initial-access"), fixture.requests.revoked.toList())
-            assertFalse(fixture.holds("initial-access"))
+            assertFalse(fixture.holds("initial-access")); assertTrue(fixture.holds("connected-access"))
         }
         val other = Fixture(); other.connect()
         other.requests.revoke = { throw IOException("fixture revoke failure") }

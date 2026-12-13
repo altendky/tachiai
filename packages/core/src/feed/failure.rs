@@ -77,6 +77,11 @@ pub struct PlayerFailure {
 /// unspecified, 1001 remote, 1002 behind the live window, 1003 timeout, 2000
 /// unspecified I/O, 2001 connection failed, 2002 connection timeout; every
 /// other code is `Other`.
+///
+/// `LiveStreamMissing` is an unspecified I/O failure whose cause is known: a
+/// live stream's playlist or segment answered 404
+/// ([`crate::live_stream_missing`]). Only the text tells it apart; recovery
+/// takes it as `IoUnspecified` (#1639).
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PlayerFailureCategory {
@@ -87,6 +92,7 @@ pub enum PlayerFailureCategory {
     IoUnspecified,
     IoConnectionFailed,
     IoConnectionTimeout,
+    LiveStreamMissing,
     Other,
 }
 
@@ -169,8 +175,19 @@ impl FeedFailure {
         }
     }
 
+    /// The player failure's category, as recovery takes it.
     pub(crate) fn player_category(&self) -> Option<PlayerFailureCategory> {
-        self.player.map(|player| player.category)
+        self.player.map(|player| match player.category {
+            PlayerFailureCategory::LiveStreamMissing => PlayerFailureCategory::IoUnspecified,
+            category => category,
+        })
+    }
+
+    fn live_stream_missing(&self) -> bool {
+        self.reason == FeedFailureReason::PlayerFailed
+            && self
+                .player
+                .is_some_and(|player| player.category == PlayerFailureCategory::LiveStreamMissing)
     }
 }
 
@@ -341,7 +358,8 @@ pub fn feed_recovery_action(failure: FeedFailure) -> Option<FeedRecoveryAction> 
                 | P::Timeout
                 | P::IoUnspecified
                 | P::IoConnectionFailed
-                | P::IoConnectionTimeout,
+                | P::IoConnectionTimeout
+                | P::LiveStreamMissing,
             ) => Some(FeedRecoveryAction::Retry),
             Some(P::Other) => None,
         },
@@ -396,8 +414,10 @@ pub struct FeedFailureMessage {
 
 /// The structured text for a failure. `viewer` selects the viewer pane's
 /// shorter wording for a player behind the live window and for network
-/// failures. `checked_at_epoch_ms` is given for an off-air channel refusal
-/// (#557) that names when it was last checked.
+/// failures. A player that failed because its live stream is missing has the
+/// text of a missing stream with its status, not the player's (#1639).
+/// `checked_at_epoch_ms` is given for an off-air channel refusal (#557) that
+/// names when it was last checked.
 #[export]
 pub fn feed_failure_message(
     failure: FeedFailure,
@@ -410,6 +430,14 @@ pub fn feed_failure_message(
         player_code: None,
         checked_at_epoch_ms,
     };
+    if failure.live_stream_missing() {
+        return FeedFailureMessage {
+            http_status: Some(404),
+            ..plain(FeedFailureLine::Reason {
+                reason: FeedFailureReason::MediaNotFound,
+            })
+        };
+    }
     if viewer {
         if failure.reason == FeedFailureReason::PlayerFailed
             && failure.player_category() == Some(PlayerFailureCategory::BehindLiveWindow)

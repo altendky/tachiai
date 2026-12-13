@@ -7,31 +7,32 @@ public actor TwitchAccounts: TwitchAccess {
     private let records: RecordStore
     private let exchange: any TwitchOAuthExchange
     private let clock: AccountClock
-    private let policy: TwitchUpkeepPolicy
+    private let background: BackgroundTime
     private var accounts: [String: TwitchAccount] = [:]
     private var foreground = false
 
-    public init(records: RecordStore, exchange: any TwitchOAuthExchange) {
-        self.init(records: records, exchange: exchange, clock: .device, policy: TwitchUpkeepPolicy())
+    public init(records: RecordStore, exchange: any TwitchOAuthExchange, background: BackgroundTime) {
+        self.init(records: records, exchange: exchange, clock: .device, background: background)
     }
 
-    init(records: RecordStore, exchange: any TwitchOAuthExchange, clock: AccountClock, policy: TwitchUpkeepPolicy) {
+    init(records: RecordStore, exchange: any TwitchOAuthExchange, clock: AccountClock, background: BackgroundTime = .none) {
         self.records = records
         self.exchange = exchange
         self.clock = clock
-        self.policy = policy
+        self.background = background
     }
 
     func account(_ instance: String) -> TwitchAccount {
         if let account = accounts[instance] { return account }
         let account = TwitchAccount(
             grants: TwitchGrantStore(instance: instance, records: records, wallMs: clock.wallMs), exchange: exchange,
-            clock: clock, policy: policy, foreground: foreground)
+            clock: clock, background: background, foreground: foreground)
         accounts[instance] = account
         return account
     }
 
-    /// Whether the app is on screen. Away, no account is checked.
+    /// Whether the app is on screen. Away, no account is checked, and only a
+    /// refresh that has begun goes on.
     public func setForeground(_ value: Bool) async {
         foreground = value
         for account in accounts.values { await account.setForeground(value) }

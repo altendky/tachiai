@@ -316,20 +316,22 @@ reconnecting, and Reconnect and Forget revoke as on Android, clearing the
 retiring token whether or not Twitch confirmed. The order of all of it is the
 core's (`twitch_upkeep_apply`,
 [#1605](https://github.com/altendky/tachiai/issues/1605)), which Android's
-session also drives. These earlier differences remain, without a recorded
-approval; the first three can decide whether a sign-in is lost
-([#1618](https://github.com/altendky/tachiai/issues/1618)), and the last three
-are inputs to that shared order:
+session and the iPhone's account also drive. Every platform keeps a sign-in in
+the same cases
+([user decisions, 2026-12-13](https://github.com/altendky/tachiai/issues/1618#issuecomment-7674281161)):
+Reconnect replaces the old pair only with an accepted new one, a refresh that
+has begun finishes although its caller cancels or leaves the app, and its 30
+seconds count from taking the refresh lock until the new pair is accepted, with
+a saved pair always kept. The mechanisms differ:
 
-- **Reconnect** replaces Android's old pair when it starts and the web's and
-  desktop's when the new sign-in is accepted, so cancelling it there restores
-  the old account.
-- **A refresh in flight** is stopped on Android when its session leaves the
-  foreground; the web and desktop let a sent refresh finish.
-- **A refresh's 30 seconds** count on Android from the start of the check,
-  including its validation, until the new pair is handed out, and a pair saved
-  too late is given up. On the web and desktop they count from taking the
-  refresh lock until the new pair is accepted, and a saved pair is kept.
+- **Reconnect** writes nothing on Android and the iPhone until Twitch accepted
+  the new sign-in, whose pair then replaces the record in one write. The web and
+  desktop first write the old record again, which takes its revision, and once
+  more when the sign-in fails.
+- **A refresh after leaving the app** runs on in Android's process until the
+  system freezes or ends it, and on the iPhone in the background time iOS gives
+  (`beginBackgroundTask`, tens of seconds). A refresh too slow for that is lost
+  and needs reconnecting, which the user accepted.
 - **A forgotten access token** stays in Android's cleared record until its
   revocation was attempted, so an interrupted Forget leaves it for the next
   Connect or Forget. The web and desktop store nothing of it and revoke it
@@ -337,10 +339,10 @@ are inputs to that shared order:
   forgotten again, and removing a provider instance forgets its account with
   it. Interrupted there, the token is gone without a revocation, which is
   never reported as confirmed.
-- **A token an interrupted Reconnect left** beside the new pair is revoked and
-  dropped by the next check on the web and desktop, and by the next Reconnect
-  or Forget on Android. If the pair needs a refresh first, either drops it
-  without a revocation.
+
+A token an interrupted Reconnect left beside the new pair is revoked and
+dropped by the next check, or dropped without a revocation if the pair needs a
+refresh first.
 
 As on Android, Connect
 replaces a record the model cannot read; reads keep it. Unlike Android, they
@@ -375,10 +377,11 @@ tools, because those pages do not exist there yet. Providers cannot be added,
 deleted, renamed or reordered, and ABEMA's row does not open. A Twitch
 provider's page has no name editing, Connection, text settings or Find streams,
 and its streams are reordered from their menu, not by dragging. Its viewer has
-no frame text or Setup pages, its Playback status and Quality are disabled, a
-Timing step goes back only as far as a live feed's history and builds no further
-delay, and a failed feed is retried only by hand. These
-are temporary gaps of an unfinished app
+no frame text or Setup pages, its Quality is disabled, a Timing step goes back
+only as far as a live feed's history and builds no further delay, marks on a
+live feed are not found again by a later viewer, which applies the offset in
+seconds, and a failed feed is retried only by hand. These are temporary gaps of
+an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
 differences. Stored records follow
 Android's `AndroidPrivateSecretStore`, with each key as a Keychain item instead
@@ -387,15 +390,13 @@ leaves the Keystore. A write also refuses to replace a record whose key is gone.
 
 One process owns an instance's Twitch account there, so its checks, Connect and
 Forget take turns in memory, where Android also locks a file against its other
-processes. It passes Android's inputs to `twitch_upkeep_apply`: the same time
-limit, no revocation of a leftover token at a check, and a Forget whose cleared
-record keeps its token until it is revoked. Leaving the app stops a check as on
-Android, so a refresh already sent then needs reconnecting
-([#1618](https://github.com/altendky/tachiai/issues/1618)). Android's Cancel also
-stops a check's request. Here the request goes on, and the next check waits for
-its answer. A sign-in whose polls cannot reach Twitch goes on polling at
-Twitch's interval for up to 30 seconds (`TwitchSignInEvent::PollUnreached`),
-where Android's ends.
+processes. As on Android, a Forget's cleared record keeps its token until it is
+revoked, and Cancel or leaving the app stops a check's request unless it has
+begun a refresh. Callers who ask for the same account together make their checks
+one after another here and share one check on Android; cancelling one never
+fails another's. On both, a sign-in whose polls cannot reach Twitch goes on
+polling at Twitch's interval for up to 30 seconds, but not past its code's
+expiry (`TwitchSignInEvent::PollUnreached`).
 
 It plays a feed with AVPlayer, where Android uses Media3. The core reads
 AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).
@@ -875,7 +876,15 @@ differ:
   HTTP 503."), as the browser's ABEMA frame already did (user decision on
   2026-12-08, [#1348](https://github.com/altendky/tachiai/issues/1348)).
   Before, Android and the browser's Twitch player reported the player
-  failure there too. Android's players take
+  failure there too. A live channel's 404, on a playlist or a segment, says
+  "The stream could not be found. A live channel may be offline. HTTP 404."
+  on Android and the iPhone (`live_stream_missing`, user decision on
+  2026-12-13, [#1639](https://github.com/altendky/tachiai/issues/1639)), as
+  ABEMA's does in the browser and the desktop app. There Twitch's still says
+  that the video player could not continue, which the decision does not cover.
+  Recovery takes it as the player failure it was before
+  (`PlayerFailureCategory::LiveStreamMissing`). A replay's 404 keeps the player
+  failure's text on Android and the iPhone. Android's players take
   the rule as Media3's load error policy (`CoreMediaRetryPolicy`), which
   ends the feed itself rather than when a renderer runs out of data. The
   browser's request plugins (ABEMA's policy and Twitch's transport) retry

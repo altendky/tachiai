@@ -229,7 +229,8 @@ can perform due work.
 The check starts up to five minutes before the proof deadline, with half the
 verified span used for shorter lifetimes. Its original 30-second budget includes
 dispatcher delay, owner/storage checks, HTTP, cleanup and publication, and is
-also capped by the original proof deadline. Late or rolled-back clocks cannot
+also capped by the original proof deadline; a refresh has its own 30 seconds
+since #1618. Late or rolled-back clocks cannot
 restart either budget. Ordinary expected-origin validation is distinct from an
 unauthorized-response refresh; timer work shares the existing serialized path
 without inventing an auth rejection or consent request. A validation status other
@@ -246,7 +247,8 @@ its original deadline;
 after expiry, new access needs validation through a normal consumer action.
 Failed ownership or cleanup admission blocks access earlier.
 Foreground withdrawal, Forget, route/owner
-replacement and final detachment cancel stale authority. Uncertain cleanup
+replacement and final detachment cancel stale authority; a refresh that has
+begun still saves its pair, except after a Forget (#1618). Uncertain cleanup
 retains the original resources and blocks publication or reuse.
 
 Providers adopts already-published private receipts on its guarded worker and
@@ -295,7 +297,17 @@ the old pair is replaced by a durable refresh-in-progress marker under the
 instance's process and file lock. The replacement token must validate the expected
 user, client and scope before atomic pair rotation. A lost response, process death,
 failed commit or interrupted single-use refresh requires reconnect; the old refresh
-token is not retried. Stale unauthorized callbacks cannot revoke a replacement lease.
+token is not retried. A refresh that has begun finishes although its viewer or page
+cancels or the app leaves the foreground, within 30 seconds of taking the lock, and a
+saved pair is kept. Its requests keep the route it began with, and only Forget or
+another saved record stops it: no later check of the viewer or its route does
+([user decision, 2026-12-13](https://github.com/altendky/tachiai/issues/1618#issuecomment-7674281161)).
+Until a Connect's new sign-in is accepted, the saved account stays as it was.
+After the user cancels a check, the provider's page shows the saved account and
+its streams without asking Twitch
+([#1618](https://github.com/altendky/tachiai/issues/1618#issuecomment-7676132071)).
+It checks the account again when the user returns to the page, chooses Validate
+or retries a list that needs the account. Stale unauthorized callbacks cannot revoke a replacement lease.
 
 ## Forget and recovery
 

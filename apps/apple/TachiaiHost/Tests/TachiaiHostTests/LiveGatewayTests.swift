@@ -80,9 +80,11 @@ final class LiveGatewayTests: XCTestCase {
         provider.stop()
     }
 
-    private func started(maxBytes: Int64 = liveCacheLimits().maxBytes, keys: HlsKeys = .refused) async throws -> (LiveGateway, URL) {
+    private func started(
+        maxBytes: Int64 = liveCacheLimits().maxBytes, live: Bool = true, keys: HlsKeys = .refused
+    ) async throws -> (LiveGateway, URL) {
         let port = source.port
-        let gateway = LiveGateway(source, maxBytes: maxBytes, keys: keys) { address, request in
+        let gateway = LiveGateway(source, maxBytes: maxBytes, live: live, keys: keys) { address, request in
             address.host == "127.0.0.1" && address.port == port && (request == .key) == address.path.hasPrefix("/key")
         }
         return (gateway, try await gateway.start())
@@ -173,10 +175,23 @@ final class LiveGatewayTests: XCTestCase {
         XCTAssertEqual(body.text, "low 1")
     }
 
+    /// A replay's 404 says nothing about a live channel, as on Android.
+    func testOnlyALiveStreamIsSaidToBeMissing() async throws {
+        provider.refuse(404)
+        for (live, cause) in [(true, PlayerFailureCategory.liveStreamMissing), (false, .ioUnspecified)] {
+            let (gateway, entry) = try await started(live: live)
+            defer { gateway.close() }
+            let gone = await refused(entry)
+            XCTAssertTrue(gone)
+            XCTAssertEqual(gateway.failure?.reason, .playerFailed)
+            XCTAssertEqual(gateway.failure?.player?.category, cause)
+        }
+    }
+
     /// A replay keeps no history, and its initializations are the gateway's
     /// own addresses too.
     func testAReplayOfFragmentedMP4() async throws {
-        let (replay, entry) = try await started(maxBytes: 0)
+        let (replay, entry) = try await started(maxBytes: 0, live: false)
         defer { replay.close() }
         for name in ["init-a", "0", "init-b", "1"] { provider.answer("/\(name).mp4", name) }
         provider.answer("/live.m3u8", """

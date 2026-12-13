@@ -140,15 +140,17 @@ final class PhoneAccountUITests: XCTestCase {
         add.tap()
         let actions = app.buttons["Provider actions: Twitch 2"]
         XCTAssertTrue(actions.waitForExistence(timeout: 10))
-        app.buttons["Reorder provider: Twitch 2"].tap()
+        actions.tap()
         app.buttons["Move earlier"].tap()
         for _ in 0..<25 where actions.frame.minY > other.frame.minY { usleep(200_000) }
         XCTAssertLessThan(actions.frame.minY, other.frame.minY)
         _ = capture(app, "Providers, two accounts")
-        // The row is held and dragged below the other one.
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Twitch 2'")).firstMatch
-        XCTAssertTrue(row.wait(for: \.isEnabled, toEqual: true, timeout: 10))
-        row.press(forDuration: 1, thenDragTo: other, withVelocity: .slow, thenHoldForDuration: 0.5)
+        // The handle at the row's end drags it below the other one.
+        XCTAssertTrue(actions.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        func handle(_ row: XCUIElement) -> XCUICoordinate {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.maxX - 30, dy: row.frame.midY))
+        }
+        handle(actions).press(forDuration: 0.3, thenDragTo: handle(other), withVelocity: .slow, thenHoldForDuration: 0.5)
         for _ in 0..<25 where actions.frame.minY < other.frame.minY { usleep(200_000) }
         XCTAssertGreaterThan(actions.frame.minY, other.frame.minY)
         actions.tap()

@@ -22,7 +22,6 @@ struct ProvidersPage: View {
     private var title: String { settingsText(line: .providers).render() }
 
     var body: some View {
-        // A list, whose rows the system lets the user drag.
         List {
             Group {
                 if let message = list.message { Text(message) }
@@ -40,7 +39,7 @@ struct ProvidersPage: View {
                     .onMove { from, offset in
                         if let index = from.first { list.drop(rows[index].id, before: offset) }
                     }
-                    .moveDisabled(!list.actions)
+                    .moveDisabled(rows.count < 2)
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                     ForEach(list.additions) { addition in
                         ActionButton(title: addition.title) { list.add(addition) }
@@ -59,6 +58,8 @@ struct ProvidersPage: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 0)
+        // Each row always has the system's handle, which reorders it.
+        .environment(\.editMode, .constant(.active))
         .page(title)
         // An accepted change holds the page until it is saved.
         .navigationBarBackButtonHidden(list.changing)
@@ -89,28 +90,22 @@ private struct ProviderRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Menu {
-                Button(settingsText(line: .moveEarlier).render()) { list.move(row.id, by: -1) }
-                    .disabled(index == 0)
-                Button(settingsText(line: .moveLater).render()) { list.move(row.id, by: 1) }
-                    .disabled(index == count - 1)
-            } label: {
-                IconLabel(icon: "line.3.horizontal")
-            }
-            .disabled(!list.actions || count < 2)
-            .accessibilityLabel(settingsText(line: .reorderProvider(name: row.primary)).render())
-            .accessibilityValue(settingsText(line: .listPosition(index: Int64(index), count: Int64(count))).render())
             Button(action: open) { ProviderRowText(row: row) }
                 .buttonStyle(.plain)
                 .accessibilityHint(row.action)
                 .disabled(!list.actions || !row.opens)
             Menu {
+                Button(settingsText(line: .moveEarlier).render()) { list.move(row.id, by: -1) }
+                    .disabled(index == 0)
+                Button(settingsText(line: .moveLater).render()) { list.move(row.id, by: 1) }
+                    .disabled(index == count - 1)
                 Button(settingsText(line: .deleteEllipsis).render(), role: .destructive, action: delete)
             } label: {
                 IconLabel(icon: "ellipsis")
             }
             .disabled(!list.actions)
             .accessibilityLabel(settingsText(line: .providerActions(name: row.primary)).render())
+            .accessibilityValue(settingsText(line: .listPosition(index: Int64(index), count: Int64(count))).render())
         }
         .frame(minHeight: 72)
     }

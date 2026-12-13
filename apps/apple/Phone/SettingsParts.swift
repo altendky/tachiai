@@ -22,7 +22,7 @@ extension View {
 /// A section's heading with its help and, before that, its action.
 struct SettingsSection<Action: View>: View {
     let title: String
-    let help: String
+    let help: String?
     @ViewBuilder var action: Action
 
     var body: some View {
@@ -34,14 +34,14 @@ struct SettingsSection<Action: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
                 action
-                SettingsHelp(title: title, text: help)
+                if let help { SettingsHelp(title: title, text: help) }
             }
         }
     }
 }
 
 extension SettingsSection where Action == EmptyView {
-    init(title: String, help: String) {
+    init(title: String, help: String? = nil) {
         self.init(title: title, help: help) { EmptyView() }
     }
 }
@@ -65,7 +65,7 @@ struct SettingsHelp: View {
 /// A secondary action shown as its text (Android's `TextButton`).
 struct TextAction: View {
     @Environment(\.isEnabled) private var enabled
-    let line: SettingsLine
+    let title: String
     var icon: String?
     let action: () -> Void
 
@@ -73,12 +73,18 @@ struct TextAction: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 if let icon { Image(systemName: icon) }
-                Text(settingsText(line: line).render())
+                Text(title)
             }
             .foregroundStyle(enabled ? Palette.primary : Palette.muted)
             .frame(minHeight: 48)
             .contentShape(Rectangle())
         }
+    }
+}
+
+extension TextAction {
+    init(line: SettingsLine, icon: String? = nil, action: @escaping () -> Void) {
+        self.init(title: settingsText(line: line).render(), icon: icon, action: action)
     }
 }
 

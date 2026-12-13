@@ -1,0 +1,116 @@
+import XCTest
+
+#if os(iOS)
+/// The Routes page, with records that end with the launch (`-test-accounts`)
+/// and configurations of routes that do not exist. Nothing connects.
+final class PhoneRoutesUITests: XCTestCase {
+    @MainActor
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    private func tap(_ button: String, _ app: XCUIApplication) {
+        let button = app.buttons[button]
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        button.tap()
+    }
+
+    /// A line of the page that holds `text`.
+    @MainActor
+    private func line(_ text: String, _ app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    @MainActor
+    private func save(_ name: String, _ app: XCUIApplication) {
+        XCTAssertTrue(line("Private keys and credentials: hidden", app).waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Save route"].isEnabled)
+        let field = app.textFields["Route name"]
+        field.tap()
+        field.typeText(name)
+        capture(app, "Routes, preview")
+        tap("Save route", app)
+        XCTAssertTrue(app.staticTexts["Connection saved locally. It is not connected or tested."].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testImportingNamingAndDeletingRoutes() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "dark", "-test-accounts", "none"]
+        app.launch()
+        tap("Routes", app)
+        XCTAssertTrue(app.staticTexts["Ready to import. Nothing is connected automatically."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["No saved routes."].exists)
+        for action in ["Set up Proton", "Set up Windscribe", "Import file (fallback)"] {
+            XCTAssertTrue(app.buttons[action].isEnabled, action)
+        }
+        capture(app, "Routes")
+
+        // Typed in.
+        tap("Paste / enter manually", app)
+        let entry = app.secureTextFields.firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Preview import"].isEnabled)
+        entry.tap()
+        entry.typeText("socks5://viewer:secret@192.0.2.2:1080")
+        capture(app, "Routes, manual entry")
+        tap("Preview import", app)
+        XCTAssertTrue(line("Endpoint: 192.0.2.2:1080", app).waitForExistence(timeout: 10))
+        save("Second", app)
+        XCTAssertTrue(line("Second · SOCKS5 proxy", app).exists)
+
+        // Pasted, with its line breaks.
+        func key(_ byte: UInt8) -> String { Data(repeating: byte, count: 32).base64EncodedString() }
+        UIPasteboard.general.string = """
+            [Interface]
+            PrivateKey = \(key(1))
+            Address = 10.64.0.2/32
+            DNS = 10.64.0.1
+
+            [Peer]
+            PublicKey = \(key(9))
+            AllowedIPs = 0.0.0.0/0
+            Endpoint = 192.0.2.1:51820
+            """
+        tap("Paste / enter manually", app)
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        entry.tap()
+        let paste = app.descendants(matching: .any)["Paste"].firstMatch
+        for _ in 0..<3 where !paste.exists {
+            entry.press(forDuration: 1.2)
+            _ = paste.waitForExistence(timeout: 3)
+        }
+        paste.tap()
+        tap("Preview import", app)
+        XCTAssertTrue(line("Endpoint: 192.0.2.1:51820", app).waitForExistence(timeout: 10))
+        save("Tokyo", app)
+        XCTAssertTrue(line("Tokyo · WireGuard", app).exists)
+        capture(app, "Routes, saved")
+
+        // Deleting asks first.
+        tap("Delete Second", app)
+        XCTAssertTrue(app.alerts["Delete route?"].waitForExistence(timeout: 5))
+        capture(app, "Routes, delete")
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertTrue(line("Second · SOCKS5 proxy", app).exists)
+        tap("Delete Second", app)
+        app.alerts.buttons["Delete"].tap()
+        XCTAssertTrue(app.staticTexts["Local connection deleted."].waitForExistence(timeout: 10))
+        XCTAssertFalse(line("Second · SOCKS5 proxy", app).exists)
+
+        // Kept for the next visit, here from Providers.
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("Providers", app)
+        let routes = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Routes'")).firstMatch
+        XCTAssertTrue(routes.waitForExistence(timeout: 10))
+        capture(app, "Providers, with Routes")
+        routes.tap()
+        XCTAssertTrue(line("Tokyo · WireGuard", app).waitForExistence(timeout: 10))
+    }
+}
+#endif

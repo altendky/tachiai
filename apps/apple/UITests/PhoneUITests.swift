@@ -43,7 +43,7 @@ final class PhoneUITests: XCTestCase {
             for feed in ["A", "B"] {
                 XCTAssertTrue(app.descendants(matching: .any)["Twitch: no stream selected for feed \(feed)"].exists)
             }
-            for (action, enabled) in [("Routes", false), ("Providers", true), ("Watch", false)] {
+            for (action, enabled) in [("Routes", true), ("Providers", true), ("Watch", false)] {
                 XCTAssertTrue(app.buttons[action].exists, action)
                 XCTAssertEqual(app.buttons[action].isEnabled, enabled, action)
             }
@@ -63,7 +63,10 @@ final class PhoneUITests: XCTestCase {
 
         let licensed = app.staticTexts["Tachiai is licensed under MIT OR Apache-2.0, at your option."]
         XCTAssertTrue(licensed.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["tachiai-core-licenses"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["routebridge-licenses"].waitForExistence(timeout: 10))
+        for notice in ["WIREGUARD-MIT.txt", "GVISOR-Apache-2.0.txt", "GO-BSD-3-Clause.txt", "BTREE-Apache-2.0.txt"] {
+            XCTAssertTrue(app.buttons[notice].exists, notice)
+        }
         _ = try capture(app, "Licenses")
 
         app.buttons["LICENSE-MIT"].tap()

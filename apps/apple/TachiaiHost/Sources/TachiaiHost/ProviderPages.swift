@@ -8,6 +8,8 @@ import TachiaiCore
 public final class ProviderPages {
     public let accounts: TwitchAccounts
     public let picker: PickerModel
+    /// The Routes page.
+    public let routes: RoutesModel
 
     private let records: RecordStore
     private let exchange: any TwitchExchange
@@ -22,6 +24,7 @@ public final class ProviderPages {
         self.records = records
         exchange = api
         wallMs = clock.wallMs
+        routes = RoutesModel(records: records)
         picker = PickerModel(
             records: records,
             live: LiveStatuses(wallMs: wallMs) { [wallMs] in

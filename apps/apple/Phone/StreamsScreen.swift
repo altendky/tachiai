@@ -4,6 +4,7 @@ import TachiaiHost
 
 /// A page opened from the streams screen.
 enum Page: Hashable {
+    case routes
     case providers
     /// A Twitch instance's page.
     case provider(String)
@@ -12,8 +13,7 @@ enum Page: Hashable {
 }
 
 /// The streams screen (Android's `PrototypeSourcePicker`), the pages opened
-/// from it, and the viewer in its place while playing. Routes has no page yet
-/// (#1607).
+/// from it, and the viewer in its place while playing.
 struct StreamsScreen: View {
     private static let providers: ProviderPages = {
         #if DEBUG
@@ -51,6 +51,12 @@ struct StreamsScreen: View {
             Self.providers.picker.visible(front, watching: viewer != nil)
             if front { await Self.providers.picker.refresh() }
         }
+        // A route's configuration, opened or shared in another app.
+        .onOpenURL { file in
+            guard file.isFileURL else { return }
+            Self.providers.routes.open(file)
+            if pages.last != .routes { pages = [.routes] }
+        }
         #if DEBUG
         .onAppear { if let viewing = Viewing.test { watch(viewing) } }
         #endif
@@ -69,7 +75,9 @@ struct StreamsScreen: View {
             streams
                 .navigationDestination(for: Page.self) { page in
                     switch page {
-                    case .providers: ProvidersPage(pages: Self.providers) { pages.append(.provider($0)) }
+                    case .routes: RoutesPage(model: Self.providers.routes)
+                    case .providers:
+                        ProvidersPage(pages: Self.providers, routes: { pages.append(.routes) }) { pages.append(.provider($0)) }
                     case .provider(let instance): TwitchPage(page: Self.providers.page(instance)) { pages = [.providers] }
                     case .licenses: LicensesPage()
                     case .notice(let path, let label): NoticePage(path: path, label: label)
@@ -123,8 +131,7 @@ struct StreamsScreen: View {
 
     private func actions(_ picker: PickerState) -> some View {
         HStack(spacing: 8) {
-            ActionButton(title: settingsText(line: .routes).render()) {}
-                .disabled(true)
+            ActionButton(title: settingsText(line: .routes).render()) { pages.append(.routes) }
             ActionButton(title: settingsText(line: .providers).render()) { pages.append(.providers) }
                 .disabled(!picker.setupReady)
             Spacer(minLength: 0)

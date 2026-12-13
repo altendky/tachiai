@@ -249,7 +249,7 @@ final class LiveGatewayTests: XCTestCase {
     func testKeysPassThroughWhereTheyAreAllowed() async throws {
         let (keyed, entry) = try await started(keys: .aes128)
         defer { keyed.close() }
-        let keys = ["first key 16 byt", "other key 16 byt"]
+        let keys = ["first test key 1", "other test key 2"]
         for (number, key) in keys.enumerated() {
             provider.answer("/key\(number)", key)
             provider.answer("/\(number).mpegts", "segment \(number)")

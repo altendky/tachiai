@@ -1,0 +1,130 @@
+{
+  "function": "live_gateway_retry_ms",
+  "description": "When an app's live gateway makes a failed request again (#1630), as Android's players do; none when the feed fails.",
+  "cases": [
+    {
+      "name": "no answer",
+      "input": {
+        "request": "manifest",
+        "failure": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 1
+      },
+      "expected": 0
+    },
+    {
+      "name": "no answer, later",
+      "input": {
+        "request": "media",
+        "failure": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 4
+      },
+      "expected": 3000
+    },
+    {
+      "name": "no answer, at last",
+      "input": {
+        "request": "media",
+        "failure": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 7
+      },
+      "expected": null
+    },
+    {
+      "name": "a server error",
+      "input": {
+        "request": "manifest",
+        "failure": {
+          "kind": "answered",
+          "httpStatus": 503
+        },
+        "failedAttempts": 2
+      },
+      "expected": 1000
+    },
+    {
+      "name": "a refusal",
+      "input": {
+        "request": "manifest",
+        "failure": {
+          "kind": "answered",
+          "httpStatus": 403
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "a missing stream",
+      "input": {
+        "request": "manifest",
+        "failure": {
+          "kind": "answered",
+          "httpStatus": 404
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "a body cut short",
+      "input": {
+        "request": "media",
+        "failure": {
+          "kind": "partialBody"
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "too large",
+      "input": {
+        "request": "media",
+        "failure": {
+          "kind": "tooLarge"
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "not admitted",
+      "input": {
+        "request": "media",
+        "failure": {
+          "kind": "notAdmitted"
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "encrypted",
+      "input": {
+        "request": "manifest",
+        "failure": {
+          "kind": "encrypted"
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "unsupported",
+      "input": {
+        "request": "manifest",
+        "failure": {
+          "kind": "unsupported"
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    }
+  ]
+}

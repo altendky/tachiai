@@ -1,0 +1,163 @@
+{
+  "function": "live_gateway_speed_add",
+  "description": "The measured speed of a live gateway's provider requests after one more transfer (#1630), as Media3's bandwidth meter keeps it.",
+  "cases": [
+    {
+      "name": "the first transfer",
+      "input": {
+        "speed": {
+          "transfers": []
+        },
+        "bytes": 1000000,
+        "elapsedMs": 1000,
+        "nowMs": 5000
+      },
+      "expected": {
+        "transfers": [
+          {
+            "bytes": 1000000,
+            "elapsedMs": 1000,
+            "endedMs": 5000,
+            "weight": 1000
+          }
+        ]
+      }
+    },
+    {
+      "name": "older transfers give way",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 900,
+              "bytes": 810000,
+              "elapsedMs": 6480,
+              "endedMs": 20000
+            },
+            {
+              "weight": 900,
+              "bytes": 810000,
+              "elapsedMs": 3240,
+              "endedMs": 24000
+            }
+          ]
+        },
+        "bytes": 1000000,
+        "elapsedMs": 2000,
+        "nowMs": 26000
+      },
+      "expected": {
+        "transfers": [
+          {
+            "bytes": 810000,
+            "elapsedMs": 6480,
+            "endedMs": 20000,
+            "weight": 100
+          },
+          {
+            "bytes": 810000,
+            "elapsedMs": 3240,
+            "endedMs": 24000,
+            "weight": 900
+          },
+          {
+            "bytes": 1000000,
+            "elapsedMs": 2000,
+            "endedMs": 26000,
+            "weight": 1000
+          }
+        ]
+      }
+    },
+    {
+      "name": "one of long ago stays until others take its place",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 10,
+              "bytes": 100,
+              "elapsedMs": 160,
+              "endedMs": 1000
+            }
+          ]
+        },
+        "bytes": 100,
+        "elapsedMs": 10,
+        "nowMs": 601000
+      },
+      "expected": {
+        "transfers": [
+          {
+            "bytes": 100,
+            "elapsedMs": 160,
+            "endedMs": 1000,
+            "weight": 10
+          },
+          {
+            "bytes": 100,
+            "elapsedMs": 10,
+            "endedMs": 601000,
+            "weight": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "a transfer without bytes is none",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 10,
+              "bytes": 100,
+              "elapsedMs": 160,
+              "endedMs": 1000
+            }
+          ]
+        },
+        "bytes": 0,
+        "elapsedMs": 10,
+        "nowMs": 2000
+      },
+      "expected": {
+        "transfers": [
+          {
+            "bytes": 100,
+            "elapsedMs": 160,
+            "endedMs": 1000,
+            "weight": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "nor one without time",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 10,
+              "bytes": 100,
+              "elapsedMs": 160,
+              "endedMs": 1000
+            }
+          ]
+        },
+        "bytes": 10,
+        "elapsedMs": 0,
+        "nowMs": 2000
+      },
+      "expected": {
+        "transfers": [
+          {
+            "bytes": 100,
+            "elapsedMs": 160,
+            "endedMs": 1000,
+            "weight": 10
+          }
+        ]
+      }
+    }
+  ]
+}

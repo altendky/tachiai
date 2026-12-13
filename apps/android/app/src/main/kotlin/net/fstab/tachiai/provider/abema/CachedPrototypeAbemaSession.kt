@@ -1,6 +1,7 @@
 package net.fstab.tachiai.provider.abema
 
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.core.AbemaBootstrapSlotAccount
 import net.fstab.tachiai.core.DiagnosticField
 import android.annotation.SuppressLint
 import android.content.Context

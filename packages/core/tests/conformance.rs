@@ -913,6 +913,7 @@ functions! {
     abema_series_structure(body_text, series_id, season_id, group_id) -> Result;
     abema_series_sections(body_text) -> Result;
     abema_series_contents(body_text) -> Result;
+    abema_series_chain_step(chain);
     abema_series_limits();
     abema_series_child_valid(series_id, id);
     abema_viewing_types_valid(viewing_types);
@@ -937,7 +938,7 @@ functions! {
     reveal_abema_bootstrap_media_token(body_text) -> Result;
     abema_bootstrap_region(page_text) -> Result;
     abema_bootstrap_channel(body_text, channel_id, configured, open) -> Result;
-    abema_bootstrap_slot(body_text, channel_id, slot_id, access, chase_authority_ids, premium_lapsed, now_ms) -> Result;
+    abema_bootstrap_slot(body_text, channel_id, slot_id, continuous, account, now_ms) -> Result;
     abema_bootstrap_program(body_text, episode_id, configured, now_ms) -> Result;
     abema_bootstrap_episode_source(url, episode_id, media_token);
     abema_bootstrap_channel_source(url, channel_id, media_token, modern, device_type_id);

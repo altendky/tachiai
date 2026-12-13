@@ -6,6 +6,8 @@ import { loadAbemaProviderCore, type AbemaProviderCore } from './abema-media-cor
 import { PlaybackFailureError } from './playback-failure';
 import { pageFailure } from './app-catalog-paging';
 
+type AbemaSeriesChain = Parameters<AbemaProviderCore['abemaSeriesChainStep']>[0];
+
 // A saved ABEMA series or exact season's episodes on the picker (#550), as
 // Android's AbemaSeriesChildrenCatalog: the content-list chain ABEMA's own
 // series page uses (#622), newest first, one fresh anonymous metadata guest
@@ -58,8 +60,9 @@ const failure = async (status: number | undefined) => {
   return abemaAppEpisodesFailure(kind === 'notFound' ? 'NOT_FOUND' : kind === 'rateLimited' ? 'RATE_LIMITED' : 'TEMPORARY');
 };
 
-// Only the reviewed chain, in order: on a first page the series structure and
-// the chosen group's sections, then that group's contents newest first.
+// Only the reviewed chain, in the shared core's order as Android's (#1554): on
+// a first page the series structure and the chosen group's sections, then
+// that group's contents newest first.
 export async function fetchAbemaAppSeriesPage(request: AbemaAppSeriesRequest, get: AbemaAppContentList): Promise<AbemaAppSeriesPage> {
   const core = await loadAbemaProviderCore();
   const document = async <T>(target: Parameters<AbemaProviderCore['abemaRequestUrl']>[0], parse: (body: string) => T): Promise<T> => {
@@ -71,18 +74,27 @@ export async function fetchAbemaAppSeriesPage(request: AbemaAppSeriesRequest, ge
     if (reply.status !== 200 || reply.body === undefined) throw await failure(reply.status);
     try { return parse(reply.body); } catch { throw new AppEpisodesError('TEMPORARY'); }
   };
-  let { seasonId, groupId, viewingTypes } = request, groups: { id: string; name: string }[] | undefined, seasonName: string | undefined;
-  if (viewingTypes === undefined) {
-    const structure = await document({ kind: 'seriesStructure', seriesId: request.seriesId },
-      body => core.abemaSeriesStructure(body, request.seriesId, request.seasonId ?? null, request.groupId ?? null));
-    seasonId = structure.seasonId ?? undefined; seasonName = structure.seasonName ?? undefined;
-    groupId = structure.groupId ?? undefined; groups = structure.groups;
-    viewingTypes = groupId === undefined || seasonId === undefined ? [] :
-      await document({ kind: 'seriesSections', groupId, seasonId }, body => core.abemaSeriesSections(body));
+  let chain: AbemaSeriesChain = { seasonId: request.seasonId ?? null, groupId: request.groupId ?? null,
+      viewingTypes: request.viewingTypes === undefined ? null : [...request.viewingTypes], structureRead: false },
+    groups: { id: string; name: string }[] | undefined, seasonName: string | undefined,
+    contents: { entries: AppEpisodeEntry[]; more: boolean } = { entries: [], more: false };
+  for (let next = core.abemaSeriesChainStep(chain); next.kind !== 'page'; next = core.abemaSeriesChainStep(chain)) {
+    if (next.kind === 'structure') {
+      const structure = await document({ kind: 'seriesStructure', seriesId: request.seriesId },
+        body => core.abemaSeriesStructure(body, request.seriesId, request.seasonId ?? null, request.groupId ?? null));
+      seasonName = structure.seasonName ?? undefined; groups = structure.groups;
+      chain = { seasonId: structure.seasonId ?? null, groupId: structure.groupId ?? null, viewingTypes: null, structureRead: true };
+    } else if (next.kind === 'sections') {
+      const { groupId, seasonId } = next;
+      chain = { ...chain, viewingTypes: await document({ kind: 'seriesSections', groupId, seasonId }, body => core.abemaSeriesSections(body)) };
+    } else {
+      const { groupId, seasonId, viewingTypes } = next;
+      contents = await document({ kind: 'seriesContents', groupId, seasonId, newest: true, offset: request.offset, viewingTypes },
+        body => { const page = core.abemaSeriesContents(body); return { entries: entriesOf(page), more: page.more }; });
+      break;
+    }
   }
-  const contents = !viewingTypes.length || groupId === undefined || seasonId === undefined ? { entries: [], more: false } :
-    await document({ kind: 'seriesContents', groupId, seasonId, newest: true, offset: request.offset, viewingTypes: [...viewingTypes] },
-      body => { const page = core.abemaSeriesContents(body); return { entries: entriesOf(page), more: page.more }; });
+  const seasonId = chain.seasonId ?? undefined, groupId = chain.groupId ?? undefined, viewingTypes = chain.viewingTypes ?? [];
   return { seriesId: request.seriesId, ...(seasonId !== undefined ? { seasonId } : {}), ...(seasonName !== undefined ? { seasonName } : {}),
     ...(groups ? { groups } : {}),
     ...(groupId !== undefined ? { groupId } : {}), viewingTypes, entries: contents.entries, more: contents.more };

@@ -274,35 +274,49 @@ pub enum AbemaBootstrapSlot {
     },
 }
 
+/// The slot authority a saved account hands the bootstrap: its Premium
+/// expiry (`None` without Premium) and its Chase candidate, the authorities
+/// with their expiry (`None` without one).
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AbemaBootstrapSlotAccount {
+    pub premium_expires_at_ms: Option<i64>,
+    pub chase_expires_at_ms: Option<i64>,
+    pub chase_authority_ids: Vec<String>,
+}
+
 /// `GET /v1/media/slots/{slotId}?include=payperview`, by
-/// [`crate::abema_slot_plan`]'s rules (`chase_authority_ids` are the
-/// account's unexpired Chase authorities, `None` without one;
-/// `premium_lapsed` that a continuous run's Premium has expired, which
-/// refuses only a slot not played live), each refusal naming its phase:
-/// another slot's answer is
-/// [`AbemaBootstrapReadError::Validation`] and malformed times
-/// [`AbemaBootstrapReadError::Refused`].
+/// [`crate::abema_slot_plan`]'s rules for a `continuous` run and the saved
+/// `account` (`None` for a guest), each refusal naming its phase: another
+/// slot's answer is [`AbemaBootstrapReadError::Validation`] and malformed
+/// times [`AbemaBootstrapReadError::Refused`]. As Android's driver: any
+/// Premium expiry grants Premium access; the Chase authorities count only
+/// before their expiry; and a continuous run's Premium that has expired by
+/// `now_ms` refuses a slot not played live.
 #[export]
 pub fn abema_bootstrap_slot(
     body_text: String,
     channel_id: String,
     slot_id: String,
-    access: AbemaSlotAccess,
-    chase_authority_ids: Option<Vec<String>>,
-    premium_lapsed: bool,
+    continuous: bool,
+    account: Option<AbemaBootstrapSlotAccount>,
     now_ms: i64,
 ) -> Result<AbemaBootstrapSlot, AbemaBootstrapReadError> {
     let root = reply::parse(&body_text, ANSWER).map_err(|_| AbemaBootstrapReadError::Validation)?;
-    let read = source::slot_plan(
-        &root,
-        &channel_id,
-        &slot_id,
-        access,
-        chase_authority_ids.as_deref(),
-        premium_lapsed,
-        now_ms,
-    )
-    .map_err(|refusal| refusal.bootstrap)?;
+    let premium = account
+        .as_ref()
+        .and_then(|account| account.premium_expires_at_ms);
+    let chase = account
+        .as_ref()
+        .filter(|account| account.chase_expires_at_ms.is_some_and(|at| at > now_ms))
+        .map(|account| account.chase_authority_ids.as_slice());
+    let access = AbemaSlotAccess {
+        continuous,
+        premium: premium.is_some(),
+    };
+    let lapsed = continuous && premium.is_some_and(|at| at <= now_ms);
+    let read = source::slot_plan(&root, &channel_id, &slot_id, access, chase, lapsed, now_ms)
+        .map_err(|refusal| refusal.bootstrap)?;
     Ok(match read {
         SlotRead::NotStarted { start_ms } => AbemaBootstrapSlot::NotStarted { start_ms },
         SlotRead::Linear => AbemaBootstrapSlot::Linear,

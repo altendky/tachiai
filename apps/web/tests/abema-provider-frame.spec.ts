@@ -6,7 +6,7 @@ import { feedFailureOf, type PlaybackFailure } from '../src/playback-failure';
 import type { TimingCore } from '../src/player';
 
 const origin = 'http://127.0.0.1:4201', frameOrigin = 'http://abema.localhost:4201';
-async function create(page: Page, options: { lifetimeMs?: number; delayMs?: number; owned?: boolean; hostBudgetMs?: number;
+async function create(page: Page, options: { lifetimeMs?: number; delayMs?: number; owned?: boolean; hostBudgetMs?: number; readinessMs?: number;
   app?: { episodeId: string; sourceId: string }; live?: { channelId: string; sourceId: string }; packetEpisode?: string; expiryMs?: number;
   ownership?: boolean; navigate?: boolean; mutateAfterBinding?: boolean; watch?: boolean; routed?: boolean } = {}) {
   if (options.navigate !== false) await page.goto('./');
@@ -51,8 +51,11 @@ async function create(page: Page, options: { lifetimeMs?: number; delayMs?: numb
       return packet;
     };
     const selected = options.live ?? options.app;
+    // A shorter readiness deadline than the core's, to see it end (#1554).
+    const readiness = options.readinessMs;
+    const timing = readiness === undefined ? core : { ...core, abemaPreparationLimits: () => ({ ...core.abemaPreparationLimits(), readinessMs: readiness }) };
     const own = (window as any).providerFrame = new AbemaProviderFrame(selected ? { id: selected.sourceId, kind: 'provider' } : { id: 'abema-replay-394-72_s10_p8529', kind: 'provider-diagnostic' },
-      core, () => { (window as any).providerChanges++; }, fresh, { lifetimeMs: options.lifetimeMs ?? 15000,
+      timing, () => { (window as any).providerChanges++; }, fresh, { lifetimeMs: options.lifetimeMs ?? 15000,
         ...(options.owned === false ? {} : { ownedFixture: true }), ...(options.app ? { scope: { mode: 'app', ...options.app } } : {}),
         ...(options.live ? { scope: { mode: 'live', ...options.live } } : {}),
         ...(options.ownership ? { signal: owner.signal.signal, current: () => owner.current } : {}),
@@ -182,6 +185,19 @@ test('fresh preparation consumes the original parent budget; late packets cannot
   await page.waitForTimeout(450);
   expect(await page.evaluate(() => ({ count: (window as any).freshCalls, state: (window as any).providerFrame.observe().state,
     frames: document.querySelectorAll('iframe').length }))).toEqual({ count: 1, state: 'disposed', frames: 0 });
+});
+
+test('a source preparation past the readiness deadline fails with preparation-timeout within the lifetime, as on Android', async ({ page }) => {
+  await create(page, { lifetimeMs: 15000, delayMs: 3000, readinessMs: 300 }); expect(await ready(page)).toBe('failed');
+  expect(await page.evaluate(() => ({ failure: (window as any).providerFrame.failure(), aborted: (window as any).freshAborted })))
+    .toEqual({ failure: { stage: 'timeout', phase: 'source', reason: 'preparation-timeout' }, aborted: true });
+});
+
+test('the readiness deadline ends when the protected media starts preparing', async ({ page }) => {
+  await create(page, { lifetimeMs: 15000, readinessMs: 2000 }); expect(await ready(page)).toBe('completed');
+  await page.waitForTimeout(2200);
+  expect(await page.evaluate(() => ({ failure: (window as any).providerFrame.failure(), state: (window as any).providerFrame.observe().state })))
+    .toEqual({ failure: undefined, state: 'ready' });
 });
 
 // One large fake-clock jump also fires Shaka's connection and stall timeouts

@@ -4,7 +4,8 @@
 //! `parseSeriesStructure`, `parseSeriesSections`, `parseSeriesContents`).
 //!
 //! Hosts request the URLs [`crate::abema_request_url`] builds and pass each
-//! 200 body. Only public identities, titles, lengths and names come out.
+//! 200 body, in the order [`abema_series_chain_step`] gives. Only public
+//! identities, titles, lengths and names come out.
 
 use super::reply::{self, Reach};
 use super::{AbemaResponseError, valid_id};
@@ -298,4 +299,68 @@ pub fn abema_series_contents(body_text: String) -> Result<AbemaSeriesContents, A
         items,
         more: rows.len() == PAGE,
     })
+}
+
+/// A series page's reads so far: the season and group (the request's, or the
+/// structure's once read), the viewing types (a continuation's, or the
+/// sections' once read; `None` until known) and whether the structure has
+/// been read.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AbemaSeriesChain {
+    pub season_id: Option<String>,
+    pub group_id: Option<String>,
+    pub viewing_types: Option<Vec<i32>>,
+    pub structure_read: bool,
+}
+
+/// The series chain's next read.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AbemaSeriesChainStep {
+    /// Read the series structure.
+    Structure,
+    /// Read the group's sections for its viewing types.
+    Sections { season_id: String, group_id: String },
+    /// Read one page of the group's contents.
+    Contents {
+        season_id: String,
+        group_id: String,
+        viewing_types: Vec<i32>,
+    },
+    /// Nothing more to read: the page has no contents.
+    Page,
+}
+
+/// The next read in Android's series chain (`AbemaMetadataRuntimeCoordinator`
+/// FETCH_SERIES): known viewing types go straight to the contents; otherwise
+/// the structure, then the sections when it names a season and group. The
+/// contents are read only with a season, a group and some viewing types.
+#[export]
+pub fn abema_series_chain_step(chain: AbemaSeriesChain) -> AbemaSeriesChainStep {
+    let AbemaSeriesChain {
+        season_id,
+        group_id,
+        viewing_types,
+        structure_read,
+    } = chain;
+    let (Some(season_id), Some(group_id)) = (season_id, group_id) else {
+        return match viewing_types {
+            None if !structure_read => AbemaSeriesChainStep::Structure,
+            _ => AbemaSeriesChainStep::Page,
+        };
+    };
+    match viewing_types {
+        None if !structure_read => AbemaSeriesChainStep::Structure,
+        None => AbemaSeriesChainStep::Sections {
+            season_id,
+            group_id,
+        },
+        Some(types) if types.is_empty() => AbemaSeriesChainStep::Page,
+        Some(viewing_types) => AbemaSeriesChainStep::Contents {
+            season_id,
+            group_id,
+            viewing_types,
+        },
+    }
 }

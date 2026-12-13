@@ -61,6 +61,8 @@ export class AbemaProviderFrame implements PlayerSession {
   private readonly owned: boolean;
   private deadline: number;
   private expiry: number;
+  // The source preparation's readiness deadline, from load (#1554).
+  private preparing = Infinity;
   private lastClock = performance.now();
   private lastWall = Date.now();
   private state: Observation['state'] = 'loading';
@@ -121,7 +123,8 @@ export class AbemaProviderFrame implements PlayerSession {
     Object.assign(this.surface.style, { border: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none' });
     this.arm(); this.ownerSignal?.addEventListener('abort', this.ownerRetired, { once: true });
   }
-  private arm() { clearTimeout(this.timer); this.timer = abemaAppTimer(Math.min(this.deadline - performance.now(), this.expiry - Date.now()), () => {
+  private arm() { clearTimeout(this.timer); this.timer = abemaAppTimer(Math.min(this.deadline - performance.now(), this.expiry - Date.now(),
+    this.phase === 'media' ? Infinity : this.preparing - performance.now()), () => {
     if (this.active()) this.arm();
   }); }
   private connected(): boolean {
@@ -148,8 +151,10 @@ export class AbemaProviderFrame implements PlayerSession {
     catch { this.fail(retired); return false; }
     const clock = performance.now(), wall = Date.now();
     // A prepared feed that reaches its viewing window or budget end is Android's
-    // playback limit; before that, its preparation deadline.
-    if (clock < this.lastClock || wall < this.lastWall || clock >= this.deadline || wall >= this.expiry) {
+    // playback limit; before that, its preparation deadline. Its source
+    // preparation also has Android's readiness deadline.
+    if (clock < this.lastClock || wall < this.lastWall || clock >= this.deadline || wall >= this.expiry ||
+      this.phase !== 'media' && clock >= this.preparing) {
       this.fail({ stage: 'timeout', phase: this.phase, reason: this.state === 'ready' ? 'playback-limit' : 'preparation-timeout' }); return false;
     }
     this.lastClock = clock; this.lastWall = wall;
@@ -208,6 +213,10 @@ export class AbemaProviderFrame implements PlayerSession {
     this.loading = (async () => {
       try {
         const beforeFresh = performance.now(), beforeFreshWall = Date.now();
+        // Android's readiness deadline (#1554): the source's preparation, until
+        // the protected media's own preparation starts, has the shared core's
+        // readiness time. The guest lifetime and packet deadline still apply.
+        this.preparing = beforeFresh + this.core.abemaPreparationLimits().readinessMs; this.arm();
         const value = await this.wait(this.fresh(this.lifetime.signal));
         // A live channel or slot packet names its licensed content instead of
         // a replay's episode, advertisement and protection (#885).

@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.core.AbemaBootstrapSlotAccount
 import net.fstab.tachiai.core.AbemaBootstrapReadException
 import net.fstab.tachiai.core.abemaAppVersion
 import org.json.JSONArray

@@ -141,9 +141,9 @@ closed and never goes out directly. A provider whose route is gone, changed or d
 not start sends nothing. Each route's `URLSession` has the proxy as its only way out, without
 failover. The bridge runs WireGuard, SOCKS5 and HTTP
 CONNECT. OpenVPN and OpenConnect need native libraries that are not built for
-iOS: the page does not name them and saves none, and leaves a stored one out of
-its list. The model reads such a file before it refuses it, so the message is
-either what the page takes instead or what is wrong with the file.
+iOS: the page saves none and leaves a stored one out of its list. Importing one
+says that it is not supported on this device yet
+([UX-036](../../docs/src/project/ux-variations.md)).
 
 The log's `TachiaiRouteEngine` lines name engines' starts and ends, counts and
 what the bridge refused, and never a key, host name or address. The tests run

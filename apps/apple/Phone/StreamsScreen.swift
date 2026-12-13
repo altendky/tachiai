@@ -22,7 +22,9 @@ struct StreamsScreen: View {
         #if DEBUG
         if Viewing.testAccounts != nil || Viewing.test != nil { return .test() }
         #endif
-        return ProviderPages(records: records, routes: routes, background: .phone)
+        let pages = ProviderPages(records: records, routes: routes, background: .phone)
+        if UIDevice.current.userInterfaceIdiom == .pad { pages.routes.platform = .ipad }
+        return pages
     }()
     private static let records = RecordStore(
         directory: .applicationSupportDirectory.appending(path: "records"), keys: KeychainRecordKeys())

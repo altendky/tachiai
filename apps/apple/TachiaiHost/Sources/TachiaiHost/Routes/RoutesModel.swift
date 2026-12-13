@@ -31,6 +31,8 @@ public final class RoutesModel {
     public private(set) var busy = false
     public private(set) var message: String?
 
+    /// The device whose name and wording the page uses.
+    @ObservationIgnored public var platform = RouteTextPlatform.iphone
     @ObservationIgnored private let saved: SavedRoutes
     @ObservationIgnored private let files: RouteFiles
     @ObservationIgnored private let importMs: Int64
@@ -50,6 +52,9 @@ public final class RoutesModel {
         self.files = files
         self.importMs = importMs
     }
+
+    /// The page's words on this device.
+    public func text(_ line: RouteSettingsLine) -> String { routeSettingsPlatformText(line: line, platform: platform).render() }
 
     /// What the page's help says, and the formats its entry field takes.
     public var help: String { routeImportHelpText(offered: SavedRoutes.kinds).render() }
@@ -123,7 +128,7 @@ public final class RoutesModel {
         message = nil
         let own = action
         importing = Task {
-            let result = await Self.admit(configuration)
+            let result = await Self.admit(configuration, on: platform)
             guard action == own else { return }
             busy = false
             importing = nil
@@ -140,14 +145,17 @@ public final class RoutesModel {
 
     private struct Refusal: Error { let text: String }
 
-    private nonisolated static func admit(_ configuration: @Sendable () async throws -> Data) async -> Result<Draft, Refusal> {
-        do {
-            let route = try SavedRoutes.admit(try await configuration())
-            return .success(Draft(route: route, details: details(parsedRouteInfo(route: route))))
-        } catch RouteImportError.Refused(let category, let detail) {
-            return .failure(Refusal(text: routeImportFailureText(category: category, detail: detail, offered: SavedRoutes.kinds).render()))
-        } catch {
+    private nonisolated static func admit(
+        _ configuration: @Sendable () async throws -> Data, on platform: RouteTextPlatform
+    ) async -> Result<Draft, Refusal> {
+        guard let read = try? await configuration() else {
             return .failure(Refusal(text: routeImportUnreadableText().render()))
+        }
+        do {
+            let route = try SavedRoutes.admit(read)
+            return .success(Draft(route: route, details: details(parsedRouteInfo(route: route))))
+        } catch {
+            return .failure(Refusal(text: SavedRoutes.refusal(error, of: read, on: platform).render()))
         }
     }
 

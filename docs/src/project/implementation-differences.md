@@ -404,9 +404,9 @@ expiry (`TwitchSignInEvent::PollUnreached`).
 Its routes ([#1640](https://github.com/altendky/tachiai/issues/1640)) run in the
 same Go route bridge as Android's, linked into the app. It runs WireGuard,
 SOCKS5 and HTTP CONNECT; OpenVPN and OpenConnect need native libraries that are
-not built for iOS, so the page's texts do not name them and the model refuses
-their files. One process owns the engines, where Android's playback process
-leases them from the main one. `route_engine_lease` decides when an engine is
+not built for iOS, so the model refuses their files, and the page says that the
+kind is not supported on the device yet ([UX-036](ux-variations.md)). One process
+owns the engines, where Android's playback process leases them from the main one. `route_engine_lease` decides when an engine is
 shared, and one nobody uses is closed after `route_engine_timings`' wait. A file
 opened or shared in another app is read in place; when that app can only hand
 over a copy, the copy is deleted once its import ends, or else when Routes opens
@@ -1724,7 +1724,8 @@ model's `route_import_failure_text`, Android's wording, on every platform, and
 the kinds' titles, the import field's label and the Routes help are the
 model's too (drift 28), naming the kinds the host offers. The desktop's message
 for a kind its build does not run (UX-016) stays its own wording, now the
-model's `route_kind_unavailable_text`. A failed save on the web or desktop
+model's `route_kind_unavailable_text`; the iPhone app's is its
+`route_import_kind_refusal_text` (UX-036). A failed save on the web or desktop
 shows Android's save failure whatever the store's category (#1379; a refused
 name showed its own message before). A file that cannot
 be read, or a preview that fails unexpectedly, shows Android's "Could not read

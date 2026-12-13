@@ -16,6 +16,14 @@ struct SavedRoutes: Sendable {
         try admitRouteImport(bytes: configuration, offered: kinds)
     }
 
+    /// Why `admit` refused a configuration. One of a kind this app does not run
+    /// is told apart from a faulty one, however it was imported.
+    static func refusal(_ error: any Error, of configuration: Data, on platform: RouteTextPlatform) -> Text {
+        guard case RouteImportError.Refused(let category, let detail) = error else { return routeImportUnreadableText() }
+        return routeImportKindRefusalText(bytes: configuration, offered: kinds, platform: platform)
+            ?? routeImportFailureText(category: category, detail: detail, offered: kinds)
+    }
+
     func list() async throws -> [RouteSummary] {
         Self.shown(try await inventory())
     }

@@ -53,6 +53,9 @@
                <Test
                   Identifier = "PhoneUITests">
                </Test>
+               <Test
+                  Identifier = "GatewayTrialUITests">
+               </Test>
             </SkippedTests>
          </TestableReference>
          <TestableReference

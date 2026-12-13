@@ -12,7 +12,7 @@ public final class GatewayTrial {
     /// What can be measured, in order. `long` takes seven minutes and
     /// `suspend` waits for the app to be left and opened again.
     public static let all = [
-        "direct", "window", "latency", "memory", "pause", "breaks", "listener", "quality", "quality2", "long", "suspend",
+        "direct", "window", "far", "latency", "memory", "pause", "breaks", "listener", "quality", "long", "suspend",
     ]
 
     public let player = AVPlayer()
@@ -35,6 +35,7 @@ public final class GatewayTrial {
     /// A distance behind live to report instead of the player's.
     private var held: Int64?
     private var stalls = 0
+    private let asked = Asked()
 
     /// `media` holds the clip; `report` is a file for the numbers, if wanted.
     public init(media: URL, report: URL? = nil) {
@@ -68,13 +69,13 @@ public final class GatewayTrial {
                 switch name {
                 case "direct": try await direct()
                 case "window": try await window()
+                case "far": try await far()
                 case "latency": try await latency()
                 case "memory": try await memory()
                 case "pause": try await pause()
                 case "breaks": try await breaks()
                 case "listener": try await listener()
-                case "quality": try await quality([.direct, .gateway, .limited])
-                case "quality2": try await quality([.paced, .single])
+                case "quality": try await quality()
                 case "long": try await long()
                 case "suspend": try await suspend()
                 default: note("unknown")
@@ -103,6 +104,8 @@ public final class GatewayTrial {
         self.held = held
         origin = try TrialOrigin(media: media, setup: setup, age: max(primed, 60))
         source = try await origin.start()
+        var options = options
+        options.asked = { [asked] address, held in asked.add(address, held) }
         let gateway = LiveGateway(.clip(source), options: options)
         self.gateway = gateway
         entry = try await gateway.start()
@@ -134,12 +137,13 @@ public final class GatewayTrial {
         return String(decoding: body, as: UTF8.self)
     }
 
-    private func load(_ address: URL, offset: Double = Double(twitchLiveTargetOffsetMs()) / 1000, peak: Double = 0) {
+    private func load(_ address: URL, offset: Double = Double(twitchLiveTargetOffsetMs()) / 1000, peak: Double = 0, ahead: Double = 0) {
         let item = AVPlayerItem(url: address)
         // As `AVFeedPlayer` sets a live feed.
         item.automaticallyPreservesTimeOffsetFromLive = false
         item.configuredTimeOffsetFromLive = CMTime(seconds: offset, preferredTimescale: 1000)
         item.preferredPeakBitRate = peak
+        item.preferredForwardBufferDuration = ahead
         stalls = 0
         player.replaceCurrentItem(with: item)
     }
@@ -175,7 +179,7 @@ public final class GatewayTrial {
     private var counts: String {
         guard let count = gateway?.read.counts else { return "no gateway" }
         return "playlists \(count.playlists), segments from memory \(count.fromMemory), fetched \(count.fetched), "
-            + "joined \(count.joined), recorded \(count.recorded), failed \(count.failed), refused \(count.refused), "
+            + "joined \(count.joined), recorded \(count.recorded), failed \(count.failed), abandoned \(count.abandoned), refused \(count.refused), "
             + "slowest rewrite \(Self.shown(count.slowestRewriteMs)) ms"
     }
 
@@ -299,7 +303,8 @@ public final class GatewayTrial {
             to: CMTime(seconds: target, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
         let landed = Date().timeIntervalSince(start)
         let off = dated.flatMap { player.currentItem?.currentDate()?.timeIntervalSince($0) }
-        try await until("\(what): seek \(finished ? "done" : "dropped") in \(Self.shown(landed)) s, clock off by "
+        let at = time
+        try await until("\(what): to \(Self.shown(target)), seek \(finished ? "done" : "dropped") in \(Self.shown(landed)) s at \(Self.shown(at)), clock off by "
             + "\(Self.shown(off)) s; playing") { player.timeControlStatus == .playing }
     }
 
@@ -333,13 +338,34 @@ public final class GatewayTrial {
         note(history)
     }
 
+    /// Whether a seek to the oldest points lands, where the history was
+    /// recorded in another quality and where it was not.
+    private func far() async throws {
+        for quality in ["480p", "1080p"] {
+            try await setUp(primed: 400, quality: quality, held: 360_000)
+            load(entry)
+            try await play()
+            try await watch("live", 4)
+            for margin in [2.0, 6, 20] {
+                _ = asked.take()
+                try await seek("\(margin) s inside", to: (range?.start.seconds ?? 0) + margin)
+                try await watch("\(quality) recorded, \(margin) s inside", 4)
+                note("asked for \(asked.take().prefix(8))")
+                try await seek("live again", to: range?.end.seconds ?? 0)
+                try await watch("live again", 2)
+            }
+        }
+    }
+
     /// How far behind live it plays, by target duration, hints and offset.
     private func latency() async throws {
-        for (target, hints, offset) in [(6, false, 6.0), (6, true, 6), (2, false, 6), (2, true, 6), (2, true, 1)] {
+        for (target, hints, offset) in [(6, false, 6.0), (6, true, 6), (2, false, 6), (2, true, 6), (2, true, 10)] {
             try await setUp(.init(targetDuration: target, hints: hints), options: .init(hints: hints))
+            // Enough for the best quality, with little to spare.
+            origin.limit(9_000_000)
             load(entry, offset: offset)
             try await play()
-            try await watch("target duration \(target) s, hints \(hints), asked \(offset) s", 10)
+            try await watch("target duration \(target) s, hints \(hints), asked \(offset) s", 14)
         }
     }
 
@@ -415,7 +441,7 @@ public final class GatewayTrial {
         try await gateway?.restartListener()
         try await watch("listener back on its port", 12, every: 6)
         gateway?.dropListener()
-        try await watch("no listener", 50, every: 10)
+        try await watch("no listener", 45, every: 15)
         try await gateway?.restartListener()
         let date = player.currentItem?.currentDate()
         try await watch("listener back on its port", 8)
@@ -431,32 +457,50 @@ public final class GatewayTrial {
         try await watch("a new item", 6)
     }
 
+    /// The segments asked for since they were last read, as a quality and a
+    /// number, with `*` for one held in memory.
+    private final class Asked: @unchecked Sendable {
+        private let lock = NSLock()
+        private var names: [String] = []
+        func add(_ address: URL, _ held: Bool) {
+            let name = address.deletingPathExtension().pathComponents.suffix(2).joined(separator: "/")
+            lock.withLock { names.append(name + (held ? "*" : "")) }
+        }
+        func take() -> [String] {
+            lock.withLock {
+                defer { names = [] }
+                return names
+            }
+        }
+    }
+
     @MainActor private final class Mutable {
         var value: Bool
         init(_ value: Bool) { self.value = value }
     }
 
-    private enum Arm: String { case direct, gateway, limited, paced, single }
+    private enum Arm: CaseIterable { case direct, gateway, short, limited }
 
     /// Which quality it picks over a 2.5 Mb/s connection, which carries 480p.
-    private func quality(_ arms: [Arm]) async throws {
-        for arm in arms {
-            try await setUp(options: .init(paced: arm == .paced), primed: 300, held: 360_000)
+    private func quality() async throws {
+        for arm in Arm.allCases {
+            try await setUp(primed: 300, held: 360_000)
             origin.limit(2_500_000)
             switch arm {
             case .direct: load(source)
-            case .single: load(playlists[2])
+            case .gateway: load(entry)
+            // Little is loaded ahead, so it goes on asking for held segments.
+            case .short: load(entry, ahead: 20)
             case .limited: load(entry, peak: 1_600_000)
-            case .gateway, .paced: load(entry)
             }
             try await play()
-            try await watch("\(arm), live", 16, every: 8)
+            try await watch("\(arm), live", 10)
             guard arm != .direct else { continue }
             try await seek("\(arm), 200 s back", to: (range?.end.seconds ?? 0) - 200)
             try await watch("\(arm), 200 s back", 16, every: 4)
             try await seek("\(arm), live", to: range?.end.seconds ?? 0)
-            try await watch("\(arm), live again", 16, every: 8)
-            note(counts)
+            try await watch("\(arm), live again", 24, every: 8)
+            note("\(counts); asked for last \(asked.take().suffix(12))")
         }
     }
 

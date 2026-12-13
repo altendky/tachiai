@@ -4,7 +4,8 @@ import Foundation
 /// One rendition of the trial's clip as an endless MPEG-TS stream of
 /// two-second segments. The file's four segments are repeated with their
 /// clocks and counters moved on, so that the repeats join up, and filled with
-/// null packets to the bitrate asked for.
+/// null packets to the bitrate asked for. Those carry noise, so that the
+/// memory they take cannot be compressed away.
 struct TransportClip: Sendable {
     /// One of the file's segments, filled, and what changes in a repeat.
     private struct Part {
@@ -18,7 +19,9 @@ struct TransportClip: Sendable {
 
     static let segmentSeconds = 2
     private static let packet = 188
-    private static let null = Data([0x47, 0x1F, 0xFF, 0x10]) + Data(repeating: 0xFF, count: 184)
+    private static let noise = (0..<512).map { _ in
+        Data([0x47, 0x1F, 0xFF, 0x10]) + Data((0..<184).map { _ in UInt8.random(in: 0...255) })
+    }
     private var parts: [Part] = []
     /// Packets that count, in the whole file, for each stream.
     private var counted: [Int: Int] = [:]
@@ -63,7 +66,7 @@ struct TransportClip: Sendable {
             part.bytes.append(contentsOf: raw[at..<at + packet])
             // The filling is spread between the packets.
             let due = (wanted - packets) * (index + 1) / packets
-            for _ in filled..<due { part.bytes.append(null) }
+            for filling in filled..<due { part.bytes.append(noise[filling % noise.count]) }
             filled = due
         }
         return part

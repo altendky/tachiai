@@ -36,9 +36,10 @@ public final class LiveGateway: @unchecked Sendable {
     struct Options: Sendable {
         /// Lists Twitch's low-latency hints as segments, as on Android.
         var hints = false
-        /// Serves held segments no faster than fetched ones arrive.
-        var paced = false
         var maxBytes = liveCacheLimits().maxBytes
+        /// Told each segment the player asks for, and whether it was held.
+        /// For this repository's clip only: an address is never logged.
+        var asked: (@Sendable (URL, Bool) -> Void)?
     }
 
     /// Why the gateway stopped serving.
@@ -54,6 +55,8 @@ public final class LiveGateway: @unchecked Sendable {
         var fetched = 0
         var recorded = 0
         var failed = 0
+        /// The player left before they were whole.
+        var abandoned = 0
         var refused = 0
         var slowestRewriteMs = 0.0
     }
@@ -64,7 +67,7 @@ public final class LiveGateway: @unchecked Sendable {
         var answers: [LoopbackServer.Answer] = []
         var recording: Bool
         var task: URLSessionTask?
-        let began = Date()
+        var abandoned = false
         init(recording: Bool) { self.recording = recording }
     }
 
@@ -90,8 +93,6 @@ public final class LiveGateway: @unchecked Sendable {
     private var refusal: Refusal?
     private var counts = Counts()
     private var lastRefresh: HlsRecorderRefresh?
-    /// How fast the provider's segments arrive, in bytes per second.
-    private var arrival: Double?
 
     public convenience init(_ source: Source) { self.init(source, options: Options()) }
 
@@ -260,16 +261,19 @@ public final class LiveGateway: @unchecked Sendable {
 
     private func segment(_ address: URL, _ answer: LoopbackServer.Answer) {
         let key = address.absoluteString
-        if let body = store.body(key) {
+        let held = store.body(key)
+        options.asked?(address, held != nil)
+        if let held {
             counts.fromMemory += 1
-            answer.begin(200, type: "video/mp2t", length: body.count)
-            if options.paced, let arrival { pace(body, at: arrival, answer) } else { answer.send(body); answer.finish() }
-            return
+            return answer.whole("video/mp2t", held)
         }
         answer.abandoned = { [weak self, weak answer] in
             guard let self, let flight = flights[key] else { return }
             flight.answers.removeAll { $0 === answer }
-            if flight.answers.isEmpty, !flight.recording { flight.task?.cancel() }
+            if flight.answers.isEmpty, !flight.recording {
+                flight.abandoned = true
+                flight.task?.cancel()
+            }
         }
         if let flight = flights[key] {
             counts.joined += 1
@@ -286,15 +290,6 @@ public final class LiveGateway: @unchecked Sendable {
         guard !data.isEmpty else { return }
         answer.begin(200, type: "video/mp2t", length: nil)
         answer.send(data)
-    }
-
-    private func pace(_ body: Data, at rate: Double, _ answer: LoopbackServer.Answer) {
-        let piece = max(16_384, Int(rate / 20))
-        guard !answer.over else { return }
-        answer.send(body.prefix(piece))
-        let rest = Data(body.dropFirst(piece))
-        guard !rest.isEmpty else { return answer.finish() }
-        queue.asyncAfter(deadline: .now() + Double(piece) / rate) { [weak self] in self?.pace(rest, at: rate, answer) }
     }
 
     private func record(_ addresses: [String]) {
@@ -331,11 +326,9 @@ public final class LiveGateway: @unchecked Sendable {
             switch result {
             case .success:
                 flight.answers.forEach { $0.finish() }
-                let rate = Double(flight.body.count) / max(0.001, Date().timeIntervalSince(flight.began))
-                arrival = arrival.map { $0 * 0.7 + rate * 0.3 } ?? rate
                 next = store.put(key, flight.body)
             case .failure(let failure):
-                counts.failed += 1
+                if flight.abandoned { counts.abandoned += 1 } else { counts.failed += 1 }
                 let status = if case .status(let status) = failure { status } else { 502 }
                 flight.answers.forEach { $0.fail(status) }
             }

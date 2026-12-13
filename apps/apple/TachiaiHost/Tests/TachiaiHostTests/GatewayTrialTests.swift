@@ -17,15 +17,15 @@ final class GatewayTrialTests: XCTestCase {
     }
 
     #if os(iOS)
+    func testPauses() async { await measure("pause") }
+    func testALostListener() async { await measure("listener") }
+    func testTheQualityPicked() async { await measure("quality") }
+    func testTheFarEnd() async { await measure("far") }
+    #else
     func testTheWindow() async { await measure("direct", "window") }
     func testTheDistanceBehindLive() async { await measure("latency") }
     func testMemory() async { await measure("memory") }
     func testBreaks() async { await measure("breaks") }
-    #else
-    func testPauses() async { await measure("pause") }
-    func testALostListener() async { await measure("listener") }
-    func testTheQualityPicked() async { await measure("quality") }
-    func testControllingTheQuality() async { await measure("quality2") }
     #endif
 }
 #endif

@@ -20,7 +20,7 @@ final class LiveServer: @unchecked Sendable {
     private let segments: [Data]
     private let queue = DispatchQueue(label: "live-server")
     private let listener: NWListener
-    private let began = Date()
+    private let began: Date
     private let lock = NSLock()
     private var ending = Ending.none
 
@@ -36,8 +36,10 @@ final class LiveServer: @unchecked Sendable {
     func finish() { lock.withLock { ending = .finished(first: now) } }
     func refuse(_ status: Int) { lock.withLock { ending = .refused(status) } }
 
-    init(window: Int = LiveServer.window) throws {
+    /// `first` is the window's oldest segment when it starts.
+    init(window: Int = LiveServer.window, first: Int = 0) throws {
         self.window = window
+        began = Date().addingTimeInterval(-Double(first))
         let media = try Data(contentsOf: TestMedia.directory.appending(path: "live.mpegts"))
         let playlist = try String(contentsOf: TestMedia.directory.appending(path: "live.m3u8"), encoding: .utf8)
         segments = playlist.split(separator: "\n").compactMap { line in

@@ -446,11 +446,12 @@ Comments, unknown tags and date ranges are left out. An advertisement in the
 stream is among its segments and plays as delivered. A Twitch playlist that asks
 for a key ends the feed, and so does any that uses byte ranges, variables or
 partial segments. Separate sound or subtitles are one more playlist of the
-gateway, without rewind history.
+gateway, without rewind history. Beside separate sound or another picture, the
+variants have none either, since the sound would not reach as far back.
 
 An advertisement that the player would have to load itself (an interstitial:
 `#EXT-X-DATERANGE` with `X-ASSET-URI`, `X-ASSET-LIST` or Apple's interstitial
-class) also ends a feed that goes through the gateway. The gateway does not
+or preload class) also ends a feed that goes through the gateway. The gateway does not
 serve it, and leaving it out would remove it. The viewer then says "This
 prototype cannot play the media format or provider configuration." and offers no
 Retry for that feed. On Android the same stream plays on without the

@@ -70,8 +70,8 @@ public final class LiveGateway: @unchecked Sendable {
     private var state = LiveGatewayState(
         recorder: HlsRecorderState(renditions: [], newestEndMs: nil, uses: 0, renditionCount: 0), targetDurationS: 0)
     private var playlists: [URL]
-    /// Those of separate sound, subtitles or another picture.
-    private var alternates: Set<URL> = []
+    /// What each of them is, once a playlist said so.
+    private var roles: [Int: LiveGatewayRole] = [:]
     private var listed: [Int: Listed] = [:]
     private var loads: [URL: Load] = [:]
     private var troubles: [URL: Trouble] = [:]
@@ -345,11 +345,11 @@ public final class LiveGateway: @unchecked Sendable {
         switch liveGatewayPlaylist(text: provider, keys: keys) {
         case .refused(let failure):
             return .failure(Refused(failure: failure))
-        case .renditions(let text, let references, let others):
-            alternates.formUnion(resolve(others) ?? [])
-            let names = resolve(references)?.map { address in
+        case .renditions(let text, let references, let roles):
+            let names = resolve(references).map { zip($0, roles) }?.map { address, role -> String in
                 let number = playlists.firstIndex(of: address) ?? playlists.endIndex
                 if number == playlists.endIndex { playlists.append(address) }
+                self.roles[number] = role
                 return base + "p\(number).m3u8"
             }
             guard let names, let served = hlsReplaceReferences(text: text, addresses: names) else { break }
@@ -357,14 +357,13 @@ public final class LiveGateway: @unchecked Sendable {
         case .segments(let text, let references, let producing):
             guard let addresses = resolve(references) else { break }
             let provided = addresses.map(\.absoluteString)
-            let alternate = alternates.contains(address)
             let listing = liveGatewayListing(
                 input: LiveGatewayListingInput(
-                    state: state, playlist: Int32(number), address: address.absoluteString, alternate: alternate,
+                    state: state, playlist: Int32(number), address: address.absoluteString, role: roles[number] ?? .whole,
                     text: text, uris: provided, cached: store.cached, retentionSpanMs: store.retentionSpanMs, base: base))
             state = listing.state
             guard let served = listing.text else { break }
-            if !alternate { lock.withLock { timeline = listing.timeline } }
+            if let newest = listing.timeline { lock.withLock { timeline = newest } }
             list(listing.segments, number: number, provided: provided, producing: Int(producing))
             if let publish = listing.publish { record(store.publish(publish, rendition: address.absoluteString)) }
             return .success(served)

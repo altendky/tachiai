@@ -24,7 +24,9 @@ use crate::provider::kotlin_space;
 const KEY_BYTES: i32 = 16;
 
 const START: [&str; 2] = ["TIME-OFFSET", "PRECISE"];
-const VARIANT: [&str; 13] = [
+/// `HDCP-LEVEL` and `ALLOWED-CPC` are the provider's rules for which outputs
+/// and devices may play a variant, so the player must see them.
+const VARIANT: [&str; 15] = [
     "BANDWIDTH",
     "AVERAGE-BANDWIDTH",
     "SCORE",
@@ -33,6 +35,8 @@ const VARIANT: [&str; 13] = [
     "RESOLUTION",
     "FRAME-RATE",
     "VIDEO-RANGE",
+    "HDCP-LEVEL",
+    "ALLOWED-CPC",
     "STABLE-VARIANT-ID",
     "AUDIO",
     "VIDEO",
@@ -104,8 +108,10 @@ pub(super) enum HlsAddress {
     Map,
     /// The key of the segments after it.
     Key,
-    /// The playlist of separate sound, subtitles or another picture.
+    /// The playlist of separate sound or another picture.
     Rendition,
+    /// The playlist of subtitles.
+    Subtitles,
 }
 
 /// A playlist's line, as it is written for the player.
@@ -189,7 +195,10 @@ fn with_attributes<'a>(
     let write = |attributes: &[(&str, &str)]| {
         attributes
             .iter()
-            .map(|(name, value)| format!("{name}={value}"))
+            .map(|(name, value)| match *name {
+                "NAME" => format!("NAME={}", name_without_addresses(value)),
+                name => format!("{name}={value}"),
+            })
             .collect::<Vec<_>>()
             .join(",")
     };
@@ -263,16 +272,33 @@ fn date(value: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || b"TtZz:+-. ".contains(&byte))
 }
 
+/// A rendition's `NAME` without the words that could be an address. It is for
+/// people, and the player only needs it to tell renditions apart.
+fn name_without_addresses(value: &str) -> String {
+    let words = unquoted(value).unwrap_or(value).split(' ');
+    let kept: Vec<&str> = words.filter(|word| !word.contains("//")).collect();
+    format!("\"{}\"", kept.join(" "))
+}
+
 /// Whether a date range has the player load something to play in between (an
-/// interstitial), which is how an advertisement outside the stream comes. One
-/// in the stream is among its segments, and its date range only marks it.
+/// interstitial), or beforehand for that, which is how an advertisement outside
+/// the stream comes. One in the stream is among its segments, and its date
+/// range only marks it.
 fn interstitial(list: &str) -> bool {
-    const CLASS: &str = "com.apple.hls.interstitial";
+    const CLASSES: [&str; 2] = ["com.apple.hls.interstitial", "com.apple.hls.preload"];
     attributes(list).map_or_else(
-        || list.contains("X-ASSET-") || list.contains(CLASS),
+        || {
+            ["X-ASSET-", "X-URI"]
+                .iter()
+                .chain(&CLASSES)
+                .any(|sign| list.contains(sign))
+        },
         |found| {
             found.iter().any(|(name, value)| {
-                name.starts_with("X-ASSET-") || (*name == "CLASS" && unquoted(value) == Some(CLASS))
+                name.starts_with("X-ASSET-")
+                    || *name == "X-URI"
+                    || (*name == "CLASS"
+                        && unquoted(value).is_some_and(|class| CLASSES.contains(&class)))
             })
         },
     )
@@ -319,9 +345,13 @@ pub(super) fn hls_line(line: &str) -> Option<HlsLine<'_>> {
             let found = only(&RENDITION)?;
             let addressed = found.iter().any(|(name, _)| *name == "URI");
             let kind = found.iter().find(|(name, _)| *name == "TYPE")?.1;
-            (!addressed || ["AUDIO", "VIDEO", "SUBTITLES"].contains(&kind))
-                .then(|| with_attributes(tag, &found, HlsAddress::Rendition))
-                .flatten()
+            let of = match kind {
+                "SUBTITLES" => HlsAddress::Subtitles,
+                "AUDIO" | "VIDEO" => HlsAddress::Rendition,
+                _ if addressed => return None,
+                _ => HlsAddress::Rendition,
+            };
+            with_attributes(tag, &found, of)
         }
         "#EXT-X-KEY" => key(tag, value),
         "#EXT-X-MAP" => {
@@ -487,6 +517,8 @@ mod tests {
             "SERVER-URI=\"{}\"",
             "X-ASSET-URI =\"{}\"",
             "NAME=\"{}\"",
+            "NAME=\"a {} b\"",
+            "LANGUAGE=\"{}\"",
             "KEYFORMATVERSIONS=URI=\"X\",URI=\"{}\"",
             "URI=\"X\",URI=\"{}\"",
             "URI=\"{}\",URI=\"X\"",

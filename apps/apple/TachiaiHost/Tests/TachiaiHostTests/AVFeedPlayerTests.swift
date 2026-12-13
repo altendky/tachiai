@@ -130,7 +130,7 @@ final class AVFeedPlayerTests: XCTestCase {
     func testAnEncryptedReplayThroughTheGateway() async throws {
         server = try LiveServer()
         let source = try await server.start()
-        let gateway = LiveGateway(server.encrypted, maxBytes: 0, live: false, keys: .aes128) { address, request in
+        let gateway = LiveGateway(server.serveEncrypted(), maxBytes: 0, live: false, keys: .aes128) { address, request in
             address.host == source.host && address.port == source.port && (request == .key) == address.path.hasPrefix("/key")
         }
         player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .replay, gateway: gateway), joint: nil)

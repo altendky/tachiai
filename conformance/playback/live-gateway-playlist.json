@@ -64,7 +64,9 @@
           "https://edge.example/a.m3u8"
         ],
         "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"chunked\",NAME=\"1080p60\",AUTOSELECT=YES,DEFAULT=YES\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,VIDEO=\"chunked\"\nhttps://edge.example/a.m3u8\n",
-        "alternates": []
+        "roles": [
+          "whole"
+        ]
       }
     },
     {
@@ -80,7 +82,10 @@
           "https://edge.example/b.m3u8"
         ],
         "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,CODECS=\"avc1.64002A,mp4a.40.2\",RESOLUTION=1920x1080,VIDEO=\"chunked\"\nhttps://edge.example/a.m3u8\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"audio_only\",NAME=\"Audio Only\",AUTOSELECT=NO,DEFAULT=NO\n#EXT-X-STREAM-INF:BANDWIDTH=230000,CODECS=\"mp4a.40.2,avc1.4D000C\"\nhttps://edge.example/b.m3u8\n",
-        "alternates": []
+        "roles": [
+          "whole",
+          "whole"
+        ]
       }
     },
     {
@@ -95,7 +100,9 @@
           "https://edge.example/s.m3u8"
         ],
         "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=160000,CODECS=\"mp4a.40.2\"\nhttps://edge.example/s.m3u8\n",
-        "alternates": []
+        "roles": [
+          "whole"
+        ]
       }
     },
     {
@@ -208,10 +215,11 @@
           "https://edge.example/audio.m3u8",
           "a.m3u8"
         ],
-        "alternates": [
-          "https://edge.example/audio.m3u8"
-        ],
-        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"a\",URI=\"https://edge.example/audio.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\na.m3u8\n"
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"a\",URI=\"https://edge.example/audio.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\na.m3u8\n",
+        "roles": [
+          "alternate",
+          "variant"
+        ]
       }
     },
     {
@@ -423,7 +431,9 @@
           "high.m3u8"
         ],
         "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000\nhigh.m3u8\n",
-        "alternates": []
+        "roles": [
+          "whole"
+        ]
       }
     },
     {
@@ -826,7 +836,9 @@
         "references": [
           "https://edge.example/a.m3u8"
         ],
-        "alternates": []
+        "roles": [
+          "whole"
+        ]
       }
     },
     {
@@ -985,6 +997,188 @@
         "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
         "references": [
           "7.ts"
+        ],
+        "producing": 0
+      }
+    },
+    {
+      "name": "a preload for an interstitial, keys refused",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-DATERANGE:ID=\"p\",CLASS=\"com.apple.hls.preload\",START-DATE=\"2026-11-25T12:00:00Z\",X-URI=\"https://provider.example/a.json\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "keys": "refused"
+      },
+      "expected": {
+        "failure": {
+          "kind": "unsupported"
+        },
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a preload's address without the class, keys refused",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-DATERANGE:ID=\"p\",X-URI=\"a.json\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "keys": "refused"
+      },
+      "expected": {
+        "failure": {
+          "kind": "unsupported"
+        },
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a preload that names nothing yet, keys refused",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-DATERANGE:ID=\"p\",CLASS=\"com.apple.hls.preload\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "keys": "refused"
+      },
+      "expected": {
+        "failure": {
+          "kind": "unsupported"
+        },
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a preload for an interstitial, keys aes128",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-DATERANGE:ID=\"p\",CLASS=\"com.apple.hls.preload\",START-DATE=\"2026-11-25T12:00:00Z\",X-URI=\"https://provider.example/a.json\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "failure": {
+          "kind": "unsupported"
+        },
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a preload's address without the class, keys aes128",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-DATERANGE:ID=\"p\",X-URI=\"a.json\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "failure": {
+          "kind": "unsupported"
+        },
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a preload that names nothing yet, keys aes128",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-DATERANGE:ID=\"p\",CLASS=\"com.apple.hls.preload\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "failure": {
+          "kind": "unsupported"
+        },
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "subtitles alone leave the variants whole",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"s\",NAME=\"ja\",URI=\"s.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,SUBTITLES=\"s\"\na.m3u8\n",
+        "keys": "refused"
+      },
+      "expected": {
+        "kind": "renditions",
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"s\",NAME=\"ja\",URI=\"s.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,SUBTITLES=\"s\"\na.m3u8\n",
+        "references": [
+          "s.m3u8",
+          "a.m3u8"
+        ],
+        "roles": [
+          "subtitles",
+          "whole"
+        ]
+      }
+    },
+    {
+      "name": "another picture and subtitles",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"v\",NAME=\"main\",DEFAULT=YES\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"v\",NAME=\"other\",URI=\"o.m3u8\"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"s\",NAME=\"ja\",URI=\"s.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,VIDEO=\"v\",SUBTITLES=\"s\"\na.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2,VIDEO=\"v\",SUBTITLES=\"s\"\nb.m3u8\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "kind": "renditions",
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"v\",NAME=\"main\",DEFAULT=YES\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"v\",NAME=\"other\",URI=\"o.m3u8\"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"s\",NAME=\"ja\",URI=\"s.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,VIDEO=\"v\",SUBTITLES=\"s\"\na.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2,VIDEO=\"v\",SUBTITLES=\"s\"\nb.m3u8\n",
+        "references": [
+          "o.m3u8",
+          "s.m3u8",
+          "a.m3u8",
+          "b.m3u8"
+        ],
+        "roles": [
+          "alternate",
+          "subtitles",
+          "variant",
+          "variant"
+        ]
+      }
+    },
+    {
+      "name": "the provider's rules for outputs and devices stay",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,HDCP-LEVEL=TYPE-1,ALLOWED-CPC=\"com.example:CP/1\"\na.m3u8\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "kind": "renditions",
+        "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,HDCP-LEVEL=TYPE-1,ALLOWED-CPC=\"com.example:CP/1\"\na.m3u8\n",
+        "references": [
+          "a.m3u8"
+        ],
+        "roles": [
+          "whole"
+        ]
+      }
+    },
+    {
+      "name": "hints with an unknown tag between them are left out, as on Android",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXTINF:2.000,\nhttps://edge.example/100.ts\n#EXT-X-TWITCH-PREFETCH:https://edge.example/101.ts\n#EXT-X-FUTURE:1\n#EXT-X-TWITCH-PREFETCH:https://edge.example/102.ts\n",
+        "keys": "refused"
+      },
+      "expected": {
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXTINF:2.000,\nhttps://edge.example/100.ts\n",
+        "references": [
+          "https://edge.example/100.ts"
+        ],
+        "producing": 0
+      }
+    },
+    {
+      "name": "hints with a discontinuity between them are left out, as on Android",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXTINF:2.000,\nhttps://edge.example/100.ts\n#EXT-X-TWITCH-PREFETCH:https://edge.example/101.ts\n#EXT-X-DISCONTINUITY\n#EXT-X-TWITCH-PREFETCH:https://edge.example/102.ts\n",
+        "keys": "refused"
+      },
+      "expected": {
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXTINF:2.000,\nhttps://edge.example/100.ts\n#EXT-X-DISCONTINUITY\n",
+        "references": [
+          "https://edge.example/100.ts"
+        ],
+        "producing": 0
+      }
+    },
+    {
+      "name": "hints with a comment between them are left out, as on Android",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXTINF:2.000,\nhttps://edge.example/100.ts\n#EXT-X-TWITCH-PREFETCH:https://edge.example/101.ts\n# a\n#EXT-X-TWITCH-PREFETCH:https://edge.example/102.ts\n",
+        "keys": "refused"
+      },
+      "expected": {
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXTINF:2.000,\nhttps://edge.example/100.ts\n",
+        "references": [
+          "https://edge.example/100.ts"
         ],
         "producing": 0
       }

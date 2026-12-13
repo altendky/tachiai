@@ -324,49 +324,42 @@ final class LiveGatewayTests: XCTestCase {
         XCTAssertNil(keyed.failure)
     }
 
-    /// Separate sound is a playlist of its own, and no other quality of the
-    /// picture: it has no history and does not tell the live timeline.
+    /// Beside separate sound nothing has history, since the sound would not
+    /// reach as far back, and only the picture tells the live timeline.
     func testSeparateSoundAndSubtitles() async throws {
-        provider.answer("/live.m3u8", """
-            #EXTM3U
-            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="a",URI="sound.m3u8"
-            #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="s",URI="words.m3u8"
-            #EXT-X-STREAM-INF:BANDWIDTH=1000000,AUDIO="a",SUBTITLES="s"
-            picture.m3u8
+        func dated(_ name: String) -> String {
+            playlist(from: 1, tag: "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:00Z\n", name: "\(name)-")
+        }
+        for name in ["picture", "sound", "words"] {
+            for number in 1..<5 { provider.answer("/\(name)-\(number).mpegts", "\(name) \(number)") }
+        }
+        let sound = "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"a\",URI=\"sound.m3u8\"\n"
+        for separate in [true, false] {
+            let (gateway, entry) = try await started()
+            defer { gateway.close() }
+            provider.answer("/live.m3u8", """
+                #EXTM3U
+                #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="s",URI="words.m3u8"
+                \(separate ? sound : "")#EXT-X-STREAM-INF:BANDWIDTH=1000000,SUBTITLES="s"
+                picture.m3u8
 
-            """)
-        func dated(_ name: String, _ kind: String) -> String {
-            playlist(from: 1, tag: "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:00Z\n", name: name)
-                .replacingOccurrences(of: "mpegts", with: kind)
-        }
-        for number in 1..<5 {
-            provider.answer("/picture-\(number).ts", "picture \(number)")
-            provider.answer("/sound-\(number).aac", "sound \(number)")
-            provider.answer("/words-\(number).vtt", "words \(number)")
-        }
-        let renditions = addresses(allOf: try await get(entry).text)
-        XCTAssertEqual(renditions.count, 3)
-        for (rendition, name, kind, type) in [
-            (2, "picture", "ts", "video/mp2t"), (0, "sound", "aac", "audio/aac"), (1, "words", "vtt", "text/vtt"),
-        ] {
-            provider.answer("/\(name).m3u8", dated("\(name)-", kind))
-            let held = gateway.heldBytes
-            let newest = gateway.newestSegments
-            let segments = addresses(try await get(renditions[rendition]).text)
-            XCTAssertEqual(segments.count, 4)
-            let (body, answer) = try await requests.data(from: segments[0])
-            XCTAssertEqual(String(decoding: body, as: UTF8.self), "\(name) 1")
-            XCTAssertEqual((answer as? HTTPURLResponse)?.mimeType, type)
-            try await rest()
-            if rendition == 2 {
-                XCTAssertGreaterThan(gateway.heldBytes, 0)
-                XCTAssertEqual(gateway.newestSegments.count, 4)
-            } else {
-                XCTAssertEqual(gateway.heldBytes, held)
-                XCTAssertEqual(gateway.newestSegments, newest)
+                """)
+            let renditions = addresses(allOf: try await get(entry).text)
+            let names = separate ? ["words", "sound", "picture"] : ["words", "picture"]
+            XCTAssertEqual(renditions.count, names.count)
+            for (rendition, name) in zip(renditions, names) {
+                provider.answer("/\(name).m3u8", dated(name))
+                let segments = addresses(try await get(rendition).text)
+                XCTAssertEqual(segments.count, 4)
+                let (body, answer) = try await requests.data(from: segments[0])
+                XCTAssertEqual(String(decoding: body, as: UTF8.self), "\(name) 1")
+                XCTAssertEqual((answer as? HTTPURLResponse)?.mimeType, name == "words" ? "text/vtt" : "video/mp2t")
+                try await eventually("the end of every request") { gateway.idle }
+                XCTAssertEqual(gateway.newestSegments.count, name == "picture" ? 4 : 0, name)
+                XCTAssertEqual(gateway.heldBytes > 0, name == "picture" && !separate, name)
             }
+            XCTAssertNil(gateway.failure)
         }
-        XCTAssertNil(gateway.failure)
     }
 
     func testOtherEncryptionEndsTheFeedWhereKeysAreAllowed() async throws {

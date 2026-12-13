@@ -483,6 +483,27 @@
         "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID=\"c\",NAME=\"c\",URI=\"c.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\na.m3u8\n"
       },
       "expected": null
+    },
+    {
+      "name": "a preload for an interstitial",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-DATERANGE:ID=\"p\",CLASS=\"com.apple.hls.preload\",START-DATE=\"2026-11-25T12:00:00Z\",X-URI=\"https://provider.example/a.json\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a preload's address without the class",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-DATERANGE:ID=\"p\",X-URI=\"a.json\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a preload that names nothing yet",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-DATERANGE:ID=\"p\",CLASS=\"com.apple.hls.preload\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n"
+      },
+      "expected": null
     }
   ]
 }

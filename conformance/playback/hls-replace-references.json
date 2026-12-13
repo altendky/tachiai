@@ -301,11 +301,55 @@
       "expected": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Main, loud\",DEFAULT=YES,URI=\"http://127.0.0.1:1/s/1\"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"s\",NAME=\"ja\",LANGUAGE=\"ja\",URI=\"http://127.0.0.1:1/s/2\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\",SUBTITLES=\"s\"\nhttp://127.0.0.1:1/s/3\n"
     },
     {
-      "name": "a name that is an address is left, so nothing is served",
+      "name": "a name that is an address is blank",
       "input": {
         "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"a\",NAME=\"https://provider.example/n\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\na.m3u8\n",
         "addresses": [
           "http://127.0.0.1:1/s/1"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"a\",NAME=\"\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nhttp://127.0.0.1:1/s/1\n"
+    },
+    {
+      "name": "a name with slashes",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"JP // EN\",DEFAULT=YES,URI=\"s.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\na.m3u8\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/1",
+          "http://127.0.0.1:1/s/2"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"JP EN\",DEFAULT=YES,URI=\"http://127.0.0.1:1/s/1\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\nhttp://127.0.0.1:1/s/2\n"
+    },
+    {
+      "name": "a name with an address in it",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"JP https://provider.example/a, EN\",DEFAULT=YES,URI=\"s.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\na.m3u8\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/1",
+          "http://127.0.0.1:1/s/2"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"JP EN\",DEFAULT=YES,URI=\"http://127.0.0.1:1/s/1\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\nhttp://127.0.0.1:1/s/2\n"
+    },
+    {
+      "name": "a name with one slash",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"JP/EN\",DEFAULT=YES,URI=\"s.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\na.m3u8\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/1",
+          "http://127.0.0.1:1/s/2"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"JP/EN\",DEFAULT=YES,URI=\"http://127.0.0.1:1/s/1\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\nhttp://127.0.0.1:1/s/2\n"
+    },
+    {
+      "name": "an address in any other value is left, so nothing is served",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"a\",DEFAULT=YES,LANGUAGE=\"https://provider.example/l\",URI=\"s.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\na.m3u8\n",
+        "addresses": [
+          "http://127.0.0.1:1/s/1",
+          "http://127.0.0.1:1/s/2"
         ]
       },
       "expected": null

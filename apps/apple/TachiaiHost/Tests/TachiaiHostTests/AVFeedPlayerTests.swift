@@ -118,6 +118,25 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertNil(player.failure)
     }
 
+    /// AVPlayer decrypts with the keys the gateway passes, also after they
+    /// change.
+    func testAnEncryptedReplayThroughTheGateway() async throws {
+        server = try LiveServer()
+        let source = try await server.start()
+        let gateway = LiveGateway(server.encrypted, maxBytes: 0, keys: .aes128) { address, request in
+            address.host == source.host && address.port == source.port && (request == .key) == address.path.hasPrefix("/key")
+        }
+        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .replay, gateway: gateway))
+        try await wait("ready") { sample?.ready == true && sample?.durationMs != nil }
+        XCTAssertTrue(player.setPlaying(true))
+        try await wait("playing") { sample?.playing == true && sample?.positionMs ?? 0 > 500 }
+        log("gateway encrypted replay playing")
+        XCTAssertNotNil(player.seek(toMs: 40_000).movesToMs)
+        try await wait("playing under the other key") { sample?.playing == true && sample?.positionMs ?? 0 > 41_000 }
+        XCTAssertEqual(gateway.heldBytes, 0)
+        XCTAssertNil(player.failure)
+    }
+
     // MARK: Live
 
     func testALiveStreamReadsAsTheCoreTakesIt() async throws {

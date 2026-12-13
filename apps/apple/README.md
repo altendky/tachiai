@@ -131,8 +131,9 @@ core admitted each address, keeps the last minutes of a live feed's segments in
 memory for rewinding, and serves both to AVPlayer. It listens on 127.0.0.1 only, at a
 random port and under a random path that only AVPlayer is given, and
 `Phone-Info.plist` allows AVPlayer to load from it over HTTP
-(`NSAllowsLocalNetworking`). It serves unencrypted Twitch streams only and
-writes nothing to storage.
+(`NSAllowsLocalNetworking`). It writes nothing to storage. Twitch streams with a
+key are refused; another provider's gateway can be allowed AES-128 keys, which
+only pass through memory (`HlsKeys`).
 
 AVPlayer names none of a live playlist's segments, so the times marked in a live
 feed cannot be found again in a later viewer: the offset in seconds applies

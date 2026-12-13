@@ -1,4 +1,5 @@
 #if canImport(Network)
+import CommonCrypto
 import Foundation
 import Network
 
@@ -83,6 +84,26 @@ final class LiveServer: @unchecked Sendable {
     /// The whole clip, finished.
     var recording: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/recording.m3u8")! }
 
+    /// The same with its first half in AES-128 under one key and the rest under
+    /// another, as a provider that changes its key.
+    var encrypted: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/encrypted.m3u8")! }
+    private static let keys = [Data("first test key 1".utf8), Data("other test key 2".utf8)]
+    private var half: Int { segments.count / 2 }
+
+    /// A segment as HLS encrypts it, whose number is its initialization vector.
+    private func encrypt(_ number: Int) -> Data {
+        let (segment, key) = (segments[number], Self.keys[number < half ? 0 : 1])
+        var vector = [UInt8](repeating: 0, count: kCCBlockSizeAES128)
+        vector[15] = UInt8(number)
+        var out = [UInt8](repeating: 0, count: segment.count + kCCBlockSizeAES128)
+        var count = 0
+        let status = CCCrypt(
+            CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding), [UInt8](key), key.count,
+            vector, [UInt8](segment), segment.count, &out, out.count, &count)
+        precondition(status == kCCSuccess)
+        return Data(out[..<count])
+    }
+
     func stop() { listener.cancel() }
 
     /// When the oldest segment of the playlist starts.
@@ -113,6 +134,20 @@ final class LiveServer: @unchecked Sendable {
             let lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-PLAYLIST-TYPE:VOD"]
                 + segments.indices.flatMap { ["#EXTINF:1.000,", "\($0).ts"] } + ["#EXT-X-ENDLIST"]
             return ok("application/vnd.apple.mpegurl", Data((lines.joined(separator: "\n") + "\n").utf8))
+        }
+        if path == "/encrypted.m3u8" {
+            let lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-PLAYLIST-TYPE:VOD"]
+                + segments.indices.flatMap { number in
+                    (number == 0 || number == half ? ["#EXT-X-KEY:METHOD=AES-128,URI=\"key\(number / half)\""] : [])
+                        + ["#EXTINF:1.000,", "encrypted/\(number).ts"]
+                } + ["#EXT-X-ENDLIST"]
+            return ok("application/vnd.apple.mpegurl", Data((lines.joined(separator: "\n") + "\n").utf8))
+        }
+        if path.hasPrefix("/key"), let number = Int(path.dropFirst(4)), Self.keys.indices.contains(number) {
+            return ok("application/octet-stream", Self.keys[number])
+        }
+        if path.hasPrefix("/encrypted/"), let number = Int(path.dropFirst(11).prefix { $0 != "." }), segments.indices.contains(number) {
+            return ok("video/mp2t", encrypt(number))
         }
         if path == "/empty.m3u8" { return ok("application/vnd.apple.mpegurl", Data("nothing".utf8)) }
         let name = path.dropFirst().split(separator: ".")

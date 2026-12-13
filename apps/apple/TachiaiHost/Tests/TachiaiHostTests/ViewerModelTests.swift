@@ -201,7 +201,7 @@ final class ViewerModelTests: XCTestCase {
         XCTAssertEqual(
             viewer.model.controls.menu.map(\.title),
             ["Start over", "Playback status", "Quality", "Portrait / stacked layout", "Swap primary feed", "Stop both"])
-        XCTAssertEqual(viewer.model.controls.menu.map(\.enabled), [true, false, false, true, true, true])
+        XCTAssertEqual(viewer.model.controls.menu.map(\.enabled), [true, true, false, true, true, true])
 
         let single = FakeViewer(a: nil, b: .twitch(title: "One"))
         XCTAssertEqual(single.model.controls.menu.map(\.title),
@@ -304,5 +304,23 @@ final class ViewerModelTests: XCTestCase {
         // The floating feed keeps clear of it.
         let floating = layout.feeds[.b]!
         XCTAssertLessThanOrEqual(floating.left + floating.width, sheet.left)
+    }
+
+    func testTheTimingPanelKeepsItsSpaceUnlessItMayCoverTheVideo() {
+        let viewer = FakeViewer.playingPair()
+        viewer.model.toggle(.timing)
+        var measures = phone
+        measures.sheet = 500
+        let beside = viewer.model.layout(measures)
+        XCTAssertEqual(beside.feeds[.a]!.width, beside.plan.sheet!.left)
+
+        viewer.model.toggleFit()
+        let over = viewer.model.layout(measures)
+        XCTAssertEqual(over.feeds[.a]?.width, 852)
+        XCTAssertEqual(over.plan.sheet, beside.plan.sheet)
+        // The choice outlasts the panel.
+        viewer.model.toggle(.timing)
+        viewer.model.toggle(.timing)
+        XCTAssertFalse(viewer.model.fitsVideo)
     }
 }

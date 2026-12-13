@@ -3,7 +3,8 @@
 //! runs, and the browser's player, catalog and runtime checks, which copied
 //! them; the viewer's live catch-up, route install, original-player pause
 //! and authorization re-check (#1498); the viewer's tick and health
-//! sample cadences (#1543); and its periodic diagnostic lines (#1557).
+//! sample cadences (#1543); its periodic diagnostic lines (#1557); and the
+//! wait for a pair's shared start (#1637).
 
 use crate::export;
 
@@ -52,6 +53,9 @@ const DELAY_BUILD_WAIT_MS: i32 = 10_000;
 /// How often the viewer writes each feed's sample, its quality and the pair
 /// offset drift.
 const FEED_SAMPLE_MS: i32 = 5_000;
+/// The longest feeds that are told to play together wait to have loaded what
+/// they start with (iPhone's shared start, #1637).
+const JOINT_START_MS: i32 = 1_000;
 
 /// The time limits of a feed's preparation and the viewer's waits.
 #[export]
@@ -96,6 +100,9 @@ pub struct PlaybackLimits {
     /// How often each feed's sample, its quality and the pair offset drift
     /// are written.
     pub feed_sample_ms: i32,
+    /// The longest feeds that are told to play together wait to start at one
+    /// moment before each starts by itself.
+    pub joint_start_ms: i32,
 }
 
 /// The time limits of a feed's preparation and the viewer's waits.
@@ -118,5 +125,6 @@ pub fn playback_limits() -> PlaybackLimits {
         timing_check_ms: TIMING_CHECK_MS,
         delay_build_wait_ms: DELAY_BUILD_WAIT_MS,
         feed_sample_ms: FEED_SAMPLE_MS,
+        joint_start_ms: JOINT_START_MS,
     }
 }

@@ -1,33 +1,26 @@
-#if canImport(Network)
-import CommonCrypto
+#if DEBUG && canImport(Network)
 import Foundation
 import Network
 
-/// The clips in `TestMedia`, read from the repository: a Simulator reads the
-/// Mac's files.
-enum TestMedia {
-    static let directory = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../../TestMedia").standardizedFileURL
-    static let replay = directory.appending(path: "replay.mp4")
-}
-
-/// A live HLS stream on this device: one-second segments of the test clip in a
-/// window that moves on each second. Beside it, at `recording`, the whole clip
-/// as a finished recording.
+/// A live HLS stream on this device, for the tests and `PairStartTrial`:
+/// one-second segments of the test clip in a window that moves on each second.
+/// Beside it, at `recording`, the whole clip as a finished recording.
 final class LiveServer: @unchecked Sendable {
     /// How many segments the window holds, unless a test asks for more.
     static let window = 15
     private let window: Int
-    private var segments: [Data]
+    private(set) var segments: [Data]
     /// A segment of three seconds instead of one.
     private let longer: Int?
     /// Whether a segment is gone once it left the playlist a moment ago.
     private let forgets: Bool
     private let queue = DispatchQueue(label: "live-server")
     private let listener: NWListener
-    private let began = Date()
+    private let began: Date
     private let lock = NSLock()
     private var ending = Ending.none
+    /// What else it answers with, by path.
+    private var others: [String: (type: String, body: Data)] = [:]
 
     /// How the stream ends.
     enum Ending {
@@ -40,13 +33,19 @@ final class LiveServer: @unchecked Sendable {
 
     func finish() { lock.withLock { ending = .finished(first: now) } }
     func refuse(_ status: Int) { lock.withLock { ending = .refused(status) } }
+    func serve(_ path: String, _ type: String, _ body: Data) { lock.withLock { others[path] = (type, body) } }
 
-    init(window: Int = LiveServer.window, longer: Int? = nil, forgets: Bool = false) throws {
+    /// Serves the live clip in `clips`. `first` is the window's oldest segment
+    /// when it starts.
+    init(
+        clips: URL, window: Int = LiveServer.window, first: Int = 0, longer: Int? = nil, forgets: Bool = false
+    ) throws {
         self.window = window
         self.forgets = forgets
         self.longer = longer
-        let media = try Data(contentsOf: TestMedia.directory.appending(path: "live.mpegts"))
-        let playlist = try String(contentsOf: TestMedia.directory.appending(path: "live.m3u8"), encoding: .utf8)
+        began = Date().addingTimeInterval(-Double(first))
+        let media = try Data(contentsOf: clips.appending(path: "live.mpegts"))
+        let playlist = try String(contentsOf: clips.appending(path: "live.m3u8"), encoding: .utf8)
         segments = playlist.split(separator: "\n").compactMap { line in
             guard let range = line.split(separator: ":").last, line.hasPrefix("#EXT-X-BYTERANGE:") else { return nil }
             let parts = range.split(separator: "@").compactMap { Int($0) }
@@ -84,26 +83,6 @@ final class LiveServer: @unchecked Sendable {
     /// The whole clip, finished.
     var recording: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/recording.m3u8")! }
 
-    /// The same with its first half in AES-128 under one key and the rest under
-    /// another, as a provider that changes its key.
-    var encrypted: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/encrypted.m3u8")! }
-    private static let keys = [Data("first test key 1".utf8), Data("other test key 2".utf8)]
-    private var half: Int { segments.count / 2 }
-
-    /// A segment as HLS encrypts it, whose number is its initialization vector.
-    private func encrypt(_ number: Int) -> Data {
-        let (segment, key) = (segments[number], Self.keys[number < half ? 0 : 1])
-        var vector = [UInt8](repeating: 0, count: kCCBlockSizeAES128)
-        vector[15] = UInt8(number)
-        var out = [UInt8](repeating: 0, count: segment.count + kCCBlockSizeAES128)
-        var count = 0
-        let status = CCCrypt(
-            CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding), [UInt8](key), key.count,
-            vector, [UInt8](segment), segment.count, &out, out.count, &count)
-        precondition(status == kCCSuccess)
-        return Data(out[..<count])
-    }
-
     /// A choice of two variants, each of which is that recording.
     var variants: URL { recording.deletingLastPathComponent().appending(path: "variants.m3u8") }
 
@@ -132,25 +111,12 @@ final class LiveServer: @unchecked Sendable {
 
     private func answer(_ path: String) -> Data {
         if case .refused(let status) = lock.withLock({ ending }) { return refusal(status) }
+        if let other = lock.withLock({ others[path] }) { return ok(other.type, other.body) }
         if path == "/live.m3u8" { return ok("application/vnd.apple.mpegurl", Data(playlist.utf8)) }
         if path == "/recording.m3u8" {
             let lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-PLAYLIST-TYPE:VOD"]
                 + segments.indices.flatMap { ["#EXTINF:1.000,", "\($0).ts"] } + ["#EXT-X-ENDLIST"]
             return ok("application/vnd.apple.mpegurl", Data((lines.joined(separator: "\n") + "\n").utf8))
-        }
-        if path == "/encrypted.m3u8" {
-            let lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-PLAYLIST-TYPE:VOD"]
-                + segments.indices.flatMap { number in
-                    (number == 0 || number == half ? ["#EXT-X-KEY:METHOD=AES-128,URI=\"key\(number / half)\""] : [])
-                        + ["#EXTINF:1.000,", "encrypted/\(number).ts"]
-                } + ["#EXT-X-ENDLIST"]
-            return ok("application/vnd.apple.mpegurl", Data((lines.joined(separator: "\n") + "\n").utf8))
-        }
-        if path.hasPrefix("/key"), let number = Int(path.dropFirst(4)), Self.keys.indices.contains(number) {
-            return ok("application/octet-stream", Self.keys[number])
-        }
-        if path.hasPrefix("/encrypted/"), let number = Int(path.dropFirst(11).prefix { $0 != "." }), segments.indices.contains(number) {
-            return ok("video/mp2t", encrypt(number))
         }
         if path == "/variants.m3u8" {
             let sizes = [(1_200_000, "1920x1080"), (600_000, "160x90")]

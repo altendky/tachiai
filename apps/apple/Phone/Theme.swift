@@ -9,6 +9,8 @@ enum Palette {
     static let onPrimary = Color(uiColor: themed(light: 0xFFFFFF, dark: 0x302200))
     static let secondary = Color(uiColor: themed(light: 0x296A67, dark: 0x93D0C8))
     static let surface = Color(uiColor: themed(light: 0xEEE8DD, dark: 0x30383A))
+    /// Material's own, which Android's theme keeps.
+    static let error = Color(uiColor: themed(light: 0xB3261E, dark: 0xF2B8B5))
     static let outline = Color(uiColor: themed(light: 0x7B8580, dark: 0x83938F))
     /// A panel over the video, which shows through it a little.
     static let panel = Color(uiColor: themed(light: 0xFAF7F0, dark: 0x242A2C)).opacity(230.0 / 255)

@@ -373,10 +373,10 @@ account, Add link and Find streams, the viewer, and the Open-source licenses pag
 There, a listing opened from another is one more page of the system's navigation,
 so that its Back and edge swipe return to the list first, as Android's Back does. Its
 Routes button is disabled, and its menu has no Screen sharing or Developer
-tools, because those pages do not exist there yet. Providers cannot be added,
-deleted, renamed or reordered, and ABEMA's row does not open. A Twitch
-provider's page has no name editing, Connection or text settings,
-and its streams are reordered from their menu, not by dragging. Its viewer has
+tools, because those pages do not exist there yet. ABEMA's row does not open, and no
+ABEMA instance can be added. A Twitch provider's page has no Connection or text
+settings, and its streams are reordered from their menu, not by dragging. Its
+viewer has
 no frame text or Setup pages, its Playback status and Quality are disabled, a
 live feed goes back only as far as the provider's own playlist, also for a
 Timing step, which builds no further delay, and a failed feed is retried only by
@@ -397,6 +397,9 @@ one after another here and share one check on Android; cancelling one never
 fails another's. On both, a sign-in whose polls cannot reach Twitch goes on
 polling at Twitch's interval for up to 30 seconds, but not past its code's
 expiry (`TwitchSignInEvent::PollUnreached`).
+
+Deleting a Twitch provider there also asks Twitch to revoke its token, as Forget
+does, where Android only clears the saved account.
 
 Its lists of streams come from the same requests as Android's. Each request may
 be repeated once after a service error, where Android repeats one for the whole

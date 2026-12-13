@@ -6,8 +6,8 @@ slices ([#1607](https://github.com/altendky/tachiai/issues/1607)) with Android's
 UX and iOS's own controls
 ([UX-030](../../docs/src/project/ux-variations.md)). So far it has the streams
 screen, the Providers page, a Twitch provider's page, the viewer and the
-Open-source licenses pages. Routes is disabled until its page exists, as is
-ABEMA's row in Providers. The Apple TV app has no product
+Open-source licenses pages. Routes is disabled until its page exists, as are
+ABEMA's row and Add ABEMA instance in Providers. The Apple TV app has no product
 screens: its single screen is a build and loading check, not the common Tachiai
 UX.
 

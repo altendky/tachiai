@@ -73,7 +73,7 @@ struct StreamsScreen: View {
             streams
                 .navigationDestination(for: Page.self) { page in
                     switch page {
-                    case .providers: ProvidersPage(pages: Self.providers) { openProvider(Self.providers.page($0)) }
+                    case .providers: ProvidersPage(list: Self.providers.list()) { openProvider(Self.providers.page($0)) }
                     case .provider(let step): if let provider { steps(provider, step) }
                     case .licenses: LicensesPage()
                     case .notice(let path, let label): NoticePage(path: path, label: label)

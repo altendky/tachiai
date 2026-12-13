@@ -1,0 +1,55 @@
+{
+  "function": "viewer_scrub_assistive_step_ms",
+  "description": "A screen reader's step on the scrub bar: a twentieth of the bar in whole seconds, at least one, as Android's AbsSeekBar moves for TalkBack.",
+  "cases": [
+    {
+      "name": "a twentieth of an hour",
+      "input": {
+        "durationMs": 3600000
+      },
+      "expected": 180000
+    },
+    {
+      "name": "half a second rounds up",
+      "input": {
+        "durationMs": 10000
+      },
+      "expected": 1000
+    },
+    {
+      "name": "rounds to whole seconds",
+      "input": {
+        "durationMs": 69900
+      },
+      "expected": 3000
+    },
+    {
+      "name": "rounds up from a half",
+      "input": {
+        "durationMs": 70000
+      },
+      "expected": 4000
+    },
+    {
+      "name": "at least a second",
+      "input": {
+        "durationMs": 5000
+      },
+      "expected": 1000
+    },
+    {
+      "name": "an unknown duration",
+      "input": {
+        "durationMs": 0
+      },
+      "expected": 1000
+    },
+    {
+      "name": "a negative duration",
+      "input": {
+        "durationMs": -5000
+      },
+      "expected": 1000
+    }
+  ]
+}

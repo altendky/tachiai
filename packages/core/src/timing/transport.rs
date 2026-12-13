@@ -170,6 +170,14 @@ pub fn viewer_scrub_step_ms(held_ms: i64, duration_ms: i64) -> i64 {
     }
 }
 
+/// A screen reader's step on the scrub bar, as TalkBack's on Android's
+/// `SeekBar`: a twentieth of the bar in whole seconds, at least one.
+#[export]
+pub fn viewer_scrub_assistive_step_ms(duration_ms: i64) -> i64 {
+    let seconds = (duration_ms / 1_000).max(1);
+    ((seconds + 10) / 20).max(1) * 1_000
+}
+
 /// What a phone video tap does.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

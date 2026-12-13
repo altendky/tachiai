@@ -14,6 +14,8 @@ final class FakePlayer: FeedPlayer {
     var volumes: [Double] = []
     var seeks: [Int64] = []
     var liveSeeks = 0
+    /// A seek leaves it waiting for media until a test says it is ready.
+    var loadsAfterSeeks = false
     var acceptsPlay = true
     var closesCleanly = true
     private(set) var closed = false
@@ -39,6 +41,7 @@ final class FakePlayer: FeedPlayer {
     func seek(toMs targetMs: Int64) -> SeekPlan {
         seeks.append(targetMs)
         reading.sample?.positionMs = targetMs
+        if loadsAfterSeeks { reading.sample?.ready = false }
         return .requested(targetMs: targetMs)
     }
 
@@ -46,6 +49,7 @@ final class FakePlayer: FeedPlayer {
         liveSeeks += 1
         guard let target = reading.sample?.defaultPositionMs else { return .unavailable }
         reading.sample?.positionMs = target
+        if loadsAfterSeeks { reading.sample?.ready = false }
         return .requested(targetMs: target)
     }
 
@@ -63,10 +67,10 @@ extension TimingSample {
             playingAd: false, ready: true, playRequested: false, playing: false, speed: playbackSpeed(rate: 1))
     }
 
-    static func live(positionMs: Int64) -> TimingSample {
+    static func live(positionMs: Int64, windowStartMs: Int64? = nil) -> TimingSample {
         TimingSample(
             positionMs: positionMs, durationMs: 30_000, bufferedMs: 30_000, liveOffsetMs: nil, targetLiveOffsetMs: nil,
-            windowStartMs: nil, defaultPositionMs: 24_000, live: true, dynamic: true, seekable: true, canSeekDefault: true,
+            windowStartMs: windowStartMs, defaultPositionMs: 24_000, live: true, dynamic: true, seekable: true, canSeekDefault: true,
             playingAd: false, ready: true, playRequested: false, playing: false, speed: playbackSpeed(rate: 1))
     }
 }
@@ -127,14 +131,14 @@ final class FakeViewer {
     var finished: [String?] = []
     private(set) var model: ViewerModel!
 
-    init(a: ChosenStream?, b: ChosenStream?, turns: Bool = true) {
+    init(a: ChosenStream?, b: ChosenStream?, turns: Bool = true, previews: ScrubPreviewLoader? = nil) {
         let clock: () -> Int64 = { [unowned self] in nowMs }
         let watch = Watch(ChosenStreams(a: a, b: b)!, audio: audio, nowMs: clock) { [unowned self] stream in
             let session = FakeSession()
             opened.append((stream.title, session))
             return session
         }
-        model = ViewerModel(watch, turns: turns, nowMs: clock)
+        model = ViewerModel(watch, turns: turns, previews: previews, nowMs: clock)
         model.finished = { [unowned self] line in finished.append(line) }
         model.measured(width: 852, height: 393)
         watch.start()

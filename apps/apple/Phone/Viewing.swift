@@ -8,6 +8,8 @@ import TachiaiHost
 struct Viewing {
     let streams: ChosenStreams
     let open: @MainActor (ChosenStream) -> any FeedSession
+    /// Where a replay's seek previews come from, if it has any.
+    var previews: (ChosenStream) -> (any ScrubPreviewSource)? = { _ in nil }
 
     /// The streams chosen on the streams screen.
     static func chosen(_ streams: ChosenStreams, access: any TwitchAccess) -> Viewing {
@@ -20,11 +22,13 @@ struct Viewing {
     /// Twitch streams, with the tokens of the accounts connected in Providers.
     static func twitch(_ streams: ChosenStreams, access: any TwitchAccess) -> Viewing {
         let twitch = TwitchPlayback(access: access, exchange: TwitchConnection())
-        return Viewing(streams: streams) { stream in
-            MediaFeedSession(
-                resolve: { () async throws(FeedRefusal) in try await twitch.media(for: stream) },
-                authorized: { await twitch.connected(stream) }, makePlayer: AVFeedPlayer.init)
-        }
+        return Viewing(
+            streams: streams,
+            open: { stream in
+                MediaFeedSession(
+                    resolve: { () async throws(FeedRefusal) in try await twitch.media(for: stream) },
+                    authorized: { await twitch.connected(stream) }, makePlayer: AVFeedPlayer.init)
+            }, previews: { TwitchScrubPreviews($0, exchange: TwitchConnection(), files: PublicDownloads()) })
     }
 
     /// Its viewer, which ends by giving `finished` the line the streams screen
@@ -33,7 +37,8 @@ struct Viewing {
         let start = ContinuousClock.now
         let clock: () -> Int64 = { Int64((ContinuousClock.now - start) / .milliseconds(1)) }
         let model = ViewerModel(
-            Watch(streams, audio: DeviceAudio(), nowMs: clock, open: open), turns: Orientation.turns, nowMs: clock)
+            Watch(streams, audio: DeviceAudio(), nowMs: clock, open: open), turns: Orientation.turns,
+            previews: ScrubPreviewLoader(streams.previews(previews), decode: { ScrubSheetImage($0, largest: $1) }), nowMs: clock)
         model.finished = finished
         return model
     }

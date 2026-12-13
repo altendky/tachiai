@@ -1,0 +1,104 @@
+{
+  "function": "hls_replace_references",
+  "description": "An HLS playlist with its addresses replaced by the host's own, in order (#1624).",
+  "cases": [
+    {
+      "name": "a media playlist's segments",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n",
+        "addresses": [
+          "http://127.0.0.1:50000/s/1",
+          "http://127.0.0.1:50000/s/2"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:50000/s/1\n#EXTINF:2.000,live\nhttp://127.0.0.1:50000/s/2\n"
+    },
+    {
+      "name": "a multivariant playlist's playlists",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"chunked\",NAME=\"1080p60\",AUTOSELECT=YES,DEFAULT=YES\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,VIDEO=\"chunked\"\nhttps://edge.example/a.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=230000,VIDEO=\"160p30\"\nhttps://edge.example/b.m3u8\n",
+        "addresses": [
+          "http://127.0.0.1:50000/s/1",
+          "http://127.0.0.1:50000/s/2"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"chunked\",NAME=\"1080p60\",AUTOSELECT=YES,DEFAULT=YES\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,VIDEO=\"chunked\"\nhttp://127.0.0.1:50000/s/1\n#EXT-X-STREAM-INF:BANDWIDTH=230000,VIDEO=\"160p30\"\nhttp://127.0.0.1:50000/s/2\n"
+    },
+    {
+      "name": "line ends and blank lines",
+      "input": {
+        "text": "#EXTM3U\r\n\r\n#EXTINF:2,\ra.ts",
+        "addresses": [
+          "1.ts"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXTINF:2,\n1.ts\n"
+    },
+    {
+      "name": "too few addresses",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n",
+        "addresses": [
+          "http://127.0.0.1:50000/s/1"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "too many addresses",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n",
+        "addresses": [
+          "http://127.0.0.1:50000/s/1",
+          "http://127.0.0.1:50000/s/2",
+          "http://127.0.0.1:50000/s/1"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "an address that is a tag",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n",
+        "addresses": [
+          "#EXT-X-ENDLIST",
+          "http://127.0.0.1:50000/s/2"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "an address that is two lines",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n",
+        "addresses": [
+          "http://127.0.0.1:50000/s/1\n#EXT-X-ENDLIST",
+          "http://127.0.0.1:50000/s/2"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "a blank address",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n",
+        "addresses": [
+          "",
+          "http://127.0.0.1:50000/s/2"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "a playlist that must not be served",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n",
+        "addresses": [
+          "http://127.0.0.1:50000/s/1",
+          "http://127.0.0.1:50000/s/2"
+        ]
+      },
+      "expected": null
+    }
+  ]
+}

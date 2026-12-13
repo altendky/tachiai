@@ -28,7 +28,7 @@ import UIKit
 import WebKit
 
 struct SigninSpikeConfiguration {
-    enum Step: String {
+    enum Step: String, CaseIterable {
         case write, verify, after, rules, `extension`, abema, twitch, cleanup
     }
 
@@ -780,9 +780,16 @@ final class SigninSpikeModel: ObservableObject {
         self.configuration = configuration
     }
 
+    private static func results(_ step: SigninSpikeConfiguration.Step) -> URL {
+        URL.documentsDirectory.appending(path: "signin-\(step.rawValue).txt", directoryHint: .notDirectory)
+    }
+
     private func line(_ text: String) {
         lines.append(text)
         NSLog("TachiaiSpike signin %@", text)
+        // The phone's log did not reach the development machine, so the same
+        // lines go to a file that can be copied off over USB.
+        try? Data((lines.joined(separator: "\n") + "\n").utf8).write(to: Self.results(configuration.step), options: .atomic)
     }
 
     func start() {
@@ -1058,6 +1065,9 @@ final class SigninSpikeModel: ObservableObject {
             try? await WKContentRuleListStore.default()?.removeContentRuleList(forIdentifier: "spike-signin-\(name)")
         }
         line(SigninVault.remove())
+        for step in SigninSpikeConfiguration.Step.allCases where step != .cleanup {
+            try? FileManager.default.removeItem(at: Self.results(step))
+        }
         line("left: \(await known())")
     }
 }
@@ -1077,6 +1087,24 @@ struct SigninSpikeView: View {
     }
 
     var body: some View {
+        GeometryReader { proxy in
+            // Side by side in landscape, so the results stay on screen.
+            let layout = proxy.size.width > proxy.size.height
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: 6))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            layout {
+                results
+                SigninSurface(host: model.host)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .border(.gray)
+            }
+        }
+        .padding(.horizontal, 6)
+        .preferredColorScheme(.dark)
+        .onAppear { model.start() }
+    }
+
+    private var results: some View {
         VStack(alignment: .leading, spacing: 4) {
             SwiftUI.Text("Sign-in spike #1563 (developer only)")
                 .font(.caption.bold())
@@ -1085,17 +1113,12 @@ struct SigninSpikeView: View {
                 .accessibilityIdentifier("signin-state")
             ScrollView {
                 SwiftUI.Text(model.lines.joined(separator: "\n"))
-                    .font(.system(size: 9).monospaced())
+                    .font(.system(size: 8).monospaced())
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("signin-lines")
             }
-            SigninSurface(host: model.host)
-                .frame(height: 420)
-                .border(.gray)
         }
-        .padding(.horizontal, 6)
-        .preferredColorScheme(.dark)
-        .onAppear { model.start() }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 #endif

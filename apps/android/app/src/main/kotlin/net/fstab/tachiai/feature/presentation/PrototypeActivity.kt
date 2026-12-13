@@ -243,6 +243,7 @@ import net.fstab.tachiai.core.feedRetryPlan
 import net.fstab.tachiai.core.feedViewerPlan
 import net.fstab.tachiai.core.pairOffsetRestoreStep
 import net.fstab.tachiai.platform.network.RouteOwnershipEngine
+import net.fstab.tachiai.platform.network.RunFollower
 import net.fstab.tachiai.platform.network.androidRouteSettingsRead
 import net.fstab.tachiai.platform.network.toCore
 import net.fstab.tachiai.platform.network.toRouteService
@@ -2974,7 +2975,7 @@ open class PrototypeActivity : ComponentActivity() {
     // re-pins it instead of refusing; a changed or removed route moves the
     // feed. Null: a cancelled read.
     private fun routeOwnerCheck(routeRun: ViewerRouteRun, index: Int, instanceId: String,
-        owner: ProviderEffectiveRoute): () -> Boolean? =
+        owner: ProviderEffectiveRoute): RunFollower =
         routeRun.ownerCheck(index, instanceId, owner.choice.toCore(), owner.candidate.configuration,
             androidRouteSettingsRead(this))
 

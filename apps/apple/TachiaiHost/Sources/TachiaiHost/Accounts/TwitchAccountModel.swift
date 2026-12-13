@@ -72,6 +72,9 @@ public final class TwitchAccountModel {
         check()
     }
 
+    /// Shows the saved account again without checking it.
+    func showSaved() { start(.read) { _, _, _ in } }
+
     /// Begins anew, as when the page opens: its status is read again and what
     /// the last operation left to say is gone.
     func reset() {
@@ -123,7 +126,7 @@ public final class TwitchAccountModel {
             case .cancelled:
                 model.progress = .cancelled
                 model.message = twitchAccountNoticeText(notice: .connectionCancelled).render()
-            case .notStarted: model.message = twitchAccountNoticeText(notice: .actionFailed).render()
+            case .notSaved: model.message = twitchAccountNoticeText(notice: .actionFailed).render()
             }
         }
     }
@@ -133,10 +136,13 @@ public final class TwitchAccountModel {
         check()
     }
 
-    public func cancel() {
-        guard controls.cancel else { return }
+    /// Returns whether the page checks the account again afterwards.
+    @discardableResult
+    public func cancel() -> Bool {
+        guard controls.cancel, let cancelled = operation else { return false }
         cancelOperation()
         progress = .cancelled
+        return twitchAccountChecksAfterCancel(operation: cancelled)
     }
 
     public func forget() {

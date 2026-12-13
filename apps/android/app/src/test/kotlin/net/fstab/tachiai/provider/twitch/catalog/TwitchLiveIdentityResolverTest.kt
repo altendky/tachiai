@@ -180,7 +180,7 @@ class TwitchLiveIdentityResolverTest {
 
     @Test fun capabilityAccessLossAndGenerationReplacementClearOldHandles() {
         val f = Fixture(); val identity = f.begin(); value(f.resolver.confirm(identity))
-        f.store.beginConnection()
+        f.store.requireReconnect(f.store.read()!!)
         assertFalse(f.resolver.canPublish(identity))
         failure(f.resolver.confirm(identity), CatalogFailure.INVALID_INPUT)
         val paused = Fixture(); val pending = paused.begin(); paused.session.setForeground(false)

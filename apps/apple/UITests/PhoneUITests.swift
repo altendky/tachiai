@@ -4,8 +4,8 @@ import XCTest
 final class PhoneUITests: XCTestCase {
     @MainActor
     private func launch(dark: Bool) -> XCUIApplication {
-        XCUIDevice.shared.appearance = dark ? .dark : .light
         let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", dark ? "dark" : "light"]
         app.launch()
         // Shown once the saved setup was read; a fresh install has none.
         XCTAssertTrue(app.staticTexts["Choose at least one configured stream before opening the viewer."]

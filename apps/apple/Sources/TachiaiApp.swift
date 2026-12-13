@@ -11,11 +11,26 @@ struct TachiaiApp: App {
         WindowGroup {
             #if os(iOS)
             StreamsScreen()
+                #if DEBUG
+                .preferredColorScheme(Self.testAppearance)
+                #endif
             #else
             SeedScreen()
             #endif
         }
     }
+
+    #if os(iOS) && DEBUG
+    /// The appearance a UI test asks for with `-test-appearance`; otherwise
+    /// the system's. `xcodebuild` ignores XCUIDevice's own setting.
+    private static var testAppearance: ColorScheme? {
+        switch UserDefaults.standard.string(forKey: "test-appearance") {
+        case "light": .light
+        case "dark": .dark
+        default: nil
+        }
+    }
+    #endif
 }
 
 #if !os(iOS)

@@ -16,7 +16,7 @@ UX.
 | `Sources/`, `UITests/` | Both apps' and their UI tests' sources. The project uses these folders as they are, so adding a file needs no project edit |
 | `Phone/` | The iPhone and iPad app's screens, used the same way |
 | `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, Twitch accounts, what the screens show, and playback, with their unit tests |
-| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)); no app contains them |
+| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)). Debug builds of the iPhone app contain the replay for `PairStartTrial`; no other app contains any |
 | `build/core/apple/TachiaiCore` (generated) | A Swift package with the core's bindings as the module `TachiaiCore`, the Rust library they match, and the conformance vectors' texts for the host's tests |
 
 The core's `Text` is its own type. In the apps a plain `Text` is SwiftUI's, by

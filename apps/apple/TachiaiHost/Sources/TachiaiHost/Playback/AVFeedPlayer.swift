@@ -22,9 +22,16 @@ public final class AVFeedPlayer: FeedPlayer {
     /// The formats of the tracks that played when they were last read.
     private var formats: (tracks: [CMPersistentTrackID], read: [AvPlayerFormat]) = ([], [])
     private var loadingFormats: Task<Void, Never>?
+    private let joint: JointStart?
+    /// The start it was told to make and waits for; `starts` counts them.
+    private var starting: Int?
+    private var starts = 0
+    private var settling: Task<Void, Never>?
 
-    public init(_ media: FeedMedia) {
+    /// `joint` starts it at one moment with the other feeds that have it.
+    public init(_ media: FeedMedia, joint: JointStart? = nil) {
         kind = media.kind
+        self.joint = joint
         item = AVPlayerItem(url: media.address)
         if kind == .live {
             // As on Android, the feed is not moved by itself after it waited.
@@ -111,6 +118,7 @@ public final class AVFeedPlayer: FeedPlayer {
         @unknown default: .unknown
         }
         let control: AvPlayerControlStatus = switch player.timeControlStatus {
+        case _ where starting != nil: .waitingToPlay
         case .paused: .paused
         case .playing: .playing
         case .waitingToPlayAtSpecifiedRate: .waitingToPlay
@@ -210,8 +218,58 @@ public final class AVFeedPlayer: FeedPlayer {
 
     public func setPlaying(_ playing: Bool) -> Bool {
         guard usable else { return false }
-        if playing { player.play() } else { player.pause() }
+        if !playing {
+            endStart()
+            player.pause()
+        } else if let joint, player.timeControlStatus == .paused {
+            guard starting == nil else { return true }
+            starts += 1
+            starting = starts
+            joint.ask(self, start: starts)
+        } else {
+            player.play()
+        }
         return true
+    }
+
+    // MARK: Starting with another feed
+
+    /// Whether it still waits for this start.
+    func awaits(_ start: Int) -> Bool { starting == start && usable }
+
+    /// Loads what it starts with; whether it did.
+    func preroll() async -> Bool {
+        guard starting != nil, usable, player.status == .readyToPlay, item.status == .readyToPlay, player.rate == 0
+        else { return false }
+        return await withCheckedContinuation { answer in
+            player.preroll(atRate: player.defaultRate) { @Sendable done in answer.resume(returning: done) }
+        }
+    }
+
+    func cancelPreroll() { player.cancelPendingPrerolls() }
+
+    /// Plays from `time` on the host's clock, or as soon as it can.
+    func start(at time: CMTime?) {
+        starting = nil
+        guard let time else { return player.play() }
+        // A player that waits by itself takes no time to start at. It waits
+        // again soon after, so that it plays on by itself once it ran out.
+        player.automaticallyWaitsToMinimizeStalling = false
+        player.setRate(player.defaultRate, time: .invalid, atHostTime: time)
+        settling = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            self?.player.automaticallyWaitsToMinimizeStalling = true
+        }
+        changed?()
+    }
+
+    private func endStart() {
+        if starting != nil { player.cancelPendingPrerolls() }
+        starting = nil
+        settling?.cancel()
+        settling = nil
+        player.automaticallyWaitsToMinimizeStalling = true
     }
 
     public func setVolume(_ volume: Double) -> Bool {
@@ -260,6 +318,7 @@ public final class AVFeedPlayer: FeedPlayer {
         notifications = []
         loadingVariants?.cancel()
         loadingFormats?.cancel()
+        endStart()
         player.pause()
         item.cancelPendingSeeks()
         player.replaceCurrentItem(with: nil)

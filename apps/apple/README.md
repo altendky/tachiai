@@ -75,6 +75,13 @@ keeps the records.
 | `TwitchGrantStore` | Its encrypted record, changed only from the record it read |
 | `TwitchAccountModel` | What the account's section of the page shows |
 
+`TachiaiHost/Sources/TachiaiHost/Streams/` finds the account's streams and keeps
+the configured ones. The core's session (`findStreamsNext`) decides what is
+read, kept and shown; `StreamManagement` hosts it for the page.
+`TwitchListings` reads its lists: Following, Live channels, a search, a
+channel's videos and Continue watching, which is offered only after Twitch
+refused a made-up token and answered the account's own.
+
 Each request to Twitch has its own connection, as on Android: one kept from
 before iOS suspended the app may be dead, and a sign-in's poll or a refresh sent
 over it would be lost. When the app returns from the browser before its network
@@ -96,8 +103,9 @@ Android, and never a token, code, address or account name. With the phone set up
 lines that begin with `TachiaiTwitchAuth`.
 
 Cancel stops a check like leaving does: a refresh that has begun finishes, and
-every other request stops. The page then shows the saved account, and checks it
-again when the user returns to the page or chooses Validate. The background time a refresh runs in is
+every other request stops. The page then shows the saved account, its lists say
+that it is not verified, and it is checked again when the user returns to the
+page or chooses Validate or a notice's Retry. The background time a refresh runs in is
 `BackgroundTime.phone` (`Phone/BackgroundTime.swift`). `TestPages.swift` has the Debug builds' stand-in for Twitch, which answers
 `-test-accounts <path>`: a UI test then connects, adds streams and watches the
 replay at that path without reaching a provider.

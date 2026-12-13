@@ -31,6 +31,9 @@ public struct FeedMedia: Sendable, Redacted {
     public let kind: FeedPlaybackKind
     /// What serves the address, if this app does. The player closes it.
     let gateway: LiveGateway?
+    /// What its requests travel on, if its provider has routes. The session
+    /// closes it.
+    var route: PlaybackRoute?
 
     public init(address: URL, kind: FeedPlaybackKind) { self.init(address: address, kind: kind, gateway: nil) }
 
@@ -79,6 +82,7 @@ public final class MediaFeedSession: FeedSession {
     private let makePlayer: @MainActor (FeedMedia) -> any FeedPlayer
     private var refusal: FeedFailure?
     private var preparation: Task<Void, Never>?
+    private var route: PlaybackRoute?
     private var closed = false
 
     public init(
@@ -105,7 +109,10 @@ public final class MediaFeedSession: FeedSession {
 
     private func resolved(_ media: Result<FeedMedia, FeedRefusal>) {
         guard !closed else {
-            if case .success(let media) = media { media.gateway?.close() }
+            if case .success(let media) = media {
+                media.gateway?.close()
+                media.route?.close()
+            }
             return
         }
         switch media {
@@ -113,13 +120,23 @@ public final class MediaFeedSession: FeedSession {
             let player = makePlayer(media)
             player.changed = { [weak self] in self?.changed?() }
             self.player = player
+            route = media.route
         case .failure(let refused):
             refusal = refused.failure
         }
         changed?()
     }
 
-    public func authorized() async -> Bool { await stillAuthorized() }
+    /// A feed whose route changed or was removed stops with that failure and
+    /// sends nothing more.
+    public func authorized() async -> Bool {
+        if let route, await !route.holds(), !closed, refusal == nil {
+            route.close()
+            refusal = route.failure
+            changed?()
+        }
+        return await stillAuthorized()
+    }
 
     public func close() -> Bool {
         guard !closed else { return true }
@@ -127,6 +144,7 @@ public final class MediaFeedSession: FeedSession {
         changed = nil
         preparation?.cancel()
         player?.changed = nil
+        defer { route?.close() }
         return player?.close() ?? true
     }
 }

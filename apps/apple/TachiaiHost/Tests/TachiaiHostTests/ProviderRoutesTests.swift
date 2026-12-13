@@ -4,6 +4,7 @@ import TachiaiCore
 import XCTest
 
 /// Which route a provider's requests use, and that they use no other.
+@MainActor
 final class ProviderRoutesTests: XCTestCase {
     private let bridge = FakeRouteBridge()
     private let sent = Sent()
@@ -61,7 +62,7 @@ final class ProviderRoutesTests: XCTestCase {
 
     private func choose(_ chosen: [RouteRef]) async throws { try await Self.choose(chosen, instance, records) }
 
-    private static func choose(_ chosen: [RouteRef], _ instance: String, _ records: RecordStore) async throws {
+    private nonisolated static func choose(_ chosen: [RouteRef], _ instance: String, _ records: RecordStore) async throws {
         try await records.update(.providerRegistry) { stored in
             let registry = try stored.get().map { try providerRegistryFromJson(json: $0) } ?? providerRegistryUncommittedDefault()
             return (try providerRegistryToJson(registry: providerRegistrySetRoutes(registry: registry, id: instance, routes: chosen)), ())
@@ -153,5 +154,89 @@ final class ProviderRoutesTests: XCTestCase {
         try await choose([.saved(route: id, nameSnapshot: "Tokyo")])
         let restored = await claim.check()
         XCTAssertNil(restored, "a claim that refused stays refused")
+    }
+
+    // MARK: Playback
+
+    private func play(_ served: @escaping @Sendable () async -> Void = {}) async -> Result<FeedMedia, FeedRefusal> {
+        do throws(FeedRefusal) {
+            return .success(
+                try await routes.playback(
+                    instance, service: .twitch,
+                    prepare: { () async throws(FeedRefusal) in
+                        await served()
+                        return FeedMedia(address: URL(string: "https://media.invalid/")!, kind: .live)
+                    },
+                    serve: { [sent] media, path async throws(FeedRefusal) in
+                        await sent.add(path)
+                        return media
+                    }))
+        } catch { return .failure(error) }
+    }
+
+    private func session(_ media: FeedMedia) async -> MediaFeedSession {
+        let session = MediaFeedSession(resolve: { () async throws(FeedRefusal) in media }) { _ in FakePlayer() }
+        session.prepare()
+        await eventually { session.player != nil }
+        return session
+    }
+
+    func testAFeedKeepsItsRouteUntilItIsClosed() async throws {
+        let id = try await save(TestRoute.socks5, as: "Tokyo")
+        try await choose([.saved(route: id, nameSnapshot: nil)])
+        let session = await session(try await play().get())
+        XCTAssertEqual(sent.take().map { $0.route == nil }, [false])
+        XCTAssertEqual(bridge.take(), ["listen socks5"])
+        // The provider's other routes may change.
+        try await choose([.system, .saved(route: id, nameSnapshot: nil)])
+        let authorized = await session.authorized()
+        XCTAssertTrue(authorized)
+        XCTAssertNil(session.failure)
+        XCTAssertTrue(session.close())
+        await eventually { bridge.take() == ["close socks5"] }
+    }
+
+    func testAFeedStopsWhenItsRouteIsRemoved() async throws {
+        let id = try await save(TestRoute.socks5, as: "Tokyo")
+        for removal in 0..<2 {
+            try await choose([.saved(route: id, nameSnapshot: nil)])
+            let session = await session(try await play().get())
+            _ = bridge.take()
+            if removal == 0 { try await choose([.system]) } else { _ = try await SavedRoutes(records: records).remove(id) }
+            _ = await session.authorized()
+            XCTAssertEqual(session.failure?.reason, .routeFailed)
+            XCTAssertEqual(session.failure?.routes, [.imported(title: "Tokyo")])
+            await eventually { bridge.take() == ["close socks5"] }
+            XCTAssertTrue(session.close())
+        }
+    }
+
+    /// The System network is a route like the others.
+    func testAFeedOnTheSystemNetworkStopsWhenThatIsRemoved() async throws {
+        let session = await session(try await play().get())
+        try await choose([.saved(route: try await save(TestRoute.socks5, as: "Tokyo"), nameSnapshot: nil)])
+        _ = await session.authorized()
+        XCTAssertEqual(session.failure?.reason, .routeFailed)
+    }
+
+    func testAFeedWithoutItsRouteDoesNotStart() async throws {
+        let id = try await save(TestRoute.socks5, as: "Tokyo")
+        try await choose([.saved(route: id, nameSnapshot: "Tokyo"), .system])
+        bridge.fail(["listen"])
+        var refused = await play()
+        guard case .failure(let stopped) = refused else { return XCTFail("It played") }
+        XCTAssertEqual(stopped.failure.routes, [.imported(title: "Tokyo")])
+        bridge.fail([])
+        _ = bridge.take()
+        // Chosen while its address was asked for.
+        refused = await play { [instance, records] in try? await Self.choose([.system], instance, records!) }
+        guard case .failure(let changed) = refused else { return XCTFail("It played") }
+        XCTAssertEqual(changed.failure.reason, .routeFailed)
+        var events: [String] = []
+        await eventually {
+            events += bridge.take()
+            return events == ["listen socks5", "close socks5"]
+        }
+        XCTAssertTrue(sent.take().isEmpty)
     }
 }

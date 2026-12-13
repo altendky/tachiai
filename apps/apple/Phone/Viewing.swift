@@ -12,23 +12,31 @@ struct Viewing {
     var previews: (ChosenStream) -> (any ScrubPreviewSource)? = { _ in nil }
 
     /// The streams chosen on the streams screen.
-    static func chosen(_ streams: ChosenStreams, access: any TwitchAccess) -> Viewing {
+    static func chosen(_ streams: ChosenStreams, access: any TwitchAccess, routes: ProviderRoutes) -> Viewing {
         #if DEBUG
         if let path = testAccounts { return playing(path, for: streams) }
         #endif
-        return twitch(streams, access: access)
+        return twitch(streams, access: access, routes: routes)
     }
 
-    /// Twitch streams, with the tokens of the accounts connected in Providers.
-    static func twitch(_ streams: ChosenStreams, access: any TwitchAccess) -> Viewing {
-        let twitch = TwitchPlayback(access: access, exchange: TwitchConnection())
+    /// Twitch streams, with the tokens of the accounts connected in Providers
+    /// and every request on the provider's route.
+    static func twitch(_ streams: ChosenStreams, access: any TwitchAccess, routes: ProviderRoutes) -> Viewing {
+        let twitch = TwitchPlayback(access: access, exchange: { RoutedTwitch($0, routes: routes) })
         return Viewing(
             streams: streams,
             open: { stream in
                 MediaFeedSession(
-                    resolve: { () async throws(FeedRefusal) in try await twitch.media(for: stream).throughGateway() },
+                    resolve: { () async throws(FeedRefusal) in
+                        try await routes.playback(stream.instance, service: stream.service) { () async throws(FeedRefusal) in
+                            try await twitch.media(for: stream)
+                        }
+                    },
                     authorized: { await twitch.connected(stream) }, makePlayer: AVFeedPlayer.init)
-            }, previews: { TwitchScrubPreviews($0, exchange: TwitchConnection(), files: PublicDownloads()) })
+            }, previews: {
+                TwitchScrubPreviews(
+                    $0, exchange: RoutedTwitch($0.instance, routes: routes), files: RoutedFiles($0.instance, routes: routes))
+            })
     }
 
     /// Its viewer, which ends by giving `finished` the line the streams screen

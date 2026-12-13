@@ -21,6 +21,29 @@ public struct RoutePath: Sendable {
     #endif
 }
 
+/// The route of a playing feed.
+final class PlaybackRoute: Sendable {
+    let path: RoutePath
+    /// What the feed stops with when its route does.
+    let failure: FeedFailure
+    private let check: @Sendable () async -> Bool
+
+    init(_ path: RoutePath, failure: FeedFailure, check: @escaping @Sendable () async -> Bool) {
+        self.path = path
+        self.failure = failure
+        self.check = check
+    }
+
+    /// Whether the provider still has this route as it was started.
+    func holds() async -> Bool { await check() }
+
+    /// Its requests fail from then on.
+    func close() {
+        guard let route = path.route else { return }
+        Task { try? await route.close() }
+    }
+}
+
 /// Why an operation has no route. Nothing was sent.
 enum RouteRefused: Error, Equatable {
     /// The provider's routes changed, cannot be read, or the one it uses is
@@ -67,6 +90,63 @@ public struct ProviderRoutes: Sendable {
             try? await path.route?.close()
             throw error
         }
+    }
+
+    /// Prepares a feed of `instance` whose requests all use the provider's
+    /// first route until the feed is closed. `serve` gives the player a source
+    /// whose requests take that path.
+    func playback(
+        _ instance: String, service: FeedProvider, prepare: @Sendable () async throws(FeedRefusal) -> FeedMedia,
+        serve: @Sendable (FeedMedia, RoutePath) async throws(FeedRefusal) -> FeedMedia
+    ) async throws(FeedRefusal) -> FeedMedia {
+        guard let candidate = await claim(instance).check() else {
+            throw Self.refusal(service, await pool(of: instance)?.candidates.first?.name)
+        }
+        let path: RoutePath
+        do { path = try await open(candidate, for: .playback) } catch { throw Self.refusal(service, candidate.name) }
+        let route = PlaybackRoute(path, failure: Self.refusal(service, candidate.name).failure) {
+            await keeps(candidate, of: instance)
+        }
+        do throws(FeedRefusal) {
+            let media = try await prepare()
+            // Its requests may have used a route chosen meanwhile.
+            guard await route.holds() else { throw FeedRefusal(route.failure) }
+            var served = try await serve(media, path)
+            served.route = route
+            return served
+        } catch {
+            route.close()
+            throw error
+        }
+    }
+
+    #if canImport(Network)
+    /// The feed through the app's own gateway, whose requests use the route.
+    public func playback(
+        _ instance: String, service: FeedProvider, prepare: @Sendable () async throws(FeedRefusal) -> FeedMedia
+    ) async throws(FeedRefusal) -> FeedMedia {
+        try await playback(instance, service: service, prepare: prepare) { media, path async throws(FeedRefusal) in
+            try await media.throughGateway(configure: path.apply)
+        }
+    }
+    #endif
+
+    private static func refusal(_ service: FeedProvider, _ route: FailureRoute?) -> FeedRefusal {
+        FeedRefusal(providerStartupFeedFailure(provider: service, startup: nil, route: route))
+    }
+
+    private func pool(of instance: String) async -> RoutePool? {
+        guard case .snapshot(let settings) = await settings(of: instance) else { return nil }
+        return settings.instances.first.map { routePool(instance: $0) }
+    }
+
+    /// Whether a playing feed may go on with its route: changes to the
+    /// provider's other routes do not stop it.
+    private func keeps(_ candidate: RouteCandidate, of instance: String) async -> Bool {
+        guard case .snapshot(let settings) = await settings(of: instance), let saved = settings.instances.first else {
+            return false
+        }
+        return routePoolRepin(instance: saved, choice: candidate.choice, configuration: candidate.configuration) != nil
     }
 
     /// Starts what the core chose, if the saved route is still that one.

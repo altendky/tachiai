@@ -19,10 +19,12 @@ struct StreamsScreen: View {
         #if DEBUG
         if Viewing.testAccounts != nil || Viewing.test != nil { return .test() }
         #endif
-        return ProviderPages(
-            records: RecordStore(directory: .applicationSupportDirectory.appending(path: "records"), keys: KeychainRecordKeys()),
-            oauth: TwitchOAuthConnection(), api: TwitchConnection(), background: .phone)
+        return ProviderPages(records: records, routes: routes, background: .phone)
     }()
+    private static let records = RecordStore(
+        directory: .applicationSupportDirectory.appending(path: "records"), keys: KeychainRecordKeys())
+    private static let engines = RouteEngineOwner(bridge: NativeRoutes())
+    private static let routes = ProviderRoutes(records: records, owner: engines)
 
     @Environment(\.scenePhase) private var scenePhase
     /// The app is on screen, and the accounts know it.
@@ -44,6 +46,7 @@ struct StreamsScreen: View {
         .task(id: scenePhase == .background) {
             let here = scenePhase != .background
             await Self.providers.accounts.setForeground(here)
+            if !here { await Self.engines.closeIdle() }
             if !Task.isCancelled { foreground = here }
         }
         // Read again each time it is returned to, as Android does.
@@ -136,7 +139,7 @@ struct StreamsScreen: View {
                 .disabled(!picker.setupReady)
             Spacer(minLength: 0)
             ActionButton(title: pickerText(line: .watch).render()) {
-                if let chosen = picker.chosen { watch(.chosen(chosen, access: Self.providers.accounts)) }
+                if let chosen = picker.chosen { watch(.chosen(chosen, access: Self.providers.accounts, routes: Self.routes)) }
             }
             .disabled(!picker.watch)
         }

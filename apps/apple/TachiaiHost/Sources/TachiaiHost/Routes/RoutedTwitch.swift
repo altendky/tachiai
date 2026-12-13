@@ -11,6 +11,17 @@ public struct RoutedTwitch: TwitchExchange, TwitchOAuthExchange {
     private let api: Send<TwitchRequest>
     private let account: Send<TwitchOAuthRequest>
 
+    #if canImport(Network)
+    public init(_ instance: String, routes: ProviderRoutes) {
+        self.init(
+            instance, routes: routes,
+            api: { request, path async throws(TwitchUnanswered) in try await TwitchConnection.send(request, through: path) },
+            account: { request, path async throws(TwitchUnanswered) in
+                try await TwitchOAuthConnection.send(request, through: path)
+            })
+    }
+    #endif
+
     init(
         _ instance: String, routes: ProviderRoutes, api: @escaping Send<TwitchRequest>,
         account: @escaping Send<TwitchOAuthRequest>

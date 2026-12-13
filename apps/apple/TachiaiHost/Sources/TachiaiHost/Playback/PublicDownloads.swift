@@ -3,12 +3,16 @@ import Foundation
 import ImageIO
 import TachiaiCore
 
-/// Public files over the device's own connection, each with a session of its
+/// Public files over the device's own connection, or a route, each with a session of its
 /// own, so that none waits on a connection that went stale while the app was
 /// suspended. Nothing is cached, no cookie is sent or kept, and a redirect is
 /// not followed.
 public final class PublicDownloads: NSObject, PublicFiles, URLSessionTaskDelegate {
     public func read(_ url: String, limit: Int, accept: String) async -> Data? {
+        await read(url, limit: limit, accept: accept, through: .system)
+    }
+
+    func read(_ url: String, limit: Int, accept: String, through path: RoutePath) async -> Data? {
         guard let address = URL(string: url), address.scheme == "https" else { return nil }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
@@ -17,6 +21,7 @@ public final class PublicDownloads: NSObject, PublicFiles, URLSessionTaskDelegat
         configuration.urlCredentialStorage = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.timeoutIntervalForRequest = Double(nativeHostLimits().httpsGetTimeoutMs) / 1000
+        path.apply(to: configuration)
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: address)

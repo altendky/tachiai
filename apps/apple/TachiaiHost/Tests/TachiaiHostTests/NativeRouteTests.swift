@@ -115,14 +115,18 @@ final class NativeRouteTests: XCTestCase {
     @MainActor
     private func live(_ relaying: (UInt16) throws -> PeerProxy) async throws -> (AVFeedPlayer, LiveServer, PeerProxy, OpenRoute) {
         let server = try LiveServer()
-        let peer = try relaying(UInt16(try XCTUnwrap(try await server.start().port)))
-        let configuration = "http://viewer:test-secret@127.0.0.1:\(try await peer.start())"
+        let source = try await server.start()
+        let peer = try relaying(UInt16(try XCTUnwrap(source.port)))
+        let port = try await peer.start()
+        let configuration = "http://viewer:test-secret@127.0.0.1:\(port)"
         let host = try XCTUnwrap(routePurposeHosts(purpose: .playback).first { $0.contains("*") })
             .replacingOccurrences(of: "*", with: "route-test")
         let open = try await owner.open(try route(configuration), for: .playback)
         let proxy = try open.proxy()
+        let address = URL(string: "http://\(host):443/live.m3u8")!
+        try await ask(address, proxy)
         let gateway = LiveGateway(
-            URL(string: "http://\(host):443/live.m3u8")!, configure: { $0.proxyConfigurations = [proxy] }
+            address, configure: { $0.proxyConfigurations = [proxy] }
         ) { address, _ in address.host == host }
         let player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway))
         try await wait("ready", player) { $0.reading.sample?.ready == true }
@@ -133,12 +137,25 @@ final class NativeRouteTests: XCTestCase {
         return (player, server, peer, open)
     }
 
+    /// The stream is asked for in plain HTTP, since its server has no
+    /// certificate for the host.
+    private func ask(_ address: URL, _ proxy: ProxyConfiguration) async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.proxyConfigurations = [proxy]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        do { _ = try await session.data(from: address) } catch let error as URLError
+            where error.code == .appTransportSecurityRequiresSecureConnection {
+            throw XCTSkip("The test process may not ask for a named host in plain HTTP")
+        }
+    }
+
     @MainActor
     private func wait(_ what: String, _ player: AVFeedPlayer, _ condition: (AVFeedPlayer) -> Bool) async throws {
         let end = ContinuousClock.now + .seconds(60)
         while !condition(player) {
-            guard ContinuousClock.now < end else {
-                XCTFail("It never was \(what)")
+            guard ContinuousClock.now < end, player.failure == nil else {
+                XCTFail("It never was \(what): \(String(describing: player.failure?.reason))")
                 throw CancellationError()
             }
             try await Task.sleep(for: .milliseconds(50))

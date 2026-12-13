@@ -1012,6 +1012,20 @@ oldest forgotten past the core's limit. Behind the scenes, Android binds each
 continuation to its instance and grant generation. The web keeps them per
 account and forgets them when access is lost, so it passes no owner.
 
+### Find streams session on web and desktop
+
+Web and desktop host the same Find streams session as Android
+([#1555](https://github.com/altendky/tachiai/issues/1555),
+[shared core](shared-rust-core.md#catalog-paging)), so listings, Back steps,
+kept tabs, rebuilds, Retry, replay lengths, Add link and the configured
+streams' writes follow Android's rules. Behind the scenes the configured
+streams come from the saved setup instead of a separate read, and the session
+is told again when they change on another screen (`StreamsChanged`); Android's
+controller reads them when it loads. The capability read is answered once the
+accounts have checked each list's access, and when the accounts change a list's
+access afterwards the session loads again. Without accounts, only Add link uses
+the session, with the shared model's link parsers.
+
 ### ABEMA media URL rules on web and desktop
 
 The web app checks ABEMA's selected manifests, licenses and declared media

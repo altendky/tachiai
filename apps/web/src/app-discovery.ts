@@ -1,26 +1,18 @@
 import { appLimits, type AppProvider, type AppResource, type AppStream } from './app-config';
-import { samePublicResource } from './app-public-links';
+import { localPublicLink, samePublicResource } from './app-public-links';
 import { BEFORE_CORE } from './core-text';
-import type { CatalogEntryIntent, SettingsLine, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
-import { AppCatalogError, type AppAccounts, type AppCatalogAccess, type AppCatalogCapabilities, type AppCatalogFailure, type AppCatalogPage,
-  type AppCatalogQuery } from './app-services';
-import { catalogAccessExplanation, catalogCapabilities, catalogFailureClears, catalogFailureExplanation, catalogNavigation, catalogPage, catalogPageEvent, catalogPageState,
-  catalogListingKind, catalogRefusal, catalogShownListing, loadCatalogCore, metadataRefreshExplanation, pageFailure, pageFailureExplanation, resolveEntries, type CatalogCore,
-  type CatalogPageFailure, type CatalogPageState } from './app-catalog-paging';
+import type { CatalogAccess as CoreAccess, CatalogEntryIntent, CatalogResourceKey, FindStreamsAnswer, FindStreamsCapabilities, FindStreamsEffect,
+  FindStreamsEntry, FindStreamsEvent, FindStreamsLink, FindStreamsListing, FindStreamsQuery, FindStreamsState, FindStreamsStream, FindStreamsUpdate,
+  SettingsLine, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
+import { AppCatalogError, AppEpisodesError, type AppAccounts, type AppCatalogAccess, type AppCatalogCapabilities,
+  type AppCatalogPage, type AppCatalogQuery } from './app-services';
+import { catalogAccessExplanation, catalogCapabilities, loadCatalogCore, metadataRefreshExplanation, pageFailure,
+  pageFailureExplanation, type CatalogCore, type CatalogPageState } from './app-catalog-paging';
 import { renderText } from './core-text';
 import { diagnostic } from './diagnostics';
-import { ReplayLengthCache, ReplayLengthRequests, type ReplayLengthResult } from './app-collection-episodes';
-import { AppEpisodesError } from './app-services';
+import { ReplayLengthCache } from './app-collection-episodes';
 
 type Entry = Omit<AppStream, 'id'>;
-// One listing (Android's DiscoveryFrame): a tab's root, search results or a
-// browsed parent's children, with the header that returns from it.
-// `requested` is the next page being read as the user nears the end (#1179)
-// and `pageFailure` why the last one failed: the shared core's paging.
-// `groups`: a browsed parent's provider groups (#622) and the one listed.
-interface Frame { query: AppCatalogQuery; heading?: string; backLabel?: string; entries: Entry[]; cursor?: string; truncated: boolean;
-  failure?: { failure: AppCatalogFailure; retryAtMs?: number }; requested?: string; pageFailure?: CatalogPageFailure;
-  groups?: { id: string; title: string }[]; group?: string }
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) => {
   const value = document.createElement(tag); if (text !== undefined) value.textContent = text; if (className) value.className = className; return value;
 };
@@ -59,102 +51,115 @@ async function diagnosed<T>(provider: AppProvider, read: 'LIST' | 'PAGE' | 'REBU
   try { const value = await run(); line('OK', count(value)); return value; }
   catch (error) { line(signal.aborted ? 'CANCELLED' : failureOf(error).failure); throw error; }
 }
-const emptyFrame = (query: AppCatalogQuery, heading?: string, backLabel?: string): Frame =>
-  ({ query, heading, backLabel, entries: [], truncated: false });
-const framePaging = (provider: AppProvider, frame: Frame) =>
-  catalogPageState(provider, frame.entries, frame.cursor, frame.truncated, frame.requested, frame.pageFailure);
-// The core's paging for a listing; its entries are discovery's.
-const applyPaging = (frame: Frame, paging: CatalogPageState) => {
-  frame.cursor = paging.nextCursor ?? undefined; frame.truncated = paging.truncated;
-  frame.requested = paging.requested ?? undefined; frame.pageFailure = paging.failed ?? undefined;
-};
 // Keyboard focus keys for Find streams' controls, kept across a re-render.
 const FOCUS_RETRY = 'discovery-retry';
 const focusKey = <T extends HTMLElement>(control: T, key: string): T => { control.dataset.focus = key; return control; };
 
-// Android's StreamManagementController for Find streams. Account-derived
-// discovery is memory-only: leaving the instance, changing its routes or its
-// account access erases results, continuations and drafts together.
+// The session's browse list tab; the web lists it under its own collection ID.
+const ALL_TAB = '@all';
+// The session's records and the web's, both ways (#1555). An entry's key is
+// its provider service with its resource's kind, identity and intent.
+const coreKey = (service: string, resource: AppResource): CatalogResourceKey =>
+  ({ provider: service, kind: resource.kind, identity: resource.identity, intent: resource.intent });
+const appResource = (key: CatalogResourceKey): AppResource => ({ kind: key.kind, identity: key.identity, intent: key.intent as AppResource['intent'] });
+const coreEntry = (service: string, entry: Entry): FindStreamsEntry => ({ key: coreKey(service, entry.resource), title: entry.title,
+  availability: entry.availability.toLowerCase() as StreamAvailability, scheduledStartMs: entry.scheduledStartMs ?? null,
+  durationSeconds: entry.durationSeconds ?? null });
+const appEntry = (entry: FindStreamsEntry): Entry => ({ title: entry.title, resource: appResource(entry.key),
+  availability: entry.availability.toUpperCase() as Entry['availability'],
+  ...(entry.scheduledStartMs === null ? {} : { scheduledStartMs: entry.scheduledStartMs }),
+  ...(entry.durationSeconds === null ? {} : { durationSeconds: entry.durationSeconds }) });
+const coreStreams = (provider: AppProvider, streams: readonly AppStream[]): FindStreamsStream[] => streams.map(stream => ({ id: stream.id,
+  instance: provider.id, entry: coreEntry(provider.service, stream), replayLengthSeconds: stream.replayLengthSeconds ?? null }));
+const coreAccess = (access: Exclude<AppCatalogAccess, 'CHECKING'>) =>
+  access.toLowerCase().replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase()) as CoreAccess;
+const appAccess = (access: CoreAccess) => access.replace(/[A-Z]/g, letter => '_' + letter).toUpperCase() as AppCatalogAccess;
+const coreFailure = (error: unknown): FindStreamsAnswer => {
+  const { failure, retryAtMs } = failureOf(error);
+  return { kind: 'failed', failure: pageFailure(failure), retryAtMs: retryAtMs ?? null };
+};
+// A listing's paging, as the core reads its end.
+const paging = (listing: FindStreamsListing): CatalogPageState => ({ keys: listing.entries.map(entry => entry.key), nextCursor: listing.nextCursor,
+  truncated: listing.truncated, rebuild: null, requested: listing.requested, failed: listing.pageFailure });
+
+// A configured-stream write the session asked for, with a broadcast's real
+// length when it is known.
+export type AppDiscoveryWrite = { kind: 'add'; entry: Entry; replayLengthSeconds?: number }
+  | { kind: 'refresh'; id: string; entry: Entry; replayLengthSeconds?: number }
+  | { kind: 'remove'; id: string } | { kind: 'move'; id: string; delta: number } | { kind: 'reorder'; ids: string[] };
+
+// Find streams for one provider instance: the shared core's session (#1555),
+// as Android's StreamManagementController uses it, decides every listing,
+// Back step, kept tab, rebuild, retry, replay-length request, link dialog
+// step and which actions wait; this reads and writes for it and renders it.
+// Account-derived discovery is memory-only: leaving the instance, changing
+// its routes or its account access erases results, continuations and drafts
+// together. Without accounts only Add link and the configured streams'
+// writes use it.
 export class AppStreamDiscovery {
+  // Each session counts its privacy revisions and listing contexts above every earlier one's.
+  private static revisions = 0;
+  // Each instance's writes still saving, which a later session's read of the
+  // configured streams waits for, as Android's StreamManagementWrites.
+  private static readonly writes = new Map<string, Set<Promise<unknown>>>();
   private provider?: AppProvider;
   private key = '';
-  private frame?: Frame;
-  // Android's parents: the listings a child list returns to, innermost last.
-  private parents: Frame[] = [];
-  // Android's roots: each tab's last listing, shown again when it is chosen.
-  private readonly roots = new Map<string, Frame>();
-  // The chosen tab; none while search results show.
-  private tab?: string;
-  private request?: AbortController;
-  private serial = 0;
-  private loading = false;
-  private saving = false;
-  private message = '';
-  private failure?: { failure: AppCatalogFailure; retryAtMs?: number };
-  private dismissed?: string;
-  // A refresh a Retry repeats (Android's lastRefreshId).
-  private lastRefresh?: { id: string; resource: AppResource };
-  // A collection shown without access, browsed again once it has access.
-  private blocked?: string;
+  private session?: FindStreamsState;
+  // Answers from an earlier session are ignored.
+  private epoch = 0;
+  private streams = '';
+  // The capabilities last given to the session.
+  private given = '';
+  // A capability read waiting for the accounts' capabilities to be checked.
+  private capabilitiesCall?: number;
+  private readonly requests = new Map<number, AbortController>();
+  private lengthsActive?: AbortController;
+  private depth = 0;
+  private rendering = false;
+  private privacy?: number;
   private search = '';
-  // The shared core's paging rules, once loaded.
+  private dismissed?: string;
+  // The shared core, once loaded.
   private core?: CatalogCore;
   private coreFailed = false;
-  // Listings whose continuation may be discarded (Android's
-  // staleContinuations): another catalog call ran since their last page, so
-  // their next page rebuilds them from their first page.
-  private readonly stale = new WeakSet<Frame>();
   // Reports that the user nears the shown listing's end.
   private nearEnd?: IntersectionObserver;
-  // Replay lengths (#672), as on the picker's Episodes: a browsed
-  // collection's listed finished broadcasts show their real length when it
-  // arrives in the background. Navigation and every other catalog call come
-  // first; they end a running request, and its broadcasts are asked again
-  // after them. Configured broadcasts without a saved real length (#713) are
-  // asked after the shown listing, once per visit, and the lengths are saved
-  // with their items; a listing reload does not ask them again.
-  private lengths: ReplayLengthRequests;
-  private configuredLengths: ReplayLengthRequests;
-  private lengthsRun = 0;
-  private lengthsActive?: AbortController;
-  // Each visit's own requests; one left ignores their answers.
-  private visit = 0;
-  private lengthsWrite = false;
-  private lengthsWriteAgain = false;
-  private foreground = 0;
-  constructor(private readonly accounts: AppAccounts,
-    // Adds an entry, with a broadcast's real length when known.
-    private readonly add: (provider: AppProvider, entry: Entry, replayLengthSeconds?: number) => Promise<boolean>,
+  // Redraws an open Add link dialog.
+  private linkView?: () => void;
+  constructor(private readonly accounts: AppAccounts | undefined,
+    // Saves a configured-stream change: the instance's streams after it, or
+    // undefined when it was not saved.
+    private readonly write: (provider: AppProvider, write: AppDiscoveryWrite) => Promise<AppStream[] | undefined>,
     private readonly changed: () => void,
-    // Saves a refreshed item's title, availability, start and length, and a
-    // broadcast's real length when known.
-    private readonly update: (provider: AppProvider, id: string, entry: Entry, replayLengthSeconds?: number) => Promise<boolean> = async () => false,
     // Saves real lengths of configured broadcasts lacking one, in the
-    // background (Android's recordReplayLengths).
-    private readonly record: (provider: AppProvider, lengths: { resource: AppResource; seconds: number }[]) => Promise<void> = async () => {},
+    // background (Android's recordReplayLengths): the instance's streams after.
+    private readonly record: (provider: AppProvider, lengths: { resource: AppResource; seconds: number }[]) => Promise<AppStream[] | undefined> = async () => undefined,
     private readonly cache: ReplayLengthCache = ReplayLengthCache.session) {
-    this.lengths = new ReplayLengthRequests(cache); this.configuredLengths = new ReplayLengthRequests(cache);
     loadCatalogCore().then(core => { this.core = core; }, () => { this.coreFailed = true; })
       .finally(() => { if (this.provider) this.changed(); });
   }
+  // Ends the session: its reads stop and their answers are ignored; a write
+  // already started still saves.
   leave() {
-    this.stopLengths(); this.visit++;
-    this.lengths = new ReplayLengthRequests(this.cache); this.configuredLengths = new ReplayLengthRequests(this.cache);
+    this.epoch++; this.session = undefined; this.capabilitiesCall = undefined; this.given = '';
+    for (const request of this.requests.values()) request.abort();
+    this.requests.clear(); this.lengthsActive?.abort(); this.lengthsActive = undefined;
     this.nearEnd?.disconnect(); this.nearEnd = undefined;
-    this.serial++; this.request?.abort(); this.request = undefined; this.provider = undefined; this.frame = undefined; this.parents = []; this.roots.clear();
-    this.tab = undefined; this.loading = this.saving = false; this.search = this.message = ''; this.failure = this.blocked = this.lastRefresh = this.dismissed = undefined; this.key = '';
+    this.provider = undefined; this.search = ''; this.dismissed = this.privacy = undefined; this.key = '';
+    this.showLink();
   }
-  // Whether discovery or a stream write runs, when configured items wait as on Android.
-  get pending() { return this.loading || this.saving; }
-  private available(provider: AppProvider) { return this.accounts.canDiscover?.(provider) ?? this.accounts.observe(provider)?.connected === true; }
+  // Whether discovery reads or saves, when configured items wait as on Android.
+  get pending() { return !!this.session && (this.session.loading || this.session.saving); }
+  private available(provider: AppProvider) { return this.accounts?.canDiscover?.(provider) ?? this.accounts?.observe(provider)?.connected === true; }
   // The instance's account access, which the browse list, search, children and refresh need.
   access(provider: AppProvider): AppCatalogAccess {
-    return this.available(provider) ? 'AVAILABLE' : this.accounts.access?.(provider) ?? 'NOT_VERIFIED';
+    return this.available(provider) ? 'AVAILABLE' : this.accounts?.access?.(provider) ?? 'NOT_VERIFIED';
   }
   // The instance's catalog capabilities; without an accounts' catalog,
   // Twitch's live channels and Following with the shared core's labels
   // (#1382). Undefined until the labels load.
   capabilities(provider: AppProvider): AppCatalogCapabilities | undefined {
+    if (!this.accounts) return undefined;
     if (this.accounts.catalog) return this.accounts.catalog(provider);
     return this.core && catalogCapabilities(this.core.twitchCatalogLabels(), 'live', id => id === 'following' ? undefined : false);
   }
@@ -163,19 +168,22 @@ export class AppStreamDiscovery {
     const capabilities = this.capabilities(provider), account = this.access(provider);
     return capabilities ? [capabilities.browse, ...capabilities.collections].map(({ id, title, access }) => ({ id, title, access: access ?? account })) : [];
   }
-  // Whether the instance's capabilities are still loading (a list's access
-  // is being checked), as Android's null capabilities: every tab and search
-  // wait, and each tab shows its icon as not verified.
+  // Whether the accounts still check a list's access.
   private checking(provider: AppProvider) { return !this.capabilities(provider) || this.tabs(provider).some(tab => tab.access === 'CHECKING'); }
-  // Android's controller refuses a list it cannot access before any request,
-  // as the shared core decides: a list the capabilities do not name (a
-  // collection, search or a kind's child list) is unsupported.
-  private refusal(provider: AppProvider, query: AppCatalogQuery): AppCatalogFailure | undefined {
-    const capabilities = this.capabilities(provider);
-    const access = 'collection' in query ? this.tabs(provider).find(tab => tab.id === query.collection)?.access
-      : 'search' in query ? capabilities?.search ? this.access(provider) : undefined
-      : capabilities?.children?.some(item => item.kind === query.parent.kind && item.intent === query.parent.intent) ? this.access(provider) : undefined;
-    return catalogRefusal(this.core!, !!capabilities, access);
+  // The session's capabilities: each list's access as the accounts give it,
+  // once none is still being checked. Without accounts only Add link's
+  // lookup is offered, by the shared model's link parsers.
+  private sessionCapabilities(provider: AppProvider): FindStreamsCapabilities | undefined {
+    if (!this.accounts) return { browse: 'unsupported', search: 'unsupported', lookup: 'available', refresh: 'unsupported', collections: [], children: [],
+      browseTitle: '', initialCollection: null };
+    const capabilities = this.capabilities(provider), account = this.access(provider);
+    if (!capabilities || this.checking(provider) || account === 'CHECKING') return undefined;
+    const access = (value?: AppCatalogAccess) => coreAccess((value ?? account) as Exclude<AppCatalogAccess, 'CHECKING'>);
+    return { browse: access(capabilities.browse.access), search: capabilities.search ? access() : 'unsupported',
+      lookup: capabilities.lookup === false ? 'unsupported' : 'available', refresh: this.accounts.refresh ? access() : 'unsupported',
+      collections: capabilities.collections.map(({ id, title, access: own }) => ({ id, title, access: access(own) })),
+      children: (capabilities.children ?? []).map(({ kind, intent, heading }) => ({ kind, intent, access: access(), headingPrefix: heading })),
+      browseTitle: capabilities.browse.title, initialCollection: capabilities.initial === capabilities.browse.id ? null : capabilities.initial };
   }
   // Android's Find streams help: each list this instance cannot access and why.
   // Both wait for the shared core's English, which loads with the page.
@@ -191,356 +199,221 @@ export class AppStreamDiscovery {
     const children = this.capabilities(provider)?.children?.find(item => item.kind === resource.kind && item.intent === resource.intent);
     return children && this.access(provider) === 'AVAILABLE' ? children : undefined;
   }
-  private fail(failure: AppCatalogFailure, retryAtMs?: number) { this.failure = { failure, retryAtMs }; if (this.frame) this.frame.failure = this.failure; }
-  // A failure clears discovery or shows with the listing kept, as the core decides.
-  private failed(failure: AppCatalogFailure, retryAtMs?: number, cursor?: string, paging?: CatalogPageState) {
-    if (this.core && catalogFailureClears(this.core, failure, cursor, paging)) this.clear(failure, retryAtMs); else this.fail(failure, retryAtMs);
-  }
-  // Every catalog call may discard the continuations of the listings shown
-  // and kept, as Android's adapters may; a listed page renews its own.
-  private staleAll() {
-    for (const frame of [this.frame, ...this.parents, ...this.roots.values()]) if (frame) this.stale.add(frame);
-  }
-  // A catalog call (Android's catalogCall): it may discard continuations,
-  // and it ends a running length request first. The returned function ends
-  // the call; replay lengths are then asked again.
-  catalogCall(): () => void {
-    this.staleAll(); this.foreground++; this.stopLengths();
-    let ended = false;
-    return () => { if (ended) return; ended = true; this.foreground--; this.fetchLengths(); };
-  }
-  // Ends a running length request early; its broadcasts can be asked again.
-  private stopLengths() { this.lengthsRun++; this.lengthsActive?.abort(); this.lengthsActive = undefined; }
-  // Browse episodes: a browsed collection's listing, like the picker's Episodes.
-  private episodes(frame?: Frame) { return !!frame && 'parent' in frame.query && frame.query.parent.intent === 'COLLECTION'; }
-  // A broadcast's real length already read this session, if any.
-  knownReplayLength(provider: AppProvider, resource: AppResource) {
-    return resource.intent === 'BROADCAST' ? this.cache.get(provider.service, resource) : undefined;
-  }
-  // One page of the shown episode listing's broadcasts at a time, once it
-  // has loaded and no other catalog call is pending, then configured
-  // broadcasts without a saved length. Known lengths apply at once.
-  private fetchLengths() {
-    const provider = this.provider, core = this.core, frame = this.frame, read = this.accounts.replayLengths;
-    if (!provider || !core || this.foreground > 0 || this.loading) return;
-    const listing = this.episodes(frame), service = provider.service;
-    if (listing) {
-      const shown = frame!.entries.map(entry => this.cache.withLength(service, entry));
-      if (shown.some((entry, index) => entry !== frame!.entries[index])) { frame!.entries = shown; this.changed(); }
+
+  // One event: the session's next state, then its effects; the page is
+  // drawn again once the outermost event is done.
+  private send(event: FindStreamsEvent): FindStreamsUpdate | undefined {
+    const core = this.core, session = this.session; if (!core || !session) return undefined;
+    const update = core.findStreamsNext(session, event);
+    this.session = update.state;
+    this.depth++;
+    try { for (const effect of update.effects) this.perform(effect); }
+    finally { this.depth--; }
+    if (this.depth === 0 && this.session) {
+      if (this.privacy !== this.session.privacy) { this.privacy = this.session.privacy; this.search = ''; this.dismissed = undefined; }
+      // While the page is drawn it shows the result; the link dialog is drawn after.
+      if (!this.rendering) { this.changed(); this.showLink(); } else queueMicrotask(() => this.showLink());
     }
-    this.storeLengths();
-    if (this.lengthsActive || !read) return;
-    const listed = listing ? this.lengths.next(core, service, frame!.entries) : [];
-    const owner = listed.length ? this.lengths : this.configuredLengths;
-    const asked = owner === this.lengths ? listed :
-      this.configuredLengths.next(core, service, provider.streams.filter(stream => stream.replayLengthSeconds === undefined));
-    if (!asked.length) return;
-    const run = ++this.lengthsRun, visit = this.visit, controller = this.lengthsActive = new AbortController();
-    const current = () => this.visit === visit && this.lengthsRun === run;
-    void read.call(this.accounts, provider, asked, controller.signal).then((lengths): ReplayLengthResult => ({ lengths }),
-      (error): ReplayLengthResult => ({ failure: error instanceof AppEpisodesError ? error.failure : 'TEMPORARY' })).then(result => {
-      if (this.lengthsActive === controller) this.lengthsActive = undefined;
-      if (this.visit !== visit) return;
-      const completed = current(), next = owner.finished(core, service, asked, result, completed);
-      if (result && 'lengths' in result && this.episodes(this.frame)) {
-        const shown = this.frame!.entries.map(entry => this.cache.withLength(service, entry));
-        if (shown.some((entry, index) => entry !== this.frame!.entries[index])) { this.frame!.entries = shown; this.changed(); }
-      }
-      if (next || !completed) this.fetchLengths(); else if (result && 'lengths' in result) this.storeLengths();
-    });
+    return update;
   }
-  // Saves known real lengths of configured broadcasts that lack one, in the
-  // background and without the saving state; one write at a time.
-  private storeLengths() {
+  // Draws the link dialog again; it is forgotten once closed.
+  private showLink() { const view = this.linkView; if (!this.session?.link) this.linkView = undefined; view?.(); }
+  // Answers a read once, unless its session has ended.
+  private answer(call: number, run: (signal: AbortSignal) => Promise<FindStreamsAnswer>) {
+    const request = new AbortController(), epoch = this.epoch; this.requests.set(call, request);
+    void (async () => {
+      let answer: FindStreamsAnswer;
+      try { answer = await run(request.signal); } catch (error) { answer = coreFailure(error); }
+      if (request.signal.aborted) answer = { kind: 'cancelled' };
+      if (this.requests.get(call) === request) this.requests.delete(call);
+      if (epoch === this.epoch) this.send({ kind: 'answer', call, answer });
+    })();
+  }
+  private timeout(signal: AbortSignal) { return AbortSignal.any([signal, AbortSignal.timeout(this.core!.playbackLimits().catalogRequestMs)]); }
+  // The session's query as the accounts list it.
+  private query(provider: AppProvider, query: FindStreamsQuery): AppCatalogQuery {
+    if (query.parent) return { parent: appResource(query.parent), ...(query.group === null ? {} : { group: query.group }) };
+    if (query.search !== null) return { search: query.search };
+    return { collection: query.collection ?? this.capabilities(provider)?.browse.id ?? '' };
+  }
+  private perform(effect: FindStreamsEffect) {
     const provider = this.provider; if (!provider) return;
-    const known = provider.streams.filter(stream => stream.replayLengthSeconds === undefined).flatMap(stream => {
-      const seconds = this.cache.get(provider.service, stream.resource);
-      return seconds === undefined ? [] : [{ resource: structuredClone(stream.resource), seconds }];
-    });
-    if (!known.length) return;
-    if (this.lengthsWrite) { this.lengthsWriteAgain = true; return; }
-    this.lengthsWrite = true;
-    void this.record(provider, known).catch(() => {}).finally(() => {
-      this.lengthsWrite = false;
-      const again = this.lengthsWriteAgain; this.lengthsWriteAgain = false;
-      if (again) this.storeLengths();
-    });
-  }
-  // Android's clearDiscovery: lost access erases every listing and Back step.
-  private clear(failure: AppCatalogFailure, retryAtMs?: number) {
-    this.parents = []; this.roots.clear(); this.lastRefresh = undefined;
-    this.frame = emptyFrame(this.tab !== undefined ? { collection: this.tab } : this.frame?.query ?? { collection: '' });
-    this.fail(failure, retryAtMs);
-  }
-  // Ends the running request; a next page being read is no longer requested.
-  private cancel() { this.serial++; this.request?.abort(); this.request = undefined; this.loading = false; if (this.frame) this.frame.requested = undefined; }
-  private async load(query: AppCatalogQuery, frame: Frame) {
-    const provider = this.provider, core = this.core;
-    if (!provider || !core || !this.accounts.browse || this.saving) return;
-    this.cancel(); const request = this.request = new AbortController(), serial = this.serial;
-    this.frame = frame; this.message = ''; this.failure = this.blocked = undefined; this.lastRefresh = undefined;
-    frame.entries = []; frame.cursor = undefined; frame.truncated = false; frame.requested = frame.pageFailure = undefined;
-    frame.failure = undefined;
-    const refusal = this.refusal(provider, query);
-    if (refusal) {
-      this.request = undefined; this.failed(refusal);
-      if ('collection' in query) this.blocked = query.collection;
-      this.changed(); return;
-    }
-    this.loading = true; this.lengths.reset(); this.changed();
-    const ended = this.catalogCall();
-    try {
-      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(core.playbackLimits().catalogRequestMs)]);
-      const page: AppCatalogPage = await diagnosed(provider, 'LIST', request.signal, () => this.accounts.browse!(provider, query, undefined, signal), page => page.entries.length);
-      if (request.signal.aborted || serial !== this.serial || this.provider?.id !== provider.id) return;
-      const [paging, outcome] = catalogPage(core, null, catalogPageEvent(provider, undefined, page.entries, page.cursor));
-      if (outcome.kind !== 'listed') throw Error('Unexpected first page');
-      frame.entries = resolveEntries(outcome.entries, [], page.entries); applyPaging(frame, paging); this.stale.delete(frame);
-      if ('parent' in query) { frame.groups = page.groups ?? []; frame.group = page.group; }
-    } catch (error) {
-      if (request.signal.aborted || serial !== this.serial) return;
-      const { failure, retryAtMs } = failureOf(error);
-      this.failed(failure, retryAtMs);
-    }
-    finally { if (serial === this.serial) { this.loading = false; this.request = undefined; this.changed(); } ended(); }
-  }
-  // The next page failed, directly or while its listing was rebuilt
-  // (`paging`): the core keeps the shown entries and waits for a retry,
-  // unless the failure clears discovery.
-  private pageFailed(frame: Frame, failure: AppCatalogFailure, retryAtMs: number | undefined, cursor: string | undefined, paging?: CatalogPageState) {
-    const provider = this.provider, core = this.core; if (!provider || !core) return;
-    const [applied, outcome] = catalogPage(core, paging ?? framePaging(provider, frame), { kind: 'failed', failure: pageFailure(failure), cursor: cursor ?? null });
-    if (outcome.kind === 'cleared') this.clear(failure, retryAtMs); else { applyPaging(frame, applied); this.fail(failure, retryAtMs); }
-  }
-  // The next page of the shown listing. Its rows stay usable meanwhile;
-  // another listing or action cancels it.
-  private async page(frame: Frame, cursor: string, requested: CatalogPageState) {
-    const provider = this.provider, core = this.core;
-    if (!provider || !core || !this.accounts.browse) return;
-    this.cancel(); const request = this.request = new AbortController(), serial = this.serial;
-    applyPaging(frame, requested);
-    const refusal = this.refusal(provider, frame.query);
-    if (refusal) {
-      this.request = undefined; this.pageFailed(frame, refusal, undefined, cursor);
-      if ('collection' in frame.query) this.blocked = frame.query.collection;
-      this.changed(); return;
-    }
-    this.changed();
-    const ended = this.catalogCall();
-    try {
-      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(core.playbackLimits().catalogRequestMs)]);
-      const page: AppCatalogPage = await diagnosed(provider, 'PAGE', request.signal, () => this.accounts.browse!(provider, frame.query, cursor, signal), page => page.entries.length);
-      if (request.signal.aborted || serial !== this.serial || this.provider?.id !== provider.id) return;
-      const [paging, outcome] = catalogPage(core, framePaging(provider, frame), catalogPageEvent(provider, cursor, page.entries, page.cursor));
-      applyPaging(frame, paging);
-      // The provider repeated the continuation it was sent: the core failed the page as temporary.
-      if (outcome.kind !== 'listed') this.fail('TEMPORARY');
-      else { frame.entries = resolveEntries(outcome.entries, frame.entries, page.entries); this.stale.delete(frame); }
-    } catch (error) {
-      if (request.signal.aborted || serial !== this.serial) return;
-      const { failure, retryAtMs } = failureOf(error);
-      this.pageFailed(frame, failure, retryAtMs, cursor);
-    }
-    finally { if (serial === this.serial) { this.request = undefined; this.changed(); } ended(); }
-  }
-  // The next page of a listing whose continuation may be discarded: the
-  // shown rows stay while the core rebuilds the listing from its first page.
-  private async rebuild(frame: Frame, requested: CatalogPageState) {
-    const provider = this.provider, core = this.core;
-    if (!provider || !core || !this.accounts.browse) return;
-    this.cancel(); const request = this.request = new AbortController(), serial = this.serial;
-    applyPaging(frame, requested);
-    let paging = requested, cursor: string | undefined, rebuilt: Entry[] = [];
-    this.changed();
-    const ended = this.catalogCall();
-    try {
-      for (;;) {
-        const refusal = this.refusal(provider, frame.query);
-        if (refusal) {
-          this.pageFailed(frame, refusal, undefined, cursor, paging);
-          if ('collection' in frame.query) this.blocked = frame.query.collection;
-          return;
+    const service = provider.service, accounts = this.accounts, epoch = this.epoch;
+    switch (effect.kind) {
+      case 'readStreams': this.answer(effect.call, async () => {
+        for (let pending = AppStreamDiscovery.writes.get(provider.id); pending?.size; pending = AppStreamDiscovery.writes.get(provider.id)) {
+          await Promise.allSettled([...pending]);
         }
-        this.staleAll();
-        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(core.playbackLimits().catalogRequestMs)]);
-        const page: AppCatalogPage = await diagnosed(provider, 'REBUILD', request.signal, () => this.accounts.browse!(provider, frame.query, cursor, signal), page => page.entries.length);
-        if (request.signal.aborted || serial !== this.serial || this.provider?.id !== provider.id) return;
-        const [applied, outcome] = catalogPage(core, paging, catalogPageEvent(provider, cursor, page.entries, page.cursor, true));
-        paging = applied;
-        if (outcome.kind === 'rebuildNext') { rebuilt = resolveEntries(outcome.entries, rebuilt, page.entries); cursor = outcome.cursor; continue; }
-        applyPaging(frame, applied);
-        // A repeated continuation or the page limit: the core failed the page as temporary.
-        if (outcome.kind !== 'listed') { this.fail('TEMPORARY'); return; }
-        frame.entries = resolveEntries(outcome.entries, rebuilt, page.entries); this.stale.delete(frame); return;
+        return { kind: 'streams', streams: coreStreams(provider, this.provider?.streams ?? []) };
+      }); break;
+      // Android's load reads the capabilities again: a capability whose
+      // access needs a proof proves it again.
+      case 'readCapabilities': this.capabilitiesCall = effect.call; accounts?.readCatalog?.(provider); queueMicrotask(() => this.answerCapabilities()); break;
+      case 'browse': {
+        const step = this.session?.read?.step.kind, read = step === 'rebuild' ? 'REBUILD' : step === 'page' ? 'PAGE' : 'LIST';
+        const query = this.query(provider, effect.query), cursor = effect.cursor ?? undefined;
+        this.answer(effect.call, async signal => {
+          if (!accounts?.browse) throw new AppCatalogError('UNSUPPORTED');
+          const page: AppCatalogPage = await diagnosed(provider, read, signal, () => accounts.browse!(provider, query, cursor, this.timeout(signal)), page => page.entries.length);
+          return { kind: 'page', entries: page.entries.map(entry => coreEntry(service, entry)), nextCursor: page.cursor ?? null,
+            groups: page.groups ?? [], group: page.group ?? null };
+        });
+        break;
       }
-    } catch (error) {
-      if (request.signal.aborted || serial !== this.serial) return;
-      const { failure, retryAtMs } = failureOf(error);
-      this.pageFailed(frame, failure, retryAtMs, cursor, paging);
-    }
-    finally { if (serial === this.serial) { this.request = undefined; this.changed(); } ended(); }
-  }
-  // The user nears the end of the listing, or retries its failed next page
-  // (#1179): the shared core decides whether to read the next page now, a
-  // rebuild once the continuation may be discarded.
-  private nextPage(frame: Frame, kind: 'nearEnd' | 'retryPage') {
-    const provider = this.provider, core = this.core;
-    if (!provider || !core || frame !== this.frame || this.loading || this.saving) return;
-    if (kind === 'retryPage' && this.retryWait() > 0) return;
-    const [paging, outcome] = catalogPage(core, framePaging(provider, frame), { kind });
-    if (outcome.kind !== 'request') return;
-    // A retry replaces the failure it shows.
-    if (kind === 'retryPage') this.failure = frame.failure = undefined;
-    if (this.stale.has(frame)) void this.rebuild(frame, paging); else void this.page(frame, outcome.cursor, paging);
-  }
-  // The shown listing, as the core's navigation reads it.
-  private shownListing(core: CatalogCore) {
-    const query = this.frame?.query ?? { collection: this.tab ?? '' };
-    return catalogShownListing(core, this.tab, query, this.loading, !!this.frame?.entries.length, this.parents[0]?.query);
-  }
-  // Keeps the shown tab's root listing as the core decided: the first Back
-  // step under a child list, otherwise the shown listing.
-  private keepRoot(kept: boolean, evicted: readonly string[]) {
-    const root = this.parents[0] ?? this.frame;
-    if (kept && this.tab !== undefined && root) { this.roots.delete(this.tab); this.roots.set(this.tab, root); }
-    for (const tab of evicted) this.roots.delete(tab);
-  }
-  // Android's selectTab: the current tab again reloads it; another shows its
-  // kept results, or reads them the first time.
-  private select(id: string) {
-    const core = this.core;
-    if (this.saving || !core) return;
-    const outcome = catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'selectTab', tab: id, shown: this.shownListing(core) });
-    if (outcome.kind === 'reload') { const query = this.frame?.query ?? { collection: id }; void this.load(query, emptyFrame(query)); return; }
-    if (outcome.kind !== 'restore' && outcome.kind !== 'load') throw Error('Unexpected tab selection');
-    this.keepRoot(outcome.kept, outcome.evicted); this.cancel(); this.parents = []; this.lastRefresh = undefined;
-    const cached = outcome.kind === 'restore' ? this.roots.get(id) : undefined; this.tab = id;
-    if (cached) { this.frame = cached; this.failure = cached.failure; this.message = ''; this.blocked = undefined; this.changed(); }
-    else void this.load({ collection: id }, emptyFrame({ collection: id }));
-  }
-  // Android's search: the shared core trims and checks the text.
-  private searchFor(text: string) {
-    const core = this.core;
-    if (this.saving || this.loading || !core) return;
-    this.lastRefresh = undefined;
-    const input = core.catalogSearchInput(text);
-    if (input.kind !== 'search') { this.fail('INVALID_INPUT'); this.changed(); return; }
-    const query = input.text;
-    const outcome = catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'leave', shown: this.shownListing(core) });
-    if (outcome.kind !== 'left') throw Error('Unexpected search');
-    this.search = query; this.keepRoot(outcome.kept, outcome.evicted); this.cancel(); this.parents = []; this.tab = undefined;
-    void this.load({ search: query }, emptyFrame({ search: query }, say(core, { kind: 'searchResults' })));
-  }
-  // Android's children: the shown listing becomes a Back step with its label.
-  children(resource: AppResource, title: string) {
-    const provider = this.provider, frame = this.frame, core = this.core, children = provider && this.childrenOf(provider, resource);
-    if (!provider || !frame || !core || !children || this.loading || this.saving) return;
-    if (catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'openChildren' }).kind === 'tooDeep') {
-      this.fail('INVALID_INPUT'); this.changed(); return;
-    }
-    const place = 'parent' in frame.query ? frame.heading : this.tabs(provider).find(tab => tab.id === (frame.query as { collection: string }).collection)?.title;
-    const label = say(core, core.catalogBackLine(catalogListingKind(core, frame.query), place ?? null));
-    this.parents.push(frame); this.lastRefresh = undefined;
-    void this.load({ parent: resource }, emptyFrame({ parent: resource }, renderText(core.catalogChildHeadingText(children.heading, title)), label));
-  }
-  // Lists another of the browsed parent's provider groups (#622). Like a
-  // Find streams tab it replaces this listing without adding a Back step;
-  // the parent's groups stay with the requested one selected.
-  private childGroup(id: string) {
-    const frame = this.frame;
-    if (!frame || !('parent' in frame.query) || this.saving || id === frame.group || !frame.groups?.some(group => group.id === id)) return;
-    const query = { parent: frame.query.parent, group: id };
-    void this.load(query, { ...emptyFrame(query, frame.heading, frame.backLabel), groups: frame.groups, group: id });
-  }
-  // Back from a child list, as Android's Back does first. False when none is shown.
-  back(): boolean {
-    const frame = this.parents.pop(); if (!frame) return false;
-    this.cancel(); this.frame = frame; this.failure = frame.failure; this.message = ''; this.lastRefresh = undefined; this.changed();
-    this.fetchLengths(); return true;
-  }
-  // A configured stream's title, availability, start and length (Android's
-  // refresh): the listing is cleared while it runs; a failure offers Retry.
-  refresh(provider: AppProvider, stream: AppStream) {
-    const core = this.core;
-    if (this.provider?.id !== provider.id || this.loading || this.saving || this.retryWait() > 0 || !this.accounts.refresh || !core) return;
-    const refusal = catalogRefusal(core, true, this.access(provider));
-    if (refusal) { this.lastRefresh = undefined; this.fail(refusal); this.changed(); return; }
-    this.cancel(); const request = this.request = new AbortController(), serial = this.serial;
-    this.parents = []; this.roots.clear(); this.message = ''; this.failure = undefined;
-    this.frame = emptyFrame(this.tab !== undefined ? { collection: this.tab } : this.frame?.query ?? { collection: '' });
-    const target = { id: stream.id, resource: structuredClone(stream.resource) }; this.lastRefresh = target;
-    this.loading = true; const ended = this.catalogCall(); this.changed();
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(core.playbackLimits().catalogRequestMs)]);
-    void diagnosed(provider, 'REFRESH', request.signal, () => this.accounts.refresh!(provider, target.resource, signal), () => undefined).then(async entry => {
-      if (request.signal.aborted || serial !== this.serial) return;
-      if (!samePublicResource(entry.resource, target.resource)) throw Error('Resource changed');
-      this.loading = false; this.saving = true; this.changed();
-      // A missing real length is asked again after the refresh.
-      this.configuredLengths.retry(provider.service, entry.resource);
-      if (!await this.update(provider, target.id, entry, this.knownReplayLength(provider, entry.resource))) throw Error('Refresh not saved');
-      if (serial === this.serial) this.lastRefresh = undefined;
-    }).catch(error => {
-      if (request.signal.aborted || serial !== this.serial) return;
-      const { failure, retryAtMs } = failureOf(error);
-      // Lost access clears discovery and drops the refresh, as Android's
-      // clearDiscovery drops lastRefreshId: Retry then reloads the listing.
-      this.lastRefresh = target; this.failed(failure, retryAtMs);
-    }).finally(() => { if (serial === this.serial) { this.loading = this.saving = false; this.request = undefined; this.changed(); } ended(); });
-  }
-  // A configured-stream write that failed (Android's mutate message).
-  saveFailed() { this.message = BEFORE_CORE.streamsSaveFailed; this.dismissed = undefined; this.changed(); }
-  private save(entry: Entry) {
-    const provider = this.provider;
-    if (!provider || this.loading || this.saving) return;
-    // Entries are added as listed, as on Android.
-    const serial = this.serial; this.saving = true; this.message = ''; this.failure = undefined; this.changed();
-    void this.add(provider, structuredClone(entry), this.knownReplayLength(provider, entry.resource))
-      .then(saved => { if (!saved && serial === this.serial) this.message = BEFORE_CORE.streamsSaveFailed; },
-        () => { if (serial === this.serial) this.message = BEFORE_CORE.streamsSaveFailed; })
-      // An added broadcast may still need its real length.
-      .finally(() => { if (serial === this.serial) { this.saving = false; this.changed(); this.fetchLengths(); } });
-  }
-  private retryWait() { const at = this.failure?.retryAtMs; return at === undefined ? 0 : at - Date.now(); }
-  // Android's retry, in the shared core's order: the refresh a failure
-  // interrupted, unless lost access cleared it; the capabilities when they
-  // are unknown; a failed next page; the next page of a listing whose
-  // continuation may be discarded, by rebuilding; otherwise the listing shown.
-  // Configured streams are always read here, and lookups are Add link's.
-  private retry() {
-    const provider = this.provider, core = this.core, frame = this.frame, refresh = this.lastRefresh;
-    if (!provider || !core) return;
-    const action = core.catalogRetryAction({ busy: this.loading || this.saving, waiting: this.retryWait() > 0, streamsRead: true,
-      streamsUnreadable: false, refreshFailed: !!refresh, capabilitiesKnown: !!this.capabilities(provider), lookupFailed: false,
-      pageFailed: !!frame?.pageFailure, continuationStale: !!frame && !!frame.cursor && this.stale.has(frame) });
-    if (action == null) return;
-    if (action === 'refresh') {
-      const stream = provider.streams.find(item => item.id === refresh!.id && samePublicResource(item.resource, refresh!.resource));
-      // As Android's refresh, a stream no longer configured is refused.
-      if (stream) this.refresh(provider, stream); else { this.lastRefresh = undefined; this.fail('INVALID_INPUT'); this.changed(); }
-      return;
-    }
-    if (!frame) return;
-    if ('collection' in frame.query) this.blocked = undefined;
-    if (action === 'retryPage') this.nextPage(frame, 'retryPage');
-    else if (action === 'nextPage') this.nextPage(frame, 'nearEnd');
-    else {
-      // Android's load reads the capabilities again.
-      if (action === 'load') this.accounts.readCatalog?.(provider);
-      void this.load(frame.query, frame);
+      case 'lookup': this.answer(effect.call, async signal => ({ kind: 'entry', entry: coreEntry(service, await this.lookup(provider, effect.input, signal)) })); break;
+      case 'refresh': {
+        const resource = appResource(effect.key);
+        this.answer(effect.call, async signal => {
+          if (!accounts?.refresh) throw new AppCatalogError('UNSUPPORTED');
+          const entry = await diagnosed(provider, 'REFRESH', signal, () => accounts.refresh!(provider, resource, this.timeout(signal)), () => undefined);
+          if (!samePublicResource(entry.resource, resource)) throw Error('Resource changed');
+          return { kind: 'entry', entry: coreEntry(service, entry) };
+        });
+        break;
+      }
+      case 'cancel':
+        if (effect.call === this.capabilitiesCall) {
+          const call = effect.call; this.capabilitiesCall = undefined;
+          queueMicrotask(() => { if (epoch === this.epoch) this.send({ kind: 'answer', call, answer: { kind: 'cancelled' } }); });
+        }
+        this.requests.get(effect.call)?.abort(); this.requests.delete(effect.call); break;
+      case 'write': {
+        const known = effect.lengthOf ? this.cache.get(service, appResource(effect.lengthOf)) : undefined, length = known === undefined ? {} : { replayLengthSeconds: known };
+        const write = effect.write, change: AppDiscoveryWrite = write.kind === 'add' ? { kind: 'add', entry: appEntry(write.entry), ...length }
+          : write.kind === 'refresh' ? { kind: 'refresh', id: write.id, entry: appEntry(write.entry), ...length } : structuredClone(write);
+        // It starts once this event is done, as Android's, and outlives the session.
+        const saving = Promise.resolve().then(() => this.write(provider, change)).catch(() => undefined);
+        const pending = AppStreamDiscovery.writes.get(provider.id) ?? new Set(); pending.add(saving); AppStreamDiscovery.writes.set(provider.id, pending);
+        void saving.then(streams => {
+          pending.delete(saving); if (!pending.size && AppStreamDiscovery.writes.get(provider.id) === pending) AppStreamDiscovery.writes.delete(provider.id);
+          if (epoch === this.epoch) this.send({ kind: 'written', mutation: effect.mutation, streams: streams ? coreStreams(provider, streams) : null });
+        });
+        break;
+      }
+      case 'lookUpLengths': this.send({ kind: 'knownLengths', lengths: effect.keys.flatMap(key => {
+        const seconds = this.cache.get(service, appResource(key)); return seconds === undefined ? [] : [{ key, seconds }];
+      }) }); break;
+      case 'readLengths': {
+        const read = accounts?.replayLengths, asked = effect.keys.map(appResource), controller = new AbortController();
+        if (!read) { queueMicrotask(() => { if (epoch === this.epoch) this.send({ kind: 'lengthsAnswered', run: effect.run, answer: { kind: 'notSent' } }); }); break; }
+        this.lengthsActive = controller;
+        void read.call(accounts, provider, asked, controller.signal).then(lengths => ({ kind: 'read' as const,
+          lengths: lengths.map(length => ({ key: coreKey(service, length.resource), seconds: length.seconds })) }),
+        error => ({ kind: 'failed' as const, failure: pageFailure(error instanceof AppEpisodesError ? error.failure : 'TEMPORARY') })).then(answer => {
+          if (this.lengthsActive === controller) this.lengthsActive = undefined;
+          if (epoch === this.epoch) this.send({ kind: 'lengthsAnswered', run: effect.run, answer: controller.signal.aborted ? { kind: 'notSent' } : answer });
+        });
+        break;
+      }
+      // Ends a running length request early; its broadcasts are asked again later.
+      case 'cancelLengths': this.lengthsActive?.abort(); this.lengthsActive = undefined; break;
+      case 'cacheLengths': if (this.core) this.cache.record(this.core, service, effect.lengths.map(length => appResource(length.key)),
+        effect.lengths.map(length => ({ resource: appResource(length.key), seconds: length.seconds }))); break;
+      case 'storeLengths':
+        void Promise.resolve().then(() => this.record(provider, effect.lengths.map(length => ({ resource: appResource(length.key), seconds: length.seconds }))))
+          .catch(() => undefined).then(streams => {
+          if (epoch === this.epoch) this.send({ kind: 'lengthsStored', saved: streams ? coreStreams(provider, streams) : null });
+        });
+        break;
+      // The saved lengths show once the setup is read again.
+      case 'streamLengths': break;
     }
   }
+  // Answers the waiting capability read once the accounts have checked each list.
+  private answerCapabilities() {
+    const call = this.capabilitiesCall, provider = this.provider; if (call === undefined || !provider) return;
+    const capabilities = this.sessionCapabilities(provider); if (!capabilities) return;
+    this.capabilitiesCall = undefined; this.given = JSON.stringify(capabilities);
+    this.send({ kind: 'answer', call, answer: { kind: 'capabilities', capabilities } });
+  }
+  // Add link's lookup: the accounts' metadata when discovery is available,
+  // otherwise the shared model's link parsers. ABEMA refuses what is neither
+  // a public link nor a channel ID before any request.
+  private async lookup(provider: AppProvider, text: string, signal: AbortSignal): Promise<Entry> {
+    const metadata = this.available(provider) && this.accounts?.lookup;
+    if (provider.service === 'abema' && !await localPublicLink('abema', text) && this.core!.abemaChannelLookupId(text, null) === null) throw new AppCatalogError('INVALID_INPUT');
+    const resolved = metadata ? await metadata.call(this.accounts, provider, text, signal) : await localPublicLink(provider.service, text);
+    if (!resolved) throw new AppCatalogError('INVALID_INPUT');
+    return resolved;
+  }
+  // Keeps the session for the shown instance: a new one when the instance,
+  // its routes or its account access change, and the configured streams as
+  // the setup now has them. The page being drawn shows the result.
+  sync(provider: AppProvider) {
+    const rendering = this.rendering; this.rendering = true;
+    try { this.follow(provider); } finally { this.rendering = rendering; }
+  }
+  private follow(provider: AppProvider) {
+    const key = JSON.stringify([provider.id, provider.routes, this.access(provider)]);
+    if (this.key !== key) { this.leave(); this.key = key; }
+    this.provider = structuredClone(provider);
+    const core = this.core; if (!core) return;
+    const streams = JSON.stringify(provider.streams);
+    if (!this.session) {
+      const base = AppStreamDiscovery.revisions += 2 ** 32;
+      this.session = core.findStreamsStart({ provider: provider.service, instance: provider.id, allTab: ALL_TAB, maxStreams: appLimits().streams,
+        privacy: base, context: base });
+      this.streams = streams; this.send({ kind: 'load' });
+    // A write's own result comes with it.
+    } else if (this.streams !== streams && !this.session.saving) {
+      this.streams = streams; this.send({ kind: 'streamsChanged', streams: coreStreams(provider, provider.streams) });
+    }
+    this.answerCapabilities();
+    // The accounts changed a list's access (forgotten, checking again) or
+    // its lists: as Android's load, every listing goes and the capabilities
+    // are read again, once checked.
+    if (this.session?.capabilities && this.capabilitiesCall === undefined &&
+      JSON.stringify(this.sessionCapabilities(provider) ?? null) !== this.given) this.send({ kind: 'load' });
+  }
+
+  // User actions.
+  private tabId(provider: AppProvider, id: string) { return id === this.capabilities(provider)?.browse.id ? ALL_TAB : id; }
+  children(resource: AppResource) { if (this.provider) this.send({ kind: 'children', key: coreKey(this.provider.service, resource) }); }
+  back(): boolean { return !!this.send({ kind: 'back' })?.accepted; }
+  // A configured stream's title, availability, start and length (Android's refresh).
+  refresh(provider: AppProvider, stream: AppStream) { if (this.provider?.id === provider.id) this.send({ kind: 'refresh', id: stream.id, nowMs: Date.now() }); }
+  // Configured streams' removal and order, which wait while Find streams reads or saves.
+  remove(id: string) { return !!this.send({ kind: 'remove', id })?.accepted; }
+  reorder(ids: string[]) { return !!this.send({ kind: 'reorder', ids: [...ids] })?.accepted; }
+  // Whether a session runs: configured streams are then saved through it.
+  get active() { return !!this.session; }
+  // Add link (Android's link dialog): `view` draws it again whenever it changes.
+  get link(): FindStreamsLink | undefined { return this.session?.link ?? undefined; }
+  // Whether Add link may open: the configured streams and capabilities are
+  // read, lookup is offered and nothing else reads or saves.
+  get linkReady() {
+    const session = this.session;
+    return !!session?.capabilities && session.capabilities.lookup !== 'unsupported' && session.streams !== null && !session.streamsUnreadable &&
+      !session.loading && !session.saving;
+  }
+  openLink(view: () => void): boolean {
+    this.send({ kind: 'openLink' });
+    if (!this.session?.link) return false;
+    this.linkView = view; return true;
+  }
+  // The dialog closed: it may not while it saves.
+  dismissLink() { this.send({ kind: 'dismissLink' }); if (!this.session?.link) this.linkView = undefined; return !this.session?.link; }
+  editLink() { this.send({ kind: 'editLink' }); }
+  // The shared model's rule: the trimmed input, or null when it is refused.
+  resolveLink(link: string | null) { this.send({ kind: 'resolveLink', link, nowMs: Date.now() }); }
+  addLink() { this.send({ kind: 'addLink' }); }
+  // The resolved link's entry.
+  linkEntry(): Entry | undefined { const entry = this.session?.link?.entry; return entry ? appEntry(entry) : undefined; }
+
+  private retryWait() { const at = this.session?.shown.failure?.retryAtMs; return at == null ? 0 : at - Date.now(); }
   // The failure the shown listing's next page shows in place, with its retry time.
   private shownPageFailure() {
-    const page = this.frame?.pageFailure, failure = this.failure;
-    return page && failure && pageFailure(failure.failure) === page ? failure : undefined;
+    const shown = this.session?.shown, page = shown?.pageFailure, failure = shown?.failure;
+    return page && failure && failure.failure === page ? failure : undefined;
   }
   // The text the snackbar shows (Android's feedback), and whether Retry catalog
   // applies. A failed next page and the end of a listing show in place (#1179).
-  private feedback() {
-    const failure = this.shownPageFailure() ? undefined : this.failure;
-    const text = this.message || (failure && this.core ? catalogFailureExplanation(this.core, failure.failure, failure.retryAtMs) : '');
+  private feedback(core: CatalogCore, session: FindStreamsState) {
+    const failure = this.shownPageFailure() ? undefined : session.shown.failure;
+    const text = session.notice ? renderText(core.catalogNoticeText(session.notice))
+      : failure ? pageFailureExplanation(core, failure.failure, failure.retryAtMs ?? undefined) : '';
     // Android's retry (the shared core's): offered beside any notice.
-    const retry = !!this.core && this.core.catalogRetryLine(false, failure ? pageFailure(failure.failure) : null, !!this.provider && !!this.capabilities(this.provider)) != null;
+    const retry = core.catalogRetryLine(session.streamsUnreadable, failure?.failure ?? null, !!session.capabilities) != null;
     return { text, retry };
   }
   // Keeps keyboard focus on the same Find streams control after a re-render;
@@ -554,14 +427,14 @@ export class AppStreamDiscovery {
   // page with its retry, or the end of a complete or truncated listing. The
   // next page is read once the user nears the end: one of the last entries,
   // or the end itself, is on screen, by scrolling or keyboard focus.
-  private renderEnd(container: HTMLElement, provider: AppProvider, frame: Frame) {
-    const core = this.core!, tail = core.catalogPageTail(framePaging(provider, frame));
+  private renderEnd(container: HTMLElement, core: CatalogCore, session: FindStreamsState) {
+    const listing = session.shown.id, tail = core.catalogPageTail(paging(session.shown));
     if (tail.kind === 'failed') {
       const end = node('div', undefined, 'discovery-end'), shown = this.shownPageFailure();
-      const status = node('p', pageFailureExplanation(core, tail.failure, shown?.retryAtMs)); status.setAttribute('role', 'status'); end.append(status);
+      const status = node('p', pageFailureExplanation(core, tail.failure, shown?.retryAtMs ?? undefined)); status.setAttribute('role', 'status'); end.append(status);
       if (tail.retry) {
-        const again = focusKey(button(say(core, { kind: 'retryCatalog' }), () => this.nextPage(frame, 'retryPage')), FOCUS_RETRY), wait = this.retryWait();
-        again.className = 'text-button'; again.disabled = this.loading || this.saving || wait > 0;
+        const again = focusKey(button(say(core, { kind: 'retryCatalog' }), () => this.send({ kind: 'retryPage', nowMs: Date.now() })), FOCUS_RETRY), wait = this.retryWait();
+        again.className = 'text-button'; again.disabled = session.loading || session.saving || wait > 0;
         if (wait > 0) setTimeout(this.changed, Math.min(wait, core.catalogLimits().retryTickMs));
         end.append(again);
       }
@@ -572,50 +445,37 @@ export class AppStreamDiscovery {
     const target = rows[Math.max(0, rows.length - count)] ?? container.lastElementChild;
     if (!target) return;
     const observer = this.nearEnd = new IntersectionObserver(entries => {
-      if (observer === this.nearEnd && entries.some(entry => entry.isIntersecting)) this.nextPage(frame, 'nearEnd');
+      if (observer === this.nearEnd && this.session?.shown.id === listing && entries.some(entry => entry.isIntersecting)) this.send({ kind: 'nearEnd' });
     });
     // The listing is attached to the page once rendering returns.
     queueMicrotask(() => { if (observer === this.nearEnd) observer.observe(target); });
   }
   render(container: HTMLElement, provider: AppProvider) {
     this.nearEnd?.disconnect(); this.nearEnd = undefined;
-    const tabs = this.tabs(provider), key = JSON.stringify([provider.id, provider.routes, this.access(provider)]);
-    if (this.key !== key) { this.leave(); this.key = key; this.accounts.readCatalog?.(provider); }
-    this.provider = structuredClone(provider);
-    // The shared core's paging rules and labels load with the page; reading
+    this.sync(provider);
+    // The shared core's session and labels load with the page; reading
     // waits for them.
-    const capabilities = this.capabilities(provider);
-    if (!this.core || !capabilities) {
+    const capabilities = this.capabilities(provider), core = this.core, session = this.session;
+    if (!core || !capabilities || !session) {
       if (this.coreFailed) { const status = node('p', BEFORE_CORE.catalogUnloaded); status.setAttribute('role', 'status'); container.append(status); }
       else { const bar = node('div', undefined, 'discovery-progress'); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', BEFORE_CORE.readingStreams); container.append(bar); }
       return;
     }
-    const core = this.core;
-    // Results from a collection that lost its access are erased; it is read
-    // again once access returns.
-    const shown = this.frame && !this.parents.length && 'collection' in this.frame.query ? tabs.find(tab => tab.id === (this.frame!.query as { collection: string }).collection)?.access : undefined;
-    if (this.frame && shown !== undefined && shown !== 'AVAILABLE' && this.blocked === undefined) {
-      this.cancel(); const collection = (this.frame.query as { collection: string }).collection;
-      const refusal = catalogRefusal(core, true, shown)!;
-      if (catalogFailureClears(core, refusal)) this.clear(refusal); else { this.frame.entries = []; this.frame.cursor = undefined; this.fail(refusal); }
-      this.blocked = collection;
-    } else if (this.frame && shown === 'AVAILABLE' && this.blocked !== undefined && !this.loading && !this.saving) {
-      const query = this.frame.query; this.blocked = undefined; queueMicrotask(() => { void this.load(query, emptyFrame(query)); });
-    }
-    if (!this.frame && !this.loading) {
-      this.tab = capabilities.initial; const query = { collection: capabilities.initial };
-      this.frame = emptyFrame(query); queueMicrotask(() => { if (this.provider?.id === provider.id && this.frame?.entries.length === 0 && !this.loading) void this.load(query, this.frame); });
-    }
-    const controls = node('div', undefined, 'discovery-controls'), checking = this.checking(provider);
+    const shown = session.shown, known = session.capabilities, checking = !known, busy = session.loading || session.saving;
+    const controls = node('div', undefined, 'discovery-controls');
     const tabList = node('div'); tabList.setAttribute('role', 'tablist'); tabList.setAttribute('aria-label', say(core, { kind: 'streamCollections' }));
+    // Android's tabs, with the access its capabilities read.
+    const tabs = known ? [{ id: capabilities.browse.id, title: known.browseTitle, access: appAccess(known.browse) },
+      ...known.collections.map(({ id, title, access }) => ({ id, title, access: appAccess(access) }))] : this.tabs(provider);
+    const selected = session.tab === ALL_TAB ? capabilities.browse.id : session.tab;
     for (const { id, title, access } of tabs) {
-      const tab = button(title, () => this.select(id)); tab.setAttribute('role', 'tab');
-      tab.setAttribute('aria-selected', String(id === this.tab));
-      tab.disabled = this.saving || checking;
+      const tab = button(title, () => this.send({ kind: 'selectTab', tab: this.tabId(provider, id) })); tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', String(id === selected));
+      tab.disabled = session.saving || checking;
       // Android's tab keeps a slot for its access icon, shown unless the list
       // is available, and explains its access.
       const shownAccess = checking ? 'NOT_VERIFIED' : access;
-      tab.setAttribute('aria-description', catalogAccessExplanation(this.core, shownAccess));
+      tab.setAttribute('aria-description', catalogAccessExplanation(core, shownAccess));
       const mark = icon(INFO, 16); mark.classList.add('tab-access'); mark.firstElementChild!.setAttribute('fill-rule', 'evenodd'); mark.style.opacity = shownAccess === 'AVAILABLE' ? '0' : '1';
       const label = node('span', title); tab.textContent = ''; tab.append(label, mark);
       tabList.append(tab);
@@ -623,10 +483,10 @@ export class AppStreamDiscovery {
     controls.append(tabList);
     if (capabilities.search) {
       // Android's search field submits with its trailing icon or the keyboard's Search.
-      const mutable = !this.saving && !this.loading && !checking;
+      const mutable = !busy && !checking;
       const field = node('div', undefined, 'search-field'), input = node('input'); input.type = 'search'; input.maxLength = core.catalogLimits().searchUnits; input.value = this.search;
       input.disabled = !mutable; input.setAttribute('enterkeyhint', 'search'); input.setAttribute('aria-label', say(core, { kind: 'searchStreams' }));
-      const submit = button('', () => this.searchFor(input.value)); submit.className = 'icon-button'; submit.setAttribute('aria-label', say(core, { kind: 'searchStreams' }));
+      const submit = button('', () => this.send({ kind: 'search', text: input.value })); submit.className = 'icon-button'; submit.setAttribute('aria-label', say(core, { kind: 'searchStreams' }));
       // Search waits for text other than white space, as the core trims it.
       const blank = (text: string) => core.catalogSearchInput(text).kind === 'blank';
       submit.append(icon(SEARCH)); submit.disabled = !mutable || blank(this.search);
@@ -636,59 +496,61 @@ export class AppStreamDiscovery {
       const label = node('span', say(core, { kind: 'searchStreams' })); label.setAttribute('aria-hidden', 'true'); field.append(label, box); controls.append(field);
     }
     container.append(controls);
-    const frame = this.frame;
-    if (frame?.backLabel) {
+    const heading = shown.heading ?? (shown.query.search !== null ? say(core, { kind: 'searchResults' }) : undefined);
+    if (shown.backLabel) {
       // Android's page header for a child list: Back, then its heading.
       const header = node('div', undefined, 'discovery-header'), back = button('', () => { this.back(); }); back.append(icon(BACK));
-      back.className = 'icon-button'; back.setAttribute('aria-label', frame.backLabel);
-      header.append(back, node('h3', frame.heading ?? say(core, { kind: 'findStreams' }))); container.append(header);
-    } else if (frame?.heading) container.append(node('h3', frame.heading));
+      back.className = 'icon-button'; back.setAttribute('aria-label', say(core, shown.backLabel));
+      header.append(back, node('h3', heading ?? say(core, { kind: 'findStreams' }))); container.append(header);
+    } else if (heading) container.append(node('h3', heading));
     // A parent's provider groups (#622) use the Find streams tab style.
-    if (frame && 'parent' in frame.query && frame.groups?.length) {
+    if (shown.query.parent && shown.groups.length) {
       const box = node('div', undefined, 'discovery-controls child-groups'), list = node('div'); list.setAttribute('role', 'tablist');
-      for (const group of frame.groups) {
-        const tab = button(group.title, () => this.childGroup(group.id)); tab.setAttribute('role', 'tab');
-        tab.setAttribute('aria-selected', String(group.id === frame.group)); tab.disabled = this.saving; list.append(tab);
+      for (const group of shown.groups) {
+        const tab = button(group.title, () => this.send({ kind: 'childGroup', group: group.id })); tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-selected', String(group.id === shown.group)); tab.disabled = session.saving; list.append(tab);
       }
       box.append(list); container.append(box);
     }
-    if (frame && !frame.entries.length && !this.loading && !this.failure) container.append(node('p', renderText(this.core.catalogNoticeText('noItems'))));
-    for (const entry of frame?.entries ?? []) {
+    if (!shown.entries.length && !session.loading && !shown.failure) container.append(node('p', renderText(core.catalogNoticeText('noItems'))));
+    const configured = session.streams ?? [];
+    for (const item of shown.entries) {
       // Android's catalog row: the title and details browse its children, with
       // the action beside the details, a primary Add icon and a divider below.
-      const row = node('div', undefined, 'settings-row catalog-row'), children = this.childrenOf(provider, entry.resource);
+      const entry = appEntry(item), row = node('div', undefined, 'settings-row catalog-row'), children = this.childrenOf(provider, entry.resource);
       const identity = `${entry.resource.kind}|${entry.resource.identity}|${entry.resource.intent}`;
       const copy = children ? node('button', undefined, 'row-copy') : node('div', undefined, 'row-copy');
-      const details = node('span', undefined, 'row-details'); details.append(node('small', entryDetails(this.core, entry)));
+      const details = node('span', undefined, 'row-details'); details.append(node('small', entryDetails(core, entry)));
       copy.append(node('strong', entry.title), details);
       if (children && copy instanceof HTMLButtonElement) {
         copy.type = 'button'; copy.setAttribute('aria-label', say(core, { kind: 'browse', title: entry.title })); copy.setAttribute('aria-description', children.label);
         focusKey(copy, 'discovery-browse:' + identity);
-        copy.onclick = () => this.children(entry.resource, entry.title);
-        copy.disabled = this.loading || this.saving;
+        copy.onclick = () => this.children(entry.resource);
+        copy.disabled = busy;
         const action = node('small', children.label + ' ›', 'row-action'); action.setAttribute('aria-hidden', 'true'); details.append(action);
       }
-      const already = provider.streams.some(stream => samePublicResource(stream.resource, entry.resource));
-      const add = focusKey(button('', () => this.save(entry)), 'discovery-add:' + identity); add.className = 'icon-button'; add.append(icon(already ? CHECK : PLUS));
+      const already = configured.some(stream => stream.entry.key.kind === item.key.kind && stream.entry.key.identity === item.key.identity &&
+        stream.entry.key.intent === item.key.intent);
+      const add = focusKey(button('', () => this.send({ kind: 'add', entry: item })), 'discovery-add:' + identity); add.className = 'icon-button'; add.append(icon(already ? CHECK : PLUS));
       add.setAttribute('aria-label', say(core, { kind: 'addStream', title: entry.title }));
       add.setAttribute('aria-description', say(core, { kind: already ? 'alreadyAdded' : 'notAdded' }));
-      add.disabled = already || provider.streams.length >= appLimits().streams || this.loading || this.saving;
+      add.disabled = already || configured.length >= session.setup.maxStreams || busy;
       row.append(copy, add); container.append(row);
     }
-    if (frame) this.renderEnd(container, provider, frame);
+    this.renderEnd(container, core, session);
     // Android's top progress bar and bottom snackbar overlay the page.
-    if (this.loading || this.saving || frame?.requested !== undefined) {
+    if (busy || shown.requested !== null) {
       const bar = node('div', undefined, 'discovery-progress'); bar.setAttribute('role', 'progressbar');
-      bar.setAttribute('aria-label', say(core, { kind: this.saving ? 'savingConfiguredStreams' : 'readingStreams' })); container.append(bar);
+      bar.setAttribute('aria-label', say(core, { kind: session.saving ? 'savingConfiguredStreams' : 'readingStreams' })); container.append(bar);
     }
-    const { text, retry } = this.feedback();
+    const { text, retry } = this.feedback(core, session);
     if (!text) this.dismissed = undefined;
     if (text && this.dismissed !== text) {
       const bar = node('div', undefined, 'snackbar'), status = node('p', text); status.setAttribute('role', 'status'); bar.append(status);
       const actions = node('div', undefined, 'snackbar-actions');
       if (retry) {
-        const again = button(say(core, { kind: 'retryCatalog' }), () => this.retry()), wait = this.retryWait();
-        again.className = 'text-button'; again.disabled = this.loading || this.saving || wait > 0;
+        const again = button(say(core, { kind: 'retryCatalog' }), () => this.send({ kind: 'retry', nowMs: Date.now() })), wait = this.retryWait();
+        again.className = 'text-button'; again.disabled = busy || wait > 0;
         if (wait > 0) setTimeout(this.changed, Math.min(wait, core.catalogLimits().retryTickMs));
         actions.append(again);
       }
@@ -696,5 +558,11 @@ export class AppStreamDiscovery {
       dismiss.setAttribute('aria-label', say(core, { kind: 'dismissStreamNotice' })); dismiss.append(icon(CLOSE)); actions.append(dismiss);
       bar.append(actions); container.append(bar);
     }
+  }
+  // What the link dialog shows for a refused link or a failed lookup or save.
+  linkFeedback(): string {
+    const core = this.core, link = this.session?.link; if (!core || !link) return '';
+    if (link.failure) return pageFailureExplanation(core, link.failure.failure, link.failure.retryAtMs ?? undefined);
+    return link.notice ? renderText(core.catalogNoticeText(link.notice)) : '';
   }
 }

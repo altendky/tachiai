@@ -11,7 +11,8 @@ enum TestMedia {
 }
 
 /// A live HLS stream on this device: one-second segments of the test clip in a
-/// window that moves on each second.
+/// window that moves on each second. Beside it, at `recording`, the whole clip
+/// as a finished recording.
 final class LiveServer: @unchecked Sendable {
     /// How many segments the window holds.
     static let window = 15
@@ -67,6 +68,9 @@ final class LiveServer: @unchecked Sendable {
         return URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/live.m3u8")!
     }
 
+    /// The whole clip, finished.
+    var recording: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/recording.m3u8")! }
+
     func stop() { listener.cancel() }
 
     /// When the oldest segment of the playlist starts.
@@ -93,6 +97,11 @@ final class LiveServer: @unchecked Sendable {
     private func answer(_ path: String) -> Data {
         if case .refused(let status) = lock.withLock({ ending }) { return refusal(status) }
         if path == "/live.m3u8" { return ok("application/vnd.apple.mpegurl", Data(playlist.utf8)) }
+        if path == "/recording.m3u8" {
+            let lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-PLAYLIST-TYPE:VOD"]
+                + segments.indices.flatMap { ["#EXTINF:1.000,", "\($0).ts"] } + ["#EXT-X-ENDLIST"]
+            return ok("application/vnd.apple.mpegurl", Data((lines.joined(separator: "\n") + "\n").utf8))
+        }
         if path == "/empty.m3u8" { return ok("application/vnd.apple.mpegurl", Data("nothing".utf8)) }
         let name = path.dropFirst().split(separator: ".")
         guard let number = name.first.flatMap({ Int($0) }) else { return refusal(404) }

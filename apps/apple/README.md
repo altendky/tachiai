@@ -69,7 +69,9 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | `FeedPlayer`, `FeedSession` | One feed's player, and the feed from its source to its player. Readings may arrive later than they are asked for, so a web view can be a player too. `AVFeedPlayer` is AVPlayer's |
 | `TwitchPlayback` | Resolves a chosen Twitch stream to its media address |
 | `Watch` | The feeds from Watch until playback stops |
-| `ViewerModel` | What the viewer shows. `Phone/ViewerScreen.swift` measures and draws it |
+| `FeedTransport` | Plays, pauses and moves the prepared feeds: skips, Live, Start over and Back to live |
+| `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`. `Phone/ViewerScreen.swift` measures and draws it |
+| `ScrubPreviewLoader` | The pictures shown while scrubbing a replay, from a `ScrubPreviewSource` such as `TwitchScrubPreviews` |
 
 Watch needs two things that the Providers page and stream selection will
 supply ([#1604](https://github.com/altendky/tachiai/issues/1604)): the
@@ -82,7 +84,8 @@ passes on error domains and codes, never their texts.
 
 The tests play this repository's own clips from `TestMedia/`, a test pattern
 with beeps made with FFmpeg 9.0.2. `LiveServer` serves the live one to AVPlayer
-as a moving window of one-second segments on the loopback interface:
+as a moving window of one-second segments on the loopback interface, and as a
+finished recording:
 
 ```sh
 video='-c:v libx264 -profile:v baseline -preset veryslow -crf 40 -pix_fmt yuv420p'

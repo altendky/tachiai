@@ -42,6 +42,28 @@ public final class ViewerModel {
         public let enabled: Bool
     }
 
+    /// The position row, the skips and Live.
+    public struct Transport: Equatable, Sendable {
+        /// The feed the scrub bar follows.
+        public struct Position: Equatable, Sendable {
+            public let title: String
+            public let time: String
+            public let spokenTime: String
+            /// The scrub bar for VoiceOver.
+            public let bar: String
+            /// Where the bar's thumb is and where the bar ends, in whole
+            /// seconds.
+            public let seconds: Int64
+            public let end: Int64
+        }
+
+        /// Nil hides the row and the skips.
+        public var position: Position?
+        public var liveShown = false
+        /// Live is shown dimmed: it would move nothing.
+        public var atLive = false
+    }
+
     /// The controls as the core last decided them.
     public struct Controls: Equatable, Sendable {
         public let play: String
@@ -87,6 +109,9 @@ public final class ViewerModel {
     public private(set) var mix = viewerMixDefault()
     public private(set) var panel: ViewerPanel?
     public private(set) var controlsShown = true
+    public internal(set) var transport = Transport()
+    /// The picture at the pending position, if the replay has one.
+    public internal(set) var preview: ScrubPreview?
     /// The feed in front in landscape.
     public private(set) var primary = FeedSide.a
     /// The layout asked for: landscape as the viewer opens, then ⋯ More's
@@ -103,8 +128,9 @@ public final class ViewerModel {
 
     private var floating = floatingDefault()
     private var aspects: [FeedSide: Double] = [:]
-    @ObservationIgnored private let watch: Watch
-    @ObservationIgnored private let nowMs: () -> Int64
+    @ObservationIgnored let watch: Watch
+    @ObservationIgnored let nowMs: () -> Int64
+    @ObservationIgnored let previews: ScrubPreviewLoader?
     /// Whether the layout follows the view's shape, because the device turns
     /// to the one asked for. Otherwise the view keeps its shape and takes the
     /// layout asked for.
@@ -114,10 +140,22 @@ public final class ViewerModel {
     @ObservationIgnored private var hideAtMs: Int64?
     @ObservationIgnored private var noticeEndsMs: Int64?
     @ObservationIgnored private var notices: ViewerNoticesState?
-    @ObservationIgnored private var running = true
+    @ObservationIgnored private(set) var running = true
+    // ViewerTransport.swift
+    @ObservationIgnored private(set) var width = 0.0
+    @ObservationIgnored var bar: ViewerTransportBar?
+    @ObservationIgnored var moves: ViewerTransportState?
+    @ObservationIgnored var movedAtMs: Int64 = 0
+    @ObservationIgnored var queued: ViewerTransportAction?
+    @ObservationIgnored var scrub = ViewerScrubState(pendingMs: nil, touch: false)
+    @ObservationIgnored var scrubCommitsAtMs: Int64?
+    @ObservationIgnored var taps = ViewerTapState(
+        windowMs: viewerInteraction().doubleTapMs, pendingTapMs: nil, lastSkipMs: nil)
+    @ObservationIgnored var togglesAtMs: Int64?
 
-    public init(_ watch: Watch, turns: Bool, nowMs: @escaping () -> Int64) {
+    public init(_ watch: Watch, turns: Bool, previews: ScrubPreviewLoader? = nil, nowMs: @escaping () -> Int64) {
         self.watch = watch
+        self.previews = previews
         self.turns = turns
         self.nowMs = nowMs
         sides = watch.selected
@@ -125,6 +163,7 @@ public final class ViewerModel {
         watch.setGains(viewerMixGains(mix: mix, paired: watch.paired))
         watch.changed = { [weak self] in self?.refresh() }
         watch.ended = { [weak self] notice in self?.end(notice) }
+        previews?.changed = { [weak self] in self?.preview = $0 }
         refresh()
     }
 
@@ -149,27 +188,39 @@ public final class ViewerModel {
     func tick() {
         guard running else { return }
         watch.tick()
-        let now = nowMs()
+        runQueuedMove()
+        act(at: nowMs())
+    }
+
+    /// Does what was put off until now.
+    func act(at now: Int64) {
+        guard running else { return }
+        if let commits = scrubCommitsAtMs, now >= commits { commitScrub() }
+        if let toggles = togglesAtMs, now >= toggles { toggleAfterTap() }
         if let ends = noticeEndsMs, now >= ends { clearNotice() }
         if let hides = hideAtMs, now >= hides {
             hideAtMs = nil
             let input = ViewerAutoHideInput(
                 shown: controlsShown, covered: panel != nil || confirmsStop || menuOpen, playing: playing, focusHeld: false,
-                scrubbing: false)
+                scrubbing: scrub.pendingMs != nil)
             if viewerControlsAutoHide(input: input) { controlsShown = false }
         }
     }
 
-    private func refresh() {
+    func refresh() {
         guard running else { return }
-        let asked = watch.requestedPlaying
+        // A pair's skip holds both feeds for a moment, which is not shown.
+        let holdingSkip = moves?.skipInFlight == true && watch.busy
+        let asked = holdingSkip ? playing : watch.requestedPlaying
         var shown: [FeedSide: Pane] = [:]
         for side in sides {
             shown[side] = pane(side)
             if let aspect = watch.player(side)?.reading.aspect, aspects[side] != aspect { aspects[side] = aspect }
         }
         if shown != panes { panes = shown }
-        let decided = decidedControls(asked)
+        let navigation = watch.navigation(primary: primary)
+        refreshTransport(navigation)
+        let decided = decidedControls(asked, holdingSkip: holdingSkip, startOver: navigation.startOver != nil)
         if decided != controls { controls = decided }
         if asked != playing {
             playing = asked
@@ -184,6 +235,7 @@ public final class ViewerModel {
                 nowMs: nowMs()))
         notices = update.state
         if let notice = update.notice { show(viewerNoticeText(notice: notice).render()) }
+        if !sides.contains(where: watch.ready) { suspendControls() }
     }
 
     private func pane(_ side: FeedSide) -> Pane {
@@ -202,17 +254,17 @@ public final class ViewerModel {
             }, picture: watch.player(side).map(ObjectIdentifier.init))
     }
 
-    private func decidedControls(_ asked: Bool) -> Controls {
+    private func decidedControls(_ asked: Bool, holdingSkip: Bool, startOver: Bool) -> Controls {
         func feed(_ side: FeedSide) -> ViewerControlsFeed {
             ViewerControlsFeed(
-                ready: watch.ready(side), label: watch.label(side), marked: false, backToLiveShown: false,
-                backToLiveEnabled: false)
+                ready: watch.ready(side), label: watch.label(side), marked: false,
+                backToLiveShown: watch.live(side), backToLiveEnabled: watch.canReturnToLive(side))
         }
         let decided = viewerControls(
             input: ViewerControlsInput(
-                paired: paired, a: feed(.a), b: feed(.b), requestedPlaying: asked, busy: false, pairBusy: false,
-                skipHold: false, delayBuilding: nil, canMark: false, landscape: landscape, television: false,
-                startOver: false, quality: false))
+                paired: paired, a: feed(.a), b: feed(.b), requestedPlaying: asked, busy: watch.busy,
+                pairBusy: watch.busy, skipHold: holdingSkip, delayBuilding: nil, canMark: false, landscape: landscape, television: false,
+                startOver: startOver, quality: false))
         // The Status panel comes with a later slice (#1607).
         var status = decided.playbackStatus
         status.enabled = false
@@ -276,15 +328,18 @@ public final class ViewerModel {
     /// The viewer's size changed: the controls name the other layout.
     public func measured(width: Int32, height: Int32) {
         landscape = isLandscape(width, height)
+        self.width = Double(width)
         refresh()
     }
 
     // MARK: Touches
 
-    public func tap(_ side: FeedSide) {
+    /// A tap on a feed, `x` from the viewer's left, or VoiceOver's, which
+    /// has no place.
+    public func tap(_ side: FeedSide, at x: Double? = nil) {
         switch feedTapAction(landscape: landscape, paired: paired, tappedPrimary: side == primary) {
         case .swap: swap()
-        case .videoTap: toggleControls()
+        case .videoTap: tapVideo(at: x)
         }
     }
 
@@ -300,11 +355,11 @@ public final class ViewerModel {
             travelY: plan.floatingBottom - plan.floatingTop - rect.height)
     }
 
-    public func toggleControls() {
+    func toggleControls() {
         if controlsShown {
+            suspendControls()
             panel = nil
             controlsShown = false
-            hideAtMs = nil
         } else {
             showControls()
         }
@@ -316,9 +371,22 @@ public final class ViewerModel {
         hideAtMs = panel == nil && playing ? nowMs() + viewerInteraction().controlsHideMs : nil
     }
 
+    /// Drops what the controls had begun: a pending scrub, a tap and queued
+    /// presses.
+    private func suspendControls() {
+        hideAtMs = nil
+        cancelScrub()
+        resetTaps()
+        nextMove(.reset)
+    }
+
+    /// The controls stay while something is chosen.
+    func keepControls() { hideAtMs = nil }
+
     // MARK: Controls
 
     public func playOrPause() {
+        nextMove(.reset)
         if controls.playPauses { watch.pause() } else { watch.play() }
         showControls()
     }
@@ -342,15 +410,18 @@ public final class ViewerModel {
             if !turns { landscape = wantsLandscape }
             refresh()
         case .swap: swap()
+        case .startOver: startOver()
+        case .backToLive(let side): returnToLive(side)
         case .stop: confirmsStop = true
-        // Later slices' items, disabled or absent until then (#1607).
-        case .startOver, .status, .quality, .backToLive: break
+        // Later slices' items, disabled until then (#1607).
+        case .status, .quality: break
         }
     }
 
     private func swap() {
         guard paired else { return }
         primary = primary.other
+        cancelScrub()
         showControls()
         refresh()
     }
@@ -372,11 +443,12 @@ public final class ViewerModel {
     private func end(_ notice: PlaybackNotice) {
         guard running else { return }
         running = false
+        previews?.clear()
         clearNotice()
         finished?(watch.stop(notice)?.render())
     }
 
-    private func show(_ text: String) {
+    func show(_ text: String) {
         notice = text
         noticeEndsMs = nowMs() + viewerNoticeTiming().shownMs
     }

@@ -1110,6 +1110,7 @@ functions! {
     pair_adjustment(paired, valid, requested_ms);
     viewer_status_text(status);
     viewer_transport_next(state, event);
+    viewer_transport_settling(state, elapsed_ms, busy, buffering);
     viewer_transport_shown_ms(state, holding, scrubbing_ms, position_ms);
     viewer_navigation(input);
     viewer_scrub_next(state, bar, event);

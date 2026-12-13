@@ -108,10 +108,15 @@ public final class ViewerModel {
     public private(set) var panes: [FeedSide: Pane] = [:]
     public private(set) var mix = viewerMixDefault()
     public private(set) var panel: ViewerPanel?
+    /// An open panel that keeps its own space makes the video smaller instead
+    /// of covering it.
+    public private(set) var fitsVideo = true
     public private(set) var controlsShown = true
     public internal(set) var transport = Transport()
     /// The Timing panel; nil for one feed.
     public internal(set) var timing: Timing?
+    /// The Status panel's text while it is open.
+    public private(set) var status: Status?
     /// The picture at the pending position, if the replay has one.
     public internal(set) var preview: ScrubPreview?
     /// The feed in front in landscape.
@@ -240,15 +245,17 @@ public final class ViewerModel {
         if controls != self.controls { self.controls = controls }
         let timing = shownTiming(decided)
         if timing != self.timing { self.timing = timing }
+        let details = panel == .status ? shownStatus() : nil
+        if details != status { status = details }
         if asked != playing {
             playing = asked
             showControls()
         }
-        let status = viewerStatusLineText(status: watch.status, volumeFailed: watch.volumeFailed).render()
+        let line = viewerStatusLineText(status: watch.status, volumeFailed: watch.volumeFailed).render()
         let update = viewerNoticesNext(
             state: notices,
             event: .observe(
-                status: status,
+                status: line,
                 feeds: sides.map { ViewerFeedAvailability(name: $0.letter, available: shown[$0]?.message == nil) },
                 nowMs: nowMs()))
         notices = update.state
@@ -294,7 +301,7 @@ public final class ViewerModel {
         let plan = viewerOverlayPlan(
             input: ViewerOverlayInput(
                 width: width, height: height, landscape: landscape, controls: controlsShown,
-                panel: panel.map { viewerPanelSpace(panel: $0) }, fit: true, topBarHeight: measures.topBar,
+                panel: panel.map { viewerPanelSpace(panel: $0) }, fit: fitsVideo, topBarHeight: measures.topBar,
                 bottomBarHeight: measures.bottomBar, sheetWidth: sheetWidth(width, height),
                 sheetHeight: min(
                     measures.sheet,
@@ -401,6 +408,12 @@ public final class ViewerModel {
     public func toggle(_ value: ViewerPanel) {
         panel = panel == value ? nil : value
         showControls()
+        refresh()
+    }
+
+    public func toggleFit() {
+        fitsVideo.toggle()
+        showControls()
     }
 
     public func setMix(_ value: ViewerMix) {
@@ -420,8 +433,9 @@ public final class ViewerModel {
         case .startOver: startOver()
         case .backToLive(let side): returnToLive(side)
         case .stop: confirmsStop = true
-        // Later slices' items, disabled until then (#1607).
-        case .status, .quality: break
+        case .status: toggle(.status)
+        // A later slice's item, disabled until then (#1607).
+        case .quality: break
         }
     }
 
@@ -463,6 +477,8 @@ public final class ViewerModel {
     }
 
     func show(_ text: String) {
+        // The open panel shows it already.
+        guard panel != .status else { return }
         notice = text
         noticeEndsMs = nowMs() + viewerNoticeTiming().shownMs
     }
@@ -475,11 +491,8 @@ public final class ViewerModel {
 
 extension ViewerModel.Controls {
     init(_ decided: ViewerControls) {
-        // The Status panel comes with a later slice (#1607).
-        var status = decided.playbackStatus
-        status.enabled = false
         let items: [(ViewerModel.MenuAction, ViewerControl)] = [
-            (.startOver, decided.startOver), (.status, status), (.quality, decided.quality), (.layout, decided.layout),
+            (.startOver, decided.startOver), (.status, decided.playbackStatus), (.quality, decided.quality), (.layout, decided.layout),
             (.swap, decided.swap), (.backToLive(.a), decided.backToLiveA), (.backToLive(.b), decided.backToLiveB),
             (.stop, decided.stop),
         ]

@@ -171,6 +171,15 @@ final class PhoneUITests: XCTestCase {
         _ = try capture(app, "Viewer, audio")
         app.buttons["Back to playback controls"].tap()
 
+        // Status opens from the menu, with its Copy button.
+        app.buttons["More"].tap()
+        let status = app.buttons["Playback status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        status.tap()
+        XCTAssertTrue(app.buttons["Copy playback status"].waitForExistence(timeout: 5))
+        _ = try capture(app, "Viewer, status")
+        app.buttons["Back to playback controls"].tap()
+
         app.buttons["More"].tap()
         let portrait = app.buttons["Portrait / stacked layout"]
         XCTAssertTrue(portrait.waitForExistence(timeout: 5))

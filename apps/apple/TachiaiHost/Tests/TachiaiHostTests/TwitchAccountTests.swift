@@ -197,7 +197,7 @@ final class TwitchAccountTests: XCTestCase {
         let before = await server.count(.token)
         // The app ends with the marker stored and the request not yet sent.
         let ended = Task { await app.token() }
-        await eventually { self.isMarker() }
+        await eventually { await self.isMarker() }
         await assertReconnectNeeded(server, tokenRequests: before)
         ended.cancel()
     }
@@ -254,18 +254,10 @@ final class TwitchAccountTests: XCTestCase {
     }
 
     /// The stored record is a refresh marker.
-    private func isMarker() -> Bool {
+    private func isMarker() async -> Bool {
         let records = RecordStore(directory: directory, keys: keys)
-        let read = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var marker = false
-        Task {
-            if case .marker = try? await TwitchGrantStore(instance: AccountLaunch.instance, records: records, wallMs: { 0 }).read() {
-                marker = true
-            }
-            read.signal()
-        }
-        read.wait()
-        return marker
+        let grants = TwitchGrantStore(instance: AccountLaunch.instance, records: records, wallMs: { 0 })
+        return if case .marker = try? await grants.read() { true } else { false }
     }
 
     func testALostRefreshAnswerNeedsReconnecting() async {

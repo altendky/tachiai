@@ -128,14 +128,14 @@ final class GatewayUpstreamTests: XCTestCase {
     }
 
     /// What arrived within the same millisecond counts with the next transfer,
-    /// as in Media3's bandwidth meter.
+    /// as in Media3's bandwidth meter, or with one that ended in it.
     func testBytesOfAnInstantTransferAreKept() async throws {
         let provider = try Provider(["/": ("HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\n\r\nten bytes.", true)])
         let base = await provider.start().appending(path: "/")
         defer { provider.stop() }
         nonisolated(unsafe) var nowMs: Int64 = 5
         let upstream = GatewayUpstream(queue: queue, clock: { nowMs }) { _ in true }
-        for step in [0, 0, 3] as [Int64] {
+        for step in [0, 0, 3, 0] as [Int64] {
             let failure: LiveGatewayFailure? = await withCheckedContinuation { ended in
                 queue.async {
                     _ = upstream.get(base, manifest: false, measured: true) { _ in nowMs += step } done: { ended.resume(returning: $0) }
@@ -144,7 +144,7 @@ final class GatewayUpstreamTests: XCTestCase {
             XCTAssertNil(failure)
         }
         let speed = queue.sync { upstream.speed }
-        XCTAssertEqual(speed.transfers.map(\.bytes), [30])
+        XCTAssertEqual(speed.transfers.map(\.bytes), [40])
         XCTAssertEqual(speed.transfers.map(\.elapsedMs), [3])
         queue.sync { upstream.close() }
     }

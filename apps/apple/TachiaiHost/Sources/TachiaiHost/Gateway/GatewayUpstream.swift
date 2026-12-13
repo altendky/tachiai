@@ -162,8 +162,9 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
     private func measured() {
         measuring -= 1
         let now = nowMs
-        // Within the same millisecond they count with the next.
-        guard now > measuredSince else { return }
+        // Within the same millisecond they count with the one that ended in it,
+        // or else with the next.
+        guard now > measuredSince || speed.transfers.last?.endedMs == now else { return }
         speed = liveGatewaySpeedAdd(speed: speed, bytes: measuredBytes, elapsedMs: now - measuredSince, nowMs: now)
         measuredSince = now
         measuredBytes = 0

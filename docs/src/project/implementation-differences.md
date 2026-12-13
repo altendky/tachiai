@@ -443,12 +443,21 @@ again with every 5 minutes without another warning.
 The gateway writes each playlist anew for AVPlayer, with the tags and attributes
 the core knows and with its own addresses only (`hls_replace_references`).
 Comments, unknown tags and date ranges are left out. An advertisement in the
-stream is among its segments and plays as delivered. One that the player would
-have to load itself (an interstitial) ends the feed as unsupported media, so
-that it is never removed; Android's player ignores it and plays on. A Twitch
-playlist that asks for a key ends the feed, and so does any that uses byte
-ranges, variables or partial segments. Separate sound or subtitles are one more playlist of the
-gateway, without rewind history. The gateway can serve a replay too, of which it
+stream is among its segments and plays as delivered. A Twitch playlist that asks
+for a key ends the feed, and so does any that uses byte ranges, variables or
+partial segments. Separate sound or subtitles are one more playlist of the
+gateway, without rewind history.
+
+An advertisement that the player would have to load itself (an interstitial:
+`#EXT-X-DATERANGE` with `X-ASSET-URI`, `X-ASSET-LIST` or Apple's interstitial
+class) also ends a feed that goes through the gateway. The gateway does not
+serve it, and leaving it out would remove it. The viewer then says "This
+prototype cannot play the media format or provider configuration." and offers no
+Retry for that feed. On Android the same stream plays on without the
+interstitial: Media3 only loads one through its `HlsInterstitialsAdsLoader`,
+which the app does not use. No stream with interstitials has been seen yet.
+
+The gateway can serve a replay too, of which it
 keeps nothing ([#1623](https://github.com/altendky/tachiai/issues/1623)), but a
 Twitch replay is still given to AVPlayer directly, so the core admits only its
 first address: the media hosts the core admits do not cover every replay yet

@@ -7,10 +7,11 @@ import XCTest
 /// A connection that sends what a player would not, and leaves when told.
 final class RawClient: @unchecked Sendable {
     private let link: NWConnection
+    private let queue = DispatchQueue(label: "raw-client")
 
     init(port: UInt16) {
         link = NWConnection(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
-        link.start(queue: DispatchQueue(label: "raw-client"))
+        link.start(queue: queue)
     }
 
     func send(_ text: String) { link.send(content: Data(text.utf8), completion: .contentProcessed { _ in }) }
@@ -19,9 +20,17 @@ final class RawClient: @unchecked Sendable {
 
     static func request(_ path: String, port: UInt16) -> String { "GET \(path) HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\n\r\n" }
 
-    /// What arrives until `enough`, or until the server closes.
+    /// What arrives until `enough`, or until the server closes, which it must
+    /// within 10 s.
     func read(until enough: (String) -> Bool = { _ in false }) async -> String {
         var all = ""
+        let late = DispatchWorkItem { [link] in link.cancel() }
+        queue.asyncAfter(deadline: .now() + 10, execute: late)
+        let began = Date()
+        defer {
+            late.cancel()
+            XCTAssertLessThan(Date().timeIntervalSince(began), 9, "nothing closed it")
+        }
         while !enough(all) {
             let data: Data? = await withCheckedContinuation { read in
                 link.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, _ in read.resume(returning: data) }

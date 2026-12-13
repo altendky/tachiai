@@ -159,12 +159,27 @@ final class AVFeedTransportTests: XCTestCase {
         XCTAssertEqual(Double(offset), Double(before), accuracy: 300)
         XCTAssertTrue(atLive(.a) && !atLive(.b))
 
-        // A step holds a live feed back within its window.
+        // A step holds a live feed back within its window. Right after the
+        // feeds start, AVPlayer's clocks may still settle, so it is measured
+        // from where the feeds are held to where they were sent.
+        for step in 0..<6 {
+            log("live pair \(step * 200) ms after it played on, \(offset) ms apart")
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        XCTAssertTrue(transport.pause())
         let apart = offset
+        log("live pair paused, \(apart) ms apart")
         XCTAssertEqual(transport.adjust(.nudge(deltaMs: -1_000)), .requested)
+        log("live pair sent, \(offset) ms apart")
         try await wait("a step") { !transport.busy }
-        log("live pair after a step")
+        log("live pair after a step, \(offset) ms apart")
+        XCTAssertEqual(Double(offset), Double(apart) - 1_000, accuracy: 50)
+        XCTAssertTrue(transport.play { _ in false })
         try await wait("playing on") { both(\.playing) }
+        for step in 0..<6 {
+            log("live pair \(step * 200) ms after the step played on, \(offset) ms apart")
+            try await Task.sleep(for: .milliseconds(200))
+        }
         XCTAssertEqual(Double(offset), Double(apart) - 1_000, accuracy: 300)
 
         // Back to live moves the other alone.

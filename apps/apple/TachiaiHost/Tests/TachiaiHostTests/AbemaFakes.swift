@@ -90,8 +90,10 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
         init(abema: FakeAbema) { self.abema = abema }
 
         func close() async {
-            if !ended { await abema.end() }
+            // Closed twice when its read is cancelled.
+            guard !ended else { return }
             ended = true
+            await abema.end()
         }
 
         func call(_ step: AbemaPageStep) async -> String? {

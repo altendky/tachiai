@@ -123,7 +123,7 @@ public final class TwitchAccountModel {
             case .cancelled:
                 model.progress = .cancelled
                 model.message = twitchAccountNoticeText(notice: .connectionCancelled).render()
-            case .notStarted: model.message = twitchAccountNoticeText(notice: .actionFailed).render()
+            case .notSaved: model.message = twitchAccountNoticeText(notice: .actionFailed).render()
             }
         }
     }

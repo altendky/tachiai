@@ -13,8 +13,12 @@ public final class ProviderPages {
     private let exchange: any TwitchExchange
     private let wallMs: @Sendable () -> Int64
 
-    public convenience init(records: RecordStore, oauth: any TwitchOAuthExchange, api: any TwitchExchange) {
-        self.init(accounts: TwitchAccounts(records: records, exchange: oauth), records: records, api: api, clock: .device)
+    public convenience init(
+        records: RecordStore, oauth: any TwitchOAuthExchange, api: any TwitchExchange, background: BackgroundTime = .none
+    ) {
+        self.init(
+            accounts: TwitchAccounts(records: records, exchange: oauth, background: background), records: records, api: api,
+            clock: .device)
     }
 
     init(accounts: TwitchAccounts, records: RecordStore, api: any TwitchExchange, clock: AccountClock) {

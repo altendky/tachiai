@@ -85,11 +85,9 @@ is stored before one is sent, so it is never sent again, whatever stops the app:
 | The app ends or leaves | Afterwards |
 | --- | --- |
 | while a saved account is validated | The account is unchanged |
-| after the marker is stored, before or after the refresh request | Reconnect needed |
-| after Twitch's answer, before the new tokens are saved | Reconnect needed |
-| as the new tokens are saved | Ended: the new tokens are used. Left before the check sees the save: they are given up, reconnect needed |
-| after that check | The new tokens are used |
-| while the user approves a sign-in in the browser | Left: polling stops, and goes on when the app returns. Ended: the code is gone, reconnect needed |
+| after the marker is stored, before the new tokens are saved | Left: the refresh finishes, if iOS gives it enough background time. Ended: reconnect needed |
+| after the new tokens are saved | The new tokens are used |
+| while the user approves a sign-in in the browser | Left: polling stops, and goes on when the app returns. Ended: the code is gone, and the earlier account is unchanged |
 | after a Forget is accepted | Left: it goes on. Ended: the account is cleared, or stays unusable until Forget is repeated |
 
 The device's log names how a sign-in ended and how the account stands, as on
@@ -97,9 +95,9 @@ Android, and never a token, code, address or account name. With the phone set up
 [as for screenshots](#screenshots-and-launching-1551), `ios syslog` shows the
 lines that begin with `TachiaiTwitchAuth`.
 
-What a check does when the app leaves is `TwitchUpkeepPolicy`
-([#1618](https://github.com/altendky/tachiai/issues/1618) asks the user about
-it). `TestPages.swift` has the Debug builds' stand-in for Twitch, which answers
+Cancel stops a check like leaving does: a refresh that has begun finishes, and
+every other request stops. The background time a refresh runs in is
+`BackgroundTime.phone` (`Phone/BackgroundTime.swift`). `TestPages.swift` has the Debug builds' stand-in for Twitch, which answers
 `-test-accounts <path>`: a UI test then connects, adds streams and watches the
 replay at that path without reaching a provider.
 

@@ -179,7 +179,13 @@ internal class TwitchCatalogConnectionController(
             }
         }
     }
-    private fun summary(value: TwitchCatalogSessionSummary, token: Long? = null) {
+    // Connect and Validate that ended without a result leave the saved account
+    // as it was: the page shows it again beside how the action ended (#1618).
+    private fun showSaved(token: Long) {
+        val saved = session.readSummary()
+        summary(saved, token, keepsMessage = true)
+    }
+    private fun summary(value: TwitchCatalogSessionSummary, token: Long? = null, keepsMessage: Boolean = false) {
         if (token != null && !current(token)) return
         debugLog(diagnosticMessage(DiagnosticTag.TWITCH_ACCOUNT, DiagnosticKey.STATE to value.state,
             DiagnosticKey.FAILURE to (value.failure?.name ?: "NONE")))
@@ -192,7 +198,8 @@ internal class TwitchCatalogConnectionController(
             hasSavedGrant = saved, canForget = saved || TwitchCatalogConnectionWrites.isFailed(owner.instanceId),
             // The shared core's status line and failure rule (#1244).
             status = twitchAccountStatusText(twitchAccountStatus(owner.routeUsable, state)).render(),
-            message = if (twitchAccountShowsFailure(state)) value.failure?.let(::catalogFailureMessage) else null) }
+            message = if (twitchAccountShowsFailure(state)) value.failure?.let(::catalogFailureMessage)
+                else it.message.takeIf { keepsMessage }) }
     }
     fun setForeground(value: Boolean) {
         if (closed) return
@@ -217,7 +224,8 @@ internal class TwitchCatalogConnectionController(
                     check(matchesOwner())
                 }
                 if (closed || !desiredForeground) return@launch
-                foreground.setForeground(true); session.setForeground(true)
+                // The session first: a waiting sign-in goes on at once.
+                session.setForeground(true); foreground.setForeground(true)
                 if (TwitchCatalogConnectionWrites.isFailed(owner.instanceId)) {
                     publish { it.copy(canForget = true, ready = false,
                         status = twitchAccountStatusText(TwitchAccountStatus.NOT_CLEARED).render()) }
@@ -267,20 +275,21 @@ internal class TwitchCatalogConnectionController(
                 throw error
             }
             summary(accepted.summary, token)
-        } else if (result is TwitchCatalogAuthorizationResult.Failed) {
-            diagnostics.report(FailureStage.CATALOG_AUTH_REQUEST)
-            if (current(token)) {
-                debugLog(diagnosticMessage(DiagnosticTag.TWITCH_ACCOUNT, DiagnosticKey.PHASE to signInEnd(result.failure),
-                    DiagnosticKey.FAILURE to ((result.failure as? TwitchSignInFailure.Auth)?.failure?.name ?: "NONE")))
-                publish { it.copy(progress = result.failure?.let { failure -> TwitchSignInProgress.Failed(failure) }
-                        ?: TwitchSignInProgress.Cancelled,
-                    message = (result.failure?.let(::twitchSignInFailureText)
-                        ?: twitchAccountNoticeText(TwitchAccountNotice.CONNECTION_CANCELLED)).render()) }
-            }
-        }
+            accepted.signInFailure?.let { signInFailed(TwitchSignInFailure.Auth(it), token) }
+        } else if (result is TwitchCatalogAuthorizationResult.Failed) signInFailed(result.failure, token)
+    }
+    private fun signInFailed(failure: TwitchSignInFailure?, token: Long) {
+        diagnostics.report(FailureStage.CATALOG_AUTH_REQUEST)
+        if (!current(token)) return
+        debugLog(diagnosticMessage(DiagnosticTag.TWITCH_ACCOUNT, DiagnosticKey.PHASE to signInEnd(failure),
+            DiagnosticKey.FAILURE to ((failure as? TwitchSignInFailure.Auth)?.failure?.name ?: "NONE")))
+        publish { it.copy(progress = failure?.let { TwitchSignInProgress.Failed(it) } ?: TwitchSignInProgress.Cancelled,
+            message = (failure?.let(::twitchSignInFailureText)
+                ?: twitchAccountNoticeText(TwitchAccountNotice.CONNECTION_CANCELLED)).render()) }
+        showSaved(token)
     }
     fun revalidate() = start(TwitchCatalogConnectionOperation.VALIDATE) { token ->
-        val result = session.validate(force = true)
+        val result = session.validate(force = true, wanted = { current(token) })
         if (result.summary.state !in setOf(TwitchCatalogSessionState.CONNECTED, TwitchCatalogSessionState.MISSING,
                 TwitchCatalogSessionState.PAUSED)) diagnostics.report(FailureStage.CATALOG_AUTH_REQUEST)
         summary(result.summary, token)
@@ -300,7 +309,10 @@ internal class TwitchCatalogConnectionController(
             } catch (_: CancellationException) { }
             catch (error: Exception) {
                 diagnostics.report(FailureStage.CATALOG_AUTH_REQUEST, error)
-                if (current(token)) publish { it.copy(message = twitchAccountNoticeText(TwitchAccountNotice.ACTION_FAILED).render()) }
+                if (current(token)) {
+                    publish { it.copy(message = twitchAccountNoticeText(TwitchAccountNotice.ACTION_FAILED).render()) }
+                    if (foreground.isForeground && !ownerBlocked) showSaved(token)
+                }
             }
             finally {
                 if (current(token)) publish { it.copy(operation = null, activation = null) }
@@ -338,8 +350,21 @@ internal class TwitchCatalogConnectionController(
         }
     }
     fun cancel() {
+        val cancelled = state.value.operation
         cancelOperation()
+        // The check's request stops with it (#1618). A refresh already sent
+        // goes on, and its new pair is saved.
+        if (cancelled == TwitchCatalogConnectionOperation.VALIDATE) runCatching { session.cancelCheck() }
+            .onFailure { diagnostics.report(FailureStage.CATALOG_AUTH_CLEANUP, it) }
         publish { it.copy(operation = null, progress = TwitchSignInProgress.Cancelled, activation = null) }
+        val token = revision.get()
+        scope.launch(io) {
+            try {
+                TwitchCatalogConnectionWrites.await(owner.instanceId)
+                if (current(token) && foreground.isForeground && !ownerBlocked) showSaved(token)
+            } catch (_: CancellationException) { }
+            catch (error: Exception) { diagnostics.report(FailureStage.CATALOG_AUTH_REQUEST, error) }
+        }
     }
     fun browserUnavailable() {
         publish { if (it.operation == TwitchCatalogConnectionOperation.CONNECT && it.activation != null)

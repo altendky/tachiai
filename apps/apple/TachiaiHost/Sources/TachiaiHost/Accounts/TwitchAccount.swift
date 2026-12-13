@@ -1,20 +1,16 @@
 import Foundation
 import TachiaiCore
 
-/// How a saved account's checks treat what #1618 asks the user: these are
-/// Android's inputs to the core's machine (`twitchUpkeepApply`).
-struct TwitchUpkeepPolicy: Sendable {
-    /// A check's time limit, and so a refresh's.
-    var limit = TwitchUpkeepLimit.check
-    /// Whether a check also revokes a token an interrupted Reconnect left.
-    var revokesLeftover = false
-    /// A Forget's cleared record keeps its token until it is revoked.
-    var forgetKeepsToken = true
-    /// Leaving the app stops a check, as on Android. A refresh stopped after
-    /// its request leaves an account that needs reconnecting. When this is
-    /// unset a check goes on; the app must then also ask iOS for time to
-    /// finish it (`beginBackgroundTask`), or it is suspended with it.
-    var stopsInBackground = true
+/// Time the system gives the app to finish work after it leaves the screen,
+/// where it would otherwise be suspended at once.
+public struct BackgroundTime: Sendable {
+    /// Asks for that time, and returns what gives it back.
+    let begin: @Sendable () async -> @Sendable () async -> Void
+
+    public init(begin: @escaping @Sendable () async -> @Sendable () async -> Void) { self.begin = begin }
+
+    /// No such time is asked for.
+    public static let none = BackgroundTime { {} }
 }
 
 /// The clocks an account reads, and its waits.
@@ -51,15 +47,17 @@ enum TwitchConnectEnd: Equatable, Sendable {
     case accepted(TwitchSessionOutcome)
     case failed(TwitchSignInFailure)
     case cancelled
-    /// The account's record could not be written, so no sign-in began.
-    case notStarted
+    /// The account's record could not be written, and is as it was.
+    case notSaved
 }
 
 /// One provider instance's saved Twitch account: its sign-in, checks, refresh
 /// and Forget (Android's `TwitchCatalogSession`). The app has one for each
 /// instance, so its operations take turns: a refresh token is sent by one
 /// check only, after its marker is stored, and a later caller or launch finds
-/// the marker or the new pair. The core orders the steps and says what each
+/// the marker or the new pair. From that marker on the refresh goes on until
+/// its pair is saved, whether its caller cancels or the app leaves; only a
+/// Forget stops it. The core orders the steps and says what each
 /// answer, lost request or failed write means; the requests, the record and
 /// every token stay here.
 public actor TwitchAccount {
@@ -78,30 +76,41 @@ public actor TwitchAccount {
 
     /// One check under way.
     private struct Check {
-        /// The account's revision it began with.
-        let revision: Int
+        let asker: Asker
         var state: TwitchUpkeepState?
         var pair: TwitchPair?
         var issued: TwitchIssued?
         /// The lifetime its last validation stated.
         var lifetimeMs: Int64?
         var adopted: TwitchSessionOutcome?
+        var retiring: TwitchToken?
+
+        /// The account's revision it began with.
+        var revision: Int { asker.revision }
+        var finishing: Bool { state?.finishing ?? false }
     }
 
     private let grants: TwitchGrantStore
     private let exchange: any TwitchOAuthExchange
     private let clock: AccountClock
-    private let policy: TwitchUpkeepPolicy
+    private let background: BackgroundTime
 
     private var lease: Lease?
     /// How the last check left the account.
     private(set) var outcome = TwitchSessionOutcome(state: .unverified, failure: nil)
-    /// Connect and Forget end what began before them.
+    /// Forget ends what began before it.
     private var revision = 0
+    /// Forget and a newer Connect end a sign-in that began before them.
+    private var signIns = 0
     private var foreground: Bool
     private var pauses: Int64 = 0
     private var returning: [UUID: CheckedContinuation<Void, Never>] = [:]
-    private var checking = false
+    /// Who asked for the check under way.
+    private var checking: Asker?
+    /// That check has begun a refresh, which nothing but a Forget stops, and
+    /// what gives back the background time it was begun with.
+    private var finishing = false
+    private var giveBack: (@Sendable () async -> Void)?
     /// The request of the check under way.
     private var request: Task<TwitchAnswer, any Error>?
     /// When a check a playing feed asked for may run again.
@@ -111,13 +120,13 @@ public actor TwitchAccount {
     private var maintaining = false
 
     init(
-        grants: TwitchGrantStore, exchange: any TwitchOAuthExchange, clock: AccountClock, policy: TwitchUpkeepPolicy,
+        grants: TwitchGrantStore, exchange: any TwitchOAuthExchange, clock: AccountClock, background: BackgroundTime,
         foreground: Bool
     ) {
         self.grants = grants
         self.exchange = exchange
         self.clock = clock
-        self.policy = policy
+        self.background = background
         self.foreground = foreground
     }
 
@@ -151,7 +160,8 @@ public actor TwitchAccount {
     }
 
     /// A turn for an operation that may check the account. A caller cancelled
-    /// before that turn comes needs no check; one that began goes on.
+    /// before that turn comes needs no check, and one under way for them
+    /// stops, unless it has begun a refresh. Others make their own check.
     private func asking<T: Sendable>(
         _ operation: @escaping @Sendable (isolated TwitchAccount, Asker) async -> T
     ) async -> T {
@@ -160,7 +170,12 @@ public actor TwitchAccount {
             await turn { account in await operation(account, asker) }
         } onCancel: {
             asker.leave()
+            Task { await self.stop(asker) }
         }
+    }
+
+    private func stop(_ asker: Asker) {
+        if checking === asker, !finishing { request?.cancel() }
     }
 
     /// Waits for the operations accepted so far.
@@ -184,7 +199,7 @@ public actor TwitchAccount {
             returning = [:]
         } else {
             pauses += 1
-            if policy.stopsInBackground { request?.cancel() }
+            if !finishing { request?.cancel() }
         }
     }
 
@@ -210,8 +225,12 @@ public actor TwitchAccount {
         do throws(TwitchGrantStoreError) {
             switch try await grants.read() {
             case .missing: return TwitchSessionOutcome(state: .missing, failure: nil)
-            case .marker: return TwitchSessionOutcome(state: checking ? .unverified : .reconnectRequired, failure: nil)
-            case .pair: return TwitchSessionOutcome(state: .unverified, failure: nil)
+            case .marker:
+                return TwitchSessionOutcome(state: checking != nil ? .unverified : .reconnectRequired, failure: nil)
+            case .pair(let pair):
+                // A check that was cancelled leaves what the last one found.
+                let holds = lease.map { $0.generation == pair.generation && clock.monotonicMs() < $0.deadlineMs } ?? false
+                return TwitchSessionOutcome(state: holds ? .connected : .unverified, failure: nil)
             }
         } catch { return Self.outcome(error) }
     }
@@ -280,26 +299,33 @@ public actor TwitchAccount {
 
     /// The caller has the turn, so no other operation reads or writes the
     /// record between these steps: it holds the core's lock throughout. A
-    /// check asked for before a Connect or Forget, whose turn comes after it
-    /// was accepted, sends nothing, and neither does one nobody waits for.
+    /// check asked for before a Forget, whose turn comes after it was
+    /// accepted, sends nothing, and neither does one nobody waits for.
     private func check(unauthorized: Bool, _ asker: Asker) async -> TwitchSessionOutcome {
         guard revision == asker.revision, !asker.gone else { return TwitchSessionOutcome(state: .superseded, failure: nil) }
-        checking = true
-        defer { checking = false }
-        let outcome = await checked(unauthorized: unauthorized)
+        checking = asker
+        let outcome = await checked(unauthorized: unauthorized, asker)
+        checking = nil
+        finishing = false
+        await giveBack?()
+        giveBack = nil
         self.outcome = outcome
         return outcome
     }
 
-    private func checked(unauthorized: Bool) async -> TwitchSessionOutcome {
-        var check = Check(revision: revision)
+    private func checked(unauthorized: Bool, _ asker: Asker) async -> TwitchSessionOutcome {
+        var check = Check(asker: asker)
         var event = TwitchUpkeepEvent.start(
             at: moment(check),
-            operation: .check(
-                unauthorized: unauthorized, allowRefresh: true, limit: policy.limit, revokeLeftover: policy.revokesLeftover))
+            operation: .check(unauthorized: unauthorized, allowRefresh: true))
         while true {
             let applied = twitchUpkeepApply(state: check.state, events: [event])
             check.state = applied.state
+            if check.finishing != finishing {
+                finishing = check.finishing
+                // Before its marker is stored.
+                if finishing, giveBack == nil { giveBack = await background.begin() }
+            }
             switch applied.actions.last {
             case .ended(let end): return ended(end, check, unauthorized: unauthorized)
             // The core awaits nothing, which no step here leads to.
@@ -314,13 +340,13 @@ public actor TwitchAccount {
         }
     }
 
-    /// The operation may still use and change the account.
-    private func open(_ revision: Int) -> Bool {
-        revision == self.revision && (foreground || !policy.stopsInBackground)
+    /// The check may still use and change the account.
+    private func open(_ check: Check) -> Bool {
+        check.revision == revision && (check.finishing || foreground && !check.asker.gone)
     }
 
     private func moment(_ check: Check) -> TwitchUpkeepMoment {
-        let open = open(check.revision)
+        let open = open(check)
         return TwitchUpkeepMoment(nowMs: clock.monotonicMs(), nowWallMs: clock.wallMs(), open: open, current: open)
     }
 
@@ -360,18 +386,14 @@ public actor TwitchAccount {
             return saved ? .saved(at: moment(check)) : .changed(at: moment(check))
         case .saveRefreshed(let savedAtWallMs, let expiresAtWallMs):
             guard let issued = check.issued else { throw .storage }
-            // The app may have left, or Forget begun, since the answer.
-            guard moment(check).current, inTime(check) else { return .changed(at: moment(check)) }
+            // Forget may have begun since the answer.
+            guard open(check) else { return .changed(at: moment(check)) }
             let lifetimeMs = check.lifetimeMs
             return try await saved(&check) { (marker) async throws(TwitchGrantStoreError) in
                 try await self.grants.saveRefreshed(
                     marker, token: issued.grant, lifetimeMs: lifetimeMs, savedAtMs: savedAtWallMs,
                     expiresAtMs: expiresAtWallMs)
             }
-        case .abandon:
-            guard let pair = check.pair else { throw .storage }
-            let saved = try await grants.abandon(pair)
-            return saved ? .saved(at: moment(check)) : .changed(at: moment(check))
         case .saveReconnect:
             guard let pair = check.pair else { throw .storage }
             let saved = try await grants.requireReconnect(pair)
@@ -380,15 +402,18 @@ public actor TwitchAccount {
             guard let pair = check.pair else { throw .storage }
             check.adopted = adopt(pair, validatedAtMs: validatedAtMs, freshUntilMs: freshUntilMs)
             return .adopted(at: moment(check))
-        // Only with `revokesLeftover`.
+        // A token an interrupted Connect or Forget left. One whose request was
+        // stopped stays for the next check.
         case .readRetiring:
-            return .retiring(held: try await grants.retiringToken() != nil)
+            check.retiring = try await grants.retiringToken()
+            return .retiring(held: check.retiring != nil)
         case .revoke:
-            guard let token = try await grants.retiringToken() else { return .revoked(confirmed: false) }
-            return .revoked(confirmed: await revoke(token))
+            let answer = await send(check.retiring.flatMap(TwitchOAuthRequest.revoke), check)
+            if answer == nil, !open(check) { return .unanswered(at: moment(check), late: false) }
+            return .revoked(confirmed: answer?.status == 200)
         case .saveRetired:
-            if let token = try await grants.retiringToken() { try await grants.dropRetiring(token) }
-            return .saved(at: moment(check))
+            if let token = check.retiring { try await grants.dropRetiring(token) }
+            return open(check) ? .saved(at: moment(check)) : .changed(at: moment(check))
         case .none, .replace, .ended: throw .storage
         }
     }
@@ -446,10 +471,10 @@ public actor TwitchAccount {
         return .answer(at: moment(check), status: answer.status, answer: read)
     }
 
-    /// The check's request, which leaving the app or a Forget stops. Nil
-    /// without an answer.
+    /// The check's request, which its caller's Cancel, leaving the app or a
+    /// Forget stops, and for a refresh only a Forget. Nil without an answer.
     private func send(_ request: TwitchOAuthRequest?, _ check: Check) async -> TwitchAnswer? {
-        guard let request, open(check.revision) else { return nil }
+        guard let request, open(check) else { return nil }
         let sent = Task { [exchange] in try await exchange.send(request) as TwitchAnswer }
         self.request = sent
         defer { self.request = nil }
@@ -488,8 +513,11 @@ public actor TwitchAccount {
         case .superseded, .replaced:
             outcome = TwitchSessionOutcome(state: foreground ? .superseded : .paused, failure: nil)
         }
-        // No answer says nothing about a pair still in its time.
-        let keeps = outcome.state == .temporaryFailure || (outcome.state == .paused && check.state?.deadlineMs == nil)
+        // No answer says nothing about a pair still in its time, and neither
+        // does a check that was stopped.
+        let stopped = !foreground || check.asker.gone
+        let keeps = outcome.state == .temporaryFailure
+            || (stopped && [.paused, .superseded].contains(outcome.state) && check.state?.deadlineMs == nil)
         if outcome.state != .connected, unauthorized || !keeps, check.revision == revision { lease = nil }
         return outcome
     }
@@ -501,24 +529,15 @@ public actor TwitchAccount {
     // MARK: Connect
 
     /// Signs in with a device code, in place of the account saved now
-    /// (Android's `connect` and `requestTwitchCatalogAuthorization`).
-    /// Cancelling the task cancels the sign-in.
+    /// (Android's `connect` and `requestTwitchCatalogAuthorization`), which
+    /// stays as it is until Twitch accepted the new one. Cancelling the task
+    /// cancels the sign-in.
     func connect(_ report: @escaping @MainActor @Sendable (TwitchSignInUpdate) -> Void) async -> TwitchConnectEnd {
-        end()
-        let began = revision
-        let marker: String? = await turn { account in
-            guard account.revision == began else { return nil }
-            let generation = Generation()
-            do throws(TwitchGrantStoreError) {
-                _ = try await account.replace(.connect) { () async throws(TwitchGrantStoreError) in
-                    generation.value = try await account.grants.beginConnection()
-                }
-                return generation.value
-            } catch { return nil }
-        }
-        guard let marker else { return .notStarted }
+        signIns += 1
+        let began = signIns
+        guard let replacing = await connecting(began) else { return .notSaved }
         var issued: TwitchToken?
-        let end = await signIn(marker: marker, issued: &issued, report)
+        let end = await signIn(began, replacing, issued: &issued, report)
         if let issued {
             // Twitch is asked to revoke a token this sign-in did not keep,
             // however it ended; nothing stops that request.
@@ -532,10 +551,26 @@ public actor TwitchAccount {
         return end
     }
 
+    /// Begins the core's Connect, which then waits to replace the record. Only
+    /// a token an earlier replacement left needs a turn: it is revoked first.
+    /// Nil when the account may not be replaced.
+    private func connecting(_ began: Int) async -> TwitchUpkeepState? {
+        guard await !grants.clearing() else { return nil }
+        let start = twitchUpkeepApply(state: nil, events: [.start(at: openMoment(), operation: .connect)]).state
+        // Connect may replace a record that cannot be read.
+        guard (try? await grants.retiringToken()) != nil else {
+            return twitchUpkeepApply(state: start, events: [.retiring(held: false)]).state
+        }
+        return await turn { account in
+            guard account.signIns == began else { return nil }
+            return try? await account.replace(.connect, write: nil).state
+        }
+    }
+
     private func signIn(
-        marker: String, issued: inout TwitchToken?, _ report: @escaping @MainActor @Sendable (TwitchSignInUpdate) -> Void
+        _ began: Int, _ replacing: TwitchUpkeepState, issued: inout TwitchToken?,
+        _ report: @escaping @MainActor @Sendable (TwitchSignInUpdate) -> Void
     ) async -> TwitchConnectEnd {
-        let began = revision
         var state: TwitchSignInState?
         var challenge: TwitchDeviceChallenge?
         var granted: TwitchAnswer?
@@ -543,7 +578,7 @@ public actor TwitchAccount {
         var user: (id: String, lifetimeMs: Int64?)?
         var event = TwitchSignInEvent.start(at: signInMoment())
         while true {
-            if Task.isCancelled || revision != began {
+            if Task.isCancelled || signIns != began {
                 // A token in an answer not read yet is revoked too.
                 if let granted, case .accepted(let access, _, _) = revealTwitchTokenAnswer(status: granted.status, body: granted.body) {
                     issued = TwitchToken(access)
@@ -618,13 +653,12 @@ public actor TwitchAccount {
                 }
             case .approved(let validatedAtMs, let providerDeadlineMs):
                 guard let token, let user, let state else { return .failed(.auth(failure: .invalidResponse)) }
-                return .accepted(
-                    await turn { account in
-                        await account.accept(
-                            token, userId: user.id, lifetimeMs: user.lifetimeMs, marker: marker, began: began,
-                            validatedAtMs: validatedAtMs, providerDeadlineMs: providerDeadlineMs,
-                            acceptanceDeadlineMs: state.acceptanceDeadlineMs)
-                    })
+                return await turn { account in
+                    await account.accept(
+                        token, userId: user.id, lifetimeMs: user.lifetimeMs, began: began, replacing,
+                        validatedAtMs: validatedAtMs, providerDeadlineMs: providerDeadlineMs,
+                        acceptanceDeadlineMs: state.acceptanceDeadlineMs)
+                }
             case .ended(let failure): return failure.map { .failed($0) } ?? .cancelled
             case .none: return .cancelled
             }
@@ -635,32 +669,46 @@ public actor TwitchAccount {
         TwitchSignInMoment(nowMs: clock.monotonicMs(), foreground: foreground, pauses: pauses)
     }
 
-    /// Saves a sign-in's pair in place of its marker.
+    /// Saves a sign-in's pair in place of the record, then asks Twitch to
+    /// revoke the token that one held. A pair that cannot be saved leaves it.
     private func accept(
-        _ token: TwitchIssued, userId: String, lifetimeMs: Int64?, marker: String, began: Int, validatedAtMs: Int64,
-        providerDeadlineMs: Int64?, acceptanceDeadlineMs: Int64
-    ) async -> TwitchSessionOutcome {
-        let superseded = TwitchSessionOutcome(state: .superseded, failure: nil)
-        guard revision == began else { return superseded }
+        _ token: TwitchIssued, userId: String, lifetimeMs: Int64?, began: Int, _ replacing: TwitchUpkeepState,
+        validatedAtMs: Int64, providerDeadlineMs: Int64?, acceptanceDeadlineMs: Int64
+    ) async -> TwitchConnectEnd {
+        guard signIns == began else { return .cancelled }
         let now = clock.monotonicMs()
         let savedAtMs = clock.wallMs()
         guard now < acceptanceDeadlineMs,
             case .current(_, let expiresAtMs, let freshUntilMs) = twitchValidatedExpiry(
                 tokenDeadlineMs: providerDeadlineMs, validationStartedMs: validatedAtMs, validationLifetimeMs: nil, nowMs: now,
                 nowWallMs: savedAtMs)
-        else { return twitchSessionOutcome(event: .expired) }
+        else { return .failed(.auth(failure: .expired)) }
+        let end = End()
         do throws(TwitchGrantStoreError) {
-            guard
-                let pair = try await grants.completeConnection(
-                    marker, token: token.grant, userId: userId, lifetimeMs: lifetimeMs, savedAtMs: savedAtMs,
-                    expiresAtMs: expiresAtMs)
-            else { return superseded }
-            return adopt(pair, validatedAtMs: validatedAtMs, freshUntilMs: freshUntilMs)
+            _ = try await replace(.connect, from: replacing) { () async throws(TwitchGrantStoreError) in
+                do throws(TwitchGrantStoreError) {
+                    let pair = try await self.grants.saveConnection(
+                        token: token.grant, userId: userId, lifetimeMs: lifetimeMs, savedAtMs: savedAtMs,
+                        expiresAtMs: expiresAtMs)
+                    end.value = .accepted(self.adopt(pair, validatedAtMs: validatedAtMs, freshUntilMs: freshUntilMs))
+                    return true
+                } catch {
+                    guard case .refused(let failure) = error else { throw error }
+                    end.value = .failed(.auth(failure: failure))
+                    return false
+                }
+            }
         } catch {
-            guard case .refused(let failure) = error else { return Self.outcome(error) }
-            return twitchSessionOutcome(event: .replacementFailed(failure: failure))
+            // The new pair may be saved already, with the old token still to
+            // be revoked.
+            if case .accepted = end.value { return end.value }
+            return .notSaved
         }
+        return end.value
     }
+
+    /// What a write gives its caller.
+    private final class End: @unchecked Sendable { var value = TwitchConnectEnd.cancelled }
 
     // MARK: Forget
 
@@ -679,10 +727,11 @@ public actor TwitchAccount {
         }
         return await turn { account in
             do throws(TwitchGrantStoreError) {
-                let confirmed = try await account.replace(.forget(keepsToken: account.policy.forgetKeepsToken)) {
-                    () async throws(TwitchGrantStoreError) in try await account.grants.forget()
+                let ended = try await account.replace(.forget(keepsToken: true)) { () async throws(TwitchGrantStoreError) in
+                    try await account.grants.forget()
+                    return true
                 }
-                return (true, confirmed)
+                return (true, ended.confirmed)
             } catch { return (false, true) }
         }
     }
@@ -690,26 +739,34 @@ public actor TwitchAccount {
     /// Ends every operation that began before now.
     private func end() {
         revision += 1
+        signIns += 1
         lease = nil
         request?.cancel()
     }
 
+    private func openMoment() -> TwitchUpkeepMoment {
+        TwitchUpkeepMoment(nowMs: clock.monotonicMs(), nowWallMs: clock.wallMs(), open: true, current: true)
+    }
+
     /// Replaces the record, asking Twitch to revoke the token it held, in the
-    /// core's order. Returns whether Twitch confirmed that.
+    /// core's order, and returns whether Twitch confirmed that. `write`
+    /// answers whether it replaced the record; without one this returns the
+    /// state that waits to, for a later call to go on `from`.
     private func replace(
-        _ operation: TwitchUpkeepOperation, _ write: () async throws(TwitchGrantStoreError) -> Void
-    ) async throws(TwitchGrantStoreError) -> Bool {
-        func moment() -> TwitchUpkeepMoment {
-            TwitchUpkeepMoment(nowMs: clock.monotonicMs(), nowWallMs: clock.wallMs(), open: true, current: true)
-        }
-        var state: TwitchUpkeepState?
+        _ operation: TwitchUpkeepOperation, from waiting: TwitchUpkeepState? = nil,
+        write: (() async throws(TwitchGrantStoreError) -> Bool)?
+    ) async throws(TwitchGrantStoreError) -> (state: TwitchUpkeepState, confirmed: Bool) {
         var token: TwitchToken?
-        var event = TwitchUpkeepEvent.start(at: moment(), operation: operation)
-        while true {
+        var applied: (state: TwitchUpkeepState, action: TwitchUpkeepAction?)
+        func apply(_ state: TwitchUpkeepState?, _ event: TwitchUpkeepEvent) -> (TwitchUpkeepState, TwitchUpkeepAction?) {
             let applied = twitchUpkeepApply(state: state, events: [event])
-            state = applied.state
+            return (applied.state, applied.actions.last)
+        }
+        applied = waiting.map { ($0, .replace) } ?? apply(nil, .start(at: openMoment(), operation: operation))
+        while true {
+            var event: TwitchUpkeepEvent
             do throws(TwitchGrantStoreError) {
-                switch applied.actions.last {
+                switch applied.action {
                 case .readRetiring:
                     token = try await grants.retiringToken()
                     event = .retiring(held: token != nil)
@@ -718,19 +775,20 @@ public actor TwitchAccount {
                     event = .revoked(confirmed: confirmed)
                 case .saveRetired:
                     if let token { try await grants.dropRetiring(token) }
-                    event = .saved(at: moment())
+                    event = .saved(at: openMoment())
                 case .replace:
-                    try await write()
-                    event = .saved(at: moment())
-                case .ended(.replaced(let confirmed)): return confirmed
-                default: break
+                    guard let write else { return (applied.state, false) }
+                    event = try await write() ? .saved(at: openMoment()) : .changed(at: openMoment())
+                case .ended(.replaced(let confirmed)): return (applied.state, confirmed)
+                case .ended(.superseded): return (applied.state, false)
+                case .ended(.failed(.storageFailed(clientMismatch: true))): throw TwitchGrantStoreError.clientMismatch
+                default: throw TwitchGrantStoreError.storage
                 }
-            } catch { event = .storageFailed(clientMismatch: error == .clientMismatch) }
-            switch applied.actions.last {
-            case .readRetiring, .revoke, .saveRetired, .replace: continue
-            case .ended(.failed(.storageFailed(clientMismatch: true))): throw .clientMismatch
-            default: throw .storage
+            } catch {
+                if case .ended = applied.action { throw error }
+                event = .storageFailed(clientMismatch: error == .clientMismatch)
             }
+            applied = apply(applied.state, event)
         }
     }
 
@@ -740,7 +798,4 @@ public actor TwitchAccount {
         }
         return answer.status == 200
     }
-
-    /// A value a write gives its caller.
-    private final class Generation: @unchecked Sendable { var value: String? }
 }

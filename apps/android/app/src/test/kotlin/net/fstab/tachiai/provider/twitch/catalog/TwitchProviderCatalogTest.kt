@@ -116,7 +116,7 @@ class TwitchProviderCatalogTest {
         assertNull(caps.childrenFor(broadcaster("123").copy(kind = "channel"), ProviderId("twitch")))
         assertNull(caps.childrenFor(broadcaster("123").copy(intent = CatalogIntent.VIDEO), ProviderId("twitch")))
         assertEquals(1, fixture.authValidations.get()); assertTrue(fixture.calls.isEmpty())
-        fixture.store.beginConnection()
+        fixture.store.requireReconnect(fixture.store.read()!!)
         val reconnect = fixture.catalog.capabilities()
         assertEquals(CatalogAccess.RECONNECT_REQUIRED, reconnect.browse)
         assertEquals(CatalogAccess.RECONNECT_REQUIRED, reconnect.childrenFor(broadcaster("123"), ProviderId("twitch"))!!.access)

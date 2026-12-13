@@ -111,7 +111,7 @@ class TwitchCatalogDeviceFlowTest {
         }
     }
 
-    @Test fun omittedInitialTokenIsStoredOnlyAfterValidValidationAndMalformedValidationLeavesReconnectMarker() = runBlocking {
+    @Test fun omittedInitialTokenIsStoredOnlyAfterValidValidationAndMalformedValidationStoresNothing() = runBlocking {
         listOf(true, false).forEach { positiveValidation ->
             val fixture = Fixture()
             fixture.replies.clear(); fixture.replies += DeviceAuthResponse(200, catalogTokenResponse().fields - "expires_in")
@@ -131,12 +131,11 @@ class TwitchCatalogDeviceFlowTest {
                 val accepted = session.accept(result as TwitchCatalogAuthorizationResult.Approved, attempt)
                 assertEquals(TwitchCatalogSessionState.CONNECTED, accepted.summary.state)
                 assertEquals(100_000L, store.read()!!.credentials!!.expiresInMs)
-                assertEquals(2, writes)
+                assertEquals(1, writes)
             } else {
                 assertFailed(result, TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE))
-                assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, session.validate().summary.state)
-                assertEquals(TwitchCatalogGrantState.RECONNECT, store.read()!!.state)
-                assertNull(store.read()!!.credentials); assertEquals(1, writes)
+                assertEquals(TwitchCatalogSessionState.MISSING, session.validate().summary.state)
+                assertNull(store.read()); assertEquals(0, writes)
             }
             session.close()
         }
@@ -321,9 +320,29 @@ class TwitchCatalogDeviceFlowTest {
         assertFailed(result, TwitchSignInFailure.Auth(TwitchAuthFailure.NETWORK))
         assertFalse(result.toString().contains("private"))
         assertTrue(broken.closed)
+        // One poll every five seconds, for thirty (#1618).
+        assertEquals(7, broken.polls)
         val cancelled = Fixture().apply { onPoll = { throw CancellationException() } }
         try { cancelled.run(); fail("Cancellation must propagate") }
         catch (_: CancellationException) { assertTrue(cancelled.closed) }
+    }
+
+    // #1618: back from the browser before the network is.
+    @Test fun aPollThatDidNotReachTwitchIsRepeatedWithinThirtySecondsAndTheCodesExpiry() = runBlocking {
+        val returning = Fixture().apply { onPoll = { if (polls < 3) throw java.net.UnknownHostException("private") } }
+        assertTrue(returning.run() is TwitchCatalogAuthorizationResult.Approved)
+        assertEquals(3, returning.polls); assertEquals(listOf(5000L, 5000L, 5000L), returning.waits)
+        val expiring = Fixture().apply {
+            device = DeviceAuthResponse(200, device.fields + ("expires_in" to 12))
+            onPoll = { throw java.net.ConnectException("private") }
+        }
+        val result = expiring.run()
+        assertTrue(result is TwitchCatalogAuthorizationResult.Failed)
+        assertEquals(2, expiring.polls); assertTrue(expiring.now < 12_000 + 5000)
+        // A refused certificate is no missing network.
+        val refused = Fixture().apply { onPoll = { throw javax.net.ssl.SSLPeerUnverifiedException("private") } }
+        assertFailed(refused.run(), TwitchSignInFailure.Auth(TwitchAuthFailure.NETWORK))
+        assertEquals(1, refused.polls)
     }
 
     // #1244: the account section's state and progress lines are the core's.

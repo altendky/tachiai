@@ -1716,7 +1716,7 @@ turned into vectors under `conformance/accounts`:
 | ABEMA renewal timer | `abema_renewal_timer_result` (an attempt's result from the readiness status it observed, #1374), `abema_renewal_timer_retries`, `abema_renewal_timer_wait_ms` | `AbemaRenewalTimer` |
 | Twitch schedule and limits | `twitch_account_policy`, `twitch_maintenance_due_ms`, `twitch_maintenance_retry_at_ms`, `twitch_maintenance_attempted` (#1604), `twitch_validation_proof`, `twitch_validation_deadline_ms`, `twitch_admission_deadline_ms` | `TwitchCatalogMaintenanceCoordinator`, `TwitchCatalogSession`, the HTTP transports |
 | Twitch grant expiry (#1552) | `twitch_refresh_acceptance` (a refreshed token's deadlines, the refresh twin of `twitch_device_acceptance`), `twitch_validated_expiry` (the earlier of the token's and the validation's stated expiry, whether it has passed, the same moment on the wall clock and how long the validation keeps the grant fresh; also the sign-in's), `twitch_expiry_tightens` (a validation saves only a sooner bound) | `TwitchCatalogSession.accept`; the web's `acceptedExpiry` for a sign-in (`twitch-app-account.ts`), which passes the wall clock for both clocks; a saved pair's through `twitch_upkeep_apply` (#1605) |
-| Twitch account upkeep (#1605) | `twitch_upkeep_apply` (`TwitchUpkeepState`, `TwitchUpkeepEvent`, `TwitchUpkeepAction`): the order of a saved account's validation, refresh and revocation, of the markers and other writes between them, and what each answer, lost request or failed write leaves | `TwitchCatalogSession` (`validateInternal`, `refreshed`, `revokeRetiring`) and `TwitchCatalogGrantStore` (`refresh`, `tightenProviderExpiry`, `revokeRetiring`); the web's account (`twitch-app-account.ts`) |
+| Twitch account upkeep (#1605) | `twitch_upkeep_apply` (`TwitchUpkeepState`, `TwitchUpkeepEvent`, `TwitchUpkeepAction`): the order of a saved account's validation, refresh and revocation, of the markers and other writes between them, and what each answer, lost request or failed write leaves | `TwitchCatalogSession` (`validateInternal`, `refreshed`, `revokeRetiring`) and `TwitchCatalogGrantStore` (`refresh`, `tightenProviderExpiry`, `revokeRetiring`); the iPhone's `TwitchAccount`; the web's account (`twitch-app-account.ts`) |
 | Twitch validation and refresh | `twitch_validation_plan`, `twitch_validation_status`, `twitch_auth_failure_reconnects` | `TwitchCatalogSession` |
 | Twitch account session (#1491) | `TwitchSessionEvent`, `TwitchSessionOutcome`, `twitch_session_outcome`: the state and failure each way a check, a refresh or an accepted sign-in ends leaves the account | `TwitchCatalogSession`, `TwitchCatalogMaintenanceCoordinator`; the web's account (`twitch-app-account.ts`), whose failed refresh now keeps its failure as Android's does |
 | Twitch answers | `twitch_token_response`, `twitch_validation_response`, `twitch_lifetime_shape`; the bodies read by `twitch_validation_answer` and `reveal_twitch_token_answer` (#1491), and by `reveal_twitch_device_challenge` and `twitch_device_poll_fields` (#1604), which only the iPhone app uses so far | `parseTwitchCatalogToken`, `parseTwitchCatalogValidation` (the transport's decoded fields, all of them since #1552), `deviceLifetimeShape`; the web's account (`twitch-app-account.ts`) |
@@ -1783,9 +1783,12 @@ Web and desktop use the same exports:
   check well: a crash, cancellation, lost answer or failed write leaves a
   marker that needs reconnecting, and the old token is never sent again.
   Before the marker, only Twitch's refusal, a passed expiry or a rolled-back
-  clock gives a pair up. Where the hosts still differ, the operation says so:
-  `TwitchUpkeepLimit` (what a refresh's 30 seconds cover), `revoke_leftover`
-  and Forget's `keeps_token`
+  clock gives a pair up. While the state is `finishing`, from the marker until
+  the new pair is handed out, a host goes on although the caller cancelled or
+  the app left; only a Forget or another record ends it (#1618). A Connect
+  waits at `Replace` until Twitch accepted the new sign-in, and one abandoned
+  there leaves the saved account as it was. Where the hosts still differ,
+  Forget's `keeps_token` says so
   ([ledger](implementation-differences.md)). A Forget asks for at most two
   revocations, as many tokens as a record can hold (#1604). A host whose
   inputs would name the same token forever ends with it unconfirmed.

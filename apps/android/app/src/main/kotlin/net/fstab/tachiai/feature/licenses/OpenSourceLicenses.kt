@@ -1,7 +1,8 @@
 package net.fstab.tachiai.feature.licenses
 
-import net.fstab.tachiai.core.LicenseFile
+import net.fstab.tachiai.core.licenseFile
 import net.fstab.tachiai.core.licenseGroups
+import net.fstab.tachiai.core.licenseLabel
 import net.fstab.tachiai.core.licenseSource
 
 // #879: the notice directories the APK ships as assets. The app's own zxing
@@ -10,7 +11,7 @@ internal val LICENSE_ROOTS = listOf("licenses", "routebridge-licenses", "tachiai
 
 // Where the source is and Tachiai's own license files, from the shared core (#1382).
 private val SOURCE = licenseSource()
-internal val TACHIAI_LICENSES = SOURCE.own.map { LicenseEntry(it.substringAfterLast('/'), it) }
+internal val TACHIAI_LICENSES = SOURCE.own.map { LicenseEntry(licenseLabel(it), it) }
 
 internal val SOURCE_CODE_URL: String = SOURCE.url
 
@@ -27,7 +28,7 @@ internal fun correspondingSourceUrl(releaseNumber: Int, commit: String): String?
  * Enumerate every shipped file under [roots], as the build actually ships it.
  * [list] is AssetManager.list: a directory is a path with children; files and
  * absent paths list nothing. Absent or empty roots are left out. The shared
- * core orders them (Unicode code-point order).
+ * core labels, groups and orders them (Unicode code-point order).
  */
 internal fun enumerateLicenses(list: (String) -> Array<String>?, roots: List<String> = LICENSE_ROOTS): List<LicenseGroup> {
     val files = roots.flatMap { root ->
@@ -38,7 +39,7 @@ internal fun enumerateLicenses(list: (String) -> Array<String>?, roots: List<Str
             children.forEach { visit(if (relative.isEmpty()) it else "$relative/$it") }
         }
         visit("")
-        labels.map { LicenseFile(root, "$root/$it", it) }
+        labels.map { licenseFile("$root/$it") }
     }
     return licenseGroups(files).map { group -> LicenseGroup(group.name, group.files.map { LicenseEntry(it.label, it.path) }) }
 }

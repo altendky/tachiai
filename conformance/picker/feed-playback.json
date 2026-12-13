@@ -1,0 +1,161 @@
+{
+  "function": "picker_feed_playback",
+  "description": "The playback path of a feed a host rebuilds (Android's ConfiguredPlaybackFeed): the identity's path, and for a chosen episode only an ABEMA episode or broadcast under a collection that lists episodes.",
+  "cases": [
+    {
+      "name": "an ABEMA episode plays as itself",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "episode",
+          "identity": "90-1_s1_p1",
+          "intent": "VIDEO"
+        },
+        "collection": null
+      },
+      "expected": "abemaEpisode"
+    },
+    {
+      "name": "an ABEMA channel plays as itself",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "channel",
+          "identity": "abema-news",
+          "intent": "CHANNEL"
+        },
+        "collection": null
+      },
+      "expected": "abemaChannel"
+    },
+    {
+      "name": "a Twitch broadcaster plays as itself",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "broadcaster",
+          "identity": "98765",
+          "intent": "CHANNEL"
+        },
+        "collection": null
+      },
+      "expected": "twitchBroadcaster"
+    },
+    {
+      "name": "a collection never plays itself",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "90-1",
+          "intent": "COLLECTION"
+        },
+        "collection": null
+      },
+      "expected": null
+    },
+    {
+      "name": "an ABEMA episode chosen under a series",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "episode",
+          "identity": "90-1_s1_p1",
+          "intent": "VIDEO"
+        },
+        "collection": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "90-1",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": "abemaEpisode"
+    },
+    {
+      "name": "an exact ABEMA broadcast chosen under a season",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "slot",
+          "identity": "abema-news/abc123",
+          "intent": "BROADCAST"
+        },
+        "collection": {
+          "provider": "abema",
+          "kind": "season",
+          "identity": "90-1/90-1_s1",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": "abemaSlot"
+    },
+    {
+      "name": "a channel is never a chosen episode",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "channel",
+          "identity": "abema-news",
+          "intent": "CHANNEL"
+        },
+        "collection": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "90-1",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a Twitch video is never a chosen episode",
+      "input": {
+        "resource": {
+          "provider": "twitch",
+          "kind": "video",
+          "identity": "123456",
+          "intent": "VIDEO"
+        },
+        "collection": {
+          "provider": "abema",
+          "kind": "series",
+          "identity": "90-1",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a collection without episode choice holds no chosen episode",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "episode",
+          "identity": "90-1_s1_p1",
+          "intent": "VIDEO"
+        },
+        "collection": {
+          "provider": "twitch",
+          "kind": "category",
+          "identity": "509658",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an identity no path plays",
+      "input": {
+        "resource": {
+          "provider": "abema",
+          "kind": "episode",
+          "identity": "",
+          "intent": "VIDEO"
+        },
+        "collection": null
+      },
+      "expected": null
+    }
+  ]
+}

@@ -218,6 +218,9 @@ import net.fstab.tachiai.core.PickerLine
 import net.fstab.tachiai.core.SettingsLine
 import net.fstab.tachiai.feature.connections.render
 import net.fstab.tachiai.core.playbackNoticeText
+import net.fstab.tachiai.core.pickerMessages
+import net.fstab.tachiai.core.pickerPlaybackBlock
+import net.fstab.tachiai.core.pickerRecoveryBody
 import net.fstab.tachiai.core.playbackStoppedText
 import net.fstab.tachiai.core.WatchBackgroundAction
 import net.fstab.tachiai.core.watchBackground
@@ -550,7 +553,7 @@ open class PrototypeActivity : ComponentActivity() {
     private var hasRecovery by mutableStateOf(false)
     private var recoveryDialog: AlertDialog? = null
     private var exitConfirmation: AlertDialog? = null
-    private var restartMessage: String? = null
+    private var restartFailed = false
     private val recoveryObserver: () -> Unit = { handler.post { updateRecoveryState() } }
     private var restartOperation: () -> Unit = { restartPrototypeProcess(this, useCachedAbema, pickerAssignments) }
 
@@ -647,7 +650,8 @@ open class PrototypeActivity : ComponentActivity() {
         ViewerMainSteps.time<Unit>("pickerCompose") {
             revealKeptPicker(findViewById(android.R.id.content)); pickerCovered = false
             syncPickerLive(resumed.get())
-            setContent { TachiaiPrototypeTheme { PrototypeSourcePicker(listOfNotNull(setupMessage ?: message, pickerSelectionMessage).joinToString("\n").ifBlank { null },
+            setContent { TachiaiPrototypeTheme { PrototypeSourcePicker(pickerMessages(setupMessage, message, pickerSelectionMessage)
+                .joinToString("\n") { it.render() }.ifBlank { null },
             onConnections = { startActivity(Intent(this, ConnectionProfilesActivity::class.java)) },
             setupReady = setupReady, providerInstances = providerInstances, configuredSources = configuredSources,
             initialAssignments = pickerAssignments, onAssignmentsChanged = ::rememberPickerAssignments,
@@ -667,11 +671,12 @@ open class PrototypeActivity : ComponentActivity() {
     private fun updateRecoveryState() {
         cleanupRecovery(routeCleanupFailed, cleanupFailed)?.let { recoveryState.fail(PrototypeRecoveryKind.of(it)) }
         val incident = recoveryState.incident
-        hasRecovery = incident != null
-        playbackAvailable = incident == null && !routesPending && !routeCleanupPending && !webRoute.busy &&
-            !(useCachedAbema && cachedCleanup.unavailable)
-        recoveryMessage = incident?.let { noticeLine(PlaybackNotice.PlaybackBlocked(it.kind.code)) }
-            ?: if (!playbackAvailable) noticeLine(PlaybackNotice.RouteStoppingWait) else null
+        // What holds playback and the recovery line are the shared core's (#991).
+        val block = pickerPlaybackBlock(incident?.kind?.code, routesPending || routeCleanupPending || webRoute.busy ||
+            (useCachedAbema && cachedCleanup.unavailable), saving = false)
+        hasRecovery = block.recoveryOptions
+        playbackAvailable = block.playbackAvailable
+        recoveryMessage = block.line?.render()
         if (incident?.restarting == true) dismissRecoveryDialog()
         else if (!disposing && incident?.acknowledged == false) showRecoveryDialog(false)
     }
@@ -682,8 +687,7 @@ open class PrototypeActivity : ComponentActivity() {
             incident.restarting || (!explicit && incident.acknowledged) || recoveryDialog != null) return
         recoveryDialog = AlertDialog.Builder(this)
             .setTitle(PickerLine.RecoveryRequired.render())
-            .setMessage("${incident.kind.message}\n\n${noticeLine(PlaybackNotice.RecoveryDetails(incident.kind.code))}" +
-                (restartMessage?.let { "\n\n$it" } ?: ""))
+            .setMessage(pickerRecoveryBody(incident.kind.message, incident.kind.code, restartFailed).render())
             .setNegativeButton(PickerLine.Ignore.render()) { _, _ -> recoveryState.ignore(incident.id) }
             .setPositiveButton(SettingsLine.Restart.render()) { _, _ -> restartRecovery(incident.id) }
             .setOnCancelListener { recoveryState.ignore(incident.id) }
@@ -705,7 +709,7 @@ open class PrototypeActivity : ComponentActivity() {
             restartOperation()
         } catch (error: Exception) {
             diagnostics.report(FailureStage.RECOVERY_RESTART, error)
-            restartMessage = noticeLine(PlaybackNotice.RestartFailed)
+            restartFailed = true
             recoveryState.restartFailed(id)
             handler.post { showRecoveryDialog(true) }
         }

@@ -1,0 +1,72 @@
+{
+  "function": "license_file",
+  "description": "A shipped notice by its path: its tree names its group, and its label is its path below that.",
+  "cases": [
+    {
+      "name": "a notice below its tree",
+      "input": {
+        "path": "licenses/zxing/NOTICE"
+      },
+      "expected": {
+        "group": "licenses",
+        "path": "licenses/zxing/NOTICE",
+        "label": "zxing/NOTICE"
+      }
+    },
+    {
+      "name": "one of Tachiai's own files in its tree",
+      "input": {
+        "path": "tachiai-core-licenses/tachiai/LICENSE-MIT"
+      },
+      "expected": {
+        "group": "tachiai-core-licenses",
+        "path": "tachiai-core-licenses/tachiai/LICENSE-MIT",
+        "label": "tachiai/LICENSE-MIT"
+      }
+    },
+    {
+      "name": "a notice outside any tree is its own group",
+      "input": {
+        "path": "NOTICE"
+      },
+      "expected": {
+        "group": "NOTICE",
+        "path": "NOTICE",
+        "label": "NOTICE"
+      }
+    },
+    {
+      "name": "the desktop package's native notices",
+      "input": {
+        "path": "desktop/native/go/LICENSE"
+      },
+      "expected": {
+        "group": "native-licenses",
+        "path": "desktop/native/go/LICENSE",
+        "label": "go/LICENSE"
+      }
+    },
+    {
+      "name": "another desktop package tree",
+      "input": {
+        "path": "desktop/electron/LICENSE"
+      },
+      "expected": {
+        "group": "electron",
+        "path": "desktop/electron/LICENSE",
+        "label": "LICENSE"
+      }
+    },
+    {
+      "name": "a native tree outside the desktop package keeps its name",
+      "input": {
+        "path": "native/LICENSE"
+      },
+      "expected": {
+        "group": "native",
+        "path": "native/LICENSE",
+        "label": "LICENSE"
+      }
+    }
+  ]
+}

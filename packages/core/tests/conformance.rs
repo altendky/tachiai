@@ -551,6 +551,13 @@ functions! {
     picker_playback_kind(playback);
     picker_selection(assignments, streams, instances, capabilities);
     picker_status(failure, setup_loaded, setup_ready, playback_available);
+    picker_playback_provider(playback);
+    picker_feed_playback(resource, collection);
+    picker_messages(setup, playback, choices);
+    picker_playback_block(recovery_code, stopping, saving);
+    picker_recovery_body(message, code, restart_failed);
+    picker_stream_row(resource, episodes_listed, chosen, live, availability);
+    collection_episodes_lines(loading, loaded, empty, status, failure);
     picker_live_apply(state, events);
     picker_live_visible(state);
     picker_live_status_text(status);
@@ -711,6 +718,8 @@ functions! {
     desktop_update_text(line);
     license_source();
     corresponding_source_url(release_number, commit);
+    license_file(path);
+    license_label(path);
     license_groups(files);
     browser_pane_status_text(status);
     browser_user_agent(identity, default_user_agent);

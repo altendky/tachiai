@@ -1,0 +1,41 @@
+{
+  "function": "picker_playback_provider",
+  "description": "The provider a playback path plays through, as its service's provider id: hosts map a feed to their service by it (Android's PickerFeed.native).",
+  "cases": [
+    {
+      "name": "an ABEMA episode plays through ABEMA",
+      "input": {
+        "playback": "abemaEpisode"
+      },
+      "expected": "abema"
+    },
+    {
+      "name": "an ABEMA channel plays through ABEMA",
+      "input": {
+        "playback": "abemaChannel"
+      },
+      "expected": "abema"
+    },
+    {
+      "name": "an exact ABEMA broadcast plays through ABEMA",
+      "input": {
+        "playback": "abemaSlot"
+      },
+      "expected": "abema"
+    },
+    {
+      "name": "a Twitch video plays through Twitch",
+      "input": {
+        "playback": "twitchVideo"
+      },
+      "expected": "twitch"
+    },
+    {
+      "name": "a Twitch broadcaster plays through Twitch",
+      "input": {
+        "playback": "twitchBroadcaster"
+      },
+      "expected": "twitch"
+    }
+  ]
+}

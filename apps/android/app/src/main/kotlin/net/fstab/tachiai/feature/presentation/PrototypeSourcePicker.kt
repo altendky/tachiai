@@ -74,8 +74,6 @@ import net.fstab.tachiai.presentation.providerDisplayNames
 import net.fstab.tachiai.presentation.ProviderTextSource
 import net.fstab.tachiai.presentation.configuredSourceTextSource
 import net.fstab.tachiai.presentation.providerTextSource
-import net.fstab.tachiai.provider.catalog.CatalogAvailability
-import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.catalog.formatCatalogDuration
 import net.fstab.tachiai.core.pickerSelectionFailureText
 import net.fstab.tachiai.core.render
@@ -87,9 +85,11 @@ import net.fstab.tachiai.feature.connections.render
 import net.fstab.tachiai.core.CollectionEpisodesFooter
 import net.fstab.tachiai.core.collectionEpisodesFooter
 import net.fstab.tachiai.core.collectionEpisodesFooterText
-import net.fstab.tachiai.core.CatalogNotice
-import net.fstab.tachiai.core.catalogNoticeText
 import net.fstab.tachiai.core.pickerStatusLines as corePickerStatusLines
+import net.fstab.tachiai.core.PickerChosenEpisode
+import net.fstab.tachiai.core.pickerStreamRow
+import net.fstab.tachiai.core.collectionEpisodesLines
+import net.fstab.tachiai.presentation.coreKey
 
 @Composable
 internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)? = null,
@@ -271,26 +271,24 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                         Row(Modifier.fillMaxWidth().padding(start = 24.dp)
                             .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
                             .padding(start = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            // The row's lines are the shared core's (#991): a listed
+                            // collection's chosen episodes, a Twitch channel's live
+                            // status checked now (#1223), or known availability.
+                            val row = pickerStreamRow(source.entry.resource.coreKey(),
+                                episodes != null && collectionEpisodesAvailable,
+                                PrototypeSlot.entries.mapNotNull { slot ->
+                                    assignments.episode(slot)?.takeIf { assignments.choice(slot) == feedChoice }?.let {
+                                        PickerChosenEpisode(slot.name, catalogTitle(it.episode, it.title, textSource))
+                                    }
+                                }, liveStatus(source), StreamAvailability.valueOf(source.entry.availability.name))
                             Column(Modifier.weight(1f)) {
                                 Text(shownTitle, style = MaterialTheme.typography.titleMedium)
-                                val choosable = episodes != null && collectionEpisodesSupported(source.entry.resource)
-                                if (choosable) PrototypeSlot.entries.mapNotNull { slot ->
-                                    assignments.episode(slot)?.takeIf { assignments.choice(slot) == feedChoice }?.let { slot to it }
-                                }.map { (slot, choice) -> PickerLine.ChosenEpisode(slot.name, catalogTitle(choice.episode, choice.title, textSource)).render() }.ifEmpty { listOf(PickerLine.ChooseEpisode.render()) }.forEach {
-                                    Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                } else if (source.entry.resource.intent == CatalogIntent.COLLECTION)
-                                    Text(PickerLine.ChooseStreamInProviders.render(), style = MaterialTheme.typography.bodySmall)
-                                else {
-                                    // A Twitch channel's live status, checked now (#1223);
-                                    // otherwise known availability.
-                                    val live = liveStatus(source)
-                                    if (live != null) Text(pickerLiveStatusLabel(live), style = MaterialTheme.typography.bodySmall)
-                                    else if (source.entry.availability != CatalogAvailability.UNKNOWN)
-                                        Text(PickerLine.Availability(StreamAvailability.valueOf(source.entry.availability.name)).render(),
-                                            style = MaterialTheme.typography.bodySmall)
+                                row.lines.forEach {
+                                    if (row.episodes) Text(it.render(), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    else Text(it.render(), style = MaterialTheme.typography.bodySmall)
                                 }
                             }
-                            if (episodes != null && collectionEpisodesSupported(source.entry.resource)) {
+                            if (row.episodes && episodes != null) {
                                 val requester = remember(source.id) { FocusRequester() }
                                 episodesButtons[source.id] = requester
                                 androidx.compose.material3.TextButton(onClick = { browsing = encodeConfiguredFeedChoice(feedChoice) },
@@ -417,9 +415,8 @@ private fun CollectionEpisodesPage(source: ConfiguredSource, episodes: Collectio
                 }
             }
         }
-        state.status?.takeIf { state.loading }?.let { Text(it) }
-        state.failure?.takeUnless { state.loading }?.let { Text(it) }
-        if (state.loaded && !state.loading && state.failure == null && state.entries.isEmpty()) Text(catalogNoticeText(CatalogNotice.NO_EPISODES).render())
+        // The status while loading, the failure and the empty notice are the shared core's (#991).
+        collectionEpisodesLines(state.loading, state.loaded, state.entries.isEmpty(), state.status, state.failure).forEach { Text(it.render()) }
         if (footer != null) {
             // One button whose action follows the state; clicks while loading are ignored.
             Button(onClick = {

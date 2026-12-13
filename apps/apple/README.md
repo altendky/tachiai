@@ -75,6 +75,13 @@ keeps the records.
 | `TwitchGrantStore` | Its encrypted record, changed only from the record it read |
 | `TwitchAccountModel` | What the account's section of the page shows |
 
+`TachiaiHost/Sources/TachiaiHost/Streams/` finds the account's streams and keeps
+the configured ones. The core's session (`findStreamsNext`) decides what is
+read, kept and shown; `StreamManagement` hosts it for the page.
+`TwitchListings` reads its lists: Following, Live channels, a search, a
+channel's videos and Continue watching, which is offered only after Twitch
+refused a made-up token and answered the account's own.
+
 Each request to Twitch has its own connection, as on Android: one kept from
 before iOS suspended the app may be dead, and a sign-in's poll or a refresh sent
 over it would be lost. When the app returns from the browser before its network
@@ -96,8 +103,9 @@ Android, and never a token, code, address or account name. With the phone set up
 lines that begin with `TachiaiTwitchAuth`.
 
 Cancel stops a check like leaving does: a refresh that has begun finishes, and
-every other request stops. The page then shows the saved account, and checks it
-again when the user returns to the page or chooses Validate. The background time a refresh runs in is
+every other request stops. The page then shows the saved account, its lists say
+that it is not verified, and it is checked again when the user returns to the
+page or chooses Validate or a notice's Retry. The background time a refresh runs in is
 `BackgroundTime.phone` (`Phone/BackgroundTime.swift`). `TestPages.swift` has the Debug builds' stand-in for Twitch, which answers
 `-test-accounts <path>`: a UI test then connects, adds streams and watches the
 replay at that path without reaching a provider.
@@ -111,6 +119,7 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | --- | --- |
 | `FeedPlayer`, `FeedSession` | One feed's player, and the feed from its source to its player. Readings may arrive later than they are asked for, so a web view can be a player too. `AVFeedPlayer` is AVPlayer's |
 | `TwitchPlayback` | Resolves a chosen Twitch stream to its media address |
+| `LiveGateway` | In `Gateway/`: the server inside the app that AVPlayer plays a live feed from (see below) |
 | `Watch` | The feeds from Watch until playback stops |
 | `FeedTransport` | Plays, pauses and moves the prepared feeds: skips, Live, Start over, Back to live and Timing's adjustments |
 | `PairOffset` | The pair's offset: applied, undone, restored after a retry and saved. `WatchTiming.swift` carries it out on the feeds |
@@ -123,6 +132,15 @@ does; the shared core decides the steps, failures, layout, controls and words.
 Watch opens the viewer with the streams screen's `ChosenStreams` and the
 `TwitchAccounts` that give a connected account's token. There is no playback
 without an account.
+
+A live feed is played through a `LiveGateway`, one for each feed, because
+AVPlayer gives the app no say in its requests. The gateway makes them after the
+core admitted each address, keeps the last minutes of segments in memory for
+rewinding, and serves both to AVPlayer. It listens on 127.0.0.1 only, at a
+random port and under a random path that only AVPlayer is given, and
+`Phone-Info.plist` allows AVPlayer to load from it over HTTP
+(`NSAllowsLocalNetworking`). It serves unencrypted Twitch streams only and
+writes nothing to storage.
 
 AVPlayer names none of a live playlist's segments, so the times marked in a live
 feed cannot be found again in a later viewer: the offset in seconds applies

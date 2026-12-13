@@ -296,6 +296,7 @@ functions! {
     hls_recorder_rewrite(input);
     hls_recorder_report_due(previous, refresh, now_ms, last_logged_ms);
     live_cache_limits();
+    live_cache_available_bytes(available_bytes);
     dash_period_id(id);
     dash_period_key(id, start_ms);
     native_host_limits();
@@ -317,6 +318,14 @@ functions! {
     native_player_tuning();
     player_buffer_policy();
     hls_playlist_admission(text);
+    hls_playlist_references(text);
+    hls_replace_references(text, addresses);
+    live_gateway_playlist(text);
+    live_gateway_listing(input);
+    live_gateway_retry_ms(request, failure, failed_attempts);
+    live_gateway_feed_failure(failure);
+    live_gateway_speed_add(speed, bytes, elapsed_ms, now_ms);
+    live_gateway_peak_bit_rate(input);
     quality_track_of_format(format);
     quality_codec_of_codecs(kind, codecs);
     quality_format_limits();

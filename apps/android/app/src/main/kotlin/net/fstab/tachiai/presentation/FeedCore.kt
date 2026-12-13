@@ -76,5 +76,7 @@ internal fun PrototypeService.toCore(): FeedProvider = when (this) {
 }
 
 internal fun PrototypeFeedFailure.toCore(): FeedFailure = FeedFailure(reason, httpStatus,
-    media3PlayerFailure(playerCode), transientPreparation, scheduledStartEpochMs, routes.map { it.toCore() },
+    media3PlayerFailure(playerCode)?.let {
+        if (liveStreamMissing) it.copy(category = PlayerFailureCategory.LIVE_STREAM_MISSING) else it
+    }, transientPreparation, scheduledStartEpochMs, routes.map { it.toCore() },
     startup?.reason)

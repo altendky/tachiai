@@ -23,8 +23,8 @@ use crate::export;
 use crate::feed::{
     FeedFailure, FeedFailureLatchEvent, FeedFailureLatchSlot, FeedFailureReason,
     MediaAttemptOutcome, MediaRetryRequest, PlayerFailure, PlayerFailureCategory,
-    ProviderMediaEvent, feed_failure_http_status, feed_failure_latch_apply, media_retry_delay_ms,
-    media_retry_gave_up_reason, provider_media_failure_reason,
+    ProviderMediaEvent, feed_failure_http_status, feed_failure_latch_apply, live_stream_missing,
+    media_retry_delay_ms, media_retry_gave_up_reason, provider_media_failure_reason,
 };
 use crate::provider::time::rfc3339_epoch_ms;
 use crate::timing::{HlsTimelineSample, MAX_TIMELINE_SAMPLES};
@@ -178,11 +178,11 @@ fn outcome(failure: LiveGatewayFailure) -> MediaAttemptOutcome {
     }
 }
 
-/// The failure a live feed shows when its gateway gives up on a request: what
+/// The failure a feed shows when its gateway gives up on a request: what
 /// Android's feed remembers of the same events, from the request's own
 /// observation to its player's failure.
 #[export]
-pub fn live_gateway_feed_failure(failure: LiveGatewayFailure) -> FeedFailure {
+pub fn live_gateway_feed_failure(failure: LiveGatewayFailure, live: bool) -> FeedFailure {
     use LiveGatewayFailure as F;
     let (event, http_status) = match failure {
         F::Answered { http_status } => (ProviderMediaEvent::HttpRejected, Some(http_status)),
@@ -207,7 +207,11 @@ pub fn live_gateway_feed_failure(failure: LiveGatewayFailure) -> FeedFailure {
     }
     events.push(FeedFailureLatchEvent::RememberPlayerFailure {
         player: Some(PlayerFailure {
-            category: PlayerFailureCategory::IoUnspecified,
+            category: if live_stream_missing(outcome(failure), live) {
+                PlayerFailureCategory::LiveStreamMissing
+            } else {
+                PlayerFailureCategory::IoUnspecified
+            },
             code: None,
         }),
     });
@@ -602,7 +606,9 @@ const PEAK_HELD_MS: i64 = 5_000;
 /// Adds one transfer from the provider: `bytes` in `elapsed_ms`, over every
 /// request that ran meanwhile, ended at `now_ms`. Leave out segments still
 /// being produced ([`LiveGatewayPlaylist::Segments`]), which arrive at their
-/// own bitrate.
+/// own bitrate. Without any time passed, they belong to the transfer that ended
+/// at `now_ms`; when none did, they are not added, and the caller adds them
+/// with the next.
 #[export]
 pub fn live_gateway_speed_add(
     speed: LiveGatewaySpeed,
@@ -611,6 +617,14 @@ pub fn live_gateway_speed_add(
     now_ms: i64,
 ) -> LiveGatewaySpeed {
     let mut transfers = speed.transfers;
+    let (mut bytes, mut elapsed_ms) = (bytes, elapsed_ms);
+    if bytes > 0
+        && elapsed_ms == 0
+        && let Some(last) = transfers.pop_if(|last| last.ended_ms == now_ms)
+    {
+        bytes = bytes.saturating_add(last.bytes);
+        elapsed_ms = last.elapsed_ms;
+    }
     if bytes <= 0 || elapsed_ms <= 0 {
         return LiveGatewaySpeed { transfers };
     }

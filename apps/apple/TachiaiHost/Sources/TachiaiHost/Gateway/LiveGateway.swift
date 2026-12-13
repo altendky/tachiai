@@ -58,6 +58,7 @@ public final class LiveGateway: @unchecked Sendable {
     private static let refreshesKept = 15
 
     private let source: URL
+    private let live: Bool
     private let keys: HlsKeys
     private let queue = DispatchQueue(label: "live-gateway")
     /// Only who was given this path gets an answer.
@@ -92,7 +93,7 @@ public final class LiveGateway: @unchecked Sendable {
     public convenience init(
         _ address: URL, kind: FeedPlaybackKind, configure: (URLSessionConfiguration) -> Void = { _ in }
     ) {
-        self.init(address, maxBytes: Self.history(kind), configure: configure) { address, _ in
+        self.init(address, maxBytes: Self.history(kind), live: kind == .live, configure: configure) { address, _ in
             twitchMediaAdmitted(kind: kind == .live ? .live : .replay, url: address.absoluteString)
         }
     }
@@ -105,7 +106,7 @@ public final class LiveGateway: @unchecked Sendable {
         _ address: URL, kind: FeedPlaybackKind, keys: HlsKeys, configure: (URLSessionConfiguration) -> Void = { _ in },
         admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
     ) {
-        self.init(address, maxBytes: Self.history(kind), keys: keys, configure: configure) {
+        self.init(address, maxBytes: Self.history(kind), live: kind == .live, keys: keys, configure: configure) {
             $0.scheme == "https" && admit($0, $1)
         }
     }
@@ -121,10 +122,11 @@ public final class LiveGateway: @unchecked Sendable {
     }
 
     init(
-        _ address: URL, maxBytes: Int64 = liveCacheLimits().maxBytes, keys: HlsKeys = .refused,
+        _ address: URL, maxBytes: Int64 = liveCacheLimits().maxBytes, live: Bool = true, keys: HlsKeys = .refused,
         configure: (URLSessionConfiguration) -> Void = { _ in }, admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
     ) {
         source = address
+        self.live = live
         self.keys = keys
         playlists = [address]
         upstream = GatewayUpstream(queue: queue, configure: configure, admit: admit)
@@ -297,7 +299,7 @@ public final class LiveGateway: @unchecked Sendable {
         switch serve(String(decoding: load.body, as: UTF8.self), number: number, from: load.address) {
         case .success(let text): load.answers.forEach { $0.whole("application/vnd.apple.mpegurl", Data(text.utf8)) }
         case .failure(let refused):
-            end(liveGatewayFeedFailure(failure: refused.failure), refusing: load.answers, 403)
+            end(liveGatewayFeedFailure(failure: refused.failure, live: live), refusing: load.answers, 403)
         }
     }
 
@@ -315,7 +317,7 @@ public final class LiveGateway: @unchecked Sendable {
         let status = if case .answered(let status) = failure { Int(status) } else { 502 }
         // The provider no longer has what only the rewind buffer listed.
         if load.playlist != nil || listed.values.contains(where: { $0.provided.contains(key) }) {
-            end(liveGatewayFeedFailure(failure: failure), refusing: load.answers, status)
+            end(liveGatewayFeedFailure(failure: failure, live: live), refusing: load.answers, status)
         } else {
             load.answers.forEach { $0.fail(status) }
         }

@@ -1074,6 +1074,12 @@
       },
       "expected": "checkNow",
       "text": "Check now"
+    },
+    {
+      "name": "player 2000 retries when the live stream is missing (#1639)",
+      "input": {"failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+      "expected": "retry",
+      "text": "Retry"
     }
   ]
 }

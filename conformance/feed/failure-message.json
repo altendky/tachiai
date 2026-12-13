@@ -1316,6 +1316,24 @@
         "checkedAtEpochMs": 1800000000000
       },
       "text": "The stream could not be found. A live channel may be offline. HTTP 404.\nLast checked at {timeSeconds:1800000000000}."
+    },
+    {
+      "name": "a player failure whose live stream is missing (#1639)",
+      "input": {"failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"viewer":true,"checkedAtEpochMs":null},
+      "expected": {"line":{"kind":"reason","reason":"mediaNotFound"},"httpStatus":404,"playerCode":null,"checkedAtEpochMs":null},
+      "text": "The stream could not be found. A live channel may be offline. HTTP 404."
+    },
+    {
+      "name": "a player failure whose live stream is missing outside the viewer (#1639)",
+      "input": {"failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"viewer":false,"checkedAtEpochMs":null},
+      "expected": {"line":{"kind":"reason","reason":"mediaNotFound"},"httpStatus":404,"playerCode":null,"checkedAtEpochMs":null},
+      "text": "The stream could not be found. A live channel may be offline. HTTP 404."
+    },
+    {
+      "name": "a missing live stream without a player code (#1639)",
+      "input": {"failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":null},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"viewer":true,"checkedAtEpochMs":null},
+      "expected": {"line":{"kind":"reason","reason":"mediaNotFound"},"httpStatus":404,"playerCode":null,"checkedAtEpochMs":null},
+      "text": "The stream could not be found. A live channel may be offline. HTTP 404."
     }
   ]
 }

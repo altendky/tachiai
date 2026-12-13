@@ -80,9 +80,11 @@ final class LiveGatewayTests: XCTestCase {
         provider.stop()
     }
 
-    private func started(maxBytes: Int64 = liveCacheLimits().maxBytes, keys: HlsKeys = .refused) async throws -> (LiveGateway, URL) {
+    private func started(
+        maxBytes: Int64 = liveCacheLimits().maxBytes, live: Bool = true, keys: HlsKeys = .refused
+    ) async throws -> (LiveGateway, URL) {
         let port = source.port
-        let gateway = LiveGateway(source, maxBytes: maxBytes, keys: keys) { address, request in
+        let gateway = LiveGateway(source, maxBytes: maxBytes, live: live, keys: keys) { address, request in
             address.host == "127.0.0.1" && address.port == port && (request == .key) == address.path.hasPrefix("/key")
         }
         return (gateway, try await gateway.start())
@@ -173,10 +175,23 @@ final class LiveGatewayTests: XCTestCase {
         XCTAssertEqual(body.text, "low 1")
     }
 
+    /// A replay's 404 says nothing about a live channel, as on Android.
+    func testOnlyALiveStreamIsSaidToBeMissing() async throws {
+        provider.refuse(404)
+        for (live, cause) in [(true, PlayerFailureCategory.liveStreamMissing), (false, .ioUnspecified)] {
+            let (gateway, entry) = try await started(live: live)
+            defer { gateway.close() }
+            let gone = await refused(entry)
+            XCTAssertTrue(gone)
+            XCTAssertEqual(gateway.failure?.reason, .playerFailed)
+            XCTAssertEqual(gateway.failure?.player?.category, cause)
+        }
+    }
+
     /// A replay keeps no history, and its initializations are the gateway's
     /// own addresses too.
     func testAReplayOfFragmentedMP4() async throws {
-        let (replay, entry) = try await started(maxBytes: 0)
+        let (replay, entry) = try await started(maxBytes: 0, live: false)
         defer { replay.close() }
         for name in ["init-a", "0", "init-b", "1"] { provider.answer("/\(name).mp4", name) }
         provider.answer("/live.m3u8", """
@@ -234,7 +249,7 @@ final class LiveGatewayTests: XCTestCase {
     func testKeysPassThroughWhereTheyAreAllowed() async throws {
         let (keyed, entry) = try await started(keys: .aes128)
         defer { keyed.close() }
-        let keys = ["first key 16 byt", "other key 16 byt"]
+        let keys = ["first test key 1", "other test key 2"]
         for (number, key) in keys.enumerated() {
             provider.answer("/key\(number)", key)
             provider.answer("/\(number).mpegts", "segment \(number)")
@@ -250,6 +265,7 @@ final class LiveGatewayTests: XCTestCase {
             1.mpegts
 
             """)
+        provider.slowDown()
         let listing = try await get(entry).text
         XCTAssertTrue(listing.contains(",IV=0x01\n"), listing)
         XCTAssertFalse(listing.contains("key0"), listing)
@@ -257,13 +273,13 @@ final class LiveGatewayTests: XCTestCase {
         XCTAssertEqual(found.count, 4, listing)
         var bodies: [String] = []
         for address in found { bodies.append(try await get(address).text) }
-        XCTAssertEqual(bodies, [keys[0], "segment 0", keys[1], "segment 1"])
+        XCTAssertEqual(bodies, [keys[0], "segment 0segment 0", keys[1], "segment 1segment 1"])
         let (_, answer) = try await requests.data(from: found[0])
         XCTAssertEqual((answer as? HTTPURLResponse)?.value(forHTTPHeaderField: "Cache-Control"), "no-store")
         XCTAssertEqual(provider.asked.filter { $0 == "/key0" }.count, 2)
         try await eventually("the end of every request") { keyed.idle }
         XCTAssertEqual(keyed.heldBytes, 0)
-        XCTAssertTrue(keyed.speed.transfers.allSatisfy { $0.bytes == Int64("segment 0".utf8.count) })
+        XCTAssertEqual(keyed.speed.transfers.reduce(0) { $0 + $1.bytes }, 2 * 2 * 9, "only the segments")
         XCTAssertNil(keyed.failure)
 
         // What is not as long as a key is none, and ends the feed.

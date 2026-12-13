@@ -110,7 +110,7 @@ final class AVFeedPlayerTests: XCTestCase {
     func testAReplayThroughTheGateway() async throws {
         server = try LiveServer()
         let source = try await server.start()
-        let gateway = LiveGateway(server.recording, maxBytes: 0) { address, _ in address.host == source.host && address.port == source.port }
+        let gateway = LiveGateway(server.recording, maxBytes: 0, live: false) { address, _ in address.host == source.host && address.port == source.port }
         player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .replay, gateway: gateway))
         try await wait("ready") { sample?.ready == true && sample?.durationMs != nil }
         log("gateway replay ready")
@@ -130,7 +130,7 @@ final class AVFeedPlayerTests: XCTestCase {
     func testAnEncryptedReplayThroughTheGateway() async throws {
         server = try LiveServer()
         let source = try await server.start()
-        let gateway = LiveGateway(server.encrypted, maxBytes: 0, keys: .aes128) { address, request in
+        let gateway = LiveGateway(server.encrypted, maxBytes: 0, live: false, keys: .aes128) { address, request in
             address.host == source.host && address.port == source.port && (request == .key) == address.path.hasPrefix("/key")
         }
         player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .replay, gateway: gateway))
@@ -292,7 +292,7 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(began), 8)
     }
 
-    /// Android's feed does not say either that a live playlist is missing.
+    /// Says what Android's feed does when a live playlist is gone (#1639).
     func testAMissingLiveStreamThroughTheGateway() async throws {
         server = try LiveServer()
         let source = try await server.start()
@@ -301,8 +301,11 @@ final class AVFeedPlayerTests: XCTestCase {
         player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway))
         let end = Date().addingTimeInterval(20)
         while player.failure == nil, Date() < end { try await Task.sleep(for: .milliseconds(100)) }
-        XCTAssertEqual(player.failure?.reason, .playerFailed)
-        XCTAssertNil(player.failure?.httpStatus)
+        let failure = try XCTUnwrap(player.failure)
+        XCTAssertEqual(
+            feedFailureText(message: feedFailureMessage(failure: failure, viewer: true, checkedAtEpochMs: nil)).render(),
+            "The stream could not be found. A live channel may be offline. HTTP 404.")
+        XCTAssertEqual(feedRecoveryAction(failure: failure), .retry)
     }
 
     // MARK: Failures

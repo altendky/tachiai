@@ -32,12 +32,12 @@ struct Viewing {
     }
 
     /// Its viewer, which ends by giving `finished` the line the streams screen
-    /// shows.
-    func viewer(finished: @escaping (String?) -> Void) -> ViewerModel {
+    /// shows. `memory` keeps the pair's offset and the replays' positions.
+    func viewer(memory: any ViewingMemory, finished: @escaping (String?) -> Void) -> ViewerModel {
         let start = ContinuousClock.now
         let clock: () -> Int64 = { Int64((ContinuousClock.now - start) / .milliseconds(1)) }
         let model = ViewerModel(
-            Watch(streams, audio: DeviceAudio(), nowMs: clock, open: open), turns: Orientation.turns,
+            Watch(streams, audio: DeviceAudio(), memory: memory, nowMs: clock, open: open), turns: Orientation.turns,
             previews: ScrubPreviewLoader(streams.previews(previews), decode: { ScrubSheetImage($0, largest: $1) }), nowMs: clock)
         model.finished = finished
         return model
@@ -49,14 +49,14 @@ extension Viewing {
     /// The two feeds a UI test asks for with `-test-viewer <path>`, both
     /// playing the replay at that path.
     static let test = UserDefaults.standard.string(forKey: "test-viewer").map { path in
-        func stream(_ title: String) -> ChosenStream {
+        func stream(_ title: String, video: String) -> ChosenStream {
             ChosenStream(
                 instance: "test", provider: providerDisplayNames(name: "Twitch", service: .twitch), title: title,
                 feed: PickerFeed(
-                    stream: 0, resource: CatalogResourceKey(provider: "twitch", kind: "video", identity: "1", intent: "VIDEO"),
+                    stream: 0, resource: CatalogResourceKey(provider: "twitch", kind: "video", identity: video, intent: "VIDEO"),
                     playback: .twitchVideo, kind: .replay, collection: nil, episodeTitle: nil))
         }
-        return playing(path, for: ChosenStreams(a: stream("Test A"), b: stream("Test B"))!)
+        return playing(path, for: ChosenStreams(a: stream("Test A", video: "1"), b: stream("Test B", video: "2"))!)
     }
 
     /// The replay that stands in for every stream when a UI test asks for

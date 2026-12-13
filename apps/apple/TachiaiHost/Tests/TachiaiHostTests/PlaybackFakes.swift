@@ -131,9 +131,9 @@ final class FakeViewer {
     var finished: [String?] = []
     private(set) var model: ViewerModel!
 
-    init(a: ChosenStream?, b: ChosenStream?, turns: Bool = true, previews: ScrubPreviewLoader? = nil) {
+    init(a: ChosenStream?, b: ChosenStream?, turns: Bool = true, previews: ScrubPreviewLoader? = nil, memory: FakeMemory? = nil) {
         let clock: () -> Int64 = { [unowned self] in nowMs }
-        let watch = Watch(ChosenStreams(a: a, b: b)!, audio: audio, nowMs: clock) { [unowned self] stream in
+        let watch = Watch(ChosenStreams(a: a, b: b)!, audio: audio, memory: memory, nowMs: clock) { [unowned self] stream in
             let session = FakeSession()
             opened.append((stream.title, session))
             return session
@@ -159,6 +159,41 @@ final class FakeViewer {
         nowMs += ms
         model.tick()
     }
+}
+
+/// What an earlier viewer left, and what this one saves.
+actor FakeMemory: ViewingMemory {
+    struct Failure: Error {}
+
+    private(set) var offset: PairOffsetPreference?
+    private(set) var positions: [StoredPosition]
+    private(set) var saves = 0
+    private var offsetFails: Bool
+
+    init(offset: PairOffsetPreference? = nil, positions: [StoredPosition] = [], offsetFails: Bool = false) {
+        self.offset = offset
+        self.positions = positions
+        self.offsetFails = offsetFails
+    }
+
+    func pairOffset(_ pair: PairOffsetIdentity) throws -> PairOffsetPreference? {
+        if offsetFails { throw Failure() }
+        return offset
+    }
+
+    func save(_ offset: PairOffsetPreference, for pair: PairOffsetIdentity) throws {
+        if offsetFails { throw Failure() }
+        self.offset = offset
+    }
+
+    func replayPositions() -> [StoredPosition] { positions }
+
+    func save(_ positions: [StoredPosition]) {
+        saves += 1
+        self.positions = positions + self.positions.filter { kept in !positions.contains { $0.item == kept.item } }
+    }
+
+    func forgetReplayPositions(_ keys: [String]) { positions.removeAll { keys.contains($0.item) } }
 }
 
 /// Answers Twitch's requests from a script and records them.

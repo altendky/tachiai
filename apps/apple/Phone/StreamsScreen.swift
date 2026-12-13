@@ -17,7 +17,7 @@ enum Page: Hashable {
 struct StreamsScreen: View {
     private static let providers: ProviderPages = {
         #if DEBUG
-        if Viewing.testAccounts != nil { return .test() }
+        if Viewing.testAccounts != nil || Viewing.test != nil { return .test() }
         #endif
         return ProviderPages(
             records: RecordStore(directory: .applicationSupportDirectory.appending(path: "records"), keys: KeychainRecordKeys()),
@@ -58,7 +58,7 @@ struct StreamsScreen: View {
 
     private func watch(_ viewing: Viewing) {
         returned = nil
-        viewer = viewing.viewer { line in
+        viewer = viewing.viewer(memory: Self.providers.records) { line in
             returned = line
             viewer = nil
         }

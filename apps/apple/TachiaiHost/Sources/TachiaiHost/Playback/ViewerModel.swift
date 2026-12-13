@@ -110,6 +110,8 @@ public final class ViewerModel {
     public private(set) var panel: ViewerPanel?
     public private(set) var controlsShown = true
     public internal(set) var transport = Transport()
+    /// The Timing panel; nil for one feed.
+    public internal(set) var timing: Timing?
     /// The picture at the pending position, if the replay has one.
     public internal(set) var preview: ScrubPreview?
     /// The feed in front in landscape.
@@ -157,6 +159,12 @@ public final class ViewerModel {
     @ObservationIgnored var taps = ViewerTapState(
         windowMs: viewerInteraction().doubleTapMs, pendingTapMs: nil, lastSkipMs: nil)
     @ObservationIgnored var togglesAtMs: Int64?
+    // ViewerTiming.swift
+    @ObservationIgnored var marks: EventMarksState?
+    /// The pair they were made in.
+    @ObservationIgnored var markedPair: Int64?
+    @ObservationIgnored var alignment: MarkAlignment?
+    @ObservationIgnored var awaited: AwaitedAlignment?
 
     public init(_ watch: Watch, turns: Bool, previews: ScrubPreviewLoader? = nil, nowMs: @escaping () -> Int64) {
         self.watch = watch
@@ -168,6 +176,7 @@ public final class ViewerModel {
         watch.setGains(viewerMixGains(mix: mix, paired: watch.paired))
         watch.changed = { [weak self] in self?.refresh() }
         watch.ended = { [weak self] notice in self?.end(notice) }
+        watch.announced = { [weak self] in self?.announce($0) }
         previews?.changed = { [weak self] in self?.preview = $0 }
         refresh()
     }
@@ -225,8 +234,12 @@ public final class ViewerModel {
         if shown != panes { panes = shown }
         let navigation = watch.navigation(primary: primary)
         refreshTransport(navigation)
+        followMarks()
         let decided = decidedControls(asked, holdingSkip: holdingSkip, startOver: navigation.startOver != nil)
-        if decided != controls { controls = decided }
+        let controls = Controls(decided)
+        if controls != self.controls { self.controls = controls }
+        let timing = shownTiming(decided)
+        if timing != self.timing { self.timing = timing }
         if asked != playing {
             playing = asked
             showControls()
@@ -259,28 +272,17 @@ public final class ViewerModel {
             }, picture: watch.player(side).map(ObjectIdentifier.init))
     }
 
-    private func decidedControls(_ asked: Bool, holdingSkip: Bool, startOver: Bool) -> Controls {
+    private func decidedControls(_ asked: Bool, holdingSkip: Bool, startOver: Bool) -> ViewerControls {
         func feed(_ side: FeedSide) -> ViewerControlsFeed {
             ViewerControlsFeed(
-                ready: watch.ready(side), label: watch.label(side), marked: false,
+                ready: watch.ready(side), label: watch.label(side), marked: marked(side),
                 backToLiveShown: watch.live(side), backToLiveEnabled: watch.canReturnToLive(side))
         }
-        let decided = viewerControls(
+        return viewerControls(
             input: ViewerControlsInput(
                 paired: paired, a: feed(.a), b: feed(.b), requestedPlaying: asked, busy: watch.busy,
-                pairBusy: watch.busy, skipHold: holdingSkip, delayBuilding: nil, canMark: false, landscape: landscape, television: false,
-                startOver: startOver, quality: false))
-        // The Status panel comes with a later slice (#1607).
-        var status = decided.playbackStatus
-        status.enabled = false
-        let items: [(MenuAction, ViewerControl)] = [
-            (.startOver, decided.startOver), (.status, status), (.quality, decided.quality), (.layout, decided.layout),
-            (.swap, decided.swap), (.backToLive(.a), decided.backToLiveA), (.backToLive(.b), decided.backToLiveB),
-            (.stop, decided.stop),
-        ]
-        return Controls(
-            play: decided.play.label.render(), playEnabled: decided.play.enabled, playPauses: decided.playPauses,
-            menu: items.filter(\.1.visible).map { MenuItem(action: $0, title: $1.label.render(), enabled: $1.enabled) })
+                pairBusy: watch.pairBusy, skipHold: holdingSkip, delayBuilding: nil, canMark: canMark, landscape: landscape,
+                television: false, startOver: startOver, quality: false))
     }
 
     // MARK: Layout
@@ -453,6 +455,13 @@ public final class ViewerModel {
         finished?(watch.stop(notice)?.render())
     }
 
+    /// Shows `message`, which what changes meanwhile follows.
+    private func announce(_ message: String) {
+        let update = viewerNoticesNext(state: notices, event: .hold(message: message, nowMs: nowMs()))
+        notices = update.state
+        if let notice = update.notice { show(viewerNoticeText(notice: notice).render()) }
+    }
+
     func show(_ text: String) {
         notice = text
         noticeEndsMs = nowMs() + viewerNoticeTiming().shownMs
@@ -461,5 +470,23 @@ public final class ViewerModel {
     private func clearNotice() {
         notice = nil
         noticeEndsMs = nil
+    }
+}
+
+extension ViewerModel.Controls {
+    init(_ decided: ViewerControls) {
+        // The Status panel comes with a later slice (#1607).
+        var status = decided.playbackStatus
+        status.enabled = false
+        let items: [(ViewerModel.MenuAction, ViewerControl)] = [
+            (.startOver, decided.startOver), (.status, status), (.quality, decided.quality), (.layout, decided.layout),
+            (.swap, decided.swap), (.backToLive(.a), decided.backToLiveA), (.backToLive(.b), decided.backToLiveB),
+            (.stop, decided.stop),
+        ]
+        self.init(
+            play: decided.play.label.render(), playEnabled: decided.play.enabled, playPauses: decided.playPauses,
+            menu: items.filter(\.1.visible).map {
+                ViewerModel.MenuItem(action: $0, title: $1.label.render(), enabled: $1.enabled)
+            })
     }
 }

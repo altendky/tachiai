@@ -107,11 +107,7 @@ struct ViewerScreen: View {
             .accessibilityLabel(say(.stopDescription))
             Spacer(minLength: 0)
             Button(say(.audio)) { model.toggle(.audio) }
-            if model.paired {
-                // The Timing panel comes with a later slice (#1607).
-                Button(say(.timing)) {}
-                    .disabled(true)
-            }
+            if model.paired { Button(say(.timing)) { model.toggle(.timing) } }
             MoreButton(model: model)
         }
         .buttonStyle(ControlStyle())
@@ -206,7 +202,11 @@ struct ViewerScreen: View {
                     Text(say(.panelTitle(panel: panel)))
                 }
                 // The other panels come with later slices (#1607).
-                if panel == .audio { AudioPanel(model: model) }
+                switch panel {
+                case .audio: AudioPanel(model: model)
+                case .timing: if let timing = model.timing { TimingPanel(model: model, timing: timing) }
+                case .status, .quality: EmptyView()
+                }
             }
             .font(.subheadline)
             .foregroundStyle(Palette.text)
@@ -457,5 +457,57 @@ private struct AudioPanel: View {
         }
         .buttonStyle(ControlStyle(selected: muted))
         .accessibilityLabel(say(.muteDescription(label: model.label(side), muted: muted)))
+    }
+}
+
+/// The Timing panel: each feed's steps and Mark, what the marks and the steps
+/// came to, and the pair's saved offset.
+private struct TimingPanel: View {
+    let model: ViewerModel
+    let timing: ViewerModel.Timing
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(timing.rows, id: \.side) { row in
+                Text(row.title)
+                HStack(spacing: 0) {
+                    ForEach(row.steps, id: \.self) { step in
+                        Button { model.adjust(step) } label: {
+                            Text(step.title).frame(maxWidth: .infinity)
+                        }
+                        .disabled(!row.enabled)
+                        .opacity(row.dimmed ? 0.5 : 1)
+                        .accessibilityLabel(step.spoken)
+                        .accessibilityValue(row.state)
+                    }
+                    toggle(row.mark) { model.mark(row.side) }
+                }
+            }
+            line(timing.marks)
+            line(timing.adjustment)
+            toggle(timing.offset) { model.toggleOffset() }
+            line(timing.readback)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .buttonStyle(ControlStyle())
+    }
+
+    private func toggle(_ toggle: ViewerModel.Timing.Toggle, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(toggle.title).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(ControlStyle(selected: toggle.on))
+        .disabled(!toggle.enabled)
+        .accessibilityLabel(toggle.spoken)
+        .accessibilityValue(toggle.state)
+    }
+
+    private func line(_ line: ViewerModel.Timing.Line) -> some View {
+        Text(line.text)
+            .font(.caption)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(line.spoken)
     }
 }

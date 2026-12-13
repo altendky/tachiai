@@ -178,6 +178,8 @@ refresh requires reconnecting: Twitch's rejection (for example
 `invalid_grant`), any other non-200 answer, a malformed or mismatched result,
 a late or lost response, a failed commit or a closed page. The old refresh
 token is never sent again. Storage failures before the marker keep the pair.
+The order of these steps is the shared core's (`twitch_upkeep_apply`,
+[#1605](https://github.com/altendky/tachiai/issues/1605)), which Android drives too.
 Cancelling a viewer or controller does not abort a refresh already sent.
 
 Concurrent users share one refresh: requests of one controller are serialized,

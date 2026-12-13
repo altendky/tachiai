@@ -22,6 +22,7 @@ mod twitch_requests;
 mod twitch_section;
 mod twitch_session;
 mod twitch_sign_in;
+mod twitch_upkeep;
 
 pub use abema::*;
 pub use abema_admission::*;
@@ -37,3 +38,4 @@ pub use twitch_requests::*;
 pub use twitch_section::*;
 pub use twitch_session::*;
 pub use twitch_sign_in::*;
+pub use twitch_upkeep::*;

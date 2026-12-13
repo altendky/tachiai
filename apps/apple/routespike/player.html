@@ -20,8 +20,23 @@
   let audio = null;
   let analyser = null;
   let gain = null;
+  let hls = null;
+  let hlsErrors = [];
+  let begun = null;
+  let startup = -1;
+  video.addEventListener("playing", () => {
+    if (begun !== null && startup < 0) startup = (performance.now() - begun) / 1000;
+  });
+  function begin() {
+    begun = performance.now();
+    startup = -1;
+    if (hls) hls.destroy();
+    hls = null;
+    hlsErrors = [];
+  }
 
   function start(source) {
+    begin();
     video.src = source;
     play();
     return true;
@@ -55,6 +70,9 @@
       muted: video.muted,
       play: playOutcome,
       events: Object.entries(events).map(([name, count]) => name + ":" + count).join(","),
+      startup,
+      hls: hlsErrors.join(","),
+      source: video.currentSrc.split(":")[0],
       audioContext: audio ? audio.state : "none",
       level: level(),
     };
@@ -139,6 +157,79 @@
       return "failed " + failure.name + " " + failure.message.slice(0, 40);
     }
   }
+  // The app loads every part for the page: the page's own origin is the app's
+  // scheme, and the parts' addresses go to it in a query.
+  class AppLoader {
+    constructor() {
+      const span = () => ({ start: 0, first: 0, end: 0 });
+      this.stats = { aborted: false, loaded: 0, retry: 0, total: 0, chunkCount: 0, bwEstimate: 0,
+        loading: span(), parsing: { start: 0, end: 0 }, buffering: span() };
+      this.controller = new AbortController();
+    }
+    load(context, _config, callbacks) {
+      this.context = context;
+      const stats = this.stats;
+      stats.loading.start = performance.now();
+      (async () => {
+        const answer = await fetch("/load?address=" + encodeURIComponent(context.url),
+          { signal: this.controller.signal, cache: "no-store" });
+        stats.loading.first = performance.now();
+        if (!answer.ok) {
+          callbacks.onError({ code: answer.status, text: "" }, context, null, stats);
+          return;
+        }
+        const data = context.responseType === "arraybuffer" ? await answer.arrayBuffer() : await answer.text();
+        if (stats.aborted) return;
+        stats.loading.end = performance.now();
+        stats.loaded = stats.total = data.byteLength ?? data.length;
+        callbacks.onSuccess({ url: answer.headers.get("X-Address") || context.url, data, code: answer.status }, stats, context, null);
+      })().catch((failure) => {
+        if (!stats.aborted) callbacks.onError({ code: 0, text: failure.name }, context, null, stats);
+      });
+    }
+    abort() {
+      this.stats.aborted = true;
+      this.controller.abort();
+    }
+    destroy() {
+      if (!this.stats.loading.end) this.abort();
+    }
+    getCacheAge() { return null; }
+    getResponseHeader() { return null; }
+  }
+  // A page-side player: hls.js fetches, decrypts and feeds the clip through
+  // Media Source, from its own requests or from the app's.
+  async function startManaged(source, viaApp) {
+    try {
+      if (!window.Hls) {
+        await new Promise((resolve, reject) => {
+          const tag = document.createElement("script");
+          tag.src = "/hls.js";
+          tag.onload = resolve;
+          tag.onerror = () => reject(new Error("script"));
+          document.head.append(tag);
+        });
+      }
+      if (!Hls.isSupported()) return "unsupported";
+      begin();
+      video.disableRemotePlayback = true;
+      const config = { enableWorker: false, lowLatencyMode: false };
+      if (viaApp) config.loader = AppLoader;
+      hls = new Hls(config);
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        const name = data.details + (data.fatal ? "!" : "");
+        if (hlsErrors.length < 8 && !hlsErrors.includes(name)) hlsErrors.push(name);
+      });
+      hls.loadSource(source);
+      hls.attachMedia(video);
+      play();
+      return (window.ManagedMediaSource ? "ManagedMediaSource" : "MediaSource") +
+        (window.isSecureContext ? " secure" : " not secure") + (window.crypto?.subtle ? " WebCrypto" : " no WebCrypto");
+    } catch (failure) {
+      return "failed " + failure.name + " " + failure.message.slice(0, 40);
+    }
+  }
+  function seekTo(seconds) { video.currentTime = seconds; return true; }
   // Whether the page can reach a public host at all.
   async function reach(address) {
     try {

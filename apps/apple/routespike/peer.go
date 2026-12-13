@@ -53,6 +53,34 @@ type counters struct {
 	counts    map[string]int64
 	redirects map[string]bool
 	askers    map[string]map[string]bool
+	served    map[string]*served
+}
+
+// served is what one viewer (one form of the clip) was given here.
+type served struct {
+	kinds   map[string]int
+	agents  map[string]bool
+	sockets map[string]bool
+}
+
+// forms lists what each viewer was given here, and on how many sockets: which
+// listener counted it says which way it came.
+func (c *counters) forms() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var parts []string
+	for _, form := range slices.Sorted(maps.Keys(c.served)) {
+		one := c.served[form]
+		var kinds []string
+		for _, kind := range []string{"playlist", "key", "redirect", "segment"} {
+			if one.kinds[kind] > 0 {
+				kinds = append(kinds, fmt.Sprintf("%s %d", kind, one.kinds[kind]))
+			}
+		}
+		parts = append(parts, fmt.Sprintf("%s: %s, %d socket(s), by %s", form, strings.Join(kinds, " "), len(one.sockets),
+			strings.Join(slices.Sorted(maps.Keys(one.agents)), "+")))
+	}
+	return strings.Join(parts, "; ")
 }
 
 // asked records who asked for one kind of thing: the first word of the user
@@ -78,6 +106,19 @@ func (c *counters) asked(kind string, r *http.Request) {
 			c.askers[kind] = make(map[string]bool)
 		}
 		c.askers[kind][name] = true
+	}
+	if form := r.PathValue("form"); form != "" {
+		if c.served == nil {
+			c.served = make(map[string]*served)
+		}
+		one := c.served[form]
+		if one == nil {
+			one = &served{kinds: make(map[string]int), agents: make(map[string]bool), sockets: make(map[string]bool)}
+			c.served[form] = one
+		}
+		one.kinds[kind]++
+		one.agents[agent] = true
+		one.sockets[r.RemoteAddr] = true
 	}
 	seen("agent " + agent)
 	seen("socket " + r.RemoteAddr)
@@ -146,7 +187,7 @@ func (c *counters) get(name string) int64 {
 func (c *counters) reset() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.counts, c.redirects, c.askers = nil, nil, nil
+	c.counts, c.redirects, c.askers, c.served = nil, nil, nil, nil
 }
 
 func (c *counters) report() string {
@@ -212,7 +253,7 @@ func StartPeer(relayHosts, originDomain string) (*Peer, error) {
 		MediaHost: originAddress, SegmentHost: originAddress, KeyHost: originAddress, PublicKeyHost: originAddress,
 	}}
 	if originDomain != "" {
-		for _, name := range []string{"media.", "seg.", "key."} {
+		for _, name := range []string{"media.", "seg.", "key.", "keyblock."} {
 			p.names[name+originDomain] = originAddress
 		}
 	}
@@ -282,6 +323,10 @@ func (p *Peer) Report() string { return p.counts.report() }
 
 // Detail says who asked the origin for what since the last Reset.
 func (p *Peer) Detail() string { return p.counts.detail() }
+
+// Forms says what each viewer was given through the route since the last
+// Reset.
+func (p *Peer) Forms() string { return p.counts.forms() }
 
 // Count is one count from the report.
 func (p *Peer) Count(name string) int64 { return p.counts.get(name) }

@@ -2,7 +2,10 @@ package routespike
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -275,5 +278,87 @@ func TestFormsMoveTheKeyAndLeaveTheClipClear(t *testing.T) {
 	want, err := media.ReadFile("media/low-0.mpegts")
 	if err != nil || body != string(want) {
 		t.Error("the clear low segment is not the clip itself")
+	}
+}
+
+// keyLines pairs each segment of a playlist with the key line before it.
+func keyLines(playlist string) (segments, keys []string) {
+	key := ""
+	for _, line := range strings.Split(playlist, "\n") {
+		if _, rest, found := strings.Cut(line, `URI="`); found {
+			key, _, _ = strings.Cut(rest, `"`)
+		} else if line != "" && !strings.HasPrefix(line, "#") {
+			segments, keys = append(segments, line), append(keys, key)
+		}
+	}
+	return segments, keys
+}
+
+func TestRotatedReplayDecryptsWithEachKeyForm(t *testing.T) {
+	peer, route := startRoute(t)
+	gateway := NewGateway(route.Port(), testUser, testPassword, true)
+	defer gateway.Close()
+	for _, form := range []string{"abs-rotate-replay", "abs-rotate-replay-keydata", "abs-rotate-replay-keyscheme"} {
+		base := at(MediaHost, "/"+form+"/")
+		_, playlist := get(t, gateway.Local(base+"media.m3u8"))
+		if !strings.Contains(playlist, "#EXT-X-PLAYLIST-TYPE:VOD") || !strings.HasSuffix(playlist, "#EXT-X-ENDLIST\n") {
+			t.Fatalf("%s: not a replay", form)
+		}
+		segments, keys := keyLines(playlist)
+		if len(segments) != replaySegments {
+			t.Fatalf("%s: %d segments", form, len(segments))
+		}
+		for _, sequence := range []int{0, 66, 899} {
+			var key string
+			switch uri := keys[sequence]; {
+			case strings.HasPrefix(uri, "data:"):
+				_, text, _ := strings.Cut(uri, ",")
+				raw, err := base64.StdEncoding.DecodeString(text)
+				if err != nil {
+					t.Fatal(err)
+				}
+				key = string(raw)
+			case strings.HasPrefix(uri, KeyScheme+"://key/"):
+				_, key = get(t, gateway.Local(at(KeyHost, strings.TrimPrefix(uri, KeyScheme+"://key"))))
+			default:
+				_, key = get(t, uri)
+			}
+			block, err := aes.NewCipher([]byte(key))
+			if err != nil {
+				t.Fatalf("%s: key %d bytes", form, len(key))
+			}
+			_, body := get(t, segments[sequence])
+			if len(body) == 0 || len(body)%aes.BlockSize != 0 {
+				t.Fatalf("%s: segment %d has %d bytes", form, sequence, len(body))
+			}
+			iv := make([]byte, aes.BlockSize)
+			binary.BigEndian.PutUint64(iv[8:], uint64(sequence))
+			clear := []byte(body)
+			cipher.NewCBCDecrypter(block, iv).CryptBlocks(clear, clear)
+			if want := peer.origin.clip[sequence%clipSegments]; string(clear[:len(want)]) != string(want) {
+				t.Errorf("%s: segment %d does not decrypt", form, sequence)
+			}
+		}
+		if keys[0] == keys[66] {
+			t.Errorf("%s: the key does not change", form)
+		}
+	}
+	if forms := peer.Forms(); !strings.Contains(forms, "abs-rotate-replay: playlist 1 key 3 redirect 2 segment 3, ") {
+		t.Errorf("forms %q", forms)
+	}
+}
+
+func TestNoCorsFormLeavesTheHeaderOut(t *testing.T) {
+	_, route := startRoute(t)
+	client := &http.Client{Transport: NewGateway(route.Port(), testUser, testPassword, false).client}
+	for form, want := range map[string]string{"abs": "*", "abs-nocors": ""} {
+		answer, err := client.Get(at(KeyHost, "/"+form+"/key.bin"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		answer.Body.Close()
+		if got := answer.Header.Get("Access-Control-Allow-Origin"); got != want {
+			t.Errorf("%s: %q", form, got)
+		}
 	}
 }

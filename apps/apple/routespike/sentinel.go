@@ -18,7 +18,7 @@ type Sentinel struct {
 // StartSentinel listens on port 443, the only port the route carries.
 func StartSentinel() (*Sentinel, error) {
 	s := &Sentinel{loopback: true}
-	origin, err := newOrigin(&s.counts, "")
+	origin, err := newOrigin(&s.counts, "unused.invalid")
 	if err != nil {
 		return nil, errPeer
 	}
@@ -63,6 +63,9 @@ func (s *Sentinel) Report() string { return s.counts.report() }
 
 // Detail says who asked directly for what since the last Reset.
 func (s *Sentinel) Detail() string { return s.counts.detail() }
+
+// Forms says what each viewer was given directly since the last Reset.
+func (s *Sentinel) Forms() string { return s.counts.forms() }
 
 // Reset clears the counts.
 func (s *Sentinel) Reset() { s.counts.reset() }

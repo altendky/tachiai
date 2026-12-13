@@ -30,6 +30,8 @@ public struct FeedReading: Equatable, Sendable {
 @MainActor
 public protocol FeedPlayer: AnyObject {
     var reading: FeedReading { get }
+    /// What it plays and could play, as Status reads it; nil once it failed.
+    var quality: QualityDetailsInput? { get }
     /// Why it stopped for good, if it did.
     var failure: FeedFailure? { get }
     /// Called when a reading or the failure changed.

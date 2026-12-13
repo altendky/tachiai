@@ -73,6 +73,9 @@ final class LiveServer: @unchecked Sendable {
     /// The whole clip, finished.
     var recording: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/recording.m3u8")! }
 
+    /// A choice of two variants, each of which is that recording.
+    var variants: URL { recording.deletingLastPathComponent().appending(path: "variants.m3u8") }
+
     func stop() { listener.cancel() }
 
     /// When the oldest segment of the playlist starts.
@@ -102,6 +105,16 @@ final class LiveServer: @unchecked Sendable {
         if path == "/recording.m3u8" {
             let lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-PLAYLIST-TYPE:VOD"]
                 + segments.indices.flatMap { ["#EXTINF:1.000,", "\($0).ts"] } + ["#EXT-X-ENDLIST"]
+            return ok("application/vnd.apple.mpegurl", Data((lines.joined(separator: "\n") + "\n").utf8))
+        }
+        if path == "/variants.m3u8" {
+            let sizes = [(1_200_000, "1920x1080"), (600_000, "160x90")]
+            let lines = ["#EXTM3U"] + sizes.flatMap { bandwidth, size in
+                [
+                    "#EXT-X-STREAM-INF:BANDWIDTH=\(bandwidth),RESOLUTION=\(size),CODECS=\"avc1.42C00C,mp4a.40.2\"",
+                    "recording.m3u8",
+                ]
+            }
             return ok("application/vnd.apple.mpegurl", Data((lines.joined(separator: "\n") + "\n").utf8))
         }
         if path == "/empty.m3u8" { return ok("application/vnd.apple.mpegurl", Data("nothing".utf8)) }

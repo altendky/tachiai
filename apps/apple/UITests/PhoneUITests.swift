@@ -179,6 +179,17 @@ final class PhoneUITests: XCTestCase {
         _ = try capture(app, "Viewer, audio")
         app.buttons["Back to playback controls"].tap()
 
+        // Status says what both feeds play.
+        app.buttons["More"].tap()
+        let status = app.buttons["Playback status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        status.tap()
+        XCTAssertTrue(app.buttons["Copy playback status"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'B quality:'")).firstMatch
+            .waitForExistence(timeout: 5))
+        _ = try capture(app, "Viewer, status")
+        app.buttons["Back to playback controls"].tap()
+
         app.buttons["More"].tap()
         let portrait = app.buttons["Portrait / stacked layout"]
         XCTAssertTrue(portrait.waitForExistence(timeout: 5))

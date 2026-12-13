@@ -1106,6 +1106,7 @@ functions! {
     quality_choices(readback, control);
     quality_field(input);
     quality_details(input);
+    av_player_quality(reading);
     quality_sdk_default_text(requested, message);
     quality_sdk_default_details_text(kind, requested);
     skip_hold_refusal(plan);

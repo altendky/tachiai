@@ -38,7 +38,7 @@ extension Viewing {
     static let test = UserDefaults.standard.string(forKey: "test-viewer").map { path in
         func stream(_ title: String) -> ChosenStream {
             ChosenStream(
-                instance: "test", provider: providerDisplayNames(name: "Twitch", service: "twitch"), title: title,
+                instance: "test", provider: providerDisplayNames(name: "Twitch", service: .twitch), title: title,
                 feed: PickerFeed(
                     stream: 0, resource: CatalogResourceKey(provider: "twitch", kind: "video", identity: "1", intent: "VIDEO"),
                     playback: .twitchVideo, kind: .replay, collection: nil, episodeTitle: nil))

@@ -1,6 +1,6 @@
 {
   "function": "av_player_sample",
-  "description": "AVPlayer's seekable ranges, clocks and state as a TimingSample. What the properties mean is Apple's documentation; none has been observed on a device.",
+  "description": "AVPlayer's seekable ranges, clocks and state as a TimingSample. What the properties mean is Apple's documentation and what AVPlayer does in the Simulators; none has been observed on a device.",
   "cases": [
     {
       "name": "a live window counts from the oldest seekable point",
@@ -22,7 +22,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -72,7 +71,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -105,7 +103,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -138,7 +135,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": 1799999988000,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -183,7 +179,6 @@
             }
           ],
           "loaded": [],
-          "liveOffsetS": null,
           "currentDateMs": 1799999930000,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -214,7 +209,7 @@
       }
     },
     {
-      "name": "the configured offset is where the live point plays",
+      "name": "the live point is where the seekable range ends",
       "input": {
         "reading": {
           "status": "readyToPlay",
@@ -233,107 +228,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": 6.0,
-          "currentDateMs": null,
-          "nowWallMs": 1800000000000,
-          "likelyToKeepUp": true,
-          "bufferFull": false,
-          "rate": 1.0,
-          "defaultRate": 1.0,
-          "seeking": false,
-          "ended": false
-        }
-      },
-      "expected": {
-        "positionMs": 30000,
-        "durationMs": 60000,
-        "bufferedMs": 45500,
-        "liveOffsetMs": null,
-        "targetLiveOffsetMs": null,
-        "windowStartMs": null,
-        "defaultPositionMs": 54000,
-        "live": true,
-        "dynamic": true,
-        "seekable": true,
-        "canSeekDefault": true,
-        "playingAd": false,
-        "ready": true,
-        "playRequested": true,
-        "playing": true,
-        "speed": "normal"
-      }
-    },
-    {
-      "name": "an offset beyond the window plays its oldest point",
-      "input": {
-        "reading": {
-          "status": "readyToPlay",
-          "control": "playing",
-          "currentTimeS": 130.0,
-          "durationS": null,
-          "seekable": [
-            {
-              "startS": 100.0,
-              "endS": 160.0
-            }
-          ],
-          "loaded": [
-            {
-              "startS": 120.0,
-              "endS": 145.5
-            }
-          ],
-          "liveOffsetS": 600.0,
-          "currentDateMs": null,
-          "nowWallMs": 1800000000000,
-          "likelyToKeepUp": true,
-          "bufferFull": false,
-          "rate": 1.0,
-          "defaultRate": 1.0,
-          "seeking": false,
-          "ended": false
-        }
-      },
-      "expected": {
-        "positionMs": 30000,
-        "durationMs": 60000,
-        "bufferedMs": 45500,
-        "liveOffsetMs": null,
-        "targetLiveOffsetMs": null,
-        "windowStartMs": null,
-        "defaultPositionMs": 0,
-        "live": true,
-        "dynamic": true,
-        "seekable": true,
-        "canSeekDefault": true,
-        "playingAd": false,
-        "ready": true,
-        "playRequested": true,
-        "playing": true,
-        "speed": "normal"
-      }
-    },
-    {
-      "name": "a negative offset is none",
-      "input": {
-        "reading": {
-          "status": "readyToPlay",
-          "control": "playing",
-          "currentTimeS": 130.0,
-          "durationS": null,
-          "seekable": [
-            {
-              "startS": 100.0,
-              "endS": 160.0
-            }
-          ],
-          "loaded": [
-            {
-              "startS": 120.0,
-              "endS": 145.5
-            }
-          ],
-          "liveOffsetS": -3.0,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -387,7 +281,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -432,7 +325,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": 1799999988000,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -482,7 +374,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -532,7 +423,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": 1799999500000,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -577,7 +467,6 @@
             }
           ],
           "loaded": [],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -627,7 +516,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -677,7 +565,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -727,7 +614,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": false,
@@ -777,7 +663,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": false,
@@ -827,7 +712,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -877,7 +761,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -927,7 +810,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -977,7 +859,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -1027,7 +908,6 @@
               "endS": 150.0
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -1077,7 +957,6 @@
               "endS": 145.5
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": 1799999988000,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,
@@ -1127,7 +1006,6 @@
               "endS": 145.4996
             }
           ],
-          "liveOffsetS": null,
           "currentDateMs": null,
           "nowWallMs": 1800000000000,
           "likelyToKeepUp": true,

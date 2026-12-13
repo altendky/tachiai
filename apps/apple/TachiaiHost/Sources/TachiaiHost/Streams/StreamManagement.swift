@@ -44,6 +44,10 @@ public final class StreamManagement {
     /// The notice the user dismissed.
     private var dismissed: String?
 
+    /// Retries in place of the session, whose lists say the account was not
+    /// Retry, in place of the session's, while the account is unchecked.
+    @ObservationIgnored var retries: (() -> Void)?
+
     @ObservationIgnored private let listings: TwitchListings
     @ObservationIgnored private let store: ConfiguredStreamStore
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
@@ -157,7 +161,9 @@ public final class StreamManagement {
     public func refresh(_ id: String) { apply(.refresh(id: id, nowMs: wallMs())) }
     public func remove(_ id: String) { apply(.remove(id: id)) }
     public func move(_ id: String, by delta: Int) { apply(.move(id: id, delta: Int32(delta))) }
-    public func retry() { apply(.retry(nowMs: wallMs())) }
+    public func retry() {
+        if let retries { retries() } else { apply(.retry(nowMs: wallMs())) }
+    }
 
     /// Add in the dialog: first finds the link's stream, then adds it.
     public func submit(_ input: String) {

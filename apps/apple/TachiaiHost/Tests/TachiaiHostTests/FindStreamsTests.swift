@@ -21,7 +21,7 @@ final class FindStreamsTests: XCTestCase {
     override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let records = RecordStore(directory: directory, keys: FakeKeys())
-        let accounts = TwitchAccounts(records: records, exchange: server, clock: clock.clock, policy: TwitchUpkeepPolicy())
+        let accounts = TwitchAccounts(records: records, exchange: server, clock: clock.clock)
         await accounts.setForeground(true)
         page = ProviderPages(accounts: accounts, records: records, api: api, clock: clock.clock).page(twitch.id)
     }
@@ -97,6 +97,42 @@ final class FindStreamsTests: XCTestCase {
         XCTAssertEqual(streams.rows?.map(\.title), ["Gamma"])
         XCTAssertTrue(streams.result(entry).added)
         XCTAssertFalse(streams.result(entry).canAdd)
+        XCTAssertEqual(titles(), ["Gamma", "Alpha", "Beta"])
+    }
+
+    func testNothingIsListedAfterACancelledCheckUntilTheAccountIsChecked() async {
+        await follow()
+        await open()
+        let checks = await server.count(.validate)
+        let requests = await api.sent.count
+        await server.next(.validate, .heldBefore)
+        page.validate()
+        await eventually { await server.holds == 1 }
+        page.cancel()
+        await settle()
+        // As on Android: though the check before it still holds.
+        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+        XCTAssertEqual(streams.tabs.map(\.available), [false, false, false, false])
+        XCTAssertEqual(streams.notice, catalogFailureText(notice: catalogFailureNotice(failure: .notVerified, retryAtEpochMs: nil)).render())
+        XCTAssertNil(streams.retryLabel)
+        streams.select(tab: StreamManagement.browseTab)
+        streams.search("sumo")
+        streams.select(tab: following)
+        await settle()
+        XCTAssertEqual(streams.entries, [])
+        try? await Task.sleep(for: .milliseconds(50))
+        var after = await server.count(.validate)
+        XCTAssertEqual(after, checks)
+        let sent = await api.sent.count
+        XCTAssertEqual(sent, requests)
+
+        // Where a notice does offer Retry, that checks the account, too.
+        streams.retry()
+        await eventually { page.streams?.tabs.contains(where: \.available) == true }
+        await settle()
+        after = await server.count(.validate)
+        XCTAssertEqual(after, checks + 1)
+        XCTAssertNil(streams.notice)
         XCTAssertEqual(titles(), ["Gamma", "Alpha", "Beta"])
     }
 

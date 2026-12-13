@@ -81,3 +81,10 @@ internal class ProviderRouteAdmission(expectedProof: String? = null) {
     override fun toString() = "ProviderRouteAdmission(redacted)"
     private fun validProof(value: String) = value.matches(Regex("[a-f0-9]{64}"))
 }
+
+// Whether a playing feed's operation may go on (see ViewerRouteRun.ownerCheck),
+// and the playback run it asks, which tells its operations from another run's.
+internal class RunFollower(val run: Any, private val check: () -> Boolean?) : () -> Boolean? {
+    override fun invoke() = check()
+    override fun toString() = "RunFollower(redacted)"
+}

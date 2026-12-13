@@ -223,9 +223,10 @@ class TwitchCatalogGrantStoreTest {
         assertFalse(grantStore.isStoredCurrent(old)); assertTrue(grantStore.isStoredPairCurrent(old))
         val next = grantStore.refresh(old) { unbounded("new-access", "new-refresh", wall) }!!
         assertNull(next.expiresAtMs); assertTrue(grantStore.isStoredCurrent(next))
+        // A sign-in whose pair has expired leaves the saved one.
         val newAttempt = grantStore.beginConnection()
         assertThrows(TwitchCatalogAuthException::class.java) { grantStore.commitConnection(newAttempt, replacement) }
-        assertEquals(TwitchCatalogGrantState.RECONNECT, grantStore.read()!!.state)
+        assertTrue(grantStore.isStoredCurrent(next))
     }
 
     @Test fun versionTwoRejectsNonpositiveProviderBoundsWithoutImplicitWrite() {
@@ -326,7 +327,7 @@ class TwitchCatalogGrantStoreTest {
         assertArrayEquals(cleared, memory.bytes); assertNull(legacy.bytes)
     }
 
-    @Test fun postWriteRefreshExpiryCarriesOnlyItsAtomicallyWrittenSecretlessMarker() {
+    @Test fun aRefreshedPairThatExpiredWhileItWasSavedIsKept() {
         val memory = Memory(); var wall = 1_000_000L
         val delayed = object : PrivateSecretStore {
             override fun read() = memory.read()
@@ -337,20 +338,17 @@ class TwitchCatalogGrantStoreTest {
         }
         val grantStore = TwitchCatalogGrantStore(delayed, UUID.randomUUID().toString(), wallMs = { wall })
         val original = connect(grantStore, unbounded(savedAtMs = wall))
-        val error = assertThrows(TwitchCatalogAbandonedGrantException::class.java) {
-            grantStore.refresh(original) {
-                TwitchCatalogReplacement(TwitchCatalogCredentials("new-access", "new-refresh", 1000),
-                    TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), null), 1000,
-                    providerExpiresAtMs = wall + 1000, savedAtMs = wall)
-            }
-        }
-        assertEquals(TwitchCatalogAuthFailure.EXPIRED, error.failure)
-        assertNotEquals(original.generation, error.marker.generation)
-        assertEquals(grantStore.read()!!.generation, error.marker.generation)
-        assertEquals(TwitchCatalogGrantState.RECONNECT, error.marker.state)
-        assertNull(error.marker.credentials); assertNull(error.marker.userId)
-        assertNull(error.cause); assertFalse(error.toString().contains("new-access"))
-        assertFalse(error.toString().contains(error.marker.generation))
+        val saved = grantStore.refresh(original) {
+            TwitchCatalogReplacement(TwitchCatalogCredentials("new-access", "new-refresh", 1000),
+                TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), null), 1000,
+                providerExpiresAtMs = wall + 1000, savedAtMs = wall)
+        }!!
+        // Its refresh token is the only one Twitch still takes, so it is kept
+        // for the next check to refresh (#1618).
+        val kept = grantStore.read()!!
+        assertEquals(TwitchCatalogGrantState.READY, kept.state); assertEquals(saved.generation, kept.generation)
+        assertEquals("new-refresh", kept.credentials!!.refreshToken)
+        assertFalse(grantStore.isStoredCurrent(kept)); assertTrue(grantStore.isStoredPairCurrent(kept))
     }
 
     @Test fun differentValidClientRequiresExplicitReconnectBeforeAnyCredentialsAreReadOrRecordIsChanged() {
@@ -495,19 +493,70 @@ class TwitchCatalogGrantStoreTest {
         } finally { release.countDown(); workers.shutdownNow() }
     }
 
-    @Test fun ownerChangeDuringWriteRejectsPairAndLeavesReconnectMarker() {
-        val memory = Memory(); var ownerMatches = true
-        val guarded = object : PrivateSecretStore {
+    @Test fun aSignInChangesNothingBeforeItsPairAndAnOwnerChangeFailureOrForgetKeepsTheSavedOne() {
+        val memory = Memory(); val grantStore = store(memory); val old = connect(grantStore)
+        val bytes = memory.bytes!!.copyOf(); val writes = memory.writes
+        val attempt = grantStore.beginConnection()
+        assertTrue(grantStore.isStoredCurrent(old))
+        assertNull(grantStore.commitConnection(attempt, replacement("new", "new-refresh")) { false })
+        memory.failWrite = true
+        assertThrows(TwitchCatalogStoreException::class.java) {
+            grantStore.commitConnection(attempt, replacement("new", "new-refresh"))
+        }
+        memory.failWrite = false
+        assertEquals(writes, memory.writes); assertArrayEquals(bytes, memory.bytes)
+        assertTrue(grantStore.isStoredCurrent(old)); assertNull(grantStore.retiringAccessToken())
+        // The accepted one replaces it in one write and keeps its token for revocation.
+        val next = grantStore.commitConnection(attempt, replacement("new", "new-refresh"))!!
+        assertEquals(writes + 1, memory.writes)
+        assertFalse(grantStore.isRevisionCurrent(old.revision)); assertTrue(grantStore.isStoredCurrent(next))
+        assertEquals("fixture-access", grantStore.retiringAccessToken())
+        val late = grantStore.beginConnection(); grantStore.forget()
+        assertNull(grantStore.commitConnection(late, replacement("late", "late-refresh")))
+        assertEquals(TwitchCatalogGrantState.CLEARED, grantStore.read()!!.state)
+    }
+
+    @Test fun aForgetAcceptedWhileASignInIsSavedClearsTheNewPair() {
+        val memory = Memory(); val id = UUID.randomUUID().toString(); val first = store(memory, id)
+        val old = connect(first)
+        val entered = CountDownLatch(1); val release = CountDownLatch(1)
+        val delayed = object : PrivateSecretStore {
             override fun read() = memory.read()
             override fun write(plaintext: ByteArray) {
-                memory.write(plaintext)
-                if (String(plaintext, Charsets.ISO_8859_1).contains("fixture-access")) ownerMatches = false
+                entered.countDown(); check(release.await(5, TimeUnit.SECONDS)); memory.write(plaintext)
             }
         }
-        val grantStore = store(guarded); val attempt = grantStore.beginConnection()
-        assertNull(grantStore.commitConnection(attempt, replacement()) { ownerMatches })
-        assertEquals(TwitchCatalogGrantState.RECONNECT, grantStore.read()!!.state)
-        assertNull(grantStore.read()!!.credentials)
+        val connecting = store(delayed, id); val attempt = connecting.beginConnection()
+        val workers = Executors.newFixedThreadPool(2)
+        try {
+            val saving = workers.submit<TwitchCatalogStoredGrant?> { connecting.commitConnection(attempt, replacement("new", "new-refresh")) }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val revision = first.invalidate()
+            val forgetting = workers.submit<Boolean> { first.forget(revision, old.generation) }
+            release.countDown()
+            assertNull(saving.get(5, TimeUnit.SECONDS)); assertTrue(forgetting.get(5, TimeUnit.SECONDS))
+            assertEquals(TwitchCatalogGrantState.CLEARED, first.read()!!.state)
+        } finally { release.countDown(); workers.shutdownNow() }
+    }
+
+    @Test fun anotherProcessesForgetOrAccountEndsASignInAndItsRefreshDoesNot() {
+        for (change in 0..2) {
+            val memory = Memory(); val id = UUID.randomUUID().toString(); val first = store(memory, id)
+            connect(first); val attempt = first.beginConnection()
+            val bindings = TwitchCatalogGrantStore::class.java.getDeclaredField("sharedBindings").apply { isAccessible = true }
+                .get(null) as java.util.concurrent.ConcurrentHashMap<*, *>
+            bindings.remove(id)
+            val other = store(memory, id)
+            when (change) {
+                0 -> other.forget()
+                1 -> connect(other, replacement(user = "456"))
+                else -> assertNotNull(other.refresh(other.read()!!) { replacement("rotated", "rotated-refresh") })
+            }
+            val bytes = memory.bytes!!.copyOf()
+            val saved = first.commitConnection(attempt, replacement("new", "new-refresh"))
+            if (change < 2) { assertNull(saved); assertArrayEquals(bytes, memory.bytes) }
+            else { assertEquals("new", first.read()!!.credentials!!.accessToken); assertEquals("rotated", first.retiringAccessToken()) }
+        }
     }
 
     @Test fun failedClearPersistsNoSecretIntentAndRestartCannotValidateOrConnectUntilRetry() {

@@ -714,7 +714,7 @@ export class TwitchAppAccount {
       return { kind: 'record', at: this.upkeepMoment(), record: now?.revision === saved.revision ? this.upkeepRecord(now) : { kind: 'changed' } };
     });
     let step = this.moved(core, null, { kind: 'start', at: began,
-      operation: { kind: 'check', unauthorized: unauthorized === previous.revision, allowRefresh: true, limit: 'refresh', revokeLeftover: true } });
+      operation: { kind: 'check', unauthorized: unauthorized === previous.revision, allowRefresh: true } });
     let event: TwitchUpkeepEvent | undefined = { kind: 'record', at: this.upkeepMoment(), record: this.upkeepRecord(previous) };
     for (;;) {
       if (event) step = this.moved(core, step.state, event);
@@ -747,8 +747,6 @@ export class TwitchAppAccount {
           if (saved.grant) { login = saved.grant.login; fresh = true; }
           break;
         }
-        case 'abandon': event = await this.recorded(() => this.replaced(saved, this.transition(saved, (model, record) => model.twitchGrantAbandon(record!)),
-          value => { saved = value; this.stored = value; })); break;
         // The record needs reconnecting, as on Android; its access token
         // waits for Reconnect or Forget to revoke it.
         case 'saveReconnect': event = await this.recorded(() => this.replaced(saved, this.transition(saved, (model, record) =>
@@ -852,7 +850,6 @@ export class TwitchAppAccount {
           event = await this.recorded(() => this.replaced(saved, document, keep));
           break;
         }
-        case 'abandon': event = await this.recorded(() => this.replaced(saved, this.transition(saved, (model, record) => model.twitchGrantAbandon(record!)), keep)); break;
         default: return failure('stale');
       }
       step = this.moved(core, step.state, event);

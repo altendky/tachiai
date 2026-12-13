@@ -44,6 +44,8 @@ actor FakeAccountServer: TwitchOAuthExchange {
     /// Token requests the app made, whether or not they reached Twitch.
     private(set) var tokenTries = 0
     private(set) var reused = false
+    /// Requests that waited to be cancelled or released.
+    private(set) var holds = 0
     private(set) var revoked: [String] = []
     private var issued = 0
     private var valid: Set<String> = []
@@ -88,6 +90,7 @@ actor FakeAccountServer: TwitchOAuthExchange {
     }
 
     private func hold() async throws(TwitchUnanswered) {
+        holds += 1
         while !released {
             do { try await Task.sleep(for: .milliseconds(1)) } catch { throw TwitchUnanswered() }
         }
@@ -143,6 +146,22 @@ actor FakeAccountServer: TwitchOAuthExchange {
     func wasRevoked(_ number: Int) -> Bool { revoked.contains(access(number)) }
 }
 
+/// Background time, and how often it was asked for and given back.
+final class FakeBackground: @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts = (begun: 0, ended: 0)
+
+    var begun: Int { lock.withLock { counts.begun } }
+    var ended: Int { lock.withLock { counts.ended } }
+
+    var time: BackgroundTime {
+        BackgroundTime {
+            self.lock.withLock { self.counts.begun += 1 }
+            return { self.lock.withLock { self.counts.ended += 1 } }
+        }
+    }
+}
+
 /// One launch of the app over records that outlive it.
 final class AccountLaunch: Sendable {
     static let instance = providerRegistryUncommittedDefault().instances[1].id
@@ -151,10 +170,10 @@ final class AccountLaunch: Sendable {
 
     init(
         _ directory: URL, _ keys: FakeKeys, _ server: FakeAccountServer, _ clock: FakeClock,
-        policy: TwitchUpkeepPolicy = TwitchUpkeepPolicy()
+        background: BackgroundTime = .none
     ) async {
         records = RecordStore(directory: directory, keys: keys)
-        accounts = TwitchAccounts(records: records, exchange: server, clock: clock.clock, policy: policy)
+        accounts = TwitchAccounts(records: records, exchange: server, clock: clock.clock, background: background)
         await accounts.setForeground(true)
     }
 

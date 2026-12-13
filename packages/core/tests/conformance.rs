@@ -775,6 +775,7 @@ functions! {
     abema_renewal_timer_wait_ms(remaining_ms, maximum_wait_ms);
     abema_renewal_verdict(outcome, attempt_current, transport_retryable);
     twitch_account_policy();
+    twitch_account_checks_after_cancel(operation);
     twitch_account_controls(ready, saved, can_forget, operation);
     twitch_account_preparation_step(state, failure);
     twitch_activation_qr();

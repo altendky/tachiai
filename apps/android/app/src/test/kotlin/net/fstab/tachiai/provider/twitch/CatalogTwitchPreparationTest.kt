@@ -205,7 +205,9 @@ class CatalogTwitchPreparationTest {
                 admission && owner.sameOwnership(route.presentation)
             }, { wall }, { onCoordinatorClock(); mono },
                 schedule = if (withTimerProbe) { _, _ -> AutoCloseable { } } else null,
-                dispatch = if (withTimerProbe) { _ -> false } else null) else null
+                dispatch = if (withTimerProbe) { _ -> false } else null,
+                // A check begun inside a record read shares its thread's lock.
+                runCheck = { it() }) else null
         }
         fun peerSession() = TwitchCatalogSession(store, { transport() }, { wall }, { mono }, {
             admission && owner.sameOwnership(route.presentation)

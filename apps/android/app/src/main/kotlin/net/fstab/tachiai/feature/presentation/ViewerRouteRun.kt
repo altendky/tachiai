@@ -18,6 +18,7 @@ import net.fstab.tachiai.core.RunScope
 import net.fstab.tachiai.platform.network.RouteCaller
 import net.fstab.tachiai.platform.network.RouteEffectOwner
 import net.fstab.tachiai.platform.network.RouteOwnershipEngine
+import net.fstab.tachiai.platform.network.RunFollower
 import net.fstab.tachiai.platform.network.ProviderStartupRejection
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
 import net.fstab.tachiai.presentation.toPrototype
@@ -160,7 +161,7 @@ internal class ViewerRouteRun(
 // check first passes a fresh settings read to the run, so a changed or removed
 // route starts its switch before the operation is refused. Worker only.
 internal fun ViewerRouteRun.ownerCheck(slot: Int, instanceId: String, choice: RouteChoice, configuration: String,
-    read: () -> OwnerRead): () -> Boolean? = {
+    read: () -> OwnerRead): RunFollower = RunFollower(this) {
     when (observeSettings(read)) {
         OwnerRead.Cancelled -> null
         OwnerRead.Failed -> false

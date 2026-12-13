@@ -4,7 +4,6 @@ import net.fstab.tachiai.core.TwitchUpkeepAction
 import net.fstab.tachiai.core.TwitchUpkeepAnswer
 import net.fstab.tachiai.core.TwitchUpkeepEnd
 import net.fstab.tachiai.core.TwitchUpkeepEvent
-import net.fstab.tachiai.core.TwitchUpkeepLimit
 import net.fstab.tachiai.core.TwitchUpkeepMoment
 import net.fstab.tachiai.core.TwitchUpkeepOperation
 import net.fstab.tachiai.core.TwitchUpkeepRecord
@@ -20,12 +19,11 @@ internal fun TwitchCatalogGrantStore.refresh(grant: TwitchCatalogStoredGrant, ca
     exchange: (TwitchCatalogCredentials) -> TwitchCatalogReplacement): TwitchCatalogStoredGrant? {
     fun at(current: Boolean = isRevisionCurrent(grant.revision) && canCommit()) = TwitchUpkeepMoment(wallMs(), wallMs(), true, current)
     fun record(pair: TwitchCatalogStoredGrant) = TwitchUpkeepRecord.Ready(checkNotNull(pair.savedAtMs), pair.expiresAtMs)
-    var applied = twitchUpkeepApply(null, listOf(TwitchUpkeepEvent.Start(at(true), TwitchUpkeepOperation.Check(true, true, TwitchUpkeepLimit.CHECK, false)),
+    var applied = twitchUpkeepApply(null, listOf(TwitchUpkeepEvent.Start(at(true), TwitchUpkeepOperation.Check(true, true)),
         TwitchUpkeepEvent.Record(at(true), record(grant))))
     return exclusive(grant) { held ->
         lateinit var replacement: TwitchCatalogReplacement
         lateinit var saved: TwitchCatalogStoredGrant
-        var marker: TwitchCatalogStoredGrant? = null
         while (applied.state.locked) applied = twitchUpkeepApply(applied.state, listOf(when (val action = applied.actions.last()) {
             TwitchUpkeepAction.ReadForRefresh -> TwitchUpkeepEvent.Record(at(), held.read()?.let(::record) ?: TwitchUpkeepRecord.Changed)
             TwitchUpkeepAction.SaveRefreshMarker -> { held.saveRefreshMarker(); TwitchUpkeepEvent.Saved(at()) }
@@ -37,12 +35,10 @@ internal fun TwitchCatalogGrantStore.refresh(grant: TwitchCatalogStoredGrant, ca
                 TwitchUpkeepEvent.Answer(at(true), 200, TwitchUpkeepAnswer.Accepted(replacement.validation.expiresInMs))
             is TwitchUpkeepAction.SaveRefreshed -> if (!at().current) TwitchUpkeepEvent.Changed(at())
                 else { saved = held.saveRefreshed(replacement); TwitchUpkeepEvent.Saved(at()) }
-            TwitchUpkeepAction.Abandon -> { marker = held.abandon(saved); TwitchUpkeepEvent.Saved(at()) }
             else -> error("Unexpected $action")
         }))
         val action = applied.actions.last()
         if (action is TwitchUpkeepAction.Adopt) saved else {
-            marker?.let { throw TwitchCatalogAbandonedGrantException(it) }
             assertEquals(TwitchUpkeepAction.Ended(TwitchUpkeepEnd.Superseded), action)
             null
         }

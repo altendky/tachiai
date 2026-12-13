@@ -177,27 +177,37 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertNil(player.failure)
     }
 
-    /// AVPlayer plays what it has, keeps asking, and gives up after about half
-    /// a minute.
-    func testALiveStreamRefusedWhilePlayingFails() async throws {
-        server = try LiveServer()
-        player = AVFeedPlayer(FeedMedia(address: try await server.start(), kind: .live))
+    /// As the app plays live feeds: through the gateway, which keeps what the
+    /// provider drops, and fails the feed as soon as it is refused where
+    /// AVPlayer alone gives up after about half a minute.
+    func testALiveStreamThroughTheGateway() async throws {
+        server = try LiveServer(longer: 17)
+        let source = try await server.start()
+        let gateway = LiveGateway(source) { $0.host == source.host && $0.port == source.port }
+        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway))
         try await wait("ready") { sample?.ready == true }
-        let told = NotificationCenter.default.addObserver(
-            forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: nil
-        ) { note in
-            print("AVPLAYER gave up: \(Self.codes(note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError))")
-        }
-        defer { NotificationCenter.default.removeObserver(told) }
+        log("gateway ready")
         XCTAssertTrue(player.setPlaying(true))
-        try await wait("playing") { sample?.playing == true }
-        server.refuse(404)
-        try await wait("running out") { player.reading.buffering }
-        let end = Date().addingTimeInterval(60)
-        while player.failure == nil, Date() < end { try await Task.sleep(for: .milliseconds(200)) }
-        log("live refused")
-        let failed = try XCTUnwrap(player.failure)
-        XCTAssertNotEqual(failed.player?.category, .behindLiveWindow)
+        // Longer than the provider's own playlist, also past the segment that
+        // raises the target duration.
+        try await wait("more than the provider lists", for: 30) {
+            sample?.playing == true && sample?.durationMs ?? 0 > Int64(LiveServer.window) * 1_000
+        }
+        log("gateway window grown")
+        XCTAssertNotNil(player.seek(toMs: 1_000).movesToMs)
+        try await wait("a seek to the oldest") { sample?.playing == true && sample?.positionMs ?? 0 > 1_500 }
+        log("gateway playing the oldest")
+        XCTAssertNotNil(player.seekLiveDefault().movesToMs)
+        try await wait("live again") { sample?.playing == true }
+        log("gateway live again")
+
+        server.refuse(403)
+        let began = Date()
+        while player.failure == nil, Date().timeIntervalSince(began) < 20 { try await Task.sleep(for: .milliseconds(100)) }
+        print("AVPLAYER gateway refused after \(Date().timeIntervalSince(began)) s")
+        XCTAssertEqual(player.failure?.reason, .httpRejected)
+        XCTAssertEqual(player.failure?.httpStatus, 403)
+        XCTAssertLessThan(Date().timeIntervalSince(began), 8)
     }
 
     // MARK: Failures

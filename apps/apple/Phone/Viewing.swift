@@ -26,7 +26,7 @@ struct Viewing {
             streams: streams,
             open: { stream in
                 MediaFeedSession(
-                    resolve: { () async throws(FeedRefusal) in try await twitch.media(for: stream) },
+                    resolve: { () async throws(FeedRefusal) in try await twitch.media(for: stream).throughGateway() },
                     authorized: { await twitch.connected(stream) }, makePlayer: AVFeedPlayer.init)
             }, previews: { TwitchScrubPreviews($0, exchange: TwitchConnection(), files: PublicDownloads()) })
     }

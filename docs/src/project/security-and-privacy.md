@@ -274,6 +274,15 @@ What is retained:
   refreshes, and reads from the buffer are not counted as network bandwidth, so
   adaptive selection is not pushed toward an unrecorded rendition. Playlists of
   any other shape are left unchanged.
+- **iPhone and iPad.** The buffer of a live Twitch feed is in the app's own
+  memory, with the same limits or a quarter of the memory iOS still grants the
+  app, if that is less. AVPlayer reads it from a server inside the app
+  ([#1630](https://github.com/altendky/tachiai/issues/1630)) that listens on
+  127.0.0.1 only and answers only requests under a random 256-bit path, which it
+  never logs, so other apps cannot read it. App Transport Security allows plain
+  HTTP to local addresses for this (`NSAllowsLocalNetworking`); provider
+  requests stay HTTPS and admitted one by one. A playlist that asks for a key
+  ends the feed. The gateway closes with the player.
 
 ## Failure journal writer — #757
 

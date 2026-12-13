@@ -1,6 +1,6 @@
 {
   "function": "live_gateway_speed_add",
-  "description": "The measured speed of a live gateway's provider requests after one more transfer (#1630), as Media3's bandwidth meter keeps it, for half a minute.",
+  "description": "The measured speed of a live gateway's provider requests after one more transfer (#1630), as Media3's bandwidth meter keeps it.",
   "cases": [
     {
       "name": "the first transfer",
@@ -70,7 +70,7 @@
       }
     },
     {
-      "name": "one of half a minute ago is dropped",
+      "name": "one of long ago stays until others take its place",
       "input": {
         "speed": {
           "transfers": [
@@ -79,31 +79,25 @@
               "bytes": 100,
               "elapsedMs": 160,
               "endedMs": 1000
-            },
-            {
-              "weight": 10,
-              "bytes": 100,
-              "elapsedMs": 160,
-              "endedMs": 1001
             }
           ]
         },
         "bytes": 100,
         "elapsedMs": 10,
-        "nowMs": 31000
+        "nowMs": 601000
       },
       "expected": {
         "transfers": [
           {
             "bytes": 100,
             "elapsedMs": 160,
-            "endedMs": 1001,
+            "endedMs": 1000,
             "weight": 10
           },
           {
             "bytes": 100,
             "elapsedMs": 10,
-            "endedMs": 31000,
+            "endedMs": 601000,
             "weight": 10
           }
         ]

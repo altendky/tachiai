@@ -531,9 +531,9 @@ const SPEED_BYTES: i64 = 512 * 1024;
 const SPEED_ELAPSED_MS: i64 = 2_000;
 const SPEED_PERCENT: i64 = 70;
 
-/// How long a transfer tells the network's speed. Near live the player asks
-/// only for segments still being produced, so no other may follow it for long;
-/// behind live the gateway records one every few seconds.
+/// How long a transfer tells the network's speed for sure. Near live the
+/// player asks only for segments still being produced, so no other may follow
+/// it for long; behind live the gateway records one every few seconds.
 const SPEED_AGE_MS: i64 = 30_000;
 
 /// How long after the player last read recorded segments its choice of quality
@@ -554,7 +554,7 @@ pub fn live_gateway_speed_add(
     elapsed_ms: i64,
     now_ms: i64,
 ) -> LiveGatewaySpeed {
-    let mut transfers = recent(speed.transfers, now_ms);
+    let mut transfers = speed.transfers;
     if bytes <= 0 || elapsed_ms <= 0 {
         return LiveGatewaySpeed { transfers };
     }
@@ -587,9 +587,28 @@ pub fn live_gateway_speed_add(
     LiveGatewaySpeed { transfers }
 }
 
-fn recent(mut transfers: Vec<LiveGatewayTransfer>, now_ms: i64) -> Vec<LiveGatewayTransfer> {
-    transfers.retain(|transfer| now_ms.saturating_sub(transfer.ended_ms) < SPEED_AGE_MS);
+/// The weighted median of the transfers' speeds; none when they are too few to
+/// judge by.
+fn median(mut transfers: Vec<LiveGatewayTransfer>) -> Option<i64> {
+    let sum = |of: fn(&LiveGatewayTransfer) -> i64| transfers.iter().map(of).sum::<i64>();
+    if sum(|transfer| transfer.bytes) < SPEED_BYTES
+        && sum(|transfer| transfer.elapsed_ms) < SPEED_ELAPSED_MS
+    {
+        return None;
+    }
+    let rate = |transfer: &LiveGatewayTransfer| {
+        transfer.bytes.saturating_mul(8_000) / transfer.elapsed_ms.max(1)
+    };
+    transfers.sort_by_key(rate);
+    let total: i32 = transfers.iter().map(|transfer| transfer.weight).sum();
+    let mut weight = 0;
     transfers
+        .iter()
+        .find(|transfer| {
+            weight += transfer.weight;
+            weight * 2 >= total
+        })
+        .map(rate)
 }
 
 /// A limit on the player's choice of quality.
@@ -599,6 +618,8 @@ pub struct LiveGatewayPeak {
     pub bits_per_second: i64,
     /// Since when it is this, on the host's clock.
     pub since_ms: i64,
+    /// It comes from older transfers, for want of recent ones.
+    pub dated: bool,
 }
 
 /// What [`live_gateway_peak_bit_rate`] goes by. Times are on the host's clock.
@@ -609,6 +630,9 @@ pub struct LiveGatewayPeakInput {
     pub now_ms: i64,
     /// When the player last read a recorded segment; none if it never did.
     pub memory_read_ms: Option<i64>,
+    /// When it last asked for a segment still being produced, which it does
+    /// only near live; none if it never did.
+    pub live_read_ms: Option<i64>,
     /// The last answer.
     pub peak: Option<LiveGatewayPeak>,
 }
@@ -618,41 +642,37 @@ pub struct LiveGatewayPeakInput {
 /// player would take that for its connection, pick a quality the network does
 /// not carry, and fall to the lowest once it is back near live (#1624).
 /// Android's player does not count such reads. So while the player reads
-/// recorded segments, and for a minute after, it is limited to what the
-/// provider's own recent transfers carry. A limit stays for at least 5 s before
-/// another replaces it.
+/// recorded segments, and for at most a minute after, it is limited to what the
+/// provider's own recent transfers carry.
+///
+/// After steady playback near live there are none of those, so the last known
+/// speed stands in. It may long be wrong, so it gives way as soon as enough was
+/// measured anew, and once the player is back near live. Otherwise a limit
+/// stays for at least 5 s before another replaces it.
 #[export]
 pub fn live_gateway_peak_bit_rate(input: LiveGatewayPeakInput) -> Option<LiveGatewayPeak> {
     let now_ms = input.now_ms;
-    input
+    let read_ms = input
         .memory_read_ms
         .filter(|read| now_ms.saturating_sub(*read) < MEMORY_READ_LIMIT_MS)?;
-    let mut transfers = recent(input.speed.transfers, now_ms);
-    if transfers.iter().map(|transfer| transfer.bytes).sum::<i64>() < SPEED_BYTES
-        && transfers
-            .iter()
-            .map(|transfer| transfer.elapsed_ms)
-            .sum::<i64>()
-            < SPEED_ELAPSED_MS
-    {
-        return None;
-    }
-    let rate = |transfer: &LiveGatewayTransfer| {
-        transfer.bytes.saturating_mul(8_000) / transfer.elapsed_ms.max(1)
+    let transfers = input.speed.transfers;
+    let recent = transfers
+        .iter()
+        .copied()
+        .filter(|transfer| now_ms.saturating_sub(transfer.ended_ms) < SPEED_AGE_MS)
+        .collect();
+    let (speed, dated) = match median(recent) {
+        Some(speed) => (speed, false),
+        None if input.live_read_ms.is_none_or(|live| live <= read_ms) => (median(transfers)?, true),
+        None => return None,
     };
-    transfers.sort_by_key(rate);
-    let total: i32 = transfers.iter().map(|transfer| transfer.weight).sum();
-    let mut weight = 0;
-    let median = transfers.iter().find(|transfer| {
-        weight += transfer.weight;
-        weight * 2 >= total
-    })?;
     let held = input
         .peak
-        .filter(|peak| now_ms.saturating_sub(peak.since_ms) < PEAK_HELD_MS);
+        .filter(|peak| peak.dated == dated && now_ms.saturating_sub(peak.since_ms) < PEAK_HELD_MS);
     Some(held.unwrap_or(LiveGatewayPeak {
-        bits_per_second: (rate(median) / 100 * SPEED_PERCENT).max(1),
+        bits_per_second: (speed / 100 * SPEED_PERCENT).max(1),
         since_ms: now_ms,
+        dated,
     }))
 }
 
@@ -662,20 +682,21 @@ mod tests {
 
     #[test]
     fn the_speed_is_the_weighted_median_of_recent_transfers() {
-        let peak = |speed: &LiveGatewaySpeed, now_ms, memory_read_ms, peak| {
+        let peak = |speed: &LiveGatewaySpeed, now_ms, live_read_ms, peak| {
             live_gateway_peak_bit_rate(LiveGatewayPeakInput {
                 speed: speed.clone(),
                 now_ms,
-                memory_read_ms,
+                memory_read_ms: Some(now_ms),
+                live_read_ms,
                 peak,
             })
-            .map(|peak| peak.bits_per_second)
         };
+        let bits = |peak: Option<LiveGatewayPeak>| peak.map(|peak| peak.bits_per_second);
         // Too little to judge by.
         let mut speed = live_gateway_speed_add(LiveGatewaySpeed::default(), 100_000, 100, 100);
-        assert_eq!(peak(&speed, 100, Some(100), None), None);
+        assert_eq!(peak(&speed, 100, None, None), None);
         speed = live_gateway_speed_add(speed, 1_000_000, 1_000, 1_100);
-        assert_eq!(peak(&speed, 1_100, Some(1_100), None), Some(5_600_000));
+        assert_eq!(bits(peak(&speed, 1_100, None, None)), Some(5_600_000));
         // Old transfers make way for new ones.
         for at in 1..=4 {
             speed = live_gateway_speed_add(speed, 1_000_000, 4_000, 1_100 + at * 4_000);
@@ -684,24 +705,22 @@ mod tests {
             speed.transfers.iter().map(|transfer| transfer.weight).sum()
         };
         assert!(weight(&speed) <= SPEED_WEIGHT);
-        let now = 17_100;
-        assert_eq!(peak(&speed, now, Some(now), None), Some(1_400_000));
-        assert_eq!(peak(&speed, now, Some(now - 60_000), None), None);
-        assert_eq!(peak(&speed, now, None, None), None);
-        // A limit stays a while, and is not made of old transfers.
-        let held = |since_ms| {
-            Some(LiveGatewayPeak {
-                bits_per_second: 9,
-                since_ms,
-            })
-        };
-        assert_eq!(peak(&speed, now, Some(now), held(now - 4_999)), Some(9));
-        assert_eq!(
-            peak(&speed, now, Some(now), held(now - 5_000)),
-            Some(1_400_000)
-        );
-        let later = now + SPEED_AGE_MS;
-        assert_eq!(peak(&speed, later, Some(later), held(later)), None);
+        assert_eq!(bits(peak(&speed, 17_100, None, None)), Some(1_400_000));
+        // After steady playback near live the last known speed stands in, until
+        // the player is back there or enough was measured anew.
+        let now = 600_000;
+        let dated = peak(&speed, now, Some(now - 1), None);
+        assert!(dated.is_some_and(|peak| peak.dated && peak.bits_per_second == 1_400_000));
+        assert_eq!(peak(&speed, now, Some(now + 1), dated), None);
+        let little = live_gateway_speed_add(speed, 100_000, 10, now + 100);
+        assert_eq!(peak(&little, now + 100, None, dated), dated);
+        let fresh = live_gateway_speed_add(little, 1_000_000, 100, now + 200);
+        let limit = peak(&fresh, now + 200, None, dated);
+        assert!(limit.is_some_and(|peak| !peak.dated && peak.bits_per_second == 56_000_000));
+        // It then stays a while.
+        let slow = live_gateway_speed_add(fresh, 4_000_000, 8_000, now + 5_199);
+        assert_eq!(peak(&slow, now + 5_199, None, limit), limit);
+        assert_eq!(bits(peak(&slow, now + 5_200, None, limit)), Some(2_800_000));
     }
 
     #[test]

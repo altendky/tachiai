@@ -30,13 +30,17 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
     private var measuredSince: Int64 = 0
     private var measuredBytes: Int64 = 0
     private(set) var speed = LiveGatewaySpeed(transfers: [])
-    private let began = ContinuousClock.now
+    /// The clock of `speed`.
+    private let clock: () -> Int64
     /// The session raises an exception when it is asked once it ended.
     private var closed = false
 
     init(
-        queue: DispatchQueue, limits: MediaRequestLimits = mediaRequestLimits(), admit: @escaping @Sendable (URL) -> Bool
+        queue: DispatchQueue, limits: MediaRequestLimits = mediaRequestLimits(), clock: (() -> Int64)? = nil,
+        admit: @escaping @Sendable (URL) -> Bool
     ) {
+        let began = ContinuousClock.now
+        self.clock = clock ?? { Int64((.now - began) / .milliseconds(1)) }
         self.queue = queue
         self.limits = limits
         self.admit = admit
@@ -76,8 +80,7 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         return task
     }
 
-    /// The clock of `speed`.
-    var nowMs: Int64 { Int64((.now - began) / .milliseconds(1)) }
+    var nowMs: Int64 { clock() }
 
     /// Ends every request; none calls back any more.
     func close() {
@@ -157,9 +160,11 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
     }
 
     private func measured() {
-        let now = nowMs
-        speed = liveGatewaySpeedAdd(speed: speed, bytes: measuredBytes, elapsedMs: now - measuredSince, nowMs: now)
         measuring -= 1
+        let now = nowMs
+        // Within the same millisecond they count with the next.
+        guard now > measuredSince else { return }
+        speed = liveGatewaySpeedAdd(speed: speed, bytes: measuredBytes, elapsedMs: now - measuredSince, nowMs: now)
         measuredSince = now
         measuredBytes = 0
     }

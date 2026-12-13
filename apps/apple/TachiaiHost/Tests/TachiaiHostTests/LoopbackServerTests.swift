@@ -142,12 +142,28 @@ final class LoopbackServerTests: XCTestCase {
         unfinished.send("GET / HTTP/1.1\r\n")
         let waiting = RawClient(port: port)
         waiting.get("/", port: port)
+        try await eventually("the request") { seen.held == 1 }
         let nothing = await silent.read() + unfinished.read()
         XCTAssertEqual(nothing, "")
         // One that waits for its answer stays.
         try await Task.sleep(for: .milliseconds(400))
         XCTAssertEqual(seen.abandoned, 0)
         waiting.leave()
+    }
+
+    /// Reading is no idling, however long the player takes over a body.
+    func testAPlayerThatPausesInABodyGetsTheRest() async throws {
+        let size = 16 << 20
+        let port = try await started(idleMs: 200) { _, answer in
+            answer.whole("text/plain", Data(repeating: UInt8(ascii: "x"), count: size))
+        }
+        let client = RawClient(port: port)
+        client.get("/", port: port)
+        try await Task.sleep(for: .milliseconds(800))
+        // To its end: after the last of it the connection idles, and closes.
+        let all = await client.read()
+        let head = try XCTUnwrap(all.range(of: "\r\n\r\n")).upperBound
+        XCTAssertEqual(all[head...].utf8.count, size)
     }
 
     /// Who only connects cannot keep the player out.

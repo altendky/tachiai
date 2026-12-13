@@ -27,7 +27,7 @@ final class LiveGatewayTests: XCTestCase {
                 if holding.contains(path) {
                     held[path] = answer
                 } else if slow, path.hasSuffix(".mpegts"), let text = answers[path] {
-                    answer.begin(200, type: "video/mp2t", length: nil)
+                    answer.begin("video/mp2t")
                     answer.send(Data(text.utf8))
                     queue.asyncAfter(deadline: .now() + .milliseconds(30)) {
                         answer.send(Data(text.utf8))
@@ -349,14 +349,15 @@ final class LiveGatewayTests: XCTestCase {
     }
 
     func testAMemoryWarningDropsTheOldest() async throws {
-        for number in 1..<5 { provider.answer("/\(number).mpegts", "segment \(number)") }
+        let size = 22 << 20
+        for number in 1..<5 { provider.answer("/\(number).mpegts", String(repeating: "\(number)", count: size)) }
         provider.answer("/live.m3u8", playlist(from: 1))
         let listed = addresses(try await get(entry).text)
         try await rest()
         // All but the newest, which the player itself is about to ask for.
-        XCTAssertEqual(gateway.heldBytes, 3 * 9)
+        XCTAssertEqual(gateway.heldBytes, 3 * size)
         gateway.warnOfMemory()
-        XCTAssertEqual(gateway.heldBytes, 9)
+        XCTAssertEqual(gateway.heldBytes, size)
         // The newest is still there, and the rest is not recorded again.
         let before = provider.asked.count
         _ = try await get(entry)

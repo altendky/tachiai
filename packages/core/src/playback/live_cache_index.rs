@@ -14,6 +14,13 @@ use super::live_cache::{
 };
 use crate::export;
 
+/// Memory warnings leave a feed this much: about half a minute of Twitch's
+/// highest quality, which is what its own playlist holds.
+const LEAST_BYTES: i64 = 32 * 1024 * 1024;
+/// How much of the stream passes without a memory warning before the byte cap
+/// rises again.
+const RECOVERY_MS: i64 = 5 * 60_000;
+
 /// What the manifest or playlist declared a URI to be, under the host's id
 /// for it. Times are on one content clock per feed (Unix ms for DASH). HLS
 /// uses one period and adaptation, with each media playlist as a rendition.
@@ -65,7 +72,8 @@ pub enum LiveCacheOperation {
     /// A recording the index asked for has finished, however it ended.
     RecordingDone { id: i64 },
     /// The system is short of memory: the oldest half of the bodies goes, and
-    /// the byte cap halves.
+    /// the byte cap halves, both to no less than 32 MiB. The cap doubles again
+    /// with every 5 minutes of the stream without another warning.
     MemoryWarning { behind_live_ms: i64 },
     /// Whether a period the provider dropped may stay.
     PeriodRetainable { period_key: String },
@@ -147,6 +155,10 @@ struct Entry {
 #[derive(Debug, Clone)]
 struct IndexState {
     max_bytes: i64,
+    /// The cap without memory warnings.
+    full_bytes: i64,
+    /// The newest media's end when the cap last fell or rose again.
+    changed_ms: i64,
     record_margin_ms: i64,
     /// By id: the host's ids rise, so this is declaration order.
     entries: BTreeMap<i64, Entry>,
@@ -177,6 +189,8 @@ pub fn live_cache_index_new(max_bytes: i64, record_margin_ms: i64) -> Arc<LiveCa
     Arc::new(LiveCacheIndex {
         state: Mutex::new(IndexState {
             max_bytes,
+            full_bytes: max_bytes,
+            changed_ms: 0,
             record_margin_ms,
             entries: BTreeMap::new(),
             in_flight: BTreeSet::new(),
@@ -285,9 +299,12 @@ impl IndexState {
                 LiveCacheOutcome::Done
             }
             LiveCacheOperation::MemoryWarning { behind_live_ms } => {
-                self.max_bytes /= 2;
+                let least = LEAST_BYTES.min(self.full_bytes);
+                self.max_bytes = (self.max_bytes / 2).max(least);
+                self.changed_ms = self.newest_end_ms.unwrap_or(0);
+                let kept = (self.stored_bytes / 2).clamp(least, self.max_bytes);
                 LiveCacheOutcome::Work {
-                    work: self.evict(behind_live_ms, self.max_bytes.min(self.stored_bytes / 2)),
+                    work: self.evict(behind_live_ms, kept),
                 }
             }
             LiveCacheOperation::PeriodRetainable { period_key } => LiveCacheOutcome::Retainable {
@@ -373,6 +390,7 @@ impl IndexState {
                 }
             }
         }
+        self.recover();
         let mut work = self.evict(behind_live_ms, self.max_bytes);
         work.forgotten.splice(0..0, forgotten);
         if recording {
@@ -402,6 +420,16 @@ impl IndexState {
         LiveCacheOutcome::Stored {
             kept: true,
             work: self.evict(behind_live_ms, max_bytes),
+        }
+    }
+
+    /// Raises the byte cap that memory warnings lowered.
+    fn recover(&mut self) {
+        let newest = self.newest_end_ms.unwrap_or(0);
+        if self.max_bytes < self.full_bytes && newest.saturating_sub(self.changed_ms) >= RECOVERY_MS
+        {
+            self.max_bytes = self.max_bytes.saturating_mul(2).min(self.full_bytes);
+            self.changed_ms = newest;
         }
     }
 

@@ -50,6 +50,7 @@ public final class LiveGateway: @unchecked Sendable {
 
     /// The player may ask a little later for what left its playlist.
     private static let refreshesKept = 15
+    private static let segmentType = "video/mp2t"
 
     private let source: URL
     private let queue = DispatchQueue(label: "live-gateway")
@@ -67,7 +68,10 @@ public final class LiveGateway: @unchecked Sendable {
     private var troubles: [URL: Trouble] = [:]
     private var recordings: Set<String> = []
     private var waiting: [String] = []
+    /// When the player last asked for a recorded segment, and for one still
+    /// being produced.
     private var memoryReadMs: Int64?
+    private var liveReadMs: Int64?
     private var peak: LiveGatewayPeak?
     private var memoryWarnings: (any DispatchSourceProtocol)?
     /// It was closed, or the feed failed.
@@ -139,7 +143,8 @@ public final class LiveGateway: @unchecked Sendable {
                 if let behindLiveMs { store.behindLiveMs = max(0, behindLiveMs) }
                 peak = liveGatewayPeakBitRate(
                     input: LiveGatewayPeakInput(
-                        speed: upstream.speed, nowMs: upstream.nowMs, memoryReadMs: memoryReadMs, peak: peak))
+                        speed: upstream.speed, nowMs: upstream.nowMs, memoryReadMs: memoryReadMs, liveReadMs: liveReadMs,
+                        peak: peak))
                 answer.resume(returning: peak.map { Double($0.bitsPerSecond) } ?? 0)
             }
         }
@@ -184,8 +189,9 @@ public final class LiveGateway: @unchecked Sendable {
         } else if let address = listed.values.lazy.compactMap({ $0.names[name]?.address }).first {
             if let body = store.body(address.absoluteString) {
                 memoryReadMs = upstream.nowMs
-                return answer.whole("video/mp2t", body)
+                return answer.whole(Self.segmentType, body)
             }
+            if !finished(address.absoluteString) { liveReadMs = upstream.nowMs }
             load(address, playlist: nil, for: answer)
         } else {
             answer.refuse(404)
@@ -237,7 +243,7 @@ public final class LiveGateway: @unchecked Sendable {
     /// What has arrived of a segment, as it arrives.
     private func pass(_ data: Data, to answer: LoopbackServer.Answer) {
         guard !data.isEmpty else { return }
-        answer.begin(200, type: "video/mp2t", length: nil)
+        answer.begin(Self.segmentType)
         answer.send(data)
     }
 
@@ -245,11 +251,8 @@ public final class LiveGateway: @unchecked Sendable {
         loads[load.address] = nil
         troubles[load.address] = nil
         guard let number = load.playlist else {
-            load.answers.forEach {
-                // An empty one began with nothing to pass on.
-                $0.begin(200, type: "video/mp2t", length: 0)
-                $0.finish()
-            }
+            // An empty one had nothing to pass on.
+            load.answers.forEach { load.body.isEmpty ? $0.whole(Self.segmentType, Data()) : $0.finish() }
             return record(store.put(load.address.absoluteString, load.body))
         }
         switch serve(String(decoding: load.body, as: UTF8.self), number: number, from: load.address) {

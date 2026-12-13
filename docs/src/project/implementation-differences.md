@@ -415,10 +415,12 @@ needs three things Media3 does not:
 - The target duration is the longest listed segment's, 2 s instead of Twitch's
   6 s, since AVPlayer stays three target durations behind the newest footage.
   On an iPhone it then played about 7 s behind live, where Android aims at 6 s.
-- While recorded footage is played and for a minute after, the quality is
-  limited to what the gateway's own transfers of the last 30 s carry
+- While recorded footage is played and for at most a minute after, the quality
+  is limited to what the gateway's own transfers of the last 30 s carry
   (`live_gateway_peak_bit_rate`), since AVPlayer takes reads from memory for
-  the network's speed. Media3 leaves them out of its measurement.
+  the network's speed. Media3 leaves them out of its measurement. Without enough
+  recent transfers the last known speed stands in, until enough is measured
+  anew or the player is back near live.
 
 Twitch also offers sound alone as a quality. Media3 never plays it beside
 qualities with video, and AVPlayer might on a slow connection, so the gateway
@@ -426,7 +428,8 @@ leaves it out.
 
 The buffer of one feed is Android's 256 MB, or a quarter of the memory iOS
 still grants the app if that is less. When iOS warns of low memory, the oldest
-half goes and the limit halves. A playlist that asks for a key, or names
+half goes and the limit halves, both to no less than 32 MiB; the limit doubles
+again with every 5 minutes without another warning. A playlist that asks for a key, or names
 an address the gateway cannot replace, ends the feed. A replay is still given to
 AVPlayer directly, so the core admits only its first address.
 

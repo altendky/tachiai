@@ -30,16 +30,18 @@
           },
           "nowMs": 104000,
           "memoryReadMs": 104000,
+          "liveReadMs": null,
           "peak": null
         }
       },
       "expected": {
         "bitsPerSecond": 2099720,
+        "dated": false,
         "sinceMs": 104000
       }
     },
     {
-      "name": "within a minute after",
+      "name": "back near live, by recent transfers",
       "input": {
         "input": {
           "speed": {
@@ -66,11 +68,13 @@
           },
           "nowMs": 104000,
           "memoryReadMs": 44001,
+          "liveReadMs": 104000,
           "peak": null
         }
       },
       "expected": {
         "bitsPerSecond": 2099720,
+        "dated": false,
         "sinceMs": 104000
       }
     },
@@ -102,6 +106,7 @@
           },
           "nowMs": 104000,
           "memoryReadMs": 44000,
+          "liveReadMs": null,
           "peak": null
         }
       },
@@ -135,6 +140,7 @@
           },
           "nowMs": 104000,
           "memoryReadMs": null,
+          "liveReadMs": null,
           "peak": null
         }
       },
@@ -156,40 +162,128 @@
           },
           "nowMs": 104000,
           "memoryReadMs": 104000,
+          "liveReadMs": null,
           "peak": null
         }
       },
       "expected": null
     },
     {
-      "name": "what was measured half a minute ago no longer counts",
+      "name": "after steady playback near live, the last known speed stands in",
       "input": {
         "input": {
           "speed": {
             "transfers": [
               {
-                "weight": 500,
-                "bytes": 250000,
-                "elapsedMs": 1000,
+                "weight": 1000,
+                "bytes": 1000000,
+                "elapsedMs": 8000,
+                "endedMs": 100000
+              }
+            ]
+          },
+          "nowMs": 700000,
+          "memoryReadMs": 700000,
+          "liveReadMs": 699000,
+          "peak": null
+        }
+      },
+      "expected": {
+        "bitsPerSecond": 700000,
+        "dated": true,
+        "sinceMs": 700000
+      }
+    },
+    {
+      "name": "also while too little was measured anew",
+      "input": {
+        "input": {
+          "speed": {
+            "transfers": [
+              {
+                "weight": 1000,
+                "bytes": 1000000,
+                "elapsedMs": 8000,
+                "endedMs": 100000
+              },
+              {
+                "weight": 300,
+                "bytes": 90000,
+                "elapsedMs": 10,
+                "endedMs": 699000
+              }
+            ]
+          },
+          "nowMs": 700000,
+          "memoryReadMs": 700000,
+          "liveReadMs": 690000,
+          "peak": null
+        }
+      },
+      "expected": {
+        "bitsPerSecond": 700000,
+        "dated": true,
+        "sinceMs": 700000
+      }
+    },
+    {
+      "name": "it gives way at once to enough measured anew",
+      "input": {
+        "input": {
+          "speed": {
+            "transfers": [
+              {
+                "weight": 1000,
+                "bytes": 1000000,
+                "elapsedMs": 8000,
                 "endedMs": 100000
               },
               {
                 "weight": 1000,
                 "bytes": 1000000,
-                "elapsedMs": 2667,
-                "endedMs": 102000
-              },
-              {
-                "weight": 500,
-                "bytes": 250000,
-                "elapsedMs": 22,
-                "endedMs": 104000
+                "elapsedMs": 100,
+                "endedMs": 699900
               }
             ]
           },
-          "nowMs": 134000,
-          "memoryReadMs": 134000,
-          "peak": null
+          "nowMs": 700000,
+          "memoryReadMs": 700000,
+          "liveReadMs": 690000,
+          "peak": {
+            "bitsPerSecond": 700000,
+            "sinceMs": 699800,
+            "dated": true
+          }
+        }
+      },
+      "expected": {
+        "bitsPerSecond": 56000000,
+        "dated": false,
+        "sinceMs": 700000
+      }
+    },
+    {
+      "name": "and is no limit back near live",
+      "input": {
+        "input": {
+          "speed": {
+            "transfers": [
+              {
+                "weight": 1000,
+                "bytes": 1000000,
+                "elapsedMs": 8000,
+                "endedMs": 100000
+              }
+            ]
+          },
+          "nowMs": 702000,
+          "memoryReadMs": 700000,
+          "liveReadMs": 701000,
+          "peak": {
+            "bitsPerSecond": 700000,
+            "sinceMs": 701900,
+            "dated": true
+          }
         }
       },
       "expected": null
@@ -222,14 +316,17 @@
           },
           "nowMs": 104000,
           "memoryReadMs": 104000,
+          "liveReadMs": null,
           "peak": {
             "bitsPerSecond": 700000,
-            "sinceMs": 99001
+            "sinceMs": 99001,
+            "dated": false
           }
         }
       },
       "expected": {
         "bitsPerSecond": 700000,
+        "dated": false,
         "sinceMs": 99001
       }
     },
@@ -261,14 +358,17 @@
           },
           "nowMs": 104000,
           "memoryReadMs": 104000,
+          "liveReadMs": null,
           "peak": {
             "bitsPerSecond": 700000,
-            "sinceMs": 99000
+            "sinceMs": 99000,
+            "dated": false
           }
         }
       },
       "expected": {
         "bitsPerSecond": 2099720,
+        "dated": false,
         "sinceMs": 104000
       }
     }

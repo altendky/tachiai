@@ -164,8 +164,8 @@ final class LoopbackServer: @unchecked Sendable {
     final class Answer: @unchecked Sendable {
         private let connection: NWConnection
         private let finished: (Bool) -> Void
-        private var chunked = false
         private var began = false
+        /// Nothing more is written, though the player may still be reading.
         private var over = false
         /// Called once when the player leaves early.
         var abandoned: (() -> Void)?
@@ -179,21 +179,20 @@ final class LoopbackServer: @unchecked Sendable {
         func refuse(_ status: Int) {
             guard !began, !over else { return }
             over = true
-            write(head(status, type: "text/plain", length: 0, more: "Connection: close\r\n"), closing: true)
+            write(head(status, type: "text/plain", length: 0, more: "Connection: close\r\n"), last: .closing)
         }
 
         func whole(_ type: String, _ body: Data) {
-            begin(200, type: type, length: body.count)
-            send(body)
-            finish()
+            guard !began, !over else { return }
+            over = true
+            write(head(200, type: type, length: body.count) + body, last: .reusable)
         }
 
-        /// A body of unknown length is sent in chunks.
-        func begin(_ status: Int, type: String, length: Int?) {
+        /// Begins a body of unknown length, which is sent in chunks.
+        func begin(_ type: String) {
             guard !began, !over else { return }
             began = true
-            chunked = length == nil
-            write(head(status, type: type, length: length))
+            write(head(200, type: type, length: nil))
         }
 
         private func head(_ status: Int, type: String, length: Int?, more: String = "") -> Data {
@@ -204,15 +203,14 @@ final class LoopbackServer: @unchecked Sendable {
         }
 
         func send(_ body: Data) {
-            guard !over, !body.isEmpty else { return }
-            write(chunked ? Data("\(String(body.count, radix: 16))\r\n".utf8) + body + Data("\r\n".utf8) : body)
+            guard began, !over, !body.isEmpty else { return }
+            write(Data("\(String(body.count, radix: 16))\r\n".utf8) + body + Data("\r\n".utf8))
         }
 
         func finish() {
-            guard !over else { return }
-            if chunked { write(Data("0\r\n\r\n".utf8)) }
+            guard began, !over else { return }
             over = true
-            finished(true)
+            write(Data("0\r\n\r\n".utf8), last: .reusable)
         }
 
         /// Ends a body that cannot be completed, so that it does not look whole.
@@ -230,10 +228,15 @@ final class LoopbackServer: @unchecked Sendable {
             abandoned?()
         }
 
-        /// A connection that fails is closed, and the answer with it.
-        private func write(_ data: Data, closing: Bool = false) {
+        /// What becomes of the connection after an answer's last write.
+        private enum Last { case reusable, closing }
+
+        /// The answer is under way until its last write went out, which a slow
+        /// player can hold up. A connection that fails is closed, and the
+        /// answer with it.
+        private func write(_ data: Data, last: Last? = nil) {
             connection.send(content: data, completion: .contentProcessed { [self] error in
-                if closing || error != nil { finished(false) }
+                if error != nil || last == .closing { finished(false) } else if last == .reusable { finished(true) }
             })
         }
     }

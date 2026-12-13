@@ -107,7 +107,9 @@ enum Orientation {
     private static func turn(to orientation: UIInterfaceOrientationMask) {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { _ in }
+            // iOS may refuse while the app leaves the screen, and calls this
+            // on a queue of its own.
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { @Sendable _ in }
         }
     }
 }

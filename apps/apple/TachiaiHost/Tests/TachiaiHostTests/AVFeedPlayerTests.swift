@@ -126,13 +126,11 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertEqual(Double(now.positionMs ?? 0), Double(now.defaultPositionMs ?? 0), accuracy: 2_500)
         XCTAssertTrue(player.setPlaying(true))
         try await wait("playing") { sample?.playing == true }
-        let began = try XCTUnwrap(sample?.windowStartMs.flatMap { start in sample?.positionMs.map { start + $0 } })
-        try await Task.sleep(for: .seconds(2))
+        // Its clock moves on as it plays.
+        func clock() -> Int64? { sample?.windowStartMs.flatMap { start in sample?.positionMs.map { start + $0 } } }
+        let began = try XCTUnwrap(clock())
+        try await wait("its clock moving on") { sample?.playing == true && clock() ?? 0 > began + 1_000 }
         log("live playing")
-        now = try XCTUnwrap(sample)
-        // Playing keeps its distance behind live, and its clock moves on.
-        XCTAssertGreaterThan((now.windowStartMs ?? 0) + (now.positionMs ?? 0), began + 1_000)
-        XCTAssertTrue(now.playing)
 
         // Paused near the window's start, the window leaves it behind.
         XCTAssertNotNil(player.seek(toMs: 2_000).movesToMs)

@@ -1,0 +1,109 @@
+import SwiftUI
+import TachiaiCore
+
+// Parts the settings pages share (Android's `SettingsComponents`).
+
+extension EnvironmentValues {
+    /// Whether the app is on screen, once the accounts were told so: pages
+    /// read again when the app returns, and stop when it leaves.
+    @Entry var inForeground = false
+}
+
+extension View {
+    /// VoiceOver reads `text` when it appears or changes (Android's polite
+    /// live region).
+    func announces(_ text: String?) -> some View {
+        onChange(of: text, initial: true) { _, now in
+            if let now { AccessibilityNotification.Announcement(now).post() }
+        }
+    }
+}
+
+/// A section's heading with its help and, before that, its action.
+struct SettingsSection<Action: View>: View {
+    let title: String
+    let help: String
+    @ViewBuilder var action: Action
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Divider()
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                action
+                SettingsHelp(title: title, text: help)
+            }
+        }
+    }
+}
+
+extension SettingsSection where Action == EmptyView {
+    init(title: String, help: String) {
+        self.init(title: title, help: help) { EmptyView() }
+    }
+}
+
+/// A button that shows a heading's help.
+struct SettingsHelp: View {
+    let title: String
+    let text: String
+    @State private var open = false
+
+    var body: some View {
+        IconButton(icon: "info.circle", label: .infoAbout(title: title)) { open = true }
+            .alert(title, isPresented: $open) {
+                Button(settingsText(line: .close).render()) {}
+            } message: {
+                Text(text)
+            }
+    }
+}
+
+/// A secondary action shown as its text (Android's `TextButton`).
+struct TextAction: View {
+    @Environment(\.isEnabled) private var enabled
+    let line: SettingsLine
+    var icon: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if let icon { Image(systemName: icon) }
+                Text(settingsText(line: line).render())
+            }
+            .foregroundStyle(enabled ? Palette.primary : Palette.muted)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+    }
+}
+
+/// A 48-point button showing only an icon.
+struct IconButton: View {
+    let icon: String
+    let label: SettingsLine
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { IconLabel(icon: icon) }
+            .accessibilityLabel(settingsText(line: label).render())
+    }
+}
+
+/// An icon with the area of a control.
+struct IconLabel: View {
+    @Environment(\.isEnabled) private var enabled
+    let icon: String
+
+    var body: some View {
+        Image(systemName: icon)
+            .foregroundStyle(Palette.text)
+            .opacity(enabled ? 1 : 0.38)
+            .frame(width: 48, height: 48)
+            .contentShape(Rectangle())
+    }
+}

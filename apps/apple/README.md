@@ -5,9 +5,9 @@ SwiftUI applications for iPhone/iPad (`Tachiai-iOS`) and Apple TV
 slices ([#1607](https://github.com/altendky/tachiai/issues/1607)) with Android's
 UX and iOS's own controls
 ([UX-030](../../docs/src/project/ux-variations.md)). So far it has the streams
-screen without any streams, the viewer, and the Open-source licenses pages;
-Routes and Providers are disabled until their pages exist, and Watch until a
-stream can be chosen. The Apple TV app has no product
+screen, the Providers page, a Twitch provider's page, the viewer and the
+Open-source licenses pages. Routes is disabled until its page exists, as is
+ABEMA's row in Providers. The Apple TV app has no product
 screens: its single screen is a build and loading check, not the common Tachiai
 UX.
 
@@ -15,7 +15,7 @@ UX.
 | --- | --- |
 | `Sources/`, `UITests/` | Both apps' and their UI tests' sources. The project uses these folders as they are, so adding a file needs no project edit |
 | `Phone/` | The iPhone and iPad app's screens, used the same way |
-| `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, what the screens show, and playback, with their unit tests |
+| `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, Twitch accounts, what the screens show, and playback, with their unit tests |
 | `TestMedia/` | Generated clips the tests play (see [Playback](#playback)); no app contains them |
 | `build/core/apple/TachiaiCore` (generated) | A Swift package with the core's bindings as the module `TachiaiCore`, the Rust library they match, and the conformance vectors' texts for the host's tests |
 
@@ -56,8 +56,52 @@ an unreadable file are three different errors; none of them resets or replaces
 the record. Only an absent file means that nothing is stored.
 
 The iPhone Simulator's Keychain refuses the unsigned apps CI builds, so the
-unit tests use a stand-in for it. The app reads the saved provider setup and
-writes nothing yet.
+unit tests use a stand-in for it. The app stores its Twitch accounts, each
+provider's streams and the feeds' choices. A write never replaces a record
+whose key is gone; only the user's Connect or Forget replaces an account that
+cannot be read.
+
+## Twitch accounts
+
+`TachiaiHost/Sources/TachiaiHost/Accounts/` signs in, keeps accounts and gives
+their tokens to playback and the stream lists. The shared core orders every
+step (`twitchSignInApply`, `twitchUpkeepApply`); the host sends the requests and
+keeps the records.
+
+| Type | What it does |
+| --- | --- |
+| `TwitchAccounts` | The app's accounts, one `TwitchAccount` for each provider instance; playback's `TwitchAccess` |
+| `TwitchAccount` | One instance's sign-in, checks, refresh and Forget, one at a time |
+| `TwitchGrantStore` | Its encrypted record, changed only from the record it read |
+| `TwitchAccountModel` | What the account's section of the page shows |
+
+Each request to Twitch has its own connection, as on Android: one kept from
+before iOS suspended the app may be dead, and a sign-in's poll or a refresh sent
+over it would be lost. When the app returns from the browser before its network
+does, a sign-in goes on polling at Twitch's interval for up to 30 seconds. A
+refresh is never repeated: Twitch's refresh tokens may work only once. A marker
+is stored before one is sent, so it is never sent again, whatever stops the app:
+
+| The app ends or leaves | Afterwards |
+| --- | --- |
+| while a saved account is validated | The account is unchanged |
+| after the marker is stored, before or after the refresh request | Reconnect needed |
+| after Twitch's answer, before the new tokens are saved | Reconnect needed |
+| as the new tokens are saved | Ended: the new tokens are used. Left before the check sees the save: they are given up, reconnect needed |
+| after that check | The new tokens are used |
+| while the user approves a sign-in in the browser | Left: polling stops, and goes on when the app returns. Ended: the code is gone, reconnect needed |
+| after a Forget is accepted | Left: it goes on. Ended: the account is cleared, or stays unusable until Forget is repeated |
+
+The device's log names how a sign-in ended and how the account stands, as on
+Android, and never a token, code, address or account name. With the phone set up
+[as for screenshots](#screenshots-and-launching-1551), `ios syslog` shows the
+lines that begin with `TachiaiTwitchAuth`.
+
+What a check does when the app leaves is `TwitchUpkeepPolicy`
+([#1618](https://github.com/altendky/tachiai/issues/1618) asks the user about
+it). `TestPages.swift` has the Debug builds' stand-in for Twitch, which answers
+`-test-accounts <path>`: a UI test then connects, adds streams and watches the
+replay at that path without reaching a provider.
 
 ## Playback
 
@@ -73,10 +117,9 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`. `Phone/ViewerScreen.swift` measures and draws it |
 | `ScrubPreviewLoader` | The pictures shown while scrubbing a replay, from a `ScrubPreviewSource` such as `TwitchScrubPreviews` |
 
-Watch needs two things that the Providers page and stream selection will
-supply ([#1604](https://github.com/altendky/tachiai/issues/1604)): the
-`ChosenStreams`, and a `TwitchAccess` that gives a connected account's token.
-`Viewing.twitch` takes both. There is no playback without an account.
+Watch opens the viewer with the streams screen's `ChosenStreams` and the
+`TwitchAccounts` that give a connected account's token. There is no playback
+without an account.
 
 No address or token is logged or shown. `FeedMedia`, `TwitchToken` and the
 requests and answers print only their type's name, and a player's failure

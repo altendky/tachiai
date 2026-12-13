@@ -102,6 +102,22 @@ pub fn twitch_maintenance_retry_at_ms(now_ms: i64) -> i64 {
     now_ms.saturating_add(MAINTENANCE_RETRY_MS)
 }
 
+/// Whether the attempt a grant's schedule allows stays used after a validation
+/// that keeps the grant until `deadline_ms`. `attempted`: it was used before
+/// that validation, when the grant was kept until `previous_deadline_ms`, on
+/// the same clock. A pair's own expiry does not move when it is validated, so
+/// scheduling again for it would validate over and over until it passes.
+/// `same_pair`: the grant still holds the pair validated before.
+#[export]
+pub fn twitch_maintenance_attempted(
+    attempted: bool,
+    same_pair: bool,
+    previous_deadline_ms: i64,
+    deadline_ms: i64,
+) -> bool {
+    attempted && same_pair && deadline_ms <= previous_deadline_ms
+}
+
 /// Whether a validation proof (validated at `validated_ms`, fresh until
 /// `deadline_ms`) can be used at `now_ms`.
 #[export]

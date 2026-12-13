@@ -4,31 +4,52 @@ import TachiaiHost
 
 /// A page opened from the streams screen.
 enum Page: Hashable {
+    case providers
+    /// A Twitch instance's page.
+    case provider(String)
     case licenses
     case notice(path: String, label: String)
 }
 
-/// The streams screen: Android's `PrototypeSourcePicker` before any stream is
-/// configured, and the viewer in its place while playing. Routes and Providers
-/// have no pages yet (#1607).
+/// The streams screen (Android's `PrototypeSourcePicker`), the pages opened
+/// from it, and the viewer in its place while playing. Routes has no page yet
+/// (#1607).
 struct StreamsScreen: View {
-    private static let records = RecordStore(
-        directory: .applicationSupportDirectory.appending(path: "records"), keys: KeychainRecordKeys())
+    private static let providers: ProviderPages = {
+        #if DEBUG
+        if Viewing.testAccounts != nil { return .test() }
+        #endif
+        return ProviderPages(
+            records: RecordStore(directory: .applicationSupportDirectory.appending(path: "records"), keys: KeychainRecordKeys()),
+            oauth: TwitchOAuthConnection(), api: TwitchConnection())
+    }()
 
     @Environment(\.scenePhase) private var scenePhase
-    @State private var picker = PickerState.loading
+    /// The app is on screen, and the accounts know it.
+    @State private var foreground = false
     @State private var pages: [Page] = []
     @State private var viewer: ViewerModel?
     /// What playback returned with.
     @State private var returned: String?
 
+    /// The streams screen itself is in front.
+    private var front: Bool { foreground && pages.isEmpty && viewer == nil }
+
     var body: some View {
         ZStack {
             if let viewer { ViewerScreen(model: viewer) } else { picking }
         }
-        // Read again each time the app returns, as Android does.
-        .task(id: scenePhase) {
-            if scenePhase == .active { picker = await PickerState.read(from: Self.records) }
+        .environment(\.inForeground, foreground)
+        // The accounts first: a request made while the app is away is refused.
+        .task(id: scenePhase == .background) {
+            let here = scenePhase != .background
+            await Self.providers.accounts.setForeground(here)
+            if !Task.isCancelled { foreground = here }
+        }
+        // Read again each time it is returned to, as Android does.
+        .task(id: front) {
+            Self.providers.picker.visible(front, watching: viewer != nil)
+            if front { await Self.providers.picker.refresh() }
         }
         #if DEBUG
         .onAppear { if let viewing = Viewing.test { watch(viewing) } }
@@ -48,6 +69,8 @@ struct StreamsScreen: View {
             streams
                 .navigationDestination(for: Page.self) { page in
                     switch page {
+                    case .providers: ProvidersPage(pages: Self.providers) { pages.append(.provider($0)) }
+                    case .provider(let instance): TwitchPage(page: Self.providers.page(instance)) { pages = [.providers] }
                     case .licenses: LicensesPage()
                     case .notice(let path, let label): NoticePage(path: path, label: label)
                     }
@@ -57,13 +80,18 @@ struct StreamsScreen: View {
     }
 
     private var streams: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let picker = Self.providers.picker.state
+        return VStack(alignment: .leading, spacing: 8) {
             heading
-            actions
+            actions(picker)
             ForEach(picker.messages(playback: returned), id: \.self) { Text($0) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    ForEach(picker.providers) { ProviderStreams(provider: $0) }
+                    ForEach(picker.providers) { provider in
+                        ProviderStreams(provider: provider) { stream, side, checked in
+                            Self.providers.picker.assign(stream, to: side, checked: checked)
+                        }
+                    }
                 }
             }
             ForEach(picker.status, id: \.self) { Text($0) }
@@ -93,25 +121,26 @@ struct StreamsScreen: View {
         }
     }
 
-    private var actions: some View {
+    private func actions(_ picker: PickerState) -> some View {
         HStack(spacing: 8) {
             ActionButton(title: settingsText(line: .routes).render()) {}
                 .disabled(true)
-            ActionButton(title: settingsText(line: .providers).render()) {}
-                .disabled(true)
+            ActionButton(title: settingsText(line: .providers).render()) { pages.append(.providers) }
+                .disabled(!picker.setupReady)
             Spacer(minLength: 0)
-            // Opens a Viewing once accounts are connected and streams chosen
-            // here (#1604); until then no stream is, which disables it.
-            ActionButton(title: pickerText(line: .watch).render()) {}
-                .disabled(!picker.watch)
+            ActionButton(title: pickerText(line: .watch).render()) {
+                if let chosen = picker.chosen { watch(.chosen(chosen, access: Self.providers.accounts)) }
+            }
+            .disabled(!picker.watch)
         }
     }
 }
 
-/// A provider instance's heading row and, until streams can be configured, the
-/// line that says there are none.
+/// A provider instance's heading row and its configured streams, or the line
+/// that says there are none.
 private struct ProviderStreams: View {
     let provider: PickerState.Provider
+    let assign: (PickerState.Stream, FeedSide, Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -129,17 +158,63 @@ private struct ProviderStreams: View {
                 }
                 // Above each feed's column of choices; marked once a feed has
                 // one of the instance's streams.
-                ForEach(provider.feeds, id: \.self) { feed in
-                    Color.clear
-                        .frame(width: 48, height: 48)
-                        .accessibilityElement()
-                        .accessibilityLabel(feed)
+                ForEach(provider.feeds) { feed in
+                    ZStack {
+                        if feed.selected {
+                            Text(pickerText(line: .feedSelectedMark).render())
+                                .font(.caption2)
+                                .foregroundStyle(Palette.outline)
+                                .frame(width: 18, height: 18)
+                                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Palette.outline) }
+                        }
+                    }
+                    .frame(width: 48, height: 48)
+                    .accessibilityElement()
+                    .accessibilityLabel(feed.label)
                 }
             }
             .padding(.leading, 12)
-            Text(pickerText(line: .noConfiguredStreams).render())
-                .font(.caption)
-                .padding(.leading, 24)
+            if provider.streams.isEmpty {
+                Text(pickerText(line: .noConfiguredStreams).render())
+                    .font(.caption)
+                    .padding(.leading, 24)
+            }
+            ForEach(provider.streams) { stream in
+                StreamRow(stream: stream) { assign(stream, $0, $1) }
+            }
         }
+    }
+}
+
+/// A configured stream with a checkbox for each feed.
+private struct StreamRow: View {
+    let stream: PickerState.Stream
+    let assign: (FeedSide, Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(stream.title)
+                    .font(.headline)
+                ForEach(stream.lines, id: \.self) { Text($0).font(.caption) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ForEach(stream.feeds) { feed in
+                Button {
+                    assign(feed.side, !feed.selected)
+                } label: {
+                    Image(systemName: feed.selected ? "checkmark.square.fill" : "square")
+                        .font(.title2)
+                        .frame(width: 48, height: 48)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(feed.label)
+                .accessibilityAddTraits(feed.selected ? [.isToggle, .isSelected] : .isToggle)
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.vertical, 4)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.leading, 24)
     }
 }

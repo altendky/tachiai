@@ -10,6 +10,7 @@
 //! runs and pair offset sessions, and pass what they observe; the core picks
 //! what is shown and the text functions word it.
 
+mod av_player_quality;
 mod controls;
 mod layout;
 mod lines;
@@ -20,6 +21,7 @@ mod status;
 mod stream_removed;
 mod transport;
 
+pub use av_player_quality::*;
 pub use controls::*;
 pub use layout::*;
 pub use lines::*;

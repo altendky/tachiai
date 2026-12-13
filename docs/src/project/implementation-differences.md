@@ -375,13 +375,13 @@ so that its Back and edge swipe return to the list first, as Android's Back does
 Routes button is disabled, and its menu has no Screen sharing or Developer
 tools, because those pages do not exist there yet. ABEMA's row does not open, and no
 ABEMA instance can be added. A Twitch provider's page has no Connection or text
-settings, and its streams are reordered from their menu, not by dragging. Its
-viewer has
-no frame text or Setup pages, its Playback status and Quality are disabled, a
-live feed goes back only as far as the provider's own playlist, also for a
-Timing step, which builds no further delay, and a failed feed is retried only by
-hand. These
-are temporary gaps of an unfinished app
+settings, and its streams are reordered from their menu, not by dragging
+([#1652](https://github.com/altendky/tachiai/issues/1652)). Its viewer has
+no frame text or Setup pages, its Quality is disabled, a live feed goes back
+only as far as the provider's own playlist, also for a Timing step, which builds
+no further delay, marks on a live feed are not found again by a later viewer,
+which applies the offset in seconds, and a failed feed is retried only by hand.
+These are temporary gaps of an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
 differences. Stored records follow
 Android's `AndroidPrivateSecretStore`, with each key as a Keychain item instead

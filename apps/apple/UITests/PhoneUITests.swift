@@ -76,5 +76,78 @@ final class PhoneUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.buttons["Watch"].waitForExistence(timeout: 5))
     }
+
+    /// Two copies of the test replay, opened without Watch, which stays
+    /// disabled until streams can be chosen.
+    @MainActor
+    func testTheViewerPlaysTwoFeeds() throws {
+        let replay = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../TestMedia/replay.mp4").standardizedFileURL
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "dark", "-test-viewer", replay.path]
+        app.launch()
+
+        // Both feeds play by themselves, in landscape. Pausing keeps the
+        // controls shown.
+        let pause = app.buttons["Pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 30))
+        pause.tap()
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
+        let window = app.windows.firstMatch
+        func turned(landscape: Bool) -> Bool {
+            for _ in 0..<50 where (window.frame.width > window.frame.height) != landscape { usleep(100_000) }
+            return (window.frame.width > window.frame.height) == landscape
+        }
+        XCTAssertTrue(turned(landscape: true))
+        XCTAssertFalse(app.buttons["Timing"].isEnabled)
+        _ = try capture(app, "Viewer, landscape")
+
+        func feed(_ side: String) -> XCUIElement {
+            app.buttons["\(side) · Twitch · Test \(side) feed; tap floating feed to swap, drag to move"]
+        }
+        XCTAssertGreaterThan(feed("A").frame.width, feed("B").frame.width)
+        feed("B").tap()
+        XCTAssertGreaterThan(feed("B").frame.width, feed("A").frame.width)
+        let placed = feed("A").frame
+        feed("A").press(
+            forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6)))
+        XCTAssertLessThan(feed("A").frame.minX, placed.minX)
+
+        app.buttons["Audio"].tap()
+        XCTAssertTrue(app.staticTexts["Audio controls"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.sliders["Overall mix volume"].exists)
+        app.buttons["Mute B · Twitch · Test B"].tap()
+        XCTAssertTrue(app.buttons["Unmute B · Twitch · Test B"].waitForExistence(timeout: 5))
+        _ = try capture(app, "Viewer, audio")
+        app.buttons["Back to playback controls"].tap()
+
+        app.buttons["More"].tap()
+        let portrait = app.buttons["Portrait / stacked layout"]
+        XCTAssertTrue(portrait.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Quality"].isEnabled)
+        _ = try capture(app, "Viewer, menu")
+        portrait.tap()
+        XCTAssertTrue(turned(landscape: false))
+        XCTAssertEqual(feed("A").frame.width, feed("B").frame.width, accuracy: 1)
+        XCTAssertLessThan(feed("A").frame.minY, feed("B").frame.minY)
+        _ = try capture(app, "Viewer, portrait")
+
+        // Stopping asks first.
+        app.buttons["Stop playback"].tap()
+        let keep = app.alerts.buttons["Keep watching"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        _ = try capture(app, "Viewer, stop")
+        keep.tap()
+        app.buttons["Play"].tap()
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+
+        // The background stops it and says so.
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(app.staticTexts["Playback stopped while the app was in the background."].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Watch"].isEnabled)
+        _ = try capture(app, "Viewer, stopped")
+    }
 }
 #endif

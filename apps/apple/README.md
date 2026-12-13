@@ -5,8 +5,9 @@ SwiftUI applications for iPhone/iPad (`Tachiai-iOS`) and Apple TV
 slices ([#1607](https://github.com/altendky/tachiai/issues/1607)) with Android's
 UX and iOS's own controls
 ([UX-030](../../docs/src/project/ux-variations.md)). So far it has the streams
-screen without any streams and the Open-source licenses pages; Routes and
-Providers are disabled until their pages exist. The Apple TV app has no product
+screen without any streams, the viewer, and the Open-source licenses pages;
+Routes and Providers are disabled until their pages exist, and Watch until a
+stream can be chosen. The Apple TV app has no product
 screens: its single screen is a build and loading check, not the common Tachiai
 UX.
 
@@ -14,7 +15,8 @@ UX.
 | --- | --- |
 | `Sources/`, `UITests/` | Both apps' and their UI tests' sources. The project uses these folders as they are, so adding a file needs no project edit |
 | `Phone/` | The iPhone and iPad app's screens, used the same way |
-| `TachiaiHost/` | A Swift package for host code that needs no UI framework, media or web view: the renderer for the core's text, the encrypted record storage and what the screens show, with their unit tests |
+| `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, what the screens show, and playback, with their unit tests |
+| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)); no app contains them |
 | `build/core/apple/TachiaiCore` (generated) | A Swift package with the core's bindings as the module `TachiaiCore`, the Rust library they match, and the conformance vectors' texts for the host's tests |
 
 The core's `Text` is its own type. In the apps a plain `Text` is SwiftUI's, by
@@ -56,6 +58,44 @@ the record. Only an absent file means that nothing is stored.
 The iPhone Simulator's Keychain refuses the unsigned apps CI builds, so the
 unit tests use a stand-in for it. The app reads the saved provider setup and
 writes nothing yet.
+
+## Playback
+
+`TachiaiHost/Sources/TachiaiHost/Playback/` plays one or two feeds as Android
+does; the shared core decides the steps, failures, layout, controls and words.
+
+| Type | What it does |
+| --- | --- |
+| `FeedPlayer`, `FeedSession` | One feed's player, and the feed from its source to its player. Readings may arrive later than they are asked for, so a web view can be a player too. `AVFeedPlayer` is AVPlayer's |
+| `TwitchPlayback` | Resolves a chosen Twitch stream to its media address |
+| `Watch` | The feeds from Watch until playback stops |
+| `ViewerModel` | What the viewer shows. `Phone/ViewerScreen.swift` measures and draws it |
+
+Watch needs two things that the Providers page and stream selection will
+supply ([#1604](https://github.com/altendky/tachiai/issues/1604)): the
+`ChosenStreams`, and a `TwitchAccess` that gives a connected account's token.
+`Viewing.twitch` takes both. There is no playback without an account.
+
+No address or token is logged or shown. `FeedMedia`, `TwitchToken` and the
+requests and answers print only their type's name, and a player's failure
+passes on error domains and codes, never their texts.
+
+The tests play this repository's own clips from `TestMedia/`, a test pattern
+with beeps made with FFmpeg 9.0.2. `LiveServer` serves the live one to AVPlayer
+as a moving window of one-second segments on the loopback interface:
+
+```sh
+video='-c:v libx264 -profile:v baseline -preset veryslow -crf 40 -pix_fmt yuv420p'
+sound='sine=frequency=440:beep_factor=2:sample_rate=22050'
+ffmpeg -f lavfi -i testsrc2=size=160x90:rate=10:duration=48 -f lavfi -i $sound:duration=48 \
+  -map_metadata -1 $video -g 10 -keyint_min 10 -sc_threshold 0 -c:a aac -b:a 16k -ac 1 \
+  -f hls -hls_time 1 -hls_list_size 0 -hls_flags single_file -hls_segment_filename live.mpegts live.m3u8
+ffmpeg -f lavfi -i testsrc2=size=160x90:rate=5:duration=60 -f lavfi -i $sound:duration=60 \
+  $video -g 25 -c:a aac -b:a 12k -ac 1 -movflags +faststart -fflags +bitexact -map_metadata -1 replay.mp4
+```
+
+The app's Debug builds take `-test-viewer <path>` to open the viewer on two
+copies of a replay file, which the UI test uses.
 
 ## Continuous integration
 

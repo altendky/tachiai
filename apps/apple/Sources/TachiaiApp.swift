@@ -7,6 +7,10 @@ typealias Text = SwiftUI.Text
 
 @main
 struct TachiaiApp: App {
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor private var delegate: PhoneDelegate
+    #endif
+
     var body: some Scene {
         WindowGroup {
             #if os(iOS)

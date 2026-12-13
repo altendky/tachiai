@@ -21,7 +21,7 @@ mod route_hosts;
 mod scrub;
 mod strict;
 mod text;
-mod time;
+pub(crate) mod time;
 mod twitch;
 mod url;
 mod xml;

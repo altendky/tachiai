@@ -6,17 +6,21 @@
 mod clear_key;
 mod dash_retention;
 mod hls_admission;
+mod hls_gateway;
 mod hls_recorder;
 mod live_cache;
 mod live_cache_index;
+mod live_gateway;
 mod liveness;
 mod tuning;
 
 pub use clear_key::*;
 pub use dash_retention::*;
 pub use hls_admission::*;
+pub use hls_gateway::*;
 pub use hls_recorder::*;
 pub use live_cache::*;
 pub use live_cache_index::*;
+pub use live_gateway::*;
 pub use liveness::*;
 pub use tuning::*;

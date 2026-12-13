@@ -656,6 +656,7 @@ follow its buffer policy and playlist admission.
 | Player tuning | `native_player_tuning` (buffer durations, the live target range and catch-up speeds, the rewritten playlist cap, the DRM keepalive, playback budgets and the media setup limit), `quality_track_of_format`, `quality_format_limits`, `quality_codec_of_codecs` (a codecs string, for the web's players, #1495) | `BoundedNativePlayer.kt`, `BoundedNativeDashPlayer.kt`, `NativePlaybackBudget.kt`, `BoundedMediaDataSource.kt`, `NativePlayerQuality.kt` |
 | Buffering (#1497) | `player_buffer_policy` (media kept ahead, to start and after a rebuffer; `native_player_tuning`'s buffer durations come from it) | `NativePlaybackBudget.kt` through `native_player_tuning`; the web Twitch player and the ABEMA provider frame's player (`player-buffer.ts`, the frame receiving the policy from the app) |
 | Playlist admission (#1497) | `hls_playlist_admission` (a playlist starts `#EXTM3U` and asks for no key but `METHOD=NONE`) | `BoundedNativePlayer.kt`'s playlist parser and `NativePlaybackBudget.kt` (`unencryptedHls`); the web Twitch transport (`twitch-shaka-transport.ts`), which fails the feed with unsupported media as Android does |
+| Live gateway (#1630) | `live_gateway_playlist` (with `hls_playlist_references` and `hls_replace_references`), `live_gateway_listing`, `live_gateway_retry_ms`, `live_gateway_feed_failure`, `live_gateway_speed_add`, `live_gateway_peak_bit_rate`, `live_cache_available_bytes`, `LiveCacheOperation::MemoryWarning` and their records | none: Media3 asks Android's own data source; `LiveGateway.swift` on the iPhone resolves references, makes the requests and holds the segments |
 
 ## Failure journal
 
@@ -2547,7 +2548,8 @@ and rates:
 
 AVPlayer keeps asking for a live playlist that is refused while it plays. It
 plays what it has, waits, and reports the failure about 30 seconds after the
-first refusal. Still unconfirmed anywhere is what a lost
+first refusal. A live feed played through the app's gateway (#1630) fails at the
+refusal instead, as on Android. Still unconfirmed anywhere is what a lost
 connection and a refused key report, and a device needs to repeat what the
 Simulators showed.
 

@@ -150,10 +150,11 @@ public final class AVFeedPlayer: FeedPlayer {
         let now = raw
         let sample = avPlayerSample(reading: now)
         let plan = planned(sample?.seekContext)
-        guard let targetMs = plan.movesToMs, let positionMs = sample?.positionMs else { return plan }
+        guard let targetMs = plan.movesToMs, let positionMs = sample?.positionMs, let nowS = now.currentTimeS
+        else { return plan }
         // The sample's positions count from its window's start, so the move is
         // the same on AVPlayer's own timeline.
-        let target = now.currentTimeS + Double(targetMs - positionMs) / 1000
+        let target = nowS + Double(targetMs - positionMs) / 1000
         seeks += 1
         ended = false
         player.seek(

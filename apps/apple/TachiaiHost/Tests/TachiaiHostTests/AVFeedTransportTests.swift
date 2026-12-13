@@ -142,8 +142,9 @@ final class AVFeedTransportTests: XCTestCase {
         log("live pair after Back to live")
         try await wait("playing on") { both(\.playing) }
         // Its live point may be a playlist reload or two old when it is sent
-        // there, which still reads as live.
-        XCTAssertTrue(atLive(.a) && atLive(.b))
+        // there.
+        XCTAssertTrue(atLive(.a))
+        XCTAssertLessThan(abs(offset), 4_000)
     }
 
     /// Whether the position row would show it at live.

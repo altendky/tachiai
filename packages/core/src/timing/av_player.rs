@@ -102,13 +102,15 @@ impl AvPlayerReading {
             })
     }
 
-    /// A live playhead before the oldest point that can be sought.
+    /// A live playhead before the oldest point that can be sought. An empty
+    /// range is no window to fall behind: AVPlayer gives one, at the end of
+    /// what it knew, once the playlist stays refused.
     pub(crate) fn behind_live_window(&self) -> bool {
         self.duration().is_none()
             && self
                 .current_time_s
                 .zip(self.span())
-                .is_some_and(|(time, span)| time < span.start_s)
+                .is_some_and(|(time, span)| time < span.start_s && span.start_s < span.end_s)
     }
 
     /// Where the footage loaded around the playhead ends.

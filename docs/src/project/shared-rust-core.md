@@ -2501,7 +2501,7 @@ domains and codes without text, URL or user info:
 - An `AVError` for protected or unauthorized content, an unauthorized app, or
   a content key request that failed or was cancelled is the license failure.
 - A live playhead before the oldest seekable point fell behind the live
-  window, as the web reads Shaka's seek range.
+  window, as the web reads Shaka's seek range. An empty range is no window.
 - `NSURLErrorDomain` gives the I/O categories Media3 has: a timeout, a failed
   connection (with the TLS failures, which Media3 also counts there), and any
   other as unspecified. A request App Transport Security refused is no
@@ -2536,8 +2536,9 @@ and rates:
 - A paused player's rate is 0, so its speed is the default rate it will play
   at. AVPlayer reports no advertisement stitched into a playlist.
 
-A live playlist that is refused while playing is no item failure: AVPlayer plays
-what it has and then waits. Still unconfirmed anywhere is what a lost
+AVPlayer keeps asking for a live playlist that is refused while it plays. It
+plays what it has, waits, and reports the failure about 30 seconds after the
+first refusal. Still unconfirmed anywhere is what a lost
 connection and a refused key report, and a device needs to repeat what the
 Simulators showed.
 

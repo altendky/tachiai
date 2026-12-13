@@ -916,6 +916,52 @@
       }
     },
     {
+      "name": "a live playlist refused until its window is gone",
+      "input": {
+        "errors": [
+          {
+            "domain": "NSURLErrorDomain",
+            "code": -1100
+          },
+          {
+            "domain": "CoreMediaErrorDomain",
+            "code": -12938
+          }
+        ],
+        "reading": {
+          "status": "failed",
+          "control": "playing",
+          "currentTimeS": 159.8,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 160.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false
+        }
+      },
+      "expected": {
+        "event": "httpRejected",
+        "category": null,
+        "httpStatus": 404
+      }
+    },
+    {
       "name": "a live playhead at the oldest seekable point",
       "input": {
         "errors": [

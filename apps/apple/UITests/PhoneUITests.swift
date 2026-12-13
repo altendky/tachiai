@@ -13,15 +13,17 @@ final class PhoneUITests: XCTestCase {
         return app
     }
 
-    /// Keeps a screenshot with the results and returns its mean brightness,
+    /// Keeps a screenshot of the screen, which is also right in landscape where
+    /// the app's own is cut off, with the results and returns its mean brightness,
     /// from 0 to 255.
     @MainActor
     private func capture(_ app: XCUIApplication, _ name: String) throws -> UInt8 {
-        let screenshot = app.screenshot()
+        let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+        print("SHOTSIZE \(name) \(screenshot.image.size) \(screenshot.image.imageOrientation.rawValue)")
         let size = CGSize(width: screenshot.image.size.width * 0.8, height: screenshot.image.size.height * 0.8)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

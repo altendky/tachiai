@@ -198,8 +198,8 @@ final class ViewerModelTests: XCTestCase {
         let viewer = FakeViewer.playingPair()
         XCTAssertEqual(
             viewer.model.controls.menu.map(\.title),
-            ["Playback status", "Quality", "Portrait / stacked layout", "Swap primary feed", "Stop both"])
-        XCTAssertEqual(viewer.model.controls.menu.map(\.enabled), [false, false, true, true, true])
+            ["Start over", "Playback status", "Quality", "Portrait / stacked layout", "Swap primary feed", "Stop both"])
+        XCTAssertEqual(viewer.model.controls.menu.map(\.enabled), [true, false, false, true, true, true])
 
         let single = FakeViewer(a: nil, b: .twitch(title: "One"))
         XCTAssertEqual(single.model.controls.menu.map(\.title),

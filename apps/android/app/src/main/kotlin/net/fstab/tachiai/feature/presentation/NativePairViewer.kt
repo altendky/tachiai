@@ -103,6 +103,7 @@ import net.fstab.tachiai.core.viewerNavigation
 import net.fstab.tachiai.core.viewerScrubNext
 import net.fstab.tachiai.core.viewerTransportNext
 import net.fstab.tachiai.core.viewerTransportNoticeText
+import net.fstab.tachiai.core.viewerTransportSettling
 import net.fstab.tachiai.core.viewerTransportShownMs
 import net.fstab.tachiai.core.viewerTransportMode
 import net.fstab.tachiai.core.viewerTransportOffer
@@ -650,13 +651,12 @@ internal class NativePairViewer(
     // A skip settles while this viewer's pair skip holds both feeds, and until
     // the moved feeds stop buffering at their new position. A single feed seeks
     // without a hold, so a second skip during that buffering would otherwise be
-    // refused as unavailable (#660). Bounded like the pair hold.
-    private fun skipSettling(): Boolean {
-        if (SystemClock.uptimeMillis() - skipStartedMs >= SKIP_SETTLE_LIMIT_MS) return false
-        return playbackBusy() || selectedMembers().any { member ->
+    // refused as unavailable (#660). The shared core bounds it like the pair
+    // hold (#1623).
+    private fun moveSettling(): Boolean = viewerTransportSettling(transportState, SystemClock.uptimeMillis() - skipStartedMs,
+        playbackBusy(), selectedMembers().any { member ->
             member != null && runCatching { member.timingSnapshot() }.getOrNull()?.state == Player.STATE_BUFFERING
-        }
-    }
+        })
     private fun skipDispatched(movedMs: Long?) {
         skipStartedMs = SystemClock.uptimeMillis(); transportNext(ViewerTransportEvent.Moved(movedMs))
     }
@@ -667,7 +667,6 @@ internal class NativePairViewer(
         update.notice?.let { showNotice(viewerTransportNoticeText(it).render()) }
         return update.action
     }
-    private fun moveSettling(): Boolean = transportState.skipInFlight && skipSettling()
     private fun TransportTarget.core() = ViewerTransportTarget(positionMs, durationMs, live, anyLive)
     private fun TransportTarget.bar() = ViewerTransportBar(side.core(), core())
     private fun ViewerTransportBar.native() =
@@ -2032,7 +2031,3 @@ private const val STOP_KEY = "Stop"
 private val INTERACTION = viewerInteraction()
 private const val OVERLAY_SCRIM = 0x99000000.toInt() // Black at 60%.
 private const val OVERLAY_TEXT = 0xFFE8ECEE.toInt()
-
-// A skip's settling (a pair hold, or a feed buffering at its new position)
-// stops queuing further presses after this long, like the pair hold.
-private val SKIP_SETTLE_LIMIT_MS: Long = net.fstab.tachiai.core.timingConstants().settleLimitMs

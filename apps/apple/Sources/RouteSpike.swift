@@ -433,39 +433,48 @@ final class RouteSpikeModel: ObservableObject {
 
     /// Two web videos on two routes to two peers, beside the direct AVPlayer.
     /// Both ask for the same host names, so only the route decides which peer
-    /// answers; the form in each path shows whose request it was.
+    /// answers; the form in each path shows whose request it was. WebKit on iOS
+    /// pauses a playing web video when another one with sound starts, so the
+    /// two start muted and sound is added a step at a time. A page's clock can
+    /// run on without media, so each step also records what each peer served.
     private func twoCase(_ first: SpikePeer) async {
         let name = "two routes"
         begin(name)
         do {
             let second = try await SpikePeer.start(domain: first.domain)
-            first.peer.reset()
             sentinel?.sentinel.reset()
             let leases = [try await SpikeLease.open(first), try await SpikeLease.open(second)]
             let views = leases.map { makeWeb($0) }
             let base = first.domain.isEmpty ? RouteSpikeSource.origin : RouteSpikeSource.originServer(in: first.domain)
+
+            func step(_ label: String, seconds: Int) async {
+                first.peer.reset()
+                second.peer.reset()
+                let before = [await webState(views[0]), await webState(views[1])]
+                try? await Task.sleep(for: .seconds(seconds))
+                for index in 0..<2 {
+                    let after = await webState(views[index])
+                    note("\(name), \(label): web \(index + 1) moved \(shortSeconds(after.time - before[index].time)) s, \(after.line)")
+                }
+                note("\(name), \(label): peer 1 \(first.report()) | peer 2 \(second.report()) | direct requests \(directRequests()); direct \(directLine())")
+            }
+
             for (index, form) in ["abs-one", "abs-two"].enumerated() {
                 guard await loadPage(views[index]) else { throw RouteSpikeFailure(stage: "page \(index + 1)") }
+                _ = await script(views[index], "return setMuted(true)")
                 _ = await script(views[index], "return start(source)", ["source": "\(base)/\(form)/master.m3u8"])
             }
-            try? await Task.sleep(for: .seconds(25))
-            var states = [await webState(views[0]), await webState(views[1])]
-            note("\(name): web 1 \(states[0].line) | web 2 \(states[1].line) | direct \(directLine())")
-            note("\(name): peer 1 \(first.report())")
-            note("\(name): peer 2 \(second.report())")
-
-            first.peer.reset()
-            second.peer.reset()
+            await step("both muted", seconds: 30)
+            _ = await script(views[0], "return setMuted(false)")
+            await step("web 1 audible", seconds: 20)
+            _ = await script(views[1], "return setMuted(false)")
+            await step("both audible", seconds: 20)
+            for view in views {
+                _ = await script(view, "setMuted(true); return play()")
+            }
+            await step("both muted again", seconds: 20)
             _ = await leases[0].close()
-            try? await Task.sleep(for: .seconds(30))
-            let held = states[1].time
-            states = [await webState(views[0]), await webState(views[1])]
-            let one = states[0].time
-            try? await Task.sleep(for: .seconds(5))
-            let halted = abs(await webState(views[0]).time - one) < 0.5
-            note("\(name): route 1 stopped: web 1 \(halted ? "HALTED" : "STILL ADVANCING"), web 2 moved \(shortSeconds(states[1].time - held)) s, direct \(directLine())")
-            note("\(name): after stop: web 1 \(states[0].line) | web 2 \(states[1].line)")
-            note("\(name): after stop: peer 1 \(first.report()) | peer 2 \(second.report()) | direct requests \(directRequests())")
+            await step("route 1 stopped", seconds: 40)
             _ = await leases[1].close()
             await second.close()
         } catch {
@@ -580,7 +589,7 @@ final class RouteSpikeModel: ObservableObject {
     }
 
     private static func writeTone(hertz: Double, seconds: Double) throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("route-spike-tone.caf")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("route-spike-tone.wav")
         guard let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(44100 * seconds)),
               let samples = buffer.floatChannelData?[0]

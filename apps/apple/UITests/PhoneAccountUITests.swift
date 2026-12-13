@@ -12,6 +12,17 @@ final class PhoneAccountUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+        let size = CGSize(width: screenshot.image.size.width * 0.8, height: screenshot.image.size.height * 0.8)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let small = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.5) { _ in
+            screenshot.image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        var text = Substring(small.base64EncodedString())
+        while !text.isEmpty {
+            print("SHOT|\(name)|\(text.prefix(3_000))")
+            text = text.dropFirst(3_000)
+        }
         return screenshot
     }
 

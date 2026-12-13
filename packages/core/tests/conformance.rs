@@ -448,6 +448,7 @@ functions! {
     playback_health_journal_decode(text) -> Result;
     media_retry_delay_ms(request, outcome, failed_attempts);
     media_retry_gave_up_reason(outcome);
+    live_stream_missing(outcome, live);
     media_retry_table();
     media_response_admission(check);
     media_attempt_outcome(failure, http_status, bytes_loaded);

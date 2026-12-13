@@ -20,8 +20,8 @@ use crate::export;
 use crate::feed::{
     FeedFailure, FeedFailureLatchEvent, FeedFailureLatchSlot, FeedFailureReason,
     MediaAttemptOutcome, MediaRetryRequest, PlayerFailure, PlayerFailureCategory,
-    ProviderMediaEvent, feed_failure_http_status, feed_failure_latch_apply, media_retry_delay_ms,
-    media_retry_gave_up_reason, provider_media_failure_reason,
+    ProviderMediaEvent, feed_failure_http_status, feed_failure_latch_apply, live_stream_missing,
+    media_retry_delay_ms, media_retry_gave_up_reason, provider_media_failure_reason,
 };
 use crate::provider::time::rfc3339_epoch_ms;
 use crate::timing::{HlsTimelineSample, MAX_TIMELINE_SAMPLES};
@@ -189,7 +189,11 @@ pub fn live_gateway_feed_failure(failure: LiveGatewayFailure) -> FeedFailure {
     }
     events.push(FeedFailureLatchEvent::RememberPlayerFailure {
         player: Some(PlayerFailure {
-            category: PlayerFailureCategory::IoUnspecified,
+            category: if live_stream_missing(outcome(failure), true) {
+                PlayerFailureCategory::LiveStreamMissing
+            } else {
+                PlayerFailureCategory::IoUnspecified
+            },
             code: None,
         }),
     });

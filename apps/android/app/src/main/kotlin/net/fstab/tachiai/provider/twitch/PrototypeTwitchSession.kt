@@ -135,7 +135,7 @@ internal class PrototypeTwitchSession(
                 else -> Unit
             }
         }, rememberTerminal = ::rememberTerminal,
-        rememberGaveUp = { outcome -> if (!closed.get() && active()) firstFailure.rememberMediaGaveUp(outcome) })
+        rememberGaveUp = { outcome -> if (!closed.get() && active()) firstFailure.rememberMediaGaveUp(outcome, live = !replay) })
 
     override fun prepare(budget: NativePlaybackBudget) {
         check(started.compareAndSet(false, true))

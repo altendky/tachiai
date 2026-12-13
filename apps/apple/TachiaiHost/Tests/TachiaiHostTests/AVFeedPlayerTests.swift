@@ -254,7 +254,7 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(began), 8)
     }
 
-    /// Android's feed does not say either that a live playlist is missing.
+    /// Says what Android's feed does when a live playlist is gone (#1639).
     func testAMissingLiveStreamThroughTheGateway() async throws {
         server = try LiveServer()
         let source = try await server.start()
@@ -263,8 +263,11 @@ final class AVFeedPlayerTests: XCTestCase {
         player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway))
         let end = Date().addingTimeInterval(20)
         while player.failure == nil, Date() < end { try await Task.sleep(for: .milliseconds(100)) }
-        XCTAssertEqual(player.failure?.reason, .playerFailed)
-        XCTAssertNil(player.failure?.httpStatus)
+        let failure = try XCTUnwrap(player.failure)
+        XCTAssertEqual(
+            feedFailureText(message: feedFailureMessage(failure: failure, viewer: true, checkedAtEpochMs: nil)).render(),
+            "The stream could not be found. A live channel may be offline. HTTP 404.")
+        XCTAssertEqual(feedRecoveryAction(failure: failure), .retry)
     }
 
     // MARK: Failures

@@ -31,7 +31,7 @@
       "expected": {
         "httpStatus": null,
         "player": {
-          "category": "ioUnspecified",
+          "category": "liveStreamMissing",
           "code": null
         },
         "reason": "playerFailed",

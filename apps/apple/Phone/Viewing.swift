@@ -10,11 +10,17 @@ struct Viewing {
     let open: @MainActor (ChosenStream) -> any FeedSession
     /// Where a replay's seek previews come from, if it has any.
     var previews: (ChosenStream) -> (any ScrubPreviewSource)? = { _ in nil }
-    /// Where the pair's offset and the replays' positions are kept.
-    var memory: (any ViewingMemory)?
+
+    /// The streams chosen on the streams screen.
+    static func chosen(_ streams: ChosenStreams, access: any TwitchAccess) -> Viewing {
+        #if DEBUG
+        if let path = testAccounts { return playing(path, for: streams) }
+        #endif
+        return twitch(streams, access: access)
+    }
 
     /// Twitch streams, with the tokens of the accounts connected in Providers.
-    static func twitch(_ streams: ChosenStreams, access: any TwitchAccess, memory: any ViewingMemory) -> Viewing {
+    static func twitch(_ streams: ChosenStreams, access: any TwitchAccess) -> Viewing {
         let twitch = TwitchPlayback(access: access, exchange: TwitchConnection())
         return Viewing(
             streams: streams,
@@ -22,13 +28,12 @@ struct Viewing {
                 MediaFeedSession(
                     resolve: { () async throws(FeedRefusal) in try await twitch.media(for: stream) },
                     authorized: { await twitch.connected(stream) }, makePlayer: AVFeedPlayer.init)
-            }, previews: { TwitchScrubPreviews($0, exchange: TwitchConnection(), files: PublicDownloads()) },
-            memory: memory)
+            }, previews: { TwitchScrubPreviews($0, exchange: TwitchConnection(), files: PublicDownloads()) })
     }
 
     /// Its viewer, which ends by giving `finished` the line the streams screen
-    /// shows.
-    func viewer(finished: @escaping (String?) -> Void) -> ViewerModel {
+    /// shows. `memory` keeps the pair's offset and the replays' positions.
+    func viewer(memory: any ViewingMemory, finished: @escaping (String?) -> Void) -> ViewerModel {
         let start = ContinuousClock.now
         let clock: () -> Int64 = { Int64((ContinuousClock.now - start) / .milliseconds(1)) }
         let model = ViewerModel(
@@ -44,14 +49,22 @@ extension Viewing {
     /// The two feeds a UI test asks for with `-test-viewer <path>`, both
     /// playing the replay at that path.
     static let test = UserDefaults.standard.string(forKey: "test-viewer").map { path in
-        func stream(_ title: String) -> ChosenStream {
+        func stream(_ title: String, video: String) -> ChosenStream {
             ChosenStream(
                 instance: "test", provider: providerDisplayNames(name: "Twitch", service: .twitch), title: title,
                 feed: PickerFeed(
-                    stream: 0, resource: CatalogResourceKey(provider: "twitch", kind: "video", identity: "1", intent: "VIDEO"),
+                    stream: 0, resource: CatalogResourceKey(provider: "twitch", kind: "video", identity: video, intent: "VIDEO"),
                     playback: .twitchVideo, kind: .replay, collection: nil, episodeTitle: nil))
         }
-        return Viewing(streams: ChosenStreams(a: stream("Test A"), b: stream("Test B"))!) { _ in
+        return playing(path, for: ChosenStreams(a: stream("Test A", video: "1"), b: stream("Test B", video: "2"))!)
+    }
+
+    /// The replay that stands in for every stream when a UI test asks for
+    /// accounts that reach no provider, with `-test-accounts <path>`.
+    static let testAccounts = UserDefaults.standard.string(forKey: "test-accounts")
+
+    private static func playing(_ path: String, for streams: ChosenStreams) -> Viewing {
+        Viewing(streams: streams) { _ in
             MediaFeedSession(
                 resolve: { () async throws(FeedRefusal) in FeedMedia(address: URL(filePath: path), kind: .replay) },
                 authorized: { true }, makePlayer: AVFeedPlayer.init)

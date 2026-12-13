@@ -1,0 +1,62 @@
+import Foundation
+import TachiaiCore
+
+/// The app's Twitch accounts, one for each provider instance: playback and
+/// the Providers pages share them, so their requests take turns.
+public actor TwitchAccounts: TwitchAccess {
+    private let records: RecordStore
+    private let exchange: any TwitchOAuthExchange
+    private let clock: AccountClock
+    private let policy: TwitchUpkeepPolicy
+    private var accounts: [String: TwitchAccount] = [:]
+    private var foreground = false
+
+    public init(records: RecordStore, exchange: any TwitchOAuthExchange) {
+        self.init(records: records, exchange: exchange, clock: .device, policy: TwitchUpkeepPolicy())
+    }
+
+    init(records: RecordStore, exchange: any TwitchOAuthExchange, clock: AccountClock, policy: TwitchUpkeepPolicy) {
+        self.records = records
+        self.exchange = exchange
+        self.clock = clock
+        self.policy = policy
+    }
+
+    func account(_ instance: String) -> TwitchAccount {
+        if let account = accounts[instance] { return account }
+        let account = TwitchAccount(
+            grants: TwitchGrantStore(instance: instance, records: records, wallMs: clock.wallMs), exchange: exchange,
+            clock: clock, policy: policy, foreground: foreground)
+        accounts[instance] = account
+        return account
+    }
+
+    /// Whether the app is on screen. Away, no account is checked.
+    public func setForeground(_ value: Bool) async {
+        foreground = value
+        for account in accounts.values { await account.setForeground(value) }
+    }
+
+    /// Only an instance that uses the phone's own network connects: there is
+    /// no other route here yet.
+    func usable(_ instance: String) async -> Bool {
+        guard let registry = try? await records.providers() else { return false }
+        guard let saved = registry.instances.first(where: { $0.id == instance }) else { return false }
+        return saved.service == .twitch && saved.routes.first == .system
+    }
+
+    public func token(for instance: String, refused: TwitchToken?) async throws(TwitchAccessRefusal) -> TwitchToken {
+        try await token(for: instance, refused: refused, playback: true)
+    }
+
+    func token(
+        for instance: String, refused: TwitchToken?, playback: Bool
+    ) async throws(TwitchAccessRefusal) -> TwitchToken {
+        guard await usable(instance) else { throw TwitchAccessRefusal(.loginUnavailable) }
+        return try await account(instance).token(refused: refused, playback: playback)
+    }
+
+    public func connected(_ instance: String) async -> Bool {
+        await account(instance).connected()
+    }
+}

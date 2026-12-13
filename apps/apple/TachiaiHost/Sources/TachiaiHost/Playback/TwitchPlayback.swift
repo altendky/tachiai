@@ -70,7 +70,11 @@ public struct TwitchAnswer: Sendable, Redacted {
 /// Twitch gave no answer: the connection, TLS or a time limit failed, or the
 /// answer redirected elsewhere.
 public struct TwitchUnanswered: Error {
-    public init() {}
+    /// The request did not reach Twitch, or its connection broke.
+    let unreached: Bool
+
+    public init() { self.init(unreached: false) }
+    init(unreached: Bool) { self.unreached = unreached }
 }
 
 /// Sends requests to Twitch.
@@ -166,42 +170,21 @@ public actor TwitchPlayback {
         twitchCatalogFeedFailureReason(failure: failure, transport: nil)
     }
 
-    /// One Helix read. Which answers are repeated, and once with a new token,
-    /// is the core's.
     private func helix<Page>(
-        _ query: TwitchHelixQuery, instance: String, read: (Int32, String) throws -> Page
+        _ query: TwitchHelixQuery, instance: String, read: @Sendable (Int32, String) throws -> Page
     ) async throws(FeedRefusal) -> Page {
-        guard let url = twitchHelixUrl(query: query) else { throw FeedRefusal(catalogReason(.invalidInput)) }
-        var retries = TwitchHelixRetries(refreshed: false, retriedService: false)
-        var token = try await token(for: instance)
-        while true {
-            guard let headers = revealTwitchHelixHeaders(accessToken: token.reveal()) else {
-                throw FeedRefusal(.loginRejected)
-            }
-            let answer = try await send(
-                TwitchRequest(
-                    api: .helix, url: url, body: nil, headers: headers,
-                    answerBytes: Int(twitchHelixLimits().responseBytes)))
-            let now = wallMs()
-            let plan = twitchHelixStatusPlan(
-                operation: twitchHelixOperation(query: query), status: answer.status,
-                retryAtMs: answer.status == 429 ? twitchHelixRetryAtMs(resetHeader: answer.rateReset, nowWallMs: now) : nil,
-                retries: retries, nowWallMs: now)
-            switch plan {
-            case .read:
-                guard let body = answer.body, let page = try? read(answer.status, body) else {
-                    throw FeedRefusal(catalogReason(.temporary))
-                }
-                return page
-            case .refresh:
-                token = try await self.token(for: instance, refused: token)
-                retries.refreshed = true
-            case .retry(let afterMs):
-                do { try await Task.sleep(for: .milliseconds(afterMs)) } catch { throw refusal(.cancelled) }
-                retries.retriedService = true
+        do {
+            return try await TwitchHelix(access: access, exchange: exchange, wallMs: wallMs)
+                .read(query, instance: instance, read)
+        } catch {
+            switch error {
+            case .access(let access): throw refusal(access.step, httpStatus: access.httpStatus)
+            case .unanswered: throw refusal(.networkFailed)
+            case .cancelled: throw refusal(.cancelled)
             case .failed(let failure, let retryAtMs):
                 if failure == .rateLimited {
-                    gates[instance] = catalogRetryGateDeadline(previous: gates[instance], retryAtMs: retryAtMs, nowWallMs: now)
+                    gates[instance] = catalogRetryGateDeadline(
+                        previous: gates[instance], retryAtMs: retryAtMs, nowWallMs: wallMs())
                 }
                 throw FeedRefusal(catalogReason(failure))
             }

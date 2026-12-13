@@ -22,6 +22,10 @@ use super::twitch_device::{
 };
 use super::twitch_section::TwitchSignInProgress;
 
+/// How long polls that do not reach Twitch are repeated, from the first one's
+/// start.
+const UNREACHED_MS: i64 = 30_000;
+
 /// When a sign-in event happened, as the host sees it.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -78,6 +82,9 @@ pub struct TwitchSignInState {
     /// then.
     pub started_ms: i64,
     pub started_pauses: i64,
+    /// When the first of the polls that did not reach Twitch started, until
+    /// one is answered or the app leaves the foreground.
+    pub unreached_since_ms: Option<i64>,
     /// A granted token's stated expiry, and the deadline for accepting it.
     pub token_deadline_ms: Option<i64>,
     pub acceptance_deadline_ms: i64,
@@ -95,6 +102,7 @@ impl Default for TwitchSignInState {
             next_poll_ms: None,
             started_ms: 0,
             started_pauses: 0,
+            unreached_since_ms: None,
             token_deadline_ms: None,
             acceptance_deadline_ms: 0,
         }
@@ -129,6 +137,11 @@ pub enum TwitchSignInEvent {
     /// A poll got no answer. `held`: the host did not send it because the
     /// app had left the foreground.
     PollUnanswered { at: TwitchSignInMoment, held: bool },
+    /// A poll did not reach Twitch, or its connection broke: sent instead of
+    /// `PollUnanswered` by a host whose network may come back later than the
+    /// app does (the iPhone). Another poll follows at the interval, for 30
+    /// seconds from the start of the first such poll.
+    PollUnreached { at: TwitchSignInMoment },
     /// A granted token's answer parsed, with its stated lifetime (`None`:
     /// none stated).
     Token {
@@ -164,7 +177,7 @@ pub enum TwitchSignInAction {
     ShowActivation,
     /// Wait until `until_ms`, then send `Tick`.
     Wait { until_ms: i64 },
-    /// Poll, then send `PollAnswer` or `PollUnanswered`.
+    /// Poll, then send `PollAnswer`, `PollUnanswered` or `PollUnreached`.
     Poll,
     /// Read the granted token's answer, then send `Token` or `Failed`.
     ReadToken,
@@ -296,6 +309,9 @@ impl Step<'_> {
         let deadline = self.state.deadline_ms;
         match self.ready(at, Some(deadline), TwitchSignInProgress::Waiting) {
             Ready::Go => {
+                if at.pauses != self.state.started_pauses {
+                    self.state.unreached_since_ms = None;
+                }
                 self.state.started_ms = at.now_ms;
                 self.state.started_pauses = at.pauses;
                 self.state.stage = TwitchSignInStage::Polling;
@@ -377,6 +393,7 @@ impl Step<'_> {
                 error,
                 message,
             } if stage == S::Polling => {
+                self.state.unreached_since_ms = None;
                 if at.now_ms >= self.state.deadline_ms {
                     return self.expired();
                 }
@@ -405,6 +422,18 @@ impl Step<'_> {
                     return self.end(auth(TwitchAuthFailure::Network));
                 }
                 self.publish(TwitchSignInProgress::Paused);
+                self.wait(at)
+            }
+            E::PollUnreached { at } if stage == S::Polling => {
+                let since = *self
+                    .state
+                    .unreached_since_ms
+                    .get_or_insert(self.state.started_ms);
+                if self.interrupted(at, false) {
+                    self.publish(TwitchSignInProgress::Paused);
+                } else if at.now_ms.saturating_sub(since) >= UNREACHED_MS {
+                    return self.end(auth(TwitchAuthFailure::Network));
+                }
                 self.wait(at)
             }
             E::Token { at, lifetime_ms } if stage == S::Granted => {
@@ -681,6 +710,48 @@ mod tests {
         assert_eq!(
             last.progress,
             vec![TwitchSignInProgress::Paused, TwitchSignInProgress::Waiting]
+        );
+    }
+
+    #[test]
+    fn a_poll_that_did_not_reach_twitch_is_repeated_for_30_seconds() {
+        use TwitchSignInAction as A;
+        use TwitchSignInEvent as E;
+        let polling = vec![
+            E::Start { at: at(0) },
+            E::DeviceCode {
+                at: at(0),
+                status: 200,
+                timing: timing(),
+            },
+            E::Tick { at: at(0) },
+            E::Tick { at: at(5_000) },
+            E::PollUnreached { at: at(5_100) },
+            E::Tick { at: at(10_100) },
+        ];
+        // Each repeat's token has the whole acceptance budget.
+        let mut accepted = polling.clone();
+        accepted.extend([
+            granted(39_000),
+            E::Token {
+                at: at(39_000),
+                lifetime_ms: None,
+            },
+        ]);
+        let applied = twitch_sign_in_apply(None, accepted);
+        assert_eq!(applied.state.acceptance_deadline_ms, 40_100);
+        assert_eq!(applied.outcomes.last().unwrap().action, A::Validate);
+        let mut ended = polling;
+        ended.push(E::PollUnreached { at: at(35_000) });
+        assert_eq!(
+            actions(ended)[4..],
+            [
+                A::Wait { until_ms: 10_100 },
+                A::Poll,
+                A::Ended {
+                    failure: Some(auth(TwitchAuthFailure::Network))
+                }
+            ]
         );
     }
 

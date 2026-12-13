@@ -366,19 +366,35 @@ surfaces.
 ## Other implementations
 
 The iPhone/iPad app, in `apps/apple` (its `README.md` describes the parts), has
-the streams screen without any streams, the viewer, and the Open-source
-licenses pages. Its Routes, Providers and Watch buttons are disabled, and its
-menu has no Screen sharing or Developer tools, because those pages do not exist
-there yet. Its viewer has no frame text or Setup pages, its Timing, Playback
-status and Quality are disabled, a replay opens at its start instead of where
-it was left, a live feed goes back only as far as the provider's own playlist,
-and a failed feed is retried only by hand. These
+the streams screen, the Providers list, a Twitch provider's page with its
+account and Add link, the viewer, and the Open-source licenses pages. Its
+Routes button is disabled, and its menu has no Screen sharing or Developer
+tools, because those pages do not exist there yet. Providers cannot be added,
+deleted, renamed or reordered, and ABEMA's row does not open. A Twitch
+provider's page has no name editing, Connection, text settings or Find streams,
+and its streams are reordered from their menu, not by dragging. Its viewer has
+no frame text or Setup pages, its Playback status and Quality are disabled, a
+live feed goes back only as far as the provider's own playlist, also for a
+Timing step, which builds no further delay, and a failed feed is retried only by
+hand. These
 are temporary gaps of an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
 differences. Stored records follow
 Android's `AndroidPrivateSecretStore`, with each key as a Keychain item instead
 of an Android Keystore key: the app itself can read it, where Android's never
-leaves the Keystore.
+leaves the Keystore. A write also refuses to replace a record whose key is gone.
+
+One process owns an instance's Twitch account there, so its checks, Connect and
+Forget take turns in memory, where Android also locks a file against its other
+processes. It passes Android's inputs to `twitch_upkeep_apply`: the same time
+limit, no revocation of a leftover token at a check, and a Forget whose cleared
+record keeps its token until it is revoked. Leaving the app stops a check as on
+Android, so a refresh already sent then needs reconnecting
+([#1618](https://github.com/altendky/tachiai/issues/1618)). Android's Cancel also
+stops a check's request. Here the request goes on, and the next check waits for
+its answer. A sign-in whose polls cannot reach Twitch goes on polling at
+Twitch's interval for up to 30 seconds (`TwitchSignInEvent::PollUnreached`),
+where Android's ends.
 
 It plays a feed with AVPlayer, where Android uses Media3. AVPlayer is
 given the media's address and fetches everything itself, so the core admits

@@ -43,9 +43,9 @@ final class PhoneUITests: XCTestCase {
             for feed in ["A", "B"] {
                 XCTAssertTrue(app.descendants(matching: .any)["Twitch: no stream selected for feed \(feed)"].exists)
             }
-            for action in ["Routes", "Providers", "Watch"] {
+            for (action, enabled) in [("Routes", false), ("Providers", true), ("Watch", false)] {
                 XCTAssertTrue(app.buttons[action].exists, action)
-                XCTAssertFalse(app.buttons[action].isEnabled, action)
+                XCTAssertEqual(app.buttons[action].isEnabled, enabled, action)
             }
             let brightness = try capture(app, "Streams, \(dark ? "dark" : "light")")
             if dark { XCTAssertLessThan(brightness, 80) } else { XCTAssertGreaterThan(brightness, 180) }
@@ -79,7 +79,7 @@ final class PhoneUITests: XCTestCase {
     }
 
     /// Two copies of the test replay, opened without Watch, which stays
-    /// disabled until streams can be chosen.
+    /// disabled without a chosen stream.
     @MainActor
     func testTheViewerPlaysTwoFeeds() throws {
         let replay = URL(filePath: #filePath).deletingLastPathComponent()
@@ -100,7 +100,6 @@ final class PhoneUITests: XCTestCase {
             return (window.frame.width > window.frame.height) == landscape
         }
         XCTAssertTrue(turned(landscape: true))
-        XCTAssertFalse(app.buttons["Timing"].isEnabled)
         _ = try capture(app, "Viewer, landscape")
 
         // The bar follows the feed in front; the pair moves together.
@@ -142,6 +141,23 @@ final class PhoneUITests: XCTestCase {
         XCTAssertTrue(startOver.waitForExistence(timeout: 5))
         startOver.tap()
         XCTAssertTrue(at(0...3, bar("A")))
+
+        // Timing: a step moves the feeds apart and becomes the saved offset.
+        app.buttons["Timing"].tap()
+        let step = app.buttons["Advance A · Twitch · Test A by 5 s relative to B · Twitch · Test B"]
+        XCTAssertTrue(step.waitForExistence(timeout: 5))
+        _ = try capture(app, "Viewer, timing")
+        step.tap()
+        XCTAssertTrue(at(5...8, bar("A")))
+        XCTAssertTrue(app.buttons["Pair offset for A · Twitch · Test A and B · Twitch · Test B: Offset: On"]
+            .waitForExistence(timeout: 5))
+        let mark = app.buttons["Mark matching event in feed A · Twitch · Test A"]
+        XCTAssertTrue(mark.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        mark.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'A marked. Mark B'")).firstMatch
+            .waitForExistence(timeout: 5))
+        _ = try capture(app, "Viewer, timing, marked")
+        app.buttons["Back to playback controls"].tap()
 
         func feed(_ side: String) -> XCUIElement {
             app.buttons["\(side) · Twitch · Test \(side) feed; tap floating feed to swap, drag to move"]

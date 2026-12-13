@@ -6,6 +6,7 @@ import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.core.TwitchSessionEvent
 import net.fstab.tachiai.core.TwitchValidationProof
 import net.fstab.tachiai.core.twitchAdmissionDeadlineMs
+import net.fstab.tachiai.core.twitchMaintenanceAttempted
 import net.fstab.tachiai.core.twitchMaintenanceDueMs
 import net.fstab.tachiai.core.twitchMaintenanceRetryAtMs
 import net.fstab.tachiai.provider.twitch.TWITCH_ACCOUNT_POLICY
@@ -387,10 +388,10 @@ internal class TwitchCatalogMaintenanceCoordinator(
         val previous = timerProof
         if (previous != null && validated < previous.validated) return
         val next = TimerProof(grant, validated, deadline)
-        // A finite durable bound may not move after positive same-pair
-        // validation. Do not spin on that unchanged short expiry.
-        if (previous?.attempted == true && previous.origin.sameAs(next.origin) && deadline <= previous.deadline)
-            next.attempted = true
+        // The shared core's rule: a finite durable bound may not move after
+        // positive same-pair validation, so one attempt is enough for it.
+        next.attempted = previous != null &&
+            twitchMaintenanceAttempted(previous.attempted, previous.origin.sameAs(next.origin), previous.deadline, deadline)
         timerProof = next
     }
 

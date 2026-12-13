@@ -808,6 +808,7 @@ functions! {
     twitch_sign_in_outcome_text(failure);
     twitch_sign_in_progress_text(progress);
     twitch_maintenance_due_ms(validated_ms, deadline_ms);
+    twitch_maintenance_attempted(attempted, same_pair, previous_deadline_ms, deadline_ms);
     twitch_maintenance_retry_at_ms(now_ms);
     twitch_token_response(response);
     twitch_validation_deadline_ms(started_ms, provider_deadline_ms);
@@ -818,6 +819,8 @@ functions! {
     twitch_session_outcome(event);
     twitch_validation_answer(status, body, expected_user_id);
     reveal_twitch_token_answer(status, body);
+    reveal_twitch_device_challenge(status, body);
+    twitch_device_poll_fields(status, body);
     // Provider responses (#991).
     abema_channels(body_text) -> Result;
     abema_playback_window(text, expected_uri, require_expiry, wall_ms);

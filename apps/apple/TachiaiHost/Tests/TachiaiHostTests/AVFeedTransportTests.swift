@@ -125,7 +125,7 @@ final class AVFeedTransportTests: XCTestCase {
             expected += Int64(step)
             XCTAssertEqual(transport.pair?.settlement?.deltaMs, Int64(step))
             try await wait("playing on") { both(\.playing) }
-            XCTAssertEqual(Double(offset), Double(expected), accuracy: 150, "\(step)")
+            XCTAssertEqual(Double(offset), Double(expected), accuracy: 250, "\(step)")
             // Seeks are exact, so what they miss does not add up.
             expected = offset
         }

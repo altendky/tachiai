@@ -86,7 +86,9 @@ pub enum TwitchUpkeepOperation {
     /// held. `keeps_token`: the cleared record keeps that token until then
     /// (Android). Otherwise nothing of it is stored and the host holds the
     /// record's tokens in memory (web and desktop), where a cleared record
-    /// counts as no account and could not be cleared again.
+    /// counts as no account and could not be cleared again. The host must
+    /// then give each token once: after the two a record can hold, the
+    /// Forget ends with its revocation unconfirmed.
     Forget { keeps_token: bool },
 }
 
@@ -186,6 +188,9 @@ pub struct TwitchUpkeepState {
     /// Connect and Forget: Twitch confirmed the revocation, or none was
     /// needed.
     pub revocation_confirmed: bool,
+    /// How many of a Forget's tokens the host holds in memory were asked to
+    /// be revoked.
+    pub revocations: i64,
 }
 
 impl Default for TwitchUpkeepState {
@@ -210,6 +215,7 @@ impl Default for TwitchUpkeepState {
             after: None,
             replaced: false,
             revocation_confirmed: true,
+            revocations: 0,
         }
     }
 }
@@ -354,6 +360,10 @@ pub struct TwitchUpkeepApplied {
     pub state: TwitchUpkeepState,
     pub actions: Vec<TwitchUpkeepAction>,
 }
+
+/// The access tokens one record can hold: its pair's, and one awaiting
+/// revocation.
+const RECORD_TOKENS: i64 = 2;
 
 const EXPIRED: TwitchUpkeepEnd = TwitchUpkeepEnd::Failed {
     event: TwitchSessionEvent::Expired,
@@ -926,7 +936,12 @@ impl TwitchUpkeepState {
                 event: TwitchSessionEvent::StorageFailed { client_mismatch },
             }),
             E::Retiring { held } if self.stage == S::ReadingRetiring => {
-                if held {
+                if held && self.revocations >= RECORD_TOKENS {
+                    // Only a host that names the same token again, such as
+                    // one whose cleared record does keep it, gets here.
+                    self.revocation_confirmed = false;
+                    self.retired()
+                } else if held {
                     self.act(S::Revoking, A::Revoke)
                 } else {
                     self.retired()
@@ -938,6 +953,7 @@ impl TwitchUpkeepState {
                     && self.operation == (TwitchUpkeepOperation::Forget { keeps_token: false }) =>
             {
                 self.revocation_confirmed &= confirmed;
+                self.revocations += 1;
                 self.read_retiring()
             }
             E::Revoked { confirmed } if self.stage == S::Revoking => {
@@ -1491,6 +1507,42 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A host that forgets with `keeps_token: false` but keeps the token in
+    /// its cleared record names it again after each revocation.
+    #[test]
+    fn a_forget_whose_token_never_goes_ends_unconfirmed() {
+        let at = World::new(Stored::None).at();
+        let start = E::Start {
+            at,
+            operation: TwitchUpkeepOperation::Forget { keeps_token: false },
+        };
+        let mut applied = twitch_upkeep_apply(None, vec![start, E::Saved { at }]);
+        let mut revocations = 0;
+        loop {
+            let event = match applied.actions.last() {
+                Some(A::ReadRetiring) => E::Retiring { held: true },
+                Some(A::Revoke) => {
+                    revocations += 1;
+                    assert!(revocations < 10);
+                    E::Revoked { confirmed: true }
+                }
+                other => {
+                    assert_eq!(
+                        other,
+                        Some(&A::Ended {
+                            end: TwitchUpkeepEnd::Replaced {
+                                revocation_confirmed: false
+                            }
+                        })
+                    );
+                    break;
+                }
+            };
+            applied = twitch_upkeep_apply(Some(applied.state), vec![event]);
+        }
+        assert_eq!(revocations, 2);
     }
 
     #[test]

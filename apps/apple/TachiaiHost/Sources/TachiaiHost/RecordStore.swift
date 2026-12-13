@@ -26,6 +26,16 @@ public struct Record: Sendable {
     public static let pairOffsets = Record("model-pair-offsets", limit: documentByteLimits().pairOffsets)
     public static let replayPositions = Record("model-replay-positions", limit: documentByteLimits().replayPositions)
     public static let routeInventory = Record("model-route-inventory", limit: documentByteLimits().routeInventory)
+
+    /// One provider instance's configured streams.
+    static func streamList(_ instance: String) -> Record {
+        Record("model-stream-list-\(instance)", limit: documentByteLimits().streamList)
+    }
+
+    /// One instance's Twitch account.
+    static func twitchGrant(_ instance: String) -> Record {
+        Record("model-twitch-grant-\(instance)", limit: documentByteLimits().twitchGrant)
+    }
 }
 
 /// Why a record could not be read or written. It says nothing about the
@@ -62,6 +72,9 @@ public actor RecordStore {
 
     private let directory: URL
     private let keys: any RecordKeys
+    /// The records whose clearing began, also when its mark could not be
+    /// written.
+    private var clearings: Set<String> = []
 
     public init(directory: URL, keys: any RecordKeys) {
         self.directory = directory
@@ -126,6 +139,7 @@ public actor RecordStore {
             defer { try? handle.close() }
             try handle.synchronize()
             guard rename(temporary.path, file(record).path) == 0 else { throw RecordError.fileUnavailable }
+            try syncDirectory()
         }
     }
 
@@ -139,11 +153,36 @@ public actor RecordStore {
         try keys.delete(record.name)
     }
 
+    /// Whether `record` is marked as being cleared. The mark is a file of its
+    /// own, so it holds when the record cannot be written or read. If the mark
+    /// itself cannot be written, it holds until the app ends.
+    func clearing(_ record: Record) -> Bool {
+        clearings.contains(record.name) || FileManager.default.fileExists(atPath: clearingFile(record).path)
+    }
+
+    /// Marks `record` as being cleared, or as cleared.
+    func setClearing(_ record: Record, _ clearing: Bool) throws(RecordError) {
+        if clearing { clearings.insert(record.name) }
+        try files {
+            let mark = clearingFile(record)
+            if clearing {
+                try prepareDirectory()
+                try Data().write(to: mark, options: Self.protection)
+                try syncDirectory()
+            } else if FileManager.default.fileExists(atPath: mark.path) {
+                try FileManager.default.removeItem(at: mark)
+                try syncDirectory()
+            }
+        }
+        if !clearing { clearings.remove(record.name) }
+    }
+
     // Readable from the first unlock after a restart, as the keys are.
     private static let protection: Data.WritingOptions = .completeFileProtectionUntilFirstUserAuthentication
 
     private func file(_ record: Record) -> URL { directory.appendingPathComponent("\(record.name).enc") }
     private func temporaryFile(_ record: Record) -> URL { directory.appendingPathComponent("\(record.name).enc.new") }
+    private func clearingFile(_ record: Record) -> URL { directory.appendingPathComponent("\(record.name).clearing") }
     // Ties a file to its name: one record's file cannot stand in for another's.
     private func binding(_ record: Record) -> Data { Data("net.fstab.tachiai:\(record.name):v1".utf8) }
 
@@ -171,6 +210,19 @@ public actor RecordStore {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try directory.setResourceValues(values)
+    }
+
+    // Until the directory is on disk too, a power loss may bring an earlier
+    // file back, and with it a refresh token already used.
+    private func syncDirectory() throws {
+        let descriptor = open(directory.path, O_RDONLY)
+        guard descriptor >= 0 else { throw RecordError.fileUnavailable }
+        defer { close(descriptor) }
+        #if canImport(Darwin)
+        // `fsync` alone may leave the change in the drive's own cache.
+        if fcntl(descriptor, F_FULLFSYNC) == 0 { return }
+        #endif
+        guard fsync(descriptor) == 0 else { throw RecordError.fileUnavailable }
     }
 
     private func files<T>(_ operation: () throws -> T) throws(RecordError) -> T {

@@ -1042,6 +1042,55 @@ test('a pair skip whose feed is still playing once held moves neither and plays 
   await playing(page);
 });
 
+// Play takes over a held Timing step or move, as Android's NativeMixedPair.play
+// (#1599). A feed whose position never moves keeps the step from settling
+// while both feeds are ready.
+test('Play during a Timing step, marked alignment or skip cancels it and plays (#1599)', async ({ page }) => {
+  await watch(page); await playing(page);
+  for (const kind of ['nudge', 'align', 'skip'] as const) {
+    const result = await page.evaluate(async kind => {
+      const pair = window.pair, videos = [pair.slots.A.current!.video, pair.slots.B.current!.video];
+      for (const video of videos) {
+        const position = video.currentTime;
+        Object.defineProperty(video, 'currentTime', { configurable: true, get: () => position, set: () => {} });
+      }
+      try {
+        const before = pair.observe().requestedAdjustmentMs;
+        const pending = kind === 'skip' ? void pair.skip(1000) : (pair as any).adjust(kind, 1000) as Promise<string>;
+        const held = pair.observe();
+        const played = pair.play(), taken = pair.observe();
+        const outcome = await played, step = await pending, state = pair.observe();
+        return { held: [held.busy || held.holding, held.feeds.A?.paused, held.feeds.B?.paused], taken: taken.busy || taken.holding,
+          outcome, step, status: pair.lastPlayStatus, desired: state.desiredPlaying, paused: [state.feeds.A?.paused, state.feeds.B?.paused],
+          busy: state.busy || state.holding, added: state.requestedAdjustmentMs - before, valid: state.adjustmentValid, results: state.results };
+      } finally { for (const video of videos) delete (video as any).currentTime; }
+    }, kind);
+    expect(result, kind).toEqual({ held: [true, true, true], taken: false, outcome: 'completed', step: kind === 'skip' ? undefined : 'cancelled',
+      status: { kind: 'playRequested' }, desired: true, paused: [false, false], busy: false, added: kind === 'skip' ? 0 : 1000,
+      // A marked alignment's seeks may have moved either feed.
+      valid: kind === 'nudge', results: { A: 'completed', B: 'completed' } });
+    await playing(page);
+  }
+});
+
+test('Play while a canceled Timing step still seeks is not ready and leaves both paused, as on Android (#1599)', async ({ page }) => {
+  await watch(page); await playing(page);
+  const result = await page.evaluate(async () => {
+    const pair = window.pair, video = pair.slots.A.current!.video;
+    const pending = pair.advance('A', 1000);
+    Object.defineProperty(video, 'seeking', { configurable: true, get: () => true });
+    try {
+      const outcome = await pair.play(), step = await pending, state = pair.observe();
+      return { outcome, step, status: pair.lastPlayStatus, desired: state.desiredPlaying, busy: state.busy,
+        paused: [state.feeds.A?.paused, state.feeds.B?.paused] };
+    } finally { delete (video as any).seeking; }
+  });
+  expect(result).toEqual({ outcome: 'unavailable', step: 'cancelled', status: { kind: 'notReadyForPlay', scope: 'pair' }, desired: false,
+    busy: false, paused: [true, true] });
+  await page.evaluate(() => window.pair.play());
+  await playing(page);
+});
+
 test('Stop cancels pending timing without publishing an old adjustment into a new Watch', async ({ page }) => {
   await watch(page);
   await playing(page);

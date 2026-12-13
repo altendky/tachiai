@@ -44,13 +44,13 @@ final class AVFeedPlayerTests: XCTestCase {
         return "\(raw.status) \(raw.control) time \(shown(raw.currentTimeS)) duration \(shown(raw.durationS)) seekable "
             + "[\(spans(raw.seekable))] loaded [\(spans(raw.loaded))] date "
             + "\(raw.currentDateMs.map { String($0) } ?? "nil") keepUp \(raw.likelyToKeepUp) full \(raw.bufferFull) rate \(raw.rate) "
-            + "seeking \(raw.seeking) ended \(raw.ended) errors \(codes(player.player.currentItem?.error)) "
+            + "seeking \(raw.seeking) ended \(raw.ended) errors \(Self.codes(player.player.currentItem?.error as NSError?)) "
             + "failure \(player.failure.map { "\($0.reason) \(String(describing: $0.player))" } ?? "nil")"
     }
 
-    private func codes(_ error: (any Error)?) -> String {
+    private nonisolated static func codes(_ error: NSError?) -> String {
         var found: [String] = []
-        var next = error as NSError?
+        var next = error
         while let error = next {
             found.append("\(error.domain) \(error.code)")
             next = error.userInfo[NSUnderlyingErrorKey] as? NSError
@@ -179,22 +179,27 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertNil(player.failure)
     }
 
-    func testALiveStreamRefusedWhilePlayingWaits() async throws {
+    /// AVPlayer plays what it has, keeps asking, and gives up after about half
+    /// a minute.
+    func testALiveStreamRefusedWhilePlayingFails() async throws {
         server = try LiveServer()
         player = AVFeedPlayer(FeedMedia(address: try await server.start(), kind: .live))
         try await wait("ready") { sample?.ready == true }
+        let told = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: nil
+        ) { note in
+            print("AVPLAYER gave up: \(Self.codes(note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError))")
+        }
+        defer { NotificationCenter.default.removeObserver(told) }
         XCTAssertTrue(player.setPlaying(true))
         try await wait("playing") { sample?.playing == true }
         server.refuse(404)
         try await wait("running out") { player.reading.buffering }
-        for second in 0..<90 where player.failure == nil {
-            try await Task.sleep(for: .seconds(1))
-            if second % 10 == 0 {
-                log("live refused for \(second) s")
-                print("AVPLAYER error log \((player.player.currentItem?.errorLog()?.events ?? []).map { "\($0.errorDomain) \($0.errorStatusCode)" })")
-            }
-        }
-        log("live refused, at last")
+        let end = Date().addingTimeInterval(60)
+        while player.failure == nil, Date() < end { try await Task.sleep(for: .milliseconds(200)) }
+        log("live refused")
+        let failed = try XCTUnwrap(player.failure)
+        XCTAssertNotEqual(failed.player?.category, .behindLiveWindow)
     }
 
     // MARK: Failures

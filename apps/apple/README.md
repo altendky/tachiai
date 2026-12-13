@@ -132,7 +132,7 @@ Watch opens the viewer with the streams screen's `ChosenStreams` and the
 `TwitchAccounts` that give a connected account's token. There is no playback
 without an account.
 
-A feed is played through a `LiveGateway`, one for each feed, because
+A live feed is played through a `LiveGateway`, one for each feed, because
 AVPlayer gives the app no say in its requests. The gateway makes them after the
 core admitted each address, keeps the last minutes of a live feed's segments in
 memory for rewinding, and serves both to AVPlayer. It listens on 127.0.0.1 only, at a
@@ -140,7 +140,9 @@ random port and under a random path that only AVPlayer is given, and
 `Phone-Info.plist` allows AVPlayer to load from it over HTTP
 (`NSAllowsLocalNetworking`). It writes nothing to storage. Twitch streams with a
 key are refused; another provider's gateway can be allowed AES-128 keys, which
-only pass through memory (`HlsKeys`).
+only pass through memory (`HlsKeys`). It can serve a replay too, but a Twitch
+replay is still AVPlayer's own until the core admits the hosts it plays from
+([#1658](https://github.com/altendky/tachiai/issues/1658)).
 
 AVPlayer names none of a live playlist's segments, so the times marked in a live
 feed cannot be found again in a later viewer: the offset in seconds applies

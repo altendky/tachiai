@@ -285,8 +285,10 @@ What is retained:
   redirected. AVPlayer is given no address of the provider's: each playlist is
   written anew from the tags the core knows, and one with any other address left
   in it ends the feed. So does a Twitch playlist that asks for a key. The gateway
-  closes with the player. A replay goes through it as well, and nothing of it is
-  kept ([#1623](https://github.com/altendky/tachiai/issues/1623)).
+  closes with the player. A Twitch replay does not go through it yet: AVPlayer
+  makes those requests itself, the core admits only the first address, and App
+  Transport Security decides on the rest, including plain HTTP to local
+  addresses ([#1658](https://github.com/altendky/tachiai/issues/1658)).
 
   The gateway can also pass AES-128 HLS keys, which no feed uses yet. On
   2026-12-13 the user approved that for ABEMA's encrypted HLS on iPhone, in

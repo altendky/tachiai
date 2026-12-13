@@ -115,6 +115,8 @@ final class ViewerModelTests: XCTestCase {
         XCTAssertNil(viewer.model.panes[.a]?.action)
         viewer.session("One").player = FakePlayer()
         viewer.tick()
+        // It goes to where it was first.
+        viewer.tick()
         XCTAssertTrue(viewer.player("One").asked && viewer.player("Two").asked)
         XCTAssertEqual(viewer.opened.count, 3)
     }
@@ -222,6 +224,7 @@ final class ViewerModelTests: XCTestCase {
         viewer.tick()
         viewer.model.recover(.b)
         viewer.session("Two").player = FakePlayer()
+        viewer.tick()
         viewer.tick()
         XCTAssertEqual(viewer.player("Two").volumes.first, 0)
     }

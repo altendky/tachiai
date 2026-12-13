@@ -11,7 +11,7 @@ public final class ProviderPages {
     /// The Routes page.
     public let routes: RoutesModel
 
-    private let records: RecordStore
+    public let records: RecordStore
     private let exchange: any TwitchExchange
     private let wallMs: @Sendable () -> Int64
 

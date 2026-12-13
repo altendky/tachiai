@@ -18,16 +18,32 @@ struct FeedMove: Equatable {
     }
 }
 
-/// Play, Pause and the moves over the prepared feeds: the pair, or the one
-/// that is ready (Android's `PrototypePlaybackController`, `NativeMixedPair`
-/// and `NativeLiveRecovery`). The steps of each, their checks and the Status
-/// line are the core's (`playNext`, `pairMoveNext`, `liveCatchUpNext`,
+/// Play, Pause, the moves and Timing's adjustments over the prepared feeds:
+/// the pair, or the one that is ready (Android's
+/// `PrototypePlaybackController`, `NativeMixedPair` and `NativeLiveRecovery`).
+/// The steps of each, their checks and the Status line are the core's
+/// (`playNext`, `pairMoveNext`, `timingStepNext`, `liveCatchUpNext`,
 /// `transactionResumeNext`); this holds, seeks and plays, and reports what the
 /// players did.
 @MainActor
 final class FeedTransport {
+    /// Two attached feeds, until one of them comes or goes.
+    struct Pair {
+        let id: Int64
+        /// How much later A was asked to play relative to B, all together.
+        fileprivate(set) var requestedMs: Int64 = 0
+        /// Whether that still holds, as far as it can be known.
+        fileprivate(set) var requestedValid: Bool
+        /// The last adjustment that settled.
+        fileprivate(set) var settlement: TimingSettlement?
+        /// Counts what may have moved a feed.
+        fileprivate(set) var dispatches = 0
+    }
+
     /// What the feeds settle from, polled until they do.
     private enum Settling {
+        /// A Timing step, or an alignment.
+        case adjustment(TimingStepState)
         /// A pair's skip, Live or Start over, and the status it leaves.
         case move(PairMoveState, status: ViewerStatus)
         /// Back to live.
@@ -36,7 +52,11 @@ final class FeedTransport {
 
     private(set) var players: [FeedSide: any FeedPlayer] = [:]
     private(set) var status: ViewerStatus = .noPlayableFeeds
+    private(set) var pair: Pair?
+    /// What the last Play resumed from its oldest point, if anything.
+    private(set) var oldestResume: OldestResumePlan?
 
+    private var pairs: Int64 = 0
     private var settling: Settling?
     private var settlingSinceMs: Int64 = 0
     /// A step is being carried out.
@@ -78,6 +98,8 @@ final class FeedTransport {
     /// Ends what is settling, which then neither resumes nor reports.
     private func cancel() {
         generation += 1
+        // An alignment may have moved either feed already.
+        if case .adjustment(let state) = settling, case .align = state.kind { pair?.requestedValid = false }
         settling = nil
     }
 
@@ -88,6 +110,12 @@ final class FeedTransport {
         cancel()
         _ = players[side]?.setPlaying(false)
         players[side] = player
+        pair = nil
+        if mode == .pair {
+            pairs += 1
+            // Only the first pair starts where nothing was asked for yet.
+            pair = Pair(id: pairs, requestedValid: pairs == 1)
+        }
         status = viewerTransportModeStatus(mode: mode, playing: playingRequested)
     }
 
@@ -97,12 +125,14 @@ final class FeedTransport {
 
     private func play(admitted: () -> Bool, retire: ((FeedSide) -> Bool)?) -> Bool {
         var owned = players
+        oldestResume = nil
         func current() -> Bool { owned.count == players.count && owned.allSatisfy { players[$0] === $1 } }
         var update = playNext(
             state: nil,
             event: .start(mode: mode, admitted: admitted(), busy: settling != nil, checkLiveWindow: true, isolates: retire != nil))
         while true {
             if let line = update.status { status = line }
+            if let valid = update.adjustmentValid { pair?.requestedValid = valid }
             let event: PlayEvent
             switch update.action {
             case .cancelPending, .pause:
@@ -113,6 +143,8 @@ final class FeedTransport {
             case .admit:
                 event = .admitted(current: current(), admitted: admitted())
             case .seek(let side, let targetMs):
+                oldestResume = update.state.resumed
+                pair?.dispatches += 1
                 let plan = players[side]?.seek(toMs: targetMs) ?? .unavailable
                 event = .sought(outcome: plan.outcome, targetMs: plan.targetMs, current: current(), admitted: admitted())
             case .isolate(let side):
@@ -175,11 +207,13 @@ final class FeedTransport {
         defer { stepping = false }
         let before = status
         var owned = generation
-        // Timing's adjustments come with the Timing panel (#1623).
         var update = pairMoveNext(
             state: nil,
-            event: .start(movement: movement, feeds: samples, hold: hold, delayBuilding: false, adjustmentValid: true))
+            event: .start(
+                movement: movement, feeds: samples, hold: hold, delayBuilding: false,
+                adjustmentValid: pair?.requestedValid ?? true))
         while true {
+            if let valid = update.adjustmentValid { pair?.requestedValid = valid }
             let event: PairMoveEvent
             switch update.action {
             case .hold:
@@ -191,6 +225,7 @@ final class FeedTransport {
                     event = .lost
                     break
                 }
+                pair?.dispatches += 1
                 let plan = players[side]?.seek(toMs: targetMs) ?? .unavailable
                 event = rollback || generation == owned ? .sought(outcome: plan.outcome, targetMs: plan.targetMs) : .lost
             case .resumeUnmoved(let resume, let plan, let reason):
@@ -220,6 +255,66 @@ final class FeedTransport {
         }
     }
 
+    /// Moves feed A relative to feed B, both held until they are where they
+    /// were sent. AVPlayer keeps nothing of a live feed once its window moved
+    /// on, so no delay beyond the window is built (#618).
+    func adjust(_ kind: TimingStepKind) -> SeekOutcome {
+        let step = if case .align = kind { false } else { true }
+        guard pair != nil else {
+            status = step ? .timingUnpaired : .markUnpaired
+            return .unavailable
+        }
+        guard !busy else {
+            if step { status = .timingBusy }
+            return .unavailable
+        }
+        stepping = true
+        defer { stepping = false }
+        var owned = generation
+        var update = timingStepNext(
+            state: nil,
+            event: .start(
+                movement: kind, feeds: samples, requestedMs: pair?.requestedMs ?? 0,
+                adjustmentValid: pair?.requestedValid ?? false, delayBuild: false))
+        while true {
+            if let valid = update.adjustmentValid { pair?.requestedValid = valid }
+            let event: TimingStepEvent
+            switch update.action {
+            case .sample:
+                event = .sampled(feeds: samples, admitted: generation == owned)
+            case .hold:
+                let held = pause()
+                owned = generation
+                event = held ? .held(feeds: samples, admitted: true) : .holdRefused
+            case .readTarget(let side):
+                event = generation == owned ? .targetRead(sample: players[side]?.reading.sample, admitted: true) : .lost
+            case .seek(let side, let targetMs):
+                pair?.dispatches += 1
+                let plan = players[side]?.seek(toMs: targetMs) ?? .unavailable
+                event = generation == owned ? .sought(outcome: plan.outcome, targetMs: plan.targetMs) : .lost
+            case .settle(let result, let line, let requestedMs, let valid):
+                guard generation == owned else {
+                    event = .lost
+                    break
+                }
+                pair?.requestedMs = requestedMs
+                if let valid { pair?.requestedValid = valid }
+                status = line
+                settle(.adjustment(update.state), sinceMs: nowMs())
+                return result.outcome
+            case .finish(let outcome):
+                if !outcome.held || generation == owned {
+                    if outcome.held, outcome.pause { pause() }
+                    if let line = outcome.status { status = line }
+                }
+                return outcome.result.outcome
+            case .buildDelay, .settleRead, .settleWait, .resume, .settled:
+                return .unavailable
+            }
+            update = timingStepNext(state: update.state, event: event)
+        }
+    }
+
     /// Returns a live feed to its own live position, holding the other until
     /// it is there.
     func catchUp(_ side: FeedSide) {
@@ -242,6 +337,8 @@ final class FeedTransport {
         defer { stepping = false }
         let (owned, since) = (generation, settlingSinceMs)
         switch settling {
+        case .adjustment(let state):
+            settleAdjustment(state, owned: owned, sinceMs: since)
         case .move(let state, let before):
             settleMove(state, before: before, owned: owned, sinceMs: since)
         case .catchUp(let state):
@@ -289,6 +386,45 @@ final class FeedTransport {
         }
     }
 
+    private func settleAdjustment(_ state: TimingStepState, owned: Int, sinceMs: Int64) {
+        /// It is over, and moved A by `deltaMs` relative to B.
+        func settled(_ deltaMs: Int64) {
+            guard generation == owned else { return }
+            if let last = timingSettlement(last: pair?.settlement, deltaMs: deltaMs) { pair?.settlement = last }
+            settling = nil
+        }
+        var update = timingStepNext(state: state, event: .settlePoll(check: check(owned, sinceMs: sinceMs)))
+        while true {
+            switch update.action {
+            case .settleRead:
+                let feeds = samples
+                update = timingStepNext(
+                    state: update.state, event: .settleRead(feeds: feeds, replaced: [], check: check(owned, sinceMs: sinceMs)))
+            case .settleWait:
+                settle(.adjustment(update.state), sinceMs: sinceMs)
+                return
+            case .resume(let start, let line, let deltaMs):
+                status = line
+                resume(start, owned: owned, sinceMs: sinceMs, success: nil)
+                settled(deltaMs)
+                return
+            case .settled(let line, let deltaMs):
+                status = line
+                settled(deltaMs)
+                return
+            case .finish(let outcome):
+                guard generation == owned else { return }
+                if outcome.pause { pause() }
+                if let line = outcome.status { status = line }
+                settling = nil
+                return
+            case .sample, .hold, .buildDelay, .readTarget, .seek, .settle:
+                settling = nil
+                return
+            }
+        }
+    }
+
     /// Back to live's steps until it waits or is over.
     private func drive(_ first: LiveCatchUpUpdate, owned start: Int, sinceMs: Int64) {
         var owned = start
@@ -317,6 +453,8 @@ final class FeedTransport {
                 let held = !FeedSide.both.compactMap { players[$0]?.setPlaying(false) }.contains(false)
                 event = .held(held: held, check: check(owned, sinceMs: sinceMs))
             case .seekDefault(let side):
+                pair?.dispatches += 1
+                pair?.requestedValid = false
                 let plan = players[side]?.seekLiveDefault() ?? .unavailable
                 event = .soughtDefault(
                     plan: SeekReply(outcome: plan.outcome, targetMs: plan.targetMs), check: check(owned, sinceMs: sinceMs))

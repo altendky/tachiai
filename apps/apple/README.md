@@ -148,13 +148,20 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | `FeedPlayer`, `FeedSession` | One feed's player, and the feed from its source to its player. Readings may arrive later than they are asked for, so a web view can be a player too. `AVFeedPlayer` is AVPlayer's |
 | `TwitchPlayback` | Resolves a chosen Twitch stream to its media address |
 | `Watch` | The feeds from Watch until playback stops |
-| `FeedTransport` | Plays, pauses and moves the prepared feeds: skips, Live, Start over and Back to live |
-| `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`. `Phone/ViewerScreen.swift` measures and draws it |
+| `FeedTransport` | Plays, pauses and moves the prepared feeds: skips, Live, Start over, Back to live and Timing's adjustments |
+| `PairOffset` | The pair's offset: applied, undone, restored after a retry and saved. `WatchTiming.swift` carries it out on the feeds |
+| `WatchedPositions` | Where each replay was left, to resume there |
+| `ViewingMemory` | Where both are kept: the app's `RecordStore` |
+| `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`, its Timing panel in `ViewerTiming.swift`. `Phone/ViewerScreen.swift` measures and draws it |
 | `ScrubPreviewLoader` | The pictures shown while scrubbing a replay, from a `ScrubPreviewSource` such as `TwitchScrubPreviews` |
 
 Watch opens the viewer with the streams screen's `ChosenStreams` and the
 `TwitchAccounts` that give a connected account's token. There is no playback
 without an account.
+
+AVPlayer names none of a live playlist's segments, so the times marked in a live
+feed cannot be found again in a later viewer: the offset in seconds applies
+then, as in the browser. Replays are recognized by their length, as on Android.
 
 No address or token is logged or shown. `FeedMedia`, `TwitchToken` and the
 requests and answers print only their type's name, and a player's failure

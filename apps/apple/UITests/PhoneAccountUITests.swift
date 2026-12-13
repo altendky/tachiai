@@ -33,6 +33,89 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(field.waitForNonExistence(timeout: 10))
     }
 
+    /// Scrolls the page until `element` can be tapped.
+    @MainActor
+    private func reveal(_ element: XCUIElement, _ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<12 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(element.isHittable, file: file, line: line)
+    }
+
+    /// `element` comes to rest where it was.
+    @MainActor
+    private func stays(
+        _ element: XCUIElement, at place: CGFloat, _ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        for _ in 0..<10 where abs(element.frame.minY - place) > 2 { usleep(200_000) }
+        XCTAssertEqual(element.frame.minY, place, accuracy: 2, file: file, line: line)
+    }
+
+    /// Follows a channel to its videos and back, searches, and adds a video.
+    @MainActor
+    private func findStreams(_ app: XCUIApplication) {
+        let following = app.buttons["Following"]
+        reveal(following, app)
+        following.tap()
+        let channel = app.buttons["Browse MidnightSumo"]
+        XCTAssertTrue(channel.waitForExistence(timeout: 10))
+        XCTAssertTrue(channel.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        XCTAssertTrue(following.isSelected)
+        // Added by its link before.
+        XCTAssertEqual(app.buttons["Add MidnightSumo"].value as? String, "Already added")
+        _ = capture(app, "Find streams, Following")
+
+        channel.tap()
+        XCTAssertTrue(app.staticTexts["Videos from MidnightSumo"].waitForExistence(timeout: 10))
+        let video = app.buttons["Add Sumo day 1"]
+        XCTAssertTrue(video.waitForExistence(timeout: 10))
+        _ = capture(app, "Find streams, a channel's videos")
+        // Adding one makes the page above longer, and the rows stay in place.
+        let next = app.buttons["Add Sumo day 2"]
+        let before = next.frame.minY
+        video.tap()
+        let added = app.buttons.matching(NSPredicate(format: "label == 'Add Sumo day 1' AND value == 'Already added'")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 10))
+        stays(next, at: before, app)
+        // The second page is read on the way to the end.
+        reveal(app.buttons["Add Sumo day 25"], app)
+        XCTAssertTrue(app.staticTexts["No more items."].waitForExistence(timeout: 5))
+        _ = capture(app, "Find streams, the end")
+        let back = app.buttons["Back to Following"]
+        for _ in 0..<12 where !(back.exists && back.isHittable) { app.swipeDown() }
+        back.tap()
+        XCTAssertTrue(channel.waitForExistence(timeout: 10))
+        XCTAssertTrue(channel.isHittable)
+        _ = capture(app, "Find streams, back")
+
+        // Back returns to the same place further down, too.
+        let last = app.buttons["Browse Test channel 9"]
+        reveal(last, app)
+        let place = last.frame.minY
+        last.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Add Sumo day 3"].waitForExistence(timeout: 10))
+        // The bar's Back and the edge swipe return to the list, too.
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(last.waitForExistence(timeout: 10))
+        stays(last, at: place, app)
+        _ = capture(app, "Find streams, back further down")
+        last.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Add Sumo day 3"].waitForExistence(timeout: 10))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        XCTAssertTrue(last.waitForExistence(timeout: 10))
+        stays(last, at: place, app)
+        XCTAssertFalse(back.exists)
+
+        let search = app.textFields["Search streams"]
+        for _ in 0..<8 where !(search.exists && search.isHittable) { app.swipeDown() }
+        search.tap()
+        search.typeText("test\n")
+        XCTAssertTrue(app.staticTexts["Search results"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Browse Test channel"].waitForExistence(timeout: 10))
+        _ = capture(app, "Find streams, search")
+    }
+
     @MainActor
     func testConnectingAddingAndWatching() throws {
         let replay = URL(filePath: #filePath).deletingLastPathComponent()
@@ -70,17 +153,20 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Reconnect Twitch"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.buttons["Open Twitch activation"].exists)
         add("https://www.twitch.tv/midnightsumo", app)
-        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'MidnightSumo'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Browse videos for MidnightSumo"].waitForExistence(timeout: 10))
         _ = capture(app, "Twitch, connected")
+        findStreams(app)
 
-        // Back to the streams screen, which chooses and plays it.
+        // Back leaves the page from a search, as on Android: to the streams
+        // screen, which chooses and plays it.
         for _ in 0..<2 { app.navigationBars.buttons.firstMatch.tap() }
         let a = app.descendants(matching: .any)["Assign MidnightSumo to feed A"]
         XCTAssertTrue(a.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Watch"].isEnabled)
         a.tap()
-        app.descendants(matching: .any)["Assign MidnightSumo to feed B"].tap()
+        let b = app.descendants(matching: .any)["Assign Sumo day 1 to feed B"]
+        reveal(b, app)
+        b.tap()
         XCTAssertTrue(app.buttons["Watch"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["Twitch: a stream is selected for feed A"].exists)
         _ = capture(app, "Streams, chosen")

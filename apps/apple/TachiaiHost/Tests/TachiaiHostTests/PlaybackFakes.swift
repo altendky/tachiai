@@ -197,20 +197,23 @@ actor FakeMemory: ViewingMemory {
     func forgetReplayPositions(_ keys: [String]) { positions.removeAll { keys.contains($0.item) } }
 }
 
-/// Answers Twitch's requests from a script and records them.
+/// Answers Twitch's requests from a script and records them. A path with
+/// answers of its own takes those in turn and repeats its last.
 actor FakeTwitch: TwitchAccess, TwitchExchange {
     enum Step {
-        case answer(Int32, String, rateReset: String? = nil)
+        case answer(Int32, String, rateReset: String? = nil, contentType: String? = "application/json")
         case unanswered
     }
 
     private(set) var sent: [(url: String, authorization: String?)] = []
     private(set) var asked: [TwitchToken?] = []
     private var steps: [Step]
+    private var paths: [String: [Step]]
     private let refusal: TwitchAccessRefusal?
 
-    init(_ steps: [Step], refusal: TwitchAccessRefusal? = nil) {
+    init(_ steps: [Step], paths: [String: [Step]] = [:], refusal: TwitchAccessRefusal? = nil) {
         self.steps = steps
+        self.paths = paths
         self.refusal = refusal
     }
 
@@ -224,16 +227,40 @@ actor FakeTwitch: TwitchAccess, TwitchExchange {
 
     func send(_ request: TwitchRequest) async throws(TwitchUnanswered) -> TwitchAnswer {
         sent.append((request.url, request.headers.first { $0.name == "Authorization" }?.value))
-        guard !steps.isEmpty, case .answer(let status, let body, let reset) = steps.removeFirst() else {
+        guard let step = step(request), case .answer(let status, let body, let reset, let contentType) = step else {
             throw TwitchUnanswered()
         }
-        return TwitchAnswer(status: status, body: body, rateReset: reset)
+        return TwitchAnswer(status: status, body: body, rateReset: reset, contentType: contentType)
+    }
+
+    private func step(_ request: TwitchRequest) -> Step? {
+        var path = URLComponents(string: request.url)?.path ?? ""
+        let sentinel = twitchContinueWatchingPolicy().sentinelToken
+        if request.headers.contains(where: { $0.value.hasSuffix(sentinel) }) { path = Self.sentinel }
+        guard let own = paths[path], let first = own.first else { return steps.isEmpty ? nil : steps.removeFirst() }
+        if own.count > 1 { paths[path]?.removeFirst() }
+        return first
+    }
+
+    func answer(_ path: String, _ steps: [Step]) { paths[path] = steps }
+    /// The requests to `path`, as their queries.
+    func queries(_ path: String) -> [[URLQueryItem]] {
+        sent.compactMap { URLComponents(string: $0.url) }.filter { $0.path == path }.map { $0.queryItems ?? [] }
     }
 
     func more(_ steps: [Step]) { self.steps += steps }
 
+    /// What Twitch answers Continue watching's made-up token.
+    static let sentinel = "sentinel"
+    /// An account whose lists are all empty.
+    static let lists: [String: [Step]] = [
+        sentinel: [.answer(401, "{}")], "/gql": [.answer(200, unwatched)],
+        "/helix/channels/followed": [.answer(200, nothing)], "/helix/streams/followed": [.answer(200, nothing)],
+    ]
+
     static let user = #"{"data":[{"id":"40934651","login":"midnightsumo","display_name":"MidnightSumo"}]}"#
     static let liveStream = #"{"data":[{"id":"1","user_id":"40934651","user_login":"midnightsumo","user_name":"MidnightSumo","type":"live","title":"Sumo"}],"pagination":{}}"#
+    static let unwatched = #"{"data":{"currentUser":{"id":"9000","viewedVideos":{"edges":[]}}}}"#
     static let nothing = #"{"data":[],"pagination":{}}"#
     static let access = #"{"data":{"streamPlaybackAccessToken":{"signature":"\#(canarySignature)","value":"{}","authorization":{"isForbidden":false,"forbiddenReasonCode":"NONE"}}}}"#
     static let videoAccess = #"{"data":{"videoPlaybackAccessToken":{"signature":"\#(canarySignature)","value":"{}"}}}"#

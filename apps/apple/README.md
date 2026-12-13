@@ -16,7 +16,7 @@ UX.
 | `Sources/`, `UITests/` | Both apps' and their UI tests' sources. The project uses these folders as they are, so adding a file needs no project edit |
 | `Phone/` | The iPhone and iPad app's screens, used the same way |
 | `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, Twitch accounts, what the screens show, and playback, with their unit tests |
-| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)). Debug builds of the iPhone app contain the replay for `PairStartTrial`; no other app contains any |
+| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)). Debug builds of the iPhone app contain them for `PairStartTrial`; no other app contains any |
 | `build/core/apple/TachiaiCore` (generated) | A Swift package with the core's bindings as the module `TachiaiCore`, the Rust library they match, and the conformance vectors' texts for the host's tests |
 
 The core's `Text` is its own type. In the apps a plain `Text` is SwiftUI's, by
@@ -171,11 +171,18 @@ The app's Debug builds take `-test-viewer <path>` to open the viewer on two
 copies of a replay file, which the UI test uses.
 
 `PairStartTrial` measures how far two feeds shift between being held and playing
-on, each started by itself and both by `JointStart`. The tests run it briefly;
-with `TEST_RUNNER_PAIR_START_ROUNDS=8` in `xcodebuild`'s environment they also
-run it whole, which takes a few minutes. On an iPhone, a Debug build launched
-with `-pair-start-trial 8` runs it on the replay, silent and dimmed, and leaves
-only numbers in `Documents/pair-start-trial.txt`, whose last line is "finished".
+on, each started by itself and both by `JointStart`. It plays the replay file
+and, from `LiveServer`, a recording and a live stream over HLS, the live one also
+through the app's gateway. A start whose clocks ran before their time is marked
+`EARLY`. The tests run it briefly; with `TEST_RUNNER_PAIR_START_ROUNDS=8` in
+`xcodebuild`'s environment they also run it whole, which takes about ten minutes.
+On an iPhone, a Debug build launched with `-pair-start-trial 8` runs it, silent
+and dimmed, and leaves only numbers in `Documents/pair-start-trial.txt`, whose
+last line is "finished".
+
+`LiveClockTests` looks for jumps of a live feed's clock after its first start
+([#1653](https://github.com/altendky/tachiai/issues/1653)), which it only prints.
+It runs when `TEST_RUNNER_LIVE_CLOCK_ROUNDS` is set, for example to 6.
 
 ## Continuous integration
 

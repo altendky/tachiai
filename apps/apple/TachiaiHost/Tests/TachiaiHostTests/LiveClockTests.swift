@@ -10,6 +10,8 @@ import XCTest
 ///
 /// Sound starts before the picture only in the clip's first segment, by 46 ms,
 /// and up to 44 ms after it in all others. So one half runs without it.
+///
+/// It only measures, for `TEST_RUNNER_LIVE_CLOCK_ROUNDS`.
 @MainActor
 final class LiveClockTests: XCTestCase {
     private struct Watched {
@@ -26,8 +28,11 @@ final class LiveClockTests: XCTestCase {
     }
 
     func testWhereLiveClocksJump() async throws {
+        guard let rounds = ProcessInfo.processInfo.environment["LIVE_CLOCK_ROUNDS"].flatMap(Int.init), rounds > 0 else {
+            throw XCTSkip("LIVE_CLOCK_ROUNDS is not set")
+        }
         var read = 0
-        for round in 1...6 {
+        for round in 1...rounds {
             for first in [0, 1] {
                 let server = try LiveServer(window: 30, first: first)
                 defer { server.stop() }

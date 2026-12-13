@@ -1,73 +1,141 @@
-#if canImport(AVFoundation)
-import AVFoundation
 @testable import TachiaiHost
+import TachiaiCore
 import XCTest
 
-/// What a shared start leaves to each feed (#1637). How evenly a pair starts
-/// is in `PairStartTrialTests`.
+/// When feeds that are told to play together start (#1637). What AVPlayer
+/// makes of it is in `AVJointStartTests`.
 @MainActor
 final class JointStartTests: XCTestCase {
-    private var feeds: [AVFeedPlayer] = []
+    /// What the feeds were told, in order.
+    private var told: [String] = []
 
-    override func tearDown() async throws {
-        feeds.forEach { _ = $0.close() }
-        feeds = []
+    private final class Feed: JointFeed {
+        let name: String
+        let tell: (String) -> Void
+        /// Whether it loads as soon as it is asked to, and not at all otherwise.
+        let loads: Bool
+        private(set) var loading = false
+        private var start: Int?
+        private var pending: CheckedContinuation<Bool, Never>?
+
+        init(_ name: String, loads: Bool = true, tell: @escaping (String) -> Void) {
+            self.name = name
+            self.loads = loads
+            self.tell = tell
+        }
+
+        func play(_ joint: JointStart) {
+            start = (start ?? 0) + 1
+            joint.ask(self, start: start!)
+        }
+
+        /// What Pause, a failure and closing the feed have in common.
+        func stop() {
+            start = nil
+            cancelPreroll()
+        }
+
+        let hostNowS = 100.0
+        func awaits(_ start: Int) -> Bool { self.start == start }
+
+        func preroll() async -> Bool {
+            loading = true
+            defer { loading = false }
+            return loads ? true : await withCheckedContinuation { pending = $0 }
+        }
+
+        func cancelPreroll() {
+            pending?.resume(returning: false)
+            pending = nil
+        }
+
+        func start(atS time: Double?) {
+            start = nil
+            tell("\(name) \(time.map { "at \($0)" } ?? "by itself")")
+        }
+
+        func started() { tell("\(name) started") }
     }
 
-    private func open(_ joint: JointStart) -> AVFeedPlayer {
-        let feed = AVFeedPlayer(FeedMedia(address: TestMedia.replay, kind: .replay), joint: joint)
-        _ = feed.setVolume(0)
-        feeds.append(feed)
-        return feed
+    private func feed(_ name: String, loads: Bool = true) -> Feed {
+        Feed(name, loads: loads) { [weak self] in self?.told.append($0) }
     }
 
     private func wait(_ what: String, until condition: () -> Bool) async throws {
-        let end = Date().addingTimeInterval(20)
+        let end = Date().addingTimeInterval(10)
         while !condition() {
             guard Date() < end else {
                 XCTFail(what)
                 throw CancellationError()
             }
-            try await Task.sleep(for: .milliseconds(50))
+            try await Task.sleep(for: .milliseconds(5))
         }
     }
 
-    private func plays(_ feed: AVFeedPlayer) -> Bool { feed.reading.sample?.positionMs ?? 0 > 300 }
-
-    func testAFeedPausedMeanwhileStaysPaused() async throws {
+    func testBothHaveTheirTimeBeforeTheViewerHearsOfOne() async throws {
         let joint = JointStart()
-        let (a, b) = (open(joint), open(joint))
-        try await wait("ready") { feeds.allSatisfy { $0.reading.sample?.ready == true } }
-        XCTAssertTrue(a.setPlaying(true))
-        XCTAssertTrue(b.setPlaying(true))
-        XCTAssertEqual(a.reading.sample?.playRequested, true)
-        XCTAssertTrue(a.setPlaying(false))
-        XCTAssertEqual(a.reading.sample?.playRequested, false)
-        try await wait("B plays") { plays(b) }
-        XCTAssertEqual(a.reading.sample?.positionMs, 0)
-        XCTAssertEqual(a.player.rate, 0)
+        let (a, b) = (feed("A"), feed("B"))
+        a.play(joint)
+        b.play(joint)
+        try await wait("started") { told.count == 4 }
+        XCTAssertEqual(told, ["A at 100.05", "B at 100.05", "A started", "B started"])
     }
 
-    /// AVPlayer stops a feed that runs out while it may not wait, which is done
-    /// for it here.
-    func testAFeedThatStopsRightAfterTheStartPlaysOn() async throws {
-        let feed = open(JointStart())
-        try await wait("ready") { feed.reading.sample?.ready == true }
-        feed.start(at: CMClock.hostTimeClock.time)
-        XCTAssertFalse(feed.player.automaticallyWaitsToMinimizeStalling)
-        feed.player.rate = 0
-        try await wait("it plays on") { plays(feed) }
-        XCTAssertTrue(feed.player.automaticallyWaitsToMinimizeStalling)
+    func testOneFeedStartsByItself() async throws {
+        let joint = JointStart()
+        feed("A", loads: false).play(joint)
+        try await wait("started") { told.count == 2 }
+        XCTAssertEqual(told, ["A by itself", "A started"])
     }
 
-    /// Neither has loaded anything when they are told to play.
-    func testFeedsThatAreNotReadyStartByThemselves() async throws {
+    func testAFeedThatStopsWhileItLoadsLeavesTheOther() async throws {
         let joint = JointStart()
-        let (a, b) = (open(joint), open(joint))
-        XCTAssertTrue(a.setPlaying(true))
-        XCTAssertTrue(b.setPlaying(true))
-        try await wait("both play") { plays(a) && plays(b) }
-        XCTAssertTrue(feeds.allSatisfy { $0.player.automaticallyWaitsToMinimizeStalling })
+        let (a, b) = (feed("A", loads: false), feed("B"))
+        a.play(joint)
+        b.play(joint)
+        try await wait("loading") { a.loading }
+        a.stop()
+        try await wait("started") { told.count == 2 }
+        XCTAssertEqual(told, ["B by itself", "B started"])
+    }
+
+    func testAFeedThatStopsOnceItHasLoadedLeavesTheOther() async throws {
+        let joint = JointStart()
+        let (a, b) = (feed("A"), feed("B", loads: false))
+        a.play(joint)
+        b.play(joint)
+        try await wait("loading") { b.loading }
+        a.stop()
+        try await wait("started") { told.count == 2 }
+        XCTAssertEqual(told, ["B by itself", "B started"])
+    }
+
+    func testAFeedThatDoesNotLoadHoldsTheOtherForTheCoresLimit() async throws {
+        let joint = JointStart()
+        let (a, b) = (feed("A", loads: false), feed("B"))
+        let began = ContinuousClock.now
+        a.play(joint)
+        b.play(joint)
+        try await wait("started") { told.count == 4 }
+        XCTAssertEqual(told, ["A by itself", "B by itself", "A started", "B started"])
+        let limit = Duration.milliseconds(playbackLimits().jointStartMs)
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - began, limit)
+        XCTAssertLessThan(ContinuousClock.now - began, limit + .seconds(1))
+    }
+
+    /// Pause and Play again while the first start still loads.
+    func testAnotherStartReplacesTheFirst() async throws {
+        let joint = JointStart()
+        let (a, b) = (feed("A", loads: false), feed("B"))
+        a.play(joint)
+        b.play(joint)
+        try await wait("loading") { a.loading }
+        a.stop()
+        b.stop()
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(told, [])
+        b.play(joint)
+        try await wait("started") { told.count == 2 }
+        XCTAssertEqual(told, ["B by itself", "B started"])
     }
 }
-#endif

@@ -12,6 +12,25 @@ public final class PairStartTrial {
         case joint
     }
 
+    /// What both feeds of a pair play.
+    private enum Clip: String, CaseIterable {
+        /// A replay from a file.
+        case replay
+        /// A finished recording over HLS, as replays come.
+        case recording
+        /// A live stream over HLS.
+        case live
+        /// The same through the app's gateway, as it plays live feeds.
+        case gateway
+
+        var kind: FeedPlaybackKind {
+            switch self {
+            case .replay, .recording: .replay
+            case .live, .gateway: .live
+            }
+        }
+    }
+
     /// What is done to the pair before it plays.
     private enum Move: String, CaseIterable {
         case open
@@ -27,9 +46,14 @@ public final class PairStartTrial {
         let name: String
         let aMs: Double
         let bMs: Double
+        /// When both should have, if they were given one time.
+        let plannedMs: Double?
         /// The same a second later, when the player waits by itself again.
         let laterMs: Double
         var shiftMs: Double { bMs - aMs }
+        /// A feed's clock is further ahead than it can be by its time, which a
+        /// shift does not show when both are.
+        var early: Bool { plannedMs.map { min(aMs, bMs) < $0 - 20 } ?? false }
     }
 
     /// The pair that is being measured, A first.
@@ -48,18 +72,23 @@ public final class PairStartTrial {
     /// Writes its lines to `report` as they come.
     public init(report: URL?) {
         self.report = report
-        line("clip way move: shift in ms, shift a second later, by the streams' clocks, when A's and B's ran")
+        line(
+            "clip way move: shift in ms, shift a second later, by the streams' clocks, when A's and B's ran and "
+                + "should have, how far A's moved before that, the sound's delay")
     }
 
-    /// Plays two of a clip `rounds` times each way, in turn, as both ways then
-    /// meet the same conditions.
-    public func run(_ clip: String, _ media: FeedMedia, rounds: Int, ways: [Way] = Way.allCases) async {
-        for round in 1...rounds {
-            for way in ways {
-                do { try await measure(media, way, "\(clip) \(way.rawValue)") } catch {
-                    line("\(clip) \(way.rawValue) round \(round) stopped: \(describe())")
+    /// Plays two of each clip in the directory `clips` `rounds` times each way,
+    /// in turn, as both ways then meet the same conditions.
+    public func run(clips: URL, rounds: Int, ways: [Way] = Way.allCases) async {
+        for clip in Clip.allCases {
+            for round in 1...rounds {
+                for way in ways {
+                    let name = "\(clip.rawValue) \(way.rawValue)"
+                    do { try await measure(clip, from: clips, way, name) } catch {
+                        line("\(name) round \(round) stopped: \(describe())")
+                    }
+                    close()
                 }
-                close()
             }
         }
     }
@@ -67,11 +96,13 @@ public final class PairStartTrial {
     /// Sums up what was measured.
     public func finish() {
         for name in Set(starts.map(\.name)).sorted() {
-            let shifts = starts.filter { $0.name == name }.map(\.shiftMs).sorted()
+            let starts = starts.filter { $0.name == name }
+            let shifts = starts.map(\.shiftMs).sorted()
             let sizes = shifts.map(abs).sorted()
             line(
                 "SUMMARY \(name): \(shifts.count) starts, shift \(ms(shifts.first!)) to \(ms(shifts.last!)), "
-                    + "size median \(ms(sizes[sizes.count / 2])) most \(ms(sizes.last!))")
+                    + "size median \(ms(sizes[sizes.count / 2])) most \(ms(sizes.last!)), "
+                    + "\(starts.filter(\.early).count) early, \(starts.filter { $0.plannedMs == nil }.count) without one time")
         }
         done = true
         line("finished")
@@ -115,18 +146,37 @@ public final class PairStartTrial {
         FeedSide.both.allSatisfy { players[$0]?.reading.sample.map(holds) ?? false }
     }
 
-    private func measure(_ media: FeedMedia, _ way: Way, _ name: String) async throws {
+    private func measure(_ clip: Clip, from clips: URL, _ way: Way, _ name: String) async throws {
+        // The live clip is too short for more than one pair.
+        let server = clip == .replay ? nil : try LiveServer(clips: clips, window: 30)
+        defer { server?.stop() }
+        let live = try await server?.start()
+        func media() async throws -> FeedMedia {
+            guard let server, let live else {
+                return FeedMedia(address: clips.appending(path: "replay.mp4"), kind: clip.kind)
+            }
+            guard clip == .gateway else {
+                return FeedMedia(address: clip == .live ? live : server.recording, kind: clip.kind)
+            }
+            let gateway = LiveGateway(live) { address, _ in address.host == live.host && address.port == live.port }
+            return FeedMedia(address: try await gateway.start(), kind: clip.kind, gateway: gateway)
+        }
         let joint = way == .joint ? JointStart() : nil
         transport = FeedTransport(
             paired: true, nowMs: { [began] in Int64((ContinuousClock.now - began) / .milliseconds(1)) }, allowed: { true },
             acquireFocus: { true })
-        for side in FeedSide.both { players[side] = AVFeedPlayer(media, joint: joint) }
-        players.values.forEach { _ = $0.setVolume(0) }
+        for side in FeedSide.both {
+            let player = AVFeedPlayer(try await media(), joint: joint)
+            _ = player.setVolume(0)
+            // The viewer reads every feed whenever one changed.
+            player.changed = { [weak self] in self?.players.values.forEach { _ = $0.reading } }
+            players[side] = player
+        }
         changed?()
         try await wait { both(\.ready) }
         let end = players[.a]?.reading.sample?.durationMs ?? 0
         for (side, back) in [(FeedSide.a, Int64(8_000)), (.b, 14_000)] {
-            _ = players[side]?.seek(toMs: media.kind == .live ? end - back : back)
+            _ = players[side]?.seek(toMs: clip.kind == .live ? end - back : back)
         }
         try await wait { both(\.ready) }
         for side in FeedSide.both { transport.set(players[side], for: side) }
@@ -139,7 +189,7 @@ public final class PairStartTrial {
                 try await wait { both { !$0.playRequested && $0.ready } }
                 _ = transport.play { _ in false }
             case .skip:
-                _ = transport.move(.skip(deltaMs: media.kind == .live ? -2_000 : 10_000))
+                _ = transport.move(.skip(deltaMs: clip.kind == .live ? -2_000 : 10_000))
             case .step:
                 _ = transport.adjust(.nudge(deltaMs: -1_000))
             case .stepBack:
@@ -167,25 +217,30 @@ public final class PairStartTrial {
     }
 
     private func start(_ name: String) async throws -> Start {
-        let (held, heldDates, told) = (times(), dates(), ContinuousClock.now)
+        let (a, b) = (players[.a]!, players[.b]!)
+        let (held, heldDates, toldS) = (times(), dates(), a.hostNowS)
         /// When each clock ran: what passed less what it played.
         func started() -> (a: Double, b: Double) {
-            let (now, passed) = (times(), (ContinuousClock.now - told) / .milliseconds(1))
+            let (now, passed) = (times(), (a.hostNowS - toldS) * 1000)
             return (passed - (now.a - held.a), passed - (now.b - held.b))
         }
+        var movedBefore = 0.0
         try await wait {
             let now = times()
+            if let time = a.sharedStartS, a.hostNowS < time { movedBefore = now.a - held.a }
             return now.a - held.a > 300 && now.b - held.b > 300
         }
         let first = started()
+        let planned = a.sharedStartS == b.sharedStartS ? a.sharedStartS.map { ($0 - toldS) * 1000 } : nil
         try await Task.sleep(for: .seconds(1))
         let (later, laterDates) = (started(), dates())
         // Whether the content moved or only the player's count of it.
         let moved = heldDates.flatMap { held in laterDates.map { $0 - held } }
-        let start = Start(name: name, aMs: first.a, bMs: first.b, laterMs: later.b - later.a)
+        let start = Start(name: name, aMs: first.a, bMs: first.b, plannedMs: planned, laterMs: later.b - later.a)
         line(
             "\(name): \(ms(start.shiftMs)), \(ms(start.laterMs)), \(moved.map(ms) ?? "-"), "
-                + "\(ms(start.aMs)) \(ms(start.bMs))")
+                + "\(ms(start.aMs)) \(ms(start.bMs)) \(planned.map(ms) ?? "-"), \(ms(movedBefore)), "
+                + "\(ms(AVAudioSession.sharedInstance().outputLatency * 1000))\(start.early ? " EARLY" : "")")
         return start
     }
 }

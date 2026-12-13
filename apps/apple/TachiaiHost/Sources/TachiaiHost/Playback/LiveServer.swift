@@ -1,19 +1,11 @@
-#if canImport(Network)
+#if DEBUG && canImport(Network)
 import CommonCrypto
 import Foundation
 import Network
 
-/// The clips in `TestMedia`, read from the repository: a Simulator reads the
-/// Mac's files.
-enum TestMedia {
-    static let directory = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../../TestMedia").standardizedFileURL
-    static let replay = directory.appending(path: "replay.mp4")
-}
-
-/// A live HLS stream on this device: one-second segments of the test clip in a
-/// window that moves on each second. Beside it, at `recording`, the whole clip
-/// as a finished recording.
+/// A live HLS stream on this device, for the tests and `PairStartTrial`:
+/// one-second segments of the test clip in a window that moves on each second.
+/// Beside it, at `recording`, the whole clip as a finished recording.
 final class LiveServer: @unchecked Sendable {
     /// How many segments the window holds, unless a test asks for more.
     static let window = 15
@@ -41,14 +33,17 @@ final class LiveServer: @unchecked Sendable {
     func finish() { lock.withLock { ending = .finished(first: now) } }
     func refuse(_ status: Int) { lock.withLock { ending = .refused(status) } }
 
-    /// `first` is the window's oldest segment when it starts.
-    init(window: Int = LiveServer.window, first: Int = 0, longer: Int? = nil, forgets: Bool = false) throws {
+    /// Serves the live clip in `clips`. `first` is the window's oldest segment
+    /// when it starts.
+    init(
+        clips: URL, window: Int = LiveServer.window, first: Int = 0, longer: Int? = nil, forgets: Bool = false
+    ) throws {
         self.window = window
-        began = Date().addingTimeInterval(-Double(first))
         self.forgets = forgets
         self.longer = longer
-        let media = try Data(contentsOf: TestMedia.directory.appending(path: "live.mpegts"))
-        let playlist = try String(contentsOf: TestMedia.directory.appending(path: "live.m3u8"), encoding: .utf8)
+        began = Date().addingTimeInterval(-Double(first))
+        let media = try Data(contentsOf: clips.appending(path: "live.mpegts"))
+        let playlist = try String(contentsOf: clips.appending(path: "live.m3u8"), encoding: .utf8)
         segments = playlist.split(separator: "\n").compactMap { line in
             guard let range = line.split(separator: ":").last, line.hasPrefix("#EXT-X-BYTERANGE:") else { return nil }
             let parts = range.split(separator: "@").compactMap { Int($0) }

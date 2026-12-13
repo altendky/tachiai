@@ -44,9 +44,7 @@ struct PairStartTrialScreen: View {
                 lines = trial.lines
                 done = trial.done
             }
-            if let replay = Bundle.main.url(forResource: "replay", withExtension: "mp4") {
-                await trial.run("replay", FeedMedia(address: replay, kind: .replay), rounds: Self.rounds)
-            }
+            await trial.run(clips: Bundle.main.bundleURL, rounds: Self.rounds)
             trial.finish()
         }
         .onChange(of: phase == .active && !done, initial: true) { _, dims in dim(dims) }

@@ -337,15 +337,26 @@ surfaces.
 ## Other implementations
 
 The iPhone/iPad app, in `apps/apple` (its `README.md` describes the parts), has
-only the streams screen without any streams and the Open-source licenses pages.
-Its Routes and Providers buttons are disabled, and its menu has no Screen
-sharing or Developer tools, because those pages do not exist there yet. These
+the streams screen without any streams, the viewer, and the Open-source
+licenses pages. Its Routes, Providers and Watch buttons are disabled, and its
+menu has no Screen sharing or Developer tools, because those pages do not exist
+there yet. Its viewer has no position row, skips, Live, Start over, Back to
+live, frame text or Setup pages, its Timing, Playback status and Quality are
+disabled, and a failed feed is retried only by hand. These
 are temporary gaps of an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
 differences. Stored records follow
 Android's `AndroidPrivateSecretStore`, with each key as a Keychain item instead
 of an Android Keystore key: the app itself can read it, where Android's never
 leaves the Keystore.
+
+It plays a feed with AVPlayer, where Android uses Media3. AVPlayer is
+given the media's address and fetches everything itself, so the core admits
+only that first address; Android's data source also checks each later
+request. The core reads AVPlayer's clocks and errors (`av_player_sample`,
+`av_player_failure`). Losing the device's audio is an audio session
+interruption, where Android loses audio focus. AirPlay takes the whole screen,
+not one feed.
 
 Library choices, feasibility gaps and proposed adapters remain in the
 [platform research](platforms.md) until implemented. Do not turn research

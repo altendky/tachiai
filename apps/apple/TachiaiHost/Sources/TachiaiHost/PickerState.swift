@@ -2,8 +2,8 @@ import Foundation
 import TachiaiCore
 
 /// What the streams screen (Android's `PrototypeSourcePicker`) shows, worked
-/// out by the shared core and model. Configured streams, the feeds' choices
-/// and playback are not read yet (#1604), so no feed has a stream.
+/// out by the shared core and model. Configured streams and the feeds' choices
+/// are not read yet (#1604), so no feed has a stream.
 public struct PickerState: Equatable, Sendable {
     /// A provider instance and its streams' heading row.
     public struct Provider: Equatable, Sendable, Identifiable {
@@ -26,8 +26,8 @@ public struct PickerState: Equatable, Sendable {
     public let providers: [Provider]
     /// The setup was read, which Watch waits for.
     let setupReady: Bool
-    /// The lines below the actions.
-    public let messages: [String]
+    /// Why the saved setup could not be read.
+    private let problem: String?
     /// The lines below the providers.
     public let status: [String]
     /// Watch is enabled.
@@ -61,9 +61,7 @@ public struct PickerState: Equatable, Sendable {
         providers = (registry?.instances ?? []).compactMap { Provider($0, showingRoute: routes) }
 
         let unreadable = registry != nil && !setupReady
-        messages = pickerMessages(
-            setup: unreadable ? playbackNoticeText(notice: .setupUnreadable).render() : nil, playback: nil, choices: nil
-        ).map { $0.render() }
+        problem = unreadable ? playbackNoticeText(notice: .setupUnreadable).render() : nil
 
         let selection = pickerSelection(
             assignments: PickerAssignments(a: nil, b: nil), streams: [], instances: [],
@@ -72,6 +70,11 @@ public struct PickerState: Equatable, Sendable {
         let shown = pickerStatus(failure: failure, setupLoaded: registry != nil, setupReady: setupReady, playbackAvailable: true)
         status = pickerStatusLines(status: shown).map { $0.render() }
         watch = shown.watch
+    }
+
+    /// The lines below the actions, with the one playback returned with.
+    public func messages(playback: String? = nil) -> [String] {
+        pickerMessages(setup: problem, playback: playback, choices: nil).map { $0.render() }
     }
 }
 

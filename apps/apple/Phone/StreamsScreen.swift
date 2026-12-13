@@ -9,7 +9,8 @@ enum Page: Hashable {
 }
 
 /// The streams screen: Android's `PrototypeSourcePicker` before any stream is
-/// configured. Routes and Providers have no pages yet (#1607).
+/// configured, and the viewer in its place while playing. Routes and Providers
+/// have no pages yet (#1607).
 struct StreamsScreen: View {
     private static let records = RecordStore(
         directory: .applicationSupportDirectory.appending(path: "records"), keys: KeychainRecordKeys())
@@ -17,8 +18,32 @@ struct StreamsScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var picker = PickerState.loading
     @State private var pages: [Page] = []
+    @State private var viewer: ViewerModel?
+    /// What playback returned with.
+    @State private var returned: String?
 
     var body: some View {
+        ZStack {
+            if let viewer { ViewerScreen(model: viewer) } else { picking }
+        }
+        // Read again each time the app returns, as Android does.
+        .task(id: scenePhase) {
+            if scenePhase == .active { picker = await PickerState.read(from: Self.records) }
+        }
+        #if DEBUG
+        .onAppear { if let viewing = Viewing.test { watch(viewing) } }
+        #endif
+    }
+
+    private func watch(_ viewing: Viewing) {
+        returned = nil
+        viewer = viewing.viewer { line in
+            returned = line
+            viewer = nil
+        }
+    }
+
+    private var picking: some View {
         NavigationStack(path: $pages) {
             streams
                 .navigationDestination(for: Page.self) { page in
@@ -29,17 +54,13 @@ struct StreamsScreen: View {
                 }
         }
         .tint(Palette.primary)
-        // Read again each time the app returns, as Android does.
-        .task(id: scenePhase) {
-            if scenePhase == .active { picker = await PickerState.read(from: Self.records) }
-        }
     }
 
     private var streams: some View {
         VStack(alignment: .leading, spacing: 8) {
             heading
             actions
-            ForEach(picker.messages, id: \.self) { Text($0) }
+            ForEach(picker.messages(playback: returned), id: \.self) { Text($0) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(picker.providers) { ProviderStreams(provider: $0) }
@@ -79,6 +100,8 @@ struct StreamsScreen: View {
             ActionButton(title: settingsText(line: .providers).render()) {}
                 .disabled(true)
             Spacer(minLength: 0)
+            // Opens a Viewing once accounts are connected and streams chosen
+            // here (#1604); until then no stream is, which disables it.
             ActionButton(title: pickerText(line: .watch).render()) {}
                 .disabled(!picker.watch)
         }

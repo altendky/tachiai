@@ -1,0 +1,200 @@
+import Foundation
+import TachiaiCore
+@testable import TachiaiHost
+
+/// Canaries: no test may find these in anything printed or shown.
+let canaryToken = "canary0token0canary0token0canary"
+let canarySignature = "CANARY-signature"
+
+@MainActor
+final class FakePlayer: FeedPlayer {
+    var reading: FeedReading
+    var failure: FeedFailure?
+    var changed: (() -> Void)?
+    var volumes: [Double] = []
+    var seeks: [Int64] = []
+    var liveSeeks = 0
+    var acceptsPlay = true
+    var closesCleanly = true
+    private(set) var closed = false
+
+    init(_ sample: TimingSample? = .replay(), aspect: Double? = nil) {
+        reading = FeedReading(sample: sample, aspect: aspect)
+    }
+
+    var asked: Bool { reading.sample?.playRequested == true }
+
+    func setPlaying(_ playing: Bool) -> Bool {
+        guard acceptsPlay || !playing else { return false }
+        reading.sample?.playRequested = playing
+        reading.sample?.playing = playing
+        return true
+    }
+
+    func setVolume(_ volume: Double) -> Bool {
+        volumes.append(volume)
+        return true
+    }
+
+    func seek(toMs targetMs: Int64) -> SeekPlan {
+        seeks.append(targetMs)
+        reading.sample?.positionMs = targetMs
+        return .requested(targetMs: targetMs)
+    }
+
+    func seekLiveDefault() -> SeekPlan {
+        liveSeeks += 1
+        guard let target = reading.sample?.defaultPositionMs else { return .unavailable }
+        reading.sample?.positionMs = target
+        return .requested(targetMs: target)
+    }
+
+    func close() -> Bool {
+        closed = true
+        return closesCleanly
+    }
+}
+
+extension TimingSample {
+    static func replay(positionMs: Int64 = 0) -> TimingSample {
+        TimingSample(
+            positionMs: positionMs, durationMs: 60_000, bufferedMs: 10_000, liveOffsetMs: nil, targetLiveOffsetMs: nil,
+            windowStartMs: nil, defaultPositionMs: nil, live: false, dynamic: false, seekable: true, canSeekDefault: false,
+            playingAd: false, ready: true, playRequested: false, playing: false, speed: playbackSpeed(rate: 1))
+    }
+
+    static func live(positionMs: Int64) -> TimingSample {
+        TimingSample(
+            positionMs: positionMs, durationMs: 30_000, bufferedMs: 30_000, liveOffsetMs: nil, targetLiveOffsetMs: nil,
+            windowStartMs: nil, defaultPositionMs: 24_000, live: true, dynamic: true, seekable: true, canSeekDefault: true,
+            playingAd: false, ready: true, playRequested: false, playing: false, speed: playbackSpeed(rate: 1))
+    }
+}
+
+@MainActor
+final class FakeSession: FeedSession {
+    var player: (any FeedPlayer)?
+    var failure: FeedFailure?
+    var changed: (() -> Void)?
+    var isAuthorized = true
+    private(set) var prepared = 0
+    private(set) var closed = false
+
+    var fake: FakePlayer? { player as? FakePlayer }
+
+    func prepare() { prepared += 1 }
+    func authorized() async -> Bool { isAuthorized }
+    func close() -> Bool {
+        closed = true
+        return player?.close() ?? true
+    }
+}
+
+@MainActor
+final class FakeAudio: PlaybackAudio {
+    var grants = true
+    var held = false
+    var lost: (() -> Void)?
+
+    func acquire() -> Bool {
+        held = grants
+        return grants
+    }
+    func release() { held = false }
+}
+
+extension ChosenStream {
+    static func twitch(_ identity: String = "40934651", title: String = "Sumo", replay: Bool = false) -> ChosenStream {
+        ChosenStream(
+            instance: "instance", provider: ProviderDisplayNames(primary: "Twitch", service: nil), title: title,
+            feed: PickerFeed(
+                stream: 0,
+                resource: CatalogResourceKey(
+                    provider: "twitch", kind: replay ? "video" : "broadcaster", identity: identity,
+                    intent: replay ? "VIDEO" : "CHANNEL"),
+                playback: replay ? .twitchVideo : .twitchBroadcaster, kind: replay ? .replay : .live, collection: nil,
+                episodeTitle: nil))
+    }
+}
+
+/// A viewer over fake feeds with a clock the test moves.
+@MainActor
+final class FakeViewer {
+    var nowMs: Int64 = 1_000_000
+    let audio = FakeAudio()
+    /// Every session opened, oldest first, with its stream's title.
+    var opened: [(title: String, session: FakeSession)] = []
+    var finished: [String?] = []
+    private(set) var model: ViewerModel!
+
+    init(a: ChosenStream?, b: ChosenStream?, turns: Bool = true) {
+        let clock: () -> Int64 = { [unowned self] in nowMs }
+        let watch = Watch(ChosenStreams(a: a, b: b)!, audio: audio, nowMs: clock) { [unowned self] stream in
+            let session = FakeSession()
+            opened.append((stream.title, session))
+            return session
+        }
+        model = ViewerModel(watch, turns: turns, nowMs: clock)
+        model.finished = { [unowned self] line in finished.append(line) }
+        model.measured(width: 852, height: 393)
+        watch.start()
+    }
+
+    /// Two replays, ready and playing.
+    static func playingPair(turns: Bool = true) -> FakeViewer {
+        let viewer = FakeViewer(a: .twitch(title: "One", replay: true), b: .twitch(title: "Two", replay: true), turns: turns)
+        for (_, session) in viewer.opened { session.player = FakePlayer() }
+        viewer.model.tick()
+        return viewer
+    }
+
+    func session(_ title: String) -> FakeSession { opened.last { $0.title == title }!.session }
+    func player(_ title: String) -> FakePlayer { session(title).fake! }
+
+    func tick(after ms: Int64 = 0) {
+        nowMs += ms
+        model.tick()
+    }
+}
+
+/// Answers Twitch's requests from a script and records them.
+actor FakeTwitch: TwitchAccess, TwitchExchange {
+    enum Step {
+        case answer(Int32, String, rateReset: String? = nil)
+        case unanswered
+    }
+
+    private(set) var sent: [(url: String, authorization: String?)] = []
+    private(set) var asked: [TwitchToken?] = []
+    private var steps: [Step]
+    private let refusal: TwitchAccessRefusal?
+
+    init(_ steps: [Step], refusal: TwitchAccessRefusal? = nil) {
+        self.steps = steps
+        self.refusal = refusal
+    }
+
+    func token(for instance: String, refused: TwitchToken?) async throws(TwitchAccessRefusal) -> TwitchToken {
+        asked.append(refused)
+        if let refusal { throw refusal }
+        return TwitchToken(refused == nil ? canaryToken : canaryToken + "2")
+    }
+
+    func connected(_ instance: String) async -> Bool { refusal == nil }
+
+    func send(_ request: TwitchRequest) async throws(TwitchUnanswered) -> TwitchAnswer {
+        sent.append((request.url, request.headers.first { $0.name == "Authorization" }?.value))
+        guard !steps.isEmpty, case .answer(let status, let body, let reset) = steps.removeFirst() else {
+            throw TwitchUnanswered()
+        }
+        return TwitchAnswer(status: status, body: body, rateReset: reset)
+    }
+
+    func more(_ steps: [Step]) { self.steps += steps }
+
+    static let user = #"{"data":[{"id":"40934651","login":"midnightsumo","display_name":"MidnightSumo"}]}"#
+    static let liveStream = #"{"data":[{"id":"1","user_id":"40934651","user_login":"midnightsumo","user_name":"MidnightSumo","type":"live","title":"Sumo"}],"pagination":{}}"#
+    static let nothing = #"{"data":[],"pagination":{}}"#
+    static let access = #"{"data":{"streamPlaybackAccessToken":{"signature":"\#(canarySignature)","value":"{}","authorization":{"isForbidden":false,"forbiddenReasonCode":"NONE"}}}}"#
+    static let videoAccess = #"{"data":{"videoPlaybackAccessToken":{"signature":"\#(canarySignature)","value":"{}"}}}"#
+}

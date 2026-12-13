@@ -24,14 +24,16 @@ for task_language in kotlin swift; do
 done
 # Every #[export] item of each crate (one UniFFI namespace each) must reach
 # both bindings and have conformance vectors; the listing also drives the
-# Kotlin reachability test.
+# Kotlin reachability test. The vectors' texts are written as Swift for the
+# Apple host's tests.
 "$CARGO_TARGET_DIR/release/tachiai-core-exports" \
   --module tachiai_core=packages/core/src --module tachiai_model=packages/model/src \
   --conformance conformance --output build/core/exports.json \
   --kotlin tachiai_core=build/core/bindings/kotlin/net/fstab/tachiai/core/tachiai_core.kt \
   --kotlin tachiai_model=build/core/bindings/kotlin/net/fstab/tachiai/model/tachiai_model.kt \
   --swift tachiai_core=build/core/bindings/swift/TachiaiCore.swift \
-  --swift tachiai_model=build/core/bindings/swift/TachiaiModel.swift
+  --swift tachiai_model=build/core/bindings/swift/TachiaiModel.swift \
+  --swift-texts build/core/bindings/swift-texts/TextVectors.swift
 # The Rust crates in the native library, for the ABIs the Android app ships.
 uv run packages/core-ffi/collect-licenses.py --platform aarch64-linux-android --platform x86_64-linux-android \
   --package tachiai-core-ffi

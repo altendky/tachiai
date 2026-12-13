@@ -383,7 +383,9 @@ of the message; a pair offset message the host words itself has no core text.
 Each platform has one generic renderer: Android's is `Text.render` in `:core`
 (`TextRendering.kt`), with `LocalTextFormats` for the device's zone and
 locale, and the web's (also the desktop app's) is `renderText` in
-`apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. A few
+`apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. The Apple
+apps' is `Text.render` in `apps/apple/TachiaiHost`, with `LocalTextFormats`
+built on `DateFormatter`. A few
 web lines can show before the core module has loaded, or when it could not
 load (`BEFORE_CORE`: the waiting route status, the two unreadable-setup lines,
 the stopping route, the unsaved streams, the catalog and episode lines that
@@ -397,7 +399,10 @@ names its text function, and the Rust runner
 (`packages/core/tests/conformance.rs`), Android's `TextConformanceTest`
 (`:core`) and the Node binding test (`packages/core-web/tests`, through the
 browser and Node modules and the web's renderer) render every case's
-`expected` through it and compare it with `text`. The vectors keep the
+`expected` through it and compare it with `text`. Swift can neither call a
+function nor build a value by name, so `tools/core-exports` writes these cases
+as Swift calls with literal values (`build/core/bindings/swift-texts`) and the
+Apple host's `TextRenderingTests` renders those. The vectors keep the
 English, so a wording change shows in the cases where it appears. The Find
 streams, Episodes, playback notice and settings line functions take a plain
 or data enum, so their suites (`conformance/catalog/*-text.json`,
@@ -2565,7 +2570,8 @@ This does not publish an external package or establish an artifact registry.
 Swift source/header/module-map generation runs on Linux; Apple target
 compilation and packaging need macOS/Xcode. There, `scripts/build-core-apple.sh`
 builds iOS and tvOS device and Simulator static libraries into an XCFramework
-with matching bindings. The `apps/apple` seed calls both the core and model
+and packages it with matching bindings as one Swift module, `TachiaiCore`, in
+the generated package `build/core/apple/TachiaiCore`. The `apps/apple` seed calls both the core and model
 namespaces; on 2026-12-05 CI checked their results on iPhone 17 and Apple TV 4K
 Simulators (Xcode 26.6, iOS/tvOS 26.5) and compiled and linked unsigned device
 apps. No physical Apple device has run the library.

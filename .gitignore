@@ -13,6 +13,8 @@ key.properties
 /apps/desktop/build
 /apps/desktop/dist/
 /apps/desktop/test-results/
+.swiftpm/
+/apps/apple/TachiaiHost/.build/
 
 # Local environment files may contain credentials. Keep examples trackable.
 .env

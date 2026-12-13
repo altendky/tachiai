@@ -1,0 +1,152 @@
+import CryptoKit
+import Foundation
+import TachiaiCore
+
+// Stored records, as Android's PrivateSecretStore keeps them: one AES-256-GCM
+// file per record under its own key, outside backups, replaced atomically.
+// A record that cannot be read is an error; only an absent file is no record.
+// Nothing here logs, falls back to plaintext or resets a record.
+
+/// One stored record: its name, which is its file, key and binding, and the
+/// largest content it may hold.
+public struct Record: Sendable {
+    let name: String
+    let limit: Int
+
+    init(_ name: String, limit: UInt32) {
+        self.name = name
+        self.limit = Int(limit)
+    }
+
+    /// The shared model's documents that exist once (Android's MODEL_* slots),
+    /// each bounded by its own document's limit.
+    public static let providerRegistry = Record("model-provider-registry", limit: documentByteLimits().providerRegistry)
+    public static let viewerSelection = Record("model-viewer-selection", limit: documentByteLimits().viewerSelection)
+    public static let textSettings = Record("model-text-settings", limit: documentByteLimits().textSettings)
+    public static let pairOffsets = Record("model-pair-offsets", limit: documentByteLimits().pairOffsets)
+    public static let replayPositions = Record("model-replay-positions", limit: documentByteLimits().replayPositions)
+    public static let routeInventory = Record("model-route-inventory", limit: documentByteLimits().routeInventory)
+
+    /// The seed screen's own check that records survive, not a product record.
+    public static let storageCheck = Record("storage-check", limit: 32)
+}
+
+/// Why a record could not be read or written. It says nothing about the
+/// content, so a caller may report or log it.
+public enum RecordError: Error, Equatable {
+    /// The content is over the record's limit.
+    case tooLarge
+    /// A record is stored, but its key is gone.
+    case keyMissing
+    /// The key could not be used now, for example before the first unlock
+    /// after a restart.
+    case keyUnavailable(status: Int32)
+    /// The file could not be read or written.
+    case fileUnavailable
+    /// The file is not a record this key wrote under this name.
+    case unreadable
+}
+
+/// Where record keys are kept. Tests substitute a dictionary.
+public protocol RecordKeys: Sendable {
+    /// The record's key, or nil when there is none. Any other failure throws.
+    func find(_ name: String) throws(RecordError) -> SymmetricKey?
+    /// Stores a new key for a record that has none.
+    func create(_ name: String) throws(RecordError) -> SymmetricKey
+    /// Removes the record's key, if there is one.
+    func delete(_ name: String) throws(RecordError)
+}
+
+/// Reads and writes records in one directory, one operation at a time.
+public actor RecordStore {
+    private static let version: UInt8 = 1
+    // The version, the nonce and the authentication tag.
+    private static let overhead = 1 + 12 + 16
+
+    private let directory: URL
+    private let keys: any RecordKeys
+
+    public init(directory: URL, keys: any RecordKeys) {
+        self.directory = directory
+        self.keys = keys
+    }
+
+    /// The record's content, or nil when none is stored.
+    public func read(_ record: Record) throws(RecordError) -> Data? {
+        guard let envelope = try readEnvelope(record) else { return nil }
+        // A missing key is never replaced here: that would make an unreadable
+        // record look like no record.
+        guard let key = try keys.find(record.name) else { throw .keyMissing }
+        guard envelope.first == Self.version,
+              let box = try? AES.GCM.SealedBox(combined: envelope.dropFirst()),
+              let content = try? AES.GCM.open(box, using: key, authenticating: binding(record))
+        else { throw .unreadable }
+        return content
+    }
+
+    /// Replaces the record. An interrupted write leaves the earlier one.
+    public func write(_ content: Data, to record: Record) throws(RecordError) {
+        guard content.count <= record.limit else { throw .tooLarge }
+        let key = if let stored = try keys.find(record.name) { stored } else { try keys.create(record.name) }
+        // A fresh random nonce each time. `combined` exists for a 12-byte nonce.
+        guard let sealed = try? AES.GCM.seal(content, using: key, authenticating: binding(record)).combined
+        else { throw .unreadable }
+        try files {
+            try prepareDirectory()
+            let temporary = temporaryFile(record)
+            try (Data([Self.version]) + sealed).write(to: temporary, options: Self.protection)
+            let handle = try FileHandle(forUpdating: temporary)
+            defer { try? handle.close() }
+            try handle.synchronize()
+            guard rename(temporary.path, file(record).path) == 0 else { throw RecordError.fileUnavailable }
+        }
+    }
+
+    /// Removes the record and then its key, so a later read finds no record.
+    public func delete(_ record: Record) throws(RecordError) {
+        try files {
+            for url in [file(record), temporaryFile(record)] where FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.removeItem(at: url)
+            }
+        }
+        try keys.delete(record.name)
+    }
+
+    // Readable from the first unlock after a restart, as the keys are.
+    private static let protection: Data.WritingOptions = .completeFileProtectionUntilFirstUserAuthentication
+
+    private func file(_ record: Record) -> URL { directory.appendingPathComponent("\(record.name).enc") }
+    private func temporaryFile(_ record: Record) -> URL { directory.appendingPathComponent("\(record.name).enc.new") }
+    // Ties a file to its name: one record's file cannot stand in for another's.
+    private func binding(_ record: Record) -> Data { Data("net.fstab.tachiai:\(record.name):v1".utf8) }
+
+    private func readEnvelope(_ record: Record) throws(RecordError) -> Data? {
+        try files {
+            let handle: FileHandle
+            do {
+                handle = try FileHandle(forReadingFrom: file(record))
+            } catch let error as CocoaError where [.fileNoSuchFile, .fileReadNoSuchFile].contains(error.code) {
+                return nil
+            }
+            defer { try? handle.close() }
+            let largest = record.limit + Self.overhead
+            let envelope = try handle.read(upToCount: largest + 1) ?? Data()
+            guard envelope.count <= largest else { throw RecordError.unreadable }
+            return envelope
+        }
+    }
+
+    // The directory carries the exclusion from backups: replacing a file would
+    // drop one set on the file itself.
+    private func prepareDirectory() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var directory = directory
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try directory.setResourceValues(values)
+    }
+
+    private func files<T>(_ operation: () throws -> T) throws(RecordError) -> T {
+        do { return try operation() } catch let error as RecordError { throw error } catch { throw .fileUnavailable }
+    }
+}

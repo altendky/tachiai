@@ -65,7 +65,7 @@ interfaces/libraries, shared Rust boundaries, gaps and validation priorities.
 Its [distribution comparison](platform-distribution.md) includes installation
 outside official stores; research does not establish working ports.
 A SwiftUI seed in `apps/apple` links the [shared Rust core](shared-rust-core.md)
-on iOS and tvOS. CI runs its UI tests on iPhone and Apple TV Simulators and
+on iOS and tvOS. CI runs its unit and UI tests on iPhone and Apple TV Simulators and
 builds unsigned device apps; it has no product screens, providers or playback.
 
 ## Product direction

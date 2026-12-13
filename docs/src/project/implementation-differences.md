@@ -336,7 +336,12 @@ surfaces.
 
 ## Other implementations
 
-No iOS or tvOS application implementation differences are established here.
+The iPhone/iPad app has no product screens yet; its foundations are in
+`apps/apple` (its `README.md` describes the parts). Stored records follow
+Android's `AndroidPrivateSecretStore`, with each key as a Keychain item instead
+of an Android Keystore key: the app itself can read it, where Android's never
+leaves the Keystore.
+
 Library choices, feasibility gaps and proposed adapters remain in the
 [platform research](platforms.md) until implemented. Do not turn research
 assumptions into implemented behavior or approved UX exceptions.

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Build the shared native library for Apple targets as an XCFramework, with
-# the generated Swift bindings it matches. Pass Rust target triples to build
-# only those slices; by default every iOS and tvOS device and Simulator slice.
+# Build the shared native library for Apple targets as an XCFramework, in one
+# Swift package with the generated bindings it matches. Pass Rust target
+# triples to build only those slices; by default every iOS and tvOS device and
+# Simulator slice.
 set -euo pipefail
 
 task_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,8 +26,12 @@ fi
 bash scripts/build-core-bindings.sh
 
 task_output=build/core/apple
+task_package="$task_output/TachiaiCore"
 rm -rf "$task_output"
-mkdir -p "$task_output/headers"
+mkdir -p "$task_output/headers" "$task_package"/Sources/{TachiaiCore,TachiaiTextVectors}
+cp packages/core-ffi/apple/Package.swift "$task_package/"
+cp build/core/bindings/swift/TachiaiCore.swift build/core/bindings/swift/TachiaiModel.swift "$task_package/Sources/TachiaiCore/"
+cp build/core/bindings/swift-texts/TextVectors.swift "$task_package/Sources/TachiaiTextVectors/"
 cp build/core/bindings/swift/TachiaiCoreFFI.h build/core/bindings/swift/TachiaiModelFFI.h "$task_output/headers/"
 cat build/core/bindings/swift/TachiaiCoreFFI.modulemap build/core/bindings/swift/TachiaiModelFFI.modulemap \
   > "$task_output/headers/module.modulemap"
@@ -37,7 +42,7 @@ for task_target in "${task_targets[@]}"; do
   cargo build --locked --release -p tachiai-core-ffi --target "$task_target"
   task_libraries+=(-library "$CARGO_TARGET_DIR/$task_target/release/libtachiai_core_ffi.a" -headers "$task_output/headers")
 done
-xcodebuild -create-xcframework "${task_libraries[@]}" -output "$task_output/TachiaiCoreFFI.xcframework"
+xcodebuild -create-xcframework "${task_libraries[@]}" -output "$task_package/TachiaiCoreFFI.xcframework"
 
 # The notices for what these slices link; the apps bundle the tree as
 # tachiai-core-licenses/, the asset path Android ships.

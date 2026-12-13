@@ -175,7 +175,7 @@ internal class BoundedNativePlayer(
             if (!budget.active || (!acceptedPlaylist.get() && System.nanoTime() / 1_000_000 >= acceptanceDeadlineMs)) {
                 onEvent(NativeMediaEvent.LIMIT_REACHED, 0)
                 cleanup.stopInternally(observedFailure, ::close)
-            } else { reportBehindLive(); handler.postDelayed(this, 250) }
+            } else { reportBehindLive(); handler.postDelayed(this, TUNING.tickMs) }
         }
     }
 

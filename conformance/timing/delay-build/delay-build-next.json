@@ -1,0 +1,6556 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "action": {
+          "kind": "hold",
+          "side": "b"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "holding",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "adjustmentMs": 5000,
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 1000
+          },
+          "kind": "start",
+          "plan": {
+            "deltaMs": 90000,
+            "movementMs": -90000,
+            "outcome": "build",
+            "side": "b"
+          },
+          "requestedMs": 90000
+        },
+        "state": null
+      },
+      "name": "a build holds the feed to delay, B"
+    },
+    {
+      "expected": {
+        "action": {
+          "held": "b",
+          "kind": "read",
+          "peer": "a"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "anchoring",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 1000
+          },
+          "held": true,
+          "kind": "held"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "holding",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        }
+      },
+      "name": "B held: both clocks are read"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "seek",
+          "side": "b",
+          "targetMs": 30000
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "recording",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 1000
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 57000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 68000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 52000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2000000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "anchoring",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        }
+      },
+      "name": "B goes back through 22 s of recorded history"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "building"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": {
+          "kind": "delayBuilding",
+          "side": "b"
+        }
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 1000
+          },
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 30000
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "recording",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "the build began: 68 s left of 90 s"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "building"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1029000,
+            "peerClockMs": 100000,
+            "peerLive": false
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1005,
+          "step": "building",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        },
+        "status": {
+          "kind": "delayBuilding",
+          "side": "b"
+        }
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 1005
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 34000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 91000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 29000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "anchoring",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        }
+      },
+      "name": "a feed without spare history builds the whole delay, seeking nothing"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "refused"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "done",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "adjustmentMs": 5000,
+          "check": {
+            "admitted": false,
+            "current": true,
+            "nowMs": 1000
+          },
+          "kind": "start",
+          "plan": {
+            "deltaMs": 90000,
+            "movementMs": -90000,
+            "outcome": "build",
+            "side": "b"
+          },
+          "requestedMs": 90000
+        },
+        "state": null
+      },
+      "name": "a build no longer admitted holds nothing"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "refused"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 0,
+          "anchor": null,
+          "deltaMs": 0,
+          "ending": null,
+          "movementMs": 0,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "a",
+          "startedMs": 0,
+          "step": "done",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 0
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "adjustmentMs": 0,
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 1000
+          },
+          "kind": "start",
+          "plan": {
+            "deltaMs": 0,
+            "movementMs": 0,
+            "outcome": "notPlaying",
+            "side": null
+          },
+          "requestedMs": 90000
+        },
+        "state": null
+      },
+      "name": "a plan that names no feed to hold is refused"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "refused"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 0,
+          "anchor": null,
+          "deltaMs": 0,
+          "ending": null,
+          "movementMs": 0,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 0,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "a",
+          "startedMs": 0,
+          "step": "done",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 0
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "held": true,
+          "kind": "paused"
+        },
+        "state": null
+      },
+      "name": "a reply without a build is refused"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": "hold",
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "refusing",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 1000
+          },
+          "held": false,
+          "kind": "held"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "holding",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        }
+      },
+      "name": "a refused hold pauses both, the offset unknown"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "refused"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": "hold",
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "done",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        },
+        "status": {
+          "kind": "delayBuildRefused"
+        }
+      },
+      "input": {
+        "event": {
+          "held": true,
+          "kind": "paused"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": "hold",
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "refusing",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        }
+      },
+      "name": "a refused hold: the build is refused"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": "hold",
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "refusing",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": true,
+            "nowMs": 1000
+          },
+          "held": true,
+          "kind": "held"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "holding",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        }
+      },
+      "name": "admission lost as the hold began pauses both"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "refused"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "done",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": false,
+            "nowMs": 1000
+          },
+          "held": true,
+          "kind": "held"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "holding",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        }
+      },
+      "name": "a newer command during the hold ends the start silently"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "play",
+          "side": "b"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": "clock",
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "returning",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 1000
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 57000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 68000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 52000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2000000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "anchoring",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        }
+      },
+      "name": "a clock that can't be read lets the held feed play on"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "refused"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": "clock",
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "done",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        },
+        "status": {
+          "kind": "delayBuildClockUnavailable"
+        }
+      },
+      "input": {
+        "event": {
+          "accepted": true,
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 1000
+          },
+          "kind": "played"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": "clock",
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "returning",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        }
+      },
+      "name": "a clock that can't be read: nothing was held"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "play",
+          "side": "b"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": "window",
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "returning",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 1000
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 57000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 68000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 52000,
+                "ready": true,
+                "seekable": false,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2000000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "anchoring",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        }
+      },
+      "name": "a window that can't take the recorded seek lets the held feed play on"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "refused"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": "window",
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "done",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        },
+        "status": {
+          "kind": "delayBuildWindowChanged",
+          "side": "b"
+        }
+      },
+      "input": {
+        "event": {
+          "accepted": false,
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 1000
+          },
+          "kind": "played"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": "window",
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "returning",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        }
+      },
+      "name": "a window that changed: nothing was sought"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "refused"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "done",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": true,
+            "nowMs": 1000
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 57000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 68000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 52000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2000000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": null,
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 90000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "anchoring",
+          "stop": null,
+          "targetMs": null,
+          "totalMs": 90000
+        }
+      },
+      "name": "admission lost while reading the clocks ends the start without a status"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": "seek",
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "refusing",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 1000
+          },
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 30001
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "recording",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a recorded seek answered with another target pauses both, the offset unknown"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "refused"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": "seek",
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "done",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": {
+          "kind": "delayBuildSeekRefused"
+        }
+      },
+      "input": {
+        "event": {
+          "held": false,
+          "kind": "paused"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": "seek",
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "refusing",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "the recorded seek was refused"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "refused"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "done",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": true,
+            "nowMs": 1000
+          },
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 30000
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 0,
+          "step": "recording",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "admission lost during the recorded seek ends the start without a status"
+    },
+    {
+      "expected": {
+        "action": {
+          "held": "b",
+          "kind": "read",
+          "peer": "a"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "pollReading",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 11000
+          },
+          "kind": "poll"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a poll reads the held feed, then the other"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "wait"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 11000
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "pollReading",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "the other feed played on 10 s: 58 s left"
+    },
+    {
+      "expected": {
+        "action": {
+          "held": "b",
+          "kind": "read",
+          "peer": "a"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 21000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "pollReading",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 21000
+          },
+          "kind": "poll"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a second poll reads both"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "wait"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 21000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 21000
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 15000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 110000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 10000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1020000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": false,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2020000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 21000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "pollReading",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "while a feed buffers the countdown stands"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": {
+          "canceled": false,
+          "completed": false,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "held": true,
+            "kind": "delayBuildStopped",
+            "reason": {
+              "kind": "authorizationLost"
+            }
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "stopping",
+          "stop": {
+            "kind": "authorizationLost"
+          },
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": true,
+            "nowMs": 11000
+          },
+          "kind": "poll"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a poll no longer admitted stops the build and pauses both"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": {
+            "kind": "authorizationLost"
+          },
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": {
+          "held": true,
+          "kind": "delayBuildStopped",
+          "reason": {
+            "kind": "authorizationLost"
+          }
+        }
+      },
+      "input": {
+        "event": {
+          "held": true,
+          "kind": "paused"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "stopping",
+          "stop": {
+            "kind": "authorizationLost"
+          },
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a stopped build, both paused"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "wait"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": false,
+            "nowMs": 11000
+          },
+          "kind": "poll"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 0,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a poll that no longer owns the feeds leaves them alone"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": {
+          "canceled": false,
+          "completed": false,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "held": true,
+            "kind": "delayBuildStopped",
+            "reason": {
+              "kind": "authorizationLost"
+            }
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "stopping",
+          "stop": {
+            "kind": "authorizationLost"
+          },
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": true,
+            "nowMs": 11000
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "pollReading",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "admission lost while a poll reads stops the build"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": {
+          "canceled": false,
+          "completed": false,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "held": true,
+            "kind": "delayBuildStopped",
+            "reason": {
+              "kind": "heldChanged",
+              "side": "b"
+            }
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "stopping",
+          "stop": {
+            "kind": "heldChanged",
+            "side": "b"
+          },
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 11000
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "pollReading",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "the held feed playing again stops the build"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": {
+            "kind": "heldChanged",
+            "side": "b"
+          },
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": {
+          "held": false,
+          "kind": "delayBuildStopped",
+          "reason": {
+            "kind": "heldChanged",
+            "side": "b"
+          }
+        }
+      },
+      "input": {
+        "event": {
+          "held": false,
+          "kind": "paused"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "stopping",
+          "stop": {
+            "kind": "heldChanged",
+            "side": "b"
+          },
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a stopped build whose pause was refused"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "seek",
+          "side": "b",
+          "targetMs": 30000
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "reanchoring",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 36000
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 0,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 125000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": -5000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1035000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2035000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "pollReading",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "the window slid past the held frame: it moves back inside"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "wait"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 1,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": {
+          "kind": "delayBuildHistoryMoved",
+          "side": "b"
+        }
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 36000
+          },
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 30000
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "reanchoring",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "the held frame moved: the build takes longer"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": {
+          "canceled": false,
+          "completed": false,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "held": true,
+            "kind": "delayBuildStopped",
+            "reason": {
+              "kind": "historyRanOut",
+              "side": "b"
+            }
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "stopping",
+          "stop": {
+            "kind": "historyRanOut",
+            "side": "b"
+          },
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 36000
+          },
+          "kind": "sought",
+          "outcome": "unavailable",
+          "targetMs": null
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "reanchoring",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a held frame that can't move back stops the build: its history ran out"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "wait"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": false,
+            "nowMs": 36000
+          },
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 30000
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "reanchoring",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a held frame moved after another command took the build changes nothing"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "seek",
+          "side": "b",
+          "targetMs": 30100
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "resumeSeeking",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 69100
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 35000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 300000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 90000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 30000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2068100
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 68000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "pollReading",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "enough is built: the held feed is sought to where it belongs now"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "play",
+          "side": "b"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "resumePlaying",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 69110
+          },
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 30100
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "resumeSeeking",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        }
+      },
+      "name": "the resume seek was accepted: the held feed plays"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "wait"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "accepted": true,
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 69120
+          },
+          "kind": "played"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "resumePlaying",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        }
+      },
+      "name": "asked to play: the resume is awaited"
+    },
+    {
+      "expected": {
+        "action": {
+          "held": "b",
+          "kind": "read",
+          "peer": "a"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 70000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "pollReading",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 70000
+          },
+          "kind": "poll"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        }
+      },
+      "name": "a resuming build is polled"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "wait"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 70000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 70000
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 35100,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 300000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 89900,
+                "playRequested": true,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 30100,
+                "ready": false,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2069000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 70000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "pollReading",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        }
+      },
+      "name": "a resume that has not reached playback is awaited"
+    },
+    {
+      "expected": {
+        "action": {
+          "held": "b",
+          "kind": "read",
+          "peer": "a"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 70200,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "pollReading",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 70200
+          },
+          "kind": "poll"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 70000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        }
+      },
+      "name": "a resuming build is polled again"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": 95000,
+        "adjustmentValid": null,
+        "end": {
+          "canceled": false,
+          "completed": true,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "kind": "delayBuilt",
+            "side": "b"
+          }
+        },
+        "settlementDeltaMs": 90000,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 70200,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": {
+          "kind": "delayBuilt",
+          "side": "b"
+        }
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 70200
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 35300,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 300000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 89700,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 30300,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2069200
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 70200,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "pollReading",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        }
+      },
+      "name": "the held feed resumed at its built delay: the request is applied and settles"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": {
+          "canceled": false,
+          "completed": false,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "held": true,
+            "kind": "delayBuildStopped",
+            "reason": {
+              "kind": "resumeRefused",
+              "side": "b"
+            }
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "stopping",
+          "stop": {
+            "kind": "resumeRefused",
+            "side": "b"
+          },
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 69110
+          },
+          "kind": "sought",
+          "outcome": "outsideWindow",
+          "targetMs": null
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "resumeSeeking",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        }
+      },
+      "name": "a refused resume seek stops the build"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "wait"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": false,
+            "nowMs": 69110
+          },
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 30100
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "resumeSeeking",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        }
+      },
+      "name": "a resume seek after another command took the build changes nothing"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": {
+          "canceled": false,
+          "completed": false,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "held": true,
+            "kind": "delayBuildStopped",
+            "reason": {
+              "kind": "resumeRefused",
+              "side": "b"
+            }
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "stopping",
+          "stop": {
+            "kind": "resumeRefused",
+            "side": "b"
+          },
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "accepted": false,
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 69120
+          },
+          "kind": "played"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "resumePlaying",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        }
+      },
+      "name": "a held feed that refuses to play stops the build"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "wait"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "accepted": true,
+          "check": {
+            "admitted": false,
+            "current": false,
+            "nowMs": 69120
+          },
+          "kind": "played"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "resumePlaying",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        }
+      },
+      "name": "another command as the held feed plays changes nothing"
+    },
+    {
+      "expected": {
+        "action": {
+          "adjustment": "added",
+          "kind": "adjusted",
+          "resume": false
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 95000,
+          "ending": null,
+          "movementMs": -95000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 63000,
+          "requestedMs": 95000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 95000
+        },
+        "status": {
+          "kind": "delayBuildRemaining",
+          "remainingMs": 63000,
+          "side": "b"
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "adjust",
+          "stepMs": 5000
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a step that holds the feed further behind adds to the build"
+    },
+    {
+      "expected": {
+        "action": {
+          "adjustment": "reduced",
+          "kind": "adjusted",
+          "resume": false
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 60000,
+          "ending": null,
+          "movementMs": -60000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 28000,
+          "requestedMs": 60000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 60000
+        },
+        "status": {
+          "kind": "delayBuildRemaining",
+          "remainingMs": 28000,
+          "side": "b"
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "adjust",
+          "stepMs": -30000
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "an opposite step reduces the build"
+    },
+    {
+      "expected": {
+        "action": {
+          "adjustment": "delayLimited",
+          "kind": "adjusted",
+          "resume": false
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": {
+          "kind": "delayLimited"
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "adjust",
+          "stepMs": 300000
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a step past the delay limit is refused and the build stands"
+    },
+    {
+      "expected": {
+        "action": {
+          "adjustment": "reduced",
+          "kind": "adjusted",
+          "resume": true
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 30000,
+          "ending": null,
+          "movementMs": -30000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 30000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 30000
+        },
+        "status": {
+          "kind": "delayBuildResuming",
+          "side": "b"
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "adjust",
+          "stepMs": -60000
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a step that leaves nothing to build resumes the held feed now"
+    },
+    {
+      "expected": {
+        "action": {
+          "adjustment": "unavailable",
+          "kind": "adjusted",
+          "resume": false
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": {
+          "kind": "delayBuildCannotResume",
+          "side": "b"
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": false,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "adjust",
+          "stepMs": -60000
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a step the held feed can't resume at leaves the build standing"
+    },
+    {
+      "expected": {
+        "action": {
+          "adjustment": "unavailable",
+          "kind": "adjusted",
+          "resume": false
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "adjust",
+          "stepMs": 5000
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        }
+      },
+      "name": "a resuming build takes no more steps"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "seek",
+          "side": "b",
+          "targetMs": 52000
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "pause",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "restoring",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "ending": "pause",
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "cancel"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "Pause returns the held feed to its previous relationship"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": {
+          "canceled": true,
+          "completed": false,
+          "restored": true,
+          "side": "b",
+          "status": {
+            "cancel": "paused",
+            "kind": "delayBuildCanceled"
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "pause",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": true,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": false,
+            "nowMs": 11000
+          },
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 52000
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "pause",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "restoring",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        }
+      },
+      "name": "Pause returned the held feed: the offset stands"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "seek",
+          "side": "b",
+          "targetMs": 52000
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "refused",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "restoring",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "ending": "refused",
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "cancel"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a move that can't begin returns the held feed"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "play",
+          "side": "b"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "refused",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": true,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "restorePlaying",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 11000
+          },
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 52000
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "refused",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "restoring",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a move that can't begin: the returned feed plays on"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": {
+          "canceled": true,
+          "completed": false,
+          "restored": true,
+          "side": "b",
+          "status": {
+            "cancel": "offsetUnchanged",
+            "kind": "delayBuildCanceled"
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "refused",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": true,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        },
+        "status": {
+          "cancel": "offsetUnchanged",
+          "kind": "delayBuildCanceled"
+        }
+      },
+      "input": {
+        "event": {
+          "accepted": true,
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 11000
+          },
+          "kind": "played"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "refused",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": true,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "restorePlaying",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a move that can't begin: the offset is unchanged"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "play",
+          "side": "b"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "refused",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "restorePlaying",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 11000
+          },
+          "kind": "sought",
+          "outcome": "unavailable",
+          "targetMs": null
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "refused",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "restoring",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a held feed that can't be returned plays on where it is"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": {
+          "canceled": true,
+          "completed": false,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "cancel": "offsetUnknown",
+            "kind": "delayBuildCanceled"
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "refused",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        },
+        "status": {
+          "cancel": "offsetUnknown",
+          "kind": "delayBuildCanceled"
+        }
+      },
+      "input": {
+        "event": {
+          "accepted": true,
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 11000
+          },
+          "kind": "played"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "refused",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "restorePlaying",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a held feed that could not be returned: the offset is unknown"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": {
+          "canceled": true,
+          "completed": false,
+          "restored": true,
+          "side": "b",
+          "status": {
+            "cancel": "moved",
+            "kind": "delayBuildCanceled"
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "unmoved",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": true,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "ending": "unmoved",
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 57000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 68000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 52000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2000000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "cancel"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a held feed already in its place is not sought"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "seek",
+          "side": "b",
+          "targetMs": 52000
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "unmoved",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "restoring",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "ending": "unmoved",
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "cancel"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a move that moved nothing once held returns the held feed"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": {
+          "canceled": true,
+          "completed": false,
+          "restored": true,
+          "side": "b",
+          "status": {
+            "cancel": "moved",
+            "kind": "delayBuildCanceled"
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "unmoved",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": true,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "nowMs": 11000
+          },
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 52000
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "unmoved",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "restoring",
+          "stop": null,
+          "targetMs": 52000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a move that moved nothing: the held feed is returned, not played"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": {
+          "canceled": true,
+          "completed": false,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "cancel": "paused",
+            "kind": "delayBuildCanceled"
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "pause",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "ending": "pause",
+          "feeds": [
+            {
+              "sample": null,
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "cancel"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a held feed whose clock can't be read is not returned: the offset is unknown"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": {
+          "canceled": true,
+          "completed": false,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "cancel": "moved",
+            "kind": "delayBuildCanceled"
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "backToLive",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "ending": "backToLive",
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "cancel"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "Back to live ends the build without returning the held feed"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": {
+          "canceled": true,
+          "completed": false,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "cancel": "coordinationEnded",
+            "kind": "delayBuildCanceled"
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "coordinationEnded",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "ending": "coordinationEnded",
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "cancel"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "coordination ending cancels the build where it is"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": {
+          "canceled": true,
+          "completed": false,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "cancel": "coordinationEnded",
+            "kind": "delayBuildCanceled"
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "coordinationEnded",
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "ending": "coordinationEnded",
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "cancel"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        }
+      },
+      "name": "coordination ending cancels a resuming build too"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": 95000,
+        "adjustmentValid": null,
+        "end": {
+          "canceled": false,
+          "completed": true,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "kind": "delayBuilt",
+            "side": "b"
+          }
+        },
+        "settlementDeltaMs": 90000,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "pause",
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": {
+          "kind": "delayBuilt",
+          "side": "b"
+        }
+      },
+      "input": {
+        "event": {
+          "ending": "pause",
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 25000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 100000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 20000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1010000
+              },
+              "side": "b"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 2010000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "cancel"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        }
+      },
+      "name": "Pause completes a build already resuming at its target"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": 95000,
+        "adjustmentValid": null,
+        "end": {
+          "canceled": false,
+          "completed": true,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "kind": "delayBuilt",
+            "side": "b"
+          }
+        },
+        "settlementDeltaMs": 90000,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        },
+        "status": {
+          "kind": "delayBuilt",
+          "side": "b"
+        }
+      },
+      "input": {
+        "event": {
+          "kind": "overtaken"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 69100,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 0,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 1030100,
+          "resuming": {
+            "clockMs": 1030100,
+            "startedMs": 69120
+          },
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30100,
+          "totalMs": 90000
+        }
+      },
+      "name": "a move completes a build already resuming at its target"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "wait"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "kind": "overtaken"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a move leaves a build standing until it is planned"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": {
+          "canceled": true,
+          "completed": false,
+          "restored": true,
+          "side": "b",
+          "status": {
+            "cancel": "moved",
+            "kind": "delayBuildCanceled"
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "unmoved",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": true,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "kind": "moved",
+          "restored": true
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a move whose seeks were accepted also returned the held feed"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "ended"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": false,
+        "end": {
+          "canceled": true,
+          "completed": false,
+          "restored": false,
+          "side": "b",
+          "status": {
+            "cancel": "moved",
+            "kind": "delayBuildCanceled"
+          }
+        },
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": "unmoved",
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "done",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "kind": "moved",
+          "restored": false
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "a move refused after holding leaves the offset unknown"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "wait"
+        },
+        "adjustmentMs": null,
+        "adjustmentValid": null,
+        "end": null,
+        "settlementDeltaMs": null,
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "held": true,
+          "kind": "paused"
+        },
+        "state": {
+          "adjustmentMs": 5000,
+          "anchor": {
+            "heldClockMs": 1052000,
+            "peerClockMs": 2100000,
+            "peerLive": true
+          },
+          "deltaMs": 90000,
+          "ending": null,
+          "movementMs": -90000,
+          "polledMs": 11000,
+          "reanchors": 0,
+          "refusal": null,
+          "remainingMs": 58000,
+          "requestedMs": 90000,
+          "restored": false,
+          "resumeClockMs": 0,
+          "resuming": null,
+          "side": "b",
+          "startedMs": 1000,
+          "step": "building",
+          "stop": null,
+          "targetMs": 30000,
+          "totalMs": 90000
+        }
+      },
+      "name": "an event that does not fit the step changes nothing"
+    }
+  ],
+  "description": "A building delay's session (#618, #1558): hold one feed, read both clocks, go back through its recorded history, poll until the other feed played on by the shortfall, then resume; Timing steps adjust it, and Pause, a skip, Live, Back to live or the pair's end cancel it. Recorded from Android's NativeMixedPair: startDelayBuild, pollDelayBuild, adjustDelayBuild, endDelayBuild, cancelDelayBuild and resumeCanceledBuild.",
+  "function": "delay_build_next"
+}

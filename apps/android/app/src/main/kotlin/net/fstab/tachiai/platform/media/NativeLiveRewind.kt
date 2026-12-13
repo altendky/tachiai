@@ -1,16 +1,10 @@
 package net.fstab.tachiai.platform.media
 
-import net.fstab.tachiai.core.OldestResumeNotice
-import net.fstab.tachiai.core.OldestResumePlan
-import net.fstab.tachiai.core.PlayPlan
-import net.fstab.tachiai.core.SideTarget
 import net.fstab.tachiai.core.StaleLiveResume
 import net.fstab.tachiai.core.behindLiveMs
 import net.fstab.tachiai.core.configuredLiveStartMs
 import net.fstab.tachiai.core.liveDelayExceeded
 import net.fstab.tachiai.core.liveRewindSpanMs as coreLiveRewindSpanMs
-import net.fstab.tachiai.core.oldestResumeNotice
-import net.fstab.tachiai.core.playPlan
 import net.fstab.tachiai.core.staleLiveResume
 
 // #618: how much history a live feed's in-memory rewind buffer keeps. The rule
@@ -68,39 +62,3 @@ internal fun nativeStaleLiveResume(positionMs: Long, bufferedMs: Long?, duration
         is StaleLiveResume.Oldest -> NativeStaleLiveResume.Oldest(resume.targetMs)
         is StaleLiveResume.LiveDefault -> NativeStaleLiveResume.LiveDefault
     }
-
-internal data class NativeOldestResumeTarget(val side: NativeMixedSide, val targetMs: Long)
-internal data class NativeOldestResumePlan(val targets: List<NativeOldestResumeTarget>, val keepsOffset: Boolean,
-    val stale: Set<NativeMixedSide>)
-
-// #618: Play on a paused live feed that fell past its oldest recorded point
-// resumes from that point, just inside the window, instead of failing. Every
-// listed feed moves forward by the same amount when all of them can, so a pair
-// keeps its offset; otherwise only the stale feeds move.
-internal fun OldestResumePlan.native() =
-    NativeOldestResumePlan(targets.map { NativeOldestResumeTarget(it.side.native(), it.targetMs) },
-        keepsOffset, stale.mapTo(LinkedHashSet()) { it.native() })
-
-// Play's checks (#1377), the shared core's: every feed the transport controls
-// is ready; a live feed paused past its oldest recorded point resumes there;
-// one still outside its window fails as LIVE_WINDOW_EXPIRED.
-internal sealed interface NativePlayPlan {
-    data object NoFeeds : NativePlayPlan
-    data object NotReady : NativePlayPlan
-    data class ResumeOldest(val plan: NativeOldestResumePlan) : NativePlayPlan
-    data class Stale(val sides: Set<NativeMixedSide>) : NativePlayPlan
-    data object Play : NativePlayPlan
-}
-
-internal fun nativePlayPlan(feeds: Map<NativeMixedSide, NativeTimingSnapshot?>, checkLiveWindow: Boolean): NativePlayPlan =
-    when (val plan = playPlan(feeds.core(), checkLiveWindow)) {
-        is PlayPlan.NoFeeds -> NativePlayPlan.NoFeeds
-        is PlayPlan.NotReady -> NativePlayPlan.NotReady
-        is PlayPlan.ResumeOldest -> NativePlayPlan.ResumeOldest(plan.plan.native())
-        is PlayPlan.Stale -> NativePlayPlan.Stale(plan.sides.mapTo(LinkedHashSet()) { it.native() })
-        is PlayPlan.Play -> NativePlayPlan.Play
-    }
-
-internal fun nativeOldestResumeNotice(plan: NativeOldestResumePlan, pair: Boolean): OldestResumeNotice =
-    oldestResumeNotice(OldestResumePlan(plan.targets.map { SideTarget(it.side.core(), it.targetMs) },
-        plan.keepsOffset, plan.stale.map { it.core() }), pair)

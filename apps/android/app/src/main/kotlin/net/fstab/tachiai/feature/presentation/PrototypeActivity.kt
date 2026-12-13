@@ -2282,7 +2282,7 @@ open class PrototypeActivity : ComponentActivity() {
                 // #618: a feed that resumed from its oldest recorded point alone
                 // no longer holds the applied offset, as after Back to live.
                 pair?.lastOldestResume?.takeIf { it !== resumedBefore }?.let { resume ->
-                    viewer(ViewerDiagnostic.OldestResume(resume.stale.map { it.core() }, resume.keepsOffset))
+                    viewer(ViewerDiagnostic.OldestResume(resume.stale, resume.keepsOffset))
                     if (!resume.keepsOffset && current.pair === pair)
                         pairOffsetEvent(PairOffsetRunEvent.ResumedFromOldest, pair)
                 }

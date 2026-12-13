@@ -46,9 +46,6 @@ internal class NativeLiveRecovery(
     private var pending: Pending? = null
     private var generation = 0L
     val busy: Boolean get() = pending != null
-    // The check after the last step, for the owner's own wording.
-    var lastCheck: TransportCheck? = null
-        private set
     private fun admitted() = participants.all { (_, member) -> try { admission(member) } catch (_: Exception) { false } }
     private fun member(side: FeedSide): NativePairMember? = participants.firstOrNull { it.first.core() == side }?.second
     private fun snapshot(member: NativePairMember?): NativeTimingSnapshot? =
@@ -84,7 +81,7 @@ internal class NativeLiveRecovery(
         val began = generation
         val first = liveCatchUpNext(null, LiveCatchUpEvent.Start(side.core(), participants.map { it.first.core() },
             busy, available, canceledBuild?.core(), TransportCheck(host.current(null) && generation == began,
-                admitted(), elapsed(baseline)).also { lastCheck = it }))
+                admitted(), elapsed(baseline))))
         return drive(first, host, began, baseline)
     }
 
@@ -103,7 +100,6 @@ internal class NativeLiveRecovery(
         var update = first
         fun check(state: LiveCatchUpState) =
             TransportCheck(generation == began && host.current(state.step), admitted(), elapsed(baselineMs))
-                .also { lastCheck = it }
         while (true) {
             val state = update.state
             // The dispatch was accepted: the catch-up is published.

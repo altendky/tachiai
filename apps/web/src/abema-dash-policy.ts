@@ -30,9 +30,9 @@ type MediaReference = shaka.media.SegmentReference & { initSegmentReference?: In
 // The shared core's limits on one manifest (#1276), as Android's player
 // reads them: what it may declare (dash_admission_limits: media segments of
 // one representation in the declared window, distinct files of the whole
-// manifest and their URLs' characters) and its document and loads
+// manifest, their URLs' characters and the references to them) and its document and loads
 // (dash_manifest_limits).
-const ADMISSION_MAXIMA = { segments: 1 << 20, files: 1 << 20, urlChars: 1 << 26, bytes: 1 << 26, elements: 1 << 22, depth: 1024,
+const ADMISSION_MAXIMA = { segments: 1 << 20, files: 1 << 20, urlChars: 1 << 26, generatedReferences: 1 << 21, bytes: 1 << 26, elements: 1 << 22, depth: 1024,
   attributes: 1024, periods: 1024, representations: 1024, baseUrls: 1024, baseUrlElements: 1024, keyIds: 1024, staticLoads: 1024,
   liveLoadsPerMinute: 6000 } as const;
 export type DashAdmission = Readonly<Record<keyof typeof ADMISSION_MAXIMA, number>>;
@@ -45,8 +45,8 @@ export function dashAdmission(limits: Record<keyof typeof ADMISSION_MAXIMA, numb
   return Object.freeze(Object.fromEntries(names.map(name => [name, limits[name]])) as Record<keyof typeof ADMISSION_MAXIMA, number>);
 }
 
-type AdmissionCore = { dashAdmissionLimits(): { segments: number; files: number; urlChars: number };
-  dashManifestLimits(): Omit<Record<keyof typeof ADMISSION_MAXIMA, number>, 'segments' | 'files' | 'urlChars'> };
+type AdmissionCore = { dashAdmissionLimits(): { segments: number; files: number; urlChars: number; generatedReferences: number };
+  dashManifestLimits(): Omit<Record<keyof typeof ADMISSION_MAXIMA, number>, 'segments' | 'files' | 'urlChars' | 'generatedReferences'> };
 
 // Both of the core's manifest limits, as one value for the policy.
 export function coreDashAdmission(core: AdmissionCore): DashAdmission {
@@ -371,7 +371,7 @@ export class AbemaDashPolicy {
     if (streams.size > limits.representations) this.fail('LIMIT');
     // The core's limits (#1276): distinct files and their URLs' characters,
     // as Android counts them; every use of a file (each stream and byte range
-    // it serves) counts toward twice the files, as Android's generated URLs.
+    // it serves) counts toward the references, as Android's generated URLs.
     const files = new Map<string, Uses>(), interned = new Map<string, string>();
     let characters = 0, uses = 0;
     const add = (index: number, ref: shaka.media.InitSegmentReference | shaka.media.SegmentReference, kind: 'init' | 'media') => {
@@ -385,7 +385,7 @@ export class AbemaDashPolicy {
       for (const uri of uris) {
         const prior = files.get(uri);
         if (prior === use || typeof prior === 'object' && prior.has(use)) continue;
-        if (++uses > 2 * limits.files) this.fail('RESOURCE');
+        if (++uses > limits.generatedReferences) this.fail('RESOURCE');
         if (prior === undefined) {
           if (files.size >= limits.files || (characters += uri.length) > limits.urlChars ||
               !known?.files.has(uri) && !this.current.files.has(uri) && !this.admitDeclared(uri)) this.fail('RESOURCE');

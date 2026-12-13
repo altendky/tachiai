@@ -34,12 +34,15 @@ enum Palette {
 struct ActionButton: View {
     @Environment(\.isEnabled) private var enabled
     let title: String
+    /// As wide as it can be.
+    var wide = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(title)
                 .foregroundStyle(enabled ? Palette.onPrimary : Palette.muted)
+                .frame(maxWidth: wide ? .infinity : nil)
         }
         .buttonStyle(.borderedProminent)
         .buttonBorderShape(.capsule)

@@ -30,7 +30,7 @@ provider setup again every three seconds while it plays, and by any other
 settings read in the process (a provider page's startup, a media request's
 owner check); a stream removed from its provider's list is noticed by the same
 check. Desktop keeps its interim playback hold until it adopts the engine. The
-web viewer and Apple have no configured routes yet; the approved common UX
+web viewer and Apple give no provider a route yet; the approved common UX
 applies when they do.
 
 Android native Twitch live playback requests Twitch's low-latency playlists,
@@ -370,12 +370,14 @@ surfaces.
 ## Other implementations
 
 The iPhone/iPad app, in `apps/apple` (its `README.md` describes the parts), has
-the streams screen, the Providers list, a Twitch provider's page with its
-account, Add link and Find streams, the viewer, and the Open-source licenses pages.
-There, a listing opened from another is one more page of the system's navigation,
-so that its Back and edge swipe return to the list first, as Android's Back does. Its
-Routes button is disabled, and its menu has no Screen sharing or Developer
-tools, because those pages do not exist there yet. ABEMA's row does not open, and no
+the streams screen, the Routes page, the Providers list, a Twitch provider's
+page with its account, Add link and Find streams, the viewer, and the
+Open-source licenses pages. There, a listing opened from another is one more page
+of the system's navigation, so that its Back and edge swipe return to the list
+first, as Android's Back does. Its menu has no Screen sharing or Developer tools,
+because those pages do not exist there yet. Saved routes cannot be chosen for a
+provider yet, though the Routes page's help says they can, and every provider
+uses the System network. ABEMA's row does not open, and no
 ABEMA instance can be added. A Twitch provider's page has no Connection or text
 settings, and its streams are reordered from their menu, not by dragging
 ([#1652](https://github.com/altendky/tachiai/issues/1652)). Its viewer has
@@ -402,6 +404,19 @@ expiry (`TwitchSignInEvent::PollUnreached`).
 
 Deleting a Twitch provider there also asks Twitch to revoke its token, as Forget
 does, where Android only clears the saved account.
+
+Its routes ([#1640](https://github.com/altendky/tachiai/issues/1640)) run in the
+same Go route bridge as Android's, linked into the app. It runs WireGuard,
+SOCKS5 and HTTP CONNECT; OpenVPN and OpenConnect need native libraries that are
+not built for iOS, so the page's texts do not name them and the model refuses
+their files. One process owns the engines, where Android's playback process
+leases them from the main one. `route_engine_lease` decides when an engine is
+shared, and one nobody uses is closed after `route_engine_timings`' wait. A file
+opened or shared in another app is read in place; when that app can only hand
+over a copy, the copy is deleted once its import ends, or else when Routes opens
+or at the next launch, where Android reads a content URI and has no copy. An
+import's preview is one more page of the system's navigation, so its Back and
+edge swipe discard it and stay on Routes, as Android's system Back does.
 
 Its lists of streams come from the same requests as Android's. Each request may
 be repeated once after a service error, where Android repeats one for the whole
@@ -448,6 +463,12 @@ AVPlayer directly, so the core admits only its first address.
 Losing the device's audio is an audio session
 interruption, where Android loses audio focus. AirPlay takes the whole screen,
 not one feed.
+
+Both feeds of a pair load what they start with and then start at one time on the
+device's clock (`JointStart`,
+[#1637](https://github.com/altendky/tachiai/issues/1637)), 50 ms after the last
+one has loaded. If one is not ready within the core's `joint_start_ms`, a second,
+each starts by itself, as Android's two players always do.
 
 Library choices, feasibility gaps and proposed adapters remain in the
 [platform research](platforms.md) until implemented. Do not turn research

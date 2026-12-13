@@ -4,8 +4,9 @@ import TachiaiCore
 /// The licence notices the app ships (#879). Reading them leaves the caller's
 /// actor: the tree has many directories.
 public struct LicenseNotices: Sendable {
-    // The core's Rust dependencies' and Tachiai's own, where Android ships them.
-    private static let root = "tachiai-core-licenses"
+    // The route bridge's Go dependencies', and the core's Rust dependencies' and
+    // Tachiai's own, where Android ships them.
+    private static let roots = ["routebridge-licenses", "tachiai-core-licenses"]
 
     private let resources: URL
 
@@ -16,13 +17,15 @@ public struct LicenseNotices: Sendable {
 
     /// Every shipped notice, labelled, grouped and ordered by the shared core.
     public func groups() async throws -> [LicenseGroup] {
-        let tree = resources.appendingPathComponent(Self.root)
-        let files = try FileManager.default.subpathsOfDirectory(atPath: tree.path).filter { path in
-            var directory: ObjCBool = false
-            return FileManager.default.fileExists(atPath: tree.appendingPathComponent(path).path, isDirectory: &directory)
-                && !directory.boolValue
+        let files = try Self.roots.flatMap { root in
+            let tree = resources.appendingPathComponent(root)
+            return try FileManager.default.subpathsOfDirectory(atPath: tree.path).filter { path in
+                var directory: ObjCBool = false
+                return FileManager.default.fileExists(atPath: tree.appendingPathComponent(path).path, isDirectory: &directory)
+                    && !directory.boolValue
+            }.map { "\(root)/\($0)" }
         }
-        return licenseGroups(files: files.map { licenseFile(path: "\(Self.root)/\($0)") })
+        return licenseGroups(files: files.map { licenseFile(path: $0) })
     }
 
     /// One notice's UTF-8 text, verbatim; malformed bytes become replacement

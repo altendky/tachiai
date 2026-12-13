@@ -3,9 +3,9 @@ import TachiaiCore
 import TachiaiHost
 
 /// The Providers page (Android's `ProviderInstancesScreen`): the provider
-/// instances, whose rows open their pages. Routes and ABEMA's page come later
-/// (#1607).
+/// instances, whose rows open their pages. ABEMA's page comes later (#1607).
 struct ProvidersPage: View {
+    let routes: () -> Void
     let open: (String) -> Void
 
     @Environment(\.inForeground) private var foreground
@@ -14,8 +14,9 @@ struct ProvidersPage: View {
     @State private var deleting: ProviderList.Row?
     @State private var asking = false
 
-    init(list: ProviderList, open: @escaping (String) -> Void) {
+    init(list: ProviderList, routes: @escaping () -> Void, open: @escaping (String) -> Void) {
         _list = State(initialValue: list)
+        self.routes = routes
         self.open = open
     }
 
@@ -45,11 +46,11 @@ struct ProvidersPage: View {
                         ActionButton(title: addition.title) { list.add(addition) }
                             .disabled(!addition.enabled)
                     }
-                    ActionButton(title: settingsText(line: .routesImportSetup).render()) {}
-                        .disabled(true)
                 } else if list.message == nil {
                     Text(settingsText(line: .readingProviderSetup).render())
                 }
+                ActionButton(title: settingsText(line: .routesImportSetup).render(), action: routes)
+                    .disabled(!list.actions)
             }
             .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
             .listRowSeparator(.hidden)

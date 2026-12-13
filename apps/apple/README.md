@@ -5,9 +5,10 @@ SwiftUI applications for iPhone/iPad (`Tachiai-iOS`) and Apple TV
 slices ([#1607](https://github.com/altendky/tachiai/issues/1607)) with Android's
 UX and iOS's own controls
 ([UX-030](../../docs/src/project/ux-variations.md)). So far it has the streams
-screen, the Providers page, a Twitch provider's page, the viewer and the
-Open-source licenses pages. Routes is disabled until its page exists, as are
-ABEMA's row and Add ABEMA instance in Providers. The Apple TV app has no product
+screen, the Routes page, the Providers page, a Twitch provider's page, the
+viewer and the Open-source licenses pages. No provider can use a saved route yet
+([#1640](https://github.com/altendky/tachiai/issues/1640)), and ABEMA's row and
+Add ABEMA instance in Providers are disabled until its page exists. The Apple TV app has no product
 screens: its single screen is a build and loading check, not the common Tachiai
 UX.
 
@@ -15,8 +16,11 @@ UX.
 | --- | --- |
 | `Sources/`, `UITests/` | Both apps' and their UI tests' sources. The project uses these folders as they are, so adding a file needs no project edit |
 | `Phone/` | The iPhone and iPad app's screens, used the same way |
-| `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, Twitch accounts, what the screens show, and playback, with their unit tests |
-| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)); no app contains them |
+| `RouteBridge/` | The Go route bridge behind `TachiaiHost`'s `RouteBridge`, in the iPhone and iPad app and the host's tests |
+| `Phone-Info.plist` | What the iPhone and iPad app's generated Info.plist cannot say in a build setting: the files it opens |
+| `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, Twitch accounts, routes, what the screens show, and playback, with their unit tests |
+| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)). Debug builds of the iPhone app contain them for `PairStartTrial`; no other app contains any |
+| `build/routebridge/apple` (generated) | `Routebridge.xcframework`, the Go route bridge for iPhone and iPad, and the notices of what it links |
 | `build/core/apple/TachiaiCore` (generated) | A Swift package with the core's bindings as the module `TachiaiCore`, the Rust library they match, and the conformance vectors' texts for the host's tests |
 
 The core's `Text` is its own type. In the apps a plain `Text` is SwiftUI's, by
@@ -24,23 +28,26 @@ a module-wide alias, and the core's is `TachiaiCore.Text`.
 
 ## Building on a Mac
 
-Build the Rust library and its Swift bindings first; Xcode does not run Cargo:
+Build the Rust library and its Swift bindings first, and for the iPhone and iPad
+app the Go route bridge; Xcode runs neither Cargo nor Go:
 
 ```sh
-mise run core-apple   # or: bash scripts/build-core-apple.sh [rust-target ...]
+mise run core-apple          # or: bash scripts/build-core-apple.sh [rust-target ...]
+mise run routebridge-apple   # or: bash scripts/build-apple-routebridge.sh
 ```
 
-This writes the `TachiaiCore` package and `build/core/apple/licenses/`, which
+The first writes the `TachiaiCore` package and `build/core/apple/licenses/`, which
 `Tachiai.xcodeproj` references. Run it again
 after any core change; UniFFI checks that the library and bindings
-match. Then open `Tachiai.xcodeproj` and run a scheme on a Simulator. A
+match. Run the second again after a change in `apps/android/routebridge`. Then open `Tachiai.xcodeproj` and run a scheme on a Simulator. A
 scheme's tests are its UI tests and `TachiaiHost`'s unit tests (the
 `TachiaiHostTests` target).
 
 Each app bundles the notices of the Rust dependencies its slices link, the
 standard library's and Tachiai's own licenses as `tachiai-core-licenses/`, the
 path the Android app ships them under. The iPhone and iPad app lists them under
-Open-source licenses; the Apple TV app does not present them yet.
+Open-source licenses, with the route bridge's Go dependencies' notices in
+`routebridge-licenses/`; the Apple TV app does not present them yet.
 
 The project file is maintained by hand. XcodeGen generated it once; it is not a
 build dependency.
@@ -56,8 +63,8 @@ an unreadable file are three different errors; none of them resets or replaces
 the record. Only an absent file means that nothing is stored.
 
 The iPhone Simulator's Keychain refuses the unsigned apps CI builds, so the
-unit tests use a stand-in for it. The app stores its Twitch accounts, each
-provider's streams and the feeds' choices. A write never replaces a record
+unit tests use a stand-in for it. The app stores its routes, its Twitch
+accounts, each provider's streams and the feeds' choices. A write never replaces a record
 whose key is gone; only the user's Connect or Forget replaces an account that
 cannot be read.
 
@@ -110,6 +117,34 @@ page or chooses Validate or a notice's Retry. The background time a refresh runs
 `-test-accounts <path>`: a UI test then connects, adds streams and watches the
 replay at that path without reaching a provider.
 
+## Routes
+
+`TachiaiHost/Sources/TachiaiHost/Routes/` imports, saves and runs the app's own
+routes; the shared core and model decide what a configuration may hold, how many
+routes there may be, their words and when an engine is shared. They do not change
+the device's VPN.
+
+| Type | What it does |
+| --- | --- |
+| `RoutesModel` | What the Routes page shows: an import, its preview and the saved routes |
+| `SavedRoutes` | The model's inventory in its encrypted record |
+| `RouteFiles` | Reads a chosen or opened file where it is. A copy that iOS left in one of the app's inboxes is deleted once its import ends; one that stayed is deleted when Routes opens or at the next launch |
+| `RouteEngineOwner`, `OpenRoute` | The started routes, with at most one WireGuard engine for a pair of keys, and one use of a route until it is closed |
+| `RouteBridge` | What the native bridge does; `NativeRoutes` in `RouteBridge/` is the Go one |
+
+A started route is a proxy on the loopback interface with its own credentials
+and the hosts of one purpose. A request told to use it fails once the route is
+closed and never goes out directly. The bridge runs WireGuard, SOCKS5 and HTTP
+CONNECT. OpenVPN and OpenConnect need native libraries that are not built for
+iOS: the page does not name them and saves none, and leaves a stored one out of
+its list. The model reads such a file before it refuses it, so the message is
+either what the page takes instead or what is wrong with the file.
+
+The log's `TachiaiRouteEngine` lines name engines' starts and ends, counts and
+what the bridge refused, and never a key, host name or address. The tests run
+the Go bridge against peers on the loopback interface, which let nothing
+further.
+
 ## Playback
 
 `TachiaiHost/Sources/TachiaiHost/Playback/` plays one or two feeds as Android
@@ -123,6 +158,7 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | `Watch` | The feeds from Watch until playback stops |
 | `FeedTransport` | Plays, pauses and moves the prepared feeds: skips, Live, Start over, Back to live and Timing's adjustments |
 | `PairOffset` | The pair's offset: applied, undone, restored after a retry and saved. `WatchTiming.swift` carries it out on the feeds |
+| `JointStart` | One moment for both feeds to start at, when they are told to play together |
 | `WatchedPositions` | Where each replay was left, to resume there |
 | `ViewingMemory` | Where both are kept: the app's `RecordStore` |
 | `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`, its Timing and Status panels in `ViewerTiming.swift` and `ViewerStatusPanel.swift`. `Phone/ViewerScreen.swift` measures and draws it |
@@ -166,6 +202,20 @@ ffmpeg -f lavfi -i testsrc2=size=160x90:rate=5:duration=60 -f lavfi -i $sound:du
 
 The app's Debug builds take `-test-viewer <path>` to open the viewer on two
 copies of a replay file, which the UI test uses.
+
+`PairStartTrial` measures how far two feeds shift between being held and playing
+on, each started by itself and both by `JointStart`. It plays the replay file
+and, from `LiveServer`, a recording and a live stream over HLS, the live one also
+through the app's gateway. A start whose clocks ran before their time is marked
+`EARLY`. The tests run it briefly; with `TEST_RUNNER_PAIR_START_ROUNDS=8` in
+`xcodebuild`'s environment they also run it whole, which takes about ten minutes.
+On an iPhone, a Debug build launched with `-pair-start-trial 8` runs it, silent
+and dimmed, and leaves only numbers in `Documents/pair-start-trial.txt`, whose
+last line is "finished".
+
+`LiveClockTests` looks for jumps of a live feed's clock after its first start
+([#1653](https://github.com/altendky/tachiai/issues/1653)), which it only prints.
+It runs when `TEST_RUNNER_LIVE_CLOCK_ROUNDS` is set, for example to 6.
 
 ## Continuous integration
 

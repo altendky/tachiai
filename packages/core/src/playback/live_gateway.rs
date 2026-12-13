@@ -1,5 +1,5 @@
-//! The rules of an app's own live gateway (#1630): a server inside the app
-//! between a system player and one live Twitch feed. AVPlayer gives its host
+//! The rules of an app's own gateway (#1630): a server inside the app between
+//! a system player and one feed, live or a replay (#1623). AVPlayer gives its host
 //! no say in the requests it makes, so on the iPhone the gateway makes them
 //! instead, with Android's admission, limits, retries and failures, and serves
 //! the rewind buffer's recorded history ([`super::hls_recorder_rewrite`]).
@@ -9,7 +9,10 @@
 //! Addresses and references are the provider's: never log them.
 
 use super::hls_admission::{HlsPlaylistAdmission, hls_lines, hls_playlist_admission};
-use super::hls_gateway::{HlsReferenceKind, hls_playlist_references, hls_replace_references};
+use super::hls_gateway::{
+    HlsKeys, HlsReferenceKind, hls_playlist_references, hls_replace_references, key_reference,
+    map_reference, reference,
+};
 use super::hls_recorder::{
     HlsRecorderInput, HlsRecorderPublish, HlsRecorderRefresh, HlsRecorderState,
     hls_recorder_references, hls_recorder_rewrite,
@@ -39,10 +42,9 @@ const DISCONTINUITY: &str = "#EXT-X-DISCONTINUITY";
 /// Tags playback does not need, whose addresses the player would ask for
 /// itself: trick-play renditions, session data, steering and other renditions'
 /// reports, and what the provider's server does for a player that reloads
-/// differently. `#EXT-X-KEY:` is only `METHOD=NONE` once the playlist was
-/// admitted.
+/// differently. A session key only announces what the media playlists name.
 const DROPPED: [&str; 6] = [
-    "#EXT-X-KEY:",
+    "#EXT-X-SESSION-KEY:",
     "#EXT-X-I-FRAME-STREAM-INF:",
     "#EXT-X-SESSION-DATA:",
     "#EXT-X-CONTENT-STEERING:",
@@ -59,17 +61,33 @@ fn dropped(line: &str) -> bool {
             && INTERSTITIAL.iter().any(|name| line.contains(name)))
 }
 
-/// One of a `#EXT-X-STREAM-INF`'s attributes, without its quotes.
-fn attribute<'a>(attributes: &'a str, name: &str) -> Option<&'a str> {
+/// A tag's attributes, their values as written.
+pub(super) fn attributes(list: &str) -> impl Iterator<Item = (&str, &str)> {
     let mut quoted = false;
-    attributes
-        .split(|c| {
-            quoted ^= c == '"';
-            c == ',' && !quoted
+    list.split(move |c| {
+        quoted ^= c == '"';
+        c == ',' && !quoted
+    })
+    .filter_map(|attribute| attribute.split_once('='))
+    .map(|(name, value)| (name.trim(), value.trim()))
+}
+
+/// One of a `#EXT-X-STREAM-INF`'s attributes, without its quotes.
+fn attribute<'a>(list: &'a str, name: &str) -> Option<&'a str> {
+    attributes(list)
+        .find(|(found, _)| *found == name)
+        .map(|(_, value)| value.trim_matches('"'))
+}
+
+/// Whether the feed's [`HlsKeys`] cover the playlist's encryption.
+fn keys_served(text: &str, keys: HlsKeys) -> bool {
+    keys == HlsKeys::Aes128
+        && hls_lines(text).iter().all(|line| {
+            let key = line.replacen("#EXT-X-SESSION-KEY:", "#EXT-X-KEY:", 1);
+            !key.starts_with("#EXT-X-KEY:")
+                || key == "#EXT-X-KEY:METHOD=NONE"
+                || key_reference(&key).is_some()
         })
-        .filter_map(|attribute| attribute.split_once('='))
-        .find(|(found, _)| found.trim() == name)
-        .map(|(_, value)| value.trim().trim_matches('"'))
 }
 
 /// Whether a rendition has video, as Media3 tells it: by its height, else by a
@@ -224,22 +242,26 @@ pub enum LiveGatewayPlaylist {
     },
 }
 
-/// What the gateway does with a live Twitch playlist: encrypted and
-/// unsupported ones are refused as on Android, and Twitch's low-latency hints
-/// become segments ([`twitch_low_latency_playlist`]). Tags the player would
+/// What the gateway does with a feed's playlist: unsupported ones are refused
+/// as on Android, and so are encrypted ones that `keys` does not cover. Twitch's
+/// low-latency hints become segments ([`twitch_low_latency_playlist`]). Tags the player would
 /// load more from and does not need are dropped, and so are renditions without
 /// video beside those with it, which Media3 does not play either.
 #[export]
-pub fn live_gateway_playlist(text: String) -> LiveGatewayPlaylist {
+pub fn live_gateway_playlist(text: String, keys: HlsKeys) -> LiveGatewayPlaylist {
     let refused = |failure| LiveGatewayPlaylist::Refused { failure };
     match hls_playlist_admission(text.clone()) {
         HlsPlaylistAdmission::Accepted => {}
+        HlsPlaylistAdmission::Encrypted if keys_served(&text, keys) => {}
         HlsPlaylistAdmission::NotPlaylist => return refused(LiveGatewayFailure::Unsupported),
         HlsPlaylistAdmission::Encrypted => return refused(LiveGatewayFailure::Encrypted),
     }
-    let kept: Vec<&str> = hls_lines(&text)
+    let lines = hls_lines(&text);
+    // Without a key, a key line only says so.
+    let encrypted = lines.iter().any(|line| key_reference(line).is_some());
+    let kept: Vec<&str> = lines
         .into_iter()
-        .filter(|line| !dropped(line))
+        .filter(|line| !dropped(line) && (encrypted || !line.starts_with("#EXT-X-KEY:")))
         .collect();
     let mut kept = with_video(&kept).join("\n");
     kept.push('\n');
@@ -296,8 +318,11 @@ pub struct LiveGatewayListingInput {
     pub base: String,
 }
 
-/// A name the gateway gives the player for a segment, and the address it
-/// stands for now.
+/// A name the gateway gives the player for a segment, its initialization or its
+/// key, and the address it stands for now. A name ending in `.mp4` is
+/// fragmented MP4, one in `.ts` MPEG-TS, and one in `.key` a key of
+/// [`hls_key_bytes`](super::hls_key_bytes), to be asked for each time the
+/// player does and never kept.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LiveGatewaySegment {
@@ -313,7 +338,7 @@ pub struct LiveGatewayListing {
     /// The playlist for the player; none when it cannot be served
     /// ([`LiveGatewayFailure::Unsupported`]).
     pub text: Option<String>,
-    /// Every listed segment, in order.
+    /// Every listed segment, initialization and key, in order.
     pub segments: Vec<LiveGatewaySegment>,
     /// What to publish to the cache, if the recorder took the playlist.
     pub publish: Option<HlsRecorderPublish>,
@@ -335,8 +360,9 @@ pub struct LiveGatewayListing {
 /// - The target duration is the longest segment's, where Twitch states 6 s for
 ///   segments of 2 s: AVPlayer stays at least three target durations behind
 ///   the live edge. It never falls, as a playlist's may not change.
-/// - A playlist of another shape, such as one that ended, has no recorded
-///   history and is the provider's, as on Android.
+/// - A playlist of another shape, such as a replay's, an encrypted one or
+///   one of fragmented MP4, has no recorded history and is the provider's, as on Android. Only what
+///   the recorder wrote is limited in length.
 #[export]
 pub fn live_gateway_listing(input: LiveGatewayListingInput) -> LiveGatewayListing {
     let LiveGatewayState {
@@ -362,21 +388,17 @@ pub fn live_gateway_listing(input: LiveGatewayListingInput) -> LiveGatewayListin
             refresh = rewritten.refresh;
         }
     }
-    let numbered: Vec<(i64, String)> = match &publish {
+    let segments: Vec<LiveGatewaySegment> = match &publish {
         Some(publish) => publish
             .segments
             .iter()
-            .map(|segment| (segment.sequence, segment.uri.clone()))
+            .map(|segment| LiveGatewaySegment {
+                name: format!("s{}-{}.ts", input.playlist, segment.sequence),
+                uri: segment.uri.clone(),
+            })
             .collect(),
-        None => (first_sequence(&text)..).zip(input.uris).collect(),
+        None => named(&text, input.playlist, input.uris),
     };
-    let segments: Vec<LiveGatewaySegment> = numbered
-        .into_iter()
-        .map(|(sequence, uri)| LiveGatewaySegment {
-            name: format!("s{}-{sequence}.ts", input.playlist),
-            uri,
-        })
-        .collect();
     target_duration_s = target_duration_s.max(longest_segment_s(&text));
     let timeline = timeline(&text);
     let served = hls_replace_references(
@@ -387,7 +409,8 @@ pub fn live_gateway_listing(input: LiveGatewayListingInput) -> LiveGatewayListin
             .collect(),
     )
     .filter(|served| {
-        served.encode_utf16().count() <= native_player_tuning().playlist_max_chars as usize
+        publish.is_none()
+            || served.encode_utf16().count() <= native_player_tuning().playlist_max_chars as usize
     });
     LiveGatewayListing {
         state: LiveGatewayState {
@@ -400,6 +423,39 @@ pub fn live_gateway_listing(input: LiveGatewayListingInput) -> LiveGatewayListin
         refresh,
         timeline,
     }
+}
+
+/// The names of the provider's own playlist. An initialization's or a key's
+/// follows its address, since it says nothing else about itself: it must keep
+/// its name while the playlist moves past the segments it came with.
+fn named(text: &str, playlist: i32, uris: Vec<String>) -> Vec<LiveGatewaySegment> {
+    let lines = hls_lines(text);
+    let fragmented = lines.iter().any(|line| map_reference(line).is_some());
+    let mut sequence = first_sequence(text);
+    lines
+        .into_iter()
+        .filter(|line| reference(line).is_some())
+        .zip(uris)
+        .map(|(line, uri)| {
+            let name = if key_reference(line).is_some() {
+                format!("k{playlist}-{:x}.key", fnv1a(&uri))
+            } else if line.starts_with('#') {
+                format!("i{playlist}-{:x}.mp4", fnv1a(&uri))
+            } else {
+                sequence += 1;
+                let kind = if fragmented { "mp4" } else { "ts" };
+                format!("s{playlist}-{}.{kind}", sequence - 1)
+            };
+            LiveGatewaySegment { name, uri }
+        })
+        .collect()
+}
+
+/// FNV-1a, which tells a playlist's few initializations and keys apart.
+fn fnv1a(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
 /// The newest segments of a playlist, timed as Media3 times them: from its

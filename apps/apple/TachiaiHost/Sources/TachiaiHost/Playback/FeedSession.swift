@@ -40,11 +40,12 @@ public struct FeedMedia: Sendable, Redacted {
         self.gateway = gateway
     }
 
-    /// A live feed through the app's own gateway, which a player then plays
-    /// from; a replay as it is.
-    public func throughGateway() async throws(FeedRefusal) -> FeedMedia {
-        guard kind == .live else { return self }
-        let gateway = LiveGateway(address)
+    /// The feed through the app's own gateway, which a player then plays from.
+    /// `configure` gives the gateway's requests the feed's route.
+    public func throughGateway(
+        configure: (URLSessionConfiguration) -> Void = { _ in }
+    ) async throws(FeedRefusal) -> FeedMedia {
+        let gateway = LiveGateway(address, kind: kind, configure: configure)
         guard let local = try? await gateway.start() else { throw FeedRefusal(.playerFailed) }
         return FeedMedia(address: local, kind: kind, gateway: gateway)
     }

@@ -4,12 +4,22 @@ import FoundationNetworking
 #endif
 import TachiaiCore
 
+/// What a gateway asks a provider for.
+public enum GatewayRequest: Sendable {
+    case playlist
+    /// A segment or its initialization.
+    case segment
+    /// The key of encrypted segments: never logged, counted or kept.
+    case key
+}
+
 /// The gateway's requests to the provider, in memory only, with the core's
 /// limits for media requests. Each address is asked for only when `admit`
-/// allows it, and a redirect is not followed. Everything runs on `queue`.
+/// allows it, and a redirect is not followed. Everything runs on `queue`, and
+/// through one session, which `configure` gives the feed's route.
 final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private struct Transfer {
-        let manifest: Bool
+        let request: GatewayRequest
         let measured: Bool
         let data: (Data) -> Void
         let done: (LiveGatewayFailure?) -> Void
@@ -20,7 +30,7 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
     }
 
     private let queue: DispatchQueue
-    private let admit: @Sendable (URL) -> Bool
+    private let admit: @Sendable (URL, GatewayRequest) -> Bool
     private let limits: MediaRequestLimits
     private var session: URLSession!
     private var transfers: [Int: Transfer] = [:]
@@ -37,7 +47,7 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
 
     init(
         queue: DispatchQueue, limits: MediaRequestLimits = mediaRequestLimits(), clock: (() -> Int64)? = nil,
-        admit: @escaping @Sendable (URL) -> Bool
+        configure: (URLSessionConfiguration) -> Void = { _ in }, admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
     ) {
         let began = ContinuousClock.now
         self.clock = clock ?? { Int64((.now - began) / .milliseconds(1)) }
@@ -46,6 +56,7 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         self.admit = admit
         super.init()
         let configuration = URLSessionConfiguration.ephemeral
+        configure(configuration)
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
@@ -63,18 +74,18 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
     /// with what went wrong, if anything did; nothing after `close()`.
     /// `measured` transfers count for the network's speed.
     func get(
-        _ address: URL, manifest: Bool, measured: Bool = false, data: @escaping (Data) -> Void,
+        _ address: URL, as request: GatewayRequest, measured: Bool = false, data: @escaping (Data) -> Void,
         done: @escaping (LiveGatewayFailure?) -> Void
     ) -> URLSessionTask? {
         guard !closed else { return nil }
-        guard admit(address) else {
+        guard admit(address, request) else {
             done(.notAdmitted)
             return nil
         }
-        var request = URLRequest(url: address)
-        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        let task = session.dataTask(with: request)
-        transfers[task.taskIdentifier] = Transfer(manifest: manifest, measured: measured, data: data, done: done)
+        var asking = URLRequest(url: address)
+        asking.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        let task = session.dataTask(with: asking)
+        transfers[task.taskIdentifier] = Transfer(request: request, measured: measured, data: data, done: done)
         wait(for: task, ms: limits.headersMs)
         task.resume()
         return task
@@ -101,7 +112,13 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         if transfers[task.taskIdentifier]?.refusal == nil { transfers[task.taskIdentifier]?.refusal = failure }
     }
 
-    private func limit(manifest: Bool) -> Int64 { Int64(manifest ? limits.manifestBytes : limits.responseBytes) }
+    private func limit(_ request: GatewayRequest) -> Int64 {
+        switch request {
+        case .playlist: Int64(limits.manifestBytes)
+        case .segment: Int64(limits.responseBytes)
+        case .key: Int64(hlsKeyBytes())
+        }
+    }
 
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -119,9 +136,9 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         let status = (response as? HTTPURLResponse).map { Int32($0.statusCode) }
         let admission = mediaResponseAdmission(
             check: MediaResponseCheck(
-                manifest: transfer.manifest, httpStatus: status, position: 0, requestedBytes: nil,
+                manifest: transfer.request == .playlist, httpStatus: status, position: 0, requestedBytes: nil,
                 declaredBytes: response.expectedContentLength >= 0 ? response.expectedContentLength : nil,
-                limitBytes: limit(manifest: transfer.manifest)))
+                limitBytes: limit(transfer.request)))
         switch admission {
         case .accepted:
             transfers[dataTask.taskIdentifier]?.answered = true
@@ -142,7 +159,7 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         guard var transfer = transfers[dataTask.taskIdentifier], transfer.refusal == nil else { return }
         transfer.received += Int64(data.count)
         transfers[dataTask.taskIdentifier] = transfer
-        guard transfer.received <= limit(manifest: transfer.manifest) else {
+        guard transfer.received <= limit(transfer.request) else {
             refuse(dataTask, .tooLarge)
             return dataTask.cancel()
         }

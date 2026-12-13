@@ -320,7 +320,8 @@ functions! {
     hls_playlist_admission(text);
     hls_playlist_references(text);
     hls_replace_references(text, addresses);
-    live_gateway_playlist(text);
+    hls_key_bytes();
+    live_gateway_playlist(text, keys);
     live_gateway_listing(input);
     live_gateway_retry_ms(request, failure, failed_attempts);
     live_gateway_feed_failure(failure);

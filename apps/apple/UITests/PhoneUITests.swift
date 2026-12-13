@@ -103,12 +103,53 @@ final class PhoneUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Timing"].isEnabled)
         _ = try capture(app, "Viewer, landscape")
 
+        // The bar follows the feed in front; the pair moves together.
+        func bar(_ side: String) -> XCUIElement { app.sliders["Position in \(side) · Twitch · Test \(side)"] }
+        /// Its position in seconds, from "0:12 of 1:00".
+        func seconds(_ bar: XCUIElement) -> Int? {
+            (bar.value as? String)?.split(separator: " ").first?.split(separator: ":").last.flatMap { Int($0) }
+        }
+        func at(_ range: ClosedRange<Int>, _ bar: XCUIElement) -> Bool {
+            for _ in 0..<50 {
+                if let now = seconds(bar), range.contains(now) { return true }
+                usleep(100_000)
+            }
+            XCTFail("It is at \(bar.value ?? "nothing")")
+            return false
+        }
+        XCTAssertFalse(app.buttons["Live"].exists)
+        app.buttons["Forward 10 seconds"].tap()
+        XCTAssertTrue(at(10...25, bar("A")))
+        func drag(_ bar: XCUIElement, to place: CGFloat) throws {
+            let track = bar.frame.width
+            let thumb = 14 + (track - 28) * CGFloat(try XCTUnwrap(seconds(bar))) / 60
+            bar.coordinate(withNormalizedOffset: CGVector(dx: thumb / track, dy: 0.5)).press(
+                forDuration: 0.1, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: place, dy: 0.5)))
+        }
+        try drag(bar("A"), to: 0.5)
+        XCTAssertTrue(at(24...36, bar("A")))
+        _ = try capture(app, "Viewer, scrubbed")
+        // Let go, the bar follows the feed again, and can be taken again.
+        let scrubbed = try XCTUnwrap(seconds(bar("A")))
+        app.buttons["Play"].tap()
+        XCTAssertTrue(at(scrubbed + 2...scrubbed + 10, bar("A")))
+        pause.tap()
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
+        try drag(bar("A"), to: 0.25)
+        XCTAssertTrue(at(9...21, bar("A")))
+        app.buttons["More"].tap()
+        let startOver = app.buttons["Start over"]
+        XCTAssertTrue(startOver.waitForExistence(timeout: 5))
+        startOver.tap()
+        XCTAssertTrue(at(0...3, bar("A")))
+
         func feed(_ side: String) -> XCUIElement {
             app.buttons["\(side) · Twitch · Test \(side) feed; tap floating feed to swap, drag to move"]
         }
         XCTAssertGreaterThan(feed("A").frame.width, feed("B").frame.width)
         feed("B").tap()
         XCTAssertGreaterThan(feed("B").frame.width, feed("A").frame.width)
+        XCTAssertTrue(bar("B").waitForExistence(timeout: 5))
         let placed = feed("A").frame
         feed("A").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
             forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6)))

@@ -129,8 +129,11 @@ impl AvPlayerReading {
 /// A live window is what can be sought: its positions count from the oldest
 /// such point and its duration reaches the live point, where an item starts:
 /// the seekable range ends there, `configuredTimeOffsetFromLive` before the
-/// newest content, so that end is also its default position. As Media3 does, the window's start and the live offset come from
-/// the playlist's program date-time, and are unknown without one. AVPlayer
+/// newest content, so that end is also its default position. The range grows
+/// only as the playlist is read again, while the playhead goes on, so a
+/// playhead past it is at the live point with the window reaching it (#1623).
+/// As Media3 does, the window's start and the live offset come from the
+/// playlist's program date-time, and are unknown without one. AVPlayer
 /// aims at no offset on that clock, so a sample gives no target live offset.
 /// It is ready when it could play at its position: not seeking, waiting or
 /// ended. Its speed is the rate it plays, or would play, at. AVPlayer reports
@@ -151,9 +154,11 @@ pub fn av_player_sample(reading: AvPlayerReading) -> Option<TimingSample> {
     let relative = |time: f64| origin.and_then(|origin| milliseconds(time - origin));
     let time = reading.current_time_s.filter(|time| time.is_finite());
     let position_ms = time.and_then(relative);
-    let duration_ms =
-        duration.map_or_else(|| span.and_then(|span| relative(span.end_s)), milliseconds);
-    let default_position_ms = if live { duration_ms } else { None };
+    let live_point_ms = span.filter(|_| live).and_then(|span| relative(span.end_s));
+    let duration_ms = duration.map_or_else(
+        || live_point_ms.map(|end| position_ms.map_or(end, |position| end.max(position))),
+        milliseconds,
+    );
     let window_start_ms = reading
         .current_date_ms
         .zip(position_ms)
@@ -185,7 +190,7 @@ pub fn av_player_sample(reading: AvPlayerReading) -> Option<TimingSample> {
         live_offset_ms,
         target_live_offset_ms: None,
         window_start_ms,
-        default_position_ms,
+        default_position_ms: live_point_ms,
         live,
         dynamic: live,
         seekable: span.is_some(),

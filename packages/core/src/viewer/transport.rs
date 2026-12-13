@@ -8,8 +8,8 @@
 //! the returned action (dispatching the move, a notice, a position flash).
 
 use crate::{
-    FeedSample, FeedSide, LIVE_EDGE_MS, SKIP_END_MARGIN_MS, TimingSample, ViewerStatus,
-    ViewerStatusScope, behind_live_point_ms, export, live_plan, live_skip_range,
+    FeedSample, FeedSide, LIVE_EDGE_MS, SETTLE_LIMIT_MS, SKIP_END_MARGIN_MS, TimingSample,
+    ViewerStatus, ViewerStatusScope, behind_live_point_ms, export, live_plan, live_skip_range,
     viewer_scrub_step_ms,
 };
 
@@ -257,6 +257,20 @@ pub fn viewer_transport_next(
         action,
         notice,
     }
+}
+
+/// Whether the dispatched move still settles (#660): while the pair is held
+/// for it (`busy`), or a feed waits for media where it was moved
+/// (`buffering`), since a single feed moves without a hold. At most
+/// `settle_limit_ms`, like a pair's hold; `elapsed_ms` is since it moved.
+#[export]
+pub fn viewer_transport_settling(
+    state: ViewerTransportState,
+    elapsed_ms: i64,
+    busy: bool,
+    buffering: bool,
+) -> bool {
+    state.skip_in_flight && elapsed_ms < SETTLE_LIMIT_MS && (busy || buffering)
 }
 
 /// The position the transport bar shows: a pending scrub, else where a move

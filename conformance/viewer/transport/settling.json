@@ -1,0 +1,96 @@
+{
+  "function": "viewer_transport_settling",
+  "description": "Whether a dispatched skip, Live or Start over still settles (Android's NativePairViewer skipSettling).",
+  "cases": [
+    {
+      "name": "the pair is held for the move",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "elapsedMs": 500,
+        "busy": true,
+        "buffering": false
+      },
+      "expected": true
+    },
+    {
+      "name": "a moved feed waits for media",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "elapsedMs": 500,
+        "busy": false,
+        "buffering": true
+      },
+      "expected": true
+    },
+    {
+      "name": "the feeds are ready again",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "elapsedMs": 500,
+        "busy": false,
+        "buffering": false
+      },
+      "expected": false
+    },
+    {
+      "name": "no move was dispatched",
+      "input": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "elapsedMs": 500,
+        "busy": true,
+        "buffering": true
+      },
+      "expected": false
+    },
+    {
+      "name": "just within the limit",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "elapsedMs": 7999,
+        "busy": true,
+        "buffering": true
+      },
+      "expected": true
+    },
+    {
+      "name": "past the limit",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "elapsedMs": 8000,
+        "busy": true,
+        "buffering": true
+      },
+      "expected": false
+    }
+  ]
+}

@@ -53,7 +53,8 @@ private func sendOnce(
     }
     return TwitchAnswer(
         status: status, body: body.flatMap { String(data: $0, encoding: .utf8) },
-        rateReset: response.value(forHTTPHeaderField: "Ratelimit-Reset"))
+        rateReset: response.value(forHTTPHeaderField: "Ratelimit-Reset"),
+        contentType: response.value(forHTTPHeaderField: "Content-Type"))
 }
 
 private final class NoRedirects: NSObject, URLSessionTaskDelegate {

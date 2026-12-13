@@ -32,7 +32,7 @@ internal class CatalogTwitchPreparation(context: Context, private val instanceId
     private val expectedOwnerProof: String? = null,
     // The playing feed's run (#991 R6, R12): its connection follows the run's
     // owner rather than failing at any change to the instance's routes.
-    private val followRun: (() -> Boolean?)? = null,
+    private val followRun: RunFollower? = null,
     private val bindingFactory: () -> Pair<TwitchCatalogRouteOwner, TwitchCatalogConnectionBinding> = {
         val application = context.applicationContext
         val route = captureTwitchCatalogRouteOwner(instanceId,

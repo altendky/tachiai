@@ -81,6 +81,8 @@ class ManageStreamsActivity : ComponentActivity() {
     private var startupStatus by mutableStateOf(waitingForRoute())
     private var accountExitCheck: (suspend () -> Boolean)? = null
     private var accountActionPending = false
+    // The streams shown were read after a cancelled check, without asking Twitch.
+    private var accountUnchecked by mutableStateOf(false)
     private var discardUnsaved = false
     private val providerDetails get() = intent.getBooleanExtra(PROVIDER_DETAILS, false)
 
@@ -142,7 +144,8 @@ class ManageStreamsActivity : ComponentActivity() {
                 StreamManagementScreen(state.copy(loading = reading || state.loading, saving = savingWhileLeaving || state.saving || preferenceState?.saving == true,
                     message = if (savingWhileLeaving) SettingsLine.SavingBeforeReturning.render() else state.message), current::search, current::all,
                     current::collection, current::children, current::more,
-                    current::add, current::remove, current::move, current::retry, ::finish,
+                    current::add, current::remove, current::move,
+                    { if (accountUnchecked) readOwner() else current.retry() }, ::finish,
                     backLabel = (if (sharedOwnerProvider != null || rejectedPreview) SettingsLine.Done else SettingsLine.BackToProviders).render(),
                     onRefresh = current::refresh, onDiscoveryBack = { current.back() }, header = header,
                     onReorder = current::reorder, onOpenLink = current::openLink,
@@ -180,7 +183,8 @@ class ManageStreamsActivity : ComponentActivity() {
                             enabled = !reading && !preferenceState.saving && !savingWhileLeaving &&
                                 (accountActionPending || ProviderStartupScopeCleanup.isReady(preferenceState.instance.id)) &&
                                 routeStartup?.progress?.phase != ProviderStartupPhase.CLEANUP_UNCONFIRMED,
-                            onExitCheck = { accountExitCheck = it }, expectedOwnerProof = detailOwnerProof) { page(it) }
+                            onExitCheck = { accountExitCheck = it }, expectedOwnerProof = detailOwnerProof,
+                            onCheckCancelled = { accountActionFinished(checksAccount = false) }) { page(it) }
                     }
                 }
             else page(null)
@@ -194,7 +198,9 @@ class ManageStreamsActivity : ComponentActivity() {
         }
     }
 
-    private fun readOwner() {
+    // Without [checksAccount] the page reads its streams again but keeps its
+    // account section, whose check the user cancelled, and asks Twitch nothing.
+    private fun readOwner(checksAccount: Boolean = true) {
         if (!resumed || isDestroyed || savingWhileLeaving || accountActionPending) return
         if (rejectedPreview) {
             reading = false; message = SettingsLine.SharedPreviewUnavailable.render(); return
@@ -208,7 +214,9 @@ class ManageStreamsActivity : ComponentActivity() {
         readJob?.cancel()
         controller?.close()
         controller = null
-        detailOwnerProof = null
+        val keptOwnerProof = detailOwnerProof.takeUnless { checksAccount }
+        detailOwnerProof = keptOwnerProof
+        accountUnchecked = keptOwnerProof != null
         reading = true; checkingAccount = false; message = null; cleanupRestart = false
         startupStatus = waitingForRoute()
         readJob = scope.launch {
@@ -293,6 +301,7 @@ class ManageStreamsActivity : ComponentActivity() {
                 if (!resumed || revision != current) { if (routeStartup === startup) retireRouteStartup(); return@launch }
                 val handoffOwner = pendingStartupOwner.also { pendingStartupOwner = null }
                 val prepared = withContext(Dispatchers.IO) {
+                    if (keptOwnerProof != null) return@withContext startup.holdForMutation(keptOwnerProof)
                     if (handoffOwner != null) {
                         check(handoffOwner.poolProof == routeScope.proof)
                         check(startup.holdForMutation(handoffOwner.proof) is ProviderStartupResult.HeldForMutation)
@@ -312,7 +321,7 @@ class ManageStreamsActivity : ComponentActivity() {
                     is ProviderStartupResult.Failed -> routeScope.candidates
                         .getOrNull(startup.progress.ordinal - 1)?.let { runCatching { routeScope.resolve(it.proof) }.getOrNull() }
                 }
-                val ownerProof = effective?.proof ?: routeScope.candidates.first().proof
+                val ownerProof = keptOwnerProof ?: effective?.proof ?: routeScope.candidates.first().proof
                 val needsAccountCheck = routeScope.configuredInstance.service == PrototypeService.ABEMA && prepared !is ProviderStartupResult.Failed
                 if (needsAccountCheck) {
                     checkingAccount = true; renewingAccount = false
@@ -351,7 +360,8 @@ class ManageStreamsActivity : ComponentActivity() {
                         PrototypeService.ABEMA -> androidAbemaChannelCatalog(this@ManageStreamsActivity, owner.id, setups,
                             canUse = { resumed && revision == current && prepared !is ProviderStartupResult.Failed }, expectedOwnerProof = ownerProof)
                         PrototypeService.TWITCH -> androidTwitchProviderCatalog(this@ManageStreamsActivity, owner.id,
-                            canUse = { resumed && revision == current && prepared !is ProviderStartupResult.Failed }, expectedOwnerProof = ownerProof)
+                            canUse = { resumed && revision == current && prepared !is ProviderStartupResult.Failed }, expectedOwnerProof = ownerProof,
+                            checksAccount = keptOwnerProof == null)
                         }
                     Triple(owner, catalog, configuredSourceStore(this@ManageStreamsActivity, owner))
                 }
@@ -427,10 +437,10 @@ class ManageStreamsActivity : ComponentActivity() {
         accountReadiness.onPause()
         invalidateCatalog()
     }
-    private fun accountActionFinished() {
+    private fun accountActionFinished(checksAccount: Boolean = true) {
         accountActionPending = false
         if (resumed) accountReadiness.onResume()
-        readOwner()
+        readOwner(checksAccount)
     }
     private fun invalidateCatalog() {
         retireRouteStartup()

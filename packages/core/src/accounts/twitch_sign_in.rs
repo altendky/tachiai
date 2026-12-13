@@ -139,8 +139,9 @@ pub enum TwitchSignInEvent {
     PollUnanswered { at: TwitchSignInMoment, held: bool },
     /// A poll did not reach Twitch, or its connection broke: sent instead of
     /// `PollUnanswered` by a host whose network may come back later than the
-    /// app does (the iPhone). Another poll follows at the interval, for 30
-    /// seconds from the start of the first such poll.
+    /// app does (Android and the iPhone). Another poll follows at the
+    /// interval, for 30 seconds from the start of the first such poll and not
+    /// past the code's expiry.
     PollUnreached { at: TwitchSignInMoment },
     /// A granted token's answer parsed, with its stated lifetime (`None`:
     /// none stated).

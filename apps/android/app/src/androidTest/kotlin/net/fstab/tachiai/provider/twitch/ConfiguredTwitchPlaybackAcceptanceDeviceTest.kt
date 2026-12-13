@@ -420,7 +420,7 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
                 }
             }
             if (mode == Mode.CHANNEL) coordinator = TwitchCatalogMaintenanceCoordinator(grantStore,
-                ::catalogTransport, ::ownerCurrent) // No scheduler, renewal or registry retirement in this fixture.
+                ::catalogTransport, { ownerCurrent() }) // No scheduler, renewal or registry retirement in this fixture.
             fun newBinding(): TwitchCatalogConnectionBinding = object : TwitchCatalogConnectionBinding {
                 private val closed = AtomicBoolean()
                 private val ownedSessions = CopyOnWriteArrayList<TwitchCatalogSession>()

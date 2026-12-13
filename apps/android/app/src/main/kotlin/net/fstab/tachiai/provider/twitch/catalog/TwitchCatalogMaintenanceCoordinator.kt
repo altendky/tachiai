@@ -48,7 +48,10 @@ internal class TwitchCatalogMaintenanceOutcome(
 }
 
 // One instance is supplied by the Android registry for an exact storage/route
-// owner. All protected work is on callers' workers; the monitor owns memory only.
+// owner. A check runs on a thread of its own, so an interrupted or closing
+// caller cannot break a refresh that must finish (#1618); callers wait for it
+// on their workers, and the monitor owns memory only. [canCommit] is not
+// asked about such a refresh: it finishes on the route it began with.
 internal class TwitchCatalogMaintenanceCoordinator(
     val store: TwitchCatalogGrantStore,
     private val transportFactory: (() -> Boolean) -> TwitchCatalogTransport,
@@ -58,6 +61,9 @@ internal class TwitchCatalogMaintenanceCoordinator(
     private val onIdle: () -> Unit = {},
     private val schedule: ((Long, () -> Unit) -> AutoCloseable)? = null,
     private val dispatch: ((() -> Unit) -> Boolean)? = null,
+    private val runCheck: (() -> Unit) -> Unit = { work ->
+        Thread(work, "twitch-account-check").apply { isDaemon = true }.start()
+    },
 ) {
     private val lock = Any()
     private val attachments = mutableSetOf<Attachment>()
@@ -141,10 +147,18 @@ internal class TwitchCatalogMaintenanceCoordinator(
         }
         internal fun installTemporary(value: TemporaryHint) = synchronized(lock) { if (!closed) temporaryHint = value }
         internal fun clearTemporary() = synchronized(lock) { temporaryHint = null }
-        override fun close() {
+        override fun close() = end(::interested)
+        // The user cancelled this consumer's check: it stops unless another
+        // consumer waits for it, whether or not others hold its pair.
+        internal fun cancel() = end { active -> synchronized(lock) { active.waiters.toList() }.any { it.admitted() } }
+        private fun end(wanted: (Flight) -> Boolean) {
             synchronized(lock) { closed = true; origin = null; pending = null; temporaryHint = null; attachments.remove(this) }
+            // The worker itself lets a refresh finish. A caller that comes
+            // after the stop waits for the check's end and begins its own.
             val active = synchronized(lock) { flight }
-            if (active != null && !interested(active)) {
+            val waiting = active?.let { synchronized(lock) { it.waiters.size } }
+            if (active != null && !wanted(active) &&
+                synchronized(lock) { (active.waiters.size == waiting).also { if (it) active.stopped = true } }) {
                 try { active.worker.get()?.setForeground(false) }
                 catch (_: Throwable) { synchronized(lock) {
                     poisoned = true
@@ -168,12 +182,19 @@ internal class TwitchCatalogMaintenanceCoordinator(
         @Volatile var origin: TwitchCatalogMaintenanceOrigin? = expected
         @Volatile var validationStarted: Long? = null
         @Volatile var refreshing = unauthorized
+        // Once a refresh began, the check's time is the refresh's own (the
+        // core's), which its waiters wait out too.
+        @Volatile var finishes = false
+        @Volatile var ended: Long? = null
+        @Volatile var stopped = false
         @Volatile var outcome: TwitchCatalogMaintenanceOutcome? = null
         val waiters = mutableSetOf<Attachment>()
     }
     private fun stopped() = TwitchCatalogMaintenanceOutcome(TwitchCatalogSessionSummary(TwitchCatalogSessionState.SUPERSEDED))
     private fun temporary() = TwitchCatalogMaintenanceOutcome(twitchCatalogSessionSummary(TwitchSessionEvent.Unanswered))
     private fun timeCurrent(began: Long, deadline: Long): Boolean = monotonicMs().let { it >= began && it < deadline }
+    private fun timeCurrent(value: Flight, began: Long = value.began, deadline: Long = value.deadline): Boolean =
+        value.finishes || timeCurrent(began, deadline)
     private fun interested(value: Flight): Boolean {
         val snapshot = synchronized(lock) { attachments.toList() to value.waiters.toSet() }
         return snapshot.first.any { attached ->
@@ -212,15 +233,15 @@ internal class TwitchCatalogMaintenanceCoordinator(
                         it.waiters.add(attached); flight = it
                     }
                 } else {
-                    compatible = (unauthorized == null || existing.refreshing) &&
+                    compatible = !existing.stopped && (unauthorized == null || existing.refreshing) &&
                         (required == null || existing.origin?.sameAs(required) != false) &&
                         (notBefore == null || existing.validationStarted?.let { it >= notBefore } != false)
                     if (compatible) existing.waiters.add(attached)
                     existing
                 }
             }
-            if (producer) perform(owned)
-            else if (!await(owned, attached, began, deadline)) return if (attached.live()) timeout() else stopped()
+            if (producer) runCheck { perform(owned) }
+            if (!await(owned, attached, began, deadline)) return if (attached.live()) timeout() else stopped()
             if (compatible) {
                 val result = owned.outcome ?: return timeout()
                 if (required != null && result.origin?.sameAs(required) != true) {
@@ -228,18 +249,18 @@ internal class TwitchCatalogMaintenanceCoordinator(
                 } else if (notBefore != null && result.grant != null &&
                     (result.validationStartedMs == null || result.validationStartedMs < notBefore)) {
                     if (attempt == 1) return timeout()
-                } else return result.forAdmission(began)
+                } else return result.forAdmission(owned.ended ?: began)
             }
         }
         return timeout()
     }
 
     private fun await(value: Flight, attached: Attachment, began: Long, deadline: Long): Boolean {
-        while (value.done.count != 0L && attached.live() && timeCurrent(began, deadline)) {
+        while (value.done.count != 0L && attached.live() && timeCurrent(value, began, deadline)) {
             try { value.done.await(25, TimeUnit.MILLISECONDS) }
             catch (_: InterruptedException) { Thread.currentThread().interrupt(); return false }
         }
-        return value.done.count == 0L && attached.live() && timeCurrent(began, deadline)
+        return value.done.count == 0L && attached.live() && timeCurrent(value, began, deadline)
     }
 
     internal enum class ViewerMaintenanceState { IDLE, WORK, REFUSED }
@@ -293,12 +314,15 @@ internal class TwitchCatalogMaintenanceCoordinator(
 
     private fun perform(value: Flight) {
         fun allowed(): Boolean {
-            if (!timeCurrent(value.began, value.deadline) || !canPublishLocally || !interested(value)) return false
-            if (!timeCurrent(value.began, value.deadline) || !canPublishLocally) return false
+            // Also a check stopped before its worker could be told. A refresh
+            // that began is not stopped, so its pair may still be handed out.
+            if (value.stopped && !value.finishes) return false
+            if (!timeCurrent(value) || !canPublishLocally || !interested(value)) return false
+            if (!timeCurrent(value) || !canPublishLocally) return false
             if (!runCatching(canCommit).getOrDefault(false)) return false
-            if (!timeCurrent(value.began, value.deadline) || !canPublishLocally) return false
+            if (!timeCurrent(value) || !canPublishLocally) return false
             val stillInterested = interested(value)
-            return stillInterested && canPublishLocally && timeCurrent(value.began, value.deadline)
+            return stillInterested && canPublishLocally && timeCurrent(value)
         }
         val worker = TwitchCatalogSession(store, transportFactory, wallMs, monotonicMs, ::allowed)
         value.worker.set(worker)
@@ -306,7 +330,8 @@ internal class TwitchCatalogMaintenanceCoordinator(
         try {
             val response = worker.maintainExpected(value.expected, value.unauthorized,
                 onOrigin = { grant -> value.origin = grant?.let(::TwitchCatalogMaintenanceOrigin) },
-                onValidation = { value.validationStarted = it }, onRefresh = { value.refreshing = true })
+                onValidation = { value.validationStarted = it }, onRefresh = { value.refreshing = true },
+                onFinishing = { if (it) value.finishes = true })
             result = TwitchCatalogMaintenanceOutcome(response.summary, value.origin, response.lease?.grant,
                 response.validationStartedMs, response.lease?.deadlineMs, response.ownedMarker)
         } catch (_: Throwable) { result = temporary() }
@@ -323,10 +348,11 @@ internal class TwitchCatalogMaintenanceCoordinator(
             if (result.grant != null && !allowed()) result = temporary()
             result = publish(result, value)
             value.outcome = result
+            if (value.finishes) value.ended = monotonicMs()
             synchronized(lock) { if (flight === value) flight = null }
-            value.done.countDown()
             armTimer()
             notifyIdle()
+            value.done.countDown()
         }
     }
 
@@ -357,7 +383,7 @@ internal class TwitchCatalogMaintenanceCoordinator(
         // publication monitor then checks only scalars and private identities.
         synchronized(lock) {
             val admittedAt = monotonicMs()
-            if (result.grant != null && (poisoned || admittedAt < value.began || admittedAt >= value.deadline)) return temporary()
+            if (result.grant != null && (poisoned || !value.finishes && (admittedAt < value.began || admittedAt >= value.deadline))) return temporary()
             for (attached in live) {
                 if (!attached.isOpen || attached !in attachments) continue
                 val enrolled = attached.origin ?: continue

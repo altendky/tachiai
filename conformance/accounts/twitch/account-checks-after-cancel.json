@@ -1,0 +1,20 @@
+{
+  "function": "twitch_account_checks_after_cancel",
+  "description": "Whether the Twitch page checks the saved account again after the user cancelled its operation (#1618): not after a cancelled check.",
+  "cases": [
+    {
+      "name": "a cancelled Connect",
+      "input": {
+        "operation": "connect"
+      },
+      "expected": true
+    },
+    {
+      "name": "a cancelled check",
+      "input": {
+        "operation": "validate"
+      },
+      "expected": false
+    }
+  ]
+}

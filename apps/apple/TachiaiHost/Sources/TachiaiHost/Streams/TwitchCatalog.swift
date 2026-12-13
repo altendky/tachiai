@@ -24,15 +24,19 @@ struct TwitchCatalog: Sendable {
 
     let instance: String
     let accounts: TwitchAccounts
+    /// Off after a cancelled check: what the account allows then comes from
+    /// the saved account and its last check alone, as on Android.
+    private let checksAccount: Bool
     private let helix: TwitchHelix
     private let wallMs: @Sendable () -> Int64
 
     init(
-        instance: String, accounts: TwitchAccounts, exchange: any TwitchExchange,
+        instance: String, accounts: TwitchAccounts, exchange: any TwitchExchange, checksAccount: Bool = true,
         wallMs: @escaping @Sendable () -> Int64 = AccountClock.device.wallMs
     ) {
         self.instance = instance
         self.accounts = accounts
+        self.checksAccount = checksAccount
         self.wallMs = wallMs
         helix = TwitchHelix(access: Access(accounts: accounts), exchange: exchange, wallMs: wallMs)
     }
@@ -40,7 +44,8 @@ struct TwitchCatalog: Sendable {
     /// What the account allows now.
     func access() async -> CatalogAccess {
         guard await accounts.usable(instance) else { return .notVerified }
-        let outcome = await accounts.account(instance).current()
+        let account = await accounts.account(instance)
+        let outcome = checksAccount ? await account.current() : await account.summary()
         guard outcome.state != .connected else { return .available }
         return twitchCatalogAccess(state: outcome.state, failure: outcome.failure)
     }

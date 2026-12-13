@@ -1,0 +1,190 @@
+{
+  "function": "live_gateway_playlist",
+  "description": "What an app's live gateway does with a live Twitch playlist (#1630): refused, served as the renditions' playlists, or listed as one rendition's segments with its low-latency hints.",
+  "cases": [
+    {
+      "name": "segments and the hints still being produced",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n#EXT-X-TWITCH-PREFETCH:https://edge.example/v1/seg-102.ts\n#EXT-X-TWITCH-PREFETCH:https://edge.example/v1/seg-103.ts\n"
+      },
+      "expected": {
+        "kind": "segments",
+        "producing": 2,
+        "references": [
+          "https://edge.example/v1/seg-100.ts",
+          "https://edge.example/v1/seg-101.ts",
+          "https://edge.example/v1/seg-102.ts",
+          "https://edge.example/v1/seg-103.ts"
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n#EXTINF:2.000,\nhttps://edge.example/v1/seg-102.ts\n#EXTINF:2.000,\nhttps://edge.example/v1/seg-103.ts\n"
+      }
+    },
+    {
+      "name": "no hints",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
+      },
+      "expected": {
+        "kind": "segments",
+        "producing": 0,
+        "references": [
+          "https://edge.example/v1/seg-100.ts",
+          "https://edge.example/v1/seg-101.ts"
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
+      }
+    },
+    {
+      "name": "an ended playlist",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n#EXT-X-ENDLIST\n"
+      },
+      "expected": {
+        "kind": "segments",
+        "producing": 0,
+        "references": [
+          "https://edge.example/v1/seg-100.ts",
+          "https://edge.example/v1/seg-101.ts"
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n#EXT-X-ENDLIST\n"
+      }
+    },
+    {
+      "name": "renditions, without the addresses playback does not need",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-SESSION-DATA:DATA-ID=\"d\",URI=\"https://edge.example/d.json\"\n#EXT-X-CONTENT-STEERING:SERVER-URI=\"https://edge.example/steer\"\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"chunked\",NAME=\"1080p60\",AUTOSELECT=YES,DEFAULT=YES\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,VIDEO=\"chunked\"\nhttps://edge.example/a.m3u8\n#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=100000,URI=\"https://edge.example/i.m3u8\"\n"
+      },
+      "expected": {
+        "kind": "renditions",
+        "references": [
+          "https://edge.example/a.m3u8"
+        ],
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"chunked\",NAME=\"1080p60\",AUTOSELECT=YES,DEFAULT=YES\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,VIDEO=\"chunked\"\nhttps://edge.example/a.m3u8\n"
+      }
+    },
+    {
+      "name": "a key of METHOD=NONE is no key",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-KEY:METHOD=NONE\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n"
+      },
+      "expected": {
+        "kind": "segments",
+        "producing": 0,
+        "references": [
+          "https://edge.example/v1/seg-100.ts"
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n"
+      }
+    },
+    {
+      "name": "an advertisement's date range stays, an interstitial's does not",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DATERANGE:ID=\"stitched-ad-1\",CLASS=\"twitch-stitched-ad\",START-DATE=\"2026-11-25T12:00:00Z\",DURATION=30.0\n#EXT-X-DATERANGE:ID=\"i\",CLASS=\"com.apple.hls.interstitial\",START-DATE=\"2026-11-25T12:00:00Z\",X-ASSET-URI=\"https://edge.example/ad.m3u8\"\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n"
+      },
+      "expected": {
+        "kind": "segments",
+        "producing": 0,
+        "references": [
+          "https://edge.example/v1/seg-100.ts"
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DATERANGE:ID=\"stitched-ad-1\",CLASS=\"twitch-stitched-ad\",START-DATE=\"2026-11-25T12:00:00Z\",DURATION=30.0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n"
+      }
+    },
+    {
+      "name": "a media key",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://edge.example/key\"\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n"
+      },
+      "expected": {
+        "failure": {
+          "kind": "encrypted"
+        },
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a FairPlay key",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://key\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n"
+      },
+      "expected": {
+        "failure": {
+          "kind": "encrypted"
+        },
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a session key",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES,URI=\"skd://key\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\na.m3u8\n"
+      },
+      "expected": {
+        "failure": {
+          "kind": "encrypted"
+        },
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "initialization maps",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n"
+      },
+      "expected": {
+        "failure": {
+          "kind": "unsupported"
+        },
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "byte ranges",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\n#EXT-X-BYTERANGE:10@0\na.ts\n"
+      },
+      "expected": {
+        "failure": {
+          "kind": "unsupported"
+        },
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "another rendition at an address of its own",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"a\",URI=\"https://edge.example/audio.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\na.m3u8\n"
+      },
+      "expected": {
+        "failure": {
+          "kind": "unsupported"
+        },
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "no playlist",
+      "input": {
+        "text": "<html></html>"
+      },
+      "expected": {
+        "failure": {
+          "kind": "unsupported"
+        },
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "no address",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-TARGETDURATION:6\n"
+      },
+      "expected": {
+        "failure": {
+          "kind": "unsupported"
+        },
+        "kind": "refused"
+      }
+    }
+  ]
+}

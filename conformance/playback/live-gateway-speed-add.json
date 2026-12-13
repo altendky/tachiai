@@ -1,0 +1,121 @@
+{
+  "function": "live_gateway_speed_add",
+  "description": "The measured speed of a live gateway's provider requests after one more transfer (#1630), as Media3's bandwidth meter keeps it.",
+  "cases": [
+    {
+      "name": "the first transfer",
+      "input": {
+        "speed": {
+          "transfers": [],
+          "bytes": 0,
+          "elapsedMs": 0
+        },
+        "bytes": 1000000,
+        "elapsedMs": 1000
+      },
+      "expected": {
+        "bytes": 1000000,
+        "elapsedMs": 1000,
+        "transfers": [
+          {
+            "bitsPerSecond": 8000000,
+            "weight": 1000
+          }
+        ]
+      }
+    },
+    {
+      "name": "older transfers give way",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 900,
+              "bitsPerSecond": 1000000
+            },
+            {
+              "weight": 900,
+              "bitsPerSecond": 2000000
+            }
+          ],
+          "bytes": 1620000,
+          "elapsedMs": 9000
+        },
+        "bytes": 1000000,
+        "elapsedMs": 2000
+      },
+      "expected": {
+        "bytes": 2620000,
+        "elapsedMs": 11000,
+        "transfers": [
+          {
+            "bitsPerSecond": 1000000,
+            "weight": 100
+          },
+          {
+            "bitsPerSecond": 2000000,
+            "weight": 900
+          },
+          {
+            "bitsPerSecond": 4000000,
+            "weight": 1000
+          }
+        ]
+      }
+    },
+    {
+      "name": "a transfer without bytes is none",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 10,
+              "bitsPerSecond": 5
+            }
+          ],
+          "bytes": 100,
+          "elapsedMs": 160
+        },
+        "bytes": 0,
+        "elapsedMs": 10
+      },
+      "expected": {
+        "bytes": 100,
+        "elapsedMs": 160,
+        "transfers": [
+          {
+            "bitsPerSecond": 5,
+            "weight": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "nor one without time",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 10,
+              "bitsPerSecond": 5
+            }
+          ],
+          "bytes": 100,
+          "elapsedMs": 160
+        },
+        "bytes": 10,
+        "elapsedMs": 0
+      },
+      "expected": {
+        "bytes": 100,
+        "elapsedMs": 160,
+        "transfers": [
+          {
+            "bitsPerSecond": 5,
+            "weight": 10
+          }
+        ]
+      }
+    }
+  ]
+}

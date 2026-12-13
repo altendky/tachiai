@@ -1,0 +1,123 @@
+{
+  "function": "live_gateway_peak_bit_rate",
+  "description": "The peak bitrate a live gateway's player may choose while and shortly after it reads recorded segments (#1630).",
+  "cases": [
+    {
+      "name": "reading recorded segments",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 500,
+              "bitsPerSecond": 2000000
+            },
+            {
+              "weight": 1000,
+              "bitsPerSecond": 3000000
+            },
+            {
+              "weight": 500,
+              "bitsPerSecond": 90000000
+            }
+          ],
+          "bytes": 3000000,
+          "elapsedMs": 4000
+        },
+        "sinceMemoryReadMs": 0
+      },
+      "expected": 2100000
+    },
+    {
+      "name": "just after",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 500,
+              "bitsPerSecond": 2000000
+            },
+            {
+              "weight": 1000,
+              "bitsPerSecond": 3000000
+            },
+            {
+              "weight": 500,
+              "bitsPerSecond": 90000000
+            }
+          ],
+          "bytes": 3000000,
+          "elapsedMs": 4000
+        },
+        "sinceMemoryReadMs": 59999
+      },
+      "expected": 2100000
+    },
+    {
+      "name": "a minute after",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 500,
+              "bitsPerSecond": 2000000
+            },
+            {
+              "weight": 1000,
+              "bitsPerSecond": 3000000
+            },
+            {
+              "weight": 500,
+              "bitsPerSecond": 90000000
+            }
+          ],
+          "bytes": 3000000,
+          "elapsedMs": 4000
+        },
+        "sinceMemoryReadMs": 60000
+      },
+      "expected": null
+    },
+    {
+      "name": "never",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 500,
+              "bitsPerSecond": 2000000
+            },
+            {
+              "weight": 1000,
+              "bitsPerSecond": 3000000
+            },
+            {
+              "weight": 500,
+              "bitsPerSecond": 90000000
+            }
+          ],
+          "bytes": 3000000,
+          "elapsedMs": 4000
+        },
+        "sinceMemoryReadMs": null
+      },
+      "expected": null
+    },
+    {
+      "name": "too little measured",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 300,
+              "bitsPerSecond": 2000000
+            }
+          ],
+          "bytes": 90000,
+          "elapsedMs": 360
+        },
+        "sinceMemoryReadMs": 0
+      },
+      "expected": null
+    }
+  ]
+}

@@ -1,0 +1,789 @@
+{
+  "function": "live_gateway_listing",
+  "description": "The playlist an app's live gateway serves for a rendition's refresh (#1630): the recorded history under names that follow the rendition and sequence number, and the longest segment as target duration.",
+  "cases": [
+    {
+      "name": "the first refresh",
+      "input": {
+        "input": {
+          "state": {
+            "recorder": {
+              "renditions": [],
+              "newestEndMs": null,
+              "uses": 0,
+              "renditionCount": 0
+            },
+            "targetDurationS": 0
+          },
+          "playlist": 1,
+          "address": "https://edge.example/v1/live.m3u8",
+          "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n",
+          "uris": [
+            "https://edge.example/v1/seg-100.ts",
+            "https://edge.example/v1/seg-101.ts"
+          ],
+          "cached": [],
+          "retentionSpanMs": 150000,
+          "base": "http://127.0.0.1:49152/secret/"
+        }
+      },
+      "expected": {
+        "publish": {
+          "segments": [
+            {
+              "endMs": 2000,
+              "rendition": "https://edge.example/v1/live.m3u8",
+              "sequence": 100,
+              "startMs": 0,
+              "uri": "https://edge.example/v1/seg-100.ts"
+            },
+            {
+              "endMs": 4000,
+              "rendition": "https://edge.example/v1/live.m3u8",
+              "sequence": 101,
+              "startMs": 2000,
+              "uri": "https://edge.example/v1/seg-101.ts"
+            }
+          ],
+          "windowMs": 4000
+        },
+        "refresh": {
+          "discontinuitySequence": 0,
+          "firstSequence": 100,
+          "providerCached": 0,
+          "providerSegments": 2,
+          "rendition": 1,
+          "reset": "none",
+          "retained": 0,
+          "retainedMs": 0,
+          "stop": "notDeclared"
+        },
+        "segments": [
+          {
+            "name": "s1-100.ts",
+            "uri": "https://edge.example/v1/seg-100.ts"
+          },
+          {
+            "name": "s1-101.ts",
+            "uri": "https://edge.example/v1/seg-101.ts"
+          }
+        ],
+        "state": {
+          "recorder": {
+            "newestEndMs": 4000,
+            "renditionCount": 1,
+            "renditions": [
+              {
+                "entries": [
+                  {
+                    "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z",
+                    "discontinuity": false,
+                    "discontinuityNumber": 0,
+                    "endMs": 2000,
+                    "info": "#EXTINF:2.000,live",
+                    "sequence": 100,
+                    "startMs": 0,
+                    "uri": "https://edge.example/v1/seg-100.ts"
+                  },
+                  {
+                    "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z",
+                    "discontinuity": false,
+                    "discontinuityNumber": 0,
+                    "endMs": 4000,
+                    "info": "#EXTINF:2.000,live",
+                    "sequence": 101,
+                    "startMs": 2000,
+                    "uri": "https://edge.example/v1/seg-101.ts"
+                  }
+                ],
+                "firstEmitted": 100,
+                "index": 1,
+                "key": "https://edge.example/v1/live.m3u8",
+                "used": 1
+              }
+            ],
+            "uses": 1
+          },
+          "targetDurationS": 2
+        },
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-101.ts\n"
+      }
+    },
+    {
+      "name": "a recording in another quality stands in under the same name",
+      "input": {
+        "input": {
+          "state": {
+            "recorder": {
+              "newestEndMs": 4000,
+              "renditionCount": 2,
+              "renditions": [
+                {
+                  "entries": [
+                    {
+                      "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z",
+                      "discontinuity": false,
+                      "discontinuityNumber": 0,
+                      "endMs": 2000,
+                      "info": "#EXTINF:2.000,live",
+                      "sequence": 100,
+                      "startMs": 0,
+                      "uri": "https://edge.example/v1/seg-100.ts"
+                    },
+                    {
+                      "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z",
+                      "discontinuity": false,
+                      "discontinuityNumber": 0,
+                      "endMs": 4000,
+                      "info": "#EXTINF:2.000,live",
+                      "sequence": 101,
+                      "startMs": 2000,
+                      "uri": "https://edge.example/v1/seg-101.ts"
+                    }
+                  ],
+                  "firstEmitted": 100,
+                  "index": 1,
+                  "key": "https://edge.example/v1/live.m3u8",
+                  "used": 1
+                },
+                {
+                  "entries": [
+                    {
+                      "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z",
+                      "discontinuity": false,
+                      "discontinuityNumber": 0,
+                      "endMs": 2000,
+                      "info": "#EXTINF:2.000,live",
+                      "sequence": 100,
+                      "startMs": 0,
+                      "uri": "https://edge.example/v1/low/seg-100.ts"
+                    },
+                    {
+                      "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z",
+                      "discontinuity": false,
+                      "discontinuityNumber": 0,
+                      "endMs": 4000,
+                      "info": "#EXTINF:2.000,live",
+                      "sequence": 101,
+                      "startMs": 2000,
+                      "uri": "https://edge.example/v1/low/seg-101.ts"
+                    }
+                  ],
+                  "firstEmitted": 100,
+                  "index": 2,
+                  "key": "https://edge.example/v1/low/live.m3u8",
+                  "used": 2
+                }
+              ],
+              "uses": 2
+            },
+            "targetDurationS": 2
+          },
+          "playlist": 1,
+          "address": "https://edge.example/v1/live.m3u8",
+          "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:101\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-102.ts\n",
+          "uris": [
+            "https://edge.example/v1/seg-101.ts",
+            "https://edge.example/v1/seg-102.ts"
+          ],
+          "cached": [
+            "https://edge.example/v1/low/seg-100.ts"
+          ],
+          "retentionSpanMs": 150000,
+          "base": "http://127.0.0.1:49152/secret/"
+        }
+      },
+      "expected": {
+        "publish": {
+          "segments": [
+            {
+              "endMs": 2000,
+              "rendition": "https://edge.example/v1/low/live.m3u8",
+              "sequence": 100,
+              "startMs": 0,
+              "uri": "https://edge.example/v1/low/seg-100.ts"
+            },
+            {
+              "endMs": 4000,
+              "rendition": "https://edge.example/v1/live.m3u8",
+              "sequence": 101,
+              "startMs": 2000,
+              "uri": "https://edge.example/v1/seg-101.ts"
+            },
+            {
+              "endMs": 6000,
+              "rendition": "https://edge.example/v1/live.m3u8",
+              "sequence": 102,
+              "startMs": 4000,
+              "uri": "https://edge.example/v1/seg-102.ts"
+            }
+          ],
+          "windowMs": 4000
+        },
+        "refresh": {
+          "discontinuitySequence": 0,
+          "firstSequence": 100,
+          "providerCached": 0,
+          "providerSegments": 2,
+          "rendition": 1,
+          "reset": "none",
+          "retained": 1,
+          "retainedMs": 2000,
+          "stop": "previousStart"
+        },
+        "segments": [
+          {
+            "name": "s1-100.ts",
+            "uri": "https://edge.example/v1/low/seg-100.ts"
+          },
+          {
+            "name": "s1-101.ts",
+            "uri": "https://edge.example/v1/seg-101.ts"
+          },
+          {
+            "name": "s1-102.ts",
+            "uri": "https://edge.example/v1/seg-102.ts"
+          }
+        ],
+        "state": {
+          "recorder": {
+            "newestEndMs": 6000,
+            "renditionCount": 2,
+            "renditions": [
+              {
+                "entries": [
+                  {
+                    "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z",
+                    "discontinuity": false,
+                    "discontinuityNumber": 0,
+                    "endMs": 2000,
+                    "info": "#EXTINF:2.000,live",
+                    "sequence": 100,
+                    "startMs": 0,
+                    "uri": "https://edge.example/v1/seg-100.ts"
+                  },
+                  {
+                    "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z",
+                    "discontinuity": false,
+                    "discontinuityNumber": 0,
+                    "endMs": 4000,
+                    "info": "#EXTINF:2.000,live",
+                    "sequence": 101,
+                    "startMs": 2000,
+                    "uri": "https://edge.example/v1/seg-101.ts"
+                  },
+                  {
+                    "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z",
+                    "discontinuity": false,
+                    "discontinuityNumber": 0,
+                    "endMs": 6000,
+                    "info": "#EXTINF:2.000,live",
+                    "sequence": 102,
+                    "startMs": 4000,
+                    "uri": "https://edge.example/v1/seg-102.ts"
+                  }
+                ],
+                "firstEmitted": 100,
+                "index": 1,
+                "key": "https://edge.example/v1/live.m3u8",
+                "used": 3
+              },
+              {
+                "entries": [
+                  {
+                    "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z",
+                    "discontinuity": false,
+                    "discontinuityNumber": 0,
+                    "endMs": 2000,
+                    "info": "#EXTINF:2.000,live",
+                    "sequence": 100,
+                    "startMs": 0,
+                    "uri": "https://edge.example/v1/low/seg-100.ts"
+                  },
+                  {
+                    "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z",
+                    "discontinuity": false,
+                    "discontinuityNumber": 0,
+                    "endMs": 4000,
+                    "info": "#EXTINF:2.000,live",
+                    "sequence": 101,
+                    "startMs": 2000,
+                    "uri": "https://edge.example/v1/low/seg-101.ts"
+                  }
+                ],
+                "firstEmitted": 100,
+                "index": 2,
+                "key": "https://edge.example/v1/low/live.m3u8",
+                "used": 2
+              }
+            ],
+            "uses": 3
+          },
+          "targetDurationS": 2
+        },
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-101.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-102.ts\n"
+      }
+    },
+    {
+      "name": "a longer segment raises the target duration",
+      "input": {
+        "input": {
+          "state": {
+            "recorder": {
+              "newestEndMs": 4000,
+              "renditionCount": 1,
+              "renditions": [
+                {
+                  "entries": [
+                    {
+                      "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z",
+                      "discontinuity": false,
+                      "discontinuityNumber": 0,
+                      "endMs": 2000,
+                      "info": "#EXTINF:2.000,live",
+                      "sequence": 100,
+                      "startMs": 0,
+                      "uri": "https://edge.example/v1/seg-100.ts"
+                    },
+                    {
+                      "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z",
+                      "discontinuity": false,
+                      "discontinuityNumber": 0,
+                      "endMs": 4000,
+                      "info": "#EXTINF:2.000,live",
+                      "sequence": 101,
+                      "startMs": 2000,
+                      "uri": "https://edge.example/v1/seg-101.ts"
+                    }
+                  ],
+                  "firstEmitted": 100,
+                  "index": 1,
+                  "key": "https://edge.example/v1/live.m3u8",
+                  "used": 1
+                }
+              ],
+              "uses": 1
+            },
+            "targetDurationS": 2
+          },
+          "playlist": 1,
+          "address": "https://edge.example/v1/live.m3u8",
+          "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:101\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:4.166,live\nhttps://edge.example/v1/seg-102.ts\n",
+          "uris": [
+            "https://edge.example/v1/seg-101.ts",
+            "https://edge.example/v1/seg-102.ts"
+          ],
+          "cached": [
+            "https://edge.example/v1/seg-100.ts"
+          ],
+          "retentionSpanMs": 150000,
+          "base": "http://127.0.0.1:49152/secret/"
+        }
+      },
+      "expected": {
+        "publish": {
+          "segments": [
+            {
+              "endMs": 2000,
+              "rendition": "https://edge.example/v1/live.m3u8",
+              "sequence": 100,
+              "startMs": 0,
+              "uri": "https://edge.example/v1/seg-100.ts"
+            },
+            {
+              "endMs": 4000,
+              "rendition": "https://edge.example/v1/live.m3u8",
+              "sequence": 101,
+              "startMs": 2000,
+              "uri": "https://edge.example/v1/seg-101.ts"
+            },
+            {
+              "endMs": 8166,
+              "rendition": "https://edge.example/v1/live.m3u8",
+              "sequence": 102,
+              "startMs": 4000,
+              "uri": "https://edge.example/v1/seg-102.ts"
+            }
+          ],
+          "windowMs": 6166
+        },
+        "refresh": {
+          "discontinuitySequence": 0,
+          "firstSequence": 100,
+          "providerCached": 0,
+          "providerSegments": 2,
+          "rendition": 1,
+          "reset": "none",
+          "retained": 1,
+          "retainedMs": 2000,
+          "stop": "previousStart"
+        },
+        "segments": [
+          {
+            "name": "s1-100.ts",
+            "uri": "https://edge.example/v1/seg-100.ts"
+          },
+          {
+            "name": "s1-101.ts",
+            "uri": "https://edge.example/v1/seg-101.ts"
+          },
+          {
+            "name": "s1-102.ts",
+            "uri": "https://edge.example/v1/seg-102.ts"
+          }
+        ],
+        "state": {
+          "recorder": {
+            "newestEndMs": 8166,
+            "renditionCount": 1,
+            "renditions": [
+              {
+                "entries": [
+                  {
+                    "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z",
+                    "discontinuity": false,
+                    "discontinuityNumber": 0,
+                    "endMs": 2000,
+                    "info": "#EXTINF:2.000,live",
+                    "sequence": 100,
+                    "startMs": 0,
+                    "uri": "https://edge.example/v1/seg-100.ts"
+                  },
+                  {
+                    "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z",
+                    "discontinuity": false,
+                    "discontinuityNumber": 0,
+                    "endMs": 4000,
+                    "info": "#EXTINF:2.000,live",
+                    "sequence": 101,
+                    "startMs": 2000,
+                    "uri": "https://edge.example/v1/seg-101.ts"
+                  },
+                  {
+                    "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z",
+                    "discontinuity": false,
+                    "discontinuityNumber": 0,
+                    "endMs": 8166,
+                    "info": "#EXTINF:4.166,live",
+                    "sequence": 102,
+                    "startMs": 4000,
+                    "uri": "https://edge.example/v1/seg-102.ts"
+                  }
+                ],
+                "firstEmitted": 100,
+                "index": 1,
+                "key": "https://edge.example/v1/live.m3u8",
+                "used": 2
+              }
+            ],
+            "uses": 2
+          },
+          "targetDurationS": 4
+        },
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-101.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:4.166,live\nhttp://127.0.0.1:49152/secret/s1-102.ts\n"
+      }
+    },
+    {
+      "name": "which stays when that segment is gone",
+      "input": {
+        "input": {
+          "state": {
+            "recorder": {
+              "newestEndMs": 8166,
+              "renditionCount": 1,
+              "renditions": [
+                {
+                  "entries": [
+                    {
+                      "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z",
+                      "discontinuity": false,
+                      "discontinuityNumber": 0,
+                      "endMs": 2000,
+                      "info": "#EXTINF:2.000,live",
+                      "sequence": 100,
+                      "startMs": 0,
+                      "uri": "https://edge.example/v1/seg-100.ts"
+                    },
+                    {
+                      "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z",
+                      "discontinuity": false,
+                      "discontinuityNumber": 0,
+                      "endMs": 4000,
+                      "info": "#EXTINF:2.000,live",
+                      "sequence": 101,
+                      "startMs": 2000,
+                      "uri": "https://edge.example/v1/seg-101.ts"
+                    },
+                    {
+                      "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z",
+                      "discontinuity": false,
+                      "discontinuityNumber": 0,
+                      "endMs": 8166,
+                      "info": "#EXTINF:4.166,live",
+                      "sequence": 102,
+                      "startMs": 4000,
+                      "uri": "https://edge.example/v1/seg-102.ts"
+                    }
+                  ],
+                  "firstEmitted": 100,
+                  "index": 1,
+                  "key": "https://edge.example/v1/live.m3u8",
+                  "used": 2
+                }
+              ],
+              "uses": 2
+            },
+            "targetDurationS": 4
+          },
+          "playlist": 1,
+          "address": "https://edge.example/v1/live.m3u8",
+          "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:102\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-102.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:26.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-103.ts\n",
+          "uris": [
+            "https://edge.example/v1/seg-102.ts",
+            "https://edge.example/v1/seg-103.ts"
+          ],
+          "cached": [],
+          "retentionSpanMs": 150000,
+          "base": "http://127.0.0.1:49152/secret/"
+        }
+      },
+      "expected": {
+        "publish": {
+          "segments": [
+            {
+              "endMs": 6000,
+              "rendition": "https://edge.example/v1/live.m3u8",
+              "sequence": 102,
+              "startMs": 4000,
+              "uri": "https://edge.example/v1/seg-102.ts"
+            },
+            {
+              "endMs": 8000,
+              "rendition": "https://edge.example/v1/live.m3u8",
+              "sequence": 103,
+              "startMs": 6000,
+              "uri": "https://edge.example/v1/seg-103.ts"
+            }
+          ],
+          "windowMs": 4000
+        },
+        "refresh": {
+          "discontinuitySequence": 0,
+          "firstSequence": 102,
+          "providerCached": 0,
+          "providerSegments": 2,
+          "rendition": 1,
+          "reset": "none",
+          "retained": 0,
+          "retainedMs": 0,
+          "stop": "notCached"
+        },
+        "segments": [
+          {
+            "name": "s1-102.ts",
+            "uri": "https://edge.example/v1/seg-102.ts"
+          },
+          {
+            "name": "s1-103.ts",
+            "uri": "https://edge.example/v1/seg-103.ts"
+          }
+        ],
+        "state": {
+          "recorder": {
+            "newestEndMs": 8166,
+            "renditionCount": 1,
+            "renditions": [
+              {
+                "entries": [
+                  {
+                    "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z",
+                    "discontinuity": false,
+                    "discontinuityNumber": 0,
+                    "endMs": 6000,
+                    "info": "#EXTINF:2.000,live",
+                    "sequence": 102,
+                    "startMs": 4000,
+                    "uri": "https://edge.example/v1/seg-102.ts"
+                  },
+                  {
+                    "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:26.000Z",
+                    "discontinuity": false,
+                    "discontinuityNumber": 0,
+                    "endMs": 8000,
+                    "info": "#EXTINF:2.000,live",
+                    "sequence": 103,
+                    "startMs": 6000,
+                    "uri": "https://edge.example/v1/seg-103.ts"
+                  }
+                ],
+                "firstEmitted": 102,
+                "index": 1,
+                "key": "https://edge.example/v1/live.m3u8",
+                "used": 3
+              }
+            ],
+            "uses": 3
+          },
+          "targetDurationS": 4
+        },
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:102\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-102.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:26.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-103.ts\n"
+      }
+    },
+    {
+      "name": "an ended playlist has no history and keeps its names",
+      "input": {
+        "input": {
+          "state": {
+            "recorder": {
+              "newestEndMs": 4000,
+              "renditionCount": 1,
+              "renditions": [
+                {
+                  "entries": [
+                    {
+                      "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z",
+                      "discontinuity": false,
+                      "discontinuityNumber": 0,
+                      "endMs": 2000,
+                      "info": "#EXTINF:2.000,live",
+                      "sequence": 100,
+                      "startMs": 0,
+                      "uri": "https://edge.example/v1/seg-100.ts"
+                    },
+                    {
+                      "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z",
+                      "discontinuity": false,
+                      "discontinuityNumber": 0,
+                      "endMs": 4000,
+                      "info": "#EXTINF:2.000,live",
+                      "sequence": 101,
+                      "startMs": 2000,
+                      "uri": "https://edge.example/v1/seg-101.ts"
+                    }
+                  ],
+                  "firstEmitted": 100,
+                  "index": 1,
+                  "key": "https://edge.example/v1/live.m3u8",
+                  "used": 1
+                }
+              ],
+              "uses": 1
+            },
+            "targetDurationS": 2
+          },
+          "playlist": 1,
+          "address": "https://edge.example/v1/live.m3u8",
+          "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:102\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-102.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:26.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-103.ts\n#EXT-X-ENDLIST\n",
+          "uris": [
+            "https://edge.example/v1/seg-102.ts",
+            "https://edge.example/v1/seg-103.ts"
+          ],
+          "cached": [
+            "https://edge.example/v1/seg-100.ts",
+            "https://edge.example/v1/seg-101.ts"
+          ],
+          "retentionSpanMs": 150000,
+          "base": "http://127.0.0.1:49152/secret/"
+        }
+      },
+      "expected": {
+        "publish": null,
+        "refresh": null,
+        "segments": [
+          {
+            "name": "s1-102.ts",
+            "uri": "https://edge.example/v1/seg-102.ts"
+          },
+          {
+            "name": "s1-103.ts",
+            "uri": "https://edge.example/v1/seg-103.ts"
+          }
+        ],
+        "state": {
+          "recorder": {
+            "newestEndMs": 4000,
+            "renditionCount": 1,
+            "renditions": [
+              {
+                "entries": [
+                  {
+                    "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z",
+                    "discontinuity": false,
+                    "discontinuityNumber": 0,
+                    "endMs": 2000,
+                    "info": "#EXTINF:2.000,live",
+                    "sequence": 100,
+                    "startMs": 0,
+                    "uri": "https://edge.example/v1/seg-100.ts"
+                  },
+                  {
+                    "dateTime": "#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z",
+                    "discontinuity": false,
+                    "discontinuityNumber": 0,
+                    "endMs": 4000,
+                    "info": "#EXTINF:2.000,live",
+                    "sequence": 101,
+                    "startMs": 2000,
+                    "uri": "https://edge.example/v1/seg-101.ts"
+                  }
+                ],
+                "firstEmitted": 100,
+                "index": 1,
+                "key": "https://edge.example/v1/live.m3u8",
+                "used": 1
+              }
+            ],
+            "uses": 1
+          },
+          "targetDurationS": 2
+        },
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:102\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:24.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-102.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:26.000Z\n#EXTINF:2.000,live\nhttp://127.0.0.1:49152/secret/s1-103.ts\n#EXT-X-ENDLIST\n"
+      }
+    },
+    {
+      "name": "another number of addresses cannot be served",
+      "input": {
+        "input": {
+          "state": {
+            "recorder": {
+              "renditions": [],
+              "newestEndMs": null,
+              "uses": 0,
+              "renditionCount": 0
+            },
+            "targetDurationS": 0
+          },
+          "playlist": 1,
+          "address": "https://edge.example/v1/live.m3u8",
+          "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:20.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:03:22.000Z\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n",
+          "uris": [
+            "https://edge.example/v1/seg-100.ts"
+          ],
+          "cached": [],
+          "retentionSpanMs": 150000,
+          "base": "http://127.0.0.1:49152/secret/"
+        }
+      },
+      "expected": {
+        "publish": null,
+        "refresh": null,
+        "segments": [
+          {
+            "name": "s1-100.ts",
+            "uri": "https://edge.example/v1/seg-100.ts"
+          }
+        ],
+        "state": {
+          "recorder": {
+            "newestEndMs": null,
+            "renditionCount": 0,
+            "renditions": [],
+            "uses": 0
+          },
+          "targetDurationS": 2
+        },
+        "text": null
+      }
+    }
+  ]
+}

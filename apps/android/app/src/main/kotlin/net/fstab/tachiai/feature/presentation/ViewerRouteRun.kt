@@ -2,6 +2,7 @@ package net.fstab.tachiai.feature.presentation
 
 import net.fstab.tachiai.core.FeedFailure
 import net.fstab.tachiai.core.OwnerRead
+import net.fstab.tachiai.core.PlayerFailureCategory
 import net.fstab.tachiai.core.RouteAnswer
 import net.fstab.tachiai.core.routeFeedMoving
 import net.fstab.tachiai.core.RouteCandidate
@@ -176,7 +177,7 @@ internal fun FeedFailure.toPrototype(startup: ProviderStartupRejection? = null):
     PrototypeFeedFailure(reason, httpStatus, player?.code, transientPreparation, scheduledStartEpochMs,
         routes.map { it.toPrototype() }, this.startup?.let { reason ->
             startup?.takeIf { it.reason == reason } ?: ProviderStartupRejection(reason)
-        })
+        }, liveStreamMissing = player?.category == PlayerFailureCategory.LIVE_STREAM_MISSING)
 
 // The engine's status line and pane for a feed, in the core's English.
 internal fun RouteAnswer.Feed?.statusText(): String? = this?.status?.let(::viewerRouteStatusLine)

@@ -422,7 +422,7 @@ It plays a feed with AVPlayer, where Android uses Media3. The core reads
 AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).
 
 AVPlayer makes its requests itself and gives the app no say in them, where
-Media3 asks Android's own data source. So a live Twitch feed goes through a
+Media3 asks Android's own data source. So a Twitch feed goes through a
 server inside the app, `LiveGateway`, on the loopback interface
 ([#1630](https://github.com/altendky/tachiai/issues/1630)). It makes each
 request with Android's admission, limits, refused redirects, retries and
@@ -450,9 +450,10 @@ leaves it out.
 The buffer of one feed is Android's 256 MB, or a quarter of the memory iOS
 still grants the app if that is less. When iOS warns of low memory, the oldest
 half goes and the limit halves, both to no less than 32 MiB; the limit doubles
-again with every 5 minutes without another warning. A playlist that asks for a key, or names
-an address the gateway cannot replace, ends the feed. A replay is still given to
-AVPlayer directly, so the core admits only its first address.
+again with every 5 minutes without another warning. A Twitch playlist that asks for a
+key, or any that names an address the gateway cannot replace, ends the feed. A replay goes through the
+gateway too, which keeps none of it
+([#1623](https://github.com/altendky/tachiai/issues/1623)).
 
 Losing the device's audio is an audio session
 interruption, where Android loses audio focus. AirPlay takes the whole screen,
@@ -895,7 +896,15 @@ differ:
   HTTP 503."), as the browser's ABEMA frame already did (user decision on
   2026-12-08, [#1348](https://github.com/altendky/tachiai/issues/1348)).
   Before, Android and the browser's Twitch player reported the player
-  failure there too. Android's players take
+  failure there too. A live channel's 404, on a playlist or a segment, says
+  "The stream could not be found. A live channel may be offline. HTTP 404."
+  on Android and the iPhone (`live_stream_missing`, user decision on
+  2026-12-13, [#1639](https://github.com/altendky/tachiai/issues/1639)), as
+  ABEMA's does in the browser and the desktop app. There Twitch's still says
+  that the video player could not continue, which the decision does not cover.
+  Recovery takes it as the player failure it was before
+  (`PlayerFailureCategory::LiveStreamMissing`). A replay's 404 keeps the player
+  failure's text on Android and the iPhone. Android's players take
   the rule as Media3's load error policy (`CoreMediaRetryPolicy`), which
   ends the feed itself rather than when a renderer runs out of data. The
   browser's request plugins (ABEMA's policy and Twitch's transport) retry

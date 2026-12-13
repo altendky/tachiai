@@ -23,13 +23,16 @@ public final class LiveGateway: @unchecked Sendable {
         let address: URL
         /// The playlist's number, or none for a segment.
         let playlist: Int?
+        /// The name the player asked for, whose ending tells the format.
+        let name: String
         var body = Data()
         var answers: [LoopbackServer.Answer]
         var task: URLSessionTask?
 
-        init(_ address: URL, playlist: Int?, for answer: LoopbackServer.Answer) {
+        init(_ address: URL, playlist: Int?, name: String, for answer: LoopbackServer.Answer) {
             self.address = address
             self.playlist = playlist
+            self.name = name
             answers = [answer]
         }
     }
@@ -51,7 +54,6 @@ public final class LiveGateway: @unchecked Sendable {
 
     /// The player may ask a little later for what left its playlist.
     private static let refreshesKept = 15
-    private static let segmentType = "video/mp2t"
 
     private let source: URL
     private let queue = DispatchQueue(label: "live-gateway")
@@ -187,20 +189,20 @@ public final class LiveGateway: @unchecked Sendable {
         guard !stopped, path.hasPrefix("/\(secret)/") else { return answer.refuse(404) }
         let name = String(path.dropFirst(secret.count + 2))
         if let number = playlists.indices.first(where: { name == "p\($0).m3u8" }) {
-            load(playlists[number], playlist: number, for: answer)
+            load(playlists[number], playlist: number, name: name, for: answer)
         } else if let address = listed.values.lazy.compactMap({ $0.names[name]?.address }).first {
             if let body = store.body(address.absoluteString) {
                 memoryReadMs = upstream.nowMs
-                return answer.whole(Self.segmentType, body)
+                return answer.whole(Self.type(name), body)
             }
             if !finished(address.absoluteString) { liveReadMs = upstream.nowMs }
-            load(address, playlist: nil, for: answer)
+            load(address, playlist: nil, name: name, for: answer)
         } else {
             answer.refuse(404)
         }
     }
 
-    private func load(_ address: URL, playlist: Int?, for answer: LoopbackServer.Answer) {
+    private func load(_ address: URL, playlist: Int?, name: String, for answer: LoopbackServer.Answer) {
         answer.abandoned = { [weak self, weak answer] in
             guard let self, let load = loads[address] else { return }
             load.answers.removeAll { $0 === answer }
@@ -210,10 +212,10 @@ public final class LiveGateway: @unchecked Sendable {
         }
         if let load = loads[address] {
             load.answers.append(answer)
-            if load.playlist == nil { pass(load.body, to: answer) }
+            if load.playlist == nil { pass(load.body, of: load, to: answer) }
             return
         }
-        let load = Load(address, playlist: playlist, for: answer)
+        let load = Load(address, playlist: playlist, name: name, for: answer)
         loads[address] = load
         request(load)
     }
@@ -232,7 +234,7 @@ public final class LiveGateway: @unchecked Sendable {
         ) { [weak self] data in
             guard let self, loads[load.address] === load else { return }
             load.body.append(data)
-            if load.playlist == nil { load.answers.forEach { self.pass(data, to: $0) } }
+            if load.playlist == nil { load.answers.forEach { self.pass(data, of: load, to: $0) } }
         } done: { [weak self] failure in
             guard let self, loads[load.address] === load else { return }
             if let failure { failing(load, failure) } else { loaded(load) }
@@ -242,10 +244,12 @@ public final class LiveGateway: @unchecked Sendable {
     /// A segment still being produced arrives no faster than it is.
     private func finished(_ key: String) -> Bool { !listed.values.contains { $0.producing.contains(key) } }
 
+    private static func type(_ name: String) -> String { name.hasSuffix(".mp4") ? "video/mp4" : "video/mp2t" }
+
     /// What has arrived of a segment, as it arrives.
-    private func pass(_ data: Data, to answer: LoopbackServer.Answer) {
+    private func pass(_ data: Data, of load: Load, to answer: LoopbackServer.Answer) {
         guard !data.isEmpty else { return }
-        answer.begin(Self.segmentType)
+        answer.begin(Self.type(load.name))
         answer.send(data)
     }
 
@@ -254,7 +258,7 @@ public final class LiveGateway: @unchecked Sendable {
         troubles[load.address] = nil
         guard let number = load.playlist else {
             // An empty one had nothing to pass on.
-            load.answers.forEach { load.body.isEmpty ? $0.whole(Self.segmentType, Data()) : $0.finish() }
+            load.answers.forEach { load.body.isEmpty ? $0.whole(Self.type(load.name), Data()) : $0.finish() }
             return record(store.put(load.address.absoluteString, load.body))
         }
         switch serve(String(decoding: load.body, as: UTF8.self), number: number, from: load.address) {

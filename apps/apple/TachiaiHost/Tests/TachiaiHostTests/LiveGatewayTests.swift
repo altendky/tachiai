@@ -171,6 +171,44 @@ final class LiveGatewayTests: XCTestCase {
         XCTAssertEqual(body.text, "low 1")
     }
 
+    /// A replay keeps no history, and its initializations are the gateway's
+    /// own addresses too.
+    func testAReplayOfFragmentedMP4() async throws {
+        let (replay, entry) = try await started(maxBytes: 0)
+        defer { replay.close() }
+        for name in ["init-a", "0", "init-b", "1"] { provider.answer("/\(name).mp4", name) }
+        provider.answer("/live.m3u8", """
+            #EXTM3U
+            #EXT-X-TARGETDURATION:10
+            #EXT-X-PLAYLIST-TYPE:VOD
+            #EXT-X-MAP:URI="init-a.mp4"
+            #EXTINF:10.000,
+            0.mp4
+            #EXT-X-DISCONTINUITY
+            #EXT-X-MAP:URI="init-b.mp4"
+            #EXTINF:4.500,
+            1.mp4
+            #EXT-X-ENDLIST
+
+            """)
+        let listing = try await get(entry).text
+        let found = listing.split(separator: "\n").compactMap { line in
+            URL(string: line.hasPrefix("#EXT-X-MAP:URI=") ? String(line.dropFirst(16).dropLast()) : String(line))
+        }.filter { $0.port == entry.port }
+        XCTAssertEqual(found.count, 4, listing)
+        var bodies: [String] = []
+        for address in found {
+            let (body, answer) = try await requests.data(from: address)
+            XCTAssertEqual((answer as? HTTPURLResponse)?.mimeType, "video/mp4")
+            bodies.append(String(decoding: body, as: UTF8.self))
+        }
+        XCTAssertEqual(bodies, ["init-a", "0", "init-b", "1"])
+        XCTAssertEqual(replay.heldBytes, 0)
+        XCTAssertNil(replay.failure)
+        let again = try await get(entry).text
+        XCTAssertEqual(again, listing)
+    }
+
     /// A stream that ended is the provider's own playlist, without history.
     func testTheEndIsServed() async throws {
         provider.answer("/live.m3u8", playlist(from: 1))
@@ -187,7 +225,7 @@ final class LiveGatewayTests: XCTestCase {
     func testAKeyedStreamEndsTheFeed() async throws {
         for tag in [
             "#EXT-X-KEY:METHOD=AES-128,URI=\"key\"\n", "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://key\"\n",
-            "#EXT-X-SESSION-KEY:METHOD=AES-128,URI=\"key\"\n", "#EXT-X-MAP:URI=\"init.mp4\"\n",
+            "#EXT-X-SESSION-KEY:METHOD=AES-128,URI=\"key\"\n", "#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"800@0\"\n",
         ] {
             let (keyed, entry) = try await started()
             provider.answer("/live.m3u8", playlist(from: 1))
@@ -215,7 +253,7 @@ final class LiveGatewayTests: XCTestCase {
         for address in [
             "https://ds-linear-abematv.akamaized.net/a.m3u8", "http://usher.ttvnw.net/a.m3u8", "https://example.com/a.m3u8",
         ] {
-            let other = LiveGateway(URL(string: address)!)
+            let other = LiveGateway(URL(string: address)!, kind: .live)
             let withheld = await refused(try await other.start())
             XCTAssertTrue(withheld, address)
             XCTAssertEqual(other.failure?.reason, .mediaBlocked, address)

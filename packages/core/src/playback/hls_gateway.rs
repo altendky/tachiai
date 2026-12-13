@@ -106,8 +106,11 @@ pub fn hls_playlist_references(text: String) -> Option<HlsReferences> {
 #[export]
 pub fn hls_replace_references(text: String, addresses: Vec<String>) -> Option<String> {
     let found = hls_playlist_references(text.clone())?;
-    let usable =
-        |address: &String| !address.starts_with('#') && !address.contains('"') && hls_lines(address) == [address.as_str()];
+    let usable = |address: &String| {
+        !address.starts_with('#')
+            && !address.contains('"')
+            && hls_lines(address) == [address.as_str()]
+    };
     if found.references.len() != addresses.len() || !addresses.iter().all(usable) {
         return None;
     }
@@ -120,7 +123,11 @@ pub fn hls_replace_references(text: String, addresses: Vec<String>) -> Option<St
             out.push_str(next.next()?);
             out.push('"');
         } else {
-            out.push_str(if line.starts_with('#') { line } else { next.next()? });
+            out.push_str(if line.starts_with('#') {
+                line
+            } else {
+                next.next()?
+            });
         }
         out.push('\n');
     }

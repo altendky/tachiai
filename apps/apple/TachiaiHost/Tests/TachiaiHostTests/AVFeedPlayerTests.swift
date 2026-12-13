@@ -99,6 +99,25 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertFalse(player.setPlaying(true))
     }
 
+    /// As the app plays replays: through the gateway, which keeps nothing.
+    func testAReplayThroughTheGateway() async throws {
+        server = try LiveServer()
+        let source = try await server.start()
+        let gateway = LiveGateway(server.recording, maxBytes: 0) { $0.host == source.host && $0.port == source.port }
+        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .replay, gateway: gateway))
+        try await wait("ready") { sample?.ready == true && sample?.durationMs != nil }
+        log("gateway replay ready")
+        XCTAssertEqual(sample?.live, false)
+        XCTAssertEqual(Double(sample?.durationMs ?? 0), 48_000, accuracy: 500)
+        XCTAssertTrue(player.setPlaying(true))
+        try await wait("playing") { sample?.playing == true }
+        XCTAssertNotNil(player.seek(toMs: 45_000).movesToMs)
+        try await wait("playing near its end") { sample?.playing == true && sample?.positionMs ?? 0 > 45_000 }
+        try await wait("its end") { player.reading.ended }
+        XCTAssertEqual(gateway.heldBytes, 0)
+        XCTAssertNil(player.failure)
+    }
+
     // MARK: Live
 
     func testALiveStreamReadsAsTheCoreTakesIt() async throws {

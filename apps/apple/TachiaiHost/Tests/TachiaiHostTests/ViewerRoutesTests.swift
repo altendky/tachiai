@@ -103,6 +103,8 @@ final class ViewerRoutesTests: XCTestCase {
 
     private func playing() async {
         await eventually {
+            // The feeds that open together become ready in one pass.
+            guard sessions.suffix(watch.selected.count).allSatisfy({ $0.player != nil || $0.failure != nil }) else { return false }
             watch.tick()
             return watch.selected.allSatisfy { watch.ready($0) && watch.pane($0).message == nil }
         }

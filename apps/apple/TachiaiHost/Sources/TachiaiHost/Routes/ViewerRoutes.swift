@@ -146,7 +146,11 @@ public final class ViewerRoutes {
         if let running, running.paused != paused { apply([.playbackPaused(run: Self.run, paused: paused)]) }
     }
 
-    func ready(_ side: FeedSide) { send(side) { .feedReady(run: Self.run, feed: $0) } }
+    /// The feeds that became ready since the last time.
+    func ready(_ sides: [FeedSide]) {
+        let events = sides.compactMap { slots[$0] }.map { RouteEvent.feedReady(run: Self.run, feed: $0.feed) }
+        if running != nil, !events.isEmpty { apply(events) }
+    }
     func sustained(_ side: FeedSide) { send(side) { .feedHealthy(run: Self.run, feed: $0, sustained: true) } }
     func failed(_ side: FeedSide, _ failure: RouteFeedFailureInput) {
         send(side) { .feedFailed(run: Self.run, feed: $0, failure: failure) }

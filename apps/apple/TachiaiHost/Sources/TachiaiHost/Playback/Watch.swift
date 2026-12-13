@@ -22,6 +22,8 @@ public final class Watch {
         var session: (any FeedSession)?
         /// Whether the end of the last session's route was confirmed.
         var closing: Task<Bool, Never>?
+        /// The routes have not heard yet that it is ready.
+        var reportsReady = false
         var startedMs: Int64 = 0
         /// When the move to a live feed's live position was asked for.
         var liveMoveMs: Int64?
@@ -171,7 +173,7 @@ public final class Watch {
         active = true
         intend(true, .startup)
         loadOffset()
-        positions.load { [weak self] in self?.tick() }
+        positions.load { [weak self] in self?.look() }
         audio.lost = { [weak self] in self?.focusLost() }
         if let routes { Task { await startRoutes(routes) } } else { for side in selected { prepare(side) } }
         changed?()
@@ -196,14 +198,27 @@ public final class Watch {
         feed.liveMoveMs = nil
         feed.resume = nil
         feed.prepared = false
+        feed.reportsReady = false
         feed.failure = nil
-        session.changed = { [weak self] in self?.tick() }
+        session.changed = { [weak self] in self?.look() }
         session.prepare()
+    }
+
+    /// The viewer's tick: looks at every feed, and tells the routes which ones
+    /// became ready since the last, so that feeds that moved together are
+    /// announced once.
+    public func tick() {
+        look()
+        guard active, let routes else { return }
+        let ready = selected.filter { feeds[$0]?.reportsReady == true && feeds[$0]?.failure == nil }
+        ready.forEach { feeds[$0]?.reportsReady = false }
+        routes.ready(ready)
+        routes.tick()
     }
 
     /// Looks at every feed, as Android's viewer tick does: failures, ends, the
     /// next preparation step, then Play once every attached feed is ready.
-    public func tick() {
+    private func look() {
         guard active else { return }
         for side in selected {
             guard let feed = feeds[side], let session = feed.session else { continue }
@@ -230,7 +245,6 @@ public final class Watch {
         changed?()
         savePositions(force: false)
         announceResume()
-        routes?.tick()
     }
 
     private func advance(_ side: FeedSide, _ feed: Feed, _ session: any FeedSession, _ sample: TimingSample?) {
@@ -266,8 +280,8 @@ public final class Watch {
             move(side, step, session.player?.seekLiveDefault())
         case .prepared:
             feed.prepared = true
+            feed.reportsReady = true
             feed.retrying = false
-            routes?.ready(side)
             if feed.resumedFromSaved, positions.saved[side] != nil, let target = feed.resume?.targetMs {
                 feed.resumed = SideResumed(side: side, positionMs: target, durationMs: sample?.durationMs ?? target)
                 announcesResume = true

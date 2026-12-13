@@ -79,6 +79,94 @@ final class NativeRouteTests: XCTestCase {
             XCTAssertEqual(peer.take(), 0, "the engine stopped")
         }
     }
+
+    /// What a request reports for each way its route fails it: all of them fail
+    /// before the provider is asked.
+    func testEachFailureOfARoutesPeerFailsItsRequest() async throws {
+        let allowed = try host
+        for (name, behaviour, target) in [
+            ("refused by the peer", PeerProxy.Behaviour.refuses, allowed), ("not the purpose's host", .refuses, "route-test.invalid"),
+            ("never answered", .keepsSilent, allowed),
+        ] {
+            let peer = try PeerProxy(.http, behaviour)
+            let port = try await peer.start()
+            defer { peer.stop() }
+            let open = try await owner.open(try route("http://viewer:test-secret@127.0.0.1:\(port)"), for: .twitchCatalog)
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.proxyConfigurations = [try open.proxy()]
+            configuration.timeoutIntervalForRequest = 5
+            let session = URLSession(configuration: configuration)
+            defer { session.invalidateAndCancel() }
+            do {
+                _ = try await session.data(from: URL(string: "https://\(target)/")!)
+                XCTFail("\(name): it got an answer")
+            } catch {
+                let code = try XCTUnwrap(error as? URLError, name).code.rawValue
+                print("ROUTE FAILURE \(name): \(code)")
+            }
+            try await open.close()
+        }
+    }
+
+    // MARK: A live feed
+
+    /// Plays a live stream through the app's gateway and a route whose peer
+    /// relays to the stream on this device.
+    @MainActor
+    private func live(_ relaying: (UInt16) throws -> PeerProxy) async throws -> (AVFeedPlayer, LiveServer, PeerProxy, OpenRoute) {
+        let server = try LiveServer()
+        let peer = try relaying(UInt16(try XCTUnwrap(try await server.start().port)))
+        let configuration = "http://viewer:test-secret@127.0.0.1:\(try await peer.start())"
+        let host = try XCTUnwrap(routePurposeHosts(purpose: .playback).first { $0.contains("*") })
+            .replacingOccurrences(of: "*", with: "route-test")
+        let open = try await owner.open(try route(configuration), for: .playback)
+        let proxy = try open.proxy()
+        let gateway = LiveGateway(
+            URL(string: "http://\(host):443/live.m3u8")!, configure: { $0.proxyConfigurations = [proxy] }
+        ) { address, _ in address.host == host }
+        let player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway))
+        try await wait("ready", player) { $0.reading.sample?.ready == true }
+        XCTAssertTrue(player.setPlaying(true))
+        try await wait("playing", player) { $0.reading.sample?.playing == true }
+        XCTAssertNil(player.failure)
+        XCTAssertEqual(Set(peer.take()), ["\(host):443"])
+        return (player, server, peer, open)
+    }
+
+    @MainActor
+    private func wait(_ what: String, _ player: AVFeedPlayer, _ condition: (AVFeedPlayer) -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(60)
+        while !condition(player) {
+            guard ContinuousClock.now < end else {
+                XCTFail("It never was \(what)")
+                throw CancellationError()
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    @MainActor
+    func testAClosedRouteEndsItsFeedAndAsksNoOneAgain() async throws {
+        let (player, server, peer, open) = try await live { try PeerProxy(.http, .relays(to: $0)) }
+        defer { server.stop() }
+        defer { peer.stop() }
+        try await open.close()
+        try await Task.sleep(for: .milliseconds(200))
+        _ = peer.take()
+        try await wait("failed", player) { $0.failure != nil }
+        XCTAssertEqual(peer.take(), [])
+        XCTAssertTrue(player.close())
+    }
+
+    @MainActor
+    func testAPeerThatIsGoneEndsTheFeed() async throws {
+        let (player, server, peer, open) = try await live { try PeerProxy(.http, .relays(to: $0)) }
+        defer { server.stop() }
+        peer.stop()
+        try await wait("failed", player) { $0.failure != nil }
+        XCTAssertTrue(player.close())
+        try await open.close()
+    }
 }
 
 /// The events an owner wrote.
@@ -132,18 +220,29 @@ private final class HandshakePeer: @unchecked Sendable {
     }
 }
 
-/// A proxy that writes down where it was asked to connect, and refuses.
+/// A proxy that writes down where it was asked to connect, and refuses unless
+/// it is told otherwise.
 private final class PeerProxy: @unchecked Sendable {
     enum Kind { case http, socks5 }
+    /// What the HTTP one does with a request to connect.
+    enum Behaviour: Sendable {
+        case refuses
+        case keepsSilent
+        /// Connects to this port of the device instead.
+        case relays(to: UInt16)
+    }
 
     private let kind: Kind
+    private let behaviour: Behaviour
     private let listener: NWListener
     private let queue = DispatchQueue(label: "peer-proxy")
     private let lock = NSLock()
     private var asked: [String] = []
+    private var connections: [NWConnection] = []
 
-    init(_ kind: Kind) throws {
+    init(_ kind: Kind, _ behaviour: Behaviour = .refuses) throws {
         self.kind = kind
+        self.behaviour = behaviour
         let parameters = NWParameters.tcp
         parameters.requiredInterfaceType = .loopback
         listener = try NWListener(using: parameters)
@@ -151,6 +250,7 @@ private final class PeerProxy: @unchecked Sendable {
 
     func start() async throws -> UInt16 {
         listener.newConnectionHandler = { [self] connection in
+            keep(connection)
             connection.start(queue: queue)
             switch kind {
             case .http: http(connection, Data())
@@ -160,7 +260,33 @@ private final class PeerProxy: @unchecked Sendable {
         return try await listener.started()
     }
 
-    func stop() { listener.cancel() }
+    /// Ends it with everything it relays.
+    func stop() {
+        listener.cancel()
+        lock.withLock {
+            connections.forEach { $0.cancel() }
+            connections = []
+        }
+    }
+
+    private func keep(_ connection: NWConnection) { lock.withLock { connections.append(connection) } }
+
+    private func relay(_ connection: NWConnection, to port: UInt16) {
+        let target = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+        keep(target)
+        target.start(queue: queue)
+        connection.send(content: Data("HTTP/1.1 200 OK\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+        pass(from: connection, to: target)
+        pass(from: target, to: connection)
+    }
+
+    private func pass(from source: NWConnection, to target: NWConnection) {
+        source.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [self] data, _, done, error in
+            let ends = done || error != nil
+            target.send(content: data, isComplete: ends, completion: .contentProcessed { _ in })
+            if !ends { pass(from: source, to: target) }
+        }
+    }
 
     /// Where it was asked to connect since the last look.
     func take() -> [String] {
@@ -183,9 +309,16 @@ private final class PeerProxy: @unchecked Sendable {
                 return
             }
             let words = String(decoding: received, as: UTF8.self).split(separator: " ")
-            refuse(
-                connection, words.first == "CONNECT" ? String(words[1]) : "another request",
-                Data("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".utf8))
+            let target = words.first == "CONNECT" ? String(words[1]) : "another request"
+            switch behaviour {
+            case .refuses:
+                refuse(connection, target, Data("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".utf8))
+            case .keepsSilent:
+                lock.withLock { asked.append(target) }
+            case .relays(let port):
+                lock.withLock { asked.append(target) }
+                relay(connection, to: port)
+            }
         }
     }
 

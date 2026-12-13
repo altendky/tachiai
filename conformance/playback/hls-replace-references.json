@@ -125,6 +125,20 @@
         ]
       },
       "expected": null
+    },
+    {
+      "name": "rotating keys",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,URI=\"key?a=1,2\",IV=0x0000000000000000000000000000000F\n#EXTINF:6.000,\n7.ts\n#EXT-X-DISCONTINUITY\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:5.000,\nad.ts\n#EXT-X-DISCONTINUITY\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://keys.example/b\",KEYFORMAT=\"identity\",KEYFORMATVERSIONS=\"1\"\n#EXTINF:6.000,\n9.ts\n#EXT-X-ENDLIST\n",
+        "addresses": [
+          "a.key",
+          "7",
+          "ad",
+          "b.key",
+          "9"
+        ]
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,URI=\"a.key\",IV=0x0000000000000000000000000000000F\n#EXTINF:6.000,\n7\n#EXT-X-DISCONTINUITY\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:5.000,\nad\n#EXT-X-DISCONTINUITY\n#EXT-X-KEY:METHOD=AES-128,URI=\"b.key\",KEYFORMAT=\"identity\",KEYFORMATVERSIONS=\"1\"\n#EXTINF:6.000,\n9\n#EXT-X-ENDLIST\n"
     }
   ]
 }

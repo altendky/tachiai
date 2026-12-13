@@ -72,14 +72,14 @@ final class GatewayUpstreamTests: XCTestCase {
         limits.stallMs = waitMs ?? limits.stallMs
         limits.manifestBytes = 100
         limits.responseBytes = 200
-        return GatewayUpstream(queue: queue, limits: limits) { $0.host == "127.0.0.1" }
+        return GatewayUpstream(queue: queue, limits: limits) { address, _ in address.host == "127.0.0.1" }
     }
 
-    private func get(_ upstream: GatewayUpstream, _ address: URL, manifest: Bool = false) async -> Outcome {
+    private func get(_ upstream: GatewayUpstream, _ address: URL, as request: GatewayRequest = .segment) async -> Outcome {
         await withCheckedContinuation { ended in
             queue.async {
                 var body = Data()
-                _ = upstream.get(address, manifest: manifest) { body.append($0) } done: {
+                _ = upstream.get(address, as: request) { body.append($0) } done: {
                     ended.resume(returning: Outcome(body: String(decoding: body, as: UTF8.self), failure: $0))
                 }
             }
@@ -117,7 +117,7 @@ final class GatewayUpstreamTests: XCTestCase {
             let before = provider.asked.count
             let began = Date()
             let silent = path.hasPrefix("s")
-            let outcome = await get(silent ? impatient : patient, base.appending(path: path), manifest: manifest)
+            let outcome = await get(silent ? impatient : patient, base.appending(path: path), as: manifest ? .playlist : .segment)
             XCTAssertEqual(outcome.failure, failure, path)
             if let body { XCTAssertEqual(outcome.body, body, path) }
             XCTAssertLessThan(outcome.body.count, 151, path)
@@ -137,11 +137,11 @@ final class GatewayUpstreamTests: XCTestCase {
         let base = await provider.start().appending(path: "/")
         defer { provider.stop() }
         nonisolated(unsafe) var nowMs: Int64 = 5
-        let upstream = GatewayUpstream(queue: queue, clock: { nowMs }) { _ in true }
+        let upstream = GatewayUpstream(queue: queue, clock: { nowMs }) { _, _ in true }
         for step in [0, 0, 3] as [Int64] {
             let failure: LiveGatewayFailure? = await withCheckedContinuation { ended in
                 queue.async {
-                    _ = upstream.get(base, manifest: false, measured: true) { _ in nowMs += step } done: { ended.resume(returning: $0) }
+                    _ = upstream.get(base, as: .segment, measured: true) { _ in nowMs += step } done: { ended.resume(returning: $0) }
                 }
             }
             XCTAssertNil(failure)
@@ -171,19 +171,19 @@ final class GatewayUpstreamTests: XCTestCase {
     }
 
     func testEveryRequestTakesTheRouteItIsGiven() async {
-        let upstream = GatewayUpstream(queue: queue, configure: { $0.protocolClasses = [Route.self] }) { _ in true }
-        for manifest in [true, false] {
+        let upstream = GatewayUpstream(queue: queue, configure: { $0.protocolClasses = [Route.self] }) { _, _ in true }
+        for request in [GatewayRequest.playlist, .segment, .key] {
             let body: String = await withCheckedContinuation { ended in
                 queue.async {
                     var body = Data()
-                    _ = upstream.get(URL(string: "https://provider.invalid/\(manifest)")!, manifest: manifest) { body.append($0) } done: {
+                    _ = upstream.get(URL(string: "https://provider.invalid/\(request)")!, as: request) { body.append($0) } done: {
                         ended.resume(returning: $0 == nil ? String(decoding: body, as: UTF8.self) : "")
                     }
                 }
             }
             XCTAssertEqual(body, "routed")
         }
-        XCTAssertEqual(Route.paths, ["/true", "/false"])
+        XCTAssertEqual(Route.paths, ["/playlist", "/segment", "/key"])
         queue.sync { upstream.close() }
     }
 
@@ -203,9 +203,9 @@ final class GatewayUpstreamTests: XCTestCase {
         let called = NSLock()
         nonisolated(unsafe) var calls = 0
         queue.sync {
-            _ = upstream.get(base.appending(path: "silent"), manifest: false) { _ in } done: { _ in called.withLock { calls += 1 } }
+            _ = upstream.get(base.appending(path: "silent"), as: .segment) { _ in } done: { _ in called.withLock { calls += 1 } }
             upstream.close()
-            let task = upstream.get(base.appending(path: "silent"), manifest: false) { _ in } done: { _ in called.withLock { calls += 1 } }
+            let task = upstream.get(base.appending(path: "silent"), as: .segment) { _ in } done: { _ in called.withLock { calls += 1 } }
             XCTAssertNil(task)
             upstream.close()
         }

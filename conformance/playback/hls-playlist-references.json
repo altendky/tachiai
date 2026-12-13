@@ -59,14 +59,27 @@
       "input": {
         "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://edge.example/key\"\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
       },
-      "expected": null
+      "expected": {
+        "kind": "segments",
+        "references": [
+          "https://edge.example/key",
+          "https://edge.example/v1/seg-100.ts",
+          "https://edge.example/v1/seg-101.ts"
+        ]
+      }
     },
     {
-      "name": "any key tag, even without encryption",
+      "name": "a key tag without encryption",
       "input": {
         "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
       },
-      "expected": null
+      "expected": {
+        "kind": "segments",
+        "references": [
+          "https://edge.example/v1/seg-100.ts",
+          "https://edge.example/v1/seg-101.ts"
+        ]
+      }
     },
     {
       "name": "an initialization map",
@@ -178,6 +191,64 @@
       "name": "an initialization that is part of a file",
       "input": {
         "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"all.mp4\",BYTERANGE=\"800@0\"\n#EXTINF:10.000,\n0.mp4\n#EXT-X-ENDLIST\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "rotating keys",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,URI=\"key?a=1,2\",IV=0x0000000000000000000000000000000F\n#EXTINF:6.000,\n7.ts\n#EXT-X-DISCONTINUITY\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:5.000,\nad.ts\n#EXT-X-DISCONTINUITY\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://keys.example/b\",KEYFORMAT=\"identity\",KEYFORMATVERSIONS=\"1\"\n#EXTINF:6.000,\n9.ts\n#EXT-X-ENDLIST\n"
+      },
+      "expected": {
+        "kind": "segments",
+        "references": [
+          "key?a=1,2",
+          "7.ts",
+          "ad.ts",
+          "https://keys.example/b",
+          "9.ts"
+        ]
+      }
+    },
+    {
+      "name": "SAMPLE-AES",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"key\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "FairPlay",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://key\",KEYFORMAT=\"com.apple.streamingkeydelivery\",KEYFORMATVERSIONS=\"1\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "AES-128 in another key format",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,URI=\"key\",KEYFORMAT=\"com.example\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a key without an address",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a key with an attribute that is not known",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,URI=\"key\",X-OTHER=\"https://other.example/\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a key with two addresses",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,URI=\"key\",URI=\"other\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n"
       },
       "expected": null
     }

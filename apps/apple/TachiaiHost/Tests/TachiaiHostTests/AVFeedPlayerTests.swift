@@ -103,7 +103,7 @@ final class AVFeedPlayerTests: XCTestCase {
     func testAReplayThroughTheGateway() async throws {
         server = try LiveServer()
         let source = try await server.start()
-        let gateway = LiveGateway(server.recording, maxBytes: 0) { $0.host == source.host && $0.port == source.port }
+        let gateway = LiveGateway(server.recording, maxBytes: 0) { address, _ in address.host == source.host && address.port == source.port }
         player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .replay, gateway: gateway))
         try await wait("ready") { sample?.ready == true && sample?.durationMs != nil }
         log("gateway replay ready")
@@ -202,7 +202,7 @@ final class AVFeedPlayerTests: XCTestCase {
     func testALiveStreamThroughTheGateway() async throws {
         server = try LiveServer(longer: 17, forgets: true)
         let source = try await server.start()
-        let gateway = LiveGateway(source) { $0.host == source.host && $0.port == source.port }
+        let gateway = LiveGateway(source) { address, _ in address.host == source.host && address.port == source.port }
         player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway))
         try await wait("ready") { sample?.ready == true }
         log("gateway ready")
@@ -245,7 +245,7 @@ final class AVFeedPlayerTests: XCTestCase {
         server = try LiveServer()
         let source = try await server.start()
         server.refuse(404)
-        let gateway = LiveGateway(source) { $0.host == source.host && $0.port == source.port }
+        let gateway = LiveGateway(source) { address, _ in address.host == source.host && address.port == source.port }
         player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway))
         let end = Date().addingTimeInterval(20)
         while player.failure == nil, Date() < end { try await Task.sleep(for: .milliseconds(100)) }

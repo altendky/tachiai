@@ -80,9 +80,11 @@ final class LiveGatewayTests: XCTestCase {
         provider.stop()
     }
 
-    private func started(maxBytes: Int64 = liveCacheLimits().maxBytes) async throws -> (LiveGateway, URL) {
+    private func started(maxBytes: Int64 = liveCacheLimits().maxBytes, keys: HlsKeys = .refused) async throws -> (LiveGateway, URL) {
         let port = source.port
-        let gateway = LiveGateway(source, maxBytes: maxBytes) { $0.host == "127.0.0.1" && $0.port == port }
+        let gateway = LiveGateway(source, maxBytes: maxBytes, keys: keys) { address, request in
+            address.host == "127.0.0.1" && address.port == port && (request == .key) == address.path.hasPrefix("/key")
+        }
         return (gateway, try await gateway.start())
     }
 
@@ -220,7 +222,67 @@ final class LiveGatewayTests: XCTestCase {
         XCTAssertEqual(addresses(ended.text)[...], first[1...])
     }
 
-    /// Any key ends the feed, and nothing else of the stream is asked for or
+    private func addresses(allOf listing: String) -> [URL] {
+        listing.split(separator: "\n").compactMap { line in
+            guard let start = line.range(of: "http://127.0.0.1") else { return nil }
+            return URL(string: String(line[start.lowerBound...].prefix { $0 != "\"" }))
+        }
+    }
+
+    /// Where a provider's keys are allowed, they pass through each time the
+    /// player asks, in their own addresses, and are never kept.
+    func testKeysPassThroughWhereTheyAreAllowed() async throws {
+        let (keyed, entry) = try await started(keys: .aes128)
+        defer { keyed.close() }
+        let keys = ["first key 16 byt", "other key 16 byt"]
+        for (number, key) in keys.enumerated() {
+            provider.answer("/key\(number)", key)
+            provider.answer("/\(number).mpegts", "segment \(number)")
+        }
+        provider.answer("/live.m3u8", """
+            #EXTM3U
+            #EXT-X-TARGETDURATION:2
+            #EXT-X-KEY:METHOD=AES-128,URI="key0",IV=0x01
+            #EXTINF:2.000,
+            0.mpegts
+            #EXT-X-KEY:METHOD=AES-128,URI="key1"
+            #EXTINF:2.000,
+            1.mpegts
+
+            """)
+        let listing = try await get(entry).text
+        XCTAssertTrue(listing.contains(",IV=0x01\n"), listing)
+        XCTAssertFalse(listing.contains("key0"), listing)
+        let found = addresses(allOf: listing)
+        XCTAssertEqual(found.count, 4, listing)
+        var bodies: [String] = []
+        for address in found { bodies.append(try await get(address).text) }
+        XCTAssertEqual(bodies, [keys[0], "segment 0", keys[1], "segment 1"])
+        let (_, answer) = try await requests.data(from: found[0])
+        XCTAssertEqual((answer as? HTTPURLResponse)?.value(forHTTPHeaderField: "Cache-Control"), "no-store")
+        XCTAssertEqual(provider.asked.filter { $0 == "/key0" }.count, 2)
+        try await eventually("the end of every request") { keyed.idle }
+        XCTAssertEqual(keyed.heldBytes, 0)
+        XCTAssertTrue(keyed.speed.transfers.allSatisfy { $0.bytes == Int64("segment 0".utf8.count) })
+        XCTAssertNil(keyed.failure)
+
+        // What is not as long as a key is none, and ends the feed.
+        provider.answer("/key0", "no")
+        let short = await refused(found[0])
+        XCTAssertTrue(short)
+        XCTAssertEqual(keyed.failure?.reason, .unsupportedMedia)
+    }
+
+    func testOtherEncryptionEndsTheFeedWhereKeysAreAllowed() async throws {
+        let (keyed, entry) = try await started(keys: .aes128)
+        defer { keyed.close() }
+        provider.answer("/live.m3u8", playlist(from: 1, tag: "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://key\"\n"))
+        let withheld = await refused(entry)
+        XCTAssertTrue(withheld)
+        XCTAssertEqual(keyed.failure?.reason, .unsupportedMedia)
+    }
+
+    /// Any key ends a Twitch feed, and nothing else of the stream is asked for or
     /// served, also what was before.
     func testAKeyedStreamEndsTheFeed() async throws {
         for tag in [

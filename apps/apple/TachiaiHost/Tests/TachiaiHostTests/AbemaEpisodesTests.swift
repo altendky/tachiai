@@ -87,15 +87,19 @@ final class AbemaEpisodesTests: XCTestCase {
 
     // MARK: Playback
 
+    /// Nothing is saved there, so ABEMA uses the System network.
+    private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private lazy var records = RecordStore(directory: directory, keys: FakeKeys())
+
     private func playback(_ page: FakeEpisodePage, _ clock: FakeClock = FakeClock()) -> AbemaPlayback {
         AbemaPlayback(
             episodes: AbemaEpisodes(helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, clock: clock.clock),
-            clock: clock.clock)
+            records: records, clock: clock.clock)
     }
 
     private static func stream(_ kind: String, _ identity: String, _ intent: String, _ playback: PickerPlayback) -> ChosenStream {
         ChosenStream(
-            instance: "abema", provider: providerDisplayNames(name: "ABEMA", service: .abema), title: "Test",
+            instance: providerRegistryUncommittedDefault().instances[0].id, provider: providerDisplayNames(name: "ABEMA", service: .abema), title: "Test",
             feed: PickerFeed(
                 stream: 0, resource: CatalogResourceKey(provider: "abema", kind: kind, identity: identity, intent: intent),
                 playback: playback, kind: pickerPlaybackKind(playback: playback), collection: nil, episodeTitle: nil))
@@ -119,6 +123,24 @@ final class AbemaEpisodesTests: XCTestCase {
         clock.advance(600_000)
         let ended = await playback.available(Self.chosen)
         XCTAssertFalse(ended)
+    }
+
+    /// The phone's own network does not stand in for a saved route.
+    func testAnEpisodeOfAProviderWithASavedRouteIsRefused() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var registry = providerRegistryUncommittedDefault()
+        registry.instances[0].routes = [.saved(route: "11111111-1111-4111-8111-111111111111", nameSnapshot: "Home"), .system]
+        try await records.write(providerRegistryToJson(registry: registry), to: .providerRegistry)
+        let page = FakeEpisodePage(program: Self.program(), selection: Self.selection())
+        do {
+            _ = try await playback(page).media(for: Self.chosen)
+            XCTFail("it was prepared")
+        } catch {
+            XCTAssertEqual(error.failure.reason, .routeFailed)
+            XCTAssertEqual(error.failure.routes, [.imported(title: "Home")])
+        }
+        let opened = await page.opened
+        XCTAssertTrue(opened.isEmpty)
     }
 
     func testChannelsAndBroadcastsAreNotPrepared() async throws {

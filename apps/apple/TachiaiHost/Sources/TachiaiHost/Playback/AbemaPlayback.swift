@@ -14,12 +14,14 @@ public actor AbemaPlayback {
     }
 
     private let episodes: AbemaEpisodes
+    private let records: RecordStore
     private let clock: AccountClock
     /// The newest preparation of each episode.
     private var prepared: [String: Prepared] = [:]
 
-    init(episodes: AbemaEpisodes, clock: AccountClock) {
+    init(episodes: AbemaEpisodes, records: RecordStore, clock: AccountClock) {
         self.episodes = episodes
+        self.records = records
         self.clock = clock
     }
 
@@ -30,8 +32,11 @@ public actor AbemaPlayback {
         // ABEMA's channels and broadcasts do not play here yet (#1646).
         guard case .abemaEpisode = stream.feed.playback else { throw FeedRefusal(.unsupportedMedia) }
         let episode = stream.feed.resource.identity
+        try await requireSystemNetwork(stream.instance)
         let atMs = clock.wallMs()
         let source = try await episodes.source(episode)
+        // The provider's route may have changed meanwhile.
+        try await requireSystemNetwork(stream.instance)
         guard let address = URL(string: source.address) else { throw FeedRefusal(.preparationFailed) }
         prepared[episode] = Prepared(atMs: atMs, expiresAtMs: source.expiresAtMs, timeline: source.timeline)
         let playlist = source.address
@@ -40,6 +45,15 @@ public actor AbemaPlayback {
         }
         guard let local = try? await gateway.start() else { throw FeedRefusal(.playerFailed) }
         return FeedMedia(address: local, kind: .replay, gateway: gateway)
+    }
+
+    /// ABEMA's requests do not use a saved route yet (#1646). An episode of a
+    /// provider that has one is refused, not played over the phone's network.
+    private func requireSystemNetwork(_ instance: String) async throws(FeedRefusal) {
+        let route = try? await records.providers().instances.first { $0.id == instance }?.routes.first
+        if route == .system { return }
+        let named: FailureRoute? = if case .saved(_, let name?)? = route { .imported(title: name) } else { nil }
+        throw FeedRefusal(providerStartupFeedFailure(provider: .abema, startup: nil, route: named))
     }
 
     /// Whether the episode is still free, asked again while it plays.

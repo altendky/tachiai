@@ -452,7 +452,9 @@ that out and plays DASH with Clear Key. ABEMA's own code chooses among those,
 and any other choice ends the preparation. The page never asks for a license:
 AVPlayer asks for the key the playlist names, through the gateway, which
 admits every address of an episode on its playlist's own host
-(`abema_hls_request_verdict`).
+(`abema_hls_request_verdict`). ABEMA's requests do not use a saved route there
+yet, so an episode of a provider that has one is refused instead of played over
+the device's own network.
 
 Twitch also offers sound alone as a quality. Media3 never plays it beside
 qualities with video, and AVPlayer might on a slow connection, so the gateway

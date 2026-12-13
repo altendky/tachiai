@@ -39,7 +39,7 @@ public final class ProviderPages {
     }
 
     /// Prepares ABEMA's streams for the viewer.
-    public func abemaPlayback() -> AbemaPlayback { abema.playback(clock) }
+    public func abemaPlayback() -> AbemaPlayback { abema.playback(records, clock) }
 
     /// The Providers page (Android's `ProvidersActivity`).
     public func list() async -> ProviderList { await ProviderList(records) }
@@ -80,8 +80,9 @@ public struct AbemaParts: Sendable {
         self.init(helper: helper, code: AbemaBundles(directory: directory, connection: connection), pages: pages, connection: connection)
     }
 
-    func playback(_ clock: AccountClock) -> AbemaPlayback {
-        AbemaPlayback(episodes: AbemaEpisodes(helper: helper, code: code, pages: pages, clock: clock), clock: clock)
+    func playback(_ records: RecordStore, _ clock: AccountClock) -> AbemaPlayback {
+        AbemaPlayback(
+            episodes: AbemaEpisodes(helper: helper, code: code, pages: pages, clock: clock), records: records, clock: clock)
     }
 
     func listings(_ clock: AccountClock) -> AbemaListings {

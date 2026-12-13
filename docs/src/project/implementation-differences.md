@@ -382,8 +382,10 @@ deleted, renamed or reordered, and ABEMA's row does not open. A Twitch
 provider's page has no name editing, Connection or text settings,
 and its streams are reordered from their menu, not by dragging. Its viewer has
 no frame text or Setup pages, its Quality is disabled, a Timing step goes back
-only as far as a live feed's history and builds no further delay, and a failed
-feed is retried only by hand. These are temporary gaps of an unfinished app
+only as far as a live feed's history and builds no further delay, marks on a
+live feed are not found again by a later viewer, which applies the offset in
+seconds, and a failed feed is retried only by hand. These are temporary gaps of
+an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
 differences. Stored records follow
 Android's `AndroidPrivateSecretStore`, with each key as a Keychain item instead

@@ -16,9 +16,8 @@ final class NativeRouteTests: XCTestCase {
     private var host: String { get throws { try XCTUnwrap(routePurposeHosts(purpose: .twitchCatalog).first { !$0.contains("*") }) } }
 
     /// Whether a request through the route got an answer.
-    private func answered(_ open: OpenRoute, _ host: String) async -> Bool {
+    private func answered(_ proxy: ProxyConfiguration, _ host: String) async -> Bool {
         let configuration = URLSessionConfiguration.ephemeral
-        // What a session that kept its proxy would do after the route closed.
         configuration.proxyConfigurations = [proxy]
         configuration.timeoutIntervalForRequest = 5
         let session = URLSession(configuration: configuration)
@@ -31,16 +30,19 @@ final class NativeRouteTests: XCTestCase {
         defer { peer.stop() }
         let host = try host
         let open = try await owner.open(try route(configuration(port)), for: .twitchCatalog)
-        var got = await answered(open, host)
+        let proxy = try open.proxy()
+        var got = await answered(proxy, host)
         XCTAssertFalse(got)
         XCTAssertEqual(Set(peer.take()), ["\(host):443"])
         // A host the purpose does not have never reaches the peer.
-        got = await answered(open, "route-test.invalid")
+        got = await answered(proxy, "route-test.invalid")
         XCTAssertFalse(got)
         XCTAssertEqual(peer.take(), [])
-        // Once the route is closed, its requests fail and go nowhere.
+        // Once the route is closed, it is given to no session, and one that
+        // has it fails and goes nowhere.
         try await open.close()
-        got = await answered(open, host)
+        XCTAssertThrowsError(try open.proxy())
+        got = await answered(proxy, host)
         XCTAssertFalse(got)
         XCTAssertEqual(peer.take(), [])
     }
@@ -64,7 +66,7 @@ final class NativeRouteTests: XCTestCase {
         let owner = RouteEngineOwner(bridge: NativeRoutes(), idle: .milliseconds(50), log: log.add)
         for start in 0..<2 {
             let open = try await owner.open(route, for: .twitchCatalog)
-            let got = await answered(open, host)
+            let got = await answered(try open.proxy(), host)
             XCTAssertFalse(got)
             XCTAssertGreaterThan(peer.take(), 0)
             try await open.close()

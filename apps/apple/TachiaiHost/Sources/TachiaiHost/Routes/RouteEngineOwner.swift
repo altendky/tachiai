@@ -105,6 +105,13 @@ public actor RouteEngineOwner {
         }
     }
 
+    /// Closes the engines nobody uses without waiting. The app calls it as it
+    /// leaves the screen: iOS ends a suspended app's connections, and a use
+    /// after its return would join an engine that no longer reaches its peer.
+    public func closeIdle() async {
+        for identity in identities.values { await identity.closeIdle() }
+    }
+
     private static func direct(
         _ access: RouteAccess, start: () throws -> any RouteListener
     ) throws(RouteStartFailure) -> OpenRoute {
@@ -181,8 +188,12 @@ private actor RouteIdentity {
         guard left == 0 else { return }
         Task {
             try? await Task.sleep(for: idle)
-            if held?.uses == uses, held?.leases == 0, held?.unconfirmed == false { retire() }
+            if held?.uses == uses { closeIdle() }
         }
+    }
+
+    func closeIdle() {
+        if let held, held.leases == 0, !held.unconfirmed { retire() }
     }
 
     /// Closes the engine, if there is one; false when that was not confirmed.

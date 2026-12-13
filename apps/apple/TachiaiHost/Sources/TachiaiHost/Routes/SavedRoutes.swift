@@ -17,13 +17,16 @@ struct SavedRoutes: Sendable {
     }
 
     func list() async throws -> [RouteSummary] {
-        Self.shown(try Self.inventory(try await records.read(.routeInventory)))
+        Self.shown(try await inventory())
     }
 
     /// One saved route with its keys and credentials, to start it.
     func route(_ id: String) async throws -> ParsedRoute {
-        try routeInventoryRoute(inventory: Self.inventory(try await records.read(.routeInventory)), id: id)
+        try routeInventoryRoute(inventory: try await inventory(), id: id)
     }
+
+    /// Everything saved, kinds this app does not run included.
+    func inventory() async throws -> RouteInventory { try Self.inventory(try await records.read(.routeInventory)) }
 
     /// Saves `route` after the others and returns the list.
     func add(_ name: String, _ route: ParsedRoute) async throws -> [RouteSummary] {

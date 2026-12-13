@@ -7,11 +7,11 @@ import Foundation
 /// followed. The answer has a body only when `reads` its status and it is no
 /// longer than `answerBytes`.
 func sendAlone(
-    _ request: URLRequest, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int,
+    _ request: URLRequest, through path: RoutePath = .system, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int,
     reads: (Int32) -> Bool = { _ in true }
 ) async throws(TwitchUnanswered) -> TwitchAnswer {
     do {
-        return try await sendOnce(request, timeoutMs: timeoutMs, budgetMs: budgetMs, answerBytes: answerBytes, reads: reads)
+        return try await sendOnce(request, path, timeoutMs: timeoutMs, budgetMs: budgetMs, answerBytes: answerBytes, reads: reads)
     } catch {
         throw TwitchUnanswered(unreached: (error as? URLError).map { unreached.contains($0.code) } ?? false)
     }
@@ -23,7 +23,7 @@ private let unreached: Set<URLError.Code> = [
 ]
 
 private func sendOnce(
-    _ request: URLRequest, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int, reads: (Int32) -> Bool
+    _ request: URLRequest, _ path: RoutePath, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int, reads: (Int32) -> Bool
 ) async throws -> TwitchAnswer {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.httpCookieStorage = nil
@@ -33,6 +33,7 @@ private func sendOnce(
     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
     configuration.timeoutIntervalForRequest = Double(timeoutMs) / 1000
     if let budgetMs { configuration.timeoutIntervalForResource = Double(budgetMs) / 1000 }
+    path.apply(to: configuration)
     let session = URLSession(configuration: configuration)
     defer { session.invalidateAndCancel() }
     var request = request

@@ -55,6 +55,19 @@ final class RouteEngineOwnerTests: XCTestCase {
         try await again.close()
     }
 
+    func testLeavingTheAppClosesOnlyIdleEngines() async throws {
+        let owner = owner(idle: .seconds(60))
+        let used = try await owner.open(try route(TestRoute.wireGuard()), for: .playback)
+        try await owner.open(try route(TestRoute.wireGuard(key: 2)), for: .playback).close()
+        _ = bridge.take()
+        await owner.closeIdle()
+        await owner.closeIdle()
+        XCTAssertEqual(bridge.take(), ["end 2"])
+        try await used.close()
+        await owner.closeIdle()
+        XCTAssertEqual(bridge.take(), ["close 1", "end 1"])
+    }
+
     func testOtherSettingsForTheSameKeysWaitForTheEngine() async throws {
         let owner = owner(idle: .seconds(60))
         let used = try await owner.open(try route(TestRoute.wireGuard()), for: .playback)

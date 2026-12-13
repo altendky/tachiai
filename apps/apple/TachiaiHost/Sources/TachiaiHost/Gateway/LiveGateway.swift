@@ -204,9 +204,11 @@ public final class LiveGateway: @unchecked Sendable {
         store.clear()
     }
 
-    private func end(_ failure: FeedFailure) {
+    /// Fails the feed. Whoever waited is told only once the reason is known.
+    private func end(_ failure: FeedFailure, refusing answers: [LoopbackServer.Answer] = [], _ status: Int = 503) {
         guard !stopped else { return }
         lock.withLock { failed = failure }
+        answers.forEach { $0.fail(status) }
         stop()
     }
 
@@ -295,8 +297,7 @@ public final class LiveGateway: @unchecked Sendable {
         switch serve(String(decoding: load.body, as: UTF8.self), number: number, from: load.address) {
         case .success(let text): load.answers.forEach { $0.whole("application/vnd.apple.mpegurl", Data(text.utf8)) }
         case .failure(let refused):
-            load.answers.forEach { $0.fail(403) }
-            end(liveGatewayFeedFailure(failure: refused.failure))
+            end(liveGatewayFeedFailure(failure: refused.failure), refusing: load.answers, 403)
         }
     }
 
@@ -312,10 +313,11 @@ public final class LiveGateway: @unchecked Sendable {
         loads[load.address] = nil
         troubles[load.address] = nil
         let status = if case .answered(let status) = failure { Int(status) } else { 502 }
-        load.answers.forEach { $0.fail(status) }
         // The provider no longer has what only the rewind buffer listed.
         if load.playlist != nil || listed.values.contains(where: { $0.provided.contains(key) }) {
-            end(liveGatewayFeedFailure(failure: failure))
+            end(liveGatewayFeedFailure(failure: failure), refusing: load.answers, status)
+        } else {
+            load.answers.forEach { $0.fail(status) }
         }
     }
 

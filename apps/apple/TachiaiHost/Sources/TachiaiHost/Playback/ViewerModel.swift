@@ -108,6 +108,9 @@ public final class ViewerModel {
     public private(set) var panes: [FeedSide: Pane] = [:]
     public private(set) var mix = viewerMixDefault()
     public private(set) var panel: ViewerPanel?
+    /// An open panel that keeps its own space makes the video smaller instead
+    /// of covering it.
+    public private(set) var fitsVideo = true
     public private(set) var controlsShown = true
     public internal(set) var transport = Transport()
     /// The Timing panel; nil for one feed.
@@ -298,7 +301,7 @@ public final class ViewerModel {
         let plan = viewerOverlayPlan(
             input: ViewerOverlayInput(
                 width: width, height: height, landscape: landscape, controls: controlsShown,
-                panel: panel.map { viewerPanelSpace(panel: $0) }, fit: true, topBarHeight: measures.topBar,
+                panel: panel.map { viewerPanelSpace(panel: $0) }, fit: fitsVideo, topBarHeight: measures.topBar,
                 bottomBarHeight: measures.bottomBar, sheetWidth: sheetWidth(width, height),
                 sheetHeight: min(
                     measures.sheet,
@@ -406,6 +409,11 @@ public final class ViewerModel {
         panel = panel == value ? nil : value
         showControls()
         refresh()
+    }
+
+    public func toggleFit() {
+        fitsVideo.toggle()
+        showControls()
     }
 
     public func setMix(_ value: ViewerMix) {

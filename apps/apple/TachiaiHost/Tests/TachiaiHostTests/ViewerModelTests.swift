@@ -305,4 +305,22 @@ final class ViewerModelTests: XCTestCase {
         let floating = layout.feeds[.b]!
         XCTAssertLessThanOrEqual(floating.left + floating.width, sheet.left)
     }
+
+    func testTheTimingPanelKeepsItsSpaceUnlessItMayCoverTheVideo() {
+        let viewer = FakeViewer.playingPair()
+        viewer.model.toggle(.timing)
+        var measures = phone
+        measures.sheet = 500
+        let beside = viewer.model.layout(measures)
+        XCTAssertEqual(beside.feeds[.a]!.width, beside.plan.sheet!.left)
+
+        viewer.model.toggleFit()
+        let over = viewer.model.layout(measures)
+        XCTAssertEqual(over.feeds[.a]?.width, 852)
+        XCTAssertEqual(over.plan.sheet, beside.plan.sheet)
+        // The choice outlasts the panel.
+        viewer.model.toggle(.timing)
+        viewer.model.toggle(.timing)
+        XCTAssertFalse(viewer.model.fitsVideo)
+    }
 }

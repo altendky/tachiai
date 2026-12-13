@@ -200,6 +200,15 @@ struct ViewerScreen: View {
                     }
                     .accessibilityLabel(say(.backToControls))
                     Text(say(.panelTitle(panel: panel)))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if viewerPanelSpace(panel: panel) == .reserve {
+                        Button { model.toggleFit() } label: {
+                            Text(say(.fitVideo(on: model.fitsVideo))).frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(ControlStyle(selected: model.fitsVideo))
+                        .accessibilityLabel(say(.fitVideoDescription))
+                        .accessibilityAddTraits(model.fitsVideo ? .isSelected : [])
+                    }
                 }
                 // The Quality panel comes with a later slice (#1607).
                 switch panel {

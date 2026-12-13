@@ -8,6 +8,7 @@ import XCTest
 final class ProviderRoutesTests: XCTestCase {
     private let bridge = FakeRouteBridge()
     private let sent = Sent()
+    private let prepared = Sent()
     private let instance = providerReservedInstanceId(service: .twitch)!
     private var directory: URL!
     private var records: RecordStore!
@@ -156,6 +157,16 @@ final class ProviderRoutesTests: XCTestCase {
         XCTAssertNil(restored, "a claim that refused stays refused")
     }
 
+    func testAnotherServicesInstanceHasItsOwnRoutes() async throws {
+        let abema = try XCTUnwrap(providerReservedInstanceId(service: .abema))
+        let id = try await save(TestRoute.socks5, as: "Tokyo")
+        try await Self.choose([.saved(route: id, nameSnapshot: nil)], abema, records)
+        let used = await routes.claim(abema).check()
+        XCTAssertEqual(used?.choice, .saved(routeId: id))
+        let other = await routes.claim(instance).check()
+        XCTAssertNotEqual(other?.choice, .saved(routeId: id))
+    }
+
     // MARK: Playback
 
     private func play(_ served: @escaping @Sendable () async -> Void = {}) async -> Result<FeedMedia, FeedRefusal> {
@@ -163,7 +174,8 @@ final class ProviderRoutesTests: XCTestCase {
             return .success(
                 try await routes.playback(
                     instance, service: .twitch,
-                    prepare: { () async throws(FeedRefusal) in
+                    prepare: { [prepared] path async throws(FeedRefusal) in
+                        await prepared.add(path)
                         await served()
                         return FeedMedia(address: URL(string: "https://media.invalid/")!, kind: .live)
                     },
@@ -185,7 +197,9 @@ final class ProviderRoutesTests: XCTestCase {
         let id = try await save(TestRoute.socks5, as: "Tokyo")
         try await choose([.saved(route: id, nameSnapshot: nil)])
         let session = await session(try await play().get())
-        XCTAssertEqual(sent.take().map { $0.route == nil }, [false])
+        let served = sent.take().map { $0.route.map(ObjectIdentifier.init) }
+        XCTAssertNotNil(served.first ?? nil)
+        XCTAssertEqual(prepared.take().map { $0.route.map(ObjectIdentifier.init) }, served, "both use the one open route")
         XCTAssertEqual(bridge.take(), ["listen socks5"])
         // The provider's other routes may change.
         try await choose([.system, .saved(route: id, nameSnapshot: nil)])

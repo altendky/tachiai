@@ -83,7 +83,7 @@ final class ViewerRoutesTests: XCTestCase {
             let session = MediaFeedSession(resolve: { () async throws(FeedRefusal) in
                 try await routes!.playback(
                     stream.instance, service: .twitch,
-                    prepare: { FeedMedia(address: URL(string: "https://media.invalid/")!, kind: .replay) },
+                    prepare: { _ in FeedMedia(address: URL(string: "https://media.invalid/")!, kind: .replay) },
                     serve: { media, _ in media })
             }) { _ in FakePlayer() }
             sessions.append(session)

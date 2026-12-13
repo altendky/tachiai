@@ -17,8 +17,9 @@ public struct RoutePath: Sendable {
 
     #if canImport(Network)
     /// For a session's `proxyConfigurations`: each of its requests goes through
-    /// the route or fails. A closed route gives none.
-    func proxies() throws(RouteRefused) -> [ProxyConfiguration] {
+    /// the route or fails. A closed route gives none. The session must end
+    /// before its route is closed.
+    public func proxies() throws(RouteRefused) -> [ProxyConfiguration] {
         guard let route else { return [] }
         return [try route.proxy()]
     }
@@ -101,7 +102,12 @@ public struct ProviderRoutes: Sendable {
             // One that is gone is refused.
             expected = await current(candidate, of: instance)?.proof ?? candidate.proof
         }
-        return RouteClaim(instance, expected: expected) { await settings(of: [instance]) }
+        // One that is not saved has no routes, whichever service it names.
+        var service = RouteService.twitch
+        if case .snapshot(let settings) = await settings(of: [instance]), let saved = settings.instances.first {
+            service = saved.service
+        }
+        return RouteClaim(instance, service, expected: expected) { await settings(of: [instance]) }
     }
 
     /// Runs `operation` with a route of `instance`, which is checked before
@@ -127,10 +133,10 @@ public struct ProviderRoutes: Sendable {
     }
 
     /// Prepares a feed of `instance` whose requests all use the provider's
-    /// route until the feed is closed. `serve` gives the player a source
-    /// whose requests take that path.
+    /// route until the feed is closed. `prepare` finds the media on that path,
+    /// and `serve` gives the player a source whose requests take it.
     func playback(
-        _ instance: String, service: FeedProvider, prepare: @Sendable () async throws(FeedRefusal) -> FeedMedia,
+        _ instance: String, service: FeedProvider, prepare: @Sendable (RoutePath) async throws(FeedRefusal) -> FeedMedia,
         serve: @Sendable (FeedMedia, RoutePath) async throws(FeedRefusal) -> FeedMedia
     ) async throws(FeedRefusal) -> FeedMedia {
         guard let candidate = await claim(instance).check() else {
@@ -143,7 +149,7 @@ public struct ProviderRoutes: Sendable {
             await current(candidate, of: instance) != nil
         }
         do throws(FeedRefusal) {
-            let media = try await prepare()
+            let media = try await prepare(path)
             // Its requests may have used a route chosen meanwhile.
             guard await route.holds() else { throw FeedRefusal(route.failure) }
             var served = try await serve(media, path)
@@ -162,7 +168,9 @@ public struct ProviderRoutes: Sendable {
     public func playback(
         _ instance: String, service: FeedProvider, prepare: @Sendable () async throws(FeedRefusal) -> FeedMedia
     ) async throws(FeedRefusal) -> FeedMedia {
-        try await playback(instance, service: service, prepare: prepare) { media, path async throws(FeedRefusal) in
+        try await playback(
+            instance, service: service, prepare: { _ async throws(FeedRefusal) in try await prepare() }
+        ) { media, path async throws(FeedRefusal) in
             guard let proxies = try? path.proxies() else { throw Self.refusal(service, nil) }
             let served = try await media.throughGateway { $0.proxyConfigurations = proxies }
             guard path.route == nil || served.gateway != nil else { throw Self.refusal(service, nil) }
@@ -253,14 +261,14 @@ actor RouteClaim {
     private let read: @Sendable () async -> OwnerRead
     private var engine: RouteEngineState?
 
-    init(_ instance: String, expected: String?, read: @escaping @Sendable () async -> OwnerRead) {
+    init(_ instance: String, _ service: RouteService, expected: String?, read: @escaping @Sendable () async -> OwnerRead) {
         self.read = read
         engine = routeEngineApply(
             capabilities: ProviderRoutes.capabilities, state: nil,
             steps: [
                 RouteStep(
                     nowMs: 0,
-                    event: .bindingOpened(binding: Self.binding, instanceId: instance, service: .twitch, expected: expected),
+                    event: .bindingOpened(binding: Self.binding, instanceId: instance, service: service, expected: expected),
                     queries: [])
             ]
         ).state

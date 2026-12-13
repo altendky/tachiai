@@ -29,9 +29,6 @@ public final class PairStartTrial {
         let bMs: Double
         /// The same a second later, when the player waits by itself again.
         let laterMs: Double
-        /// That shift on the streams' own clocks, if they have one: it tells
-        /// whether the content moved or only the player's count of it.
-        let laterDatesMs: Double?
         var shiftMs: Double { bMs - aMs }
     }
 
@@ -183,8 +180,9 @@ public final class PairStartTrial {
         let first = started()
         try await Task.sleep(for: .seconds(1))
         let (later, laterDates) = (started(), dates())
+        // Whether the content moved or only the player's count of it.
         let moved = heldDates.flatMap { held in laterDates.map { $0 - held } }
-        let start = Start(name: name, aMs: first.a, bMs: first.b, laterMs: later.b - later.a, laterDatesMs: moved)
+        let start = Start(name: name, aMs: first.a, bMs: first.b, laterMs: later.b - later.a)
         line(
             "\(name): \(ms(start.shiftMs)), \(ms(start.laterMs)), \(moved.map(ms) ?? "-"), "
                 + "\(ms(start.aMs)) \(ms(start.bMs))")

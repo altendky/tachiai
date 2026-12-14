@@ -200,7 +200,7 @@ export class TwitchPairSession {
         route.bind(request, observe);
         observe({ checkpoint: 'request-filter', ...identity });
         if (!this.current(feed, generation, player) || !request.uris.length ||
-            request.uris.some(raw => !allowedTwitchMedia(media, raw, replay))) {
+            request.uris.some(raw => !route.admits(raw))) {
           observe({ checkpoint: 'request-filter', refusal: 'policy', ...identity });
           throw refused();
         }

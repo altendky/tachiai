@@ -69,3 +69,28 @@ internal fun nativeLoadControl(): androidx.media3.exoplayer.DefaultLoadControl =
 // The shared core's playlist admission (#1497): a playlist starting
 // #EXTM3U that asks for no key but METHOD=NONE.
 internal fun unencryptedHls(text: String): Boolean = hlsPlaylistAdmission(text) == HlsPlaylistAdmission.ACCEPTED
+
+// One playlist as received, through each step before the player may request
+// what it names: admitted, shown to the provider (onPlaylist, #1658),
+// rewritten, then parsed. Its text is never reported.
+internal fun <T> admittedPlaylist(text: String, report: (NativeMediaEvent) -> Unit, onPlaylist: (String) -> Unit,
+    rewrite: (String) -> String, parse: (String) -> T): T {
+    when (hlsPlaylistAdmission(text)) {
+        HlsPlaylistAdmission.ACCEPTED -> Unit
+        HlsPlaylistAdmission.NOT_PLAYLIST -> {
+            report(NativeMediaEvent.PLAYLIST_UNSUPPORTED)
+            throw IOException()
+        }
+        HlsPlaylistAdmission.ENCRYPTED -> {
+            report(NativeMediaEvent.ENCRYPTION_UNSUPPORTED)
+            throw IOException()
+        }
+    }
+    onPlaylist(text)
+    val rewritten = rewrite(text)
+    if (rewritten !== text && (rewritten.length > TUNING.playlistMaxChars || !unencryptedHls(rewritten))) {
+        report(NativeMediaEvent.PLAYLIST_UNSUPPORTED)
+        throw IOException()
+    }
+    return parse(rewritten)
+}

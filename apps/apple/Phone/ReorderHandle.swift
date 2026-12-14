@@ -3,9 +3,9 @@ import TachiaiCore
 import TachiaiHost
 
 /// The handle at the start of a row (Android's). Dragging it moves the row;
-/// tapping it opens a menu with Move earlier and Move later. UIKit's button is
-/// used because SwiftUI's menu opens as soon as it is touched, so it cannot
-/// also be dragged.
+/// tapping it opens Move earlier and Move later. They are in a popover, because
+/// the system's menu opens as soon as its button is touched, which leaves
+/// nothing to drag.
 struct ReorderHandle: View {
     enum Drag {
         case began
@@ -25,17 +25,46 @@ struct ReorderHandle: View {
     let dragging: Bool
     let move: (Int) -> Void
     let drag: (Drag) -> Void
+    @State private var choosing = false
+
+    private var usable: Bool { enabled && !dragging }
 
     var body: some View {
         IconLabel(icon: "line.3.horizontal")
-            .disabled(!enabled || dragging)
+            .disabled(!usable)
             .accessibilityHidden(true)
             .allowsHitTesting(false)
-            .overlay { Control(handle: self) }
+            .overlay { Control(handle: self) { choosing = true } }
+            .popover(isPresented: $choosing) {
+                VStack(alignment: .leading, spacing: 0) {
+                    choice(.moveEarlier, -1, possible: index > 0)
+                    Divider()
+                    choice(.moveLater, 1, possible: index < count - 1)
+                }
+                .fixedSize()
+                .presentationCompactAdaptation(.popover)
+            }
+            .onChange(of: usable) { if !usable { choosing = false } }
+    }
+
+    private func choice(_ line: SettingsLine, _ delta: Int, possible: Bool) -> some View {
+        Button {
+            choosing = false
+            move(delta)
+        } label: {
+            Text(settingsText(line: line).render())
+                .foregroundStyle(possible ? Palette.text : Palette.muted)
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!possible)
     }
 
     private struct Control: UIViewRepresentable {
         let handle: ReorderHandle
+        let choose: () -> Void
 
         func makeUIView(context: Context) -> HandleButton {
             let button = HandleButton()
@@ -43,7 +72,7 @@ struct ReorderHandle: View {
             return button
         }
 
-        func updateUIView(_ button: HandleButton, context: Context) { button.show(handle) }
+        func updateUIView(_ button: HandleButton, context: Context) { button.show(handle, choose) }
 
         func sizeThatFits(_ proposal: ProposedViewSize, uiView: HandleButton, context: Context) -> CGSize? {
             proposal.replacingUnspecifiedDimensions(by: CGSize(width: 48, height: 48))
@@ -60,6 +89,7 @@ private final class HandleButton: UIButton, UIGestureRecognizerDelegate {
 
     private let pan = UIPanGestureRecognizer()
     private var handle: ReorderHandle?
+    private var choose: () -> Void = {}
     private weak var page: UIScrollView?
     private var scrolling: CADisplayLink?
     /// Where the finger began, and how far that was below the row's middle.
@@ -67,7 +97,6 @@ private final class HandleButton: UIButton, UIGestureRecognizerDelegate {
     private var grip: CGFloat = 0
 
     func prepare() {
-        preferredMenuElementOrder = .fixed
         addTarget(self, action: #selector(tapped), for: .touchUpInside)
         pan.maximumNumberOfTouches = 1
         pan.delegate = self
@@ -75,16 +104,12 @@ private final class HandleButton: UIButton, UIGestureRecognizerDelegate {
         addGestureRecognizer(pan)
     }
 
-    func show(_ handle: ReorderHandle) {
+    func show(_ handle: ReorderHandle, _ choose: @escaping () -> Void) {
         self.handle = handle
+        self.choose = choose
         if isEnabled != handle.enabled { isEnabled = handle.enabled }
         accessibilityLabel = handle.label
         accessibilityValue = settingsText(line: .listPosition(index: Int64(handle.index), count: Int64(handle.count))).render()
-        if #unavailable(iOS 17.4) {
-            // A menu cannot be opened from code, so the system opens it.
-            menu = moves(handle)
-            showsMenuAsPrimaryAction = true
-        }
     }
 
     func stop() {
@@ -92,44 +117,11 @@ private final class HandleButton: UIButton, UIGestureRecognizerDelegate {
         scrolling = nil
     }
 
-    // MARK: The menu
-
-    private func moves(_ handle: ReorderHandle) -> UIMenu {
-        func item(_ line: SettingsLine, _ delta: Int, _ possible: Bool) -> UIAction {
-            UIAction(title: settingsText(line: line).render(), attributes: possible ? [] : .disabled) { _ in handle.move(delta) }
-        }
-        return UIMenu(children: [
-            item(.moveEarlier, -1, handle.index > 0),
-            item(.moveLater, 1, handle.index < handle.count - 1),
-        ])
-    }
-
     @objc private func tapped() {
-        guard let handle, handle.enabled, !handle.dragging, !showsMenuAsPrimaryAction else { return }
-        if #available(iOS 17.4, *) {
-            // It has a menu only while that is open: with one, a long press
-            // would open it instead of beginning a drag.
-            menu = moves(handle)
-            showsMenuAsPrimaryAction = true
-            performPrimaryAction()
-        }
-    }
-
-    override func contextMenuInteraction(
-        _ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
-        animator: (any UIContextMenuInteractionAnimating)?
-    ) {
-        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
-        guard #available(iOS 17.4, *) else { return }
-        let close = { [self] in
-            showsMenuAsPrimaryAction = false
-            menu = nil
-        }
-        if let animator { animator.addCompletion(close) } else { close() }
+        if let handle, handle.enabled, !handle.dragging { choose() }
     }
 
     override func accessibilityActivate() -> Bool {
-        guard #available(iOS 17.4, *) else { return super.accessibilityActivate() }
         tapped()
         return true
     }

@@ -385,10 +385,7 @@ live feed are not found again by a later viewer, which applies the offset in
 seconds, and a failed feed is retried only by hand. These are temporary gaps of
 an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
-differences. The handle of a row on the Providers page is a UIKit button, because
-SwiftUI's menu opens on touch and cannot also be dragged. Before iOS 17.4 an app
-cannot open a menu from code, so there the system opens the handle's menu on
-touch instead of on release. Stored records follow
+differences. Stored records follow
 Android's `AndroidPrivateSecretStore`, with each key as a Keychain item instead
 of an Android Keystore key: the app itself can read it, where Android's never
 leaves the Keystore. A write also refuses to replace a record whose key is gone.

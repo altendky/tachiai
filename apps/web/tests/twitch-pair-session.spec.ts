@@ -120,8 +120,12 @@ for (const A of ['live:virtualjapan', 'replay:2080217716'] as const) {
         if (selected === 'live:virtualjapan') expect(diagnostic.livePermission?.status).toBe('not-forbidden');
         else expect(diagnostic.livePermission).toBeUndefined();
         const index = side === 'A' ? 0 : 1;
-        expect(await page.evaluate(index => (window as any).pairTest.fire(index,
-          'https://dgeft87wbj63p.cloudfront.net/owned.m4s'), index)).toBe(selected.startsWith('replay:') ? 'completed' : 'refused');
+        const storage = () => page.evaluate(index => (window as any).pairTest.fire(index,
+          'https://dgeft87wbj63p.cloudfront.net/owned.m4s'), index);
+        // Only once the feed's own first playlist named it, and only for a replay.
+        expect(await storage()).toBe('refused');
+        expect(await page.evaluate(index => (window as any).pairTest.fire(index), index)).toBe('completed');
+        expect(await storage()).toBe(selected.startsWith('replay:') ? 'completed' : 'refused');
         expect(await page.evaluate(index => (window as any).pairTest.fire(index,
           'https://other.cloudfront.net/owned.m4s'), index)).toBe('refused');
       }

@@ -4,6 +4,7 @@ import java.io.IOException
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class NativePlaybackBudgetTest {
@@ -180,5 +181,29 @@ class NativePlaybackBudgetTest {
             "  #EXT-X-KEY:METHOD=AES-128,URI=\"key\"  ", "\t#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES",
             "#EXT-X-KEY:METHOD=NONE,URI=\"unexpected\"")) assertFalse(unencryptedHls("#EXTM3U\n$tag"))
         assertFalse(unencryptedHls("not a playlist"))
+    }
+
+    // #1658: a provider admits what its playlists name, so it must have read
+    // one, as received, before the player does.
+    @Test fun `a playlist is read before it is rewritten and parsed`() {
+        val text = "#EXTM3U\n#EXTINF:5,\nsegment.ts"
+        val steps = mutableListOf<String>()
+        val events = mutableListOf<NativeMediaEvent>()
+        assertEquals("parsed", admittedPlaylist(text, events::add, onPlaylist = { steps += "read $it" },
+            rewrite = { steps += "rewrite $it"; "$it\n" }) { steps += "parse $it"; "parsed" })
+        assertEquals(listOf("read $text", "rewrite $text", "parse $text\n"), steps)
+        assertEquals(emptyList<NativeMediaEvent>(), events)
+    }
+
+    @Test fun `a refused playlist is neither read nor parsed`() {
+        for ((text, event) in listOf("not a playlist" to NativeMediaEvent.PLAYLIST_UNSUPPORTED,
+            "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key\"\nsegment.ts" to NativeMediaEvent.ENCRYPTION_UNSUPPORTED)) {
+            val events = mutableListOf<NativeMediaEvent>()
+            assertThrows(IOException::class.java) {
+                admittedPlaylist(text, events::add, onPlaylist = { throw AssertionError("read") },
+                    rewrite = { throw AssertionError("rewritten") }) { throw AssertionError("parsed") }
+            }
+            assertEquals(listOf(event), events)
+        }
     }
 }

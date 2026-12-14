@@ -40,6 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.twitchMediaPossible
 import net.fstab.tachiai.MainActivity
 import net.fstab.tachiai.feature.connections.*
 import net.fstab.tachiai.platform.diagnostics.FailureReporter
@@ -453,7 +454,8 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
                 if (access) admit(accessRequests.incrementAndGet() == 1 && validationRequests.get() in
                     1..(if (mode == Mode.REPLAY) 1 else 2) && validationHttp.get() == 200, Failure.ACCESS_SCOPE)
                 else {
-                    admit(allowedTwitchMediaUri(url.toURI(), observedReplayCdn = mode == Mode.REPLAY) &&
+                    // A replay's player asks its own playlists too (TwitchMediaScope).
+                    admit((if (mode == Mode.REPLAY) twitchMediaPossible(url.toExternalForm()) else allowedTwitchMediaUri(url.toURI())) &&
                         mediaRequests.incrementAndGet() <= MAX_MEDIA_REQUESTS && selectedUri.get() != null, Failure.MEDIA_SCOPE)
                     if (url.host == "usher.ttvnw.net") admit(url.toURI() == selectedUri.get(), Failure.MEDIA_SCOPE)
                     channelScope?.admitMedia(url.toURI())

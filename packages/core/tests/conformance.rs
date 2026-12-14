@@ -1039,6 +1039,9 @@ functions! {
     twitch_playback_resource_valid(kind, resource);
     reveal_twitch_playback_uri(kind, resource, body);
     twitch_media_admitted(kind, url);
+    twitch_media_possible(url);
+    twitch_replay_media_admitted(url, places);
+    twitch_replay_places(places, playlist_url, text);
     twitch_live_target_offset_ms();
     twitch_low_latency_playlist(text);
     twitch_manifest_rejection(status, body);

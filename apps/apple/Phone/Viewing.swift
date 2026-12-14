@@ -23,17 +23,19 @@ struct Viewing {
     /// and ABEMA's free episodes, as a guest.
     static func providers(_ streams: ChosenStreams, access: any TwitchAccess, abema: AbemaPlayback) -> Viewing {
         let twitch = TwitchPlayback(access: access, exchange: TwitchConnection())
+        let joint = JointStart()
         return Viewing(
             streams: streams,
             open: { stream in
                 if stream.isAbema {
                     return MediaFeedSession(
                         resolve: { () async throws(FeedRefusal) in try await abema.media(for: stream) },
-                        authorized: { await abema.available(stream) }, makePlayer: AVFeedPlayer.init)
+                        authorized: { await abema.available(stream) },
+                        makePlayer: { AVFeedPlayer($0, joint: joint) })
                 }
                 return MediaFeedSession(
                     resolve: { () async throws(FeedRefusal) in try await twitch.media(for: stream).throughGateway() },
-                    authorized: { await twitch.connected(stream) }, makePlayer: AVFeedPlayer.init)
+                    authorized: { await twitch.connected(stream) }, makePlayer: { AVFeedPlayer($0, joint: joint) })
             },
             previews: { stream in
                 let files = PublicDownloads()
@@ -75,10 +77,11 @@ extension Viewing {
     static let testAccounts = UserDefaults.standard.string(forKey: "test-accounts")
 
     private static func playing(_ path: String, for streams: ChosenStreams) -> Viewing {
-        Viewing(streams: streams) { _ in
+        let joint = JointStart()
+        return Viewing(streams: streams) { _ in
             MediaFeedSession(
                 resolve: { () async throws(FeedRefusal) in FeedMedia(address: URL(filePath: path), kind: .replay) },
-                authorized: { true }, makePlayer: AVFeedPlayer.init)
+                authorized: { true }, makePlayer: { AVFeedPlayer($0, joint: joint) })
         }
     }
 }

@@ -324,7 +324,7 @@ functions! {
     live_gateway_playlist(text, keys);
     live_gateway_listing(input);
     live_gateway_retry_ms(request, failure, failed_attempts);
-    live_gateway_feed_failure(failure, live);
+    live_gateway_feed_failure(request, failure, live);
     live_gateway_speed_add(speed, bytes, elapsed_ms, now_ms);
     live_gateway_peak_bit_rate(input);
     quality_track_of_format(format);

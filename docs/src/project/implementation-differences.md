@@ -422,7 +422,7 @@ It plays a feed with AVPlayer, where Android uses Media3. The core reads
 AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).
 
 AVPlayer makes its requests itself and gives the app no say in them, where
-Media3 asks Android's own data source. So a Twitch feed goes through a
+Media3 asks Android's own data source. So a live Twitch feed goes through a
 server inside the app, `LiveGateway`, on the loopback interface
 ([#1630](https://github.com/altendky/tachiai/issues/1630)). It makes each
 request with Android's admission, limits, refused redirects, retries and
@@ -463,14 +463,41 @@ leaves it out.
 The buffer of one feed is Android's 256 MB, or a quarter of the memory iOS
 still grants the app if that is less. When iOS warns of low memory, the oldest
 half goes and the limit halves, both to no less than 32 MiB; the limit doubles
-again with every 5 minutes without another warning. A Twitch playlist that asks for a
-key, or any that names an address the gateway cannot replace, ends the feed. A replay goes through the
-gateway too, which keeps none of it
-([#1623](https://github.com/altendky/tachiai/issues/1623)).
+again with every 5 minutes without another warning.
+
+The gateway writes each playlist anew for AVPlayer, with the tags and attributes
+the core knows and with its own addresses only (`hls_replace_references`).
+Comments, unknown tags and date ranges are left out. An advertisement in the
+stream is among its segments and plays as delivered. A Twitch playlist that asks
+for a key ends the feed, and so does any that uses byte ranges, variables or
+partial segments. Separate sound or subtitles are one more playlist of the
+gateway, without rewind history. Beside separate sound or another picture, the
+variants have none either, since the sound would not reach as far back.
+
+An advertisement that the player would have to load itself (an interstitial:
+`#EXT-X-DATERANGE` with `X-ASSET-URI`, `X-ASSET-LIST` or Apple's interstitial
+or preload class) also ends a feed that goes through the gateway. The gateway does not
+serve it, and leaving it out would remove it. The viewer then says "This
+prototype cannot play the media format or provider configuration." and offers no
+Retry for that feed. On Android the same stream plays on without the
+interstitial: Media3 only loads one through its `HlsInterstitialsAdsLoader`,
+which the app does not use. No stream with interstitials has been seen yet.
+
+The gateway can serve a replay too, of which it
+keeps nothing ([#1623](https://github.com/altendky/tachiai/issues/1623)), but a
+Twitch replay is still given to AVPlayer directly, so the core admits only its
+first address: the media hosts the core admits do not cover every replay yet
+([#1658](https://github.com/altendky/tachiai/issues/1658)).
 
 Losing the device's audio is an audio session
 interruption, where Android loses audio focus. AirPlay takes the whole screen,
 not one feed.
+
+Both feeds of a pair load what they start with and then start at one time on the
+device's clock (`JointStart`,
+[#1637](https://github.com/altendky/tachiai/issues/1637)), 50 ms after the last
+one has loaded. If one is not ready within the core's `joint_start_ms`, a second,
+each starts by itself, as Android's two players always do.
 
 Library choices, feasibility gaps and proposed adapters remain in the
 [platform research](platforms.md) until implemented. Do not turn research
@@ -917,7 +944,8 @@ differ:
   that the video player could not continue, which the decision does not cover.
   Recovery takes it as the player failure it was before
   (`PlayerFailureCategory::LiveStreamMissing`). A replay's 404 keeps the player
-  failure's text on Android and the iPhone. Android's players take
+  failure's text on Android; a Twitch replay on the iPhone shows AVPlayer's own
+  failure. Android's players take
   the rule as Media3's load error policy (`CoreMediaRetryPolicy`), which
   ends the feed itself rather than when a renderer runs out of data. The
   browser's request plugins (ABEMA's policy and Twitch's transport) retry

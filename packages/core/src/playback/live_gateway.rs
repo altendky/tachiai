@@ -10,8 +10,8 @@
 
 use super::hls_admission::{HlsPlaylistAdmission, hls_lines, hls_playlist_admission};
 use super::hls_gateway::{
-    HlsKeys, HlsReferenceKind, hls_playlist_references, hls_replace_references, key_reference,
-    map_reference, reference,
+    HlsAddress, HlsKeys, HlsLine, HlsReferenceKind, attributes, hls_line, hls_playlist_references,
+    hls_replace_references, unquoted,
 };
 use super::hls_recorder::{
     HlsRecorderInput, HlsRecorderPublish, HlsRecorderRefresh, HlsRecorderState,
@@ -39,44 +39,12 @@ const PROGRAM_DATE_TIME: &str = "#EXT-X-PROGRAM-DATE-TIME:";
 const DISCONTINUITY_SEQUENCE: &str = "#EXT-X-DISCONTINUITY-SEQUENCE:";
 const DISCONTINUITY: &str = "#EXT-X-DISCONTINUITY";
 
-/// Tags playback does not need, whose addresses the player would ask for
-/// itself: trick-play renditions, session data, steering and other renditions'
-/// reports, and what the provider's server does for a player that reloads
-/// differently. A session key only announces what the media playlists name.
-const DROPPED: [&str; 6] = [
-    "#EXT-X-SESSION-KEY:",
-    "#EXT-X-I-FRAME-STREAM-INF:",
-    "#EXT-X-SESSION-DATA:",
-    "#EXT-X-CONTENT-STEERING:",
-    "#EXT-X-RENDITION-REPORT:",
-    "#EXT-X-SERVER-CONTROL:",
-];
-/// `#EXT-X-DATERANGE` attributes that name an interstitial to load. Android's
-/// player loads none.
-const INTERSTITIAL: [&str; 2] = ["X-ASSET-URI=", "X-ASSET-LIST="];
-
-fn dropped(line: &str) -> bool {
-    DROPPED.iter().any(|tag| line.starts_with(tag))
-        || (line.starts_with("#EXT-X-DATERANGE:")
-            && INTERSTITIAL.iter().any(|name| line.contains(name)))
-}
-
-/// A tag's attributes, their values as written.
-pub(super) fn attributes(list: &str) -> impl Iterator<Item = (&str, &str)> {
-    let mut quoted = false;
-    list.split(move |c| {
-        quoted ^= c == '"';
-        c == ',' && !quoted
-    })
-    .filter_map(|attribute| attribute.split_once('='))
-    .map(|(name, value)| (name.trim(), value.trim()))
-}
-
 /// One of a `#EXT-X-STREAM-INF`'s attributes, without its quotes.
 fn attribute<'a>(list: &'a str, name: &str) -> Option<&'a str> {
-    attributes(list)
+    attributes(list)?
+        .into_iter()
         .find(|(found, _)| *found == name)
-        .map(|(_, value)| value.trim_matches('"'))
+        .map(|(_, value)| unquoted(value).unwrap_or(value))
 }
 
 /// Whether the feed's [`HlsKeys`] cover the playlist's encryption.
@@ -84,9 +52,7 @@ fn keys_served(text: &str, keys: HlsKeys) -> bool {
     keys == HlsKeys::Aes128
         && hls_lines(text).iter().all(|line| {
             let key = line.replacen("#EXT-X-SESSION-KEY:", "#EXT-X-KEY:", 1);
-            !key.starts_with("#EXT-X-KEY:")
-                || key == "#EXT-X-KEY:METHOD=NONE"
-                || key_reference(&key).is_some()
+            !key.starts_with("#EXT-X-KEY:") || hls_line(&key).is_some()
         })
 }
 
@@ -107,18 +73,17 @@ fn video(attributes: &str) -> bool {
 /// The renditions Media3 plays: when any has video, only those that have.
 /// AVPlayer would go on without a picture on a slow connection, and Twitch
 /// offers sound alone.
-fn with_video<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+fn with_video(lines: Vec<String>) -> Vec<String> {
     let sound_only = |line: &str| {
         line.strip_prefix(STREAM_INFO)
             .map(|attributes| !video(attributes))
     };
     if !lines.iter().any(|line| sound_only(line) == Some(false)) {
-        return lines.to_vec();
+        return lines;
     }
     let mut dropping = false;
     lines
-        .iter()
-        .copied()
+        .into_iter()
         .filter(|line| {
             if let Some(sound_only) = sound_only(line) {
                 dropping = sound_only;
@@ -154,6 +119,17 @@ pub enum LiveGatewayFailure {
     Unsupported,
 }
 
+/// What a gateway asks a provider for.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LiveGatewayRequest {
+    Playlist,
+    /// A segment or its initialization.
+    Segment,
+    /// The key of encrypted segments: never log, count or keep it.
+    Key,
+}
+
 /// How long until the request is made again after its `failed_attempts`th
 /// failure in a row, as for Android's players ([`media_retry_delay_ms`]); none
 /// when the feed fails with [`live_gateway_feed_failure`].
@@ -180,10 +156,21 @@ fn outcome(failure: LiveGatewayFailure) -> MediaAttemptOutcome {
 
 /// The failure a feed shows when its gateway gives up on a request: what
 /// Android's feed remembers of the same events, from the request's own
-/// observation to its player's failure.
+/// observation to its player's failure. What is too large for a key is none
+/// ([`super::hls_key_bytes`]), and a key that is missing does not say that its
+/// live channel is.
 #[export]
-pub fn live_gateway_feed_failure(failure: LiveGatewayFailure, live: bool) -> FeedFailure {
+pub fn live_gateway_feed_failure(
+    request: LiveGatewayRequest,
+    failure: LiveGatewayFailure,
+    live: bool,
+) -> FeedFailure {
     use LiveGatewayFailure as F;
+    let key = request == LiveGatewayRequest::Key;
+    let failure = match failure {
+        F::TooLarge if key => F::Unsupported,
+        failure => failure,
+    };
     let (event, http_status) = match failure {
         F::Answered { http_status } => (ProviderMediaEvent::HttpRejected, Some(http_status)),
         F::NoAnswer | F::PartialBody => (ProviderMediaEvent::RequestFailed, None),
@@ -207,7 +194,7 @@ pub fn live_gateway_feed_failure(failure: LiveGatewayFailure, live: bool) -> Fee
     }
     events.push(FeedFailureLatchEvent::RememberPlayerFailure {
         player: Some(PlayerFailure {
-            category: if live_stream_missing(outcome(failure), live) {
+            category: if live_stream_missing(outcome(failure), live && !key) {
                 PlayerFailureCategory::LiveStreamMissing
             } else {
                 PlayerFailureCategory::IoUnspecified
@@ -224,6 +211,19 @@ pub fn live_gateway_feed_failure(failure: LiveGatewayFailure, live: bool) -> Fee
     .unwrap_or(first)
 }
 
+/// What a media playlist is to its feed.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LiveGatewayRole {
+    /// Picture and sound together, or the feed's only playlist.
+    Whole,
+    /// A variant beside separate sound or another picture.
+    Variant,
+    /// That separate sound or other picture.
+    Alternate,
+    Subtitles,
+}
+
 /// What the gateway does with a playlist the provider sent.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -231,10 +231,12 @@ pub enum LiveGatewayPlaylist {
     /// It is not served, and the feed fails.
     Refused { failure: LiveGatewayFailure },
     /// The renditions' playlists: serve `text` with each of `references`
-    /// replaced ([`hls_replace_references`]).
+    /// replaced ([`hls_replace_references`]). `roles` says what each of them
+    /// is, for [`live_gateway_listing`].
     Renditions {
         text: String,
         references: Vec<String>,
+        roles: Vec<LiveGatewayRole>,
     },
     /// One rendition's segments, for [`live_gateway_listing`]. The last
     /// `producing` references are segments still being produced, which arrive
@@ -248,9 +250,11 @@ pub enum LiveGatewayPlaylist {
 
 /// What the gateway does with a feed's playlist: unsupported ones are refused
 /// as on Android, and so are encrypted ones that `keys` does not cover. Twitch's
-/// low-latency hints become segments ([`twitch_low_latency_playlist`]). Tags the player would
-/// load more from and does not need are dropped, and so are renditions without
-/// video beside those with it, which Media3 does not play either.
+/// low-latency hints become segments ([`twitch_low_latency_playlist`]). The
+/// player gets only the tags it needs ([`hls_replace_references`]), and no
+/// renditions without video beside those with it, which Media3 does not play
+/// either. Advertisements stay: one that the player would have to load itself
+/// ends the feed, since the gateway does not serve it.
 #[export]
 pub fn live_gateway_playlist(text: String, keys: HlsKeys) -> LiveGatewayPlaylist {
     let refused = |failure| LiveGatewayPlaylist::Refused { failure };
@@ -260,34 +264,62 @@ pub fn live_gateway_playlist(text: String, keys: HlsKeys) -> LiveGatewayPlaylist
         HlsPlaylistAdmission::NotPlaylist => return refused(LiveGatewayFailure::Unsupported),
         HlsPlaylistAdmission::Encrypted => return refused(LiveGatewayFailure::Encrypted),
     }
-    let lines = hls_lines(&text);
-    // Without a key, a key line only says so.
-    let encrypted = lines.iter().any(|line| key_reference(line).is_some());
-    let kept: Vec<&str> = lines
+    // As Android does, before anything else reads or leaves out a line.
+    let Some(ready) = hls_playlist_references(text.clone()) else {
+        return refused(LiveGatewayFailure::Unsupported);
+    };
+    let text = twitch_low_latency_playlist(text);
+    let Some(lines) = hls_lines(&text)
         .into_iter()
-        .filter(|line| !dropped(line) && (encrypted || !line.starts_with("#EXT-X-KEY:")))
+        .map(hls_line)
+        .collect::<Option<Vec<HlsLine>>>()
+    else {
+        return refused(LiveGatewayFailure::Unsupported);
+    };
+    // Without a key, a key line only says so.
+    let encrypted = lines
+        .iter()
+        .any(|line| line.address_of() == Some(HlsAddress::Key));
+    let kept: Vec<String> = lines
+        .iter()
+        .filter_map(|line| line.written(None))
+        .filter(|line| encrypted || !line.starts_with("#EXT-X-KEY:"))
         .collect();
-    let mut kept = with_video(&kept).join("\n");
-    kept.push('\n');
-    let Some(provided) = hls_playlist_references(kept.clone()) else {
+    let kept = with_video(kept).join("\n") + "\n";
+    let Some(found) = hls_playlist_references(kept.clone()) else {
         return refused(LiveGatewayFailure::Unsupported);
     };
-    if provided.kind == HlsReferenceKind::Playlists {
-        return LiveGatewayPlaylist::Renditions {
+    match found.kind {
+        HlsReferenceKind::Playlists => LiveGatewayPlaylist::Renditions {
+            roles: roles(&kept),
             text: kept,
-            references: provided.references,
-        };
+            references: found.references,
+        },
+        HlsReferenceKind::Segments => LiveGatewayPlaylist::Segments {
+            producing: i32::try_from(found.references.len() - ready.references.len())
+                .unwrap_or(i32::MAX),
+            text: kept,
+            references: found.references,
+        },
     }
-    let text = twitch_low_latency_playlist(kept);
-    let Some(found) = hls_playlist_references(text.clone()) else {
-        return refused(LiveGatewayFailure::Unsupported);
-    };
-    let producing = found.references.len() - provided.references.len();
-    LiveGatewayPlaylist::Segments {
-        text,
-        references: found.references,
-        producing: i32::try_from(producing).unwrap_or(i32::MAX),
-    }
+}
+
+/// What each address of a multivariant playlist leads to.
+fn roles(text: &str) -> Vec<LiveGatewayRole> {
+    let addresses: Vec<HlsAddress> = hls_lines(text)
+        .into_iter()
+        .filter_map(|line| hls_line(line)?.address_of())
+        .collect();
+    let separate = addresses.contains(&HlsAddress::Rendition);
+    addresses
+        .into_iter()
+        .map(|address| match address {
+            HlsAddress::Subtitles => LiveGatewayRole::Subtitles,
+            HlsAddress::Rendition => LiveGatewayRole::Alternate,
+            _ if separate => LiveGatewayRole::Variant,
+            _ => LiveGatewayRole::Whole,
+        })
+        .collect()
 }
 
 /// What one feed's gateway remembers between playlists. Start with the empty
@@ -310,6 +342,7 @@ pub struct LiveGatewayListingInput {
     pub playlist: i32,
     /// The playlist's address, which the recorder keys it by.
     pub address: String,
+    pub role: LiveGatewayRole,
     /// [`LiveGatewayPlaylist::Segments`]' text.
     pub text: String,
     /// Its references, resolved by the host to absolute URLs, in order.
@@ -324,7 +357,8 @@ pub struct LiveGatewayListingInput {
 
 /// A name the gateway gives the player for a segment, its initialization or its
 /// key, and the address it stands for now. A name ending in `.mp4` is
-/// fragmented MP4, one in `.ts` MPEG-TS, and one in `.key` a key of
+/// fragmented MP4, one in `.ts` MPEG-TS, one in `.aac` sound alone, one in
+/// `.vtt` WebVTT, and one in `.key` a key of
 /// [`hls_key_bytes`](super::hls_key_bytes), to be asked for each time the
 /// player does and never kept.
 #[export]
@@ -349,8 +383,9 @@ pub struct LiveGatewayListing {
     pub refresh: Option<HlsRecorderRefresh>,
     /// The newest listed segments, which tell whether a marked live timeline
     /// goes on ([`crate::TimelineEvidence::Hls`]), as Android reads them from
-    /// its player's playlist; empty without a date. Never log them.
-    pub timeline: Vec<HlsTimelineSample>,
+    /// its player's playlist; empty without a date, and none when this is not
+    /// the picture's playlist. Never log them.
+    pub timeline: Option<Vec<HlsTimelineSample>>,
 }
 
 /// The playlist the gateway serves for a rendition's refresh: the provider's
@@ -365,8 +400,13 @@ pub struct LiveGatewayListing {
 ///   segments of 2 s: AVPlayer stays at least three target durations behind
 ///   the live edge. It never falls, as a playlist's may not change.
 /// - A playlist of another shape, such as a replay's, an encrypted one or
-///   one of fragmented MP4, has no recorded history and is the provider's, as on Android. Only what
-///   the recorder wrote is limited in length.
+///   one of fragmented MP4, has no recorded history and is the provider's, as
+///   on Android. Only what the recorder wrote is limited in length.
+/// - Only a [`LiveGatewayRole::Whole`] playlist gets history and another
+///   target duration. Separate sound would not reach as far back as the
+///   picture, and to the recorder it would be one more quality, whose segments
+///   can stand in for the others'. Beside it a variant stays as delivered too,
+///   and subtitles always do.
 #[export]
 pub fn live_gateway_listing(input: LiveGatewayListingInput) -> LiveGatewayListing {
     let LiveGatewayState {
@@ -376,7 +416,8 @@ pub fn live_gateway_listing(input: LiveGatewayListingInput) -> LiveGatewayListin
     let mut text = input.text;
     let mut publish = None;
     let mut refresh = None;
-    if hls_recorder_references(text.clone()).is_some() {
+    let whole = input.role == LiveGatewayRole::Whole;
+    if whole && hls_recorder_references(text.clone()).is_some() {
         let rewritten = hls_recorder_rewrite(HlsRecorderInput {
             state: recorder,
             rendition: input.address,
@@ -401,12 +442,19 @@ pub fn live_gateway_listing(input: LiveGatewayListingInput) -> LiveGatewayListin
                 uri: segment.uri.clone(),
             })
             .collect(),
-        None => named(&text, input.playlist, input.uris),
+        None => named(&text, input.playlist, input.role, input.uris),
     };
-    target_duration_s = target_duration_s.max(longest_segment_s(&text));
-    let timeline = timeline(&text);
+    if whole {
+        target_duration_s = target_duration_s.max(longest_segment_s(&text));
+        text = with_target_duration(&text, target_duration_s);
+    }
+    let timeline = matches!(
+        input.role,
+        LiveGatewayRole::Whole | LiveGatewayRole::Variant
+    )
+    .then(|| timeline(&text));
     let served = hls_replace_references(
-        with_target_duration(&text, target_duration_s),
+        text,
         segments
             .iter()
             .map(|segment| format!("{}{}", input.base, segment.name))
@@ -431,28 +479,54 @@ pub fn live_gateway_listing(input: LiveGatewayListingInput) -> LiveGatewayListin
 
 /// The names of the provider's own playlist. An initialization's or a key's
 /// follows its address, since it says nothing else about itself: it must keep
-/// its name while the playlist moves past the segments it came with.
-fn named(text: &str, playlist: i32, uris: Vec<String>) -> Vec<LiveGatewaySegment> {
-    let lines = hls_lines(text);
-    let fragmented = lines.iter().any(|line| map_reference(line).is_some());
+/// its name while the playlist moves past the segments it came with. A segment
+/// is fragmented MP4 when an initialization stands before it, whatever follows
+/// later in the playlist, so that it keeps its name too.
+fn named(
+    text: &str,
+    playlist: i32,
+    role: LiveGatewayRole,
+    uris: Vec<String>,
+) -> Vec<LiveGatewaySegment> {
     let mut sequence = first_sequence(text);
-    lines
+    let mut fragmented = false;
+    hls_lines(text)
         .into_iter()
-        .filter(|line| reference(line).is_some())
+        .filter_map(|line| hls_line(line)?.address_of())
         .zip(uris)
-        .map(|(line, uri)| {
-            let name = if key_reference(line).is_some() {
-                format!("k{playlist}-{:x}.key", fnv1a(&uri))
-            } else if line.starts_with('#') {
-                format!("i{playlist}-{:x}.mp4", fnv1a(&uri))
-            } else {
-                sequence += 1;
-                let kind = if fragmented { "mp4" } else { "ts" };
-                format!("s{playlist}-{}.{kind}", sequence - 1)
+        .map(|(of, uri)| {
+            let name = match of {
+                HlsAddress::Key => format!("k{playlist}-{:x}.key", fnv1a(&uri)),
+                HlsAddress::Map => {
+                    fragmented = true;
+                    format!("i{playlist}-{:x}.mp4", fnv1a(&uri))
+                }
+                HlsAddress::Own | HlsAddress::Rendition | HlsAddress::Subtitles => {
+                    sequence += 1;
+                    let kind = if fragmented {
+                        "mp4"
+                    } else {
+                        plain_kind(role, &uri)
+                    };
+                    format!("s{playlist}-{}.{kind}", sequence - 1)
+                }
             };
             LiveGatewaySegment { name, uri }
         })
         .collect()
+}
+
+/// The format of a segment without an initialization. Only its address tells
+/// sound alone from MPEG-TS.
+fn plain_kind(role: LiveGatewayRole, uri: &str) -> &'static str {
+    let path = uri.split(['?', '#']).next().unwrap_or(uri);
+    if role == LiveGatewayRole::Subtitles {
+        "vtt"
+    } else if path.to_ascii_lowercase().ends_with(".aac") {
+        "aac"
+    } else {
+        "ts"
+    }
 }
 
 /// FNV-1a, which tells a playlist's few initializations and keys apart.

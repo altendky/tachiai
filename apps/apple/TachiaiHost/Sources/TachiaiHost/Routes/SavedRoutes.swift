@@ -16,14 +16,25 @@ struct SavedRoutes: Sendable {
         try admitRouteImport(bytes: configuration, offered: kinds)
     }
 
+    /// Why `admit` refused a configuration. One of a kind this app does not run
+    /// is told apart from a faulty one, however it was imported.
+    static func refusal(_ error: any Error, of configuration: Data, on platform: RouteTextPlatform) -> Text {
+        guard case RouteImportError.Refused(let category, let detail) = error else { return routeImportUnreadableText() }
+        return routeImportKindRefusalText(bytes: configuration, offered: kinds, platform: platform)
+            ?? routeImportFailureText(category: category, detail: detail, offered: kinds)
+    }
+
     func list() async throws -> [RouteSummary] {
-        Self.shown(try Self.inventory(try await records.read(.routeInventory)))
+        Self.shown(try await inventory())
     }
 
     /// One saved route with its keys and credentials, to start it.
     func route(_ id: String) async throws -> ParsedRoute {
-        try routeInventoryRoute(inventory: Self.inventory(try await records.read(.routeInventory)), id: id)
+        try routeInventoryRoute(inventory: try await inventory(), id: id)
     }
+
+    /// Everything saved, kinds this app does not run included.
+    func inventory() async throws -> RouteInventory { try Self.inventory(try await records.read(.routeInventory)) }
 
     /// Saves `route` after the others and returns the list.
     func add(_ name: String, _ route: ParsedRoute) async throws -> [RouteSummary] {

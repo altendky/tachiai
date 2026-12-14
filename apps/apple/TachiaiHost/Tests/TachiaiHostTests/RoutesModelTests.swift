@@ -102,8 +102,9 @@ final class RoutesModelTests: XCTestCase {
         }
         for (configuration, message) in [
             ("a web page", refused(.format)),
-            (TestRoute.openVPN, refused(.kind)),
-            (TestRoute.openVPN + "\nauth-nocache", refused(.option)),
+            (TestRoute.openVPN, Self.unsupported("OpenVPN")),
+            (TestRoute.openVPN + "\nauth-nocache", Self.unsupported("OpenVPN")),
+            ("[OpenConnect]", Self.unsupported("OpenConnect")),
             (TestRoute.wireGuard().replacingOccurrences(of: "0.0.0.0/0", with: "192.0.2.0/24"), refused(.value, .wireGuardDnsNotRouted)),
             (String(repeating: "a", count: page.entryLimit + 1), refused(.size)),
         ] {
@@ -112,9 +113,26 @@ final class RoutesModelTests: XCTestCase {
             XCTAssertNil(page.draft)
             XCTAssertEqual(page.message, message)
         }
+        let saved = try await records.read(.routeInventory)
+        XCTAssertNil(saved)
         for text in [page.help, page.formats, refused(.format)] {
             XCTAssertTrue(text.contains("WireGuard") && text.contains("SOCKS5") || text.contains("socks5://"))
             XCTAssertFalse(text.contains("OpenVPN") || text.contains("OpenConnect"))
+        }
+    }
+
+    private static func unsupported(_ kind: String, on device: String = "iPhone") -> String {
+        "\(kind) isn't supported on \(device) yet. Use a WireGuard file or a proxy address instead."
+    }
+
+    func testThePageNamesItsDeviceAndProtonsOptionForIt() async {
+        for (platform, device) in [(RouteTextPlatform.iphone, "iPhone"), (.ipad, "iPad")] {
+            page.platform = platform
+            page.enter(TestRoute.openVPN)
+            await settle()
+            XCTAssertEqual(page.message, Self.unsupported("OpenVPN", on: device))
+            XCTAssertTrue(page.text(.protonSetupHelp).contains("select iOS and"))
+            XCTAssertEqual(page.text(.windscribeSetupHelp), text(.windscribeSetupHelp))
         }
     }
 
@@ -220,13 +238,14 @@ final class RoutesModelTests: XCTestCase {
 
     func testACopyInAnInboxIsDeletedHoweverItsImportEnds() async throws {
         for inbox in try inboxes() {
-            for (configuration, imported) in [(TestRoute.wireGuard(), true), ("a web page", false)] {
+            for (configuration, imported) in [(TestRoute.wireGuard(), true), ("a web page", false), (TestRoute.openVPN, false)] {
                 let file = try copy(configuration, in: inbox)
                 page.open(file)
                 // The page opens for the file, which is still to be read.
                 page.opened()
                 await settle()
                 XCTAssertEqual(page.draft != nil, imported)
+                XCTAssertEqual(page.message == Self.unsupported("OpenVPN"), configuration == TestRoute.openVPN)
                 XCTAssertFalse(exists(file))
                 page.closed()
             }

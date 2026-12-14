@@ -12,19 +12,36 @@ public final class ProviderPages {
     public let routes: RoutesModel
 
     public let records: RecordStore
-    private let exchange: any TwitchExchange
+    private let exchange: @Sendable (String) -> any TwitchExchange
     private let wallMs: @Sendable () -> Int64
     private let monotonicMs: @Sendable () -> Int64
 
-    public convenience init(
+    convenience init(
         records: RecordStore, oauth: any TwitchOAuthExchange, api: any TwitchExchange, background: BackgroundTime = .none
     ) {
         self.init(
-            accounts: TwitchAccounts(records: records, exchange: oauth, background: background), records: records, api: api,
-            clock: .device)
+            accounts: TwitchAccounts(records: records, exchange: oauth, clock: .device, background: background),
+            records: records, api: api, clock: .device)
     }
 
-    init(accounts: TwitchAccounts, records: RecordStore, api: any TwitchExchange, clock: AccountClock) {
+    #if canImport(Network)
+    /// With each instance's requests on its own route.
+    public convenience init(records: RecordStore, routes: ProviderRoutes, background: BackgroundTime) {
+        self.init(
+            accounts: TwitchAccounts(
+                records: records, exchange: { RoutedTwitch($0, routes: routes) }, clock: .device, background: background),
+            records: records, api: { RoutedTwitch($0, routes: routes) }, clock: .device)
+    }
+    #endif
+
+    convenience init(accounts: TwitchAccounts, records: RecordStore, api: any TwitchExchange, clock: AccountClock) {
+        self.init(accounts: accounts, records: records, api: { _ in api }, clock: clock)
+    }
+
+    init(
+        accounts: TwitchAccounts, records: RecordStore, api: @escaping @Sendable (String) -> any TwitchExchange,
+        clock: AccountClock
+    ) {
         self.accounts = accounts
         self.records = records
         exchange = api
@@ -34,7 +51,7 @@ public final class ProviderPages {
         picker = PickerModel(
             records: records,
             live: LiveStatuses(wallMs: wallMs) { [wallMs] in
-                TwitchCatalog(instance: $0, accounts: accounts, exchange: api, wallMs: wallMs)
+                TwitchCatalog(instance: $0, accounts: accounts, exchange: api($0), wallMs: wallMs)
             })
     }
 
@@ -46,7 +63,8 @@ public final class ProviderPages {
         ProviderPage(instance: instance, accounts: accounts, records: records, wallMs: wallMs) {
             [exchange, accounts, wallMs, monotonicMs] in
             TwitchListings(
-                catalog: TwitchCatalog(instance: instance, accounts: accounts, exchange: exchange, checksAccount: $0, wallMs: wallMs),
+                catalog: TwitchCatalog(
+                    instance: instance, accounts: accounts, exchange: exchange(instance), checksAccount: $0, wallMs: wallMs),
                 monotonicMs: monotonicMs)
         }
     }

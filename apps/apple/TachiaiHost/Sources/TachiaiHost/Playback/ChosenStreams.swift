@@ -24,7 +24,7 @@ public struct ChosenStream: Equatable, Sendable {
         }
     }
 
-    var service: FeedProvider {
+    public var service: FeedProvider {
         switch feed.playback {
         case .abemaEpisode, .abemaChannel, .abemaSlot: .abema
         case .twitchVideo, .twitchBroadcaster: .twitch

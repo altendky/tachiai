@@ -82,7 +82,8 @@ public struct TwitchAnswer: Sendable, Redacted {
 public struct TwitchUnanswered: Error {
     /// The request did not reach Twitch, or its connection broke.
     let unreached: Bool
-    /// How its connection failed, if it did.
+    /// How its connection failed, if it did, which also decides whether the
+    /// provider's next route may be tried.
     let transport: TransportRecord?
 
     public init() { self.init(unreached: false) }
@@ -105,14 +106,15 @@ public protocol TwitchExchange: Sendable {
 /// core's.
 public actor TwitchPlayback {
     private let access: any TwitchAccess
-    private let exchange: any TwitchExchange
+    private let exchange: @Sendable (String) -> any TwitchExchange
     private let wallMs: @Sendable () -> Int64
     /// Each instance's deadline after Twitch rate-limited its identity
     /// requests.
     private var gates: [String: Int64] = [:]
 
+    /// `exchange` gives each provider instance its own, on its route.
     public init(
-        access: any TwitchAccess, exchange: any TwitchExchange,
+        access: any TwitchAccess, exchange: @escaping @Sendable (String) -> any TwitchExchange,
         wallMs: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
     ) {
         self.access = access
@@ -204,7 +206,7 @@ public actor TwitchPlayback {
         _ query: TwitchHelixQuery, instance: String, read: @Sendable (Int32, String) throws -> Page
     ) async throws(FeedRefusal) -> Page {
         do {
-            return try await TwitchHelix(access: access, exchange: exchange, wallMs: wallMs)
+            return try await TwitchHelix(access: access, exchange: exchange(instance), wallMs: wallMs)
                 .read(query, instance: instance, read)
         } catch {
             switch error {
@@ -240,7 +242,7 @@ public actor TwitchPlayback {
         let answer = try await send(
             TwitchRequest(
                 api: .gql, url: request.url, body: request.body, headers: headers,
-                answerBytes: Int(twitchPlaybackAccessLimits().answerBytes)))
+                answerBytes: Int(twitchPlaybackAccessLimits().answerBytes)), instance: instance)
         if let reason = twitchPreparationFailureReason(
             step: .playbackAccess, httpStatus: answer.status, accessReached: true)
         {
@@ -272,8 +274,8 @@ public actor TwitchPlayback {
         }
     }
 
-    private func send(_ request: TwitchRequest) async throws(FeedRefusal) -> TwitchAnswer {
-        do { return try await exchange.send(request) } catch {
+    private func send(_ request: TwitchRequest, instance: String) async throws(FeedRefusal) -> TwitchAnswer {
+        do { return try await exchange(instance).send(request) } catch {
             throw refusal(TwitchAccessRefusal(.networkFailed, transport: error.transport))
         }
     }

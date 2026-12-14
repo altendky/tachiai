@@ -111,7 +111,14 @@ public actor TwitchAccount {
     private var checking: Asker?
     /// That check has begun a refresh, which nothing but a Forget stops, and
     /// what gives back the background time it was begun with.
-    private var finishing = false
+    private var finishing = false {
+        didSet {
+            guard !finishing else { return }
+            afterRefresh.forEach { $0.resume() }
+            afterRefresh = []
+        }
+    }
+    private var afterRefresh: [CheckedContinuation<Void, Never>] = []
     private var giveBack: (@Sendable () async -> Void)?
     /// The request of the check under way.
     private var request: Task<TwitchAnswer, any Error>?
@@ -191,6 +198,11 @@ public actor TwitchAccount {
         while forgets > 0 { await withCheckedContinuation { afterForgets.append($0) } }
     }
 
+    /// Waits for a refresh that has begun, and for nothing else.
+    func refreshed() async {
+        while finishing { await withCheckedContinuation { afterRefresh.append($0) } }
+    }
+
     // MARK: The app's foreground
 
     func setForeground(_ value: Bool) {
@@ -243,6 +255,28 @@ public actor TwitchAccount {
     /// Validates the saved pair with Twitch, refreshing it when it has to be.
     func validate() async -> TwitchSessionOutcome {
         await asking { account, asker in await account.check(unauthorized: false, asker) }
+    }
+
+    /// Whether Twitch answers for the account on the route its instance has
+    /// now. This asks Twitch to validate the pair and changes nothing: one that
+    /// has to be refreshed waits for its next use.
+    func startup() async -> AttemptOutcome {
+        await asking { account, asker in
+            let outcome = await account.check(unauthorized: false, refreshes: false, asker)
+            switch outcome.state {
+            case .connected: return .admitted
+            case .missing, .reconnectRequired, .unverified: return .requiresMutation
+            case .paused, .superseded:
+                return .rejected(rejection: StartupRejection(reason: .cancelled, transport: nil))
+            default:
+                return .rejected(
+                    rejection: providerStartupRejection(
+                        read: StartupRead(
+                            transport: account.transport.map { transportRecordEvidence(record: $0) },
+                            failure: twitchStartupReadFailure(state: outcome.state, failure: outcome.failure),
+                            httpStatusSeen: false, cleanupConfirmed: true)))
+            }
+        }
     }
 
     /// The account as its last check left it while that still holds, else as
@@ -305,11 +339,13 @@ public actor TwitchAccount {
     /// record between these steps: it holds the core's lock throughout. A
     /// check asked for before a Forget, whose turn comes after it was
     /// accepted, sends nothing, and neither does one nobody waits for.
-    private func check(unauthorized: Bool, _ asker: Asker) async -> TwitchSessionOutcome {
+    private func check(
+        unauthorized: Bool, refreshes: Bool = true, _ asker: Asker
+    ) async -> TwitchSessionOutcome {
         guard revision == asker.revision, !asker.gone else { return TwitchSessionOutcome(state: .superseded, failure: nil) }
         checking = asker
         transport = nil
-        let outcome = await checked(unauthorized: unauthorized, asker)
+        let outcome = await checked(unauthorized: unauthorized, refreshes: refreshes, asker)
         checking = nil
         finishing = false
         await giveBack?()
@@ -318,11 +354,11 @@ public actor TwitchAccount {
         return outcome
     }
 
-    private func checked(unauthorized: Bool, _ asker: Asker) async -> TwitchSessionOutcome {
+    private func checked(unauthorized: Bool, refreshes: Bool, _ asker: Asker) async -> TwitchSessionOutcome {
         var check = Check(asker: asker)
         var event = TwitchUpkeepEvent.start(
             at: moment(check),
-            operation: .check(unauthorized: unauthorized, allowRefresh: true))
+            operation: .check(unauthorized: unauthorized, allowRefresh: refreshes))
         while true {
             let applied = twitchUpkeepApply(state: check.state, events: [event])
             check.state = applied.state

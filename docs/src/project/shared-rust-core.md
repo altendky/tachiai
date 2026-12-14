@@ -841,7 +841,7 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | A feed moving to another route (#1381) | `route_feed_moving` | `ViewerRouteRun.moving`; the browser's `RouteRuns` feed view (`route-engine-host.ts`) |
 | Desktop transport evidence (D6) | `chromium_transport_evidence` | — |
 | Android transport evidence | `transport_error_record`, `transport_record_evidence`, `route_connect_answer`, `routed_request_failure` | `providerTransportEvidence`, `RoutedHttpsConnection`'s failure record; the platform's exception classes stay a native mapping to `TransportExceptionKind` |
-| Apple transport evidence (#1651) | `url_error_kind`, `url_session_call_phase` | `RequestEvidence.swift`, which passes a `URLSession` error's code and which times its metrics have |
+| Apple transport evidence (#1651) | `url_error_kind`, `url_session_call_phase`, `url_session_connect_status` (#1640) | `RequestEvidence.swift`, which passes a `URLSession` error's code and which times its metrics have |
 | A routed request's own rules | `routed_connection_limits`, `routed_timeout_ms`, `routed_request_header_valid`, `routed_request_method` | `RoutedHttpsConnection` |
 | Route host allowlists | `route_purpose_hosts`, `route_provider_hosts`, `route_host_list_valid`, `route_host_match` | `RoutePurpose.allowedHosts`; the Go route bridge keeps its own matcher (`internal/hostmatch`), tested against the same vectors in `conformance/routes` |
 | Startup stops (R2) | `route_startup_terminal_phase`, `route_startup_stop_replaces` | `ProviderRouteStartup`'s stops after the engine dropped its scope |

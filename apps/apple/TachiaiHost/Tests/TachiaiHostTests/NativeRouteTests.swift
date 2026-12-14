@@ -16,9 +16,9 @@ final class NativeRouteTests: XCTestCase {
     private var host: String { get throws { try XCTUnwrap(routePurposeHosts(purpose: .twitchCatalog).first { !$0.contains("*") }) } }
 
     /// Whether a request through the route got an answer.
-    private func answered(_ open: OpenRoute, _ host: String) async -> Bool {
+    private func answered(_ proxy: ProxyConfiguration, _ host: String) async -> Bool {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.proxyConfigurations = [open.proxy]
+        configuration.proxyConfigurations = [proxy]
         configuration.timeoutIntervalForRequest = 5
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
@@ -30,16 +30,19 @@ final class NativeRouteTests: XCTestCase {
         defer { peer.stop() }
         let host = try host
         let open = try await owner.open(try route(configuration(port)), for: .twitchCatalog)
-        var got = await answered(open, host)
+        let proxy = try open.proxy()
+        var got = await answered(proxy, host)
         XCTAssertFalse(got)
         XCTAssertEqual(Set(peer.take()), ["\(host):443"])
         // A host the purpose does not have never reaches the peer.
-        got = await answered(open, "route-test.invalid")
+        got = await answered(proxy, "route-test.invalid")
         XCTAssertFalse(got)
         XCTAssertEqual(peer.take(), [])
-        // Once the route is closed, its requests fail and go nowhere.
+        // Once the route is closed, it is given to no session, and one that
+        // has it fails and goes nowhere.
         try await open.close()
-        got = await answered(open, host)
+        XCTAssertThrowsError(try open.proxy())
+        got = await answered(proxy, host)
         XCTAssertFalse(got)
         XCTAssertEqual(peer.take(), [])
     }
@@ -63,7 +66,7 @@ final class NativeRouteTests: XCTestCase {
         let owner = RouteEngineOwner(bridge: NativeRoutes(), idle: .milliseconds(50), log: log.add)
         for start in 0..<2 {
             let open = try await owner.open(route, for: .twitchCatalog)
-            let got = await answered(open, host)
+            let got = await answered(try open.proxy(), host)
             XCTAssertFalse(got)
             XCTAssertGreaterThan(peer.take(), 0)
             try await open.close()
@@ -75,6 +78,114 @@ final class NativeRouteTests: XCTestCase {
             try await Task.sleep(for: .seconds(6))
             XCTAssertEqual(peer.take(), 0, "the engine stopped")
         }
+    }
+
+    /// Each way its route fails a request: all of them fail before the provider
+    /// is asked. When the peer is to blame, the evidence says so, which lets a
+    /// feed move to the next route.
+    func testEachFailureOfARoutesPeerFailsItsRequest() async throws {
+        let allowed = try host
+        for (name, behaviour, target, moves) in [
+            ("refused by the peer", PeerProxy.Behaviour.refuses, allowed, true),
+            ("not the purpose's host", .refuses, "route-test.invalid", false), ("never answered", .keepsSilent, allowed, true),
+        ] {
+            let peer = try PeerProxy(.http, behaviour)
+            let port = try await peer.start()
+            defer { peer.stop() }
+            let open = try await owner.open(try route("http://viewer:test-secret@127.0.0.1:\(port)"), for: .twitchCatalog)
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.proxyConfigurations = [try open.proxy()]
+            configuration.timeoutIntervalForRequest = 5
+            let session = URLSession(configuration: configuration)
+            defer { session.invalidateAndCancel() }
+            let watcher = RequestWatcher()
+            do {
+                _ = try await session.data(from: URL(string: "https://\(target)/")!, delegate: watcher)
+                XCTFail("\(name): it got an answer")
+            } catch {
+                let code = try XCTUnwrap(error as? URLError, name).code.rawValue
+                let record = TransportRecord(urlError: code, metrics: watcher.metrics, bodyReadStarted: false, usingProxy: true)
+                let evidence = transportRecordEvidence(record: record)
+                print("ROUTE FAILURE \(name): \(code) \(evidence.failure) \(evidence.phase)")
+                if moves { XCTAssertTrue(routeTransportRetryable(evidence: evidence), name) }
+            }
+            try await open.close()
+        }
+    }
+
+    // MARK: A live feed
+
+    /// Plays a live stream through the app's gateway and a route whose peer
+    /// relays to the stream on this device.
+    @MainActor
+    private func live(_ relaying: (UInt16) throws -> PeerProxy) async throws -> (AVFeedPlayer, LiveServer, PeerProxy, OpenRoute) {
+        let server = try LiveServer()
+        let source = try await server.start()
+        let peer = try relaying(UInt16(try XCTUnwrap(source.port)))
+        let port = try await peer.start()
+        let configuration = "http://viewer:test-secret@127.0.0.1:\(port)"
+        let host = try XCTUnwrap(routePurposeHosts(purpose: .playback).first { $0.contains("*") })
+            .replacingOccurrences(of: "*", with: "route-test")
+        let open = try await owner.open(try route(configuration), for: .playback)
+        let proxy = try open.proxy()
+        let address = URL(string: "http://\(host):443/live.m3u8")!
+        try await ask(address, proxy)
+        let gateway = LiveGateway(
+            address, configure: { $0.proxyConfigurations = [proxy] }
+        ) { address, _ in address.host == host }
+        let player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway), joint: nil)
+        try await wait("ready", player) { $0.reading.sample?.ready == true }
+        XCTAssertTrue(player.setPlaying(true))
+        try await wait("playing", player) { $0.reading.sample?.playing == true }
+        XCTAssertNil(player.failure)
+        XCTAssertEqual(Set(peer.take()), ["\(host):443"])
+        return (player, server, peer, open)
+    }
+
+    /// The stream is asked for in plain HTTP, since its server has no
+    /// certificate for the host.
+    @MainActor
+    private func ask(_ address: URL, _ proxy: ProxyConfiguration) async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.proxyConfigurations = [proxy]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        _ = try await session.data(from: address)
+    }
+
+    @MainActor
+    private func wait(_ what: String, _ player: AVFeedPlayer, _ condition: (AVFeedPlayer) -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(60)
+        while !condition(player) {
+            guard ContinuousClock.now < end, player.failure == nil else {
+                XCTFail("It never was \(what): \(String(describing: player.failure?.reason))")
+                throw CancellationError()
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    @MainActor
+    func testAClosedRouteEndsItsFeedAndAsksNoOneAgain() async throws {
+        let (player, server, peer, open) = try await live { try PeerProxy(.http, .relays(to: $0)) }
+        defer { server.stop() }
+        defer { peer.stop() }
+        try await open.close()
+        try await Task.sleep(for: .milliseconds(200))
+        _ = peer.take()
+        try await wait("failed", player) { $0.failure != nil }
+        XCTAssertEqual(peer.take(), [])
+        XCTAssertTrue(player.close())
+    }
+
+    @MainActor
+    func testAPeerThatIsGoneEndsTheFeed() async throws {
+        let (player, server, peer, open) = try await live { try PeerProxy(.http, .relays(to: $0)) }
+        defer { server.stop() }
+        peer.stop()
+        try await wait("failed", player) { $0.failure != nil }
+        XCTAssertTrue(player.close())
+        try await open.close()
     }
 }
 
@@ -129,18 +240,29 @@ private final class HandshakePeer: @unchecked Sendable {
     }
 }
 
-/// A proxy that writes down where it was asked to connect, and refuses.
+/// A proxy that writes down where it was asked to connect, and refuses unless
+/// it is told otherwise.
 private final class PeerProxy: @unchecked Sendable {
     enum Kind { case http, socks5 }
+    /// What the HTTP one does with a request to connect.
+    enum Behaviour: Sendable {
+        case refuses
+        case keepsSilent
+        /// Connects to this port of the device instead.
+        case relays(to: UInt16)
+    }
 
     private let kind: Kind
+    private let behaviour: Behaviour
     private let listener: NWListener
     private let queue = DispatchQueue(label: "peer-proxy")
     private let lock = NSLock()
     private var asked: [String] = []
+    private var connections: [NWConnection] = []
 
-    init(_ kind: Kind) throws {
+    init(_ kind: Kind, _ behaviour: Behaviour = .refuses) throws {
         self.kind = kind
+        self.behaviour = behaviour
         let parameters = NWParameters.tcp
         parameters.requiredInterfaceType = .loopback
         listener = try NWListener(using: parameters)
@@ -148,6 +270,7 @@ private final class PeerProxy: @unchecked Sendable {
 
     func start() async throws -> UInt16 {
         listener.newConnectionHandler = { [self] connection in
+            keep(connection)
             connection.start(queue: queue)
             switch kind {
             case .http: http(connection, Data())
@@ -157,7 +280,33 @@ private final class PeerProxy: @unchecked Sendable {
         return try await listener.started()
     }
 
-    func stop() { listener.cancel() }
+    /// Ends it with everything it relays.
+    func stop() {
+        listener.cancel()
+        lock.withLock {
+            connections.forEach { $0.cancel() }
+            connections = []
+        }
+    }
+
+    private func keep(_ connection: NWConnection) { lock.withLock { connections.append(connection) } }
+
+    private func relay(_ connection: NWConnection, to port: UInt16) {
+        let target = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+        keep(target)
+        target.start(queue: queue)
+        connection.send(content: Data("HTTP/1.1 200 OK\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+        pass(from: connection, to: target)
+        pass(from: target, to: connection)
+    }
+
+    private func pass(from source: NWConnection, to target: NWConnection) {
+        source.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [self] data, _, done, error in
+            let ends = done || error != nil
+            target.send(content: data, isComplete: ends, completion: .contentProcessed { _ in })
+            if !ends { pass(from: source, to: target) }
+        }
+    }
 
     /// Where it was asked to connect since the last look.
     func take() -> [String] {
@@ -180,9 +329,16 @@ private final class PeerProxy: @unchecked Sendable {
                 return
             }
             let words = String(decoding: received, as: UTF8.self).split(separator: " ")
-            refuse(
-                connection, words.first == "CONNECT" ? String(words[1]) : "another request",
-                Data("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".utf8))
+            let target = words.first == "CONNECT" ? String(words[1]) : "another request"
+            switch behaviour {
+            case .refuses:
+                refuse(connection, target, Data("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".utf8))
+            case .keepsSilent:
+                lock.withLock { asked.append(target) }
+            case .relays(let port):
+                lock.withLock { asked.append(target) }
+                relay(connection, to: port)
+            }
         }
     }
 

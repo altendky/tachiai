@@ -531,10 +531,16 @@ final class TwitchAccountTests: XCTestCase {
                 XCTAssertEqual(background.begun, 1)
                 XCTAssertEqual(background.ended, 0)
                 if leaves { await app.accounts.setForeground(false) } else { check.cancel() }
+                let refreshed = Task {
+                    await app.accounts.refreshed()
+                    return background.ended
+                }
                 try await Task.sleep(for: .milliseconds(20))
                 XCTAssertEqual(background.ended, 0)
                 await server.release()
                 _ = await check.value
+                let ended = await refreshed.value
+                XCTAssertEqual(ended, 1, "it waited for the refresh")
                 XCTAssertEqual(background.ended, 1)
 
                 let relaunched = await launch(server)

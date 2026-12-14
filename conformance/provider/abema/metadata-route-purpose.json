@@ -1,0 +1,97 @@
+{
+  "function": "abema_metadata_route_purpose",
+  "description": "The route purpose of each ABEMA read (Android's AndroidAbemaMetadataRuntime).",
+  "cases": [
+    {
+      "name": "guestOnly",
+      "input": {
+        "operation": "guestOnly"
+      },
+      "expected": "abemaGuest"
+    },
+    {
+      "name": "verifyProfile",
+      "input": {
+        "operation": "verifyProfile"
+      },
+      "expected": "abemaGuestProfile"
+    },
+    {
+      "name": "prepareAccountValidation",
+      "input": {
+        "operation": "prepareAccountValidation"
+      },
+      "expected": "abemaGuestProfile"
+    },
+    {
+      "name": "verifyDeviceAuthorization",
+      "input": {
+        "operation": "verifyDeviceAuthorization"
+      },
+      "expected": "abemaGuestDeviceAuthorization"
+    },
+    {
+      "name": "prepareAccountLink",
+      "input": {
+        "operation": "prepareAccountLink"
+      },
+      "expected": "abemaGuestDeviceAuthorization"
+    },
+    {
+      "name": "observeDeviceToken",
+      "input": {
+        "operation": "observeDeviceToken"
+      },
+      "expected": "abemaGuestDeviceTokenObservation"
+    },
+    {
+      "name": "verifyEpisode",
+      "input": {
+        "operation": "verifyEpisode"
+      },
+      "expected": "abemaGuestEpisode"
+    },
+    {
+      "name": "fetchEpisode",
+      "input": {
+        "operation": "fetchEpisode"
+      },
+      "expected": "abemaGuestEpisode"
+    },
+    {
+      "name": "fetchSeries",
+      "input": {
+        "operation": "fetchSeries"
+      },
+      "expected": "abemaGuestSeries"
+    },
+    {
+      "name": "fetchSchedule",
+      "input": {
+        "operation": "fetchSchedule"
+      },
+      "expected": "abemaGuestSeries"
+    },
+    {
+      "name": "fetchSearch",
+      "input": {
+        "operation": "fetchSearch"
+      },
+      "expected": "abemaGuestSeries"
+    },
+    {
+      "name": "fetchSlot",
+      "input": {
+        "operation": "fetchSlot"
+      },
+      "expected": "abemaGuestSlot"
+    },
+    {
+      "name": "fetchReplayLengths",
+      "input": {
+        "operation": "fetchReplayLengths"
+      },
+      "expected": "abemaGuestReplayLength"
+    }
+  ]
+}

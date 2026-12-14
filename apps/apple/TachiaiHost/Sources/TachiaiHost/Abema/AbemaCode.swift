@@ -61,7 +61,8 @@ struct AbemaCode: Sendable {
 }
 
 protocol AbemaCodeSource: Sendable {
-    func code() async throws -> AbemaCode
+    /// What is not kept yet is read on `path`.
+    func code(through path: RoutePath) async throws -> AbemaCode
 }
 
 /// Reads ABEMA's public code from its address once and keeps it (Android's
@@ -74,11 +75,11 @@ struct AbemaBundles: AbemaCodeSource {
     let directory: URL
     let connection: any AbemaConnecting
 
-    func code() async throws -> AbemaCode {
+    func code(through path: RoutePath) async throws -> AbemaCode {
         let bundles = abemaPublicBundles()
         func read(_ role: String) async throws -> String {
             guard let bundle = bundles.first(where: { $0.role == role }) else { throw Refused() }
-            return String(decoding: try await file(bundle), as: UTF8.self)
+            return String(decoding: try await file(bundle, through: path), as: UTF8.self)
         }
         async let application = read("application")
         async let support = read("support")
@@ -87,14 +88,14 @@ struct AbemaBundles: AbemaCodeSource {
         return try await AbemaCode(application: application, support: support, legacy: legacy, utilities: utilities)
     }
 
-    private func file(_ bundle: AbemaPublicBundle) async throws -> Data {
+    private func file(_ bundle: AbemaPublicBundle, through path: RoutePath) async throws -> Data {
         let kept = directory.appending(path: "application-\(bundle.sha256).js")
         if let file = try? Data(contentsOf: kept), Self.known(file, bundle) { return file }
         let limits = abemaPublicBundleLimits()
         let answer = try await connection.get(
             AbemaPublicRequest(
                 url: bundle.url, accept: "application/javascript, text/javascript", timeoutMs: Int64(limits.readMs),
-                budgetMs: Int64(limits.totalMs), answerBytes: Int(limits.maximumBytes)))
+                budgetMs: Int64(limits.totalMs), answerBytes: Int(limits.maximumBytes)), through: path)
         guard
             abemaPublicBundleResponse(
                 expectedBytes: bundle.size, status: answer.status, contentType: answer.contentType,
@@ -114,7 +115,7 @@ struct AbemaBundles: AbemaCodeSource {
 /// Sends ABEMA's plain public requests, which need no guest: its channel list
 /// and its code.
 public protocol AbemaConnecting: Sendable {
-    func get(_ request: AbemaPublicRequest) async throws -> AbemaPublicAnswer
+    func get(_ request: AbemaPublicRequest, through path: RoutePath) async throws -> AbemaPublicAnswer
 }
 
 public struct AbemaPublicRequest: Equatable, Sendable {

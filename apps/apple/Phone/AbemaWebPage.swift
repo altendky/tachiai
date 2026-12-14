@@ -15,7 +15,9 @@ extension AbemaHelper {
 
 /// Opens ABEMA's pages in web views of their own.
 struct AbemaWebPages: AbemaPages {
-    func open(_ contents: AbemaPageContents) async throws -> any AbemaPage { try await AbemaWebPage(contents) }
+    func open(_ contents: AbemaPageContents, through path: RoutePath) async throws -> any AbemaPage {
+        try await AbemaWebPage(contents, path)
+    }
 }
 
 /// A page that shows nothing, keeps nothing and loads no other page. Its
@@ -32,7 +34,7 @@ private final class AbemaWebPage: NSObject, AbemaPage {
     private var opened = false
     private var started = false
 
-    init(_ contents: AbemaPageContents) throws {
+    init(_ contents: AbemaPageContents, _ path: RoutePath) throws {
         guard let address = URL(string: contents.address), !contents.policy.contains("\""),
             let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
         else { throw Unavailable() }
@@ -41,7 +43,10 @@ private final class AbemaWebPage: NSObject, AbemaPage {
         self.address = address
         super.init()
         let settings = WKWebViewConfiguration()
-        settings.websiteDataStore = .nonPersistent()
+        let store = WKWebsiteDataStore.nonPersistent()
+        // Before anything loads. A closed route throws.
+        store.proxyConfigurations = try path.proxies()
+        settings.websiteDataStore = store
         settings.mediaTypesRequiringUserActionForPlayback = .all
         settings.preferences.javaScriptCanOpenWindowsAutomatically = false
         for script in contents.scripts {

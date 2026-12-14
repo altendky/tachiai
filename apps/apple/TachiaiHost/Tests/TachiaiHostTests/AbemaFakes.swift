@@ -9,9 +9,22 @@ extension ProviderPages {
     }
 }
 
+extension ProviderRoutes {
+    /// Nothing is saved there, so every provider uses the device's own
+    /// connection.
+    static let unused = ProviderRoutes(
+        records: RecordStore(
+            directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), keys: FakeKeys()),
+        bridge: FakeRouteBridge())
+
+    init(records: RecordStore, bridge: FakeRouteBridge) {
+        self.init(records: records, owner: RouteEngineOwner(bridge: bridge, idle: .seconds(60)) { _ in })
+    }
+}
+
 extension AbemaParts {
     /// For tests that reach no ABEMA list.
-    static let unused = FakeAbema().parts
+    static let unused = FakeAbema().parts(.unused)
 }
 
 /// ABEMA's guests and public answers. Its pages answer as Android's page
@@ -38,13 +51,15 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
     private(set) var asked: [String] = []
     private(set) var publicRequests: [AbemaPublicRequest] = []
     private(set) var selected: [String] = []
+    /// The path of each page, public request and reading of the code.
+    private(set) var paths: [RoutePath] = []
 
-    nonisolated var parts: AbemaParts {
+    nonisolated func parts(_ routes: ProviderRoutes) -> AbemaParts {
         AbemaParts(
             helper: AbemaHelper(
                 control: "control __ABEMA_REQUEST_MS__ __DASH_MANIFEST_BYTES__",
                 initialize: "start('__NONCE__', '__OPERATION__'__ACCOUNT_ARGUMENT__)", playback: "playback __ABEMA_REQUEST_MS__"),
-            code: self, pages: self, connection: self)
+            code: self, pages: self, connection: self, routes: routes)
     }
 
     func set(_ request: AbemaRequest, _ body: String) { answer(abemaRequestUrl(request: request)!, .body(body)) }
@@ -58,16 +73,19 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
         channels.body = Data(#"{"channels":[\#(rows)]}"#.utf8)
     }
 
-    func code() async throws -> AbemaCode {
-        AbemaCode(application: "application", support: "support", legacy: "legacy", utilities: "utilities")
+    func code(through path: RoutePath) async throws -> AbemaCode {
+        paths.append(path)
+        return AbemaCode(application: "application", support: "support", legacy: "legacy", utilities: "utilities")
     }
 
-    func get(_ request: AbemaPublicRequest) async throws -> AbemaPublicAnswer {
+    func get(_ request: AbemaPublicRequest, through path: RoutePath) async throws -> AbemaPublicAnswer {
+        paths.append(path)
         publicRequests.append(request)
         return channels
     }
 
-    func open(_ contents: AbemaPageContents) async throws -> any AbemaPage {
+    func open(_ contents: AbemaPageContents, through path: RoutePath) async throws -> any AbemaPage {
+        paths.append(path)
         opened.append(contents)
         return Page(abema: self)
     }

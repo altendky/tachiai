@@ -26,8 +26,8 @@ final class AbemaEpisodesTests: XCTestCase {
     private func prepare(
         _ page: FakeEpisodePage, _ episode: String = episode, clock: FakeClock = FakeClock()
     ) async throws -> AbemaEpisodeSource {
-        try await AbemaEpisodes(helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, clock: clock.clock)
-            .source(episode)
+        try await AbemaEpisodes(helper: FakeAbema().parts(.unused).helper, code: FakeAbema(), pages: page, clock: clock.clock)
+            .source(episode, through: .system)
     }
 
     private func refusal(
@@ -135,9 +135,9 @@ final class AbemaEpisodesTests: XCTestCase {
         let still = FakeClock().clock
         let clock = AccountClock(
             monotonicMs: still.monotonicMs, wallMs: still.wallMs, sleep: { _ in try await Task.sleep(for: .milliseconds(1)) })
-        let episodes = AbemaEpisodes(helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, clock: clock)
+        let episodes = AbemaEpisodes(helper: FakeAbema().parts(.unused).helper, code: FakeAbema(), pages: page, clock: clock)
         let episode = Self.episode
-        let preparation = Task.detached { try await episodes.source(episode) as AbemaEpisodeSource }
+        let preparation = Task.detached { try await episodes.source(episode, through: .system) as AbemaEpisodeSource }
         await eventually { await page.asked.contains("reply") }
         preparation.cancel()
         let result = await preparation.result
@@ -152,11 +152,14 @@ final class AbemaEpisodesTests: XCTestCase {
 
     /// Nothing is saved there, so ABEMA uses the System network.
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private let bridge = FakeRouteBridge()
     private lazy var records = RecordStore(directory: directory, keys: FakeKeys())
 
     private func playback(_ page: FakeEpisodePage, _ clock: FakeClock = FakeClock()) -> AbemaPlayback {
         let abema = FakeAbema()
-        return AbemaParts(helper: abema.parts.helper, code: abema, pages: page, connection: abema).playback(records, clock.clock)
+        let routes = ProviderRoutes(records: records, bridge: bridge)
+        return AbemaParts(helper: abema.parts(routes).helper, code: abema, pages: page, connection: abema, routes: routes)
+            .playback(clock.clock)
     }
 
     private static func stream(_ kind: String, _ identity: String, _ intent: String, _ playback: PickerPlayback) -> ChosenStream {
@@ -187,12 +190,34 @@ final class AbemaEpisodesTests: XCTestCase {
         XCTAssertFalse(ended)
     }
 
-    /// The phone's own network does not stand in for a saved route.
-    func testAnEpisodeOfAProviderWithASavedRouteIsRefused() async throws {
-        defer { try? FileManager.default.removeItem(at: directory) }
+    private func choose(_ route: String) async throws {
         var registry = providerRegistryUncommittedDefault()
-        registry.instances[0].routes = [.saved(route: "11111111-1111-4111-8111-111111111111", nameSnapshot: "Home"), .system]
+        registry.instances[0].routes = [.saved(route: route, nameSnapshot: "Home"), .system]
         try await records.write(providerRegistryToJson(registry: registry), to: .providerRegistry)
+    }
+
+    func testAnEpisodeIsPreparedAndServedOnItsProvidersRoute() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let saved = try await SavedRoutes(records: records).add("Home", SavedRoutes.admit(Data(TestRoute.socks5.utf8)))
+        try await choose(XCTUnwrap(saved.last?.id))
+        let page = FakeEpisodePage(program: Self.program(), selection: Self.selection())
+        let media = try await playback(page).media(for: Self.chosen)
+        defer { media.gateway?.close() }
+        let paths = await page.paths
+        XCTAssertEqual(paths.count, 1)
+        XCTAssertNotNil(paths.first?.route)
+        XCTAssertNotNil(media.gateway)
+        XCTAssertNotNil(media.route?.path.route)
+        let holds = await media.route?.holds()
+        XCTAssertEqual(holds, true)
+        await media.route?.ended()
+        XCTAssertThrowsError(try paths.first?.proxies())
+    }
+
+    /// The phone's own network does not stand in for a route that is gone.
+    func testAnEpisodeWithoutItsProvidersRouteIsRefused() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try await choose("11111111-1111-4111-8111-111111111111")
         let page = FakeEpisodePage(program: Self.program(), selection: Self.selection())
         do {
             _ = try await playback(page).media(for: Self.chosen)
@@ -261,6 +286,7 @@ private actor FakeEpisodePage: AbemaPages, AbemaPage {
     private var replies: [String?] = []
     private var refused = false
     private(set) var opened: [AbemaPageContents] = []
+    private(set) var paths: [RoutePath] = []
     private(set) var asked: [String] = []
     private(set) var ended = 0
 
@@ -272,7 +298,8 @@ private actor FakeEpisodePage: AbemaPages, AbemaPage {
         self.http = http
     }
 
-    func open(_ contents: AbemaPageContents) async throws -> any AbemaPage {
+    func open(_ contents: AbemaPageContents, through path: RoutePath) async throws -> any AbemaPage {
+        paths.append(path)
         opened.append(contents)
         return self
     }

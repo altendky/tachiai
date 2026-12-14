@@ -8,6 +8,7 @@ import XCTest
 final class AbemaListingsTests: XCTestCase {
     private let clock = FakeClock()
     private let abema = FakeAbema()
+    private let bridge = FakeRouteBridge()
     private let instance = providerRegistryUncommittedDefault().instances[0]
     private var records: RecordStore!
     private var directory: URL!
@@ -25,7 +26,7 @@ final class AbemaListingsTests: XCTestCase {
     private func open() {
         page = ProviderPages(
             accounts: TwitchAccounts(records: records, exchange: FakeAccountServer(), clock: clock.clock), records: records,
-            api: { _ in FakeTwitch([]) }, abema: abema.parts, clock: clock.clock
+            api: { _ in FakeTwitch([]) }, abema: abema.parts(ProviderRoutes(records: records, bridge: bridge)), clock: clock.clock
         ).page(instance.id, .abema)
     }
 
@@ -255,53 +256,42 @@ final class AbemaListingsTests: XCTestCase {
 
     // MARK: Routes
 
-    private func chooseRoute() async throws {
+    private func choose(_ route: String) async throws {
         var registry = try await records.providers()
         let index = registry.instances.firstIndex { $0.id == instance.id }!
-        registry.instances[index].routes = [
-            .saved(route: "11111111-1111-4111-8111-111111111111", nameSnapshot: "Home"), .system,
-        ]
+        registry.instances[index].routes = [.saved(route: route, nameSnapshot: "Home"), .system]
         try await records.write(providerRegistryToJson(registry: registry), to: .providerRegistry)
     }
 
-    /// Nothing goes out without the route the user chose.
-    func testWithASavedRouteNothingIsAskedOfAbema() async throws {
-        try await chooseRoute()
+    /// Reads a list of each kind, and what a configured stream needs.
+    private func readEverything() async {
         await page.enter()
         await settle()
-        XCTAssertEqual(streams.shown.failure?.failure, .unsupported)
         streams.select(tab: "schedule")
         await settle()
-        XCTAssertEqual(streams.shown.failure?.failure, .unsupported)
         streams.search("sumo")
         await settle()
         await add("https://abema.tv/channels/sumo/slots/S1")
         streams.refresh(streams.rows![0].id)
         await settle()
-        let (publicRequests, opened) = (await abema.publicRequests, await abema.opened)
-        XCTAssertEqual(publicRequests, [])
-        XCTAssertEqual(opened.count, 0)
     }
 
-    func testARouteChosenDuringAReadStopsItsRequests() async throws {
-        await page.enter()
-        await settle()
-        let network = AbemaSystemNetwork(instance: instance.id, records: records, parts: abema.parts)
-        let contents = AbemaPageContents(address: "", policy: "", scripts: [], start: "", name: "")
-        let guest = try await network.open(contents)
-        _ = try await guest.call(.guest)
-        try await chooseRoute()
-        do {
-            _ = try await guest.call(.fetch(url: "", maximum: 1, timeoutMs: 1, item: false, bearer: true))
-            XCTFail("the request was sent")
-        } catch {}
-        let (asked, ended) = (await abema.asked, await abema.ended)
-        XCTAssertEqual(asked, [])
-        XCTAssertEqual(ended, 1)
-        do {
-            _ = try await network.code()
-            XCTFail("the code was read")
-        } catch {}
+    func testEveryRequestTakesTheProvidersRoute() async throws {
+        let saved = try await SavedRoutes(records: records).add("Home", SavedRoutes.admit(Data(TestRoute.socks5.utf8)))
+        try await choose(XCTUnwrap(saved.last?.id))
+        await readEverything()
+        let paths = await abema.paths
+        XCTAssertGreaterThanOrEqual(paths.count, 9)
+        XCTAssertTrue(paths.allSatisfy { $0.route != nil })
+    }
+
+    /// Nothing goes out without the route the user chose.
+    func testWithoutItsRouteNothingIsAskedOfAbema() async throws {
+        try await choose("11111111-1111-4111-8111-111111111111")
+        await readEverything()
+        XCTAssertEqual(streams.shown.failure?.failure, .temporary)
+        let paths = await abema.paths
+        XCTAssertEqual(paths.count, 0)
     }
 
     func testClosingThePageEndsTheGuest() async {

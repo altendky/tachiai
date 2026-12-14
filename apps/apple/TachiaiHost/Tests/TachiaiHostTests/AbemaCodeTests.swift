@@ -10,7 +10,7 @@ private actor Lookalikes: AbemaConnecting {
 
     private(set) var asked: [String] = []
 
-    func get(_ request: AbemaPublicRequest) async throws -> AbemaPublicAnswer {
+    func get(_ request: AbemaPublicRequest, through path: RoutePath) async throws -> AbemaPublicAnswer {
         asked.append(request.url)
         return AbemaPublicAnswer(
             status: 200, contentType: "text/javascript",
@@ -27,7 +27,7 @@ final class AbemaCodeTests: XCTestCase {
         let connection = Lookalikes()
         let bundles = AbemaBundles(directory: directory, connection: connection)
         do {
-            _ = try await bundles.code()
+            _ = try await bundles.code(through: .system)
             XCTFail("the code was used")
         } catch {}
         let asked = Set(await connection.asked)
@@ -47,7 +47,7 @@ final class AbemaCodeTests: XCTestCase {
         let connection = Lookalikes()
         let bundles = AbemaBundles(directory: directory, connection: connection)
         do {
-            _ = try await bundles.code()
+            _ = try await bundles.code(through: .system)
             XCTFail("the code was used")
         } catch {}
         let asked = await connection.asked

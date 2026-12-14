@@ -13,49 +13,46 @@ public actor AbemaPlayback {
         let timeline: String?
     }
 
-    /// One provider instance's.
-    private let episodes: @Sendable (String) -> AbemaEpisodes
-    private let records: RecordStore
+    private let episodes: AbemaEpisodes
+    private let routes: ProviderRoutes
     private let clock: AccountClock
     /// The newest preparation of each episode.
     private var prepared: [String: Prepared] = [:]
 
-    init(records: RecordStore, clock: AccountClock, episodes: @escaping @Sendable (String) -> AbemaEpisodes) {
+    init(episodes: AbemaEpisodes, routes: ProviderRoutes, clock: AccountClock) {
         self.episodes = episodes
-        self.records = records
+        self.routes = routes
         self.clock = clock
     }
 
-    /// `configure` gives the gateway's requests the feed's route.
-    public func media(
-        for stream: ChosenStream, configure: @Sendable (URLSessionConfiguration) -> Void = { _ in }
-    ) async throws(FeedRefusal) -> FeedMedia {
+    /// The preparation, the playlists, the segments and the key all use the
+    /// provider's route until the feed is closed.
+    public func media(for stream: ChosenStream) async throws(FeedRefusal) -> FeedMedia {
         // ABEMA's channels and broadcasts do not play here yet (#1646).
         guard case .abemaEpisode = stream.feed.playback else { throw FeedRefusal(.unsupportedMedia) }
         let episode = stream.feed.resource.identity
-        try await requireSystemNetwork(stream.instance)
-        let atMs = clock.wallMs()
-        let source = try await episodes(stream.instance).source(episode)
-        // The provider's route may have changed meanwhile.
-        try await requireSystemNetwork(stream.instance)
-        guard let address = URL(string: source.address) else { throw FeedRefusal(.preparationFailed) }
-        prepared[episode] = Prepared(atMs: atMs, expiresAtMs: source.expiresAtMs, timeline: source.timeline)
-        let playlist = source.address
-        let gateway = LiveGateway(address, kind: .replay, keys: .aes128, configure: configure) { url, _ in
-            abemaHlsRequestVerdict(url: url.absoluteString, playlist: playlist) == .allowed
-        }
-        guard let local = try? await gateway.start() else { throw FeedRefusal(.playerFailed) }
-        return FeedMedia(address: local, kind: .replay, gateway: gateway)
+        return try await routes.playback(
+            stream.instance, service: .abema,
+            prepare: { path async throws(FeedRefusal) in
+                let atMs = clock.wallMs()
+                let source = try await episodes.source(episode, through: path)
+                guard let address = URL(string: source.address) else { throw FeedRefusal(.preparationFailed) }
+                await remember(episode, Prepared(atMs: atMs, expiresAtMs: source.expiresAtMs, timeline: source.timeline))
+                return FeedMedia(address: address, kind: .replay)
+            },
+            serve: { media, path async throws(FeedRefusal) in
+                let playlist = media.address.absoluteString
+                // A closed route has no proxies; its feed is not served.
+                guard let proxies = try? path.proxies() else { throw ProviderRoutes.refusal(.abema, nil) }
+                let gateway = LiveGateway(
+                    media.address, kind: .replay, keys: .aes128, configure: { $0.proxyConfigurations = proxies }
+                ) { url, _ in abemaHlsRequestVerdict(url: url.absoluteString, playlist: playlist) == .allowed }
+                guard let local = try? await gateway.start() else { throw FeedRefusal(.playerFailed) }
+                return FeedMedia(address: local, kind: .replay, gateway: gateway)
+            })
     }
 
-    /// ABEMA's requests do not use a saved route yet (#1646). An episode of a
-    /// provider that has one is refused, not played over the phone's network.
-    private func requireSystemNetwork(_ instance: String) async throws(FeedRefusal) {
-        let route = try? await records.providers().instances.first { $0.id == instance }?.routes.first
-        if route == .system { return }
-        let named: FailureRoute? = if case .saved(_, let name?)? = route { .imported(title: name) } else { nil }
-        throw FeedRefusal(providerStartupFeedFailure(provider: .abema, startup: nil, route: named))
-    }
+    private func remember(_ episode: String, _ preparation: Prepared) { prepared[episode] = preparation }
 
     /// Whether the episode is still free, asked again while it plays.
     public func available(_ stream: ChosenStream) -> Bool {

@@ -2,8 +2,11 @@ import Foundation
 import TachiaiCore
 
 /// Reads ABEMA's lists as a guest. Each read has a page and a guest of its
-/// own, which end with it, as on Android.
+/// own, which end with it, and its provider's route for every request, as on
+/// Android.
 struct AbemaGuests: Sendable {
+    let instance: String
+    let routes: ProviderRoutes
     let helper: AbemaHelper
     let code: any AbemaCodeSource
     let pages: any AbemaPages
@@ -20,28 +23,31 @@ struct AbemaGuests: Sendable {
         else { throw CatalogRefusal(failure: .invalidInput) }
         let deadline = clock.monotonicMs() + Int64(abemaRequestLimits().metadataRunMs)
         do {
-            let nonce = (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
-            let page = try await pages.open(
-                AbemaPageContents(
-                    address: abemaMetadataRuntime().pageUrl, policy: policy,
-                    scripts: helper.scripts(try await code.code()), start: helper.start(nonce: nonce, operation: operation.page),
-                    name: "__tachiaiGuest_\(nonce)"))
-            let run = AbemaRun(
-                page: page, scope: scope, read: operation.read, admission: admission, clock: clock, deadline: deadline)
-            let ended: Result<Value, any Error>
-            do {
-                ended = .success(
-                    try await withTaskCancellationHandler {
-                        try await run.signIn()
-                        let value = try await work(run)
-                        try await run.complete()
-                        return value
-                    } onCancel: {
-                        Task { await page.close() }
-                    })
-            } catch { ended = .failure(error) }
-            await page.close()
-            return try ended.get()
+            return try await routes.through(instance, for: abemaMetadataRoutePurpose(operation: scope.operation)) { path in
+                let nonce = (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+                let page = try await pages.open(
+                    AbemaPageContents(
+                        address: abemaMetadataRuntime().pageUrl, policy: policy,
+                        scripts: helper.scripts(try await code.code(through: path)),
+                        start: helper.start(nonce: nonce, operation: operation.page),
+                        name: "__tachiaiGuest_\(nonce)"), through: path)
+                let run = AbemaRun(
+                    page: page, scope: scope, read: operation.read, admission: admission, clock: clock, deadline: deadline)
+                let ended: Result<Value, any Error>
+                do {
+                    ended = .success(
+                        try await withTaskCancellationHandler {
+                            try await run.signIn()
+                            let value = try await work(run)
+                            try await run.complete()
+                            return value
+                        } onCancel: {
+                            Task { await page.close() }
+                        })
+                } catch { ended = .failure(error) }
+                await page.close()
+                return try ended.get()
+            }
         } catch {
             throw error as? CatalogRefusal ?? CatalogRefusal(failure: .temporary)
         }

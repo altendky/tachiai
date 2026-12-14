@@ -1,16 +1,17 @@
 import Foundation
 
-/// ABEMA's public requests over the phone's own network, each on a connection
-/// of its own: no cookie, cache or redirect.
+/// ABEMA's public requests, each on a connection of its own: no cookie, cache
+/// or redirect.
 public struct AbemaConnection: AbemaConnecting {
     public init() {}
 
-    public func get(_ request: AbemaPublicRequest) async throws -> AbemaPublicAnswer {
+    public func get(_ request: AbemaPublicRequest, through path: RoutePath) async throws -> AbemaPublicAnswer {
         guard let url = URL(string: request.url), url.scheme == "https" else { throw URLError(.badURL) }
         var sent = URLRequest(url: url)
         sent.setValue(request.accept, forHTTPHeaderField: "Accept")
         let answer = try await sendOnce(
-            sent, timeoutMs: request.timeoutMs, budgetMs: request.budgetMs, answerBytes: request.answerBytes, reads: { $0 == 200 })
+            sent, through: path, timeoutMs: request.timeoutMs, budgetMs: request.budgetMs, answerBytes: request.answerBytes,
+            reads: { $0 == 200 })
         let fields = answer.response
         return AbemaPublicAnswer(
             status: Int32(fields.statusCode), contentType: fields.value(forHTTPHeaderField: "Content-Type"),

@@ -16,7 +16,8 @@ public struct AbemaPageEnded: Error {
 }
 
 public protocol AbemaPages: Sendable {
-    func open(_ contents: AbemaPageContents) async throws -> any AbemaPage
+    /// Every request of the page goes on `path`.
+    func open(_ contents: AbemaPageContents, through path: RoutePath) async throws -> any AbemaPage
 }
 
 public struct AbemaPageContents: Sendable, Redacted {
@@ -54,14 +55,6 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
     case metadata
     /// What the core refused, in the page's own words.
     case refuse(phase: String?, failure: String)
-
-    /// The page sends a request for it.
-    var sends: Bool {
-        switch self {
-        case .guest, .fetch, .token, .program, .programSource: true
-        default: false
-        }
-    }
 
     public var function: String {
         switch self {

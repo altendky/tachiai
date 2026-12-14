@@ -1010,6 +1010,7 @@ functions! {
     abema_metadata_refusal(operation, failure);
     abema_metadata_csp(scope);
     abema_injected_scripts_csp(policy);
+    abema_metadata_route_purpose(operation);
     abema_metadata_request(scope, url, main_frame, method);
     abema_metadata_admission_start(scope);
     abema_metadata_admit(scope, state, url, main_frame, method, preflight);

@@ -131,7 +131,6 @@ Android app's assets.
 | `AbemaGuests`, `AbemaRun` | One read: a page, its guest, and the core's requests and answers. The page ends with the read |
 | `AbemaBundles` | ABEMA's public code, kept in the caches and used only when its SHA-256 is the one the core knows |
 | `AbemaEpisodes` | Prepares an episode for playback, in a page of its own with Android's `native-bootstrap.js` |
-| `AbemaSystemNetwork` | Refuses every ABEMA request while its provider has a saved route, which ABEMA cannot take yet |
 | `AbemaWebPage` (`Phone/`) | The page: a `WKWebView` that shows and keeps nothing, loads no script and starts its own once its policy applies |
 
 A finished broadcast's length is read once and saved with its stream, as on
@@ -157,7 +156,7 @@ the device's VPN.
 | `RouteEngineOwner`, `OpenRoute` | The started routes, with at most one WireGuard engine for a pair of keys, and one use of a route until it is closed |
 | `RouteBridge` | What the native bridge does; `NativeRoutes` in `RouteBridge/` is the Go one |
 | `ProviderRoutes`, `RouteClaim` | The routes a provider's instances name, and one operation's claim on the route it uses |
-| `RoutedTwitch`, `RoutedFiles` | Twitch's requests and preview pictures on their provider's route |
+| `RoutedTwitch`, `RoutedFiles` | Twitch's requests and preview pictures on their provider's route. `AbemaGuests`, `AbemaListings` and `AbemaPlayback` take ABEMA's themselves |
 | `ViewerRoutes` | Tries each provider's routes before the viewer opens and carries out the core's route engine while it plays; `Playback/WatchRoutes.swift` moves the feeds |
 
 A started route is a proxy on the loopback interface with its own credentials

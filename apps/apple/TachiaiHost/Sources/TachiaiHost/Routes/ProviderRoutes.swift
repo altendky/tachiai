@@ -179,7 +179,7 @@ public struct ProviderRoutes: Sendable {
     }
     #endif
 
-    private static func refusal(_ service: FeedProvider, _ route: FailureRoute?) -> FeedRefusal {
+    static func refusal(_ service: FeedProvider, _ route: FailureRoute?) -> FeedRefusal {
         FeedRefusal(providerStartupFeedFailure(provider: service, startup: nil, route: route))
     }
 

@@ -55,7 +55,7 @@ public final class ProviderPages {
     }
 
     /// Prepares ABEMA's streams for the viewer.
-    public func abemaPlayback() -> AbemaPlayback { abema.playback(records, clock) }
+    public func abemaPlayback() -> AbemaPlayback { abema.playback(clock) }
 
     /// The Providers page (Android's `ProvidersActivity`).
     public func list() async -> ProviderList { await ProviderList(records) }
@@ -67,8 +67,8 @@ public final class ProviderPages {
         ProviderPage(
             instance: instance, account: service == .twitch ? TwitchAccountModel(instance: instance, accounts: accounts) : nil,
             records: records, lengths: lengths, wallMs: clock.wallMs
-        ) { [exchange, accounts, records, abema, clock] checksAccount in
-            guard service == .twitch else { return abema.listings(instance, records: records, clock) }
+        ) { [exchange, accounts, abema, clock] checksAccount in
+            guard service == .twitch else { return abema.listings(instance, clock) }
             return TwitchListings(
                 catalog: TwitchCatalog(
                     instance: instance, accounts: accounts, exchange: exchange(instance), checksAccount: checksAccount, wallMs: clock.wallMs),
@@ -77,36 +77,43 @@ public final class ProviderPages {
     }
 }
 
-/// How the app reaches ABEMA.
+/// How the app reaches ABEMA: on each provider instance's own route.
 public struct AbemaParts: Sendable {
     let helper: AbemaHelper
     let code: any AbemaCodeSource
     let pages: any AbemaPages
     let connection: any AbemaConnecting
+    let routes: ProviderRoutes
 
-    init(helper: AbemaHelper, code: any AbemaCodeSource, pages: any AbemaPages, connection: any AbemaConnecting) {
+    init(
+        helper: AbemaHelper, code: any AbemaCodeSource, pages: any AbemaPages, connection: any AbemaConnecting,
+        routes: ProviderRoutes
+    ) {
         self.helper = helper
         self.code = code
         self.pages = pages
         self.connection = connection
+        self.routes = routes
     }
 
     /// ABEMA's public code is kept in `directory`, in the caches.
-    public init(helper: AbemaHelper, pages: any AbemaPages, connection: any AbemaConnecting, directory: URL) {
-        self.init(helper: helper, code: AbemaBundles(directory: directory, connection: connection), pages: pages, connection: connection)
+    public init(
+        helper: AbemaHelper, pages: any AbemaPages, connection: any AbemaConnecting, directory: URL, routes: ProviderRoutes
+    ) {
+        self.init(
+            helper: helper, code: AbemaBundles(directory: directory, connection: connection), pages: pages,
+            connection: connection, routes: routes)
     }
 
-    func playback(_ records: RecordStore, _ clock: AccountClock) -> AbemaPlayback {
-        AbemaPlayback(records: records, clock: clock) { instance in
-            let system = AbemaSystemNetwork(instance: instance, records: records, parts: self)
-            return AbemaEpisodes(helper: helper, code: system, pages: system, clock: clock)
-        }
+    func playback(_ clock: AccountClock) -> AbemaPlayback {
+        AbemaPlayback(
+            episodes: AbemaEpisodes(helper: helper, code: code, pages: pages, clock: clock), routes: routes, clock: clock)
     }
 
-    func listings(_ instance: String, records: RecordStore, _ clock: AccountClock) -> AbemaListings {
-        let system = AbemaSystemNetwork(instance: instance, records: records, parts: self)
-        return AbemaListings(
-            guests: AbemaGuests(helper: helper, code: system, pages: system, clock: clock), connection: system, wallMs: clock.wallMs)
+    func listings(_ instance: String, _ clock: AccountClock) -> AbemaListings {
+        AbemaListings(
+            guests: AbemaGuests(instance: instance, routes: routes, helper: helper, code: code, pages: pages, clock: clock),
+            connection: connection, wallMs: clock.wallMs)
     }
 }
 

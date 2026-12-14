@@ -12,13 +12,24 @@ extension ProviderPages {
         let twitch = TestTwitch()
         let directory = FileManager.default.temporaryDirectory.appending(path: "test-\(UUID().uuidString)")
         let abema = TestAbema()
+        let records = RecordStore(directory: directory, keys: TestKeys())
         return ProviderPages(
-            records: RecordStore(directory: directory, keys: TestKeys()), oauth: twitch, api: twitch,
+            records: records, oauth: twitch, api: twitch,
             abema: AbemaParts(
                 helper: AbemaHelper(control: TestAbema.answers + helper.control, initialize: helper.initialize,
                     playback: TestAbema.answers + helper.playback),
-                code: abema, pages: pages, connection: abema))
+                code: abema, pages: pages, connection: abema,
+                routes: ProviderRoutes(records: records, owner: RouteEngineOwner(bridge: NoRoutes()))))
     }
+}
+
+/// UI tests use the device's own connection, or nothing.
+private struct NoRoutes: RouteBridge {
+    private struct Unavailable: Error {}
+
+    func wireGuard(_ transport: String) throws -> any RouteEngine { throw Unavailable() }
+    func httpProxy(_ transport: String, _ access: RouteAccess) throws -> any RouteListener { throw Unavailable() }
+    func socks5(_ transport: String, _ access: RouteAccess) throws -> any RouteListener { throw Unavailable() }
 }
 
 private final class TestKeys: RecordKeys, @unchecked Sendable {
@@ -122,7 +133,7 @@ private actor TestTwitch: TwitchOAuthExchange, TwitchExchange {
 
 /// The parts of ABEMA's code a guest's page uses, and ABEMA's answers.
 private struct TestAbema: AbemaCodeSource, AbemaConnecting {
-    func code() async throws -> AbemaCode {
+    func code(through path: RoutePath) async throws -> AbemaCode {
         AbemaCode(
             application: Self.chunk(
                 """
@@ -189,7 +200,7 @@ private struct TestAbema: AbemaCodeSource, AbemaConnecting {
 
     private static func chunk(_ modules: String) -> String { "window.__LOADABLE_LOADED_CHUNKS__.push([[], {\(modules)}]);" }
 
-    func get(_ request: AbemaPublicRequest) async throws -> AbemaPublicAnswer {
+    func get(_ request: AbemaPublicRequest, through path: RoutePath) async throws -> AbemaPublicAnswer {
         AbemaPublicAnswer(
             status: 200, contentType: "application/json",
             body: Data(#"{"channels":[{"id":"test-news","name":"Test news"},{"id":"test-sumo","name":"Test sumo"}]}"#.utf8))

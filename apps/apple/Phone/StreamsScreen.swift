@@ -28,7 +28,7 @@ struct StreamsScreen: View {
             records: records, routes: routes,
             abema: AbemaParts(
                 helper: .bundled, pages: AbemaWebPages(), connection: AbemaConnection(),
-                directory: .cachesDirectory.appending(path: "abema")),
+                directory: .cachesDirectory.appending(path: "abema"), routes: routes),
             background: .phone)
         if UIDevice.current.userInterfaceIdiom == .pad { pages.routes.platform = .ipad }
         return pages

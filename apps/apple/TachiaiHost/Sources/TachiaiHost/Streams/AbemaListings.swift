@@ -260,10 +260,12 @@ actor AbemaListings: StreamCatalog {
     private func channels() async throws(CatalogRefusal) -> [FindStreamsEntry] {
         do {
             let limits = abemaRequestLimits()
-            let answer = try await connection.get(
-                AbemaPublicRequest(
-                    url: abemaRequestUrl(request: .channels) ?? "", accept: "application/json", timeoutMs: Int64(limits.readMs),
-                    budgetMs: Int64(playbackLimits().catalogRequestMs), answerBytes: Int(abemaResponseLimits().responseBytes)))
+            let request = AbemaPublicRequest(
+                url: abemaRequestUrl(request: .channels) ?? "", accept: "application/json", timeoutMs: Int64(limits.readMs),
+                budgetMs: Int64(playbackLimits().catalogRequestMs), answerBytes: Int(abemaResponseLimits().responseBytes))
+            let answer = try await guests.routes.through(guests.instance, for: .abemaCatalog) { [connection] path in
+                try await connection.get(request, through: path)
+            }
             let now = wallMs()
             let retryAtMs = answer.status == 429 ? abemaRetryAtMs(retryAfter: answer.retryAfter, nowWallMs: now) : nil
             if case .failed(let failure, let retryAtMs) = abemaChannelStatusPlan(

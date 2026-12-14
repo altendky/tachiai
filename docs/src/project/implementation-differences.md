@@ -449,11 +449,10 @@ element of it. Nor does it show the app its requests: the core admits each
 checks what the page sends, and a CORS preflight is not seen. As a script the
 page loaded would not be seen either, its policy allows none
 (`abema_injected_scripts_csp`), where Android's allows the page's own files,
-which the app serves. WebKit's own user agent is used unchanged.
-
-ABEMA does not take a saved route yet: while one is chosen for the provider,
-every ABEMA request is refused ("This catalog operation is not supported."),
-where Android sends it on that route.
+which the app serves. WebKit's own user agent is used unchanged. All of a read's
+requests, the public code's included, take its provider's route
+(`abema_metadata_route_purpose`): the view's data store has the route's local
+proxy as its only way out, where Android sets the proxy of the process.
 
 It plays a feed with AVPlayer, where Android uses Media3. The core reads
 AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).
@@ -493,9 +492,7 @@ that out and plays DASH with Clear Key. ABEMA's own code chooses among those,
 and any other choice ends the preparation. The page never asks for a license:
 AVPlayer asks for the key the playlist names, through the gateway, which
 admits every address of an episode on its playlist's own host
-(`abema_hls_request_verdict`). ABEMA's requests do not use a saved route there
-yet, so an episode of a provider that has one is refused instead of played over
-the device's own network.
+(`abema_hls_request_verdict`).
 
 Twitch also offers sound alone as a quality. Media3 never plays it beside
 qualities with video, and AVPlayer might on a slow connection, so the gateway

@@ -23,7 +23,8 @@ struct AbemaEpisodes: Sendable {
     let pages: any AbemaPages
     let clock: AccountClock
 
-    func source(_ episode: String) async throws(FeedRefusal) -> AbemaEpisodeSource {
+    /// Every request goes on `path`.
+    func source(_ episode: String, through path: RoutePath) async throws(FeedRefusal) -> AbemaEpisodeSource {
         let run = AbemaBootstrapRun(episodeId: episode, channelId: nil, slotIdentity: nil, modern: false, continuous: false)
         guard let policy = abemaBootstrapCsp(run: run).flatMap({ abemaInjectedScriptsCsp(policy: $0) }),
             // The page signs its guest in by itself once it starts.
@@ -36,9 +37,9 @@ struct AbemaEpisodes: Sendable {
             let page = try await pages.open(
                 AbemaPageContents(
                     address: abemaBootstrapPageUrl(), policy: policy,
-                    scripts: helper.playbackScripts(try await code.code()),
+                    scripts: helper.playbackScripts(try await code.code(through: path)),
                     start: helper.playbackStart(nonce: nonce, episode: episode, plays: Self.plays),
-                    name: "__tachiaiNative_\(nonce)"))
+                    name: "__tachiaiNative_\(nonce)"), through: path)
             let preparation = AbemaPreparation(
                 page: AbemaPageReader(page: page, clock: clock, deadline: deadline), run: run, episode: episode)
             let ended: Result<AbemaEpisodeSource, any Error>

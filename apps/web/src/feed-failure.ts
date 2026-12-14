@@ -41,7 +41,7 @@ export function mediaGaveUpReason(core: GaveUpCore, outcome: MediaAttemptOutcome
 }
 
 export const PLAYER_FAILURE_CATEGORIES = closed<PlayerFailureCategory>()(['unspecified', 'remote', 'behindLiveWindow', 'timeout',
-  'ioUnspecified', 'ioConnectionFailed', 'ioConnectionTimeout', 'other']);
+  'ioUnspecified', 'ioConnectionFailed', 'ioConnectionTimeout', 'liveStreamMissing', 'other']);
 
 // An untrusted scheduled start within the core's bound (feed_failure_limits).
 export const scheduledStart = (value: unknown, maximum: number): number | undefined =>

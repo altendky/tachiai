@@ -65,7 +65,7 @@ final class AVFeedPlayerTests: XCTestCase {
     // MARK: Replay
 
     func testAReplayLoadsPlaysSeeksAndEnds() async throws {
-        player = AVFeedPlayer(FeedMedia(address: TestMedia.replay, kind: .replay))
+        player = AVFeedPlayer(FeedMedia(address: TestMedia.replay, kind: .replay), joint: nil)
         XCTAssertNil(sample)
         try await wait("ready while paused") { sample?.ready == true }
         log("replay ready")
@@ -106,10 +106,48 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertFalse(player.setPlaying(true))
     }
 
+    /// As the app plays replays: through the gateway, which keeps nothing.
+    func testAReplayThroughTheGateway() async throws {
+        server = try LiveServer()
+        let source = try await server.start()
+        let gateway = LiveGateway(server.recording, maxBytes: 0, live: false) { address, _ in address.host == source.host && address.port == source.port }
+        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .replay, gateway: gateway), joint: nil)
+        try await wait("ready") { sample?.ready == true && sample?.durationMs != nil }
+        log("gateway replay ready")
+        XCTAssertEqual(sample?.live, false)
+        XCTAssertEqual(Double(sample?.durationMs ?? 0), 48_000, accuracy: 500)
+        XCTAssertTrue(player.setPlaying(true))
+        try await wait("playing") { sample?.playing == true }
+        XCTAssertNotNil(player.seek(toMs: 45_000).movesToMs)
+        try await wait("playing near its end") { sample?.playing == true && sample?.positionMs ?? 0 > 45_000 }
+        try await wait("its end") { player.reading.ended }
+        XCTAssertEqual(gateway.heldBytes, 0)
+        XCTAssertNil(player.failure)
+    }
+
+    /// AVPlayer decrypts with the keys the gateway passes, also after they
+    /// change.
+    func testAnEncryptedReplayThroughTheGateway() async throws {
+        server = try LiveServer()
+        let source = try await server.start()
+        let gateway = LiveGateway(server.serveEncrypted(), maxBytes: 0, live: false, keys: .aes128) { address, request in
+            address.host == source.host && address.port == source.port && (request == .key) == address.path.hasPrefix("/key")
+        }
+        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .replay, gateway: gateway), joint: nil)
+        try await wait("ready") { sample?.ready == true && sample?.durationMs != nil }
+        XCTAssertTrue(player.setPlaying(true))
+        try await wait("playing") { sample?.playing == true && sample?.positionMs ?? 0 > 500 }
+        log("gateway encrypted replay playing")
+        XCTAssertNotNil(player.seek(toMs: 40_000).movesToMs)
+        try await wait("playing under the other key") { sample?.playing == true && sample?.positionMs ?? 0 > 41_000 }
+        XCTAssertEqual(gateway.heldBytes, 0)
+        XCTAssertNil(player.failure)
+    }
+
     func testAStreamsVariantsAreItsQualityAlternatives() async throws {
         server = try LiveServer()
         _ = try await server.start()
-        player = AVFeedPlayer(FeedMedia(address: server.variants, kind: .replay))
+        player = AVFeedPlayer(FeedMedia(address: server.variants, kind: .replay), joint: nil)
         try await wait("ready") { sample?.ready == true }
         XCTAssertTrue(player.setPlaying(true))
         try await wait("its variants and formats") {
@@ -129,7 +167,7 @@ final class AVFeedPlayerTests: XCTestCase {
 
     func testALiveStreamReadsAsTheCoreTakesIt() async throws {
         server = try LiveServer()
-        player = AVFeedPlayer(FeedMedia(address: try await server.start(), kind: .live))
+        player = AVFeedPlayer(FeedMedia(address: try await server.start(), kind: .live), joint: nil)
         try await wait("ready while paused") { sample?.ready == true && sample?.defaultPositionMs ?? 0 > 0 }
         log("live ready")
 
@@ -188,7 +226,7 @@ final class AVFeedPlayerTests: XCTestCase {
         let address = try await server.start()
         for (asked, kept) in [(1, 3), (10, 10)] as [(Int64, Int)] {
             _ = player?.close()
-            player = AVFeedPlayer(FeedMedia(address: address, kind: .live))
+            player = AVFeedPlayer(FeedMedia(address: address, kind: .live), joint: nil)
             player.player.currentItem?.configuredTimeOffsetFromLive = CMTime(value: asked, timescale: 1)
             try await wait("ready") { sample?.ready == true && sample?.durationMs != nil }
             log("live \(asked) s from its end")
@@ -198,7 +236,7 @@ final class AVFeedPlayerTests: XCTestCase {
 
     func testALiveStreamThatFinishesEnds() async throws {
         server = try LiveServer()
-        player = AVFeedPlayer(FeedMedia(address: try await server.start(), kind: .live))
+        player = AVFeedPlayer(FeedMedia(address: try await server.start(), kind: .live), joint: nil)
         try await wait("ready") { sample?.ready == true }
         XCTAssertTrue(player.setPlaying(true))
         try await wait("playing") { sample?.playing == true }
@@ -216,8 +254,8 @@ final class AVFeedPlayerTests: XCTestCase {
     func testALiveStreamThroughTheGateway() async throws {
         server = try LiveServer(longer: 17, forgets: true)
         let source = try await server.start()
-        let gateway = LiveGateway(source) { $0.host == source.host && $0.port == source.port }
-        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway))
+        let gateway = LiveGateway(source) { address, _ in address.host == source.host && address.port == source.port }
+        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway), joint: nil)
         try await wait("ready") { sample?.ready == true }
         log("gateway ready")
         XCTAssertTrue(player.setPlaying(true))
@@ -254,24 +292,43 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(began), 8)
     }
 
-    /// Android's feed does not say either that a live playlist is missing.
+    /// Says what Android's feed does when a live playlist is gone (#1639).
     func testAMissingLiveStreamThroughTheGateway() async throws {
         server = try LiveServer()
         let source = try await server.start()
         server.refuse(404)
-        let gateway = LiveGateway(source) { $0.host == source.host && $0.port == source.port }
-        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway))
+        let gateway = LiveGateway(source) { address, _ in address.host == source.host && address.port == source.port }
+        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway), joint: nil)
         let end = Date().addingTimeInterval(20)
         while player.failure == nil, Date() < end { try await Task.sleep(for: .milliseconds(100)) }
-        XCTAssertEqual(player.failure?.reason, .playerFailed)
-        XCTAssertNil(player.failure?.httpStatus)
+        let failure = try XCTUnwrap(player.failure)
+        XCTAssertEqual(
+            feedFailureText(message: feedFailureMessage(failure: failure, viewer: true, checkedAtEpochMs: nil)).render(),
+            "The stream could not be found. A live channel may be offline. HTTP 404.")
+        XCTAssertEqual(feedRecoveryAction(failure: failure), .retry)
+    }
+
+    /// AVPlayer may report its own error before anybody asks for the reason.
+    func testTheGatewaysReasonComesBeforeAVPlayersError() async throws {
+        server = try LiveServer()
+        let source = try await server.start()
+        server.refuse(403)
+        let gateway = LiveGateway(source) { address, _ in address.host == source.host && address.port == source.port }
+        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway), joint: nil)
+        let end = Date().addingTimeInterval(20)
+        while gateway.failure == nil, Date() < end { try await Task.sleep(for: .milliseconds(20)) }
+        NotificationCenter.default.post(
+            name: AVPlayerItem.failedToPlayToEndTimeNotification, object: player.player.currentItem,
+            userInfo: [AVPlayerItemFailedToPlayToEndTimeErrorKey: NSError(domain: AVFoundationErrorDomain, code: AVError.Code.unknown.rawValue)])
+        XCTAssertEqual(player.failure, try XCTUnwrap(gateway.failure))
+        XCTAssertEqual(player.failure?.httpStatus, 403)
     }
 
     // MARK: Failures
 
     private func failure(of address: URL, _ kind: FeedPlaybackKind) async throws -> FeedFailure {
         _ = player?.close()
-        player = AVFeedPlayer(FeedMedia(address: address, kind: kind))
+        player = AVFeedPlayer(FeedMedia(address: address, kind: kind), joint: nil)
         let end = Date().addingTimeInterval(30)
         while player.failure == nil, Date() < end { try await Task.sleep(for: .milliseconds(100)) }
         log("failed")

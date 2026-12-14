@@ -16,7 +16,7 @@ common Tachiai UX.
 | `Sources/`, `UITests/` | Both apps' and their UI tests' sources. The project uses these folders as they are, so adding a file needs no project edit |
 | `Phone/` | The iPhone and iPad app's screens, used the same way |
 | `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, Twitch accounts, what the screens show, and playback, with their unit tests |
-| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)); no app contains them |
+| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)). Debug builds of the iPhone app contain them for `PairStartTrial`; no other app contains any |
 | `build/core/apple/TachiaiCore` (generated) | A Swift package with the core's bindings as the module `TachiaiCore`, the Rust library they match, and the conformance vectors' texts for the host's tests |
 
 The core's `Text` is its own type. In the apps a plain `Text` is SwiftUI's, by
@@ -140,10 +140,11 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | --- | --- |
 | `FeedPlayer`, `FeedSession` | One feed's player, and the feed from its source to its player. Readings may arrive later than they are asked for, so a web view can be a player too. `AVFeedPlayer` is AVPlayer's |
 | `TwitchPlayback` | Resolves a chosen Twitch stream to its media address |
-| `LiveGateway` | In `Gateway/`: the server inside the app that AVPlayer plays a live feed from (see below) |
+| `LiveGateway` | In `Gateway/`: the server inside the app that AVPlayer plays a feed from (see below) |
 | `Watch` | The feeds from Watch until playback stops |
 | `FeedTransport` | Plays, pauses and moves the prepared feeds: skips, Live, Start over, Back to live and Timing's adjustments |
 | `PairOffset` | The pair's offset: applied, undone, restored after a retry and saved. `WatchTiming.swift` carries it out on the feeds |
+| `JointStart` | One moment for both feeds to start at, when they are told to play together |
 | `WatchedPositions` | Where each replay was left, to resume there |
 | `ViewingMemory` | Where both are kept: the app's `RecordStore` |
 | `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`, its Timing and Status panels in `ViewerTiming.swift` and `ViewerStatusPanel.swift`. `Phone/ViewerScreen.swift` measures and draws it |
@@ -155,12 +156,15 @@ without an account.
 
 A live feed is played through a `LiveGateway`, one for each feed, because
 AVPlayer gives the app no say in its requests. The gateway makes them after the
-core admitted each address, keeps the last minutes of segments in memory for
-rewinding, and serves both to AVPlayer. It listens on 127.0.0.1 only, at a
+core admitted each address, keeps the last minutes of a live feed's segments in
+memory for rewinding, and serves both to AVPlayer. It listens on 127.0.0.1 only, at a
 random port and under a random path that only AVPlayer is given, and
 `Phone-Info.plist` allows AVPlayer to load from it over HTTP
-(`NSAllowsLocalNetworking`). It serves unencrypted Twitch streams only and
-writes nothing to storage.
+(`NSAllowsLocalNetworking`). It writes nothing to storage. Twitch streams with a
+key are refused; another provider's gateway can be allowed AES-128 keys, which
+only pass through memory (`HlsKeys`). It can serve a replay too, but a Twitch
+replay is still AVPlayer's own until the core admits the hosts it plays from
+([#1658](https://github.com/altendky/tachiai/issues/1658)).
 
 AVPlayer names none of a live playlist's segments, so the times marked in a live
 feed cannot be found again in a later viewer: the offset in seconds applies
@@ -187,6 +191,20 @@ ffmpeg -f lavfi -i testsrc2=size=160x90:rate=5:duration=60 -f lavfi -i $sound:du
 
 The app's Debug builds take `-test-viewer <path>` to open the viewer on two
 copies of a replay file, which the UI test uses.
+
+`PairStartTrial` measures how far two feeds shift between being held and playing
+on, each started by itself and both by `JointStart`. It plays the replay file
+and, from `LiveServer`, a recording and a live stream over HLS, the live one also
+through the app's gateway. A start whose clocks ran before their time is marked
+`EARLY`. The tests run it briefly; with `TEST_RUNNER_PAIR_START_ROUNDS=8` in
+`xcodebuild`'s environment they also run it whole, which takes about ten minutes.
+On an iPhone, a Debug build launched with `-pair-start-trial 8` runs it, silent
+and dimmed, and leaves only numbers in `Documents/pair-start-trial.txt`, whose
+last line is "finished".
+
+`LiveClockTests` looks for jumps of a live feed's clock after its first start
+([#1653](https://github.com/altendky/tachiai/issues/1653)), which it only prints.
+It runs when `TEST_RUNNER_LIVE_CLOCK_ROUNDS` is set, for example to 6.
 
 ## Continuous integration
 

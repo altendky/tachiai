@@ -30,7 +30,7 @@ provider setup again every three seconds while it plays, and by any other
 settings read in the process (a provider page's startup, a media request's
 owner check); a stream removed from its provider's list is noticed by the same
 check. Desktop keeps its interim playback hold until it adopts the engine. The
-web viewer and Apple have no configured routes yet; the approved common UX
+web viewer and Apple give no provider a route yet; the approved common UX
 applies when they do.
 
 Android native Twitch live playback requests Twitch's low-latency playlists,
@@ -370,12 +370,14 @@ surfaces.
 ## Other implementations
 
 The iPhone/iPad app, in `apps/apple` (its `README.md` describes the parts), has
-the streams screen, the Providers list, a Twitch provider's page with its
-account, Add link and Find streams, the viewer, and the Open-source licenses pages.
-There, a listing opened from another is one more page of the system's navigation,
-so that its Back and edge swipe return to the list first, as Android's Back does. Its
-Routes button is disabled, and its menu has no Screen sharing or Developer
-tools, because those pages do not exist there yet. Providers cannot be added,
+the streams screen, the Routes page, the Providers list, a Twitch provider's
+page with its account, Add link and Find streams, the viewer, and the
+Open-source licenses pages. There, a listing opened from another is one more page
+of the system's navigation, so that its Back and edge swipe return to the list
+first, as Android's Back does. Its menu has no Screen sharing or Developer tools,
+because those pages do not exist there yet. Saved routes cannot be chosen for a
+provider yet, though the Routes page's help says they can, and every provider
+uses the System network. Providers cannot be added,
 deleted, renamed or reordered, and ABEMA's row does not open. A Twitch
 provider's page has no name editing, Connection or text settings,
 and its streams are reordered from their menu, not by dragging. Its viewer has
@@ -400,6 +402,19 @@ fails another's. On both, a sign-in whose polls cannot reach Twitch goes on
 polling at Twitch's interval for up to 30 seconds, but not past its code's
 expiry (`TwitchSignInEvent::PollUnreached`).
 
+Its routes ([#1640](https://github.com/altendky/tachiai/issues/1640)) run in the
+same Go route bridge as Android's, linked into the app. It runs WireGuard,
+SOCKS5 and HTTP CONNECT; OpenVPN and OpenConnect need native libraries that are
+not built for iOS, so the page's texts do not name them and the model refuses
+their files. One process owns the engines, where Android's playback process
+leases them from the main one. `route_engine_lease` decides when an engine is
+shared, and one nobody uses is closed after `route_engine_timings`' wait. A file
+opened or shared in another app is read in place; when that app can only hand
+over a copy, the copy is deleted once its import ends, or else when Routes opens
+or at the next launch, where Android reads a content URI and has no copy. An
+import's preview is one more page of the system's navigation, so its Back and
+edge swipe discard it and stay on Routes, as Android's system Back does.
+
 Its lists of streams come from the same requests as Android's. Each request may
 be repeated once after a service error, where Android repeats one for the whole
 list. When Twitch refuses the account's token within a list read in several
@@ -410,7 +425,7 @@ It plays a feed with AVPlayer, where Android uses Media3. The core reads
 AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).
 
 AVPlayer makes its requests itself and gives the app no say in them, where
-Media3 asks Android's own data source. So a Twitch feed goes through a
+Media3 asks Android's own data source. So a live Twitch feed goes through a
 server inside the app, `LiveGateway`, on the loopback interface
 ([#1630](https://github.com/altendky/tachiai/issues/1630)). It makes each
 request with Android's admission, limits, refused redirects, retries and
@@ -438,10 +453,31 @@ leaves it out.
 The buffer of one feed is Android's 256 MB, or a quarter of the memory iOS
 still grants the app if that is less. When iOS warns of low memory, the oldest
 half goes and the limit halves, both to no less than 32 MiB; the limit doubles
-again with every 5 minutes without another warning. A Twitch playlist that asks for a
-key, or any that names an address the gateway cannot replace, ends the feed. A replay goes through the
-gateway too, which keeps none of it
-([#1623](https://github.com/altendky/tachiai/issues/1623)).
+again with every 5 minutes without another warning.
+
+The gateway writes each playlist anew for AVPlayer, with the tags and attributes
+the core knows and with its own addresses only (`hls_replace_references`).
+Comments, unknown tags and date ranges are left out. An advertisement in the
+stream is among its segments and plays as delivered. A Twitch playlist that asks
+for a key ends the feed, and so does any that uses byte ranges, variables or
+partial segments. Separate sound or subtitles are one more playlist of the
+gateway, without rewind history. Beside separate sound or another picture, the
+variants have none either, since the sound would not reach as far back.
+
+An advertisement that the player would have to load itself (an interstitial:
+`#EXT-X-DATERANGE` with `X-ASSET-URI`, `X-ASSET-LIST` or Apple's interstitial
+or preload class) also ends a feed that goes through the gateway. The gateway does not
+serve it, and leaving it out would remove it. The viewer then says "This
+prototype cannot play the media format or provider configuration." and offers no
+Retry for that feed. On Android the same stream plays on without the
+interstitial: Media3 only loads one through its `HlsInterstitialsAdsLoader`,
+which the app does not use. No stream with interstitials has been seen yet.
+
+The gateway can serve a replay too, of which it
+keeps nothing ([#1623](https://github.com/altendky/tachiai/issues/1623)), but a
+Twitch replay is still given to AVPlayer directly, so the core admits only its
+first address: the media hosts the core admits do not cover every replay yet
+([#1658](https://github.com/altendky/tachiai/issues/1658)).
 
 Losing the device's audio is an audio session
 interruption, where Android loses audio focus. AirPlay takes the whole screen,
@@ -904,7 +940,16 @@ differ:
   HTTP 503."), as the browser's ABEMA frame already did (user decision on
   2026-12-08, [#1348](https://github.com/altendky/tachiai/issues/1348)).
   Before, Android and the browser's Twitch player reported the player
-  failure there too. Android's players take
+  failure there too. A live channel's 404, on a playlist or a segment, says
+  "The stream could not be found. A live channel may be offline. HTTP 404."
+  on Android and the iPhone (`live_stream_missing`, user decision on
+  2026-12-13, [#1639](https://github.com/altendky/tachiai/issues/1639)), as
+  ABEMA's does in the browser and the desktop app. There Twitch's still says
+  that the video player could not continue, which the decision does not cover.
+  Recovery takes it as the player failure it was before
+  (`PlayerFailureCategory::LiveStreamMissing`). A replay's 404 keeps the player
+  failure's text on Android; a Twitch replay on the iPhone shows AVPlayer's own
+  failure. Android's players take
   the rule as Media3's load error policy (`CoreMediaRetryPolicy`), which
   ends the feed itself rather than when a renderer runs out of data. The
   browser's request plugins (ABEMA's policy and Twitch's transport) retry

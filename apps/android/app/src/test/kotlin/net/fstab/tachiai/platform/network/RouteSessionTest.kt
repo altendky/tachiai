@@ -147,22 +147,21 @@ class RouteSessionTest {
         assertTrue(checkNotNull(legacy).allowedHosts.split(',').contains("gql.twitch.tv"))
     }
 
-    @Test fun onlyPlaybackRoutesAdmitTwitchStoryboardHosts() {
-        // Twitch storyboard distributions (#683): the route bridge expands this
+    @Test fun onlyPlaybackRoutesAdmitTwitchStorageHosts() {
+        // Twitch's replay storage, its video (#1658) and storyboards (#683): the route bridge expands this
         // token to `d[a-z0-9]{8,32}.cloudfront.net` only, the shape
         // TwitchSeekPreviews accepts.
-        val storyboardHosts = "d*.cloudfront.net"
+        val storageHosts = "d*.cloudfront.net"
         var granted: RouteProxySecurity? = null
         RouteSession.create(parseConnectionProfile("http://proxy.example.test:3128".toByteArray())) { _, security ->
             granted = security; FakeBackend()
         }.close()
         val hosts = checkNotNull(granted).allowedHosts.split(',')
         assertEquals(RoutePurpose.PLAYBACK.allowedHosts, granted!!.allowedHosts)
-        assertTrue(hosts.contains(storyboardHosts))
-        assertFalse(hosts.any { it.endsWith("cloudfront.net") && it != storyboardHosts &&
-            it != "dgeft87wbj63p.cloudfront.net" })
+        assertTrue(hosts.contains(storageHosts))
+        assertFalse(hosts.any { it.endsWith("cloudfront.net") && it != storageHosts })
         for (purpose in RoutePurpose.entries.filter { it != RoutePurpose.PLAYBACK })
-            assertFalse(purpose.allowedHosts.split(',').contains(storyboardHosts))
+            assertFalse(purpose.allowedHosts.split(',').contains(storageHosts))
     }
 
     @Test fun systemIsExplicitAndClosedSessionCannotFallback() {

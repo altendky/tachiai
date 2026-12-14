@@ -36,8 +36,11 @@ final class GatewayUpstreamTests: XCTestCase {
                     let path = data.flatMap { String(decoding: $0, as: UTF8.self).split(separator: " ").dropFirst().first }
                     guard let path = path.map(String.init), let answer = answers[path] else { return link.cancel() }
                     lock.withLock { paths.append(path) }
-                    link.send(content: Data(answer.text.utf8), completion: .contentProcessed { _ in
-                        if answer.closes { link.cancel() }
+                    link.send(content: Data(answer.text.utf8), completion: .contentProcessed { [self] _ in
+                        guard answer.closes else { return }
+                        // URLSession may drop bytes that a break follows at once.
+                        guard path == "/cut" else { return link.cancel() }
+                        queue.asyncAfter(deadline: .now() + 1) { link.cancel() }
                     })
                 }
             }
@@ -133,7 +136,10 @@ final class GatewayUpstreamTests: XCTestCase {
             }
             #endif
             if [nil, .tooLarge].contains(failure) || path == "elsewhere" { XCTAssertNil(evidence, path) }
-            XCTAssertEqual(evidence?.stage, evidence.map { _ in ["cut", "stalls", "stallsatonce"].contains(path) ? .requestRead : .requestOpen }, path)
+            let read = ["cut", "stalls", "stallsatonce"].contains(path)
+            XCTAssertEqual(
+                evidence?.stage, evidence.map { _ in read ? .requestRead : .requestOpen },
+                "\(path) \(String(describing: evidence))")
             if let body { XCTAssertEqual(outcome.body, body, path) }
             XCTAssertLessThan(outcome.body.count, 151, path)
             XCTAssertLessThan(Date().timeIntervalSince(began), 5, path)
@@ -159,14 +165,14 @@ final class GatewayUpstreamTests: XCTestCase {
     }
 
     /// What arrived within the same millisecond counts with the next transfer,
-    /// as in Media3's bandwidth meter.
+    /// as in Media3's bandwidth meter, or with one that ended in it.
     func testBytesOfAnInstantTransferAreKept() async throws {
         let provider = try Provider(["/": ("HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\n\r\nten bytes.", true)])
         let base = await provider.start().appending(path: "/")
         defer { provider.stop() }
         nonisolated(unsafe) var nowMs: Int64 = 5
         let upstream = GatewayUpstream(queue: queue, clock: { nowMs }) { _, _ in true }
-        for step in [0, 0, 3] as [Int64] {
+        for step in [0, 0, 3, 0] as [Int64] {
             let failure: LiveGatewayFailure? = await withCheckedContinuation { ended in
                 queue.async {
                     _ = upstream.get(base, as: .segment, measured: true) { _ in nowMs += step } done: { ended.resume(returning: $0) }
@@ -175,7 +181,7 @@ final class GatewayUpstreamTests: XCTestCase {
             XCTAssertNil(failure)
         }
         let speed = queue.sync { upstream.speed }
-        XCTAssertEqual(speed.transfers.map(\.bytes), [30])
+        XCTAssertEqual(speed.transfers.map(\.bytes), [40])
         XCTAssertEqual(speed.transfers.map(\.elapsedMs), [3])
         queue.sync { upstream.close() }
     }

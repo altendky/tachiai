@@ -5,13 +5,7 @@ import FoundationNetworking
 import TachiaiCore
 
 /// What a gateway asks a provider for.
-public enum GatewayRequest: Sendable {
-    case playlist
-    /// A segment or its initialization.
-    case segment
-    /// The key of encrypted segments: never logged, counted or kept.
-    case key
-}
+public typealias GatewayRequest = LiveGatewayRequest
 
 /// The gateway's requests to the provider, in memory only, with the core's
 /// limits for media requests. Each address is asked for only when `admit`
@@ -198,18 +192,22 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
             return RequestEvidence(httpStatus: status)
         }
         guard let code = (error as? URLError)?.code else { return nil }
+        // Apple's URLSession may hand over an answer only with its first bytes
+        // of body, so its metrics tell of one that stopped after the headers.
+        let began = transfer.metrics?.transactionMetrics.last?.responseStartDate != nil
         return RequestEvidence(
             transport: TransportRecord(
                 urlError: (transfer.late ? .timedOut : code).rawValue, metrics: transfer.metrics,
                 bodyReadStarted: transfer.answered, localCancellation: code == .cancelled && !transfer.late),
-            stage: transfer.answered ? .requestRead : .requestOpen)
+            stage: transfer.answered || began ? .requestRead : .requestOpen)
     }
 
     private func measured() {
         measuring -= 1
         let now = nowMs
-        // Within the same millisecond they count with the next.
-        guard now > measuredSince else { return }
+        // Within the same millisecond they count with the one that ended in it,
+        // or else with the next.
+        guard now > measuredSince || speed.transfers.last?.endedMs == now else { return }
         speed = liveGatewaySpeedAdd(speed: speed, bytes: measuredBytes, elapsedMs: now - measuredSince, nowMs: now)
         measuredSince = now
         measuredBytes = 0

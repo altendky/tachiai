@@ -253,10 +253,11 @@ final class ProviderRoutesTests: XCTestCase {
             session?.prepare()
             await asked.wait()
             XCTAssertEqual(bridge.take(), ["listen socks5"])
+            // The close cancels what is asked for, which may end at once, and what
+            // the route's end says arrives with it.
+            if held { bridge.fail(["close"]) }
             XCTAssertEqual(session?.close(), true)
             if held {
-                // What the route's end says arrives with it.
-                bridge.fail(["close"])
                 let closed = session?.routeClosed
                 answer.open()
                 let confirmed = await closed?.value

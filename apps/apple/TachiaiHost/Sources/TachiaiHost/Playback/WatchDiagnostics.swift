@@ -196,6 +196,9 @@ extension Watch {
         }
     }
 
+    /// The user ended the step.
+    func dropTiming() { diagnostics?.timing = nil }
+
     /// Keeps where the feeds were sent, which is gone once they are there.
     func holdTimingTargets() {
         if let pending = transport.pendingTargets { diagnostics?.timing?.pending = pending }

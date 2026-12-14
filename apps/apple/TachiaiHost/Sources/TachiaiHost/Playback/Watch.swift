@@ -158,6 +158,10 @@ public final class Watch {
     /// changed or saved.
     var busy: Bool { transport.busy || offset?.busy == true }
 
+    /// It must be over before the feeds are moved. A building delay need not:
+    /// a move ends it.
+    var blocked: Bool { busy && buildingDelay == nil }
+
     /// A feed waits for media, also where it was just moved.
     var loading: Bool { transport.players.values.contains { $0.reading.sample?.ready == false && !$0.reading.ended } }
 
@@ -190,7 +194,7 @@ public final class Watch {
     }
 
     func canReturnToLive(_ side: FeedSide) -> Bool {
-        guard live(side), !busy, case .requested = liveCatchUpPlan(feeds: transport.samples, side: side) else { return false }
+        guard live(side), !blocked, case .requested = liveCatchUpPlan(feeds: transport.samples, side: side) else { return false }
         return true
     }
 
@@ -479,7 +483,7 @@ public final class Watch {
         let now = nowMs()
         let evidence = feed.session?.evidence
         let pair = transport.pair?.id
-        offset?.feedFailed(pair: pair)
+        offset?.feedFailed(pair: pair, building: buildingDelay != nil)
         let failed = feedFailurePlan(
             input: FeedFailurePlanInput(
                 failure: failure, retryAvailable: canRetry(side), resumed: active, closing: false, explicitPlaybackHeld: held))
@@ -651,6 +655,7 @@ public final class Watch {
         intend(false, reason)
         waiting = nil
         transport.pause()
+        followDelay()
         savePositions(force: true)
         changed?()
     }
@@ -680,8 +685,9 @@ public final class Watch {
     private func move(
         _ movement: PairMoveKind, drops cause: PairOffsetBaselineDrop?, _ action: (FeedMove) -> FeedRetryBurstAction
     ) -> FeedMove {
-        guard offset?.busy != true else { return .unavailable() }
+        guard offset?.busy != true || buildingDelay != nil else { return .unavailable() }
         let move = transport.move(movement)
+        followDelay()
         endRejoins(action(move))
         if let cause, move.moved, !move.plan.keepsOffset, let pair = transport.pair {
             offset?.note(.baselineDropped(cause: cause), pair: pair.id)
@@ -698,6 +704,7 @@ public final class Watch {
         // Nothing plays them if it fails, as after Pause.
         intend(false, .backToLive)
         transport.catchUp(side)
+        followDelay()
         if let before, transport.pair?.id == before.id, transport.pair?.dispatches != before.dispatches {
             offset?.note(.baselineDropped(cause: .backToLive), pair: before.id)
         }
@@ -722,6 +729,7 @@ public final class Watch {
         intend(false, .focusLoss)
         waiting = nil
         transport.focusLost()
+        followDelay()
         for side in selected where transport.players[side]?.reading.sample?.playRequested == true {
             fail(side, .reason(.playerFailed))
         }

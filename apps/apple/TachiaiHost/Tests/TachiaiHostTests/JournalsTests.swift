@@ -201,6 +201,18 @@ final class JournalsTests: XCTestCase {
         XCTAssertEqual(failures.map(\.timestampMs), [viewer.epochMs + viewer.nowMs])
     }
 
+    func testATimingStepThatPauseEndsIsNotRecorded() async throws {
+        let viewer = viewer()
+        for title in ["One", "Two"] {
+            viewer.player(title).reading.sample?.positionMs = 20_000
+            viewer.player(title).loadsAfterSeeks = true
+        }
+        XCTAssertEqual(viewer.model.watch.adjust(500), .requested)
+        viewer.model.watch.pause()
+        viewer.tick(after: 1_000)
+        XCTAssertNil(text(.timing))
+    }
+
     func testATimingStepThatSettlesIsNotRecorded() async throws {
         let viewer = viewer()
         for title in ["One", "Two"] { viewer.player(title).reading.sample?.positionMs = 20_000 }

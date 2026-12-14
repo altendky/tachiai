@@ -96,7 +96,7 @@ extension ViewerModel {
                 title: toggle, spoken: viewerText(line: .pairOffsetDescription(a: a, b: b, toggle: toggle)).render(),
                 state: pairOffsetToggleStateText(state: offset.state).render(), on: offset.on,
                 enabled: !watch.pairBusy && !watch.busy && offset.action != nil),
-            readback: line(pairOffsetReadbackText(lines: offset.lines, host: "")) {
+            readback: line(pairOffsetReadbackText(lines: offset.lines, host: watch.offset?.delayReason ?? "")) {
                 .pairOffsetReadbackDescription(a: a, b: b, readback: $0)
             }, offsetAction: offset.action)
     }
@@ -104,7 +104,9 @@ extension ViewerModel {
     // MARK: Pressing
 
     public func adjust(_ step: Timing.Step) {
-        if panel == .timing, !watch.pairBusy, !watch.busy {
+        if panel == .timing, watch.buildingDelay != nil {
+            _ = watch.adjust(step.deltaMs)
+        } else if panel == .timing, !watch.pairBusy, !watch.busy {
             awaited = nil
             alignment = nil
             _ = watch.adjust(step.deltaMs)

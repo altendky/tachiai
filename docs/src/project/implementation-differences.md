@@ -377,13 +377,11 @@ a listing opened from another is one more page of the system's navigation, so
 that its Back and edge swipe return to the list first, as Android's Back does.
 Its menu has no Screen sharing or Developer tools, because those pages do not
 exist there yet. ABEMA's page has no account, so it lists what a guest finds, and
-of its streams only episodes can be watched, not channels, broadcasts or an
-episode chosen from a series on the streams screen. A provider's page has no text
+of its streams only episodes can be watched, not channels or broadcasts. A provider's page has no text
 settings, because nothing there translates or reads text yet. Its viewer has
-no frame text or Setup pages, a Timing step goes back
-only as far as a live feed's history and builds no further delay, marks on a
+no frame text or Setup pages, and marks on a
 live feed are not found again by a later viewer, which applies the offset in
-seconds, and a failed feed is retried only by hand. These are temporary gaps of
+seconds. These are temporary gaps of
 an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
 differences. Stored records follow

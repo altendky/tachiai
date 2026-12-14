@@ -11,8 +11,11 @@ enum TestMedia {
 }
 
 extension LiveServer {
-    convenience init(window: Int = LiveServer.window, first: Int = 0, longer: Int? = nil, forgets: Bool = false) throws {
-        try self.init(clips: TestMedia.directory, window: window, first: first, longer: longer, forgets: forgets)
+    convenience init(
+        window: Int = LiveServer.window, first: Int = 0, longer: Int? = nil, forgets: Bool = false, loops: Bool = false
+    ) throws {
+        try self.init(
+            clips: TestMedia.directory, window: window, first: first, longer: longer, forgets: forgets, loops: loops)
     }
 
     /// A choice of two qualities: the clip, and the same test pattern four

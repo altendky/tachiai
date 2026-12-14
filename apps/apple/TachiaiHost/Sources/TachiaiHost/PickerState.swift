@@ -91,7 +91,8 @@ public struct PickerState: Equatable, Sendable {
                 guard let feed, setup.streams.indices.contains(Int(feed.stream)) else { return nil }
                 let stream = setup.streams[Int(feed.stream)]
                 guard let instance = instances.first(where: { $0.id == stream.instance }) else { return nil }
-                return ChosenStream(instance: instance.id, provider: instance.names, title: stream.displayTitle, feed: feed)
+                return ChosenStream(
+                    instance: instance.id, provider: instance.names, title: stream.displayTitle, feed: feed, id: stream.id)
             }
             (failure, chosen) = (nil, ChosenStreams(a: stream(a), b: stream(b)))
         }

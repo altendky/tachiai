@@ -59,6 +59,8 @@ public final class Watch {
         var waiting = FeedWaiting()
         /// Whether it plays once it is opened again.
         var join: RetryJoin?
+        /// Its player was asked for its quality.
+        var asksQuality = false
         /// Its player's number for the recovery.
         var number: Int64 = 0
         /// Its clock was live when it was last read.
@@ -102,6 +104,8 @@ public final class Watch {
     let offset: PairOffset?
     /// The feeds' routes; nil where they have none to move between.
     let routes: ViewerRoutes?
+    /// What quality the feeds were asked to play.
+    var qualities = FeedQualities()
     private let positions: WatchedPositions
     private var announcesResume = false
     private var gains = viewerMixGains(mix: viewerMixDefault(), paired: true)
@@ -209,6 +213,7 @@ public final class Watch {
         active = true
         intend(true, .startup)
         loadOffset()
+        loadQualities()
         positions.load { [weak self] in self?.look() }
         audio.lost = { [weak self] in self?.focusLost() }
         if let routes { Task { await startRoutes(routes) } } else { for side in selected { prepare(side) } }
@@ -235,6 +240,7 @@ public final class Watch {
         feed.resume = nil
         feed.prepared = false
         feed.reportsReady = false
+        feed.asksQuality = true
         feed.failure = nil
         feed.liveClock = nil
         feed.number = FeedNumbers.next()
@@ -262,6 +268,10 @@ public final class Watch {
         checkWaiting()
         for side in selected {
             guard let feed = feeds[side], let session = feed.session else { continue }
+            if feed.asksQuality, session.player != nil {
+                feed.asksQuality = false
+                applyQuality(side)
+            }
             let reading = session.player?.reading
             if let sample = reading?.sample { feed.liveClock = sample.live || sample.dynamic }
             if feed.prepared, feed.stream.playback == .replay, let ms = rememberedReplayPositionMs(sample: reading?.sample) {

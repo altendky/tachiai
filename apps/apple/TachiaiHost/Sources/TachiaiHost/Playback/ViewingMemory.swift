@@ -1,8 +1,9 @@
 import Foundation
 import TachiaiCore
 
-/// What one viewer remembers for the next (Android's `PairOffsetStore` and
-/// `ReplayPositionStore`): each pair's offset and where each replay was left.
+/// What one viewer remembers for the next (Android's `PairOffsetStore`,
+/// `ReplayPositionStore` and `ConfiguredSourceStore.saveQuality`): each pair's
+/// offset, where each replay was left and each stream's quality.
 /// The app's is its `RecordStore`.
 public protocol ViewingMemory: Sendable {
     /// The pair's saved offset, for its feeds as A and B.
@@ -12,6 +13,10 @@ public protocol ViewingMemory: Sendable {
     func replayPositions() async throws -> [StoredPosition]
     func save(_ positions: [StoredPosition]) async throws
     func forgetReplayPositions(_ keys: [String]) async throws
+    /// The stream's saved quality.
+    func quality(of stream: ChosenStream) async throws -> QualityDefaults
+    /// Saves one kind's, or Auto; gives what is saved then.
+    func save(_ request: QualityRequest, _ kind: QualityKind, for stream: ChosenStream) async throws -> QualityDefaults
 }
 
 /// The shared model's documents. A saved offset is the user's setting: a

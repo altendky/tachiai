@@ -10,7 +10,9 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
     public let player: AVPlayer
     public var changed: (() -> Void)?
 
-    private let item: AVPlayerItem
+    /// Another one after a change of quality.
+    private var item: AVPlayerItem
+    private let address: URL
     private let kind: FeedPlaybackKind
     private var seeks = 0
     private var ended = false
@@ -21,6 +23,9 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
     private var following: Task<Void, Never>?
     private var playedSinceSeek = true
     private var variants: [AvPlayerVariant] = []
+    /// The gateway serves another quality than the item has read.
+    private var unread = false
+    private var asked = (video: QualityRequest(track: nil), audio: QualityRequest(track: nil))
     private var loadingVariants: Task<Void, Never>?
     /// The formats of the tracks that played when they were last read.
     private var formats: (tracks: [CMPersistentTrackID], read: [AvPlayerFormat]) = ([], [])
@@ -31,8 +36,14 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
     private var starts = 0
     /// Runs while the player may not wait by itself yet after a shared start.
     private var settling: Task<Void, Never>?
+    /// While the address is opened again: what the player said before, with what
+    /// was asked of it since.
+    private var held: AvPlayerReading?
+    private var reopening: Task<Void, Never>?
+    /// Counts the quality requests.
+    private var requests = 0
     /// Whether no start is being made, so that the feed may be moved.
-    private var startOver: Bool { starting == nil && settling == nil }
+    private var startOver: Bool { starting == nil && settling == nil && held == nil }
     /// When it last started together with others, on the host's clock; none
     /// when it started by itself.
     private(set) var sharedStartS: Double?
@@ -42,12 +53,8 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
         kind = media.kind
         self.joint = joint
         gateway = media.gateway
-        item = AVPlayerItem(url: media.address)
-        if kind == .live {
-            // As on Android, the feed is not moved by itself after it waited.
-            item.automaticallyPreservesTimeOffsetFromLive = false
-            item.configuredTimeOffsetFromLive = CMTime(value: twitchLiveTargetOffsetMs(), timescale: 1000)
-        }
+        address = media.address
+        item = Self.item(media.address, media.kind)
         player = AVPlayer(playerItem: item)
         // AirPlay mirrors the whole viewer rather than taking one feed.
         player.allowsExternalPlayback = false
@@ -56,10 +63,21 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
         if let gateway { follow(gateway) }
     }
 
+    private static func item(_ address: URL, _ kind: FeedPlaybackKind) -> AVPlayerItem {
+        let item = AVPlayerItem(url: address)
+        if kind == .live {
+            // As on Android, the feed is not moved by itself after it waited.
+            item.automaticallyPreservesTimeOffsetFromLive = false
+            item.configuredTimeOffsetFromLive = CMTime(value: twitchLiveTargetOffsetMs(), timescale: 1000)
+        }
+        return item
+    }
+
     /// The player's and the item's status are read at each viewer tick; only
     /// what they do not keep is observed.
     private func observe() {
         let center = NotificationCenter.default
+        notifications.forEach(center.removeObserver)
         notifications = [
             center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) {
                 [weak self] _ in
@@ -122,13 +140,16 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
         var reading = FeedReading(
             sample: failure == nil ? avPlayerSample(reading: raw) : nil,
             aspect: size.width > 0 && size.height > 0 ? Double(size.width / size.height) : nil,
-            buffering: player.timeControlStatus == .waitingToPlayAtSpecifiedRate, ended: ended)
+            buffering: held.map { $0.control == .waitingToPlay } ?? (player.timeControlStatus == .waitingToPlayAtSpecifiedRate),
+            ended: ended)
         if reading.sample?.live == true { reading.liveSegments = gateway?.newestSegments ?? [] }
         return reading
     }
 
-    /// What AVFoundation says now.
-    var raw: AvPlayerReading {
+    /// What AVFoundation says now, or said before the address was opened again.
+    var raw: AvPlayerReading { held ?? current }
+
+    private var current: AvPlayerReading {
         func ranges(_ values: [NSValue]) -> [AvPlayerRange] {
             values.map { AvPlayerRange(startS: $0.timeRangeValue.start.seconds, endS: $0.timeRangeValue.end.seconds) }
         }
@@ -169,7 +190,87 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
         return avPlayerQuality(
             reading: AvPlayerQualityReading(
                 playing: formats.read, variants: variants, indicatedBps: event?.indicatedBitrate,
-                observedBps: event?.observedBitrate))
+                observedBps: event?.observedBitrate, renditions: gateway?.renditions ?? [], videoRequest: asked.video,
+                audioRequest: asked.audio))
+    }
+
+    /// The gateway serves exactly the video asked for. The sound is the
+    /// stream's only one.
+    public func setQuality(video: QualityRequest, audio: QualityRequest) -> Bool {
+        guard usable else { return false }
+        asked = (video, audio)
+        requests += 1
+        let request = requests
+        gateway?.request(video) { differs in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if differs { unread = true }
+                // A newer request opens it for both.
+                if unread, request == requests { reopen() }
+            }
+        }
+        changed?()
+        return true
+    }
+
+    /// Opens the address again where the feed is, since AVPlayer reads a
+    /// replay's playlist once and keeps what it has loaded. Android's player
+    /// drops that too and loads the new quality from the same place.
+    private func reopen() {
+        guard usable, !ended else { return }
+        unread = false
+        var now = raw
+        let plays = now.control != .paused
+        endStart()
+        now.control = plays ? .waitingToPlay : .paused
+        now.likelyToKeepUp = false
+        now.seeking = true
+        held = now
+        player.pause()
+        loadingVariants?.cancel()
+        loadingFormats?.cancel()
+        (loadingVariants, loadingFormats, variants, formats) = (nil, nil, [], ([], []))
+        item = Self.item(address, kind)
+        observe()
+        player.replaceCurrentItem(with: item)
+        reopening?.cancel()
+        reopening = Task { [weak self] in await self?.settleAgain() }
+    }
+
+    /// Goes to where the feed was once the new item is ready, then on as asked.
+    private func settleAgain() async {
+        while item.status != .readyToPlay {
+            do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+            guard usable else { return }
+        }
+        var aim: Double?
+        // Nothing to return to when it had not been ready.
+        while let held, held.status == .readyToPlay, let wanted = held.currentTimeS, wanted != aim {
+            aim = wanted
+            let time = CMTime(seconds: place(of: held, at: wanted), preferredTimescale: 600_000)
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { @Sendable _ in done.resume() }
+            }
+            guard !Task.isCancelled, usable else { return }
+        }
+        let plays = held?.control != .paused
+        held = nil
+        playedSinceSeek = false
+        if plays { player.play() }
+        changed?()
+    }
+
+    /// The same moment on the new item's clock. A live one starts where its
+    /// playlist does, so the footage's dates tell, or else how far from the end
+    /// it was.
+    private func place(of held: AvPlayerReading, at timeS: Double) -> Double {
+        guard kind == .live else { return timeS }
+        let now = current
+        if let then = held.currentDateMs, let date = now.currentDateMs, let nowS = now.currentTimeS {
+            return nowS + Double(then - date) / 1000
+        }
+        guard let end = held.seekable.last?.endS, let newEnd = now.seekable.last?.endS else { return timeS }
+        return newEnd - (end - timeS)
     }
 
     private func loadVariants() {
@@ -241,7 +342,9 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
 
     public func setPlaying(_ playing: Bool) -> Bool {
         guard usable else { return false }
-        if !playing {
+        if held != nil {
+            held?.control = playing ? .waitingToPlay : .paused
+        } else if !playing {
             endStart()
             player.pause()
         } else if let joint, player.timeControlStatus == .paused {
@@ -334,6 +437,11 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
         // The sample's positions count from its window's start, so the move is
         // the same on AVPlayer's own timeline.
         let target = nowS + Double(targetMs - positionMs) / 1000
+        if held != nil {
+            held?.currentTimeS = target
+            held?.currentDateMs = now.currentDateMs.map { $0 + targetMs - positionMs }
+            return plan
+        }
         seeks += 1
         ended = false
         playedSinceSeek = false
@@ -387,6 +495,7 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
         guard !closed else { return true }
         closed = true
         following?.cancel()
+        reopening?.cancel()
         changed = nil
         notifications.forEach { NotificationCenter.default.removeObserver($0) }
         notifications = []

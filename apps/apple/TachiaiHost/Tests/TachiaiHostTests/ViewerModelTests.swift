@@ -196,12 +196,12 @@ final class ViewerModelTests: XCTestCase {
         XCTAssertTrue(viewer.model.controlsShown)
     }
 
-    func testTheMenuIsAndroidsWithoutLaterSlices() {
+    func testTheMenuIsAndroids() {
         let viewer = FakeViewer.playingPair()
         XCTAssertEqual(
             viewer.model.controls.menu.map(\.title),
             ["Start over", "Playback status", "Quality", "Portrait / stacked layout", "Swap primary feed", "Stop both"])
-        XCTAssertEqual(viewer.model.controls.menu.map(\.enabled), [true, true, false, true, true, true])
+        XCTAssertEqual(viewer.model.controls.menu.map(\.enabled), [true, true, true, true, true, true])
 
         let single = FakeViewer(a: nil, b: .twitch(title: "One"))
         XCTAssertEqual(single.model.controls.menu.map(\.title),

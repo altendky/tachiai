@@ -112,7 +112,7 @@ final class LiveServer: @unchecked Sendable {
     private func answer(_ path: String) -> Data {
         if case .refused(let status) = lock.withLock({ ending }) { return refusal(status) }
         if let other = lock.withLock({ others[path] }) { return ok(other.type, other.body) }
-        if path == "/live.m3u8" { return ok("application/vnd.apple.mpegurl", Data(playlist.utf8)) }
+        if path.hasPrefix("/live.m3u8") { return ok("application/vnd.apple.mpegurl", Data(playlist.utf8)) }
         if path == "/recording.m3u8" {
             let lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-PLAYLIST-TYPE:VOD"]
                 + segments.indices.flatMap { ["#EXTINF:1.000,", "\($0).ts"] } + ["#EXT-X-ENDLIST"]

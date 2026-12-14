@@ -379,7 +379,7 @@ because those pages do not exist there yet. ABEMA's row
 does not open, and no ABEMA instance can be added. A Twitch provider's page has no
 text settings, and its streams are reordered from their menu, not by dragging
 ([#1652](https://github.com/altendky/tachiai/issues/1652)). Its viewer has
-no frame text or Setup pages, its Quality is disabled, a Timing step goes back
+no frame text or Setup pages, a Timing step goes back
 only as far as a live feed's history and builds no further delay, marks on a
 live feed are not found again by a later viewer, which applies the offset in
 seconds, and a failed feed is retried only by hand. These are temporary gaps of
@@ -468,6 +468,14 @@ needs three things Media3 does not:
 Twitch also offers sound alone as a quality. Media3 never plays it beside
 qualities with video, and AVPlayer might on a slow connection, so the gateway
 leaves it out.
+
+AVPlayer takes limits on the quality but no exact choice. So the gateway
+gives it the chosen quality under every variant's address, and AVPlayer opens
+the gateway's address again at the same footage, since it reads a replay's
+playlist only once and keeps what it has loaded. Media3 also drops what it has
+loaded when the choice changes, and loads from the same place. The feed's
+session, route and rewind buffer stay. How long the picture stands still on a
+phone has not been compared.
 
 The buffer of one feed is Android's 256 MB, or a quarter of the memory iOS
 still grants the app if that is less. When iOS warns of low memory, the oldest

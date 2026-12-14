@@ -35,8 +35,12 @@ struct ConfiguredStreamStore: Sendable {
     let records: RecordStore
 
     init(_ instance: ProviderInstance, records: RecordStore) {
-        self.instance = instance.id
-        service = instance.service
+        self.init(instance: instance.id, service: instance.service, records: records)
+    }
+
+    init(instance: String, service: Service, records: RecordStore) {
+        self.instance = instance
+        self.service = service
         self.records = records
     }
 
@@ -47,10 +51,17 @@ struct ConfiguredStreamStore: Sendable {
     /// Makes one change the streams session asked for, and returns the saved
     /// list.
     func write(_ write: FindStreamsWrite) async throws -> StreamList {
-        try await records.update(.streamList(instance)) { [instance, service] stored in
-            let list = try Self.list(stored.get(), instance: instance, service: service)
+        try await update { list in
             let changed = try Self.change(list, write)
-            return (try streamListToJson(list: changed), changed)
+            return (changed, changed)
+        }
+    }
+
+    /// Saves what `change` makes of the list, with what else it gives.
+    func update<Given: Sendable>(_ change: @Sendable (StreamList) throws -> (StreamList, Given)) async throws -> Given {
+        try await records.update(.streamList(instance)) { [instance, service] stored in
+            let (changed, given) = try change(Self.list(stored.get(), instance: instance, service: service))
+            return (try streamListToJson(list: changed), given)
         }
     }
 

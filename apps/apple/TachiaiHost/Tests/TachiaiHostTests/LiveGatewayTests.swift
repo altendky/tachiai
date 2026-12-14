@@ -251,6 +251,79 @@ final class LiveGatewayTests: XCTestCase {
         XCTAssertNil(replay.failure)
     }
 
+    private func asks(_ height: Int64?, of gateway: LiveGateway) async -> Bool {
+        let track = gateway.renditions.map(\.track).first { $0.height == height }
+        return await withCheckedContinuation { answer in
+            gateway.request(QualityRequest(track: track)) { answer.resume(returning: $0) }
+        }
+    }
+
+    /// Whichever variant the player takes, it gets the quality asked for, live
+    /// and stored, also when it was asked for while another was on its way.
+    func testOnlyTheQualityAskedForIsServed() async throws {
+        provider.answer(
+            "/live.m3u8",
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2,RESOLUTION=640x360,CODECS=\"avc1.4D401F,mp4a.40.2\"\nhigh/index.m3u8\n"
+                + "#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=320x180,CODECS=\"avc1.4D401F,mp4a.40.2\"\nlow/index.m3u8\n")
+        for quality in ["high", "low"] {
+            provider.answer("/\(quality)/index.m3u8", playlist(from: 1, 2))
+            for number in 1...3 { provider.answer("/\(quality)/\(number).mpegts", "\(quality) \(number)") }
+        }
+        for live in [true, false] {
+            let (gateway, entry) = try await started(live: live)
+            defer { gateway.close() }
+            XCTAssertEqual(gateway.renditions, [])
+            let variants = addresses(try await get(entry).text)
+            XCTAssertEqual(gateway.renditions.map(\.track.height), [360, 180])
+            XCTAssertEqual(gateway.renditions.map(\.track.bitrateBps), [2, 1])
+            func first(_ variant: Int) async throws -> String {
+                let segment = addresses(try await get(variants[variant]).text)[0]
+                return try await get(segment).text
+            }
+            // Nothing was read yet that the player would have to read again.
+            var again = await asks(180, of: gateway)
+            XCTAssertFalse(again)
+            for variant in 0...1 {
+                let text = try await first(variant)
+                XCTAssertEqual(text, "low 1")
+            }
+            again = await asks(360, of: gateway)
+            XCTAssertTrue(again)
+            for variant in 0...1 {
+                let text = try await first(variant)
+                XCTAssertEqual(text, "high 1")
+            }
+            again = await asks(360, of: gateway)
+            XCTAssertFalse(again)
+            // Auto is each variant's own again.
+            again = await asks(nil, of: gateway)
+            XCTAssertTrue(again)
+            let own = try await [first(0), first(1)]
+            XCTAssertEqual(own, ["high 1", "low 1"])
+            XCTAssertNil(gateway.failure)
+        }
+    }
+
+    /// A stream's default is asked for before the stream names its qualities.
+    func testAQualityAskedForEarlyIsServedFromTheFirstPlaylist() async throws {
+        let track = QualityTrack(
+            kind: .video, codec: .avc, bitrateBps: 1, width: 320, height: 180, channelCount: nil, sampleRateHz: nil)
+        provider.answer(
+            "/live.m3u8",
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2,RESOLUTION=640x360,CODECS=\"avc1.4D401F\"\nhigh.m3u8\n"
+                + "#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=320x180,CODECS=\"avc1.4D401F\"\nlow.m3u8\n")
+        provider.answer("/low.m3u8", playlist(from: 1))
+        gateway.request(QualityRequest(track: track)) { XCTAssertFalse($0) }
+        _ = try await get(addresses(try await get(entry).text)[0])
+        XCTAssertFalse(provider.asked.contains("/high.m3u8"))
+        XCTAssertTrue(provider.asked.contains("/low.m3u8"))
+        // A player that opens it again does not need the provider for that.
+        provider.refuse(403)
+        let again = try await get(entry)
+        XCTAssertEqual(addresses(again.text).count, 2)
+        XCTAssertNil(gateway.failure)
+    }
+
     /// A stream that ended is the provider's own playlist, without history.
     func testTheEndIsServed() async throws {
         provider.answer("/live.m3u8", playlist(from: 1))

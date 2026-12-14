@@ -35,7 +35,7 @@ pub(crate) fn hls_lines(body: &str) -> Vec<&str> {
 /// Whether a trimmed playlist line asks for decryption: any
 /// `#EXT-X-SESSION-KEY`, or an `#EXT-X-KEY` whose attributes, trimmed, are
 /// other than `METHOD=NONE`.
-fn encrypting_line(line: &str) -> bool {
+pub(super) fn encrypting_line(line: &str) -> bool {
     line.starts_with("#EXT-X-SESSION-KEY:")
         || line
             .strip_prefix("#EXT-X-KEY:")

@@ -45,11 +45,21 @@ public actor AbemaPlayback {
                 // A closed route has no proxies; its feed is not served.
                 guard let proxies = try? path.proxies() else { throw ProviderRoutes.refusal(.abema, nil) }
                 let gateway = LiveGateway(
-                    media.address, kind: .replay, keys: .aes128, configure: { $0.proxyConfigurations = proxies }
+                    media.address, kind: .replay, keys: .aes128, configure: { $0.proxyConfigurations = proxies }, reads: Self.reads
                 ) { url, _ in abemaHlsRequestVerdict(url: url.absoluteString, playlist: playlist) == .allowed }
                 guard let local = try? await gateway.start() else { throw FeedRefusal(.playerFailed) }
                 return FeedMedia(address: local, kind: .replay, gateway: gateway)
             })
+    }
+
+    /// Told each playlist the provider sends. Only a Debug build looks at one
+    /// (#1710).
+    private static var reads: @Sendable (URL, String) -> Void {
+        #if DEBUG
+        return AbemaPlaylistNotes().read
+        #else
+        return { _, _ in }
+        #endif
     }
 
     private func remember(_ episode: String, _ preparation: Prepared) { prepared[episode] = preparation }

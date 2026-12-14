@@ -657,6 +657,7 @@ follow its buffer policy and playlist admission.
 | Buffering (#1497) | `player_buffer_policy` (media kept ahead, to start and after a rebuffer; `native_player_tuning`'s buffer durations come from it) | `NativePlaybackBudget.kt` through `native_player_tuning`; the web Twitch player and the ABEMA provider frame's player (`player-buffer.ts`, the frame receiving the policy from the app) |
 | Playlist admission (#1497) | `hls_playlist_admission` (a playlist starts `#EXTM3U` and asks for no key but `METHOD=NONE`) | `BoundedNativePlayer.kt`'s playlist parser and `NativePlaybackBudget.kt` (`unencryptedHls`); the web Twitch transport (`twitch-shaka-transport.ts`), which fails the feed with unsupported media as Android does |
 | Feed gateway (#1630, replays #1623) | `live_gateway_playlist` (a stream's qualities too; with `HlsKeys`, `hls_playlist_references` and `hls_replace_references`), `hls_key_bytes`, `live_gateway_listing`, `live_gateway_retry_ms`, `live_gateway_feed_failure` (by `LiveGatewayRequest`), `live_gateway_speed_add`, `live_gateway_peak_bit_rate`, `live_cache_available_bytes`, `LiveCacheOperation::MemoryWarning` and their records | none: Media3 asks Android's own data source; `LiveGateway.swift` on the iPhone resolves references, makes the requests and holds the segments |
+| Playlist names for a log (#1710) | `hls_key_hosts`, `hls_unused_tags` (bare host names and tag names only, never a value) | none: only the iPhone's Debug build uses them, for ABEMA (`AbemaPlaylistNotes.swift`) |
 
 ## Failure journal
 

@@ -290,6 +290,36 @@ xcrun devicectl device copy from --device <device> \
 uv run scripts/failure-diagnostics.py < failure-diagnostics.tsv
 ```
 
+### Recording ABEMA's log
+
+While an ABEMA episode opens, a Debug build also writes the server its keys
+come from and the playlist tags the app does not use, with
+[these limits](../../docs/src/project/security-and-privacy.md#abema-playlist-names-in-the-iphones-debug-log--2026-12-14):
+
+```text
+TachiaiCachedAbema KEY_HOST license.example
+TachiaiCachedAbema KEY_HOST_UNNAMED
+TachiaiCachedAbema TAG_LEFT_OUT EXT-X-CUE-OUT
+TachiaiCachedAbema TAG_REFUSED EXT-X-BYTERANGE
+```
+
+`KEY_HOST_UNNAMED` is a key without a web server that may be named, and `OTHER`
+a tag whose name does not look like one. Each line is written once each time an
+episode's feed starts.
+
+This keeps the lines of the category `abema` and nothing else of the phone's
+log. The phone must be paired and attached over USB; no tunnel is needed for the
+log. Start it before the episode and stop it with Ctrl-C (the filter is checked
+with made-up lines only, not on an iPhone yet):
+
+```sh
+ios ostrace --follow --level=default --subsystem=net.fstab.tachiai |
+  jq --unbuffered -R -c 'fromjson?
+    | select(.label.subsystem == "net.fstab.tachiai" and .label.category == "abema")
+    | {timestamp, message}' |
+  tee abema-log.jsonl
+```
+
 ## Continuous integration
 
 The `apple-device` job in `.github/workflows/ci.yml` builds the Simulator and

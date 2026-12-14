@@ -14,7 +14,7 @@ import TachiaiCore
 /// What is served, and when the feed fails, is the core's (`liveGateway…`).
 ///
 /// Only AVPlayer is given the address, whose path other apps cannot guess.
-/// Nothing is written to disk or logged. A Twitch playlist that asks for a key
+/// The gateway writes nothing to disk or to a log. A Twitch playlist that asks for a key
 /// ends the feed. Another feed may be allowed AES-128 (`HlsKeys`), whose keys
 /// pass through memory each time the player asks, and no further.
 public final class LiveGateway: @unchecked Sendable {
@@ -123,12 +123,13 @@ public final class LiveGateway: @unchecked Sendable {
     /// A gateway for another provider's stream, with that provider's rules:
     /// `admit` allows or refuses each address, which must be HTTPS besides, and
     /// `keys` says which encryption is served. `configure` gives the session of
-    /// all its requests the feed's route.
+    /// all its requests the feed's route. `reads` is told each playlist and its
+    /// address before it is judged.
     public convenience init(
         _ address: URL, kind: FeedPlaybackKind, keys: HlsKeys, configure: (URLSessionConfiguration) -> Void = { _ in },
-        admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
+        reads: @escaping @Sendable (URL, String) -> Void = { _, _ in }, admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
     ) {
-        self.init(address, maxBytes: Self.history(kind), live: kind == .live, keys: keys, configure: configure) {
+        self.init(address, maxBytes: Self.history(kind), live: kind == .live, keys: keys, configure: configure, reads: reads) {
             $0.scheme == "https" && admit($0, $1)
         }
     }

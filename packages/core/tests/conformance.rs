@@ -318,8 +318,10 @@ functions! {
     native_player_tuning();
     player_buffer_policy();
     hls_playlist_admission(text);
+    hls_key_hosts(text, address);
     hls_playlist_references(text);
     hls_replace_references(text, addresses);
+    hls_unused_tags(text, keys);
     hls_key_bytes();
     live_gateway_playlist(text, keys);
     live_gateway_listing(input);

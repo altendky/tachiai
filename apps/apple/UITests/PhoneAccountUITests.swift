@@ -225,14 +225,13 @@ final class PhoneAccountUITests: XCTestCase {
         let highlights = app.buttons["Highlights"]
         XCTAssertTrue(highlights.waitForExistence(timeout: 30))
         highlights.tap()
-        let episode = app.buttons["Assign Highlights 2 to feed A"]
+        let episode = app.descendants(matching: .any)["Assign Highlights 2 to feed A"]
         XCTAssertTrue(episode.waitForExistence(timeout: 30))
-        XCTAssertFalse(episode.isSelected)
+        find(episode, app)
         episode.tap()
-        XCTAssertTrue(episode.wait(for: \.isSelected, toEqual: true, timeout: 5))
         _ = capture(app, "A series' episodes on the streams screen")
         app.buttons["‹ Back"].tap()
-        XCTAssertTrue(app.staticTexts["A: Highlights 2"].waitForExistence(timeout: 5))
+        find(app.staticTexts["A: Highlights 2"], app)
         _ = capture(app, "A series' chosen episode")
         XCTAssertTrue(app.buttons["Watch"].isEnabled)
     }

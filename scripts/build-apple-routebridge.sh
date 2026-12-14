@@ -22,7 +22,7 @@ cd "$task_root/apps/android/routebridge"
 go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
 # The app target's deployment version (apps/apple/Tachiai.xcodeproj).
 gomobile bind -target=ios/arm64,iossimulator/arm64 -iosversion=17.0 -trimpath \
-  -o "$task_output/Routebridge.xcframework" .
+  -o "$task_output/Routebridge.xcframework" . ./resumepeer
 
 # The app bundles the tree as routebridge-licenses/, the asset path Android
 # ships; only the notices of what this build links. Tachiai's own are in the

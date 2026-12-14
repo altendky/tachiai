@@ -498,6 +498,21 @@ AVPlayer asks for the key the playlist names, through the gateway, which
 admits every address of an episode on its playlist's own host
 (`abema_hls_request_verdict`).
 
+It keeps Android's three [journals](failure-diagnostics.md) with the core's
+records, text and limits, in app-private storage that is not backed up, and
+shows them nowhere, as Android does
+([#1695](https://github.com/altendky/tachiai/issues/1695)). Less goes into them:
+
+- The failure journal has only the viewer's entries: a failed feed, the request
+  behind it, and an end of a player or route that is not confirmed. Failures of
+  accounts, lists, settings and route setup are not in it, and no entry names
+  places in the code, which an iOS error does not carry.
+- A failed connection has the core's transport category (`TRANSPORT_DNS`) also
+  when the player made the request, where Android has the media one. Only the
+  request that ended the feed is named, not one that a retry made good.
+- A player's record has no suppression reason, error code or frame counts,
+  since AVFoundation has no counterpart to Media3's.
+
 Twitch also offers sound alone as a quality. Media3 never plays it beside
 qualities with video, and AVPlayer might on a slow connection, so the gateway
 leaves it out.

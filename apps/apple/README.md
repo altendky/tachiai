@@ -188,6 +188,7 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | `PairOffset` | The pair's offset: applied, undone, restored after a retry and saved. `WatchTiming.swift` carries it out on the feeds |
 | `JointStart` | One moment for both feeds to start at, when they are told to play together |
 | `FeedRecovery`, `FeedWaiting` | A failed feed's automatic attempts, and the checks of an offline channel. `RequestEvidence` says how its request failed |
+| `WatchDiagnostics` | What the viewer adds to the [journals](#journals) |
 | `WatchedPositions` | Where each replay was left, to resume there |
 | `FeedQualities` | The quality chosen for each feed and its stream's saved default. `LiveGateway` serves exactly that one, as AVPlayer takes only limits |
 | `ViewingMemory` | Where these are kept: the app's `RecordStore` |
@@ -255,6 +256,29 @@ last line is "finished".
 `LiveClockTests` looks for jumps of a live feed's clock after its first start
 ([#1653](https://github.com/altendky/tachiai/issues/1653)), which it only prints.
 It runs when `TEST_RUNNER_LIVE_CLOCK_ROUNDS` is set, for example to 6.
+
+## Journals
+
+`TachiaiHost/Sources/TachiaiHost/Diagnostics/Journals.swift` keeps Android's
+[three journals](../../docs/src/project/failure-diagnostics.md) in
+`Library/Application Support/diagnostics`, which is not backed up:
+`failure-diagnostics.tsv`, `playback-health.tsv` and `timing-failures.tsv`. The
+core makes and bounds every record, from names of its own, counts and times, so
+none holds an address, a token, a title or text from a video.
+`Playback/WatchDiagnostics.swift` says what the viewer adds. A file that the core
+cannot read is left as it is, and a record that cannot be written changes
+nothing but a line in the device's log. No page shows or shares them.
+
+A developer reads them from a build signed for development, for example (not
+tried on an iPhone yet):
+
+```sh
+xcrun devicectl device copy from --device <device> \
+  --domain-type appDataContainer --domain-identifier <bundle identifier> \
+  --source 'Library/Application Support/diagnostics/failure-diagnostics.tsv' \
+  --destination failure-diagnostics.tsv
+uv run scripts/failure-diagnostics.py < failure-diagnostics.tsv
+```
 
 ## Continuous integration
 

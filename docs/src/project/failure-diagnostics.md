@@ -1449,6 +1449,9 @@ Do this while playback is stopped to avoid racing a writer. Clearing diagnostic
 history does not clear a playback/route failure flag, routes, authorization or
 provider data. No automatic upload or external telemetry is added.
 
+The iPhone/iPad app keeps the same journals. Its
+[README](../../../apps/apple/README.md#journals) says how to read them.
+
 ## Twitch idle maintenance admission
 
 Each Twitch media check probes the session's maintenance state before owner

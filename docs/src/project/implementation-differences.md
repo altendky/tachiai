@@ -379,8 +379,7 @@ Its menu has no Screen sharing or Developer tools, because those pages do not
 exist there yet. ABEMA's page has no account, so it lists what a guest finds, and
 of its streams only episodes can be watched, not channels, broadcasts or an
 episode chosen from a series on the streams screen. A provider's page has no text
-settings, and its streams are reordered from their menu, not by dragging
-([#1652](https://github.com/altendky/tachiai/issues/1652)). Its viewer has
+settings, because nothing there translates or reads text yet. Its viewer has
 no frame text or Setup pages, a Timing step goes back
 only as far as a live feed's history and builds no further delay, marks on a
 live feed are not found again by a later viewer, which applies the offset in
@@ -498,6 +497,22 @@ and any other choice ends the preparation. The page never asks for a license:
 AVPlayer asks for the key the playlist names, through the gateway, which
 admits every address of an episode on its playlist's own host
 (`abema_hls_request_verdict`).
+
+It keeps Android's three [journals](failure-diagnostics.md) with the core's
+records, text and limits, in app-private storage that is not backed up, and
+shows them nowhere, as Android does
+([#1695](https://github.com/altendky/tachiai/issues/1695)). Less goes into them:
+
+- The failure journal has only the viewer's entries: a failed feed, the request
+  behind it, an end of a player or route that is not confirmed, and a quality
+  default that could not be saved. Failures of accounts, lists, settings and
+  route setup are not in it, and no entry names places in the code, which an iOS
+  error does not carry.
+- A failed connection has the core's transport category (`TRANSPORT_DNS`) also
+  when the player made the request, where Android has the media one. Only the
+  request that ended the feed is named, not one that a retry made good.
+- A player's record has no suppression reason, error code or frame counts,
+  since AVFoundation has no counterpart to Media3's.
 
 Twitch also offers sound alone as a quality. Media3 never plays it beside
 qualities with video, and AVPlayer might on a slow connection, so the gateway

@@ -81,8 +81,11 @@ extension Watch {
         let request = reset ? QualityRequest(track: nil) : qualities.readback(side, kind).effective
         (qualities.saving, qualities.message) = (true, .saving)
         changed?()
-        Task { [weak self] in
-            let saved = try? await memory.save(request, kind, for: stream)
+        Task { [weak self, diagnostics, wallMs] in
+            var saved: QualityDefaults?
+            do { saved = try await memory.save(request, kind, for: stream) } catch {
+                diagnostics?.qualityNotSaved(at: wallMs(), error)
+            }
             guard let self, active else { return }
             qualities.saving = false
             if let saved {

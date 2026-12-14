@@ -44,6 +44,19 @@ final class RowDragTests: XCTestCase {
         XCTAssertEqual(last.steps, -2)
     }
 
+    func testADroppedRowIsInItsPlace() throws {
+        var drag = try drag("a")
+        drag.move(100)
+        XCTAssertFalse(drag.dropped)
+        XCTAssertEqual(drag.offset, 0)
+        drag.move(110)
+        XCTAssertEqual(drag.offset, 10)
+        drag.drop()
+        XCTAssertTrue(drag.dropped)
+        XCTAssertEqual(drag.offset, 0)
+        XCTAssertEqual(drag.order, ["b", "a", "c"])
+    }
+
     func testOnlyAKnownRowIsDragged() {
         XCTAssertNil(RowDrag("d", in: ["a", "b", "c"], heights: heights))
         XCTAssertNil(RowDrag("a", in: ["a", "d"], heights: heights))

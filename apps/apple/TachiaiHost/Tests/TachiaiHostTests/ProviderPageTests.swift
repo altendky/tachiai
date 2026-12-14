@@ -404,6 +404,10 @@ final class ProviderPageTests: XCTestCase {
         page.streams?.move(rows[1].id, by: -1)
         await settle()
         XCTAssertEqual(page.streams?.rows?.map(\.id), [rows[1].id, rows[0].id])
+        // A drag's order is saved once this returns.
+        await page.streams?.reorder(rows.map(\.id))
+        XCTAssertEqual(page.streams?.rows, rows)
+        XCTAssertEqual(page.streams?.actions, true)
     }
 
     func testAnUnreadableListIsNotChanged() async throws {

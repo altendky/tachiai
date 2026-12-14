@@ -107,6 +107,7 @@ final class FakeAudio: PlaybackAudio {
     var grants = true
     var held = false
     var lost: (() -> Void)?
+    var outputChanged: ((AudioOutputEvent) -> Void)?
 
     func acquire() -> Bool {
         held = grants

@@ -126,9 +126,13 @@ final class PhoneDelegate: NSObject, UIApplicationDelegate {
 @MainActor
 final class DeviceAudio: NSObject, PlaybackAudio {
     var lost: (() -> Void)?
+    var outputChanged: ((AudioOutputEvent) -> Void)?
 
     override init() {
         super.init()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance())
         NotificationCenter.default.addObserver(
             self, selector: #selector(interrupted), name: AVAudioSession.interruptionNotification,
             object: AVAudioSession.sharedInstance())
@@ -138,6 +142,18 @@ final class DeviceAudio: NSObject, PlaybackAudio {
         let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap { AVAudioSession.InterruptionType(rawValue: $0) }
         guard type == .began else { return }
         Task { @MainActor in lost?() }
+    }
+
+    @objc private nonisolated func routeChanged(_ note: Notification) {
+        let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt)
+            .flatMap { AVAudioSession.RouteChangeReason(rawValue: $0) }
+        let event: AudioOutputEvent
+        switch reason {
+        case .oldDeviceUnavailable: event = .lost
+        case .newDeviceAvailable: event = .connected
+        default: return
+        }
+        Task { @MainActor in outputChanged?(event) }
     }
 
     func acquire() -> Bool {

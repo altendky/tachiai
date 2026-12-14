@@ -5,6 +5,8 @@ import Foundation
 public struct RowDrag: Equatable, Sendable {
     public let id: String
     public private(set) var order: [String]
+    /// The row was dropped and is in its place; its new order is being saved.
+    public private(set) var dropped = false
     private let from: Int
     private let heights: [String: CGFloat]
     /// The row's middle when the drag began, from the top of the rows.
@@ -24,6 +26,11 @@ public struct RowDrag: Equatable, Sendable {
 
     /// How far the row is drawn from its place in `order`.
     public var offset: CGFloat { middle - Self.middles(of: order, heights)[index] }
+
+    public mutating func drop() {
+        dropped = true
+        middle -= offset
+    }
 
     /// How many places the row is from where it began.
     public var steps: Int { index - from }

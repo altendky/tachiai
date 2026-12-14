@@ -123,6 +123,32 @@ final class PhoneAccountUITests: XCTestCase {
         _ = capture(app, "Find streams, search")
     }
 
+    /// Drags a stream by its handle above the one before it, and moves it back
+    /// with a tap.
+    @MainActor
+    private func reorder(_ title: String, before other: String, _ app: XCUIApplication) {
+        let first = app.buttons["Reorder \(other)"]
+        let second = app.buttons["Reorder \(title)"]
+        for _ in 0..<8 where !(first.exists && first.isHittable) { app.swipeDown() }
+        XCTAssertTrue(second.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        XCTAssertLessThan(first.frame.minY, second.frame.minY)
+        second.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 1, thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)), withVelocity: .slow,
+            thenHoldForDuration: 0.5)
+        for _ in 0..<25 where second.frame.minY > first.frame.minY { usleep(200_000) }
+        _ = capture(app, "\(title), dragged")
+        XCTAssertLessThan(second.frame.minY, first.frame.minY)
+        XCTAssertTrue(second.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        second.tap()
+        let later = app.buttons["Move \(title) later"]
+        XCTAssertTrue(later.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Move \(title) earlier"].isEnabled)
+        later.tap()
+        XCTAssertTrue(later.waitForNonExistence(timeout: 5))
+        for _ in 0..<25 where first.frame.minY > second.frame.minY { usleep(200_000) }
+        XCTAssertLessThan(first.frame.minY, second.frame.minY)
+    }
+
     /// ABEMA's lists, and the preparation of an episode, come through real web
     /// views, whose code and answers the app makes itself.
     @MainActor
@@ -165,6 +191,7 @@ final class PhoneAccountUITests: XCTestCase {
             NSPredicate(format: "label == 'Add Highlights 1' AND value == 'Already added'")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 10))
         _ = capture(app, "ABEMA, another group")
+        reorder("Highlights 1", before: "Test sumo", app)
 
         // Its picture comes only once its page has chosen the stream.
         let chosen = app.descendants(matching: .any)["Assign Highlights 1 to feed A"]
@@ -278,6 +305,7 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Browse videos for MidnightSumo"].waitForExistence(timeout: 10))
         _ = capture(app, "Twitch, connected")
         findStreams(app)
+        reorder("Sumo day 1", before: "MidnightSumo", app)
 
         // Back leaves the page from a search, as on Android: to the providers,
         // and then to the streams screen, which chooses and plays it.

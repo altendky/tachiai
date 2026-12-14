@@ -154,6 +154,7 @@ final class FakeViewer {
     /// The clock on the wall when `nowMs` is 0.
     var epochMs: Int64 = 1_795_226_400_000
     let audio = FakeAudio()
+    let recovery = PlaybackRecovery()
     /// Every session opened, oldest first, with its stream's title.
     var opened: [(title: String, session: FakeSession)] = []
     var finished: [String?] = []
@@ -165,7 +166,7 @@ final class FakeViewer {
     ) {
         let clock: () -> Int64 = { [unowned self] in nowMs }
         let watch = Watch(
-            ChosenStreams(a: a, b: b)!, audio: audio, memory: memory, diagnostics: diagnostics, nowMs: clock,
+            ChosenStreams(a: a, b: b)!, audio: audio, memory: memory, recovery: recovery, diagnostics: diagnostics, nowMs: clock,
             wallMs: { [unowned self] in epochMs + nowMs }, jitter: { 0 }
         ) { [unowned self] stream, asksStart in
             let session = FakeSession()

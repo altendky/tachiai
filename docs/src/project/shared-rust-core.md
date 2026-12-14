@@ -1577,7 +1577,7 @@ ported from Android's selection with its tests turned into vectors under
 | Former built-in entries | `configured_legacy_id`, `picker_legacy_twitch_live` | Not yet (`configuredLegacyId`, `legacyTwitchLiveSource`) | The model's web setup migration |
 | Playable identities | `picker_playback`, `picker_playback_kind` (live or replay, #1497), `picker_playback_provider`, `picker_feed_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported`, `ConfiguredPlaybackFeed` (its check) and `PickerFeed.native` (#1559) | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerPlaybackKind` (replay positions and recovery's live flag), `pickerCollectionEpisodes` |
 | Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
-| Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines`, `picker_messages`, `PickerPlaybackBlock`, `picker_playback_block`, `picker_recovery_body` (#1559) | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`), `PrototypeActivity` (`showPicker`, `updateRecoveryState`, `showRecoveryDialog`) | `pickerStatusLines`, `app-main.ts` (`render`, `showRecovery`) |
+| Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines`, `picker_messages`, `PickerPlaybackBlock`, `picker_playback_block`, `picker_recovery_body` (#1559), `picker_recovery_closing_body` (#1690) | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`), `PrototypeActivity` (`showPicker`, `updateRecoveryState`, `showRecoveryDialog`) | `pickerStatusLines`, `app-main.ts` (`render`, `showRecovery`) |
 | Rows and Episodes page (#1559) | `PickerChosenEpisode`, `PickerStreamRow`, `picker_stream_row`, `collection_episodes_lines` | `PrototypeSourcePicker` (its rows and `CollectionEpisodesPage`) | `app-main.ts` (`renderSources`, `renderEpisodes`) |
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) and its proxy clear (`proxy_clear_ms`, #1498) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
 | Playback notices | `PlaybackNotice`, `playback_notice_text`, `playback_stopped_text`, `viewer_stop_notice` | `PrototypeActivity` (`noticeLine`, `stopToPicker`, `viewerStopNotice`) | `app-main.ts` (`playbackLine`), `BrowserAppPlayback.watch` (an engine stop's line) |
@@ -1595,7 +1595,9 @@ ported from Android's selection with its tests turned into vectors under
   stays Kotlin. The dialog's title stays in each platform; its explanation
   is `picker_recovery_body`: what the incident left behind, the category
   line (`playback_notice_text`'s `RecoveryDetails`) and, after a failed
-  restart, `RestartFailed`. `picker_playback_block` gives the picker's
+  restart, `RestartFailed`. On iPhone and iPad, where Restart closes the app,
+  it is `picker_recovery_closing_body` with `RecoveryDetailsClosing`.
+  `picker_playback_block` gives the picker's
   recovery line (the incident's `PlaybackBlocked`, or `RouteStoppingWait`
   while a route or cleanup is still stopping), whether Recovery options is
   offered, and whether anything holds playback.

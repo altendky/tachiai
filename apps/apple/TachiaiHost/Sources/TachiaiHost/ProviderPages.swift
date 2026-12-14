@@ -63,6 +63,16 @@ public final class ProviderPages {
     /// Prepares ABEMA's streams for the viewer.
     public func abemaPlayback() -> AbemaPlayback { abema.playback(paths.separate(), clock) }
 
+    /// Prepares the end of the app: no new token is asked for, a refresh that
+    /// has begun ends, because one that is cut off costs its account, and what
+    /// is still being saved is written.
+    public func finish() async {
+        await accounts.setForeground(false)
+        await accounts.refreshed()
+        await picker.finish()
+        await records.settled()
+    }
+
     /// The Providers page (Android's `ProvidersActivity`).
     public func list() -> ProviderList { ProviderList(records: records, accounts: accounts) }
 

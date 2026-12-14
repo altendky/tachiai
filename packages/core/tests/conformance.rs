@@ -588,6 +588,7 @@ functions! {
     picker_messages(setup, playback, choices);
     picker_playback_block(recovery_code, stopping, saving);
     picker_recovery_body(message, code, restart_failed);
+    picker_recovery_closing_body(message, code);
     picker_stream_row(resource, episodes_listed, chosen, live, availability);
     collection_episodes_lines(loading, loaded, empty, status, failure);
     picker_live_apply(state, events);

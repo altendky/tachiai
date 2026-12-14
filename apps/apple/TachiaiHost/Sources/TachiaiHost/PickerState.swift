@@ -57,6 +57,10 @@ public struct PickerState: Equatable, Sendable {
     private let problem: String?
     /// Why the feeds' choices could not be read or saved.
     private let choices: String?
+    /// What holds playback, if something does.
+    public let blocked: String?
+    /// Recovery options is offered beside it.
+    public let recoveryOptions: Bool
     /// The lines below the providers.
     public let status: [String]
     /// Watch is enabled.
@@ -66,10 +70,13 @@ public struct PickerState: Equatable, Sendable {
 
     init(
         _ setup: Setup, assignments: PickerAssignments = PickerAssignments(a: nil, b: nil), choices: String? = nil,
+        block: PickerPlaybackBlock = pickerPlaybackBlock(recoveryCode: nil, stopping: false, saving: false),
         live: (FindStreamsStream) -> PickerLiveStatus? = { _ in nil }
     ) {
         setupReady = setup.ready
         self.choices = choices
+        blocked = block.line?.render()
+        recoveryOptions = block.recoveryOptions
         let instances = setup.registry?.instances ?? []
         providers = instances.compactMap {
             Provider($0, streams: setup.streams, assignments: assignments, showingRoute: setup.ready, live: live)
@@ -101,7 +108,7 @@ public struct PickerState: Equatable, Sendable {
             (failure, chosen) = (nil, ChosenStreams(a: stream(a), b: stream(b)))
         }
         let shown = pickerStatus(
-            failure: failure, setupLoaded: setup.registry != nil, setupReady: setup.ready, playbackAvailable: true)
+            failure: failure, setupLoaded: setup.registry != nil, setupReady: setup.ready, playbackAvailable: block.playbackAvailable)
         status = pickerStatusLines(status: shown).map { $0.render() }
         watch = shown.watch
     }

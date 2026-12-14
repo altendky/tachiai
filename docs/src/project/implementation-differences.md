@@ -427,7 +427,16 @@ a feed moves to the provider's next route once its automatic attempts on the
 first are used up and its requests' evidence says that the route was
 unavailable. `URLSession` does not say what a route's proxy answered, so a
 connection lost while waiting for that counts as the route being unavailable
-(`url_session_connect_status`). A provider's page tries the routes in order and
+(`url_session_connect_status`). After Stop,
+`PlaybackRecovery` waits for the routes of the viewer's feeds and raises
+Android's recovery when their end is not confirmed. The core's cleanup limit
+counts only time in which the app runs: iOS suspends it when the user leaves.
+The dialog's Restart ends the process with `exit(0)`
+([UX-037](ux-variations.md)), where Android starts itself again. Before that a
+token refresh that has begun ends, because one that is cut off costs its
+account, and the choices, the replays' positions and the journals are written.
+Routes get one second to close.
+A provider's page tries the routes in order and
 keeps the one its account uses, as on Android. Once Twitch has validated the
 account there, the page does not check it a second time, as Android does. An
 ABEMA page asks for the channels on each route, also as on Android, and the

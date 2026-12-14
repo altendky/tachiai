@@ -86,6 +86,13 @@ public final class Journals: @unchecked Sendable {
     /// Waits until everything added so far is written or lost.
     func flush() { queue.sync {} }
 
+    /// The same before the app ends, for no longer than Android waits then.
+    public func flushBeforeEnd() {
+        let written = DispatchSemaphore(value: 0)
+        queue.async { written.signal() }
+        _ = written.wait(timeout: .now() + .milliseconds(Int(restartRelayLimits().journalFlushMs)))
+    }
+
     // MARK: Writing
 
     private func writeFailures() {

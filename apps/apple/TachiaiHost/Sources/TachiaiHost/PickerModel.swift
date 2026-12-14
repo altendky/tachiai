@@ -13,6 +13,8 @@ public final class PickerModel {
     /// Why the choices could not be read or saved.
     private var choices: String?
     private let live: LiveStatuses
+    /// What an ended viewer left behind, which holds the next one.
+    public let recovery = PlaybackRecovery()
     private let series: SeriesEpisodes
 
     @ObservationIgnored private let records: RecordStore
@@ -22,6 +24,8 @@ public final class PickerModel {
     @ObservationIgnored private var restored = false
     @ObservationIgnored private var changes = 0
     @ObservationIgnored private var saving: Task<Void, Never>?
+    /// The last change could not be saved.
+    @ObservationIgnored private var unsaved = false
 
     init(records: RecordStore, live: LiveStatuses, series: SeriesEpisodes, failures: Failures = .none) {
         self.failures = failures
@@ -31,7 +35,7 @@ public final class PickerModel {
     }
 
     public var state: PickerState {
-        PickerState(setup, assignments: assignments, choices: choices, live: live.status)
+        PickerState(setup, assignments: assignments, choices: choices, block: recovery.block, live: live.status)
     }
 
     /// Reads the saved setup again, and the choices the first time.
@@ -146,10 +150,19 @@ public final class PickerModel {
             await saving?.value
             let saved = (try? await records.save(next)) != nil
             guard self.changes == changes else { return }
+            unsaved = !saved
             choices = saved ? nil : playbackNoticeText(notice: .choicesUnsaved).render()
         }
     }
 
     /// Waits for the choices to be saved.
     func settled() async { await saving?.value }
+
+    /// The app is about to end: tries once more to save what could not be.
+    func finish() async {
+        await settled()
+        if unsaved { choose(assignments) }
+        await settled()
+        await recovery.saved()
+    }
 }

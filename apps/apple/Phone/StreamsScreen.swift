@@ -65,7 +65,8 @@ struct StreamsScreen: View {
         .environment(\.inForeground, foreground)
         // The accounts first: a request made while the app is away is refused.
         .task(id: scenePhase == .background) {
-            let here = scenePhase != .background
+            // Nothing starts again in an app that is about to end.
+            let here = scenePhase != .background && !recovery.restarting
             if here {
                 let accounts = Self.providers.accounts
                 await Self.engines.closeAll { await accounts.refreshed() }
@@ -96,7 +97,10 @@ struct StreamsScreen: View {
             }
         }
         #if DEBUG
-        .onAppear { if let viewing = Viewing.test { watch(viewing) } }
+        .onAppear {
+            if let viewing = Viewing.test { watch(viewing) }
+            if UserDefaults.standard.bool(forKey: "test-recovery") { recovery.fail() }
+        }
         #endif
     }
 
@@ -127,7 +131,7 @@ struct StreamsScreen: View {
     private func open(_ viewing: Viewing) {
         returned = nil
         browsing = nil
-        viewer = viewing.viewer(memory: Self.providers.records) { line in
+        viewer = viewing.viewer(memory: Self.providers.records, recovery: Self.providers.picker.recovery) { line in
             returned = line
             viewer = nil
         }
@@ -206,30 +210,79 @@ struct StreamsScreen: View {
 
     private var streams: some View {
         let picker = Self.providers.picker.state
-        return VStack(alignment: .leading, spacing: 8) {
+        return Group {
+            // With Recovery options the whole screen scrolls, as on Android.
+            if picker.recoveryOptions { ScrollView { content(picker) } } else { content(picker) }
+        }
+        .screen()
+        .alert(
+            pickerText(line: .recoveryRequired).render(),
+            isPresented: Binding(get: { front && recovery.asking }, set: { _ in })
+        ) {
+            Button(pickerText(line: .ignore).render(), role: .cancel) { recovery.ignore() }
+            Button(settingsText(line: .restart).render()) { restart() }
+        } message: {
+            Text(recovery.explanation)
+        }
+        .navigationTitle(pickerText(line: .tachiai).render())
+        // The screen's own heading row takes the bar's place.
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var recovery: PlaybackRecovery { Self.providers.picker.recovery }
+
+    /// Ends the app, which iOS does not let start itself again (UX-037). What
+    /// did not stop ends with it.
+    private func restart() {
+        guard recovery.restart() else { return }
+        Task {
+            await Self.providers.finish()
+            await Self.engines.closeAll(within: .seconds(1))
+            Viewing.journals.flushBeforeEnd()
+            // An ordinary end, which iOS does not record as a crash.
+            exit(0)
+        }
+    }
+
+    private func content(_ picker: PickerState) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             heading
             actions(picker)
             ForEach(picker.messages(playback: returned), id: \.self) { Text($0) }
-            if let browsing, let episodes = Self.providers.picker.episodes(of: browsing) {
-                EpisodesPage(picker: Self.providers.picker, stream: browsing, episodes: episodes) { self.browsing = nil }
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(picker.providers) { provider in
-                            ProviderStreams(provider: provider, browse: { browsing = $0 }) { stream, side, checked in
-                                Self.providers.picker.assign(stream, to: side, checked: checked)
-                            }
-                        }
+            if let blocked = picker.blocked {
+                if picker.recoveryOptions {
+                    HStack(spacing: 8) {
+                        Text(blocked)
+                            .font(.caption)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        ActionButton(title: pickerText(line: .recoveryOptions).render()) { recovery.ask() }
                     }
+                } else {
+                    Text(blocked)
                 }
+            }
+            if let browsing, let episodes = Self.providers.picker.episodes(of: browsing) {
+                EpisodesPage(
+                    picker: Self.providers.picker, stream: browsing, episodes: episodes, scrolls: !picker.recoveryOptions
+                ) { self.browsing = nil }
+            } else if picker.recoveryOptions {
+                streams(of: picker)
+            } else {
+                ScrollView { streams(of: picker) }
             }
             ForEach(picker.status, id: \.self) { Text($0) }
         }
         .padding(16)
-        .screen()
-        .navigationTitle(pickerText(line: .tachiai).render())
-        // The screen's own heading row takes the bar's place.
-        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func streams(of picker: PickerState) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(picker.providers) { provider in
+                ProviderStreams(provider: provider, browse: { browsing = $0 }) { stream, side, checked in
+                    Self.providers.picker.assign(stream, to: side, checked: checked)
+                }
+            }
+        }
     }
 
     private var heading: some View {

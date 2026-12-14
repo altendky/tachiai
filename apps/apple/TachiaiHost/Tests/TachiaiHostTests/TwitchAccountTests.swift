@@ -583,6 +583,32 @@ final class TwitchAccountTests: XCTestCase {
         }
     }
 
+    /// Restart waits for a refresh that has begun, and no other starts.
+    func testTheAppDoesNotEndDuringARefresh() async throws {
+        let server = FakeAccountServer()
+        let background = FakeBackground()
+        let app = await connected(server, background: background.time)
+        let pages = await ProviderPages(
+            accounts: app.accounts, records: app.records, routes: .test(app.records), api: FakeTwitch([]), clock: clock.clock)
+        passExpiry()
+        await server.next(.token, .heldAfter)
+        let held = await server.holds
+        let check = Task { await app.token() }
+        await eventually { await server.holds == held + 1 }
+        let finished = Task {
+            await pages.finish()
+            return background.ended
+        }
+        try await Task.sleep(for: .milliseconds(20))
+        await server.release()
+        let ended = await finished.value
+        XCTAssertEqual(ended, 1, "it waited for the refresh")
+        _ = await check.value
+        let relaunched = await launch(server)
+        let state = await state(relaunched)
+        XCTAssertEqual(state, .connected)
+    }
+
     /// The thirty seconds of a refresh begin with it, not with the validation
     /// before it.
     func testARefreshHasItsOwnTimeLimit() async {

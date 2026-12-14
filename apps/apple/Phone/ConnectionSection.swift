@@ -17,13 +17,8 @@ struct ConnectionSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsSection(title: settingsText(line: .connection).render(), help: connection.help) {
-                Text(page.connectionStatus)
-                    .font(.caption)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .layoutPriority(1)
-            }
+            SettingsSection(
+                title: settingsText(line: .connection).render(), help: connection.help, status: page.connectionStatus)
             let rows = connection.rows
             if rows.isEmpty { Text(settingsText(line: .chooseRouteLine).render()) }
             ForEach(Array(shown(rows).enumerated()), id: \.element.id) { index, row in line(row, index, rows.count) }

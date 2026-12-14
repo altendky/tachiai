@@ -30,6 +30,8 @@ extension View {
 struct SettingsSection<Action: View>: View {
     let title: String
     let help: String?
+    /// What the section does now, beside its title.
+    var status: String?
     @ViewBuilder var action: Action
 
     var body: some View {
@@ -38,8 +40,15 @@ struct SettingsSection<Action: View>: View {
             HStack(spacing: 8) {
                 Text(title)
                     .font(.headline)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: status == nil ? .infinity : nil, alignment: .leading)
+                    .layoutPriority(status == nil ? 0 : 1)
                     .accessibilityAddTraits(.isHeader)
+                if let status {
+                    Text(status)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 action
                 if let help { SettingsHelp(title: title, text: help) }
             }
@@ -48,8 +57,8 @@ struct SettingsSection<Action: View>: View {
 }
 
 extension SettingsSection where Action == EmptyView {
-    init(title: String, help: String? = nil) {
-        self.init(title: title, help: help) { EmptyView() }
+    init(title: String, help: String? = nil, status: String? = nil) {
+        self.init(title: title, help: help, status: status) { EmptyView() }
     }
 }
 

@@ -255,8 +255,8 @@ pub enum LiveGatewayPlaylist {
 /// low-latency hints become segments ([`twitch_low_latency_playlist`]). The
 /// player gets only the tags it needs ([`hls_replace_references`]), and no
 /// renditions without video beside those with it, which Media3 does not play
-/// either. Advertisements stay: one that the player would have to load itself
-/// ends the feed, since the gateway does not serve it.
+/// either. Advertisements in the stream stay. One that the player would have to
+/// load itself is not shown, as on Android (#1722).
 #[export]
 pub fn live_gateway_playlist(text: String, keys: HlsKeys) -> LiveGatewayPlaylist {
     let refused = |failure| LiveGatewayPlaylist::Refused { failure };

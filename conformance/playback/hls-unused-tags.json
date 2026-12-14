@@ -114,10 +114,10 @@
         "keys": "aes128"
       },
       "expected": {
-        "leftOut": [],
-        "refused": [
+        "leftOut": [
           "EXT-X-DATERANGE"
-        ]
+        ],
+        "refused": []
       }
     },
     {

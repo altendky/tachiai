@@ -557,12 +557,12 @@ variants have none either, since the sound would not reach as far back.
 
 An advertisement that the player would have to load itself (an interstitial:
 `#EXT-X-DATERANGE` with `X-ASSET-URI`, `X-ASSET-LIST` or Apple's interstitial
-or preload class) also ends a feed that goes through the gateway. The gateway does not
-serve it, and leaving it out would remove it. The viewer then says "This
-prototype cannot play the media format or provider configuration." and offers no
-Retry for that feed. On Android the same stream plays on without the
-interstitial: Media3 only loads one through its `HlsInterstitialsAdsLoader`,
-which the app does not use. No stream with interstitials has been seen yet.
+or preload class) is not shown, and the stream plays on, as on Android. The
+reason differs: Media3 only loads one through its
+`HlsInterstitialsAdsLoader`, which the app does not use, while AVPlayer would
+load it by itself, so the gateway leaves the mark out (user decision,
+2026-12-14, [#1722](https://github.com/altendky/tachiai/issues/1722)). No
+stream with interstitials has been seen yet.
 
 A Twitch replay goes through the gateway too, which keeps none of it
 ([#1623](https://github.com/altendky/tachiai/issues/1623)). As on Android, it

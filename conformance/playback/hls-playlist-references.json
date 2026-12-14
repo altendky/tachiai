@@ -134,7 +134,13 @@
       "input": {
         "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-25T12:00:40.000Z\n#EXT-X-DATERANGE:ID=\"i\",CLASS=\"com.apple.hls.interstitial\",X-ASSET-URI=\"https://ads.example/a.m3u8\"\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-100.ts\n#EXTINF:2.000,live\nhttps://edge.example/v1/seg-101.ts\n"
       },
-      "expected": null
+      "expected": {
+        "kind": "segments",
+        "references": [
+          "https://edge.example/v1/seg-100.ts",
+          "https://edge.example/v1/seg-101.ts"
+        ]
+      }
     },
     {
       "name": "a session key",
@@ -415,7 +421,12 @@
       "input": {
         "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-DATERANGE:ID=\"i\",X-ASSET-URI =\"https://provider.example/a\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n"
       },
-      "expected": null
+      "expected": {
+        "kind": "segments",
+        "references": [
+          "7.ts"
+        ]
+      }
     },
     {
       "name": "an unknown tag with an address",
@@ -489,21 +500,36 @@
       "input": {
         "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-DATERANGE:ID=\"p\",CLASS=\"com.apple.hls.preload\",START-DATE=\"2026-11-25T12:00:00Z\",X-URI=\"https://provider.example/a.json\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n"
       },
-      "expected": null
+      "expected": {
+        "kind": "segments",
+        "references": [
+          "7.ts"
+        ]
+      }
     },
     {
       "name": "a preload's address without the class",
       "input": {
         "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-DATERANGE:ID=\"p\",X-URI=\"a.json\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n"
       },
-      "expected": null
+      "expected": {
+        "kind": "segments",
+        "references": [
+          "7.ts"
+        ]
+      }
     },
     {
       "name": "a preload that names nothing yet",
       "input": {
         "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-DATERANGE:ID=\"p\",CLASS=\"com.apple.hls.preload\"\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n"
       },
-      "expected": null
+      "expected": {
+        "kind": "segments",
+        "references": [
+          "7.ts"
+        ]
+      }
     }
   ]
 }

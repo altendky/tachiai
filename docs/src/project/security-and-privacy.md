@@ -1623,6 +1623,12 @@ Focus mode changes layout around the original provider player. It does not
 capture decoded frames, remove DRM, record segments, suppress advertisements,
 or retransmit content.
 
+On iPhone and iPad the app does not pass on a playlist's marks for
+advertisements that the player would have to load separately, so they are not
+shown, as Android's player ignores them (user decision, 2026-12-14,
+[#1722](https://github.com/altendky/tachiai/issues/1722)). Advertisements in the
+stream itself play as delivered, and this allows no other suppression.
+
 Screenshots and screen recording may yield protected black surfaces; Tachiai
 must not attempt to bypass that behavior. Diagnostic capture should be limited
 to Tachiai UI and non-sensitive textual state.

@@ -26,6 +26,7 @@ struct FindStreamsSection: View {
                     .onAppear { streams.appeared(shown) }
                     .id(shown.id)
                 heading(shown)
+                groups(shown)
                 if let empty = streams.empty(shown) { Text(empty) }
                 ForEach(streams.entries(shown)) { listed in
                     ListedRow(streams: streams, listed: listed)
@@ -65,6 +66,16 @@ struct FindStreamsSection: View {
         }
     }
 
+    /// A parent's provider groups, in the lists' style.
+    @ViewBuilder
+    private func groups(_ shown: FindStreamsListing) -> some View {
+        let groups = streams.groups(shown)
+        if !groups.isEmpty {
+            FindStreamsTabs(tabs: groups, selected: shown.group) { places.select(group: $0, in: streams) }
+                .disabled(!streams.canSelectGroup)
+        }
+    }
+
     @ViewBuilder
     private func ending(_ end: StreamManagement.End) -> some View {
         if end.failed {
@@ -85,7 +96,7 @@ struct FindStreamsSection: View {
 }
 
 /// The lists as a row that scrolls sideways, as Android shows them.
-private struct FindStreamsTabs: View {
+struct FindStreamsTabs: View {
     let tabs: [StreamManagement.Tab]
     let selected: String?
     let select: (String) -> Void

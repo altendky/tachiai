@@ -14,33 +14,48 @@ struct Viewing {
     /// feeds between them; nil where no provider is asked.
     var routes: ViewerRoutes?
     private let start = ContinuousClock.now
+    /// Why feeds failed and how they played, for a developer to read.
+    private static let journals = Journals(directory: .applicationSupportDirectory.appending(path: "diagnostics"))
 
     /// The streams chosen on the streams screen.
-    static func chosen(_ streams: ChosenStreams, access: TwitchAccounts, routes: ProviderRoutes) -> Viewing {
+    static func chosen(
+        _ streams: ChosenStreams, access: TwitchAccounts, abema: AbemaPlayback, routes: ProviderRoutes
+    ) -> Viewing {
         #if DEBUG
-        if let path = testAccounts { return playing(path, for: streams) }
+        if let path = testAccounts { return playing(path, for: streams, abema: abema) }
         #endif
-        return twitch(streams, access: access, routes: routes)
+        return providers(streams, access: access, abema: abema, routes: routes)
     }
 
-    /// Twitch streams, with the tokens of the accounts connected in Providers
-    /// and every request on the provider's route.
-    static func twitch(_ streams: ChosenStreams, access: TwitchAccounts, routes: ProviderRoutes) -> Viewing {
+    /// Twitch streams, with the tokens of the accounts connected in Providers,
+    /// and ABEMA's free episodes, as a guest, with every request on the
+    /// provider's route.
+    static func providers(
+        _ streams: ChosenStreams, access: TwitchAccounts, abema: AbemaPlayback, routes: ProviderRoutes
+    ) -> Viewing {
         let twitch = TwitchPlayback(access: access, exchange: { RoutedTwitch($0, routes: routes) })
         let joint = JointStart()
         var viewing = Viewing(
             streams: streams,
             open: { stream, asksStart in
-                MediaFeedSession(
+                if stream.isAbema {
+                    return MediaFeedSession(
+                        resolve: { () async throws(FeedRefusal) in try await abema.media(for: stream) },
+                        authorized: { await abema.available(stream) },
+                        makePlayer: { AVFeedPlayer($0, joint: joint, display: Orientation.display) })
+                }
+                return MediaFeedSession(
                     resolve: { () async throws(FeedRefusal) in
                         try await routes.playback(stream.instance, service: stream.service) { () async throws(FeedRefusal) in
                             try await twitch.media(for: stream, asksStart: asksStart)
                         }
                     },
-                    authorized: { await twitch.connected(stream) }, makePlayer: { AVFeedPlayer($0, joint: joint) })
-            }, previews: {
-                TwitchScrubPreviews(
-                    $0, exchange: RoutedTwitch($0.instance, routes: routes), files: RoutedFiles($0.instance, routes: routes))
+                    authorized: { await twitch.connected(stream) }, makePlayer: { AVFeedPlayer($0, joint: joint, display: Orientation.display) })
+            },
+            previews: { stream in
+                let files = RoutedFiles(stream.instance, routes: routes)
+                if stream.isAbema { return AbemaScrubPreviews(stream, playback: abema, files: files) }
+                return TwitchScrubPreviews(stream, exchange: RoutedTwitch(stream.instance, routes: routes), files: files)
             })
         viewing.routes = ViewerRoutes(streams, routes: routes, nowMs: viewing.clock) { await access.startup($0) }
         return viewing
@@ -53,8 +68,9 @@ struct Viewing {
     /// `recovery` holds the next viewer until this one ended.
     func viewer(memory: any ViewingMemory, recovery: PlaybackRecovery, finished: @escaping (String?) -> Void) -> ViewerModel {
         let model = ViewerModel(
-            Watch(streams, audio: DeviceAudio(), memory: memory, routes: routes, recovery: recovery, nowMs: clock, open: open),
-            turns: Orientation.turns,
+            Watch(
+                streams, audio: DeviceAudio(), memory: memory, routes: routes, recovery: recovery,
+                diagnostics: WatchDiagnostics(Self.journals), nowMs: clock, open: open), turns: Orientation.turns,
             previews: ScrubPreviewLoader(streams.previews(previews), decode: { ScrubSheetImage($0, largest: $1) }), nowMs: clock)
         model.finished = finished
         return model
@@ -80,12 +96,17 @@ extension Viewing {
     /// accounts that reach no provider, with `-test-accounts <path>`.
     static let testAccounts = UserDefaults.standard.string(forKey: "test-accounts")
 
-    private static func playing(_ path: String, for streams: ChosenStreams) -> Viewing {
+    /// An ABEMA episode is first prepared as the app does, with answers made up
+    /// in `ProviderPages.test`.
+    private static func playing(_ path: String, for streams: ChosenStreams, abema: AbemaPlayback? = nil) -> Viewing {
         let joint = JointStart()
-        return Viewing(streams: streams) { _, _ in
+        return Viewing(streams: streams) { stream, _ in
             MediaFeedSession(
-                resolve: { () async throws(FeedRefusal) in FeedMedia(address: URL(filePath: path), kind: .replay) },
-                authorized: { true }, makePlayer: { AVFeedPlayer($0, joint: joint) })
+                resolve: { () async throws(FeedRefusal) in
+                    if stream.isAbema { try await abema?.prepareOnly(stream) }
+                    return FeedMedia(address: URL(filePath: path), kind: .replay)
+                },
+                authorized: { true }, makePlayer: { AVFeedPlayer($0, joint: joint, display: Orientation.display) })
         }
     }
 }

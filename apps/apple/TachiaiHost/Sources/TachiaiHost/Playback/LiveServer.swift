@@ -14,6 +14,9 @@ final class LiveServer: @unchecked Sendable {
     private let longer: Int?
     /// Whether a segment is gone once it left the playlist a moment ago.
     private let forgets: Bool
+    /// Whether the clip starts over at its end, instead of the window staying
+    /// there.
+    private let loops: Bool
     private let queue = DispatchQueue(label: "live-server")
     private let listener: NWListener
     private let began: Date
@@ -21,6 +24,8 @@ final class LiveServer: @unchecked Sendable {
     private var ending = Ending.none
     /// What else it answers with, by path.
     private var others: [String: (type: String, body: Data)] = [:]
+    /// Another clip's segments, live in the same window at `/large-live.m3u8`.
+    private var large: [Data] = []
 
     /// How the stream ends.
     enum Ending {
@@ -34,14 +39,17 @@ final class LiveServer: @unchecked Sendable {
     func finish() { lock.withLock { ending = .finished(first: now) } }
     func refuse(_ status: Int) { lock.withLock { ending = .refused(status) } }
     func serve(_ path: String, _ type: String, _ body: Data) { lock.withLock { others[path] = (type, body) } }
+    func serveLarge(_ segments: [Data]) { lock.withLock { large = segments } }
 
     /// Serves the live clip in `clips`. `first` is the window's oldest segment
     /// when it starts.
     init(
-        clips: URL, window: Int = LiveServer.window, first: Int = 0, longer: Int? = nil, forgets: Bool = false
+        clips: URL, window: Int = LiveServer.window, first: Int = 0, longer: Int? = nil, forgets: Bool = false,
+        loops: Bool = false
     ) throws {
         self.window = window
         self.forgets = forgets
+        self.loops = loops
         self.longer = longer
         began = Date().addingTimeInterval(-Double(first))
         let media = try Data(contentsOf: clips.appending(path: "live.mpegts"))
@@ -91,7 +99,7 @@ final class LiveServer: @unchecked Sendable {
     /// When the oldest segment of the playlist starts.
     var oldest: Date { began.addingTimeInterval(Double(first)) }
 
-    private var now: Int { min(Int(Date().timeIntervalSince(began)), segments.count - window) }
+    private var now: Int { min(Int(Date().timeIntervalSince(began)), loops ? .max : segments.count - window) }
     private var first: Int { if case .finished(let first) = lock.withLock({ ending }) { first } else { now } }
 
     private func receive(_ connection: NWConnection, _ received: Data) {
@@ -112,7 +120,8 @@ final class LiveServer: @unchecked Sendable {
     private func answer(_ path: String) -> Data {
         if case .refused(let status) = lock.withLock({ ending }) { return refusal(status) }
         if let other = lock.withLock({ others[path] }) { return ok(other.type, other.body) }
-        if path == "/live.m3u8" { return ok("application/vnd.apple.mpegurl", Data(playlist.utf8)) }
+        if path.hasPrefix("/live.m3u8") { return ok("application/vnd.apple.mpegurl", Data(playlist().utf8)) }
+        if path == "/large-live.m3u8" { return ok("application/vnd.apple.mpegurl", Data(playlist(of: "large-").utf8)) }
         if path == "/recording.m3u8" {
             let lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-PLAYLIST-TYPE:VOD"]
                 + segments.indices.flatMap { ["#EXTINF:1.000,", "\($0).ts"] } + ["#EXT-X-ENDLIST"]
@@ -129,12 +138,14 @@ final class LiveServer: @unchecked Sendable {
             return ok("application/vnd.apple.mpegurl", Data((lines.joined(separator: "\n") + "\n").utf8))
         }
         if path == "/empty.m3u8" { return ok("application/vnd.apple.mpegurl", Data("nothing".utf8)) }
-        let name = path.dropFirst().split(separator: ".")
+        let isLarge = path.hasPrefix("/large-")
+        let segments = isLarge ? lock.withLock { large } : segments
+        let name = path.dropFirst(isLarge ? 7 : 1).split(separator: ".")
         guard let number = name.first.flatMap({ Int($0) }) else { return refusal(404) }
         // A playlist named after a status is answered with it.
-        guard name.last == "ts", segments.indices.contains(number) else { return refusal(number) }
+        guard name.last == "ts", loops || segments.indices.contains(number) else { return refusal(number) }
         if forgets, number < first - 2 { return refusal(404) }
-        return ok("video/mp2t", segments[number])
+        return ok("video/mp2t", segments[number % segments.count])
     }
 
     private func refusal(_ status: Int) -> Data {
@@ -147,16 +158,23 @@ final class LiveServer: @unchecked Sendable {
                 .utf8) + body
     }
 
-    private var playlist: String {
+    private func playlist(of clip: String = "") -> String {
         let first = first
         let dates = ISO8601DateFormatter()
         dates.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         var lines = [
             "#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:\(longer == nil ? 1 : 3)",
             "#EXT-X-MEDIA-SEQUENCE:\(first)",
-            "#EXT-X-PROGRAM-DATE-TIME:\(dates.string(from: began.addingTimeInterval(Double(first))))",
         ]
-        for index in first..<first + window { lines += ["#EXTINF:\(index == longer ? 3 : 1).000,", "\(index).ts"] }
+        if loops { lines.append("#EXT-X-DISCONTINUITY-SEQUENCE:\(max(0, first - 1) / segments.count)") }
+        for index in first..<first + window {
+            let startsOver = index > 0 && index % segments.count == 0
+            if startsOver { lines.append("#EXT-X-DISCONTINUITY") }
+            if startsOver || index == first {
+                lines.append("#EXT-X-PROGRAM-DATE-TIME:\(dates.string(from: began.addingTimeInterval(Double(index))))")
+            }
+            lines += ["#EXTINF:\(index == longer ? 3 : 1).000,", "\(clip)\(index).ts"]
+        }
         if case .finished = lock.withLock({ ending }) { lines.append("#EXT-X-ENDLIST") }
         return lines.joined(separator: "\n") + "\n"
     }

@@ -371,18 +371,15 @@ surfaces.
 
 The iPhone/iPad app, in `apps/apple` (its `README.md` describes the parts), has
 the streams screen, the Routes page, the Providers list, a Twitch provider's
-page with its account, Add link and Find streams, the viewer, and the
-Open-source licenses pages. There, a listing opened from another is one more page
-of the system's navigation, so that its Back and edge swipe return to the list
-first, as Android's Back does. Its menu has no Screen sharing or Developer tools,
-because those pages do not exist there yet. ABEMA's row
-does not open, and no ABEMA instance can be added. A Twitch provider's page has no
-text settings, and its streams are reordered from their menu, not by dragging
-([#1652](https://github.com/altendky/tachiai/issues/1652)). Its viewer has
-no frame text or Setup pages, its Quality is disabled, a Timing step goes back
-only as far as a live feed's history and builds no further delay, marks on a
-live feed are not found again by a later viewer, which applies the offset in
-seconds, and a failed feed is retried only by hand. These are temporary gaps of
+page with its account, Add link and Find streams, an ABEMA provider's page with
+Add link and Find streams, the viewer, and the Open-source licenses pages. There,
+a listing opened from another is one more page of the system's navigation, so
+that its Back and edge swipe return to the list first, as Android's Back does.
+Its menu has no Screen sharing or Developer tools, because those pages do not
+exist there yet. ABEMA's page has no account, so it lists what a guest finds, and
+of its streams only episodes can be watched, not channels or broadcasts. A provider's page has no text
+settings, because nothing there translates or reads text yet. Its viewer has
+no frame text or Setup pages. These are temporary gaps of
 an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
 differences. Stored records follow
@@ -436,13 +433,30 @@ Android's recovery when their end is not confirmed. The core's cleanup limit
 counts only time in which the app runs: iOS suspends it when the user leaves.
 A provider's page tries the routes in order and
 keeps the one its account uses, as on Android. Once Twitch has validated the
-account there, the page does not check it a second time, as Android does.
+account there, the page does not check it a second time, as Android does. An
+ABEMA page asks for the channels on each route, also as on Android, and the
+answer is its first list.
 
 Its lists of streams come from the same requests as Android's. Each request may
 be repeated once after a service error, where Android repeats one for the whole
 list. When Twitch refuses the account's token within a list read in several
 requests, only that request is repeated with the new token, where Android reads
 the list again from its beginning.
+
+It reads ABEMA's lists with Android's page script (`metadata-runtime.js`) and
+the same public code, in a `WKWebView` for each read where Android has a
+process for them. A `WKWebView` answers no `https` request from the app, so the
+scripts are user scripts instead of files of the page, the page's text is the
+app's and the core's content security policy (`abema_metadata_csp`) is an
+element of it. Nor does it show the app its requests: the core admits each
+(`abema_metadata_admit`) before the app asks the page to send it, where Android
+checks what the page sends, and a CORS preflight is not seen. As a script the
+page loaded would not be seen either, its policy allows none
+(`abema_injected_scripts_csp`), where Android's allows the page's own files,
+which the app serves. WebKit's own user agent is used unchanged. All of a read's
+requests, the public code's included, take its provider's route
+(`abema_metadata_route_purpose`): the view's data store has the route's local
+proxy as its only way out, where Android sets the proxy of the process.
 
 It plays a feed with AVPlayer, where Android uses Media3. The core reads
 AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).
@@ -469,9 +483,49 @@ needs three things Media3 does not:
   recent transfers the last known speed stands in, until enough is measured
   anew or the player is back near live.
 
+An ABEMA episode is prepared with Android's page script
+(`native-bootstrap.js`), in a `WKWebView` as for the lists
+([#1646](https://github.com/altendky/tachiai/issues/1646)). That script signs
+its guest in by itself, so the core admits that request
+(`abema_bootstrap_request_allowed`) before the app starts the script, which it
+does once the page has loaded with its policy; Android starts it with the page
+and checks the request when the page sends it. AVPlayer plays no
+DASH, so the app names the replay streams it plays when it starts the script
+(`abema_replay_delivery_argument`): HLS with an ordinary key. Android leaves
+that out and plays DASH with Clear Key. ABEMA's own code chooses among those,
+and any other choice ends the preparation. The page never asks for a license:
+AVPlayer asks for the key the playlist names, through the gateway, which
+admits every address of an episode on its playlist's own host
+(`abema_hls_request_verdict`).
+
+It keeps Android's three [journals](failure-diagnostics.md) with the core's
+records, text and limits, in app-private storage that is not backed up, and
+shows them nowhere, as Android does
+([#1695](https://github.com/altendky/tachiai/issues/1695)). Less goes into them:
+
+- The failure journal has only the viewer's entries: a failed feed, the request
+  behind it, an end of a player or route that is not confirmed, and a quality
+  default that could not be saved. Failures of accounts, lists, settings and
+  route setup are not in it, and no entry names places in the code, which an iOS
+  error does not carry.
+- A failed connection has the core's transport category (`TRANSPORT_DNS`) also
+  when the player made the request, where Android has the media one. Only the
+  request that ended the feed is named, not one that a retry made good.
+- A player's record has no suppression reason, error code or frame counts,
+  since AVFoundation has no counterpart to Media3's.
+
 Twitch also offers sound alone as a quality. Media3 never plays it beside
 qualities with video, and AVPlayer might on a slow connection, so the gateway
 leaves it out.
+
+AVPlayer takes limits on the quality but no exact choice. So the gateway
+gives it the chosen quality under every variant's address, and AVPlayer opens
+the gateway's address again at the same footage, since it reads a replay's
+playlist only once and keeps what it has loaded. Media3 1.11.1 also drops what
+it has loaded when the choice changes, and loads again from the playing position
+(`HlsSampleStreamWrapper.selectTracks`). The feed's session, route and rewind
+buffer stay. How long the picture stands still on a phone has not been
+compared.
 
 The buffer of one feed is Android's 256 MB, or a quarter of the memory iOS
 still grants the app if that is less. When iOS warns of low memory, the oldest
@@ -507,7 +561,11 @@ gateway would refuse and Media3 can read
 
 Losing the device's audio is an audio session
 interruption, where Android loses audio focus. AirPlay takes the whole screen,
-not one feed.
+not one feed. Headphones unplugged or a Bluetooth device gone is a route change
+(`oldDeviceUnavailable`) on iPhone and the becoming-noisy broadcast on Android
+([#1659](https://github.com/altendky/tachiai/issues/1659)); both pause the pair
+as the core's `audio_output_action` says. AVPlayer may pause its own feed first;
+Media3's own handling stays off.
 
 Both feeds of a pair load what they start with and then start at one time on the
 device's clock (`JointStart`,

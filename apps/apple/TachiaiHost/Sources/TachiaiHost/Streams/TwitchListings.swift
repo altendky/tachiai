@@ -7,12 +7,7 @@ import TachiaiCore
 /// which list a query asks for, what each answer means and when a list goes
 /// on; this sends the requests and keeps the cursors and the proof below, all
 /// in memory.
-actor TwitchListings {
-    struct Page: Sendable {
-        var entries: [FindStreamsEntry]
-        var nextCursor: String?
-    }
-
+actor TwitchListings: StreamCatalog {
     /// Continue watching gave no page that may be shown.
     private struct Unproven: Error {}
 
@@ -29,7 +24,10 @@ actor TwitchListings {
         var page: [FindStreamsEntry]?
     }
 
-    nonisolated let catalog: TwitchCatalog
+    nonisolated let labels = twitchCatalogLabels()
+    nonisolated let help = SettingsLine.twitchCatalogHelp
+
+    private let catalog: TwitchCatalog
     /// No route of the provider works, so nothing is asked of Twitch.
     private let refused: Bool
     private let monotonicMs: @Sendable () -> Int64
@@ -49,7 +47,6 @@ actor TwitchListings {
         let access = await catalog.access()
         if access != .available { continuations = [] }
         let continues = await continueWatchingAccess(access)
-        let labels = twitchCatalogLabels()
         return FindStreamsCapabilities(
             browse: access, search: access,
             // A video's link is enough without an account, as on Android.
@@ -81,12 +78,19 @@ actor TwitchListings {
             children: [], browseTitle: labels.browseTitle, initialCollection: labels.initialCollection)
     }
 
-    /// One page of the list `query` asks for; `cursor` is an earlier page's
-    /// `nextCursor`.
-    func browse(_ query: FindStreamsQuery, cursor: String?) async throws(CatalogRefusal) -> Page {
+    func lookup(_ link: String, connected: Bool) async throws(CatalogRefusal) -> FindStreamsEntry {
+        try await catalog.lookup(link, connected: connected)
+    }
+
+    func refresh(_ key: CatalogResourceKey) async throws(CatalogRefusal) -> FindStreamsEntry { try await catalog.refresh(key) }
+
+    /// Only ABEMA's broadcasts have a replay length to read.
+    func replayLengths(_ keys: [CatalogResourceKey]) async throws(CatalogRefusal) -> [ReplayLength] { [] }
+
+    func browse(_ query: FindStreamsQuery, cursor: String?) async throws(CatalogRefusal) -> ListingPage {
         if query.collection == policy.collectionId {
             guard cursor == nil, query.search == nil, query.parent == nil else { throw CatalogRefusal(failure: .invalidInput) }
-            return Page(entries: try await continueWatching())
+            return ListingPage(entries: try await continueWatching())
         }
         proof?.page = nil
         let scope = twitchCatalogScope(collection: query.collection, search: query.search, parent: query.parent)
@@ -138,12 +142,12 @@ actor TwitchListings {
     private func page(
         _ entries: [FindStreamsEntry], next: String?, _ scope: TwitchCatalogScope, _ previous: TwitchContinuation?,
         of reader: TwitchHolder
-    ) async throws(CatalogRefusal) -> Page {
+    ) async throws(CatalogRefusal) -> ListingPage {
         // The read may have refreshed the account's token, but not changed whose
         // account it is.
         let now = try await holder()
         guard now.userId == reader.userId else { throw CatalogRefusal(failure: .accessRequired) }
-        var page = Page(entries: twitchListingDistinct(keys: entries.map(\.key)).map { entries[Int($0)] })
+        var page = ListingPage(entries: twitchListingDistinct(keys: entries.map(\.key)).map { entries[Int($0)] })
         switch twitchHelixCursorStep(visited: previous?.visited ?? [], next: next) {
         case .end: break
         case .refused: throw CatalogRefusal(failure: .temporary)

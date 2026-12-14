@@ -38,6 +38,9 @@ Issue [#163](https://github.com/altendky/tachiai/issues/163) adds a distinct exp
 pre-approval device-token response observation. It makes one request and discards
 the response; it does not implement an account connection or a polling loop.
 
+The iPhone/iPad app runs the same page script and operations, signed out only:
+see [Other implementations](implementation-differences.md#other-implementations).
+
 ## Implemented boundary
 
 `AbemaGuestBootstrapActivity` uses its own `:abema_guest_bootstrap` process and

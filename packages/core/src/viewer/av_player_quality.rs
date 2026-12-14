@@ -35,8 +35,8 @@ pub struct AvPlayerVariant {
 }
 
 /// One reading of what an AVPlayer plays and could play: the formats of its
-/// item's enabled tracks, the variants, and the last access log event's
-/// bitrates, which are negative while unknown.
+/// item's enabled tracks, the variants, the last access log event's bitrates,
+/// which are negative while unknown, and what was requested.
 #[export]
 #[derive(Debug, Clone, PartialEq)]
 pub struct AvPlayerQualityReading {
@@ -45,6 +45,13 @@ pub struct AvPlayerQualityReading {
     /// What the playlist states for the variant that plays.
     pub indicated_bps: Option<f64>,
     pub observed_bps: Option<f64>,
+    /// The qualities of the app's gateway
+    /// ([`LiveGatewayPlaylist::Renditions`](crate::LiveGatewayPlaylist)), which
+    /// serves exactly the one requested; empty without one, or when the stream
+    /// has a single playlist.
+    pub renditions: Vec<QualityCandidate>,
+    pub video_request: QualityRequest,
+    pub audio_request: QualityRequest,
 }
 
 /// A whole number from 1 to `max`.
@@ -88,69 +95,101 @@ fn track(format: &AvPlayerFormat, bitrate_bps: Option<f64>) -> QualityTrack {
     }
 }
 
-/// An AVPlayer reading as Status's quality input, with Auto requested.
+/// The peak bitrate of the video that plays. AVPlayer names its own variant's,
+/// whatever the gateway serves under it, so a requested quality's counts once
+/// its picture plays, and until then the only one of the playing size.
+fn playing_bps(
+    playing: &AvPlayerFormat,
+    stated: Option<f64>,
+    chosen: Option<&QualityTrack>,
+    videos: &[QualityTrack],
+) -> Option<i64> {
+    let shown = track(playing, stated);
+    let Some(chosen) = chosen else {
+        return shown.bitrate_bps;
+    };
+    let same = |other: &QualityTrack| (other.width, other.height) == (shown.width, shown.height);
+    if same(chosen) {
+        return chosen.bitrate_bps;
+    }
+    let mut alike = videos.iter().filter(|video| same(video));
+    let only = alike.next()?;
+    alike.next().is_none().then_some(only.bitrate_bps)?
+}
+
+/// An AVPlayer reading as the Quality panel's and Status's quality input.
 ///
-/// The video alternatives are the variants, each with its peak bitrate or
-/// else its average, as Media3 reads a playlist's; without any, the one that
-/// plays. Variants without video are left out beside ones with it, as Media3
-/// does. AVPlayer lists only what the device plays, and picks among all of it
-/// by itself. The audio is the one that plays: a variant names no channels or
-/// sample rate. The bandwidth is what the player observed over its current
-/// variant; it gives no single sample.
+/// The video alternatives are the gateway's, or else the variants, each with
+/// its peak bitrate or else its average, as Media3 reads a playlist's; without
+/// any, the one that plays. Variants without video are left out beside ones
+/// with it, as Media3 does. AVPlayer lists only what the device plays, picks
+/// among all of it by itself and takes no exact choice, so one among its own
+/// variants cannot be selected. The audio is the one that plays: a variant
+/// names no channels or sample rate. The bandwidth is what the player observed
+/// over its current variant; it gives no single sample.
 #[export]
 pub fn av_player_quality(reading: AvPlayerQualityReading) -> QualityDetailsInput {
-    let playing = |kind, bitrate| {
-        reading
-            .playing
-            .iter()
-            .find(|format| format.kind == kind)
-            .map(|format| track(format, bitrate))
-    };
-    // The stated bitrate is the whole variant's, as Media3 gives it.
-    let video = playing(QualityKind::Video, reading.indicated_bps);
-    let audio = playing(QualityKind::Audio, None);
-    let mut videos: Vec<QualityTrack> = reading
-        .variants
-        .iter()
-        .filter_map(|variant| {
-            let bitrate = variant.peak_bps.or(variant.average_bps);
-            variant.video.as_ref().map(|format| track(format, bitrate))
-        })
-        .collect();
+    let playing = |kind| reading.playing.iter().find(|format| format.kind == kind);
+    let audio = playing(QualityKind::Audio).map(|format| track(format, None));
+    let mut videos = reading.renditions;
     if videos.is_empty() {
-        videos.extend(video.clone());
-    }
-    let audios: Vec<QualityTrack> = audio.iter().cloned().collect();
-    let tracks_known = !(videos.is_empty() && audios.is_empty());
-    let controls = [(QualityKind::Video, &videos), (QualityKind::Audio, &audios)]
-        .into_iter()
-        .map(|(kind, tracks)| {
-            quality_resolve(QualityResolveInput {
-                kind,
-                request: QualityRequest::default(),
-                tracks_known,
-                candidates: tracks
-                    .iter()
-                    .map(|track| QualityCandidate {
-                        track: track.clone(),
-                        selectable: true,
-                    })
-                    .collect(),
+        videos.extend(reading.variants.iter().filter_map(|variant| {
+            let bitrate = variant.peak_bps.or(variant.average_bps);
+            variant.video.as_ref().map(|format| QualityCandidate {
+                track: track(format, bitrate),
+                selectable: false,
             })
-            .control
+        }));
+    }
+    let picture = playing(QualityKind::Video);
+    if videos.is_empty() {
+        videos.extend(picture.map(|format| QualityCandidate {
+            track: track(format, reading.indicated_bps),
+            selectable: true,
+        }));
+    }
+    let audios: Vec<QualityCandidate> = audio
+        .iter()
+        .map(|track| QualityCandidate {
+            track: track.clone(),
+            selectable: true,
         })
         .collect();
-    let available: Vec<QualityOption> = videos
-        .into_iter()
-        .chain(audios)
-        .map(|track| QualityOption {
-            track,
-            supported: true,
-            selected: true,
-        })
-        .collect();
+    let tracks_known = !(videos.is_empty() && audios.is_empty());
+    let mut available = Vec::new();
+    let mut controls = Vec::new();
+    let mut resolve = |kind, request, candidates: Vec<QualityCandidate>| {
+        let tracks: Vec<QualityTrack> = candidates.iter().map(|one| one.track.clone()).collect();
+        let resolved = quality_resolve(QualityResolveInput {
+            kind,
+            request,
+            tracks_known,
+            candidates,
+        });
+        let chosen = resolved
+            .chosen
+            .and_then(|index| usize::try_from(index).ok());
+        controls.push(resolved.control);
+        available.extend(
+            tracks
+                .iter()
+                .enumerate()
+                .map(|(index, track)| QualityOption {
+                    track: track.clone(),
+                    supported: true,
+                    selected: chosen.is_none_or(|chosen| chosen == index),
+                }),
+        );
+        (chosen.map(|index| tracks[index].clone()), tracks)
+    };
+    let (chosen, tracks) = resolve(QualityKind::Video, reading.video_request, videos);
+    resolve(QualityKind::Audio, reading.audio_request, audios);
     QualityDetailsInput {
-        video,
+        // The stated bitrate is the whole variant's, as Media3 gives it.
+        video: picture.map(|format| QualityTrack {
+            bitrate_bps: playing_bps(format, reading.indicated_bps, chosen.as_ref(), &tracks),
+            ..track(format, None)
+        }),
         audio,
         bandwidth: within(reading.observed_bps, i64::from(i32::MAX))
             .map_or(QualityBandwidth::Unavailable, |estimate_bps| {

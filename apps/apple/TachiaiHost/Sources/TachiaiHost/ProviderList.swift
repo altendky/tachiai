@@ -29,8 +29,7 @@ public final class ProviderList {
         public let route: String
         /// What choosing the row does, for VoiceOver.
         public let action: String
-        /// The instance has a page here. ABEMA's comes later (#1607).
-        public let opens: Bool
+        let service: Service
     }
 
     /// Adds an instance of a service.
@@ -65,8 +64,7 @@ public final class ProviderList {
         return [Service.abema, .twitch].compactMap { service in
             guard let key = serviceKey(service), let title = serviceTitle(service: service) else { return nil }
             return Addition(
-                id: key, title: settingsText(line: .addInstance(service: title)).render(), enabled: room && service == .twitch,
-                service: service)
+                id: key, title: settingsText(line: .addInstance(service: title)).render(), enabled: room, service: service)
         }
     }
 
@@ -162,7 +160,7 @@ public final class ProviderList {
             let primary = instance.names.primary
             return Row(
                 id: instance.id, name: instance.inlineName, primary: primary, route: instance.routeTitle,
-                action: settingsText(line: .configureProvider(name: primary)).render(), opens: instance.service == .twitch)
+                action: settingsText(line: .configureProvider(name: primary)).render(), service: instance.service)
         }
     }
 }

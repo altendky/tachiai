@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use super::request::{self, AbemaRequest, AbemaRequestOperation};
 use super::{AbemaMediaSource, AbemaMediaUrlVerdict, abema_media_source_verdict, valid_id};
 use crate::export;
-use crate::provider::text;
+use crate::provider::{RouteHostPurpose, text};
 
 /// The page's own document, which the host serves.
 const PAGE: &str = "https://abema.tv/_tachiai/guest/index.html";
@@ -406,6 +406,42 @@ pub fn abema_metadata_csp(scope: AbemaMetadataScope) -> Option<String> {
          form-action 'none'; frame-ancestors 'none'",
         sources.join(" ")
     ))
+}
+
+/// The purpose of the route lease that carries every request of one read:
+/// its page's and the public bundles' (Android's
+/// `AndroidAbemaMetadataRuntime`). The schedule and a search use a series
+/// page's hosts.
+#[export]
+pub fn abema_metadata_route_purpose(operation: AbemaMetadataOperation) -> RouteHostPurpose {
+    match operation {
+        Operation::GuestOnly => RouteHostPurpose::AbemaGuest,
+        Operation::VerifyProfile | Operation::PrepareAccountValidation => {
+            RouteHostPurpose::AbemaGuestProfile
+        }
+        Operation::VerifyDeviceAuthorization | Operation::PrepareAccountLink => {
+            RouteHostPurpose::AbemaGuestDeviceAuthorization
+        }
+        Operation::ObserveDeviceToken => RouteHostPurpose::AbemaGuestDeviceTokenObservation,
+        Operation::VerifyEpisode | Operation::FetchEpisode => RouteHostPurpose::AbemaGuestEpisode,
+        Operation::FetchSeries | Operation::FetchSchedule | Operation::FetchSearch => {
+            RouteHostPurpose::AbemaGuestSeries
+        }
+        Operation::FetchSlot => RouteHostPurpose::AbemaGuestSlot,
+        Operation::FetchReplayLengths => RouteHostPurpose::AbemaGuestReplayLength,
+    }
+}
+
+/// An ABEMA page's `policy` ([`abema_metadata_csp`],
+/// [`crate::abema_bootstrap_csp`]) for a host that runs the page's scripts
+/// in it itself and cannot see what the page loads: the page may load no
+/// script at all, not even from its own origin, which is the provider's.
+/// `None` for a policy that does not name the page's own files once.
+#[export]
+pub fn abema_injected_scripts_csp(policy: String) -> Option<String> {
+    const OWN: &str = "; script-src 'self'; ";
+    (policy.matches("script-src").count() == 1 && policy.contains(OWN))
+        .then(|| policy.replace(OWN, "; script-src 'none'; "))
 }
 
 /// What one request the page makes is.

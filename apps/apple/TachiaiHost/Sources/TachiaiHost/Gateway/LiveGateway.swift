@@ -26,6 +26,12 @@ public final class LiveGateway: @unchecked Sendable {
         let playlist: Int?
         /// The name the player asked for, whose ending tells the format.
         let name: String
+        /// What else waits for the same answer. A playlist is served under a
+        /// number of its own, whichever quality's it is.
+        var key: String { Self.key(address, playlist) }
+        static func key(_ address: URL, _ playlist: Int?) -> String {
+            playlist.map { "p\($0) \(address.absoluteString)" } ?? address.absoluteString
+        }
         var request: GatewayRequest { playlist != nil ? .playlist : name.hasSuffix(".key") ? .key : .segment }
         var body = Data()
         var answers: [LoopbackServer.Answer]
@@ -75,7 +81,17 @@ public final class LiveGateway: @unchecked Sendable {
     /// What each of them is, once a playlist said so.
     private var roles: [Int: LiveGatewayRole] = [:]
     private var listed: [Int: Listed] = [:]
-    private var loads: [URL: Load] = [:]
+    /// The quality asked for, those the stream has with the numbers of their
+    /// playlists, and the one served in place of every other, if any.
+    private var requested = QualityRequest(track: nil)
+    private var qualities: [(number: Int, candidate: QualityCandidate)] = []
+    private var chosen: Int?
+    /// The display's pixels; nil when no quality is too large.
+    private var display: CGSize?
+    /// The stream's choice of renditions as served. The provider may not give
+    /// it a second time, and a player that opens again needs it.
+    private var choice: [Int: String] = [:]
+    private var loads: [String: Load] = [:]
     private var troubles: [URL: Trouble] = [:]
     private var recordings: Set<String> = []
     private var waiting: [String] = []
@@ -91,6 +107,7 @@ public final class LiveGateway: @unchecked Sendable {
     private let lock = NSLock()
     private var failed: (failure: FeedFailure, evidence: RequestEvidence?)?
     private var timeline: [HlsTimelineSample] = []
+    private var offered: [QualityCandidate] = []
 
     /// A gateway for the Twitch stream at `address`. `configure` gives the
     /// session of all its requests the feed's route.
@@ -178,6 +195,21 @@ public final class LiveGateway: @unchecked Sendable {
     /// marked live timeline goes on.
     var newestSegments: [HlsTimelineSample] { lock.withLock { timeline } }
 
+    /// The qualities it can serve, once the stream named them.
+    var renditions: [QualityCandidate] { lock.withLock { offered } }
+
+    /// Serves only this quality from now on, whichever variant the player
+    /// takes, or with Auto each variant as the provider does: AVPlayer takes
+    /// limits but no exact choice. `done` is told whether the player has
+    /// already read what is served differently now, so that it must open its
+    /// address again.
+    func request(_ quality: QualityRequest, done: @escaping @Sendable (Bool) -> Void) {
+        queue.async { [self] in
+            requested = quality
+            done(choose() && !listed.isEmpty)
+        }
+    }
+
     /// Takes the player's distance behind live, which sizes the rewind buffer;
     /// gives the peak bitrate the player may choose, or 0 for no limit.
     public func follow(behindLiveMs: Int64?) async -> Double {
@@ -230,8 +262,9 @@ public final class LiveGateway: @unchecked Sendable {
     private func answer(_ path: String, _ answer: LoopbackServer.Answer) {
         guard !stopped, path.hasPrefix("/\(secret)/") else { return answer.refuse(404) }
         let name = String(path.dropFirst(secret.count + 2))
-        if let number = playlists.indices.first(where: { name == "p\($0).m3u8" }) {
-            load(playlists[number], playlist: number, name: name, for: answer)
+        if let number = playlists.indices.first(where: { name == Self.name($0) }) {
+            if let text = choice[number] { return answer.whole(Self.playlistType, Data(text.utf8)) }
+            load(provider(number), playlist: number, name: name, for: answer)
         } else if let address = listed.values.lazy.compactMap({ $0.names[name]?.address }).first {
             if let body = store.body(address.absoluteString) {
                 memoryReadMs = upstream.nowMs
@@ -244,29 +277,60 @@ public final class LiveGateway: @unchecked Sendable {
         }
     }
 
+    private static func name(_ number: Int) -> String { "p\(number).m3u8" }
+
+    /// Where a playlist comes from: a variant's from the quality asked for.
+    private func provider(_ number: Int) -> URL {
+        guard let chosen, roles[number] == .whole || roles[number] == .variant else { return playlists[number] }
+        return playlists[chosen]
+    }
+
     private func load(_ address: URL, playlist: Int?, name: String, for answer: LoopbackServer.Answer) {
+        let key = Load.key(address, playlist)
         answer.abandoned = { [weak self, weak answer] in
-            guard let self, let load = loads[address] else { return }
+            guard let self, let load = loads[key] else { return }
             load.answers.removeAll { $0 === answer }
             guard load.answers.isEmpty else { return }
-            loads[address] = nil
+            loads[key] = nil
             load.task?.cancel()
         }
-        if let load = loads[address] {
+        if let load = loads[key] {
             load.answers.append(answer)
             if load.request == .segment { pass(load.body, of: load, to: answer) }
             return
         }
         let load = Load(address, playlist: playlist, name: name, for: answer)
-        loads[address] = load
+        loads[key] = load
         request(load)
+    }
+
+    /// Qualities larger than the display of these pixels, held either way, are
+    /// not offered. For a stream that is not asked for yet.
+    func limit(to display: CGSize?) { queue.async { self.display = display } }
+
+    private func fits(_ picture: QualityTrack) -> Bool {
+        guard let display else { return true }
+        return qualityFitsDisplay(
+            width: picture.width ?? 0, height: picture.height ?? 0, displayWidth: Int64(display.width),
+            displayHeight: Int64(display.height), turns: true)
+    }
+
+    /// Finds the quality asked for among the stream's; whether it is another
+    /// than before.
+    private func choose() -> Bool {
+        let resolved = qualityResolve(
+            input: QualityResolveInput(
+                kind: .video, request: requested, tracksKnown: !qualities.isEmpty, candidates: qualities.map(\.candidate)))
+        let number = resolved.chosen.map { qualities[Int($0)].number }
+        defer { chosen = number }
+        return number != chosen
     }
 
     /// Asks the provider, once the wait after an earlier failure is over.
     private func request(_ load: Load) {
         if let until = troubles[load.address]?.until, until > .now() {
             queue.asyncAfter(deadline: until) { [weak self] in
-                guard let self, loads[load.address] === load else { return }
+                guard let self, loads[load.key] === load else { return }
                 request(load)
             }
             return
@@ -274,17 +338,19 @@ public final class LiveGateway: @unchecked Sendable {
         load.task = upstream.get(
             load.address, as: load.request, measured: load.request == .segment && finished(load.address.absoluteString)
         ) { [weak self] data in
-            guard let self, loads[load.address] === load else { return }
+            guard let self, loads[load.key] === load else { return }
             load.body.append(data)
             if load.request == .segment { load.answers.forEach { self.pass(data, of: load, to: $0) } }
         } done: { [weak self] failure in
-            guard let self, loads[load.address] === load else { return }
+            guard let self, loads[load.key] === load else { return }
             if let failure { failing(load, failure) } else { loaded(load) }
         }
     }
 
     /// A segment still being produced arrives no faster than it is.
     private func finished(_ key: String) -> Bool { !listed.values.contains { $0.producing.contains(key) } }
+
+    private static let playlistType = "application/vnd.apple.mpegurl"
 
     private static func type(_ name: String) -> String {
         switch name.split(separator: ".").last {
@@ -303,7 +369,7 @@ public final class LiveGateway: @unchecked Sendable {
     }
 
     private func loaded(_ load: Load) {
-        loads[load.address] = nil
+        loads[load.key] = nil
         troubles[load.address] = nil
         if load.request == .key {
             guard load.body.count == hlsKeyBytes() else { return failing(load, .unsupported) }
@@ -314,8 +380,12 @@ public final class LiveGateway: @unchecked Sendable {
             load.answers.forEach { load.body.isEmpty ? $0.whole(Self.type(load.name), Data()) : $0.finish() }
             return record(store.put(load.address.absoluteString, load.body))
         }
+        // Another quality was asked for meanwhile.
+        guard provider(number) == load.address else {
+            return load.answers.forEach { self.load(provider(number), playlist: number, name: load.name, for: $0) }
+        }
         switch serve(String(decoding: load.body, as: UTF8.self), number: number, from: load.address) {
-        case .success(let text): load.answers.forEach { $0.whole("application/vnd.apple.mpegurl", Data(text.utf8)) }
+        case .success(let text): load.answers.forEach { $0.whole(Self.playlistType, Data(text.utf8)) }
         case .failure(let refused):
             end(liveGatewayFeedFailure(request: .playlist, failure: refused.failure, live: live), refusing: load.answers, 403)
         }
@@ -330,7 +400,7 @@ public final class LiveGateway: @unchecked Sendable {
             troubles[load.address] = Trouble(attempts: attempts, until: .now() + .milliseconds(Int(wait)))
             return request(load)
         }
-        loads[load.address] = nil
+        loads[load.key] = nil
         troubles[load.address] = nil
         let status = if case .answered(let status) = failure { Int(status) } else { 502 }
         // The provider no longer has what only the rewind buffer listed.
@@ -355,14 +425,21 @@ public final class LiveGateway: @unchecked Sendable {
         switch liveGatewayPlaylist(text: provider, keys: keys) {
         case .refused(let failure):
             return .failure(Refused(failure: failure))
-        case .renditions(let text, let references, let roles):
+        case .renditions(let text, let references, let roles, let pictures):
             let names = resolve(references).map { zip($0, roles) }?.map { address, role -> String in
                 let number = playlists.firstIndex(of: address) ?? playlists.endIndex
                 if number == playlists.endIndex { playlists.append(address) }
                 self.roles[number] = role
-                return base + "p\(number).m3u8"
+                return base + Self.name(number)
             }
             guard let names, let served = hlsReplaceReferences(text: text, addresses: names) else { break }
+            qualities = zip(resolve(references) ?? [], pictures).compactMap { address, picture in
+                guard let picture, fits(picture), let number = playlists.firstIndex(of: address) else { return nil }
+                return (number, QualityCandidate(track: picture, selectable: true))
+            }
+            lock.withLock { offered = qualities.map(\.candidate) }
+            _ = choose()
+            choice[number] = served
             return .success(served)
         case .segments(let text, let references, let producing):
             guard let addresses = resolve(references) else { break }
@@ -397,7 +474,7 @@ public final class LiveGateway: @unchecked Sendable {
         while !waiting.isEmpty, recordings.count < liveCacheLimits().recordingThreads {
             let key = waiting.removeFirst()
             // The player may be loading it already.
-            guard store.keeps(key), !store.holds(key), let address = URL(string: key), loads[address] == nil else {
+            guard store.keeps(key), !store.holds(key), let address = URL(string: key), loads[key] == nil else {
                 store.recorded(key)
                 continue
             }

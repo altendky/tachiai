@@ -23,8 +23,8 @@ struct FeedMove: Equatable {
 /// `PrototypePlaybackController`, `NativeMixedPair` and `NativeLiveRecovery`).
 /// The steps of each, their checks and the Status line are the core's
 /// (`playNext`, `pairMoveNext`, `timingStepNext`, `liveCatchUpNext`,
-/// `transactionResumeNext`); this holds, seeks and plays, and reports what the
-/// players did.
+/// `transactionResumeNext`, `delayBuildNext`); this holds, seeks and plays, and
+/// reports what the players did.
 @MainActor
 final class FeedTransport {
     /// Two attached feeds, until one of them comes or goes.
@@ -40,6 +40,12 @@ final class FeedTransport {
         fileprivate(set) var dispatches = 0
     }
 
+    /// Where an adjustment sent the feeds, and how long ago.
+    struct PendingTargets {
+        let targets: [TimingStepTarget]
+        let elapsedMs: Int64
+    }
+
     /// What the feeds settle from, polled until they do.
     private enum Settling {
         /// A Timing step, or an alignment.
@@ -48,6 +54,9 @@ final class FeedTransport {
         case move(PairMoveState, status: ViewerStatus)
         /// Back to live.
         case catchUp(LiveCatchUpState)
+        /// One feed is held on its frame while the other plays on, until it is
+        /// as far behind as asked (#618).
+        case delay(DelayBuildState)
     }
 
     private(set) var players: [FeedSide: any FeedPlayer] = [:]
@@ -55,6 +64,11 @@ final class FeedTransport {
     private(set) var pair: Pair?
     /// What the last Play resumed from its oldest point, if anything.
     private(set) var oldestResume: OldestResumePlan?
+    /// Why the last adjustment built a delay, or could not, if it was to.
+    private(set) var delayPlan: DelayBuildPlan?
+    /// How the last building delay ended, and the pair it was for, until that
+    /// is taken.
+    private var delayEnd: (pair: Int64?, end: DelayBuildEnd)?
 
     private var pairs: Int64 = 0
     private var settling: Settling?
@@ -95,19 +109,29 @@ final class FeedTransport {
         sides.map { FeedSample(side: $0, sample: players[$0]?.reading.sample) }
     }
 
-    /// Ends what is settling, which then neither resumes nor reports.
-    private func cancel() {
+    /// Ends what is settling, which then neither resumes nor reports. A feed
+    /// held for a delay returns to where it was beside the other first; gives
+    /// how that delay ended.
+    @discardableResult
+    private func cancel(_ ending: DelayBuildEnding = .pause) -> DelayBuildEnd? {
+        let ended = settling
         generation += 1
-        // An alignment may have moved either feed already.
-        if case .adjustment(let state) = settling, case .align = state.kind { pair?.requestedValid = false }
         settling = nil
+        switch ended {
+        // An alignment may have moved either feed already.
+        case .adjustment(let state): if case .align = state.kind { pair?.requestedValid = false }
+        case .delay(let state):
+            return driveDelay(delayBuildNext(state: state, event: .cancel(ending: ending, feeds: samples)), owned: generation).end
+        case .move, .catchUp, nil: break
+        }
+        return nil
     }
 
     /// Attaches a prepared feed's player, or detaches it. The other feed
     /// plays on.
     func set(_ player: (any FeedPlayer)?, for side: FeedSide) {
         guard players[side] !== player else { return }
-        cancel()
+        cancel(.coordinationEnded)
         _ = players[side]?.setPlaying(false)
         players[side] = player
         pair = nil
@@ -180,10 +204,10 @@ final class FeedTransport {
 
     @discardableResult
     func pause() -> Bool {
-        cancel()
+        let ended = cancel()
         let held = !players.values.map { $0.setPlaying(false) }.contains(false)
         let scope = viewerTransportOffer(mode: mode).scope
-        status = held ? .paused : .pauseRefused(scope: scope)
+        status = held ? ended.flatMap { $0.canceled ? $0.status : nil } ?? .paused : .pauseRefused(scope: scope)
         return held
     }
 
@@ -197,21 +221,41 @@ final class FeedTransport {
 
     /// Skips, returns to live or starts the replays over: a pair together,
     /// held until both are where they were sent, and one feed at once. A pair
-    /// missing a feed moves nothing, which would lose their offset.
+    /// missing a feed moves nothing, which would lose their offset. A building
+    /// delay ends: the one seek that moves its feed also returns it.
     func move(_ movement: PairMoveKind) -> FeedMove {
         let hold = mode == .pair
-        guard !busy, hold || !paired && !players.isEmpty else {
+        // One whose feed already plays on is complete instead.
+        if let build = delayBuild { driveDelay(delayBuildNext(state: build, event: .overtaken), owned: generation) }
+        let build = delayBuild
+        func feeds() -> [FeedSample] { build.map { delayBuildRestoredView(state: $0, feeds: samples) } ?? samples }
+        guard !busy || build != nil, hold || !paired && !players.isEmpty else {
             return .unavailable(blockedBy: paired ? FeedSide.both.first { players[$0] == nil } : nil)
         }
         stepping = true
         defer { stepping = false }
-        let before = status
+        let before = build == nil ? status : .delayBuildCanceled(cancel: .moved)
         var owned = generation
         var update = pairMoveNext(
             state: nil,
             event: .start(
-                movement: movement, feeds: samples, hold: hold, delayBuilding: false,
+                movement: movement, feeds: feeds(), hold: hold, delayBuilding: build != nil,
                 adjustmentValid: pair?.requestedValid ?? true))
+        // Whether the move also returned the held feed; nil once that is told.
+        var returned: Bool?
+        if build != nil {
+            if update.action == .hold {
+                settling = nil
+                returned = false
+            } else {
+                cancel(.refused)
+            }
+        }
+        defer {
+            if let build, let returned {
+                driveDelay(delayBuildNext(state: build, event: .moved(restored: returned)), owned: generation)
+            }
+        }
         while true {
             if let valid = update.adjustmentValid { pair?.requestedValid = valid }
             let event: PairMoveEvent
@@ -219,7 +263,7 @@ final class FeedTransport {
             case .hold:
                 let held = pause()
                 owned = generation
-                event = held ? .held(feeds: samples) : .holdRefused
+                event = held ? .held(feeds: feeds()) : .holdRefused
             case .seek(let side, let targetMs, let rollback):
                 guard rollback || generation == owned else {
                     event = .lost
@@ -230,8 +274,17 @@ final class FeedTransport {
                 event = rollback || generation == owned ? .sought(outcome: plan.outcome, targetMs: plan.targetMs) : .lost
             case .resumeUnmoved(let resume, let plan, let reason):
                 guard generation == owned else { return FeedMove(plan: plan, reason: reason) }
-                event = .resumed(resumed: resume && play(admitted: { true }, retire: nil))
+                if let build {
+                    returned = nil
+                    driveDelay(
+                        delayBuildNext(state: build, event: .cancel(ending: .unmoved, feeds: samples)), owned: generation)
+                    let accepted = acquireFocus() && !players.values.map { $0.setPlaying(true) }.contains(false)
+                    event = .resumed(resumed: accepted)
+                } else {
+                    event = .resumed(resumed: resume && play(admitted: { true }, retire: nil))
+                }
             case .settle(let plan, _, _, _):
+                if build != nil { returned = true }
                 guard generation == owned else {
                     event = .lost
                     break
@@ -256,8 +309,8 @@ final class FeedTransport {
     }
 
     /// Moves feed A relative to feed B, both held until they are where they
-    /// were sent. AVPlayer keeps nothing of a live feed once its window moved
-    /// on, so no delay beyond the window is built (#618).
+    /// were sent. Where a live feed would have to go further back than its
+    /// history, that delay is built (#618).
     func adjust(_ kind: TimingStepKind) -> SeekOutcome {
         let step = if case .align = kind { false } else { true }
         guard pair != nil else {
@@ -270,13 +323,15 @@ final class FeedTransport {
         }
         stepping = true
         defer { stepping = false }
+        delayPlan = nil
         var owned = generation
         var update = timingStepNext(
             state: nil,
             event: .start(
                 movement: kind, feeds: samples, requestedMs: pair?.requestedMs ?? 0,
-                adjustmentValid: pair?.requestedValid ?? false, delayBuild: false))
+                adjustmentValid: pair?.requestedValid ?? false, delayBuild: true))
         while true {
+            if let plan = update.state.delayBuild { delayPlan = plan }
             if let valid = update.adjustmentValid { pair?.requestedValid = valid }
             let event: TimingStepEvent
             switch update.action {
@@ -308,22 +363,111 @@ final class FeedTransport {
                     if let line = outcome.status { status = line }
                 }
                 return outcome.result.outcome
-            case .buildDelay, .settleRead, .settleWait, .resume, .settled:
+            case .buildDelay(let plan, let requestedMs):
+                return startDelay(plan, requestedMs: requestedMs)
+            case .settleRead, .settleWait, .resume, .settled:
                 return .unavailable
             }
             update = timingStepNext(state: update.state, event: event)
         }
     }
 
+    // MARK: Building delay
+
+    /// The delay that is building, with its held feed and the countdown.
+    var delayBuild: DelayBuildState? {
+        guard case .delay(let state) = settling else { return nil }
+        return state
+    }
+
+    /// How a delay of this pair ended, once.
+    func takeDelayEnd() -> DelayBuildEnd? {
+        defer { delayEnd = nil }
+        return delayEnd.flatMap { $0.pair == pair?.id ? $0.end : nil }
+    }
+
+    /// Holds the feed to delay on the oldest frame of its history while the
+    /// other plays on.
+    private func startDelay(_ plan: DelayBuildPlan, requestedMs: Int64) -> SeekOutcome {
+        let start = delayBuildNext(
+            state: nil,
+            event: .start(
+                plan: plan, requestedMs: requestedMs, adjustmentMs: pair?.requestedMs ?? 0, check: delayCheck(generation)))
+        if case .hold = start.action { pair?.dispatches += 1 }
+        let update = driveDelay(start, owned: generation)
+        guard update.action == .building else { return .unavailable }
+        settling = .delay(update.state)
+        return .requested
+    }
+
+    /// A Timing step while a delay builds makes it longer or shorter; whether
+    /// it did.
+    func adjustDelay(_ stepMs: Int64) -> Bool {
+        guard !stepping, let build = delayBuild else { return false }
+        let update = driveDelay(delayBuildNext(state: build, event: .adjust(stepMs: stepMs, feeds: samples)), owned: generation)
+        guard case .adjusted(let adjustment, let resume) = update.action else { return false }
+        // Nothing is left to build.
+        if resume { poll() }
+        return adjustment == .added || adjustment == .reduced
+    }
+
+    private func delayCheck(_ owned: Int) -> DelayBuildCheck {
+        DelayBuildCheck(current: generation == owned, admitted: generation == owned, nowMs: nowMs())
+    }
+
+    /// Carries out a building delay's steps until it waits or is over.
+    @discardableResult
+    private func driveDelay(_ first: DelayBuildUpdate, owned: Int) -> DelayBuildUpdate {
+        var update = first
+        while true {
+            if delayBuild != nil { settling = update.end == nil ? .delay(update.state) : nil }
+            if let end = update.end { delayEnd = (pair?.id, end) }
+            if let total = update.adjustmentMs { pair?.requestedMs = total }
+            if let valid = update.adjustmentValid { pair?.requestedValid = valid }
+            if let deltaMs = update.settlementDeltaMs { recordSettlement(deltaMs) }
+            if let line = update.status { status = line }
+            let event: DelayBuildEvent
+            switch update.action {
+            case .hold(let side):
+                let held = players[side]?.setPlaying(false) ?? false
+                event = .held(held: held, check: delayCheck(owned))
+            case .read(let held, let peer):
+                let feeds = read([held, peer])
+                event = .read(feeds: feeds, check: delayCheck(owned))
+            case .seek(let side, let targetMs):
+                let plan = players[side]?.seek(toMs: targetMs) ?? .unavailable
+                event = .sought(outcome: plan.outcome, targetMs: plan.targetMs, check: delayCheck(owned))
+            case .play(let side):
+                let accepted = players[side]?.setPlaying(true) ?? false
+                event = .played(accepted: accepted, check: delayCheck(owned))
+            case .pause:
+                event = .paused(held: pause())
+            case .refused, .building, .wait, .adjusted, .ended:
+                return update
+            }
+            update = delayBuildNext(state: update.state, event: event)
+        }
+    }
+
+    /// An adjustment is over, and moved A by `deltaMs` relative to B.
+    private func recordSettlement(_ deltaMs: Int64) {
+        if let last = timingSettlement(last: pair?.settlement, deltaMs: deltaMs) { pair?.settlement = last }
+    }
+
+    // MARK: Back to live
+
     /// Returns a live feed to its own live position, holding the other until
-    /// it is there.
+    /// it is there. A building delay ends; the feed it held is not returned
+    /// first, since a seek would leave it waiting for media.
     func catchUp(_ side: FeedSide) {
+        let ended = delayBuild == nil ? nil : cancel(.backToLive)
         let available = players[side] != nil
         let first = liveCatchUpNext(
             state: nil,
             event: .start(
                 side: side, participants: available ? FeedSide.both.filter { players[$0] != nil } : [side], busy: busy,
-                available: available, canceledBuild: nil, check: check(generation, sinceMs: nowMs())))
+                available: available, canceledBuild: ended?.canceled == true ? ended?.side : nil,
+                check: check(generation, sinceMs: nowMs())))
         stepping = true
         defer { stepping = false }
         drive(first, owned: generation, sinceMs: nowMs())
@@ -343,7 +487,15 @@ final class FeedTransport {
             settleMove(state, before: before, owned: owned, sinceMs: since)
         case .catchUp(let state):
             drive(liveCatchUpNext(state: state, event: .poll(check: check(owned, sinceMs: since))), owned: owned, sinceMs: since)
+        case .delay(let state):
+            driveDelay(delayBuildNext(state: state, event: .poll(check: delayCheck(owned))), owned: owned)
         }
+    }
+
+    /// Nil once the feeds settled.
+    var pendingTargets: PendingTargets? {
+        guard case .adjustment(let state) = settling else { return nil }
+        return PendingTargets(targets: state.targets, elapsedMs: nowMs() - settlingSinceMs)
     }
 
     private func settle(_ value: Settling?, sinceMs: Int64) {
@@ -387,10 +539,9 @@ final class FeedTransport {
     }
 
     private func settleAdjustment(_ state: TimingStepState, owned: Int, sinceMs: Int64) {
-        /// It is over, and moved A by `deltaMs` relative to B.
         func settled(_ deltaMs: Int64) {
             guard generation == owned else { return }
-            if let last = timingSettlement(last: pair?.settlement, deltaMs: deltaMs) { pair?.settlement = last }
+            recordSettlement(deltaMs)
             settling = nil
         }
         var update = timingStepNext(state: state, event: .settlePoll(check: check(owned, sinceMs: sinceMs)))

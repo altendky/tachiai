@@ -15,6 +15,10 @@ public final class ViewerModel {
         public let message: String?
         public let spokenMessage: String
         public let action: Action?
+        /// Over the video while the feed is held for a delay: how long it
+        /// still takes.
+        public let delay: String?
+        public let spokenDelay: String
         /// Which player draws it: another after a retry.
         let picture: ObjectIdentifier?
 
@@ -117,6 +121,8 @@ public final class ViewerModel {
     public internal(set) var timing: Timing?
     /// The Status panel's text while it is open.
     public private(set) var status: Status?
+    /// The Quality panel while it is open.
+    public private(set) var quality: Quality?
     /// The picture at the pending position, if the replay has one.
     public internal(set) var preview: ScrubPreview?
     /// The feed in front in landscape.
@@ -247,6 +253,8 @@ public final class ViewerModel {
         if timing != self.timing { self.timing = timing }
         let details = panel == .status ? shownStatus() : nil
         if details != status { status = details }
+        let quality = panel == .quality ? shownQuality() : nil
+        if quality != self.quality { self.quality = quality }
         if asked != playing {
             playing = asked
             showControls()
@@ -267,6 +275,8 @@ public final class ViewerModel {
         let label = watch.label(side)
         let pane = watch.pane(side)
         let message = pane.message.map { feedPaneText(message: $0, title: "", account: "").render() }
+        let delay = message == nil && watch.buildingDelay?.side == side
+            ? watch.buildingDelay.map { delayBuildPaneText(remainingMs: $0.remainingMs).render() } : nil
         return Pane(
             description: viewerText(line: .feedDescription(label: label, paired: paired)).render(),
             message: message,
@@ -276,7 +286,8 @@ public final class ViewerModel {
                 return Pane.Action(
                     title: title, spoken: viewerText(line: .feedAction(label: label, action: title)).render(),
                     enabled: action.enabled)
-            }, picture: watch.player(side).map(ObjectIdentifier.init))
+            }, delay: delay, spokenDelay: viewerText(line: .feedLine(label: label, text: delay ?? "")).render(),
+            picture: watch.player(side).map(ObjectIdentifier.init))
     }
 
     private func decidedControls(_ asked: Bool, holdingSkip: Bool, startOver: Bool) -> ViewerControls {
@@ -288,8 +299,8 @@ public final class ViewerModel {
         return viewerControls(
             input: ViewerControlsInput(
                 paired: paired, a: feed(.a), b: feed(.b), requestedPlaying: asked, busy: watch.busy,
-                pairBusy: watch.pairBusy, skipHold: holdingSkip, delayBuilding: nil, canMark: canMark, landscape: landscape,
-                television: false, startOver: startOver, quality: false))
+                pairBusy: watch.pairBusy, skipHold: holdingSkip, delayBuilding: watch.buildingDelay?.side, canMark: canMark,
+                landscape: landscape, television: false, startOver: startOver, quality: true))
     }
 
     // MARK: Layout
@@ -434,8 +445,7 @@ public final class ViewerModel {
         case .backToLive(let side): returnToLive(side)
         case .stop: confirmsStop = true
         case .status: toggle(.status)
-        // A later slice's item, disabled until then (#1607).
-        case .quality: break
+        case .quality: toggle(.quality)
         }
     }
 

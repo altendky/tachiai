@@ -28,7 +28,8 @@ final class ProviderPageTests: XCTestCase {
         let accounts = TwitchAccounts(records: records, exchange: server, clock: clock.clock)
         await accounts.setForeground(true)
         api = FakeTwitch([], paths: FakeTwitch.lists)
-        page = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: api, clock: clock.clock).page(twitch.id)
+        page = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: api, clock: clock.clock)
+            .page(twitch.id, .twitch)
         await page.enter()
         if settles { await settle() }
         return accounts
@@ -37,13 +38,13 @@ final class ProviderPageTests: XCTestCase {
     /// Waits until the page is doing nothing.
     private func settle(file: StaticString = #filePath, line: UInt = #line) async {
         await eventually(
-            { !page.account.busy && page.streams.map { $0.actions && $0.link?.loading != true } ?? false }, file: file, line: line)
+            { !page.account!.busy && page.streams.map { $0.actions && $0.link?.loading != true } ?? false }, file: file, line: line)
     }
 
     private func connect() async {
         page.connect()
         await settle()
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .connected).render())
     }
 
     private func addLink(_ link: String) async {
@@ -58,8 +59,8 @@ final class ProviderPageTests: XCTestCase {
         let server = FakeAccountServer()
         _ = await open(server)
         XCTAssertEqual(page.names?.primary, "Twitch")
-        XCTAssertFalse(page.account.saved)
-        XCTAssertEqual(page.account.controls, TwitchAccountControls(connect: true, validate: false, forget: false, cancel: false))
+        XCTAssertFalse(page.account!.saved)
+        XCTAssertEqual(page.account!.controls, TwitchAccountControls(connect: true, validate: false, forget: false, cancel: false))
 
         await server.next(.token, .heldBefore)
         page.connect()
@@ -68,23 +69,23 @@ final class ProviderPageTests: XCTestCase {
         XCTAssertTrue(page.offersRetry)
         await page.read()
         XCTAssertNil(page.streams)
-        await eventually { page.account.activation != nil }
-        XCTAssertEqual(page.account.activation?.userCode, "ABCDWXYZ")
+        await eventually { page.account!.activation != nil }
+        XCTAssertEqual(page.account!.activation?.userCode, "ABCDWXYZ")
         let waiting = twitchSignInProgressText(progress: .waiting).render()
-        await eventually { page.account.progressLine == waiting }
+        await eventually { page.account!.progressLine == waiting }
         // The browser covers the app and the user returns.
         page.leave()
         await page.enter()
-        XCTAssertNotNil(page.account.activation)
+        XCTAssertNotNil(page.account!.activation)
         await server.release()
         await settle()
-        XCTAssertNil(page.account.activation)
+        XCTAssertNil(page.account!.activation)
         // The account was read again, which leaves no line of the sign-in.
-        XCTAssertNil(page.account.progressLine)
-        XCTAssertNil(page.account.message)
-        XCTAssertTrue(page.account.saved)
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
-        XCTAssertEqual(page.account.controls, TwitchAccountControls(connect: true, validate: true, forget: true, cancel: false))
+        XCTAssertNil(page.account!.progressLine)
+        XCTAssertNil(page.account!.message)
+        XCTAssertTrue(page.account!.saved)
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .connected).render())
+        XCTAssertEqual(page.account!.controls, TwitchAccountControls(connect: true, validate: true, forget: true, cancel: false))
     }
 
     func testCancellingASignInKeepsTheEarlierAccount() async {
@@ -95,14 +96,14 @@ final class ProviderPageTests: XCTestCase {
             let held = await server.holds
             page.connect()
             await eventually { await server.holds == held + 1 }
-            XCTAssertNotNil(page.account.activation)
+            XCTAssertNotNil(page.account!.activation)
             page.cancel()
             await settle()
-            XCTAssertNil(page.account.activation)
-            XCTAssertEqual(page.account.saved, status == .connected)
-            XCTAssertEqual(page.account.status, twitchAccountStatusText(status: status).render())
-            XCTAssertNil(page.account.progressLine)
-            XCTAssertNil(page.account.message)
+            XCTAssertNil(page.account!.activation)
+            XCTAssertEqual(page.account!.saved, status == .connected)
+            XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: status).render())
+            XCTAssertNil(page.account!.progressLine)
+            XCTAssertNil(page.account!.message)
             if status == .missing { await connect() }
         }
     }
@@ -112,9 +113,9 @@ final class ProviderPageTests: XCTestCase {
         await connect()
         page.forget()
         await settle()
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .missing).render())
-        XCTAssertNil(page.account.progressLine)
-        XCTAssertNil(page.account.message)
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .missing).render())
+        XCTAssertNil(page.account!.progressLine)
+        XCTAssertNil(page.account!.message)
     }
 
     func testCancellingTheAutomaticCheckShowsTheSavedAccountAndChecksNoMore() async {
@@ -130,14 +131,14 @@ final class ProviderPageTests: XCTestCase {
         await eventually { await server.holds == 1 }
         page.cancel()
         XCTAssertNil(page.streams)
-        XCTAssertFalse(page.account.busy)
+        XCTAssertFalse(page.account!.busy)
         // Twitch never answers the stopped check.
         await settle()
         XCTAssertNotNil(page.streams)
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .connected).render())
         XCTAssertTrue(page.accountRead)
-        XCTAssertTrue(page.account.saved)
-        XCTAssertEqual(page.account.controls, TwitchAccountControls(connect: true, validate: true, forget: true, cancel: false))
+        XCTAssertTrue(page.account!.saved)
+        XCTAssertEqual(page.account!.controls, TwitchAccountControls(connect: true, validate: true, forget: true, cancel: false))
         try? await Task.sleep(for: .milliseconds(50))
         var after = await server.count(.validate)
         XCTAssertEqual(after, before)
@@ -147,7 +148,7 @@ final class ProviderPageTests: XCTestCase {
         await settle()
         after = await server.count(.validate)
         XCTAssertEqual(after, before + 1)
-        XCTAssertNil(page.account.progressLine)
+        XCTAssertNil(page.account!.progressLine)
     }
 
     /// Twitch does not answer while the page looks for a route.
@@ -168,7 +169,7 @@ final class ProviderPageTests: XCTestCase {
         XCTAssertNil(page.streams)
         await page.enter()
         await settle()
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .connected).render())
     }
 
     /// The first check after a launch: no earlier one says what is allowed.
@@ -187,14 +188,14 @@ final class ProviderPageTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(50))
         let after = await server.count(.validate)
         XCTAssertEqual(after, before)
-        XCTAssertTrue(page.account.saved)
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .needsValidation).render())
+        XCTAssertTrue(page.account!.saved)
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .needsValidation).render())
         XCTAssertEqual(page.streams?.canRefresh, false)
         XCTAssertEqual(page.streams?.canAddLink, true)
 
         page.validate()
         await settle()
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .connected).render())
         XCTAssertEqual(page.streams?.canRefresh, true)
     }
 
@@ -208,7 +209,7 @@ final class ProviderPageTests: XCTestCase {
         await eventually { await server.holds == 1 }
         page.cancel()
         await settle()
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .connected).render())
         let after = await server.count(.validate)
         XCTAssertEqual(after, before + 1)
     }
@@ -228,13 +229,13 @@ final class ProviderPageTests: XCTestCase {
         await page.read()
         await settle()
         XCTAssertTrue(page.holds)
-        XCTAssertEqual(page.account.controls, TwitchAccountControls(connect: false, validate: false, forget: true, cancel: false))
+        XCTAssertEqual(page.account!.controls, TwitchAccountControls(connect: false, validate: false, forget: true, cancel: false))
 
         keys.refuse(nil)
         page.forget()
         await settle()
         XCTAssertFalse(page.holds)
-        XCTAssertFalse(page.account.saved)
+        XCTAssertFalse(page.account!.saved)
         closes = await page.close()
         XCTAssertTrue(closes)
     }
@@ -251,8 +252,8 @@ final class ProviderPageTests: XCTestCase {
         defer { try? access(0o755) }
         page.forget()
         await settle()
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .notCleared).render())
-        XCTAssertEqual(page.account.controls, TwitchAccountControls(connect: false, validate: false, forget: true, cancel: false))
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .notCleared).render())
+        XCTAssertEqual(page.account!.controls, TwitchAccountControls(connect: false, validate: false, forget: true, cancel: false))
         XCTAssertTrue(page.holds)
         do {
             _ = try await accounts.token(for: twitch.id, refused: nil)
@@ -262,7 +263,7 @@ final class ProviderPageTests: XCTestCase {
         try access(0o755)
         page.forget()
         await settle()
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .missing).render())
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .missing).render())
         XCTAssertFalse(page.holds)
     }
 
@@ -284,7 +285,7 @@ final class ProviderPageTests: XCTestCase {
         // A check that ends is followed by the page's own.
         page.validate()
         await settle()
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .connected).render())
         let after = await server.count(.validate)
         XCTAssertEqual(after, before + 7)
     }
@@ -304,7 +305,7 @@ final class ProviderPageTests: XCTestCase {
         await eventually { await server.holds == 2 }
         page.forget()
         await settle()
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .missing).render())
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .missing).render())
         let after = await server.count(.validate)
         XCTAssertEqual(after, before)
         let revoked = await server.wasRevoked(1)
@@ -314,7 +315,7 @@ final class ProviderPageTests: XCTestCase {
     func testTheLogNamesHowASignInEnded() async {
         _ = await open(FakeAccountServer(pending: ["access_denied"]))
         var log: [String] = []
-        page.account.log = { log.append($0) }
+        page.account!.log = { log.append($0) }
         page.connect()
         await settle()
         XCTAssertTrue(log.contains("TachiaiTwitchAuth phase=DENIED failure=NONE"), "\(log)")
@@ -403,6 +404,10 @@ final class ProviderPageTests: XCTestCase {
         page.streams?.move(rows[1].id, by: -1)
         await settle()
         XCTAssertEqual(page.streams?.rows?.map(\.id), [rows[1].id, rows[0].id])
+        // A drag's order is saved once this returns.
+        await page.streams?.reorder(rows.map(\.id))
+        XCTAssertEqual(page.streams?.rows, rows)
+        XCTAssertEqual(page.streams?.actions, true)
     }
 
     func testAnUnreadableListIsNotChanged() async throws {
@@ -412,7 +417,8 @@ final class ProviderPageTests: XCTestCase {
         let accounts = TwitchAccounts(
             records: records, exchange: FakeAccountServer(), clock: clock.clock)
         await accounts.setForeground(true)
-        page = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: FakeTwitch([]), clock: clock.clock).page(twitch.id)
+        page = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: FakeTwitch([]), clock: clock.clock)
+            .page(twitch.id, .twitch)
         await page.enter()
         await eventually { page.streams?.notice != nil }
         XCTAssertEqual(page.streams?.notice, catalogNoticeText(notice: .streamsUnreadable).render())
@@ -447,7 +453,6 @@ final class ProviderPageTests: XCTestCase {
         let list = pages.list()
         await list.read()
         XCTAssertEqual(list.rows?.map(\.name), ["ABEMA", "Twitch"])
-        XCTAssertEqual(list.rows?.map(\.opens), [false, true])
         XCTAssertNil(list.message)
         try await records.write(Data("{}".utf8), to: .providerRegistry)
         let unreadable = pages.list()

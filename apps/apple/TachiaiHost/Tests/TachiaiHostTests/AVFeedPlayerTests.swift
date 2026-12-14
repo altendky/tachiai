@@ -163,7 +163,74 @@ final class AVFeedPlayerTests: XCTestCase {
         XCTAssertEqual(quality.video?.height, 90)
     }
 
+    /// The gateway gives AVPlayer exactly the quality asked for, from where it
+    /// plays.
+    func testAnotherQualityPlaysOnFromTheSamePlace() async throws {
+        server = try LiveServer()
+        let source = try await server.start()
+        let gateway = LiveGateway(try server.serveQualities(), maxBytes: 0, live: false) { address, _ in
+            address.host == source.host && address.port == source.port
+        }
+        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .replay, gateway: gateway), joint: nil)
+        try await wait("ready") { sample?.ready == true && sample?.durationMs != nil }
+        XCTAssertTrue(player.setPlaying(true))
+        XCTAssertNotNil(player.seek(toMs: 10_000).movesToMs)
+        try await wait("playing") { sample?.playing == true && sample?.positionMs ?? 0 > 10_500 }
+        for height in [90, 180, 90] as [Int64] {
+            let track = try XCTUnwrap(player.quality?.controls.first?.options.first { $0.height == height })
+            let beforeMs = try XCTUnwrap(sample?.positionMs)
+            let began = Date()
+            XCTAssertTrue(player.setQuality(video: QualityRequest(track: track), audio: QualityRequest(track: nil)))
+            XCTAssertEqual(player.quality?.controls.first?.outcome, .requested)
+            try await wait("the picture of \(height) lines") { sample?.playing == true && player.quality?.video?.height == height }
+            let (tookMs, movedMs) = (Date().timeIntervalSince(began) * 1_000, (sample?.positionMs ?? 0) - beforeMs)
+            print("AVPLAYER quality \(height) after \(Int(tookMs)) ms, moved \(movedMs) ms")
+            XCTAssertGreaterThan(movedMs, -500)
+            XCTAssertLessThan(Double(movedMs), tookMs + 500)
+            XCTAssertEqual(player.quality?.video?.bitrateBps, track.bitrateBps)
+            try await Task.sleep(for: .seconds(1))
+        }
+        // While it opens again, it takes what is asked of it.
+        XCTAssertTrue(player.setQuality(video: QualityRequest(track: nil), audio: QualityRequest(track: nil)))
+        try await wait("opening again") { sample?.ready == false }
+        XCTAssertTrue(player.setPlaying(false))
+        XCTAssertNotNil(player.seek(toMs: 30_000).movesToMs)
+        try await wait("ready and paused") { sample?.ready == true }
+        XCTAssertEqual(Double(sample?.positionMs ?? 0), 30_000, accuracy: 200)
+        XCTAssertEqual(sample?.playRequested, false)
+        XCTAssertNil(player.failure)
+    }
+
     // MARK: Live
+
+    func testAnotherQualityKeepsTheLivePosition() async throws {
+        server = try LiveServer()
+        let source = try await server.start()
+        let gateway = LiveGateway(try server.serveQualities(live: true)) { address, _ in
+            address.host == source.host && address.port == source.port
+        }
+        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway), joint: nil)
+        try await wait("ready") { sample?.ready == true }
+        XCTAssertTrue(player.setPlaying(true))
+        func clock() -> Int64? { sample?.windowStartMs.flatMap { start in sample?.positionMs.map { start + $0 } } }
+        try await wait("playing") { sample?.playing == true && clock() != nil }
+        let options = try XCTUnwrap(player.quality?.controls.first?.options)
+        XCTAssertEqual(options.count, 2)
+        for track in options {
+            let before = try XCTUnwrap(clock())
+            let began = Date()
+            XCTAssertTrue(player.setQuality(video: QualityRequest(track: track), audio: QualityRequest(track: nil)))
+            try await wait("the live picture of \(track.height ?? 0) lines") {
+                sample?.playing == true && clock() != nil && player.quality?.video?.height == track.height
+            }
+            let (tookMs, movedMs) = (Date().timeIntervalSince(began) * 1_000, (clock() ?? 0) - before)
+            print("AVPLAYER live quality \(track.height ?? 0) after \(Int(tookMs)) ms, moved \(movedMs) ms")
+            XCTAssertGreaterThan(movedMs, -1_000)
+            XCTAssertLessThan(Double(movedMs), tookMs + 1_000)
+            try await Task.sleep(for: .seconds(1))
+        }
+        XCTAssertNil(player.failure)
+    }
 
     func testALiveStreamReadsAsTheCoreTakesIt() async throws {
         server = try LiveServer()
@@ -293,6 +360,35 @@ final class AVFeedPlayerTests: XCTestCase {
     }
 
     /// Says what Android's feed does when a live playlist is gone (#1639).
+    /// A delay may take minutes to build, with the feed held at its oldest
+    /// footage: AVPlayer goes on reading the playlist, from which the gateway
+    /// learns what to keep.
+    func testTheHistoryOfAHeldFeedGrows() async throws {
+        server = try LiveServer(forgets: true, loops: true)
+        let source = try await server.start()
+        let gateway = LiveGateway(source) { address, _ in address.host == source.host && address.port == source.port }
+        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway), joint: nil)
+        try await wait("ready") { sample?.ready == true }
+        XCTAssertTrue(player.setPlaying(true))
+        try await wait("playing") { sample?.playing == true }
+        XCTAssertNotNil(player.seek(toMs: 2_000).movesToMs)
+        XCTAssertTrue(player.setPlaying(false))
+        try await wait("held") { sample?.ready == true }
+        let before = try XCTUnwrap(sample)
+        log("held at the oldest")
+        for _ in 0..<9 {
+            try await Task.sleep(for: .seconds(10))
+            log("still held")
+        }
+        let after = try XCTUnwrap(sample)
+        XCTAssertGreaterThan(try XCTUnwrap(after.durationMs) - XCTUnwrap(before.durationMs), 80_000)
+        XCTAssertEqual(after.positionMs ?? 0, before.positionMs ?? 0, "its frame is still in the history")
+        XCTAssertTrue(player.setPlaying(true))
+        try await wait("playing on") { sample?.playing == true && sample?.positionMs ?? 0 > (after.positionMs ?? 0) + 2_000 }
+        log("playing on")
+        XCTAssertNil(player.failure)
+    }
+
     func testAMissingLiveStreamThroughTheGateway() async throws {
         server = try LiveServer()
         let source = try await server.start()

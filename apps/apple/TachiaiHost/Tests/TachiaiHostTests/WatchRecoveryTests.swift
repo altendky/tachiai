@@ -198,7 +198,8 @@ final class WatchRecoveryTests: XCTestCase {
 
     func testPauseLosingTheAudioAndLeavingEndTheAttempts() {
         for leave in [
-            { $0.model.playOrPause() }, { $0.audio.lost?() }, { $0.model.background() }, { $0.model.stop() },
+            { $0.model.playOrPause() }, { $0.audio.lost?() }, { $0.audio.outputChanged?(.lost) }, { $0.model.background() },
+            { $0.model.stop() },
         ] as [(FakeViewer) -> Void] {
             let viewer = playing()
             fail(viewer, "One")
@@ -265,6 +266,38 @@ final class WatchRecoveryTests: XCTestCase {
         viewer.tick()
         XCTAssertEqual(message(viewer), "")
         XCTAssertTrue(viewer.player("One").asked && viewer.player("Two").asked)
+    }
+
+    /// Not even a show that goes live, whether or not it was paused before.
+    func testNothingPlaysByItselfAfterTheOutputIsLost() {
+        for paused in [false, true] {
+            let viewer = FakeViewer(a: .twitch(title: "One"), b: .twitch(title: "Two", replay: true))
+            viewer.session("Two").player = FakePlayer()
+            viewer.tick()
+            offline(viewer)
+            if paused { viewer.model.playOrPause() }
+            viewer.audio.outputChanged?(.lost)
+            viewer.tick(after: 60_000)
+            XCTAssertEqual(viewer.opened.count, 3)
+            viewer.session("One").player = FakePlayer(.live(positionMs: 24_000))
+            viewer.tick()
+            viewer.tick()
+            XCTAssertFalse(viewer.player("One").asked || viewer.player("Two").asked)
+            viewer.model.playOrPause()
+            XCTAssertTrue(viewer.player("One").asked && viewer.player("Two").asked)
+        }
+    }
+
+    func testAnAttemptUnderWayStaysPausedAfterTheOutputIsLost() {
+        let viewer = playing()
+        fail(viewer, "One")
+        viewer.tick(after: 1_000)
+        XCTAssertEqual(viewer.opened.count, 3)
+        viewer.audio.outputChanged?(.lost)
+        viewer.session("One").player = FakePlayer()
+        viewer.tick()
+        viewer.tick(after: 1_000)
+        XCTAssertFalse(viewer.player("One").asked || viewer.player("Two").asked)
     }
 
     func testAKnownStartIsShownAndCheckedAround() {

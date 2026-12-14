@@ -8,7 +8,7 @@ enum Page: Hashable {
     /// An import's preview, on the Routes page.
     case routePreview(UUID)
     case providers
-    /// The open Twitch instance's page: 0, and one more for each listing that
+    /// The open provider instance's page: 0, and one more for each listing that
     /// was opened from another.
     case provider(step: Int)
     case licenses
@@ -20,9 +20,16 @@ enum Page: Hashable {
 struct StreamsScreen: View {
     private static let providers: ProviderPages = {
         #if DEBUG
-        if Viewing.testAccounts != nil || Viewing.test != nil { return .test() }
+        if Viewing.testAccounts != nil || Viewing.test != nil {
+            return .test(helper: .bundled, pages: AbemaWebPages())
+        }
         #endif
-        let pages = ProviderPages(records: records, routes: routes, background: .phone)
+        let pages = ProviderPages(
+            records: records, routes: routes,
+            abema: AbemaParts(
+                helper: .bundled, pages: AbemaWebPages(), connection: AbemaConnection(),
+                directory: .cachesDirectory.appending(path: "abema")),
+            background: .phone)
         if UIDevice.current.userInterfaceIdiom == .pad { pages.routes.platform = .ipad }
         return pages
     }()
@@ -41,6 +48,8 @@ struct StreamsScreen: View {
     @State private var viewer: ViewerModel?
     /// Tries the providers' routes before the viewer opens.
     @State private var checking: Task<Void, Never>?
+    /// The series whose episodes are in the streams' place.
+    @State private var browsing: PickerState.Stream?
     /// What playback returned with, or what that is doing.
     @State private var returned: String?
 
@@ -117,6 +126,7 @@ struct StreamsScreen: View {
 
     private func open(_ viewing: Viewing) {
         returned = nil
+        browsing = nil
         viewer = viewing.viewer(memory: Self.providers.records, recovery: Self.providers.picker.recovery) { line in
             returned = line
             viewer = nil
@@ -185,7 +195,7 @@ struct StreamsScreen: View {
     }
 
     private func steps(_ page: ProviderPage, _ step: Int) -> some View {
-        TwitchPage(page: page, step: step, importing: { pages.append(.routes) }) { pages = [.providers] }
+        ProviderInstancePage(page: page, step: step, importing: { pages.append(.routes) }) { pages = [.providers] }
             .onDisappear {
                 // Another step may be in front of this one.
                 if provider === page, pages.contains(.provider(step: 0)) { return }
@@ -274,7 +284,11 @@ struct StreamsScreen: View {
                 .disabled(!picker.setupReady)
             Spacer(minLength: 0)
             ActionButton(title: pickerText(line: .watch).render()) {
-                if let chosen = picker.chosen { watch(.chosen(chosen, access: Self.providers.accounts, routes: Self.routes)) }
+                if let chosen = picker.chosen {
+                    watch(
+                        .chosen(
+                            chosen, access: Self.providers.accounts, abema: Self.providers.abemaPlayback(), routes: Self.routes))
+                }
             }
             .disabled(!picker.watch)
         }
@@ -285,6 +299,7 @@ struct StreamsScreen: View {
 /// that says there are none.
 private struct ProviderStreams: View {
     let provider: PickerState.Provider
+    let browse: (PickerState.Stream) -> Void
     let assign: (PickerState.Stream, FeedSide, Bool) -> Void
 
     var body: some View {
@@ -325,26 +340,52 @@ private struct ProviderStreams: View {
                     .padding(.leading, 24)
             }
             ForEach(provider.streams) { stream in
-                StreamRow(stream: stream) { assign(stream, $0, $1) }
+                StreamRow(stream: stream, browse: { browse(stream) }) { assign(stream, $0, $1) }
             }
         }
     }
 }
 
-/// A configured stream with a checkbox for each feed.
+/// A configured stream with a checkbox for each feed, and its episodes when it
+/// is a series.
 private struct StreamRow: View {
     let stream: PickerState.Stream
+    let browse: () -> Void
     let assign: (FeedSide, Bool) -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
+        PickerRow(feeds: stream.feeds, assign: assign) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(stream.title)
                     .font(.headline)
-                ForEach(stream.lines, id: \.self) { Text($0).font(.caption) }
+                ForEach(stream.lines, id: \.self) {
+                    Text($0)
+                        .font(.caption)
+                        .lineLimit(stream.episodes ? 1 : nil)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            ForEach(stream.feeds) { feed in
+            if stream.episodes {
+                Button(pickerText(line: .episodes).render(), action: browse)
+                    .foregroundStyle(Palette.primary)
+                    .frame(minHeight: 48)
+                    .padding(.horizontal, 8)
+            }
+        }
+        .padding(.leading, 24)
+    }
+}
+
+/// What can be chosen, with a checkbox for each feed.
+struct PickerRow<Content: View>: View {
+    let feeds: [PickerState.Feed]
+    let assign: (FeedSide, Bool) -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 0) {
+            content
+            ForEach(feeds) { feed in
                 Button {
                     assign(feed.side, !feed.selected)
                 } label: {
@@ -360,6 +401,5 @@ private struct StreamRow: View {
         .padding(.leading, 12)
         .padding(.vertical, 4)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
-        .padding(.leading, 24)
     }
 }

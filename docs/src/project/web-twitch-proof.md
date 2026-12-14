@@ -269,7 +269,9 @@ Only the two named existing catalogue samples are admitted. A refused selected
 case ends the playback sequence; it does not try a different channel/replay,
 client identity, unauthenticated access, provider embed, route or media relay.
 The observed replay distribution `dgeft87wbj63p.cloudfront.net` is admitted only
-for a selected replay; this is not a general CloudFront rule. The other media
+for a selected replay; this is not a general CloudFront rule. Since
+[2026-12-13](media-origin-approvals.md#twitch-replay-video-hosts--2026-12-13)
+the replay's own playlists must also name it. The other media
 families match Android's existing experimental `ttvnw.net`/`twitchcdn.net` policy.
 These bounds establish neither current availability nor entitlement of a sample.
 

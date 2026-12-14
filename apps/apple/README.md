@@ -189,6 +189,7 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | `FeedTransport` | Plays, pauses and moves the prepared feeds: skips, Live, Start over, Back to live and Timing's adjustments |
 | `PairOffset` | The pair's offset: applied, undone, restored after a retry and saved. `WatchTiming.swift` carries it out on the feeds |
 | `JointStart` | One moment for both feeds to start at, when they are told to play together |
+| `FeedRecovery`, `FeedWaiting` | A failed feed's automatic attempts, and the checks of an offline channel. `RequestEvidence` says how its request failed |
 | `WatchedPositions` | Where each replay was left, to resume there |
 | `ViewingMemory` | Where both are kept: the app's `RecordStore` |
 | `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`, its Timing and Status panels in `ViewerTiming.swift` and `ViewerStatusPanel.swift`. `Phone/ViewerScreen.swift` measures and draws it |
@@ -198,15 +199,14 @@ Watch opens the viewer with the streams screen's `ChosenStreams` and the
 `TwitchAccounts` that give a connected account's token. Twitch is not played
 without an account; ABEMA's free episodes are played as a guest.
 
-A live feed is played through a `LiveGateway`, one for each feed, because
+A feed is played through a `LiveGateway`, one for each feed, because
 AVPlayer gives the app no say in its requests. The gateway makes them after the
 core admitted each address, keeps the last minutes of a live feed's segments in
 memory for rewinding, and serves both to AVPlayer. It listens on 127.0.0.1 only, at a
 random port and under a random path that only AVPlayer is given, and
 `Phone-Info.plist` allows AVPlayer to load from it over HTTP
 (`NSAllowsLocalNetworking`). It writes nothing to storage. Twitch streams with a
-key are refused. A Twitch replay is still AVPlayer's own until the core admits
-the hosts it plays from ([#1658](https://github.com/altendky/tachiai/issues/1658)).
+key are refused.
 
 An ABEMA episode is played through a gateway too. Its AES-128 keys only pass
 through memory (`HlsKeys`). ABEMA's own code chooses an episode's stream, only

@@ -1,4 +1,5 @@
 import Foundation
+import TachiaiCore
 
 /// Sends one request over a connection of its own, as Android does. A
 /// connection kept from before iOS suspended the app may be dead without the
@@ -10,15 +11,21 @@ func sendAlone(
     _ request: URLRequest, through path: RoutePath = .system, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int,
     reads: (Int32) -> Bool = { _ in true }
 ) async throws(TwitchUnanswered) -> TwitchAnswer {
+    let watcher = RequestWatcher()
     do {
         let answer = try await sendOnce(
-            request, through: path, timeoutMs: timeoutMs, budgetMs: budgetMs, answerBytes: answerBytes, reads: reads)
+            request, through: path, timeoutMs: timeoutMs, budgetMs: budgetMs, answerBytes: answerBytes, watcher: watcher, reads: reads)
         return TwitchAnswer(
             status: Int32(answer.response.statusCode), body: answer.body.flatMap { String(data: $0, encoding: .utf8) },
             rateReset: answer.response.value(forHTTPHeaderField: "Ratelimit-Reset"),
             contentType: answer.response.value(forHTTPHeaderField: "Content-Type"))
     } catch {
-        throw TwitchUnanswered(unreached: (error as? URLError).map { unreached.contains($0.code) } ?? false)
+        guard let code = (error as? URLError)?.code else { throw TwitchUnanswered() }
+        throw TwitchUnanswered(
+            unreached: unreached.contains(code),
+            transport: TransportRecord(
+                urlError: code.rawValue, metrics: watcher.metrics, bodyReadStarted: false, usingProxy: path.route != nil,
+                localCancellation: code == .cancelled))
     }
 }
 
@@ -27,6 +34,9 @@ private let unreached: Set<URLError.Code> = [
     .notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .networkConnectionLost, .timedOut,
 ]
 
+/// A redirect, or no HTTP answer.
+private struct NoAnswer: Error {}
+
 struct LoneAnswer {
     let response: HTTPURLResponse
     let body: Data?
@@ -34,7 +44,8 @@ struct LoneAnswer {
 
 /// `sendAlone` for any service, with the error as it came.
 func sendOnce(
-    _ request: URLRequest, through path: RoutePath, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int, reads: (Int32) -> Bool
+    _ request: URLRequest, through path: RoutePath, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int,
+    watcher: RequestWatcher = RequestWatcher(), reads: (Int32) -> Bool
 ) async throws -> LoneAnswer {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.httpCookieStorage = nil
@@ -49,9 +60,9 @@ func sendOnce(
     defer { session.invalidateAndCancel() }
     var request = request
     request.httpShouldHandleCookies = false
-    let (bytes, response) = try await session.bytes(for: request, delegate: NoRedirects())
+    let (bytes, response) = try await session.bytes(for: request, delegate: watcher)
     guard let response = response as? HTTPURLResponse, !(300..<400).contains(response.statusCode) else {
-        throw URLError(.badServerResponse)
+        throw NoAnswer()
     }
     var body: Data?
     if reads(Int32(response.statusCode)) {
@@ -65,7 +76,16 @@ func sendOnce(
     return LoneAnswer(response: response, body: body)
 }
 
-private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+/// Follows no redirect, and keeps how far the request got.
+final class RequestWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var collected: URLSessionTaskMetrics?
+    var metrics: URLSessionTaskMetrics? { lock.withLock { collected } }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        lock.withLock { collected = metrics }
+    }
+
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest

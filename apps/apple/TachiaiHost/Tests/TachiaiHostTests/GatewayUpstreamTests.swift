@@ -36,8 +36,11 @@ final class GatewayUpstreamTests: XCTestCase {
                     let path = data.flatMap { String(decoding: $0, as: UTF8.self).split(separator: " ").dropFirst().first }
                     guard let path = path.map(String.init), let answer = answers[path] else { return link.cancel() }
                     lock.withLock { paths.append(path) }
-                    link.send(content: Data(answer.text.utf8), completion: .contentProcessed { _ in
-                        if answer.closes { link.cancel() }
+                    link.send(content: Data(answer.text.utf8), completion: .contentProcessed { [self] _ in
+                        guard answer.closes else { return }
+                        // URLSession may drop bytes that a break follows at once.
+                        guard path == "/cut" else { return link.cancel() }
+                        queue.asyncAfter(deadline: .now() + 1) { link.cancel() }
                     })
                 }
             }
@@ -61,6 +64,7 @@ final class GatewayUpstreamTests: XCTestCase {
     private struct Outcome: Equatable {
         var body = ""
         var failure: LiveGatewayFailure?
+        var evidence: RequestEvidence?
     }
 
     private let queue = DispatchQueue(label: "upstream")
@@ -80,7 +84,9 @@ final class GatewayUpstreamTests: XCTestCase {
             queue.async {
                 var body = Data()
                 _ = upstream.get(address, as: request) { body.append($0) } done: {
-                    ended.resume(returning: Outcome(body: String(decoding: body, as: UTF8.self), failure: $0))
+                    ended.resume(
+                        returning: Outcome(
+                            body: String(decoding: body, as: UTF8.self), failure: $0, evidence: upstream.evidence))
                 }
             }
         }
@@ -119,6 +125,21 @@ final class GatewayUpstreamTests: XCTestCase {
             let silent = path.hasPrefix("s")
             let outcome = await get(silent ? impatient : patient, base.appending(path: path), as: manifest ? .playlist : .segment)
             XCTAssertEqual(outcome.failure, failure, path)
+            let evidence = outcome.evidence
+            XCTAssertNil(evidence?.httpStatus, path)
+            if silent { XCTAssertEqual(evidence?.transport?.failure, .timeout, path) }
+            if ["cut", "nothing"].contains(path) { XCTAssertEqual(evidence?.transport?.localCancellation, false, path) }
+            #if !canImport(FoundationNetworking)
+            // Elsewhere Foundation has no name for it.
+            if path == "cut" {
+                XCTAssertEqual(evidence?.forRecovery.transport?.cause, .connectionLost, "\(String(describing: evidence))")
+            }
+            #endif
+            if [nil, .tooLarge].contains(failure) || path == "elsewhere" { XCTAssertNil(evidence, path) }
+            let read = ["cut", "stalls", "stallsatonce"].contains(path)
+            XCTAssertEqual(
+                evidence?.stage, evidence.map { _ in read ? .requestRead : .requestOpen },
+                "\(path) \(String(describing: evidence))")
             if let body { XCTAssertEqual(outcome.body, body, path) }
             XCTAssertLessThan(outcome.body.count, 151, path)
             XCTAssertLessThan(Date().timeIntervalSince(began), 5, path)
@@ -128,6 +149,19 @@ final class GatewayUpstreamTests: XCTestCase {
             patient.close()
             impatient.close()
         }
+    }
+
+    func testAFailureSaysHowItsRequestFailed() async throws {
+        let provider = try Provider(["/gone": ("HTTP/1.1 503 Gone\r\nConnection: close\r\nContent-Length: 0\r\n\r\n", true)])
+        let base = await provider.start()
+        let upstream = upstream()
+        let refused = await get(upstream, base.appending(path: "gone"))
+        XCTAssertEqual(refused.evidence?.httpStatus, 503)
+        provider.stop()
+        let unreached = await get(upstream, base.appending(path: "gone"))
+        XCTAssertEqual(unreached.evidence?.transport?.failure, .connect)
+        XCTAssertEqual(unreached.evidence?.forRecovery.transport?.stage, .requestOpen)
+        queue.sync { upstream.close() }
     }
 
     /// What arrived within the same millisecond counts with the next transfer,

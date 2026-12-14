@@ -488,6 +488,31 @@ final class TwitchAccountTests: XCTestCase {
         XCTAssertEqual(after, before + 2)
     }
 
+    /// A screen that ends its checks together ends them all, even if the main
+    /// thread stalls between them (#1681).
+    func testChecksCancelledTogetherSendNoOther() async {
+        let server = FakeAccountServer()
+        let app = await connected(server)
+        let account = await app.account
+        let before = await server.count(.validate)
+        await server.next(.validate, .heldAfter)
+        let first = Task { await account.validate() }
+        await eventually { await server.count(.validate) == before + 1 }
+        let second = Task { await account.validate() }
+        try? await Task.sleep(for: .milliseconds(50))
+        await MainActor.run {
+            first.cancel()
+            Thread.sleep(forTimeInterval: 0.3)
+            second.cancel()
+        }
+        for check in [first, second] {
+            let state = await check.value.state
+            XCTAssertEqual(state, .superseded)
+        }
+        let after = await server.count(.validate)
+        XCTAssertEqual(after, before + 1)
+    }
+
     /// The account stands as before a check that was cancelled, and its token
     /// is still given.
     func testACancelledCheckKeepsTheAccount() async {
@@ -531,10 +556,16 @@ final class TwitchAccountTests: XCTestCase {
                 XCTAssertEqual(background.begun, 1)
                 XCTAssertEqual(background.ended, 0)
                 if leaves { await app.accounts.setForeground(false) } else { check.cancel() }
+                let refreshed = Task {
+                    await app.accounts.refreshed()
+                    return background.ended
+                }
                 try await Task.sleep(for: .milliseconds(20))
                 XCTAssertEqual(background.ended, 0)
                 await server.release()
                 _ = await check.value
+                let ended = await refreshed.value
+                XCTAssertEqual(ended, 1, "it waited for the refresh")
                 XCTAssertEqual(background.ended, 1)
 
                 let relaunched = await launch(server)
@@ -618,6 +649,18 @@ final class TwitchAccountTests: XCTestCase {
         XCTAssertTrue(latest)
         let refreshes = await server.count(.token) - before
         XCTAssertEqual(refreshes, 1)
+    }
+
+    /// A feed is opened again by itself only if its request never reached Twitch.
+    func testATokenThatCouldNotBeCheckedSaysWhy() async throws {
+        let server = FakeAccountServer()
+        _ = await connected(server)
+        let relaunched = await launch(server)
+        await server.next(.validate, .unreached)
+        let refused = await relaunched.token()
+        XCTAssertEqual(
+            refused, .failure(TwitchAccessRefusal(.networkFailed, transport: transportErrorRecord(kind: .dns))))
+        _ = try await relaunched.token().get()
     }
 
     /// A new launch neither sends a refresh nor gives a token.

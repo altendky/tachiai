@@ -98,6 +98,8 @@ public actor TwitchAccount {
     private var lease: Lease?
     /// How the last check left the account.
     private(set) var outcome = TwitchSessionOutcome(state: .unverified, failure: nil)
+    /// How the last request of a check failed, if its connection did.
+    private var transport: TransportRecord?
     /// Forget ends what began before it.
     private var revision = 0
     /// Who asked for the latest sign-in, which Forget and a newer Connect end.
@@ -109,7 +111,14 @@ public actor TwitchAccount {
     private var checking: Asker?
     /// That check has begun a refresh, which nothing but a Forget stops, and
     /// what gives back the background time it was begun with.
-    private var finishing = false
+    private var finishing = false {
+        didSet {
+            guard !finishing else { return }
+            afterRefresh.forEach { $0.resume() }
+            afterRefresh = []
+        }
+    }
+    private var afterRefresh: [CheckedContinuation<Void, Never>] = []
     private var giveBack: (@Sendable () async -> Void)?
     /// The request of the check under way.
     private var request: Task<TwitchAnswer, any Error>?
@@ -118,8 +127,6 @@ public actor TwitchAccount {
     /// That check was made, and the pair's expiry leaves no later one.
     private var maintained = false
     private var maintaining = false
-    /// The connection the last check's unanswered request failed on.
-    private var transport: RouteTransportEvidence?
 
     init(
         grants: TwitchGrantStore, exchange: any TwitchOAuthExchange, clock: AccountClock, background: BackgroundTime,
@@ -172,7 +179,9 @@ public actor TwitchAccount {
             await turn { account in await operation(account, asker) }
         } onCancel: {
             asker.leave()
-            Task { await self.stop(asker) }
+            // A screen ends all its checks at once on the main actor. Stopping
+            // before it is done would give the next its turn (#1681).
+            Task { @MainActor in await self.stop(asker) }
         }
     }
 
@@ -189,6 +198,11 @@ public actor TwitchAccount {
     /// Waits for the Forgets accepted so far, and for no check.
     func forgotten() async {
         while forgets > 0 { await withCheckedContinuation { afterForgets.append($0) } }
+    }
+
+    /// Waits for a refresh that has begun, and for nothing else.
+    func refreshed() async {
+        while finishing { await withCheckedContinuation { afterRefresh.append($0) } }
     }
 
     // MARK: The app's foreground
@@ -260,7 +274,7 @@ public actor TwitchAccount {
                 return .rejected(
                     rejection: providerStartupRejection(
                         read: StartupRead(
-                            transport: account.transport,
+                            transport: account.transport.map { transportRecordEvidence(record: $0) },
                             failure: twitchStartupReadFailure(state: outcome.state, failure: outcome.failure),
                             httpStatusSeen: false, cleanupConfirmed: true)))
             }
@@ -295,7 +309,9 @@ public actor TwitchAccount {
             let outcome = await account.check(unauthorized: unauthorized, asker)
             if outcome.state == .connected, let token = account.lease?.token { return .success(token) }
             return .failure(
-                TwitchAccessRefusal(twitchAccountPreparationStep(state: outcome.state, failure: outcome.failure) ?? .loginExpired))
+                TwitchAccessRefusal(
+                    twitchAccountPreparationStep(state: outcome.state, failure: outcome.failure) ?? .loginExpired,
+                    transport: account.transport))
         }
         return try result.get()
     }
@@ -508,7 +524,11 @@ public actor TwitchAccount {
         let sent = Task { [exchange] in try await exchange.send(request) as TwitchAnswer }
         self.request = sent
         defer { self.request = nil }
-        do { return try await sent.value } catch {
+        do {
+            let answer = try await sent.value
+            transport = nil
+            return answer
+        } catch {
             transport = (error as? TwitchUnanswered)?.transport
             return nil
         }

@@ -235,6 +235,43 @@ final class ProviderRoutesTests: XCTestCase {
         await eventually { bridge.take() == ["close socks5"] }
     }
 
+    /// The viewer ended while the feed's media was asked for, and nobody holds
+    /// the feed any more or its end is waited for.
+    func testAFeedClosedWhileItIsPreparedEndsItsRoute() async throws {
+        try await choose([.saved(route: try await save(TestRoute.socks5, as: "Tokyo"), nameSnapshot: nil)])
+        for (held, fails) in [(false, false), (true, false), (true, true)] {
+            let (asked, answer) = (Gate(), Gate())
+            var session: MediaFeedSession? = MediaFeedSession(resolve: { [routes, instance] () async throws(FeedRefusal) in
+                try await routes!.playback(
+                    instance, service: .twitch,
+                    prepare: { _ async throws(FeedRefusal) in
+                        asked.open()
+                        await answer.wait()
+                        if fails { throw FeedRefusal(.reason(.preparationFailed)) }
+                        return FeedMedia(address: URL(string: "https://media.invalid/")!, kind: .live)
+                    }, serve: { media, _ async throws(FeedRefusal) in media })
+            }) { _ in FakePlayer() }
+            session?.prepare()
+            await asked.wait()
+            XCTAssertEqual(bridge.take(), ["listen socks5"])
+            XCTAssertEqual(session?.close(), true)
+            if held {
+                // What the route's end says arrives with it.
+                bridge.fail(["close"])
+                let closed = session?.routeClosed
+                answer.open()
+                let confirmed = await closed?.value
+                XCTAssertEqual(confirmed, false)
+                XCTAssertEqual(bridge.take(), ["close socks5"])
+                bridge.fail([])
+            } else {
+                session = nil
+                answer.open()
+                await eventually { bridge.take() == ["close socks5"] }
+            }
+        }
+    }
+
     func testAFeedStopsWhenItsRouteIsRemoved() async throws {
         let id = try await save(TestRoute.socks5, as: "Tokyo")
         for removal in 0..<2 {

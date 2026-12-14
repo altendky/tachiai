@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use super::{TwitchPlaybackKind, twitch_playback_resource_valid};
 use crate::export;
-use crate::provider::route_hosts::storyboard_host;
+use crate::provider::route_hosts::storage_host;
 use crate::provider::scrub::ScrubSheetGeometry;
 use crate::provider::{json, text};
 
@@ -88,7 +88,7 @@ fn storyboard_directory<'a>(url: &'a str, video_id: &str) -> Option<&'a str> {
     let slash = rest.find('/')?;
     let (authority, path) = rest.split_at(slash);
     let host = authority.strip_suffix(':').unwrap_or(authority);
-    if !storyboard_host(host) {
+    if !storage_host(host) {
         return None;
     }
     let directory = path

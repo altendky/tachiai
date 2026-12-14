@@ -10,6 +10,12 @@ export function twitchMediaRequest(type: shaka.net.NetworkingEngine.RequestType,
     method: method === 'GET' ? 'GET' as const : method === 'HEAD' ? 'HEAD' as const : 'OTHER' as const };
 }
 
+// How the request failed whose error Shaka passes on as the player's own, by
+// that error's identity alone; undefined for any other error.
+const failedRequests = new WeakMap<object, MediaAttemptOutcome>();
+export const failedMediaRequest = (error: unknown): MediaAttemptOutcome | undefined =>
+  typeof error === 'object' && error !== null ? failedRequests.get(error) : undefined;
+
 // This diagnostic replaces Shaka's HTTPS scheme plugin, so no built-in XHR or
 // default Fetch implementation can follow redirects or send ambient cookies.
 // Each request has the shared core's media limits (#1263): its headers, then
@@ -25,7 +31,8 @@ export function twitchMediaRequest(type: shaka.net.NetworkingEngine.RequestType,
 // failure does not fail the feed.
 export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
   beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming, rules: MediaRules,
-  initSegment: (request: shaka.extern.Request) => boolean = () => false): shaka.extern.SchemePlugin {
+  initSegment: (request: shaka.extern.Request) => boolean = () => false,
+  playlist: (uri: string, text: string) => void = () => {}): shaka.extern.SchemePlugin {
   const timing = mediaRequestTiming(limits);
   const plugin: shaka.extern.SchemePlugin = (uri, request, _type, progress, received) => {
     const controller = new AbortController();
@@ -141,7 +148,12 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
         // decodes it.
         if (kind === 'manifest' && request.method !== 'HEAD') {
           let admitted;
-          try { admitted = rules.playlist(new TextDecoder('utf-8', { ignoreBOM: true }).decode(data)); } catch { return deny(state.checkpoint, 'processing'); }
+          try {
+            const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(data);
+            admitted = rules.playlist(text);
+            // Before the player requests what it names (#1658).
+            if (admitted === 'accepted') playlist(uri, text);
+          } catch { return deny(state.checkpoint, 'processing'); }
           if (admitted === 'notPlaylist') deny(state.checkpoint, 'playlist-unsupported');
           if (admitted === 'encrypted') deny(state.checkpoint, 'encryption-unsupported');
         }
@@ -162,8 +174,10 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
           timeout?.stop();
           if (wait === undefined || !await retryWait(wait, controller.signal) || !admit(uri)) {
             if (held) observe(held);
-            throw new shaka.util.Error(shaka.util.Error.Severity.CRITICAL, shaka.util.Error.Category.NETWORK,
+            const error = new shaka.util.Error(shaka.util.Error.Severity.CRITICAL, shaka.util.Error.Category.NETWORK,
               controller.signal.aborted ? shaka.util.Error.Code.OPERATION_ABORTED : shaka.util.Error.Code.HTTP_ERROR);
+            if (!controller.signal.aborted) failedRequests.set(error, outcome(refusal));
+            throw error;
           }
         } finally { timeout?.stop(); }
       }
@@ -174,10 +188,11 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
 }
 
 export function installTwitchMediaTransport(admit: (uri: string) => boolean,
-  beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming, rules: MediaRules): void {
+  beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming, rules: MediaRules,
+  playlist?: (uri: string, text: string) => void): void {
   shaka.net.NetworkingEngine.unregisterScheme('http');
   shaka.net.NetworkingEngine.unregisterScheme('data');
   shaka.net.NetworkingEngine.unregisterScheme('https');
-  shaka.net.NetworkingEngine.registerScheme('https', createTwitchMediaPlugin(admit, beginObservation, limits, rules),
+  shaka.net.NetworkingEngine.registerScheme('https', createTwitchMediaPlugin(admit, beginObservation, limits, rules, undefined, playlist),
     shaka.net.NetworkingEngine.PluginPriority.APPLICATION, true);
 }

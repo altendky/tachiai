@@ -37,6 +37,8 @@ public protocol FeedPlayer: AnyObject {
     var quality: QualityDetailsInput? { get }
     /// Why it stopped for good, if it did.
     var failure: FeedFailure? { get }
+    /// How the request behind the failure failed, if one is known.
+    var evidence: RequestEvidence? { get }
     /// Called when a reading or the failure changed.
     var changed: (() -> Void)? { get set }
 

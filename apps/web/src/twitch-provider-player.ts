@@ -10,7 +10,7 @@ import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
 import { wellFormed } from './app-model';
 import { playbackFailureDiagnostic } from './diagnostics';
 import { TwitchMediaDiagnostics, ownedMediaObserver } from './twitch-media-diagnostic';
-import { twitchMediaRequest } from './twitch-shaka-transport';
+import { failedMediaRequest, twitchMediaRequest } from './twitch-shaka-transport';
 import { coreMediaTiming, SHAKA_MEDIA_RETRY } from './media-request-timer';
 import { mediaRules, type MediaAttemptOutcome } from './media-retry';
 import { installTwitchMediaRouter, TwitchMediaRoute } from './twitch-media-router';
@@ -146,7 +146,8 @@ export class TwitchProviderPlayer implements PlayerSession {
           mediaRules(this.core), replay);
         player.addEventListener('error', event => {
           if (!current()) return;
-          this.evidence.sdk((event as Event & { detail?: unknown }).detail); this.fail(this.mediaFailure(this.behindLiveWindow()));
+          const error = (event as Event & { detail?: unknown }).detail;
+          this.evidence.sdk(error); this.fail(this.mediaFailure(this.behindLiveWindow(), error));
         });
         player.addEventListener('mediaqualitychanged', event => {
           if (!current()) return;
@@ -171,7 +172,10 @@ export class TwitchProviderPlayer implements PlayerSession {
           const observe = ownedMediaObserver(current, this.evidence, () => {},
             (http, gaveUp) => { this.mediaHttp ??= httpStatus(http); this.requestRefused(http, gaveUp); });
           route.bind(request, observe, context?.type); observe({ checkpoint: 'request-filter', ...identity });
-          if (!current() || !request.uris.length || request.uris.some(value => !allowedTwitchMedia(this.core, value, replay))) throw refused();
+          if (!current() || !request.uris.length || request.uris.some(value => !route.admits(value))) {
+            observe({ checkpoint: 'request-filter', refusal: 'policy', ...identity });
+            throw refused();
+          }
           request.allowCrossSiteCredentials = false;
           request.headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => name.toLowerCase() === 'range'));
         });
@@ -194,7 +198,7 @@ export class TwitchProviderPlayer implements PlayerSession {
         // A classified source refusal first; otherwise an owner retirement, or
         // the step in progress. Never the error's own text.
         this.fail(playbackFailureOf(error) ?? (this.options.current() ? undefined : this.retired()) ??
-          (this.phase === 'media' ? this.mediaFailure() : { stage: 'unknown', phase: this.phase }));
+          (this.phase === 'media' ? this.mediaFailure(false, error) : { stage: 'unknown', phase: this.phase }));
         return 'failed';
       }
       finally { clearTimeout(this.prepareTimer); }
@@ -300,8 +304,11 @@ export class TwitchProviderPlayer implements PlayerSession {
       return range !== undefined && Number.isFinite(range.start) && this.surface.currentTime < range.start;
     } catch { return false; }
   }
-  private mediaFailure(behindLiveWindow = false): PlaybackFailure {
-    const media = this.evidence.snapshot(), { reason, category } = twitchPlayerFailure(this.core, media, behindLiveWindow);
+  // error: the player's own, which may be a request's. An earlier 404 that did
+  // not end the feed names nothing.
+  private mediaFailure(behindLiveWindow = false, error?: unknown): PlaybackFailure {
+    const outcome = failedMediaRequest(error), missing = outcome !== undefined && this.core.liveStreamMissing(outcome, !this.replay);
+    const media = this.evidence.snapshot(), { reason, category } = twitchPlayerFailure(this.core, media, behindLiveWindow, missing);
     return { stage: 'media', phase: 'media', reason, ...(category ? { playerCategory: category } : {}),
       ...(this.mediaHttp === undefined ? {} : { httpStatus: this.mediaHttp }), media };
   }

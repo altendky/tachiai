@@ -60,6 +60,8 @@ public final class LiveGateway: @unchecked Sendable {
     private let source: URL
     private let live: Bool
     private let keys: HlsKeys
+    /// Told each playlist and its address before anything it names is asked for.
+    private let reads: @Sendable (URL, String) -> Void
     private let queue = DispatchQueue(label: "live-gateway")
     /// Only who was given this path gets an answer.
     private let secret = (0..<4).map { _ in String(UInt64.random(in: .min ... .max), radix: 36) }.joined()
@@ -87,7 +89,7 @@ public final class LiveGateway: @unchecked Sendable {
     private var stopped = false
     /// Read outside `queue`, which may be busy.
     private let lock = NSLock()
-    private var failed: FeedFailure?
+    private var failed: (failure: FeedFailure, evidence: RequestEvidence?)?
     private var timeline: [HlsTimelineSample] = []
 
     /// A gateway for the Twitch stream at `address`. `configure` gives the
@@ -95,9 +97,10 @@ public final class LiveGateway: @unchecked Sendable {
     public convenience init(
         _ address: URL, kind: FeedPlaybackKind, configure: (URLSessionConfiguration) -> Void = { _ in }
     ) {
-        self.init(address, maxBytes: Self.history(kind), live: kind == .live, configure: configure) { address, _ in
-            twitchMediaAdmitted(kind: kind == .live ? .live : .replay, url: address.absoluteString)
-        }
+        let scope = TwitchMediaScope(kind)
+        self.init(
+            address, maxBytes: Self.history(kind), live: kind == .live, configure: configure, reads: scope.read
+        ) { address, _ in scope.admits(address) }
     }
 
     /// A gateway for another provider's stream, with that provider's rules:
@@ -125,9 +128,11 @@ public final class LiveGateway: @unchecked Sendable {
 
     init(
         _ address: URL, maxBytes: Int64 = liveCacheLimits().maxBytes, live: Bool = true, keys: HlsKeys = .refused,
-        configure: (URLSessionConfiguration) -> Void = { _ in }, admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
+        configure: (URLSessionConfiguration) -> Void = { _ in }, reads: @escaping @Sendable (URL, String) -> Void = { _, _ in },
+        admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
     ) {
         source = address
+        self.reads = reads
         self.live = live
         self.keys = keys
         playlists = [address]
@@ -164,7 +169,10 @@ public final class LiveGateway: @unchecked Sendable {
     }
 
     /// Why the feed failed, once a request could not be made good.
-    public var failure: FeedFailure? { lock.withLock { failed } }
+    public var failure: FeedFailure? { lock.withLock { failed?.failure } }
+
+    /// How that request failed.
+    var evidence: RequestEvidence? { lock.withLock { failed?.evidence } }
 
     /// The newest segments the player was last given, which tell whether a
     /// marked live timeline goes on.
@@ -211,7 +219,8 @@ public final class LiveGateway: @unchecked Sendable {
     /// Fails the feed. Whoever waited is told only once the reason is known.
     private func end(_ failure: FeedFailure, refusing answers: [LoopbackServer.Answer] = [], _ status: Int = 503) {
         guard !stopped else { return }
-        lock.withLock { failed = failure }
+        let evidence = upstream.evidence
+        lock.withLock { failed = (failure, evidence) }
         answers.forEach { $0.fail(status) }
         stop()
     }
@@ -342,6 +351,7 @@ public final class LiveGateway: @unchecked Sendable {
             let addresses = references.compactMap { URL(string: $0, relativeTo: address)?.absoluteURL }
             return addresses.count == references.count ? addresses : nil
         }
+        reads(address, provider)
         switch liveGatewayPlaylist(text: provider, keys: keys) {
         case .refused(let failure):
             return .failure(Refused(failure: failure))

@@ -3,8 +3,8 @@ import TachiaiCore
 import TachiaiHost
 
 /// A provider instance's page (Android's `StreamManagementScreen` with its
-/// provider header). Its name, routes and text settings, and ABEMA's account,
-/// come later (#1607).
+/// provider header). Its routes and text settings, and ABEMA's account, come
+/// later (#1607).
 /// A listing opened from another shows the page once more, as its next step,
 /// so that Back and the edge swipe return from it.
 struct ProviderInstancePage: View {
@@ -47,7 +47,7 @@ struct ProviderInstancePage: View {
                 if before == nil, now != nil { withAnimation { scroll.scrollTo(TwitchAccountSection.activation) } }
             }
         }
-        .overlay(alignment: .top) { if let streams = page.streams { StreamsProgress(streams: streams) } }
+        .overlay(alignment: .top) { if let streams = page.streams { StreamsProgress(streams: streams, saving: streams.saving || page.naming.saving) } }
         .safeAreaInset(edge: .bottom) {
             if let streams = page.streams, streams.steps == step, let notice = streams.notice, !streams.noticeDismissed {
                 NoticeBar(streams: streams, text: notice)
@@ -60,7 +60,7 @@ struct ProviderInstancePage: View {
             if page.holds {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        leave()
+                        back()
                     } label: {
                         Image(systemName: "chevron.backward")
                     }
@@ -70,20 +70,22 @@ struct ProviderInstancePage: View {
                 }
             }
         }
+        .modifier(ProviderNameEditing(page: page, front: step == page.streams?.steps ?? 0, leave: leave))
     }
 
     /// Back, while an accepted change is being saved.
-    private func leave() {
-        guard step == 0 else {
-            page.streams?.back()
-            return
-        }
-        Task { if await page.close() { close() } }
+    private func back() {
+        if step > 0 { page.streams?.back() } else { leave() }
     }
 
     /// Goes to the listing's place, once it is laid out.
     private func arrive(_ scroll: ScrollViewProxy) {
         Task { scroll.scrollTo(ListingPlace.place, anchor: .top) }
+    }
+
+    /// Closes the page once accepted changes are saved.
+    private func leave() {
+        Task { if await page.close() { close() } }
     }
 
     private var sections: some View {
@@ -92,6 +94,10 @@ struct ProviderInstancePage: View {
                 Text(service)
                     .font(.caption)
                     .foregroundStyle(Palette.muted)
+            }
+            if !page.naming.valid {
+                Text(settingsText(line: .fixInvalidName).render())
+                    .foregroundStyle(Palette.error)
             }
             if page.accountRead {
                 if let account = page.account { TwitchAccountSection(page: page, account: account) }
@@ -106,8 +112,10 @@ struct ProviderInstancePage: View {
             }
             if let streams = page.streams {
                 ConfiguredStreamsSection(streams: streams)
+                    .disabled(page.naming.saving)
                 FindStreamsSection(streams: streams, step: step, places: places)
                     .id(ObjectIdentifier(streams))
+                    .disabled(page.naming.saving)
             }
         }
     }
@@ -308,11 +316,12 @@ struct AddLinkSheet: View {
 
 private struct StreamsProgress: View {
     let streams: StreamManagement
+    let saving: Bool
 
     var body: some View {
-        if streams.loading || streams.saving || streams.readingPage {
+        if saving || streams.loading || streams.readingPage {
             ProgressView()
-                .accessibilityLabel(settingsText(line: streams.saving ? .savingConfiguredStreams : .readingStreams).render())
+                .accessibilityLabel(settingsText(line: saving ? .savingConfiguredStreams : .readingStreams).render())
                 .padding(8)
         }
     }

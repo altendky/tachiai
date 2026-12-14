@@ -285,10 +285,8 @@ What is retained:
   redirected. AVPlayer is given no address of the provider's: each playlist is
   written anew from the tags the core knows, and one with any other address left
   in it ends the feed. So does a Twitch playlist that asks for a key. The gateway
-  closes with the player. A Twitch replay does not go through it yet: AVPlayer
-  makes those requests itself, the core admits only the first address, and App
-  Transport Security decides on the rest, including plain HTTP to local
-  addresses ([#1658](https://github.com/altendky/tachiai/issues/1658)).
+  closes with the player. A replay goes through it as well, and nothing of it is
+  kept ([#1623](https://github.com/altendky/tachiai/issues/1623)).
 
   The gateway also passes the AES-128 keys of ABEMA's episodes
   ([#1646](https://github.com/altendky/tachiai/issues/1646)). On 2026-12-13 the
@@ -806,6 +804,8 @@ observation that excludes arbitrary hosts and all URL/path/query data. Manifest
 404 classification reads at most 4 KiB and logs no body/error text. The strict
 destination case remains intact; a separate recorded comparison permits exactly
 the distribution advertised by the accepted replay master, not `*.cloudfront.net`.
+Since 2026-12-13 a replay may use the storage hosts its own playlists name, of
+[one approved form](media-origin-approvals.md#twitch-replay-video-hosts--2026-12-13).
 Public channel/replay inputs are bounded and not persisted/logged. These private
 experiments do not settle identity-sharing/account risk, Turbo or provider terms.
 

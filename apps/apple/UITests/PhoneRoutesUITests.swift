@@ -130,6 +130,8 @@ final class PhoneRoutesUITests: XCTestCase {
         tap("Providers", app)
         let routes = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Routes'")).firstMatch
         XCTAssertTrue(routes.waitForExistence(timeout: 10))
+        // It is disabled, and higher up, until the providers are read.
+        XCTAssertTrue(routes.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         capture(app, "Providers, with Routes")
         routes.tap()
         XCTAssertTrue(line("Tokyo · WireGuard", app).waitForExistence(timeout: 10))

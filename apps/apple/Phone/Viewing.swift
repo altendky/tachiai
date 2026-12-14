@@ -7,7 +7,7 @@ import TachiaiHost
 @MainActor
 struct Viewing {
     let streams: ChosenStreams
-    let open: @MainActor (ChosenStream) -> any FeedSession
+    let open: @MainActor (ChosenStream, _ asksStart: Bool) -> any FeedSession
     /// Where a replay's seek previews come from, if it has any.
     var previews: (ChosenStream) -> (any ScrubPreviewSource)? = { _ in nil }
     /// What tries the providers' routes before the viewer opens and moves its
@@ -35,7 +35,7 @@ struct Viewing {
         let joint = JointStart()
         var viewing = Viewing(
             streams: streams,
-            open: { stream in
+            open: { stream, asksStart in
                 if stream.isAbema {
                     return MediaFeedSession(
                         resolve: { () async throws(FeedRefusal) in try await abema.media(for: stream) },
@@ -45,7 +45,7 @@ struct Viewing {
                 return MediaFeedSession(
                     resolve: { () async throws(FeedRefusal) in
                         try await routes.playback(stream.instance, service: stream.service) { () async throws(FeedRefusal) in
-                            try await twitch.media(for: stream)
+                            try await twitch.media(for: stream, asksStart: asksStart)
                         }
                     },
                     authorized: { await twitch.connected(stream) }, makePlayer: { AVFeedPlayer($0, joint: joint) })
@@ -95,7 +95,7 @@ extension Viewing {
     /// in `ProviderPages.test`.
     private static func playing(_ path: String, for streams: ChosenStreams, abema: AbemaPlayback? = nil) -> Viewing {
         let joint = JointStart()
-        return Viewing(streams: streams) { stream in
+        return Viewing(streams: streams) { stream, _ in
             MediaFeedSession(
                 resolve: { () async throws(FeedRefusal) in
                     if stream.isAbema { try await abema?.prepareOnly(stream) }

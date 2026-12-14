@@ -120,8 +120,8 @@ final class ViewerModelTests: XCTestCase {
         XCTAssertEqual(viewer.model.panes[.a]?.action?.spoken, "A · Twitch · One · Retry")
 
         viewer.model.recover(.a)
-        XCTAssertEqual(viewer.model.panes[.a]?.message, "Preparing this feed…")
-        XCTAssertNil(viewer.model.panes[.a]?.action)
+        XCTAssertEqual(viewer.model.panes[.a]?.message, "Retrying this feed…")
+        XCTAssertEqual(viewer.model.panes[.a]?.action?.enabled, false)
         viewer.session("One").player = FakePlayer()
         viewer.tick()
         // It goes to where it was first.

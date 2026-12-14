@@ -72,7 +72,7 @@ actor FakeAccountServer: TwitchOAuthExchange {
         if request.endpoint == .token { tokenTries += 1 }
         switch fault {
         case .heldBefore: try await hold()
-        case .unreached: throw TwitchUnanswered(unreached: true)
+        case .unreached: throw TwitchUnanswered(unreached: true, transport: transportErrorRecord(kind: .dns))
         case .heldUnreached:
             try await hold()
             throw TwitchUnanswered(unreached: true)

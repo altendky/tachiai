@@ -372,17 +372,16 @@ surfaces.
 The iPhone/iPad app, in `apps/apple` (its `README.md` describes the parts), has
 the streams screen, the Routes page, the Providers list, a Twitch provider's
 page with its account, Add link and Find streams, an ABEMA provider's page with
-Add link and Find streams, the viewer, and the Open-source licenses pages.
-There, a listing opened from another is one more page of the system's navigation,
-so that its Back and edge swipe return to the list first, as Android's Back does.
+Add link and Find streams, the viewer, and the Open-source licenses pages. There,
+a listing opened from another is one more page of the system's navigation, so
+that its Back and edge swipe return to the list first, as Android's Back does.
 Its menu has no Screen sharing or Developer tools, because those pages do not
 exist there yet. A saved route cannot be chosen for a provider on its page yet,
-though the Routes page's help says it can. Providers cannot be added,
-deleted, renamed or reordered. ABEMA's page has no account, so it lists what a
-guest finds, and of its streams only episodes can be watched, not channels,
-broadcasts or an episode chosen from a series on the streams screen. A
-provider's page has no name editing, Connection or text settings,
-and its streams are reordered from their menu, not by dragging. Its viewer has
+though the Routes page's help says it can. ABEMA's page has no account, so it
+lists what a guest finds, and of its streams only episodes can be watched, not
+channels, broadcasts or an episode chosen from a series on the streams screen. A
+provider's page has no Connection or text settings, and its streams are reordered from their menu,
+not by dragging ([#1652](https://github.com/altendky/tachiai/issues/1652)). Its viewer has
 no frame text or Setup pages, its Quality is disabled, a Timing step goes back
 only as far as a live feed's history and builds no further delay, marks on a
 live feed are not found again by a later viewer, which applies the offset in
@@ -403,6 +402,9 @@ one after another here and share one check on Android; cancelling one never
 fails another's. On both, a sign-in whose polls cannot reach Twitch goes on
 polling at Twitch's interval for up to 30 seconds, but not past its code's
 expiry (`TwitchSignInEvent::PollUnreached`).
+
+Deleting a Twitch provider there also asks Twitch to revoke its token, as Forget
+does, where Android only clears the saved account.
 
 Its routes ([#1640](https://github.com/altendky/tachiai/issues/1640)) run in the
 same Go route bridge as Android's, linked into the app. It runs WireGuard,
@@ -429,9 +431,14 @@ requests itself until [#1658](https://github.com/altendky/tachiai/issues/1658) i
 done, and it takes no route: a replay plays on the System network and is refused
 on a saved route. The app starts new
 engines whenever it returns to the foreground, because iOS may have closed their
-sockets while it was away. When a feed fails while it plays, its route is not
-changed yet, because the app does not say yet how a request failed; a changed or
-removed route does move its feeds. This is a temporary gap.
+sockets while it was away. As on Android,
+a feed moves to the provider's next route once its automatic attempts on the
+first are used up and its requests' evidence says that the route was
+unavailable. `URLSession` does not say what a route's proxy answered, so a
+connection lost while waiting for that counts as the route being unavailable
+(`url_session_connect_status`). A provider's page and its account use only
+the provider's first route, where Android tries the configured ones in order and
+names the one it tries. This is a temporary gap.
 
 Its lists of streams come from the same requests as Android's. Each request may
 be repeated once after a service error, where Android repeats one for the whole
@@ -458,7 +465,7 @@ It plays a feed with AVPlayer, where Android uses Media3. The core reads
 AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).
 
 AVPlayer makes its requests itself and gives the app no say in them, where
-Media3 asks Android's own data source. So a live Twitch feed goes through a
+Media3 asks Android's own data source. So a Twitch feed goes through a
 server inside the app, `LiveGateway`, on the loopback interface
 ([#1630](https://github.com/altendky/tachiai/issues/1630)). It makes each
 request with Android's admission, limits, refused redirects, retries and
@@ -521,11 +528,14 @@ Retry for that feed. On Android the same stream plays on without the
 interstitial: Media3 only loads one through its `HlsInterstitialsAdsLoader`,
 which the app does not use. No stream with interstitials has been seen yet.
 
-The gateway can serve a replay too, of which it
-keeps nothing ([#1623](https://github.com/altendky/tachiai/issues/1623)), but a
-Twitch replay is still given to AVPlayer directly, so the core admits only its
-first address: the media hosts the core admits do not cover every replay yet
-([#1658](https://github.com/altendky/tachiai/issues/1658)).
+A Twitch replay goes through the gateway too, which keeps none of it
+([#1623](https://github.com/altendky/tachiai/issues/1623)). As on Android, it
+may be requested only from Twitch's media hosts and the storage directories its
+own playlists named (`twitch_replay_places`,
+[#1658](https://github.com/altendky/tachiai/issues/1658)). Twitch is reported
+to have used byte ranges for recordings of about September 2020, which the
+gateway would refuse and Media3 can read
+([#1682](https://github.com/altendky/tachiai/issues/1682)).
 
 Losing the device's audio is an audio session
 interruption, where Android loses audio focus. AirPlay takes the whole screen,
@@ -536,6 +546,16 @@ device's clock (`JointStart`,
 [#1637](https://github.com/altendky/tachiai/issues/1637)), 50 ms after the last
 one has loaded. If one is not ready within the core's `joint_start_ms`, a second,
 each starts by itself, as Android's two players always do.
+
+A failed feed is retried and an offline channel is checked by the same core
+rules ([#1651](https://github.com/altendky/tachiai/issues/1651)). What failed
+comes from the gateway's and Twitch's requests: the code of `URLSession`'s error
+(`url_error_kind`), where Android names exception classes, and how far the
+request got from its metrics (`url_session_call_phase`). iOS tells a device
+without a connection apart from a host that is not found; both count as the
+latter, as on Android. AVPlayer counts no drawn frames, so a minute of good
+playback, which makes every attempt available again, is judged by the feed's
+clock alone.
 
 Library choices, feasibility gaps and proposed adapters remain in the
 [platform research](platforms.md) until implemented. Do not turn research
@@ -976,15 +996,15 @@ differ:
   Before, Android and the browser's Twitch player reported the player
   failure there too. A live channel's 404, on a playlist or a segment, says
   "The stream could not be found. A live channel may be offline. HTTP 404."
-  on Android and the iPhone (`live_stream_missing`, user decision on
-  2026-12-13, [#1639](https://github.com/altendky/tachiai/issues/1639)), as
-  ABEMA's does in the browser and the desktop app. There Twitch's still says
-  that the video player could not continue, which the decision does not cover.
+  everywhere (`live_stream_missing`, user decisions on 2026-12-13,
+  [#1639](https://github.com/altendky/tachiai/issues/1639) for Android and the
+  iPhone, [#1661](https://github.com/altendky/tachiai/issues/1661) for Twitch
+  in the browser and the desktop app, where ABEMA's said it already).
   Recovery takes it as the player failure it was before
   (`PlayerFailureCategory::LiveStreamMissing`). A replay's 404 keeps the player
-  failure's text on Android; a Twitch replay on the iPhone shows AVPlayer's own
-  failure. Android's players take
-  the rule as Media3's load error policy (`CoreMediaRetryPolicy`), which
+  failure's text on Android and the iPhone and, for Twitch, in the browser and
+  the desktop app. Android's players take the rule as Media3's load error
+  policy (`CoreMediaRetryPolicy`), which
   ends the feed itself rather than when a renderer runs out of data. The
   browser's request plugins (ABEMA's policy and Twitch's transport) retry
   inside the request, so Shaka still makes one attempt; Twitch reports only

@@ -94,11 +94,11 @@
       "expected": "twitchCdn"
     },
     {
-      "name": "Twitch's observed replay distribution",
+      "name": "a distribution seen in a Twitch replay names no provider either",
       "input": {
         "host": "dgeft87wbj63p.cloudfront.net"
       },
-      "expected": "twitchCdn"
+      "expected": "other"
     },
     {
       "name": "another CloudFront distribution names no provider",

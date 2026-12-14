@@ -1446,7 +1446,9 @@ Android's mechanisms:
   A saved route's sidecar start waits the core's 40 s ready bound
   (`route_transport_limits`), above the route bridge's 35 s startup bound. That start is Android's route session start,
   not the install. The browser runs only the System network, so it installs
-  no route.
+  no route. The iPhone app installs none either: each feed's pages and
+  requests take its own route, so it tells the core at once that the route is
+  applied.
 - **First live position.** Android's Media3 player seeks a live feed to its
   default position once the feed is ready. If no valid live position
   follows within 8 s (`live_catch_up_ms`), the feed fails with

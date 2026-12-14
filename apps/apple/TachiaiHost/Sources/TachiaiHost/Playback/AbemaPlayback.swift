@@ -1,0 +1,94 @@
+import Foundation
+import TachiaiCore
+
+/// Prepares a chosen ABEMA episode's media (Android's
+/// `CachedPrototypeAbemaSession`) and serves it to AVPlayer through the app's
+/// own gateway. The playlists, the segments and their key are in memory only
+/// while the player reads them.
+public actor AbemaPlayback {
+    /// Nothing of the episode's address.
+    private struct Prepared {
+        let atMs: Int64
+        let expiresAtMs: Int64
+        let timeline: String?
+    }
+
+    private let episodes: AbemaEpisodes
+    private let routes: ProviderRoutes
+    private let clock: AccountClock
+    /// The newest preparation of each episode.
+    private var prepared: [String: Prepared] = [:]
+
+    init(episodes: AbemaEpisodes, routes: ProviderRoutes, clock: AccountClock) {
+        self.episodes = episodes
+        self.routes = routes
+        self.clock = clock
+    }
+
+    /// The preparation, the playlists, the segments and the key all use the
+    /// provider's route until the feed is closed.
+    public func media(for stream: ChosenStream) async throws(FeedRefusal) -> FeedMedia {
+        // ABEMA's channels and broadcasts do not play here yet (#1646).
+        guard case .abemaEpisode = stream.feed.playback else { throw FeedRefusal(.unsupportedMedia) }
+        let episode = stream.feed.resource.identity
+        return try await routes.playback(
+            stream.instance, service: .abema,
+            prepare: { path async throws(FeedRefusal) in
+                let atMs = clock.wallMs()
+                let source = try await episodes.source(episode, through: path)
+                guard let address = URL(string: source.address) else { throw FeedRefusal(.preparationFailed) }
+                await remember(episode, Prepared(atMs: atMs, expiresAtMs: source.expiresAtMs, timeline: source.timeline))
+                return FeedMedia(address: address, kind: .replay)
+            },
+            serve: { media, path async throws(FeedRefusal) in
+                let playlist = media.address.absoluteString
+                // A closed route has no proxies; its feed is not served.
+                guard let proxies = try? path.proxies() else { throw ProviderRoutes.refusal(.abema, nil) }
+                let gateway = LiveGateway(
+                    media.address, kind: .replay, keys: .aes128, configure: { $0.proxyConfigurations = proxies }
+                ) { url, _ in abemaHlsRequestVerdict(url: url.absoluteString, playlist: playlist) == .allowed }
+                guard let local = try? await gateway.start() else { throw FeedRefusal(.playerFailed) }
+                return FeedMedia(address: local, kind: .replay, gateway: gateway)
+            })
+    }
+
+    private func remember(_ episode: String, _ preparation: Prepared) { prepared[episode] = preparation }
+
+    /// Whether the episode is still free, asked again while it plays.
+    public func available(_ stream: ChosenStream) -> Bool {
+        guard let prepared = prepared[stream.feed.resource.identity] else { return false }
+        return abemaFreeWindowOpen(
+            expiresAtMs: prepared.expiresAtMs, preparedAtMs: prepared.atMs, nowMs: clock.wallMs())
+    }
+
+    /// Where the episode's pictures are, once it is prepared.
+    func timeline(_ episode: String) -> String? { prepared[episode]?.timeline }
+}
+
+/// An ABEMA episode's seek previews (Android's `AbemaTimelineThumbnails.kt`).
+/// Their addresses and layout are the core's.
+public struct AbemaScrubPreviews: ScrubPreviewSource {
+    private let episode: String
+    private let playback: AbemaPlayback
+    private let files: any PublicFiles
+
+    /// Nil for a stream that is not an ABEMA episode.
+    public init?(_ stream: ChosenStream, playback: AbemaPlayback, files: any PublicFiles) {
+        guard case .abemaEpisode = stream.feed.playback else { return nil }
+        episode = stream.feed.resource.identity
+        self.playback = playback
+        self.files = files
+    }
+
+    public func layout() async -> ScrubSheetGeometry? {
+        await playback.timeline(episode) == nil ? nil : abemaTimelineGeometry()
+    }
+
+    public func sheet(_ index: Int) async -> Data? {
+        guard let prefix = await playback.timeline(episode),
+            let url = abemaTimelineSheetUrl(prefix: prefix, index: Int32(clamping: index)),
+            abemaTimelineSpriteAllowed(prefix: prefix, url: url)
+        else { return nil }
+        return await files.read(url, limit: Int(abemaTimelineLimits().sheetBytes), accept: "image/*")
+    }
+}

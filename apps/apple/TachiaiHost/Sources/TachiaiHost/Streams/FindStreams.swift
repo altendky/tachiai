@@ -7,11 +7,11 @@ extension StreamManagement {
     /// The browse list's tab, as Android names it to the core.
     static let browseTab = "@all"
 
-    /// A list Find streams offers.
+    /// A list Find streams offers, or a group of one.
     public struct Tab: Equatable, Sendable, Identifiable {
         public let id: String
         public let title: String
-        /// What the account's access to it is, for VoiceOver.
+        /// What the account's access to a list is, for VoiceOver.
         public let access: String
         public let available: Bool
     }
@@ -152,6 +152,14 @@ extension StreamManagement {
         shown.failure.flatMap { $0.failure == shown.pageFailure ? $0 : nil }
     }
 
+    /// A parent's provider groups, as tabs. `shown.group` is the selected one.
+    public func groups(_ shown: FindStreamsListing) -> [Tab] {
+        guard shown.query.parent != nil else { return [] }
+        return shown.groups.map { Tab(id: $0.id, title: $0.title, access: "", available: true) }
+    }
+
+    public var canSelectGroup: Bool { !session.saving && !session.streamsUnreadable && session.streams != nil && session.link == nil }
+
     private func tail(_ shown: FindStreamsListing) -> CatalogPageTail {
         catalogPageTail(
             state: CatalogPageState(
@@ -169,12 +177,13 @@ extension StreamManagement {
     /// "Browse videos", for a channel whose videos the account may list.
     func childAction(_ key: CatalogResourceKey) -> String? {
         guard children(key)?.access == .available else { return nil }
-        return twitchCatalogLabels().children.first { $0.kind == key.kind && $0.intent.key == key.intent }?.label
+        return catalog.labels.children.first { $0.kind == key.kind && $0.intent.key == key.intent }?.label
     }
 
     // MARK: Actions
 
     public func select(tab: String) { apply(.selectTab(tab: tab)) }
+    public func select(group: String) { if canSelectGroup { apply(.childGroup(group: group)) } }
     public func search(_ text: String) { if canSearch(text) { apply(.search(text: text)) } }
     public func browse(_ listed: Listed) { if actions { apply(.children(key: listed.entry.key)) } }
     /// Lists what a configured stream lists.

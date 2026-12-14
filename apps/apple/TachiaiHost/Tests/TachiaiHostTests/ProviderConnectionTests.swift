@@ -80,20 +80,20 @@ final class ProviderConnectionTests: XCTestCase {
         let accounts = TwitchAccounts(records: records, exchange: exchange, clock: clock.clock)
         await accounts.setForeground(true)
         page = ProviderPages(accounts: accounts, records: records, routes: routes, api: exchange, clock: clock.clock)
-            .page(twitch.id)
+            .page(twitch.id, .twitch)
         await page.enter()
         await settle()
     }
 
     private func settle(file: StaticString = #filePath, line: UInt = #line) async {
         await eventually(
-            { !page.saving && !page.account.busy && page.streams.map { $0.actions && !$0.saving } ?? false }, file: file, line: line)
+            { !page.saving && !page.account!.busy && page.streams.map { $0.actions && !$0.saving } ?? false }, file: file, line: line)
     }
 
     private func connect() async {
         page.connect()
         await settle()
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .connected).render())
     }
 
     private var titles: [String] { page.connection.rows.map(\.title) }
@@ -184,7 +184,7 @@ final class ProviderConnectionTests: XCTestCase {
         _ = sent.take()
         await open()
         XCTAssertEqual(page.connectionStatus, "Using Osaka")
-        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .connected).render())
         XCTAssertEqual(bridge.take().filter { $0.hasPrefix("start") }.count, 1)
         let used = sent.take()
         XCTAssertGreaterThan(used.routed, 0)
@@ -240,12 +240,12 @@ final class ProviderConnectionTests: XCTestCase {
         await open()
         await server.next(.token, .heldBefore)
         page.connect()
-        await eventually { page.account.activation != nil }
+        await eventually { page.account!.activation != nil }
         page.connection.add(page.connection.choices[0].id)
-        XCTAssertNil(page.account.activation)
+        XCTAssertNil(page.account!.activation)
         await settle()
         XCTAssertEqual(titles, ["System network", "Tokyo"])
-        XCTAssertFalse(page.account.saved)
+        XCTAssertFalse(page.account!.saved)
         XCTAssertTrue(page.accountEnabled)
     }
 }

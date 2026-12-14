@@ -1,0 +1,214 @@
+{
+  "function": "audio_output_action",
+  "description": "What a viewer does when the device's audio output changes (#1659, user approval 2026-12-13; Android phones and tablets, iPhone and iPad), by what last set its play intent. A lost output pauses every feed until Play; a user's pause only becomes the output's, so that a waiting show does not play by itself; a viewer another app, the background or Stop holds stays as it is. A connected output changes nothing.",
+  "cases": [
+    {
+      "name": "lost, startup",
+      "input": {
+        "event": "lost",
+        "intent": "startup"
+      },
+      "expected": "pause"
+    },
+    {
+      "name": "lost, userPlay",
+      "input": {
+        "event": "lost",
+        "intent": "userPlay"
+      },
+      "expected": "pause"
+    },
+    {
+      "name": "lost, userPause",
+      "input": {
+        "event": "lost",
+        "intent": "userPause"
+      },
+      "expected": "hold"
+    },
+    {
+      "name": "lost, focusLoss",
+      "input": {
+        "event": "lost",
+        "intent": "focusLoss"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "lost, outputLoss",
+      "input": {
+        "event": "lost",
+        "intent": "outputLoss"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "lost, timing",
+      "input": {
+        "event": "lost",
+        "intent": "timing"
+      },
+      "expected": "pause"
+    },
+    {
+      "name": "lost, backToLive",
+      "input": {
+        "event": "lost",
+        "intent": "backToLive"
+      },
+      "expected": "pause"
+    },
+    {
+      "name": "lost, offset",
+      "input": {
+        "event": "lost",
+        "intent": "offset"
+      },
+      "expected": "pause"
+    },
+    {
+      "name": "lost, retryRejoin",
+      "input": {
+        "event": "lost",
+        "intent": "retryRejoin"
+      },
+      "expected": "pause"
+    },
+    {
+      "name": "lost, playRefused",
+      "input": {
+        "event": "lost",
+        "intent": "playRefused"
+      },
+      "expected": "pause"
+    },
+    {
+      "name": "lost, offsetUnconfirmed",
+      "input": {
+        "event": "lost",
+        "intent": "offsetUnconfirmed"
+      },
+      "expected": "pause"
+    },
+    {
+      "name": "lost, background",
+      "input": {
+        "event": "lost",
+        "intent": "background"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "lost, stop",
+      "input": {
+        "event": "lost",
+        "intent": "stop"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "connected, startup",
+      "input": {
+        "event": "connected",
+        "intent": "startup"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "connected, userPlay",
+      "input": {
+        "event": "connected",
+        "intent": "userPlay"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "connected, userPause",
+      "input": {
+        "event": "connected",
+        "intent": "userPause"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "connected, focusLoss",
+      "input": {
+        "event": "connected",
+        "intent": "focusLoss"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "connected, outputLoss",
+      "input": {
+        "event": "connected",
+        "intent": "outputLoss"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "connected, timing",
+      "input": {
+        "event": "connected",
+        "intent": "timing"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "connected, backToLive",
+      "input": {
+        "event": "connected",
+        "intent": "backToLive"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "connected, offset",
+      "input": {
+        "event": "connected",
+        "intent": "offset"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "connected, retryRejoin",
+      "input": {
+        "event": "connected",
+        "intent": "retryRejoin"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "connected, playRefused",
+      "input": {
+        "event": "connected",
+        "intent": "playRefused"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "connected, offsetUnconfirmed",
+      "input": {
+        "event": "connected",
+        "intent": "offsetUnconfirmed"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "connected, background",
+      "input": {
+        "event": "connected",
+        "intent": "background"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "connected, stop",
+      "input": {
+        "event": "connected",
+        "intent": "stop"
+      },
+      "expected": "keep"
+    }
+  ]
+}

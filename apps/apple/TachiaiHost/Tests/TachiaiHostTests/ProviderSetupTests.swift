@@ -52,27 +52,27 @@ final class ProviderSetupTests: XCTestCase {
     }
 
     private func open(_ id: String, connecting: Bool = false) async -> ProviderPage {
-        let page = pages.page(id)
+        let page = pages.page(id, .twitch)
         opened.append(page)
         await page.enter()
         await settle(page)
         if connecting {
             page.connect()
             await settle(page)
-            XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+            XCTAssertEqual(page.account?.status, twitchAccountStatusText(status: .connected).render())
         }
         return page
     }
 
     private func settle(_ page: ProviderPage) async {
-        await eventually { !page.account.busy && page.streams.map { $0.actions && $0.link?.loading != true } ?? false }
+        await eventually { page.account?.busy != true && page.streams.map { $0.actions && $0.link?.loading != true } ?? false }
     }
 
     // MARK: The list
 
     func testAddingAndReordering() async throws {
         XCTAssertEqual(list.additions.map(\.title), ["Add ABEMA instance", "Add Twitch instance"])
-        XCTAssertEqual(list.additions.map(\.enabled), [false, true])
+        XCTAssertEqual(list.additions.map(\.enabled), [true, true])
         let second = try await addTwitch()
         XCTAssertEqual(names(), ["ABEMA", "Twitch", "Twitch 2"])
         XCTAssertNotEqual(second, first)
@@ -143,10 +143,10 @@ final class ProviderSetupTests: XCTestCase {
         let second = try await addTwitch()
         let one = await open(first, connecting: true)
         let two = await open(second)
-        XCTAssertFalse(two.account.saved)
+        XCTAssertEqual(two.account?.saved, false)
         two.connect()
         await settle(two)
-        XCTAssertTrue(one.account.saved)
+        XCTAssertEqual(one.account?.saved, true)
         for page in [one, two] {
             page.streams?.openLink()
             page.streams?.submit("https://www.twitch.tv/videos/2300000000")
@@ -166,14 +166,14 @@ final class ProviderSetupTests: XCTestCase {
         XCTAssertNil(streams)
         let grants = TwitchGrantStore(instance: second, records: records, wallMs: clock.clock.wallMs)
         guard case .missing = try await grants.read() else { return XCTFail("The account is still stored") }
-        let gone = pages.page(second)
+        let gone = pages.page(second, .twitch)
         await gone.enter()
         XCTAssertEqual(gone.message, settingsText(line: .instanceUnavailableReturn).render())
         XCTAssertNil(gone.streams)
 
         // The other one is as it was.
         let kept = await open(first)
-        XCTAssertTrue(kept.account.saved)
+        XCTAssertEqual(kept.account?.saved, true)
         XCTAssertEqual(kept.streams?.rows?.count, 1)
         let revoked = await server.wasRevoked(1)
         XCTAssertFalse(revoked)

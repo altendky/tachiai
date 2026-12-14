@@ -76,8 +76,17 @@ public final class ListingPlaces {
 
     /// Another tab's listing replaces the shown one in place.
     public func select(tab: String, in streams: StreamManagement) {
+        replace(in: streams) { streams.select(tab: tab) }
+    }
+
+    /// So does another of a parent's groups.
+    public func select(group: String, in streams: StreamManagement) {
+        replace(in: streams) { streams.select(group: group) }
+    }
+
+    private func replace(in streams: StreamManagement, _ select: () -> Void) {
         let before = streams.shown.id
-        streams.select(tab: tab)
+        select()
         if streams.shown.id != before { tabbed = streams.shown.id }
     }
 

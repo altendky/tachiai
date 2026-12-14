@@ -107,6 +107,7 @@ final class FakeAudio: PlaybackAudio {
     var grants = true
     var held = false
     var lost: (() -> Void)?
+    var outputChanged: ((AudioOutputEvent) -> Void)?
 
     func acquire() -> Bool {
         held = grants
@@ -126,6 +127,14 @@ extension ChosenStream {
                     intent: replay ? "VIDEO" : "CHANNEL"),
                 playback: replay ? .twitchVideo : .twitchBroadcaster, kind: replay ? .replay : .live, collection: nil,
                 episodeTitle: nil))
+    }
+
+    static func abemaEpisode(title: String) -> ChosenStream {
+        ChosenStream(
+            instance: "abema", provider: ProviderDisplayNames(primary: "ABEMA", service: nil), title: title,
+            feed: PickerFeed(
+                stream: 0, resource: CatalogResourceKey(provider: "abema", kind: "episode", identity: "E1", intent: "VIDEO"),
+                playback: .abemaEpisode, kind: .replay, collection: nil, episodeTitle: nil))
     }
 }
 

@@ -123,6 +123,63 @@ final class PhoneAccountUITests: XCTestCase {
         _ = capture(app, "Find streams, search")
     }
 
+    /// ABEMA's lists, and the preparation of an episode, come through real web
+    /// views, whose code and answers the app makes itself.
+    @MainActor
+    func testFindingAndPreparingAbemaEpisodes() {
+        let replay = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../TestMedia/replay.mp4").standardizedFileURL
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "dark", "-test-accounts", replay.path]
+        app.launch()
+        let providers = app.buttons["Providers"]
+        XCTAssertTrue(providers.waitForExistence(timeout: 30))
+        XCTAssertTrue(providers.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        providers.tap()
+        let abema = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'ABEMA'")).firstMatch
+        XCTAssertTrue(abema.waitForExistence(timeout: 10))
+        abema.tap()
+        add("https://abema.tv/channels/test-sumo", app)
+        find(app.buttons["Browse Test news"], app)
+        _ = capture(app, "ABEMA, channels")
+
+        let search = app.textFields["Search streams"]
+        reveal(search, app)
+        search.tap()
+        search.typeText("sumo\n")
+        find(app.staticTexts["Search results"], app)
+        let series = app.buttons["Browse Test series"]
+        find(series, app)
+        _ = capture(app, "ABEMA, search")
+        series.tap()
+        XCTAssertTrue(app.buttons["Add Bouts 1"].waitForExistence(timeout: 30))
+        let highlights = app.buttons["Highlights"]
+        XCTAssertTrue(app.buttons["Bouts"].isSelected)
+        _ = capture(app, "ABEMA, a series' episodes")
+        highlights.tap()
+        let episode = app.buttons["Add Highlights 1"]
+        XCTAssertTrue(episode.waitForExistence(timeout: 30))
+        XCTAssertTrue(highlights.isSelected)
+        episode.tap()
+        let added = app.buttons.matching(
+            NSPredicate(format: "label == 'Add Highlights 1' AND value == 'Already added'")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 10))
+        _ = capture(app, "ABEMA, another group")
+
+        // Its picture comes only once its page has chosen the stream.
+        let chosen = app.descendants(matching: .any)["Assign Highlights 1 to feed A"]
+        for _ in 0..<5 where !chosen.exists {
+            app.navigationBars.buttons.firstMatch.tap()
+            _ = chosen.waitForExistence(timeout: 3)
+        }
+        reveal(chosen, app)
+        chosen.tap()
+        XCTAssertTrue(app.buttons["Watch"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        app.buttons["Watch"].tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 60))
+        _ = capture(app, "ABEMA, watching")
+    }
+
     /// Names the provider, adds another, moves it up and deletes it.
     @MainActor
     private func manageProviders(_ app: XCUIApplication) {

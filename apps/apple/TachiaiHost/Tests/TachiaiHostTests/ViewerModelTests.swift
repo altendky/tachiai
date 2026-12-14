@@ -60,6 +60,15 @@ final class ViewerModelTests: XCTestCase {
         XCTAssertEqual(viewer.model.panes[.a]?.action?.title, "Retry")
     }
 
+    /// ABEMA's page has more time than Twitch's requests.
+    func testAnAbemaFeedHasItsOwnTimeToLoad() {
+        let viewer = FakeViewer(a: .abemaEpisode(title: "One"), b: nil)
+        viewer.tick(after: abemaPreparationLimits().readinessMs + abemaPreparationLimits().sourceSelectionMs - 1)
+        XCTAssertEqual(viewer.model.panes[.a]?.message, "Preparing this feed…")
+        viewer.tick(after: 1)
+        XCTAssertNotEqual(viewer.model.panes[.a]?.message, "Preparing this feed…")
+    }
+
     func testPauseHoldsTheFeedsAndPlayResumesThem() {
         let viewer = FakeViewer.playingPair()
         viewer.model.playOrPause()
@@ -94,6 +103,33 @@ final class ViewerModelTests: XCTestCase {
         viewer.audio.grants = false
         viewer.model.playOrPause()
         XCTAssertFalse(viewer.player("One").asked)
+    }
+
+    func testLosingTheAudioOutputPausesBothUntilPlay() {
+        let viewer = FakeViewer.playingPair()
+        viewer.audio.outputChanged?(.connected)
+        XCTAssertTrue(viewer.player("One").asked && viewer.player("Two").asked)
+        viewer.audio.outputChanged?(.lost)
+        XCTAssertFalse(viewer.player("One").asked || viewer.player("Two").asked)
+        XCTAssertEqual(viewer.model.controls.play, "Play")
+        // Not by itself, nor when the headphones are back.
+        viewer.audio.outputChanged?(.connected)
+        viewer.tick(after: 60_000)
+        XCTAssertFalse(viewer.player("One").asked || viewer.player("Two").asked)
+        viewer.model.playOrPause()
+        XCTAssertTrue(viewer.player("One").asked && viewer.player("Two").asked)
+    }
+
+    func testFeedsThatLoadAfterTheOutputIsLostStayPaused() {
+        let viewer = FakeViewer(a: .twitch(title: "One", replay: true), b: .twitch(title: "Two", replay: true))
+        viewer.session("One").player = FakePlayer()
+        viewer.tick()
+        XCTAssertTrue(viewer.player("One").asked)
+        viewer.audio.outputChanged?(.lost)
+        viewer.session("Two").player = FakePlayer()
+        viewer.tick()
+        viewer.tick(after: 1_000)
+        XCTAssertFalse(viewer.player("One").asked || viewer.player("Two").asked)
     }
 
     // MARK: Failures

@@ -15,6 +15,18 @@ final class PhoneAccountUITests: XCTestCase {
         return screenshot
     }
 
+    /// Types into `field` once it has the keyboard's focus. CI's simulator once
+    /// lost the tap on a field at rest, so a second one is tried, and named in the log.
+    @MainActor
+    private func enter(_ text: String, into field: XCUIElement, _ app: XCUIApplication) {
+        field.tap()
+        let focused = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        if !focused.waitForExistence(timeout: 5) {
+            XCTContext.runActivity(named: "The first tap gave no focus") { _ in field.tap() }
+        }
+        field.typeText(text)
+    }
+
     @MainActor
     private func add(_ link: String, _ app: XCUIApplication) {
         let open = app.buttons["Add link"]
@@ -23,8 +35,7 @@ final class PhoneAccountUITests: XCTestCase {
         open.tap()
         let field = app.textFields["Provider URL or channel"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText(link)
+        enter(link, into: field, app)
         let add = app.navigationBars.buttons["Add"]
         add.tap()
         XCTAssertTrue(app.buttons["Edit link"].waitForExistence(timeout: 10))
@@ -116,8 +127,7 @@ final class PhoneAccountUITests: XCTestCase {
 
         let search = app.textFields["Search streams"]
         for _ in 0..<8 where !(search.exists && search.isHittable) { app.swipeDown() }
-        search.tap()
-        search.typeText("test\n")
+        enter("test\n", into: search, app)
         find(app.staticTexts["Search results"], app)
         find(app.buttons["Browse Test channel"], app)
         _ = capture(app, "Find streams, search")
@@ -171,8 +181,7 @@ final class PhoneAccountUITests: XCTestCase {
 
         let search = app.textFields["Search streams"]
         reveal(search, app)
-        search.tap()
-        search.typeText("sumo\n")
+        enter("sumo\n", into: search, app)
         find(app.staticTexts["Search results"], app)
         let series = app.buttons["Browse Test series"]
         find(series, app)
@@ -244,8 +253,7 @@ final class PhoneAccountUITests: XCTestCase {
         edit.tap()
         let name = app.textFields.matching(NSPredicate(format: "label == 'Name' OR placeholderValue == 'Twitch'")).firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 10))
-        name.tap()
-        name.typeText("Sumo")
+        enter("Sumo", into: name, app)
         XCTAssertTrue(app.staticTexts["Changes save automatically."].waitForExistence(timeout: 10))
         _ = capture(app, "Provider name")
         app.buttons["Done"].firstMatch.tap()

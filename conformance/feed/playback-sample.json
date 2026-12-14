@@ -1,0 +1,372 @@
+{
+  "function": "feed_playback_sample",
+  "description": "What automatic recovery samples of a feed's player, from the viewer's own reading of it.",
+  "cases": [
+    {
+      "name": "a playing replay",
+      "input": {
+        "sample": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "ended": false,
+        "failed": false,
+        "nowMs": 7000
+      },
+      "expected": {
+        "observedAtMs": 7000,
+        "sampleAgeMs": 0,
+        "released": false,
+        "activity": "ready",
+        "playing": true,
+        "playWhenReady": true,
+        "suppressed": false,
+        "error": false,
+        "clockMs": 40000,
+        "liveClock": false,
+        "renderedFrames": null,
+        "decoderGeneration": null
+      }
+    },
+    {
+      "name": "a paused replay",
+      "input": {
+        "sample": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "ended": false,
+        "failed": false,
+        "nowMs": 7000
+      },
+      "expected": {
+        "observedAtMs": 7000,
+        "sampleAgeMs": 0,
+        "released": false,
+        "activity": "ready",
+        "playing": false,
+        "playWhenReady": false,
+        "suppressed": false,
+        "error": false,
+        "clockMs": 40000,
+        "liveClock": false,
+        "renderedFrames": null,
+        "decoderGeneration": null
+      }
+    },
+    {
+      "name": "a replay waiting for media",
+      "input": {
+        "sample": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": false,
+          "playRequested": true,
+          "playing": false,
+          "speed": "normal"
+        },
+        "ended": false,
+        "failed": false,
+        "nowMs": 7000
+      },
+      "expected": {
+        "observedAtMs": 7000,
+        "sampleAgeMs": 0,
+        "released": false,
+        "activity": "buffering",
+        "playing": false,
+        "playWhenReady": true,
+        "suppressed": false,
+        "error": false,
+        "clockMs": 40000,
+        "liveClock": false,
+        "renderedFrames": null,
+        "decoderGeneration": null
+      }
+    },
+    {
+      "name": "a replay before its start",
+      "input": {
+        "sample": {
+          "positionMs": -5,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "ended": false,
+        "failed": false,
+        "nowMs": 7000
+      },
+      "expected": {
+        "observedAtMs": 7000,
+        "sampleAgeMs": 0,
+        "released": false,
+        "activity": "ready",
+        "playing": true,
+        "playWhenReady": true,
+        "suppressed": false,
+        "error": false,
+        "clockMs": null,
+        "liveClock": false,
+        "renderedFrames": null,
+        "decoderGeneration": null
+      }
+    },
+    {
+      "name": "a live feed's clock is its content's",
+      "input": {
+        "sample": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "ended": false,
+        "failed": false,
+        "nowMs": 7000
+      },
+      "expected": {
+        "observedAtMs": 7000,
+        "sampleAgeMs": 0,
+        "released": false,
+        "activity": "ready",
+        "playing": true,
+        "playWhenReady": true,
+        "suppressed": false,
+        "error": false,
+        "clockMs": 1040000,
+        "liveClock": true,
+        "renderedFrames": null,
+        "decoderGeneration": null
+      }
+    },
+    {
+      "name": "a live feed without its window's start",
+      "input": {
+        "sample": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "ended": false,
+        "failed": false,
+        "nowMs": 7000
+      },
+      "expected": {
+        "observedAtMs": 7000,
+        "sampleAgeMs": 0,
+        "released": false,
+        "activity": "ready",
+        "playing": true,
+        "playWhenReady": true,
+        "suppressed": false,
+        "error": false,
+        "clockMs": null,
+        "liveClock": true,
+        "renderedFrames": null,
+        "decoderGeneration": null
+      }
+    },
+    {
+      "name": "a live stream that ended keeps its content clock",
+      "input": {
+        "sample": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "ended": false,
+        "failed": false,
+        "nowMs": 7000
+      },
+      "expected": {
+        "observedAtMs": 7000,
+        "sampleAgeMs": 0,
+        "released": false,
+        "activity": "ready",
+        "playing": true,
+        "playWhenReady": true,
+        "suppressed": false,
+        "error": false,
+        "clockMs": 1040000,
+        "liveClock": true,
+        "renderedFrames": null,
+        "decoderGeneration": null
+      }
+    },
+    {
+      "name": "an ended replay",
+      "input": {
+        "sample": {
+          "positionMs": 120000,
+          "durationMs": 120000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": false,
+          "playRequested": true,
+          "playing": false,
+          "speed": "normal"
+        },
+        "ended": true,
+        "failed": false,
+        "nowMs": 7000
+      },
+      "expected": {
+        "observedAtMs": 7000,
+        "sampleAgeMs": 0,
+        "released": false,
+        "activity": "ended",
+        "playing": false,
+        "playWhenReady": true,
+        "suppressed": false,
+        "error": false,
+        "clockMs": 120000,
+        "liveClock": false,
+        "renderedFrames": null,
+        "decoderGeneration": null
+      }
+    },
+    {
+      "name": "a player that failed",
+      "input": {
+        "sample": null,
+        "ended": false,
+        "failed": true,
+        "nowMs": 7000
+      },
+      "expected": {
+        "observedAtMs": 7000,
+        "sampleAgeMs": 0,
+        "released": false,
+        "activity": "idle",
+        "playing": false,
+        "playWhenReady": false,
+        "suppressed": false,
+        "error": true,
+        "clockMs": null,
+        "liveClock": null,
+        "renderedFrames": null,
+        "decoderGeneration": null
+      }
+    },
+    {
+      "name": "a player that can not be read yet",
+      "input": {
+        "sample": null,
+        "ended": false,
+        "failed": false,
+        "nowMs": 7000
+      },
+      "expected": {
+        "observedAtMs": 7000,
+        "sampleAgeMs": 0,
+        "released": false,
+        "activity": "idle",
+        "playing": false,
+        "playWhenReady": false,
+        "suppressed": false,
+        "error": false,
+        "clockMs": null,
+        "liveClock": null,
+        "renderedFrames": null,
+        "decoderGeneration": null
+      }
+    }
+  ]
+}

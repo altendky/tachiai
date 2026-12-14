@@ -118,6 +118,79 @@ pub fn transport_error_record(kind: TransportExceptionKind) -> TransportRecord {
     TransportRecord::of(failure_of(kind), kind)
 }
 
+/// The kind of a failed request's error on Apple's platforms, by its code in
+/// `NSURLErrorDomain` (`NSURLError.h`), as Android names the same failures: a
+/// device without a usable connection cannot look a host up there.
+#[export]
+pub fn url_error_kind(code: i64) -> TransportExceptionKind {
+    use TransportExceptionKind as K;
+    match code {
+        // cancelled
+        -999 => K::InterruptedIo,
+        // timedOut
+        -1001 => K::SocketTimeout,
+        // cannotFindHost, dnsLookupFailed, notConnectedToInternet,
+        // internationalRoamingOff, callIsActive, dataNotAllowed
+        -1003 | -1006 | -1009 | -1020..=-1018 => K::Dns,
+        // cannotConnectToHost
+        -1004 => K::Connect,
+        // networkConnectionLost
+        -1005 => K::Socket,
+        // httpTooManyRedirects, redirectToNonExistentLocation,
+        // badServerResponse, cannotDecodeRawData, cannotDecodeContentData,
+        // cannotParseResponse
+        -1007 | -1010 | -1011 | -1017..=-1015 => K::Protocol,
+        // secureConnectionFailed
+        -1200 => K::TlsHandshake,
+        // serverCertificateHasBadDate to serverCertificateNotYetValid
+        -1204..=-1201 => K::TlsPeer,
+        // clientCertificateRejected, clientCertificateRequired
+        -1206 | -1205 => K::TlsOther,
+        // unknown
+        -1 => K::Unknown,
+        _ => K::Other,
+    }
+}
+
+/// What the metrics of a `URLSession` request's last transaction say it
+/// started: each field is whether that date is there.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct UrlSessionTimes {
+    pub domain_lookup: bool,
+    pub connect: bool,
+    pub secure_connection: bool,
+    pub request: bool,
+    pub response: bool,
+    /// It used a connection that was already there.
+    pub reused_connection: bool,
+    /// The request went through the route's local proxy to an HTTPS host.
+    pub tunnelled: bool,
+}
+
+/// How far a `URLSession` request got. One through the route's proxy that
+/// started no TLS on its own connection still waited for the proxy's answer
+/// to its `CONNECT`, so it was connecting.
+#[export]
+pub fn url_session_call_phase(times: UrlSessionTimes) -> RoutedCallPhase {
+    use RoutedCallPhase as P;
+    if times.response {
+        P::ResponseHeaders
+    } else if times.tunnelled && !times.reused_connection && !times.secure_connection {
+        P::Connect
+    } else if times.request {
+        P::RequestHeaders
+    } else if times.secure_connection {
+        P::Tls
+    } else if times.connect {
+        P::Connect
+    } else if times.domain_lookup {
+        P::Dns
+    } else {
+        P::Call
+    }
+}
+
 /// Where a routed request had got to, as its call's events reported it
 /// (Android's `RoutedHttpsCallPhase`).
 #[export]

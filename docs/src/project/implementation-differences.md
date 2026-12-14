@@ -489,6 +489,16 @@ device's clock (`JointStart`,
 one has loaded. If one is not ready within the core's `joint_start_ms`, a second,
 each starts by itself, as Android's two players always do.
 
+A failed feed is retried and an offline channel is checked by the same core
+rules ([#1651](https://github.com/altendky/tachiai/issues/1651)). What failed
+comes from the gateway's and Twitch's requests: the code of `URLSession`'s error
+(`url_error_kind`), where Android names exception classes, and how far the
+request got from its metrics (`url_session_call_phase`). iOS tells a device
+without a connection apart from a host that is not found; both count as the
+latter, as on Android. AVPlayer counts no drawn frames, so a minute of good
+playback, which makes every attempt available again, is judged by the feed's
+clock alone.
+
 Library choices, feasibility gaps and proposed adapters remain in the
 [platform research](platforms.md) until implemented. Do not turn research
 assumptions into implemented behavior or approved UX exceptions.

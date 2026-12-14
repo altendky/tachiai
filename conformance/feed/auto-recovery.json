@@ -6464,6 +6464,223 @@
       }
     },
     {
+      "name": "a live connection that breaks while reading is retried",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"observe","member":1,"sample":{"observedAtMs":0,"sampleAgeMs":0,"released":false,"activity":"ready","playing":true,"playWhenReady":true,"suppressed":false,"error":false,"clockMs":20000,"liveClock":true,"renderedFrames":1,"decoderGeneration":1},"nowMs":0,"blocked":false,"playingAd":false},
+          {"kind":"failed","member":1,"failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"evidence":{"transport":{"stage":"requestRead","ageMs":0,"failure":"unknown","cause":"connectionLost","localCancellation":false},"http":null,"player":null,"periodBoundaryAgeMs":null},"live":true,"allowRecovery":true,"restoreOffset":true,"nowMs":0,"authorizationRefreshSupported":false,"transientAccountReadiness":false,"request":268}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": {"id":268,"attempt":1,"restoreOffset":true,"dueMs":1000},
+          "attemptCount": 0,
+          "exhausted": false,
+          "automaticAttemptActive": false,
+          "issued": null,
+          "incidentRestoreOffset": true,
+          "authorizationRefreshUsed": false,
+          "history": [],
+          "lastNowMs": 0,
+          "playedMember": null,
+          "playedAtMs": null,
+          "sampleMember": null,
+          "previous": null,
+          "healthySinceMs": null,
+          "clockAdvancedAtMs": null,
+          "framesAdvancedAtMs": null
+        },
+        "outcomes": [{"kind":"done"},{"kind":"decision","decision":"scheduled"}]
+      }
+    },
+    {
+      "name": "a live connection that breaks while reading is retried after unspecified IO",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"observe","member":1,"sample":{"observedAtMs":0,"sampleAgeMs":0,"released":false,"activity":"ready","playing":true,"playWhenReady":true,"suppressed":false,"error":false,"clockMs":20000,"liveClock":true,"renderedFrames":1,"decoderGeneration":1},"nowMs":0,"blocked":false,"playingAd":false},
+          {"kind":"failed","member":1,"failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"ioUnspecified","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"evidence":{"transport":{"stage":"requestRead","ageMs":0,"failure":"unknown","cause":"connectionLost","localCancellation":false},"http":null,"player":null,"periodBoundaryAgeMs":null},"live":true,"allowRecovery":true,"restoreOffset":true,"nowMs":0,"authorizationRefreshSupported":false,"transientAccountReadiness":false,"request":269}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": {"id":269,"attempt":1,"restoreOffset":true,"dueMs":1000},
+          "attemptCount": 0,
+          "exhausted": false,
+          "automaticAttemptActive": false,
+          "issued": null,
+          "incidentRestoreOffset": true,
+          "authorizationRefreshUsed": false,
+          "history": [],
+          "lastNowMs": 0,
+          "playedMember": null,
+          "playedAtMs": null,
+          "sampleMember": null,
+          "previous": null,
+          "healthySinceMs": null,
+          "clockAdvancedAtMs": null,
+          "framesAdvancedAtMs": null
+        },
+        "outcomes": [{"kind":"done"},{"kind":"decision","decision":"scheduled"}]
+      }
+    },
+    {
+      "name": "a live connection that breaks before an answer is refused",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"observe","member":1,"sample":{"observedAtMs":0,"sampleAgeMs":0,"released":false,"activity":"ready","playing":true,"playWhenReady":true,"suppressed":false,"error":false,"clockMs":20000,"liveClock":true,"renderedFrames":1,"decoderGeneration":1},"nowMs":0,"blocked":false,"playingAd":false},
+          {"kind":"failed","member":1,"failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"evidence":{"transport":{"stage":"requestOpen","ageMs":0,"failure":"unknown","cause":"connectionLost","localCancellation":false},"http":null,"player":null,"periodBoundaryAgeMs":null},"live":true,"allowRecovery":true,"restoreOffset":true,"nowMs":0,"authorizationRefreshSupported":false,"transientAccountReadiness":false,"request":270}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "attemptCount": 0,
+          "exhausted": false,
+          "automaticAttemptActive": false,
+          "issued": null,
+          "incidentRestoreOffset": null,
+          "authorizationRefreshUsed": false,
+          "history": [],
+          "lastNowMs": 0,
+          "playedMember": null,
+          "playedAtMs": null,
+          "sampleMember": null,
+          "previous": null,
+          "healthySinceMs": null,
+          "clockAdvancedAtMs": null,
+          "framesAdvancedAtMs": null
+        },
+        "outcomes": [{"kind":"done"},{"kind":"decision","decision":"skipped"}]
+      }
+    },
+    {
+      "name": "a replay connection that breaks while reading is refused",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"observe","member":1,"sample":{"observedAtMs":0,"sampleAgeMs":0,"released":false,"activity":"ready","playing":true,"playWhenReady":true,"suppressed":false,"error":false,"clockMs":20000,"liveClock":false,"renderedFrames":1,"decoderGeneration":1},"nowMs":0,"blocked":false,"playingAd":false},
+          {"kind":"failed","member":1,"failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"evidence":{"transport":{"stage":"requestRead","ageMs":0,"failure":"unknown","cause":"connectionLost","localCancellation":false},"http":null,"player":null,"periodBoundaryAgeMs":null},"live":false,"allowRecovery":true,"restoreOffset":true,"nowMs":0,"authorizationRefreshSupported":false,"transientAccountReadiness":false,"request":271}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "attemptCount": 0,
+          "exhausted": false,
+          "automaticAttemptActive": false,
+          "issued": null,
+          "incidentRestoreOffset": null,
+          "authorizationRefreshUsed": false,
+          "history": [],
+          "lastNowMs": 0,
+          "playedMember": null,
+          "playedAtMs": null,
+          "sampleMember": null,
+          "previous": null,
+          "healthySinceMs": null,
+          "clockAdvancedAtMs": null,
+          "framesAdvancedAtMs": null
+        },
+        "outcomes": [{"kind":"done"},{"kind":"decision","decision":"skipped"}]
+      }
+    },
+    {
+      "name": "a replay connection that breaks while reading is refused after unspecified IO",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"observe","member":1,"sample":{"observedAtMs":0,"sampleAgeMs":0,"released":false,"activity":"ready","playing":true,"playWhenReady":true,"suppressed":false,"error":false,"clockMs":20000,"liveClock":false,"renderedFrames":1,"decoderGeneration":1},"nowMs":0,"blocked":false,"playingAd":false},
+          {"kind":"failed","member":1,"failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"ioUnspecified","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"evidence":{"transport":{"stage":"requestRead","ageMs":0,"failure":"unknown","cause":"connectionLost","localCancellation":false},"http":null,"player":null,"periodBoundaryAgeMs":null},"live":false,"allowRecovery":true,"restoreOffset":true,"nowMs":0,"authorizationRefreshSupported":false,"transientAccountReadiness":false,"request":272}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "attemptCount": 0,
+          "exhausted": false,
+          "automaticAttemptActive": false,
+          "issued": null,
+          "incidentRestoreOffset": null,
+          "authorizationRefreshUsed": false,
+          "history": [],
+          "lastNowMs": 0,
+          "playedMember": null,
+          "playedAtMs": null,
+          "sampleMember": null,
+          "previous": null,
+          "healthySinceMs": null,
+          "clockAdvancedAtMs": null,
+          "framesAdvancedAtMs": null
+        },
+        "outcomes": [{"kind":"done"},{"kind":"decision","decision":"skipped"}]
+      }
+    },
+    {
+      "name": "a connection the host itself cancelled while reading is refused",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"observe","member":1,"sample":{"observedAtMs":0,"sampleAgeMs":0,"released":false,"activity":"ready","playing":true,"playWhenReady":true,"suppressed":false,"error":false,"clockMs":20000,"liveClock":true,"renderedFrames":1,"decoderGeneration":1},"nowMs":0,"blocked":false,"playingAd":false},
+          {"kind":"failed","member":1,"failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"evidence":{"transport":{"stage":"requestRead","ageMs":0,"failure":"unknown","cause":"connectionLost","localCancellation":true},"http":null,"player":null,"periodBoundaryAgeMs":null},"live":true,"allowRecovery":true,"restoreOffset":true,"nowMs":0,"authorizationRefreshSupported":false,"transientAccountReadiness":false,"request":273}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "attemptCount": 0,
+          "exhausted": false,
+          "automaticAttemptActive": false,
+          "issued": null,
+          "incidentRestoreOffset": null,
+          "authorizationRefreshUsed": false,
+          "history": [],
+          "lastNowMs": 0,
+          "playedMember": null,
+          "playedAtMs": null,
+          "sampleMember": null,
+          "previous": null,
+          "healthySinceMs": null,
+          "clockAdvancedAtMs": null,
+          "framesAdvancedAtMs": null
+        },
+        "outcomes": [{"kind":"done"},{"kind":"decision","decision":"skipped"}]
+      }
+    },
+    {
+      "name": "a connection that breaks over TLS while reading is refused",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"observe","member":1,"sample":{"observedAtMs":0,"sampleAgeMs":0,"released":false,"activity":"ready","playing":true,"playWhenReady":true,"suppressed":false,"error":false,"clockMs":20000,"liveClock":true,"renderedFrames":1,"decoderGeneration":1},"nowMs":0,"blocked":false,"playingAd":false},
+          {"kind":"failed","member":1,"failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"evidence":{"transport":{"stage":"requestRead","ageMs":0,"failure":"tls","cause":"connectionLost","localCancellation":false},"http":null,"player":null,"periodBoundaryAgeMs":null},"live":true,"allowRecovery":true,"restoreOffset":true,"nowMs":0,"authorizationRefreshSupported":false,"transientAccountReadiness":false,"request":274}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "attemptCount": 0,
+          "exhausted": false,
+          "automaticAttemptActive": false,
+          "issued": null,
+          "incidentRestoreOffset": null,
+          "authorizationRefreshUsed": false,
+          "history": [],
+          "lastNowMs": 0,
+          "playedMember": null,
+          "playedAtMs": null,
+          "sampleMember": null,
+          "previous": null,
+          "healthySinceMs": null,
+          "clockAdvancedAtMs": null,
+          "framesAdvancedAtMs": null
+        },
+        "outcomes": [{"kind":"done"},{"kind":"decision","decision":"skipped"}]
+      }
+    },
+    {
       "name": "an HTTP 400 rejection",
       "input": {
         "state": null,

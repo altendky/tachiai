@@ -10,8 +10,19 @@ extension ProviderPages {
     public static func test() -> ProviderPages {
         let twitch = TestTwitch()
         let directory = FileManager.default.temporaryDirectory.appending(path: "test-\(UUID().uuidString)")
-        return ProviderPages(records: RecordStore(directory: directory, keys: TestKeys()), oauth: twitch, api: twitch)
+        let records = RecordStore(directory: directory, keys: TestKeys())
+        let routes = ProviderRoutes(records: records, owner: RouteEngineOwner(bridge: TestBridge()))
+        return ProviderPages(records: records, oauth: twitch, api: twitch, routes: routes)
     }
+}
+
+/// Starts no route.
+private struct TestBridge: RouteBridge {
+    struct Unavailable: Error {}
+
+    func wireGuard(_ transport: String) throws -> any RouteEngine { throw Unavailable() }
+    func httpProxy(_ transport: String, _ access: RouteAccess) throws -> any RouteListener { throw Unavailable() }
+    func socks5(_ transport: String, _ access: RouteAccess) throws -> any RouteListener { throw Unavailable() }
 }
 
 private final class TestKeys: RecordKeys, @unchecked Sendable {

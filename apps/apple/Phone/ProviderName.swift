@@ -4,7 +4,7 @@ import TachiaiHost
 
 /// Editing a provider's name (the name of Android's `ProviderDetailHeading`):
 /// the button in the page's bar, its dialog, and what is asked when a name
-/// could not be saved.
+/// or the page's routes could not be saved.
 struct ProviderNameEditing: ViewModifier {
     let page: ProviderPage
     /// No later step of the page is in front, which would ask, too.
@@ -32,11 +32,11 @@ struct ProviderNameEditing: ViewModifier {
             .sheet(isPresented: $editing, onDismiss: { closed = true }) { ProviderNameSheet(naming: page.naming) }
             .alert(
                 settingsText(line: .changesNotSaved).render(),
-                isPresented: Binding(get: { page.naming.failed && front && closed && !page.leaving }, set: { _ in })
+                isPresented: Binding(get: { page.unsaved && front && closed && !page.leaving }, set: { _ in })
             ) {
-                Button(settingsText(line: .retrySaving).render()) { page.naming.retry() }
+                Button(settingsText(line: .retrySaving).render()) { page.retryUnsaved() }
                 Button(settingsText(line: .discardUnsavedChanges).render(), role: .destructive) {
-                    page.naming.discard()
+                    page.discardUnsaved()
                     leave()
                 }
             } message: {

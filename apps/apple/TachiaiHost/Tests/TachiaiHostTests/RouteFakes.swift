@@ -107,6 +107,13 @@ final class FakeRouteBridge: RouteBridge, @unchecked Sendable {
     }
 }
 
+extension ProviderRoutes {
+    /// Starts routes on `bridge`.
+    static func test(_ records: RecordStore, _ bridge: FakeRouteBridge = FakeRouteBridge()) -> ProviderRoutes {
+        ProviderRoutes(records: records, owner: RouteEngineOwner(bridge: bridge, idle: .seconds(60)) { _ in })
+    }
+}
+
 /// Lets who waits pass once it is open.
 final class Gate: Sendable {
     private let stream: AsyncStream<Void>

@@ -1182,6 +1182,72 @@
         ],
         "producing": 0
       }
+    },
+    {
+      "name": "a Twitch replay of MPEG-TS whose channel is still live, with a muted segment",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#ID3-EQUIV-TDTG:2026-12-13T00:00:00\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-TWITCH-ELAPSED-SECS:0.000\n#EXT-X-TWITCH-TOTAL-SECS:20.000\n#EXTINF:10.000,\n0.ts\n#EXTINF:10.000,\n1-muted.ts\n",
+        "keys": "refused"
+      },
+      "expected": {
+        "kind": "segments",
+        "producing": 0,
+        "references": [
+          "0.ts",
+          "1-muted.ts"
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:10.000,\n0.ts\n#EXTINF:10.000,\n1-muted.ts\n"
+      }
+    },
+    {
+      "name": "a Twitch replay of fragmented MP4",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:10\n#ID3-EQUIV-TDTG:2026-12-13T00:00:00\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-TWITCH-ELAPSED-SECS:0.000\n#EXT-X-TWITCH-TOTAL-SECS:14.500\n#EXT-X-MAP:URI=\"init-0.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2026-12-13T00:00:00.5Z\n#EXTINF:10.000,\n0.mp4\n#EXT-X-PROGRAM-DATE-TIME:2026-12-13T00:00:10.5Z\n#EXTINF:4.500,\n1-muted.mp4\n#EXT-X-ENDLIST\n",
+        "keys": "refused"
+      },
+      "expected": {
+        "kind": "segments",
+        "producing": 0,
+        "references": [
+          "init-0.mp4",
+          "0.mp4",
+          "1-muted.mp4"
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-MAP:URI=\"init-0.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2026-12-13T00:00:00.5Z\n#EXTINF:10.000,\n0.mp4\n#EXT-X-PROGRAM-DATE-TIME:2026-12-13T00:00:10.5Z\n#EXTINF:4.500,\n1-muted.mp4\n#EXT-X-ENDLIST\n"
+      }
+    },
+    {
+      "name": "an old Twitch highlight without a media sequence, cut from several recordings",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#ID3-EQUIV-TDTG:2026-12-13T00:00:00\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-TWITCH-ELAPSED-SECS:0.000\n#EXT-X-TWITCH-TOTAL-SECS:16.0\n#EXTINF:8.001,\nindex-0000000222-1alP.ts?start_offset=0&end_offset=257935\n#EXT-X-DISCONTINUITY\n#EXTINF:8.001,\nindex-0000000000-FbCv.ts?start_offset=0&end_offset=301551\n#EXT-X-DISCONTINUITY\n#EXT-X-ENDLIST\n",
+        "keys": "refused"
+      },
+      "expected": {
+        "kind": "segments",
+        "producing": 0,
+        "references": [
+          "index-0000000222-1alP.ts?start_offset=0&end_offset=257935",
+          "index-0000000000-FbCv.ts?start_offset=0&end_offset=301551"
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:8.001,\nindex-0000000222-1alP.ts?start_offset=0&end_offset=257935\n#EXT-X-DISCONTINUITY\n#EXTINF:8.001,\nindex-0000000000-FbCv.ts?start_offset=0&end_offset=301551\n#EXT-X-DISCONTINUITY\n#EXT-X-ENDLIST\n"
+      }
+    },
+    {
+      "name": "a Twitch replay's multivariant playlist with its own tags and attributes",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-SESSION-DATA:DATA-ID=\"com.amazon.ivs.unavailable-media\",VALUE=\"W10=\"\n#EXT-X-TWITCH-INFO:ORIGIN=\"s3\",B=\"false\",REGION=\"EU\",USER-IP=\"192.0.2.1\",SERVING-ID=\"1\",CLUSTER=\"cloudfront_vod\",USER-COUNTRY=\"BY\",MANIFEST-CLUSTER=\"cloudfront_vod\"\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,CODECS=\"hev1.1.6.L150.90.0.0.0.0.0,mp4a.40.2\",RESOLUTION=2560x1440,FRAME-RATE=60.000,STABLE-VARIANT-ID=\"1440p60\",IVS-NAME=\"1440p60\",IVS-GROUPS=\"landscape,portrait\",IVS-VARIANT-SOURCE=\"source\"\nhttps://storage.example/a/index-dvr.m3u8\n",
+        "keys": "refused"
+      },
+      "expected": {
+        "kind": "renditions",
+        "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,CODECS=\"hev1.1.6.L150.90.0.0.0.0.0,mp4a.40.2\",RESOLUTION=2560x1440,FRAME-RATE=60.000,STABLE-VARIANT-ID=\"1440p60\"\nhttps://storage.example/a/index-dvr.m3u8\n",
+        "references": [
+          "https://storage.example/a/index-dvr.m3u8"
+        ],
+        "roles": [
+          "whole"
+        ]
+      }
     }
   ]
 }

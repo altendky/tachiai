@@ -226,6 +226,31 @@ final class LiveGatewayTests: XCTestCase {
         XCTAssertEqual(again, listing)
     }
 
+    /// As for a Twitch replay: what may be asked for follows from the playlists
+    /// read before, each with its own address.
+    func testAPlaylistIsReadBeforeWhatItNamesIsAskedFor() async throws {
+        provider.answer("/live.m3u8", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nstored/index.m3u8\n")
+        provider.answer("/stored/index.m3u8", "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\n0.ts\n#EXT-X-ENDLIST\n")
+        provider.answer("/stored/0.ts", "stored")
+        let lock = NSLock()
+        nonisolated(unsafe) var named: Set<URL> = [source]
+        let replay = LiveGateway(
+            source, maxBytes: 0, live: false,
+            reads: { playlist, text in
+                let lines = text.split(separator: "\n").filter { !$0.hasPrefix("#") }
+                lock.withLock { named.formUnion(lines.compactMap { URL(string: String($0), relativeTo: playlist)?.absoluteURL }) }
+            }
+        ) { address, _ in lock.withLock { named.contains(address) } }
+        defer { replay.close() }
+        let quality = addresses(try await get(try await replay.start()).text)
+        XCTAssertEqual(quality.count, 1)
+        let segments = addresses(try await get(quality[0]).text)
+        XCTAssertEqual(segments.count, 1)
+        let body = try await get(segments[0])
+        XCTAssertEqual(body.text, "stored")
+        XCTAssertNil(replay.failure)
+    }
+
     /// A stream that ended is the provider's own playlist, without history.
     func testTheEndIsServed() async throws {
         provider.answer("/live.m3u8", playlist(from: 1))

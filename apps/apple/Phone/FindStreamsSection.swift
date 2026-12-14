@@ -96,7 +96,7 @@ struct FindStreamsSection: View {
 }
 
 /// The lists as a row that scrolls sideways, as Android shows them.
-private struct FindStreamsTabs: View {
+struct FindStreamsTabs: View {
     let tabs: [StreamManagement.Tab]
     let selected: String?
     let select: (String) -> Void

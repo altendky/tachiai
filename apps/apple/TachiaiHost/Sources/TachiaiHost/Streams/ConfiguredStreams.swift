@@ -210,11 +210,15 @@ extension FeedChoice {
     fileprivate init(_ slot: PickerSlot) {
         self.init(
             stream: slot.choice.stream, instance: slot.choice.instance,
-            episode: slot.episode.map {
-                EpisodeChoice(
-                    provider: $0.collection.provider, collection: Resource($0.collection), episode: Resource($0.episode),
-                    title: $0.title)
-            })
+            episode: slot.episode.map(EpisodeChoice.init))
+    }
+}
+
+extension EpisodeChoice {
+    init(_ episode: PickerEpisode) {
+        self.init(
+            provider: episode.collection.provider, collection: Resource(episode.collection), episode: Resource(episode.episode),
+            title: episode.title)
     }
 }
 

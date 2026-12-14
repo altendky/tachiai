@@ -1331,7 +1331,7 @@ jobs:
 
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
         with:
-          install_args: uv
+          install_args: ${{ matrix.device == 'phone' && 'uv go' || 'uv' }}
           cache: true
 
       # The Simulator slice this job runs and the device slice it builds.
@@ -1341,6 +1341,11 @@ jobs:
           RUST_TARGET: ${{ matrix.rust-target }}
           RUST_DEVICE_TARGET: ${{ matrix.rust-device-target }}
         run: bash scripts/build-core-apple.sh "$RUST_TARGET" "$RUST_DEVICE_TARGET"
+
+      - name: Build the route bridge
+        if: matrix.device == 'phone'
+        working-directory: .
+        run: bash scripts/build-apple-routebridge.sh
 
       - name: Report the Xcode environment
         run: |

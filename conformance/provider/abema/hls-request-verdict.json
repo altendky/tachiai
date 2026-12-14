@@ -1,0 +1,110 @@
+{
+  "function": "abema_hls_request_verdict",
+  "description": "What an HLS player may ask for beside a selected ABEMA playlist: its own host's playlists, segments and keys (#1646).",
+  "cases": [
+    {
+      "name": "a rendition playlist",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/fixture-episode/1080/playlist.m3u8?t=TOKEN",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a segment",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/fixture-episode/1080/1.ts",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a key",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/fixture-episode/1080/key?t=TOKEN",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "another host of the family",
+      "input": {
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/key",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a key on an unknown host",
+      "input": {
+        "url": "https://keys.example.com/key",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "not https",
+      "input": {
+        "url": "http://vod-abematv.akamaized.net/key",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "another scheme",
+      "input": {
+        "url": "abematv-license://fixture",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a port",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net:8443/key",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "user information",
+      "input": {
+        "url": "https://user@vod-abematv.akamaized.net/key",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+      },
+      "expected": "userInfo"
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/fixture-episode/key#part",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+      },
+      "expected": "fragment"
+    },
+    {
+      "name": "a parent segment",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/fixture-episode/../key",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+      },
+      "expected": "path"
+    },
+    {
+      "name": "an unescaped query",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/fixture-episode/key?t=a b",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a playlist that is not a media URL",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/fixture-episode/key",
+        "playlist": "https://example.com/playlist.m3u8"
+      },
+      "expected": "source"
+    }
+  ]
+}

@@ -1005,7 +1005,7 @@ function fixture(options = {}) {
   const value = {
     requests, events, release, context, evaluate, persistentStorageTouches: () => persistentStorageTouches,
     expireTimers: () => { for (const callback of [...timers.values()]) callback(); },
-    start: (replay = false, id) => drive(replay ? 'replay' : 'channel', replay ? id : undefined, `window.__tachiaiStartNativeBootstrap('${nonce}', ${replay}, ${id === undefined ? 'undefined' : JSON.stringify(id)}, undefined, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(pageAccount(options.account)) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
+    start: (replay = false, id) => drive(replay ? 'replay' : 'channel', replay ? id : undefined, `window.__tachiaiStartNativeBootstrap('${nonce}', ${replay}, ${id === undefined ? 'undefined' : JSON.stringify(id)}, undefined, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(pageAccount(options.account)) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)}${options.replayDeliveries === undefined ? '' : ', ' + options.replayDeliveries})`),
     startChannel: id => drive('channel', id, `window.__tachiaiStartNativeBootstrap('${nonce}', false, undefined, ${JSON.stringify(id)}, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(pageAccount(options.account)) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
     startSlot: id => drive('slot', id, `window.__tachiaiStartNativeBootstrap('${nonce}', true, undefined, undefined, ${JSON.stringify(id)}, ${Object.hasOwn(options, 'account') ? JSON.stringify(pageAccount(options.account)) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
     status: () => evaluate(`window['${name}']?.status()`),
@@ -1846,6 +1846,54 @@ test('replay preserves provider stream/manifest refusal and rejects normalized c
     assert.equal(value.requests.length, 4);
     assert.equal(value.evaluate('observed.media.length'), 0);
     assert.equal(value.begin(challenge), 'REFUSED');
+  }
+});
+
+test('a host names the replay streams its player plays, and the provider still chooses among them', async () => {
+  const hls = (id, overrides = {}) => replayStream({ id, streamingTechnology: 'FIXTURE_HLS', rawKey: true,
+    normalized: { streamingTechnology: 'hls', drm: 'custom', isRawKey: true, manifestChain: replayStream().manifestChain }, ...overrides });
+  const rawStreams = [
+    replayStream({ id: 'dash' }),
+    hls('fairplay', { drm: { systemId: 'FIXTURE_WIDEVINE' } }),
+    hls('licensed', { rawKey: false }),
+    hls('no-drm', { drm: undefined }),
+    hls('provider-refused', { providerAccept: false }),
+    hls('first'), hls('second'),
+  ];
+  const offered = value => JSON.parse(value.evaluate('JSON.stringify(observed.providerStreams.map(value => value.raw.id))'));
+  const selected = async replayDeliveries => {
+    const value = fixture({ rawStreams, replayDeliveries }); value.start(true);
+    await waitUntil(() => !!value.replaySelection || value.status() === 'FAILED');
+    return value;
+  };
+  const value = await selected('["hlsCustomRawKey"]');
+  assert.deepEqual(offered(value), ['provider-refused', 'first', 'second']);
+  assert.deepEqual(value.replaySelection.stream, { technology: 'hls', systemId: 'FIXTURE_CUSTOM', rawKey: true, adMode: 'NONE' });
+  // Without the argument, as Android starts it, and with Android's kind.
+  for (const deliveries of [undefined, 'undefined', '["dashCustomClearKey"]']) {
+    const android = await selected(deliveries);
+    assert.deepEqual(offered(android), ['dash']);
+    assert.deepEqual(android.replaySelection.stream, { technology: 'dash', systemId: 'FIXTURE_CUSTOM', rawKey: false, adMode: 'NONE' });
+  }
+  // Unknown kinds select nothing.
+  for (const deliveries of ['[]', '["fairPlay"]', '["constructor",1,null]']) {
+    const none = await selected(deliveries);
+    assert.equal(none.status(), 'FAILED');
+    assert.deepEqual(offered(none), []);
+  }
+  for (const deliveries of ['null', '"hlsCustomRawKey"', '{}']) {
+    const none = fixture({ rawStreams });
+    none.evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', true, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, ${deliveries})`);
+    assert.equal(none.requests.length, 0); assert.equal(none.status(), undefined);
+  }
+  // What the provider's code then returns must be of that kind, too.
+  for (const normalized of [{ streamingTechnology: 'dash', drm: 'custom', isRawKey: false },
+    { streamingTechnology: 'hls', drm: 'fairplay', isRawKey: true }, { streamingTechnology: 'hls', drm: 'custom', isRawKey: false }]) {
+    const other = fixture({ replayDeliveries: '["hlsCustomRawKey"]', rawStreams: [
+      hls('first', { normalized: { ...normalized, manifestChain: replayStream().manifestChain } }), hls('second')] });
+    other.start(true); await waitFor(other, 'FAILED');
+    assert.equal(other.metadata().phase, 'SOURCE');
+    assert.equal(other.evaluate('observed.media.length'), 0);
   }
 });
 

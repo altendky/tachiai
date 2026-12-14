@@ -13,15 +13,24 @@ func sendAlone(
 ) async throws(TwitchUnanswered) -> TwitchAnswer {
     let watcher = RequestWatcher()
     do {
-        return try await sendOnce(
-            request, path, timeoutMs: timeoutMs, budgetMs: budgetMs, answerBytes: answerBytes, watcher: watcher, reads: reads)
+        let answer = try await sendOnce(
+            request, through: path, timeoutMs: timeoutMs, budgetMs: budgetMs, answerBytes: answerBytes, watcher: watcher, reads: reads)
+        return TwitchAnswer(
+            status: Int32(answer.response.statusCode), body: answer.body.flatMap { String(data: $0, encoding: .utf8) },
+            rateReset: answer.response.value(forHTTPHeaderField: "Ratelimit-Reset"),
+            contentType: answer.response.value(forHTTPHeaderField: "Content-Type"))
     } catch {
-        guard let code = (error as? URLError)?.code else { throw TwitchUnanswered() }
-        throw TwitchUnanswered(
-            unreached: unreached.contains(code),
-            transport: TransportRecord(
-                urlError: code.rawValue, metrics: watcher.metrics, bodyReadStarted: false, usingProxy: path.route != nil,
-                localCancellation: code == .cancelled))
+        guard let error = error as? URLError else { throw TwitchUnanswered() }
+        throw TwitchUnanswered(unreached: unreached.contains(error.code), transport: TransportRecord(error, watcher, path))
+    }
+}
+
+extension TransportRecord {
+    /// How a request of `sendOnce` failed.
+    init(_ error: URLError, _ watcher: RequestWatcher, _ path: RoutePath) {
+        self.init(
+            urlError: error.code.rawValue, metrics: watcher.metrics, bodyReadStarted: false, usingProxy: path.route != nil,
+            localCancellation: error.code == .cancelled)
     }
 }
 
@@ -30,10 +39,19 @@ private let unreached: Set<URLError.Code> = [
     .notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .networkConnectionLost, .timedOut,
 ]
 
-private func sendOnce(
-    _ request: URLRequest, _ path: RoutePath, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int, watcher: RequestWatcher,
-    reads: (Int32) -> Bool
-) async throws -> TwitchAnswer {
+/// A redirect, or no HTTP answer.
+private struct NoAnswer: Error {}
+
+struct LoneAnswer {
+    let response: HTTPURLResponse
+    let body: Data?
+}
+
+/// `sendAlone` for any service, with the error as it came.
+func sendOnce(
+    _ request: URLRequest, through path: RoutePath, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int,
+    watcher: RequestWatcher = RequestWatcher(), reads: (Int32) -> Bool
+) async throws -> LoneAnswer {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.httpCookieStorage = nil
     configuration.httpShouldSetCookies = false
@@ -49,11 +67,10 @@ private func sendOnce(
     request.httpShouldHandleCookies = false
     let (bytes, response) = try await session.bytes(for: request, delegate: watcher)
     guard let response = response as? HTTPURLResponse, !(300..<400).contains(response.statusCode) else {
-        throw TwitchUnanswered()
+        throw NoAnswer()
     }
-    let status = Int32(response.statusCode)
     var body: Data?
-    if reads(status) {
+    if reads(Int32(response.statusCode)) {
         var read = Data()
         for try await byte in bytes {
             read.append(byte)
@@ -61,10 +78,7 @@ private func sendOnce(
         }
         if read.count <= answerBytes { body = read }
     }
-    return TwitchAnswer(
-        status: status, body: body.flatMap { String(data: $0, encoding: .utf8) },
-        rateReset: response.value(forHTTPHeaderField: "Ratelimit-Reset"),
-        contentType: response.value(forHTTPHeaderField: "Content-Type"))
+    return LoneAnswer(response: response, body: body)
 }
 
 /// Follows no redirect, and keeps how far the request got.

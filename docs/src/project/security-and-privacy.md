@@ -288,10 +288,12 @@ What is retained:
   closes with the player. A replay goes through it as well, and nothing of it is
   kept ([#1623](https://github.com/altendky/tachiai/issues/1623)).
 
-  The gateway can also pass AES-128 HLS keys, which no feed uses yet. On
-  2026-12-13 the user approved that for ABEMA's encrypted HLS on iPhone, in
-  memory and only while playing
-  ([#1641](https://github.com/altendky/tachiai/issues/1641)). A key is asked for
+  The gateway also passes the AES-128 keys of ABEMA's episodes
+  ([#1646](https://github.com/altendky/tachiai/issues/1646)). On 2026-12-13 the
+  user approved that for ABEMA's encrypted HLS on iPhone, in memory and only
+  while playing ([#1641](https://github.com/altendky/tachiai/issues/1641)). An
+  episode's playlists, segments and keys are asked for only on the host of the
+  playlist ABEMA's own code chose. A key is asked for
   through the feed's route each time AVPlayer asks, handed on and dropped: it is
   not stored, cached, counted or logged, and nothing is derived from it. Every
   other scheme, FairPlay among them, ends the feed.

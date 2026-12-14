@@ -26,6 +26,7 @@ struct FindStreamsSection: View {
                     .onAppear { streams.appeared(shown) }
                     .id(shown.id)
                 heading(shown)
+                groups(shown)
                 if let empty = streams.empty(shown) { Text(empty) }
                 ForEach(streams.entries(shown)) { listed in
                     ListedRow(streams: streams, listed: listed)
@@ -62,6 +63,16 @@ struct FindStreamsSection: View {
                     .font(.title3)
                     .accessibilityAddTraits(.isHeader)
             }
+        }
+    }
+
+    /// A parent's provider groups, in the lists' style.
+    @ViewBuilder
+    private func groups(_ shown: FindStreamsListing) -> some View {
+        let groups = streams.groups(shown)
+        if !groups.isEmpty {
+            FindStreamsTabs(tabs: groups, selected: shown.group) { places.select(group: $0, in: streams) }
+                .disabled(!streams.canSelectGroup)
         }
     }
 

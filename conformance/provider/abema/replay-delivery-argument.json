@@ -1,0 +1,32 @@
+{
+  "function": "abema_replay_delivery_argument",
+  "description": "The kinds of replay stream a host plays, as the argument that starts native-bootstrap.js (#1646).",
+  "cases": [
+    {
+      "name": "iPhone",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey"
+        ]
+      },
+      "expected": "[\"hlsCustomRawKey\"]"
+    },
+    {
+      "name": "both, in order",
+      "input": {
+        "playable": [
+          "hlsCustomRawKey",
+          "dashCustomClearKey"
+        ]
+      },
+      "expected": "[\"hlsCustomRawKey\",\"dashCustomClearKey\"]"
+    },
+    {
+      "name": "none selects nothing",
+      "input": {
+        "playable": []
+      },
+      "expected": "[]"
+    }
+  ]
+}

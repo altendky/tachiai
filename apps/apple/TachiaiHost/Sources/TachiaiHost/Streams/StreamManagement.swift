@@ -48,13 +48,17 @@ public final class StreamManagement {
     /// Retry, in place of the session's, while the account is unchecked.
     @ObservationIgnored var retries: (() -> Void)?
 
-    @ObservationIgnored let catalog: any StreamCatalog
+    /// Looks for a working route again and gives what is found on it.
+    @ObservationIgnored private var findRoute: () async -> (any StreamCatalog)? = { nil }
+
+    @ObservationIgnored private(set) var catalog: any StreamCatalog
     @ObservationIgnored private let lengths: ReplayLengths
     @ObservationIgnored private let store: ConfiguredStreamStore
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
     /// The furthest entry of each listing that was on screen; -1 is the
     /// listing's beginning.
     @ObservationIgnored var reached: [Int64: Int] = [:]
+    @ObservationIgnored private let failures: Failures
     @ObservationIgnored private var calls: [Int64: Task<Void, Never>] = [:]
     @ObservationIgnored private var write: Task<Void, Never>?
     @ObservationIgnored private var lengthRead: Task<Void, Never>?
@@ -62,12 +66,13 @@ public final class StreamManagement {
 
     /// Nil for a service this version does not support.
     init?(
-        instance: ProviderInstance, catalog: any StreamCatalog, lengths: ReplayLengths, records: RecordStore,
+        instance: ProviderInstance, catalog: any StreamCatalog, lengths: ReplayLengths, records: RecordStore, failures: Failures,
         wallMs: @escaping @Sendable () -> Int64
     ) {
         guard let provider = serviceKey(instance.service) else { return nil }
         self.catalog = catalog
         self.lengths = lengths
+        self.failures = failures
         self.wallMs = wallMs
         store = ConfiguredStreamStore(instance, records: records)
         nowMs = wallMs()
@@ -122,7 +127,8 @@ public final class StreamManagement {
     /// Retry's label, when the notice offers it.
     public var retryLabel: String? {
         catalogRetryLine(
-            streamsUnreadable: session.streamsUnreadable, failure: listingFailure?.failure, capabilitiesKnown: session.capabilities != nil)
+            streamsUnreadable: session.streamsUnreadable, failure: listingFailure?.failure, capabilitiesKnown: session.capabilities != nil,
+            noRoute: session.noRoute)
             .map { settingsText(line: $0).render() }
     }
 
@@ -163,6 +169,11 @@ public final class StreamManagement {
     // MARK: Actions
 
     public func load() { apply(.load) }
+    /// No route of the provider works, so Retry has `find` look for one.
+    func noRoute(_ find: @escaping () async -> (any StreamCatalog)?) {
+        findRoute = find
+        apply(.noRoute)
+    }
     public func openLink() { apply(.openLink) }
     public func dismissLink() { apply(.dismissLink) }
     public func editLink() { apply(.editLink) }
@@ -213,8 +224,19 @@ public final class StreamManagement {
 
     private func perform(_ effect: FindStreamsEffect) {
         switch effect {
+        case .findRoute(let call):
+            read(call) { model in
+                guard let found = await model.findRoute() else { return .route(found: false) }
+                model.catalog = found
+                return .route(found: true)
+            }
         case .readStreams(let call):
-            read(call, failed: .unreadable) { model in .streams(streams: try await model.store.read().shown) }
+            read(call, failed: .unreadable) { model in
+                do { return .streams(streams: try await model.store.read().shown) } catch {
+                    if !Task.isCancelled { model.failures.report(.configuredSourcesRead, settings: error) }
+                    throw error
+                }
+            }
         case .readCapabilities(let call):
             read(call) { model in .capabilities(capabilities: await model.catalog.capabilities()) }
         case .lookup(let call, let input):
@@ -264,8 +286,16 @@ public final class StreamManagement {
     /// `length` is a broadcast's real replay length, saved with it.
     private func write(_ mutation: Int64, _ change: FindStreamsWrite, length: Int64?) {
         write = Task {
-            let saved = try? await store.write(change, replayLength: length)
+            let saved = await storing { try await store.write(change, replayLength: length) }
             apply(.written(mutation: mutation, streams: saved?.shown))
+        }
+    }
+
+    /// Nil when the streams could not be saved.
+    private func storing<Saved>(_ work: () async throws -> Saved) async -> Saved? {
+        do { return try await work() } catch {
+            failures.report(.configuredSourcesWrite, settings: error)
+            return nil
         }
     }
 
@@ -286,7 +316,7 @@ public final class StreamManagement {
     /// Saves them with the configured broadcasts that lack one.
     private func store(_ known: [ReplayLength]) {
         Task {
-            let saved = try? await store.record(known)
+            let saved = await storing { try await store.record(known) }
             apply(.lengthsStored(saved: saved?.shown))
         }
     }

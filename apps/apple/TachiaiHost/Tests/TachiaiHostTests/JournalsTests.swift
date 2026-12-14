@@ -55,6 +55,34 @@ final class JournalsTests: XCTestCase {
         XCTAssertEqual(try failures().first?.sessionId, session)
     }
 
+    func testWhatWasAddedIsWrittenBeforeTheAppEnds() async throws {
+        journals.add(observation(Journals.newId()))
+        journals.flushBeforeEnd()
+        let text = try String(contentsOf: journals.url(.failures), encoding: .utf8)
+        XCTAssertEqual(try failureJournalDecode(text: text).count, 1)
+    }
+
+    /// As Android notes it, for the viewer and not for a feed.
+    func testARouteWhoseEndIsNotConfirmedAfterStopIsNoted() async throws {
+        let viewer = viewer()
+        viewer.session("One").routeClosed = Task { false }
+        viewer.session("Two").routeClosed = Task { true }
+        viewer.model.stop()
+        await eventually { viewer.recovery.asking }
+        await eventually { (try? self.failures().count) == 1 }
+        let records = try failures()
+        XCTAssertEqual(records.map(\.stage), [.routeClose])
+        XCTAssertEqual(records.map(\.slot), [.none])
+    }
+
+    func testRoutesThatEndAfterStopAreNotNoted() async throws {
+        let viewer = viewer()
+        viewer.session("One").routeClosed = Task { true }
+        viewer.model.stop()
+        await eventually { viewer.recovery.block.playbackAvailable }
+        XCTAssertNil(text(.failures))
+    }
+
     func testAnUnreadableJournalIsLeftAsItIs() async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for file in [Journals.File.failures, .health, .timing] {
@@ -101,6 +129,18 @@ final class JournalsTests: XCTestCase {
         XCTAssertEqual(health.last?.transport?.evidence, transport)
         XCTAssertEqual(health.last?.transport?.stage, .mediaRequestRead)
         XCTAssertEqual(health.last?.prepared, true)
+    }
+
+    func testARefusedPreparationIsRecordedWithItsFeed() async throws {
+        let viewer = viewer()
+        viewer.session("Two").refusedCategory = .abemaCachedHttpRefused
+        viewer.session("Two").failure = .reason(.httpRejected, httpStatus: 403)
+        viewer.tick()
+        let failures = try failures()
+        XCTAssertEqual(failures.map(\.stage), [.cachedAbemaSourcePrepare, .feedFailure])
+        XCTAssertEqual(failures[0].failure.category, .abemaCachedHttpRefused)
+        XCTAssertEqual(Set(failures.map(\.slot)), [.b])
+        XCTAssertEqual(Set(failures.map(\.sessionId)).count, 1)
     }
 
     func testANormalEndIsNoFailure() async throws {
@@ -199,6 +239,18 @@ final class JournalsTests: XCTestCase {
         XCTAssertEqual(failures.map(\.slot), [FailureJournalSlot.none])
         XCTAssertEqual(failures.map(\.failure.category), [.other])
         XCTAssertEqual(failures.map(\.timestampMs), [viewer.epochMs + viewer.nowMs])
+    }
+
+    func testATimingStepThatPauseEndsIsNotRecorded() async throws {
+        let viewer = viewer()
+        for title in ["One", "Two"] {
+            viewer.player(title).reading.sample?.positionMs = 20_000
+            viewer.player(title).loadsAfterSeeks = true
+        }
+        XCTAssertEqual(viewer.model.watch.adjust(500), .requested)
+        viewer.model.watch.pause()
+        viewer.tick(after: 1_000)
+        XCTAssertNil(text(.timing))
     }
 
     func testATimingStepThatSettlesIsNotRecorded() async throws {

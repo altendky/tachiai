@@ -215,9 +215,15 @@ among those AVPlayer plays; any other choice ends the preparation. Its playlists
 segments and keys must all be on the host of the chosen playlist
 (`abema_hls_request_verdict`).
 
-AVPlayer names none of a live playlist's segments, so the times marked in a live
-feed cannot be found again in a later viewer: the offset in seconds applies
-then, as in the browser. Replays are recognized by their length, as on Android.
+The marks of a saved offset keep what tells whether a later viewer plays the same
+media, as on Android: a replay's length, or the newest segments of a live
+playlist, which AVPlayer does not name but the gateway does. While a later viewer
+still finds one of those segments, the marked times apply again; after that, the
+offset in seconds.
+
+A feed held while a delay is built (#618) keeps its place in the rewind buffer:
+AVPlayer goes on reading a live playlist while it is paused, which is how the
+gateway learns what to record.
 
 No address or token is logged or shown. `FeedMedia`, `TwitchToken` and the
 requests and answers print only their type's name, and a player's failure
@@ -242,7 +248,8 @@ ffmpeg -f lavfi -i testsrc2=size=160x90:rate=5:duration=60 -f lavfi -i $sound:du
 its second quality.
 
 The app's Debug builds take `-test-viewer <path>` to open the viewer on two
-copies of a replay file, which the UI test uses.
+copies of a replay file, which the UI test uses. With `-test-recovery YES` the
+app starts as after a viewer whose route's end was not confirmed.
 
 `PairStartTrial` measures how far two feeds shift between being held and playing
 on, each started by itself and both by `JointStart`. It plays the replay file
@@ -266,7 +273,10 @@ It runs when `TEST_RUNNER_LIVE_CLOCK_ROUNDS` is set, for example to 6.
 `failure-diagnostics.tsv`, `playback-health.tsv` and `timing-failures.tsv`. The
 core makes and bounds every record, from names of its own, counts and times, so
 none holds an address, a token, a title or text from a video.
-`Playback/WatchDiagnostics.swift` says what the viewer adds. A file that the core
+`Playback/WatchDiagnostics.swift` says what the viewer adds, and
+`Diagnostics/Failures.swift` what accounts, lists, settings and routes do. ABEMA's
+phase and HTTP status are only in the device's log (category `abema`), as on
+Android. A file that the core
 cannot read is left as it is, and a record that cannot be written changes
 nothing but a line in the device's log. No page shows or shares them.
 
@@ -279,6 +289,36 @@ xcrun devicectl device copy from --device <device> \
   --source 'Library/Application Support/diagnostics/failure-diagnostics.tsv' \
   --destination failure-diagnostics.tsv
 uv run scripts/failure-diagnostics.py < failure-diagnostics.tsv
+```
+
+### Recording ABEMA's log
+
+While an ABEMA episode opens, a Debug build also writes the server its keys
+come from and the playlist tags the app does not use, with
+[these limits](../../docs/src/project/security-and-privacy.md#abema-playlist-names-in-the-iphones-debug-log--2026-12-14):
+
+```text
+TachiaiCachedAbema KEY_HOST license.example
+TachiaiCachedAbema KEY_HOST_UNNAMED
+TachiaiCachedAbema TAG_LEFT_OUT EXT-X-CUE-OUT
+TachiaiCachedAbema TAG_REFUSED EXT-X-BYTERANGE
+```
+
+`KEY_HOST_UNNAMED` is a key without a web server that may be named, and `OTHER`
+a tag whose name does not look like one. Each line is written once each time an
+episode's feed starts.
+
+This keeps the lines of the category `abema` and nothing else of the phone's
+log. The phone must be paired and attached over USB; no tunnel is needed for the
+log. Start it before the episode and stop it with Ctrl-C (the filter is checked
+with made-up lines only, not on an iPhone yet):
+
+```sh
+ios ostrace --follow --level=default --subsystem=net.fstab.tachiai |
+  jq --unbuffered -R -c 'fromjson?
+    | select(.label.subsystem == "net.fstab.tachiai" and .label.category == "abema")
+    | {timestamp, message}' |
+  tee abema-log.jsonl
 ```
 
 ## Continuous integration

@@ -1,0 +1,90 @@
+{
+  "function": "failure_journal_abema_bootstrap_category",
+  "description": "The journal category of an ABEMA preparation that is no longer admitted, or of a request the page's policy refused (#1699, Android's reportBootstrapRefusal).",
+  "cases": [
+    {
+      "name": "refused by the policy",
+      "input": {
+        "refusal": null
+      },
+      "expected": "abemaBootstrapPolicy"
+    },
+    {
+      "name": "closed",
+      "input": {
+        "refusal": "closed"
+      },
+      "expected": "abemaBootstrapClosed"
+    },
+    {
+      "name": "superseded",
+      "input": {
+        "refusal": "superseded"
+      },
+      "expected": "abemaBootstrapSuperseded"
+    },
+    {
+      "name": "ownerInactive",
+      "input": {
+        "refusal": "ownerInactive"
+      },
+      "expected": "abemaBootstrapOwnerInactive"
+    },
+    {
+      "name": "budgetInactive",
+      "input": {
+        "refusal": "budgetInactive"
+      },
+      "expected": "abemaBootstrapBudgetInactive"
+    },
+    {
+      "name": "deadline",
+      "input": {
+        "refusal": "deadline"
+      },
+      "expected": "abemaBootstrapDeadline"
+    },
+    {
+      "name": "selection",
+      "input": {
+        "refusal": "selection"
+      },
+      "expected": "abemaBootstrapSelection"
+    },
+    {
+      "name": "route",
+      "input": {
+        "refusal": "route"
+      },
+      "expected": "abemaBootstrapRoute"
+    },
+    {
+      "name": "account",
+      "input": {
+        "refusal": "account"
+      },
+      "expected": "abemaBootstrapAccount"
+    },
+    {
+      "name": "availability",
+      "input": {
+        "refusal": "availability"
+      },
+      "expected": "abemaBootstrapAvailability"
+    },
+    {
+      "name": "premium",
+      "input": {
+        "refusal": "premium"
+      },
+      "expected": "abemaBootstrapPremium"
+    },
+    {
+      "name": "chase",
+      "input": {
+        "refusal": "chase"
+      },
+      "expected": "abemaBootstrapChase"
+    }
+  ]
+}

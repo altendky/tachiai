@@ -191,6 +191,11 @@ final class PickerStateTests: XCTestCase {
         XCTAssertTrue(picker.state.watch)
         XCTAssertEqual(picker.state.messages(), [playbackNoticeText(notice: .choicesUnsaved).render()])
         keys.refuse(nil)
+        // They are tried again before the app ends.
+        await picker.finish()
+        XCTAssertEqual(picker.state.messages(), [])
+        let saved = try await store.selection()
+        XCTAssertNotNil(saved?.a)
         picker.assign(rows(picker)[0], to: .b, checked: true)
         await picker.settled()
         XCTAssertEqual(picker.state.messages(), [])

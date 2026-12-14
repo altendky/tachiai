@@ -229,6 +229,18 @@ test('a live Twitch channel that another failure ends does not name an earlier 4
   // The segment Shaka asks for ahead of time is missing at first and there when it is needed.
   const early = 'chunk-stream0-00002.m4s', later = 'chunk-stream0-00004.m4s';
   const requests = await openViewer(page, { refuse: (name, asked) => name === early && asked === 1 ? 404 : name === later ? 403 : undefined });
+  // Shaka needs it as soon as the first video segment is appended, and fails the
+  // feed if it is still waiting for that 404 then. So the first audio segment is
+  // held until the 404 has come: Shaka asks for no more video once it is a whole
+  // segment ahead of audio. The longest segment counts, so the audio segments
+  // 5 ms longer than video's are listed as just as long.
+  const answered = page.waitForResponse(response => response.url().includes(early));
+  await page.route(/\/media_1\.m3u8/, async route => {
+    const playlist = await readFile(new URL('../build/public/media/a/media_1.m3u8', import.meta.url), 'utf8');
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/x-mpegURL',
+      body: playlist.replaceAll('#EXTINF:2.005333,', '#EXTINF:2.000000,') });
+  });
+  await page.route(/\/chunk-stream1-00001\.m4s/, async route => { await answered; await route.fallback(); });
   await page.evaluate(id => (window as any).twitchSeek.start(id), LIVE);
   await expect(page.locator('#message-A span')).toHaveText('The video player could not continue.', { timeout: 15000 });
   expect(requests.asked[early]).toBe(2); expect(requests.media).toContain(early); expect(requests.asked[later]).toBeGreaterThan(0);

@@ -45,6 +45,24 @@ final class RouteEngineOwnerTests: XCTestCase {
         try await again.close()
     }
 
+    /// The app ends anyway, as its user asked.
+    func testAnEngineThatDoesNotEndHoldsUpTheEndOfTheAppOnlyBriefly() async throws {
+        struct Stuck: RouteBridge, RouteEngine, RouteListener {
+            let ends: DispatchSemaphore
+            let port: UInt16 = 4000
+            func wireGuard(_ transport: String) throws -> any RouteEngine { self }
+            func httpProxy(_ transport: String, _ access: RouteAccess) throws -> any RouteListener { self }
+            func socks5(_ transport: String, _ access: RouteAccess) throws -> any RouteListener { self }
+            func listen(_ access: RouteAccess) throws -> any RouteListener { self }
+            func close() throws { ends.wait() }
+        }
+        let ends = DispatchSemaphore(value: 0)
+        let owner = RouteEngineOwner(bridge: Stuck(ends: ends), idle: .seconds(60)) { _ in }
+        _ = try await owner.open(try route(TestRoute.wireGuard()), for: .playback)
+        await owner.closeAll(within: .milliseconds(20))
+        ends.signal()
+    }
+
     func testAnEngineReopenedBeforeItWasIdleLongStays() async throws {
         let owner = owner(idle: .milliseconds(200))
         let route = try route(TestRoute.wireGuard())

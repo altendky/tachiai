@@ -15,7 +15,7 @@ struct Viewing {
     var routes: ViewerRoutes?
     private let start = ContinuousClock.now
     /// Why feeds failed and how they played, for a developer to read.
-    private static let journals = Journals(directory: .applicationSupportDirectory.appending(path: "diagnostics"))
+    static let journals = Journals(directory: .applicationSupportDirectory.appending(path: "diagnostics"))
 
     /// The streams chosen on the streams screen.
     static func chosen(
@@ -33,6 +33,7 @@ struct Viewing {
     static func providers(
         _ streams: ChosenStreams, access: TwitchAccounts, abema: AbemaPlayback, routes: ProviderRoutes
     ) -> Viewing {
+        let routes = routes.separate()
         let twitch = TwitchPlayback(access: access, exchange: { RoutedTwitch($0, routes: routes) })
         let joint = JointStart()
         var viewing = Viewing(
@@ -64,12 +65,13 @@ struct Viewing {
     private var clock: () -> Int64 { { [start] in Int64((ContinuousClock.now - start) / .milliseconds(1)) } }
 
     /// Its viewer, which ends by giving `finished` the line the streams screen
-    /// shows. `memory` keeps the pair's offset and the replays' positions.
-    func viewer(memory: any ViewingMemory, finished: @escaping (String?) -> Void) -> ViewerModel {
+    /// shows. `memory` keeps the pair's offset and the replays' positions, and
+    /// `recovery` holds the next viewer until this one ended.
+    func viewer(memory: any ViewingMemory, recovery: PlaybackRecovery, finished: @escaping (String?) -> Void) -> ViewerModel {
         let model = ViewerModel(
             Watch(
-                streams, audio: DeviceAudio(), memory: memory, routes: routes, diagnostics: WatchDiagnostics(Self.journals),
-                nowMs: clock, open: open), turns: Orientation.turns,
+                streams, audio: DeviceAudio(), memory: memory, routes: routes, recovery: recovery,
+                diagnostics: WatchDiagnostics(Self.journals), nowMs: clock, open: open), turns: Orientation.turns,
             previews: ScrubPreviewLoader(streams.previews(previews), decode: { ScrubSheetImage($0, largest: $1) }), nowMs: clock)
         model.finished = finished
         return model

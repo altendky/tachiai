@@ -253,6 +253,19 @@ class StreamManagementScreenTest {
         compose.runOnIdle { assertNull(fixture.state.failure); assertEquals(listOf(saved), fixture.state.configured) }
     }
 
+    @Test fun anUnverifiedListOffersRetryOnlyWhileNoRouteWorks() {
+        val fixture = Fixture(PrototypeService.TWITCH, CatalogAccess.NOT_VERIFIED)
+        fixture.state = fixture.state.copy(entries = emptyList(), nextCursor = null,
+            failure = CatalogResult.Failure(CatalogFailure.NOT_VERIFIED))
+        compose.setContent { fixture.Render() }
+        text("Provider catalog access has not been verified.").assertExists()
+        compose.onNodeWithText("Retry catalog").assertDoesNotExist()
+        compose.runOnIdle { fixture.state = fixture.state.copy(noRoute = true) }
+        text("Provider catalog access has not been verified.").assertExists()
+        text("Retry catalog").performClick()
+        compose.runOnIdle { assertEquals("retry", fixture.calls.last()) }
+    }
+
     @Test fun unavailableBrowseLabelExplainsAccessAndPreservesConfiguredItems() {
         val fixture = Fixture(PrototypeService.ABEMA)
         fixture.state = fixture.state.copy(configured = listOf(ConfiguredSource(UUID.randomUUID().toString(),

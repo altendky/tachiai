@@ -75,6 +75,8 @@ public struct ProviderRoutes: Sendable {
     private let records: RecordStore
     private let owner: RouteEngineOwner
     private let chosen = Chosen()
+    /// Where what fails on the routes, and they themselves, is noted.
+    private(set) var failures: Failures
 
     /// The routes an open viewer uses.
     private final class Chosen: @unchecked Sendable {
@@ -86,9 +88,20 @@ public struct ProviderRoutes: Sendable {
         }
     }
 
-    public init(records: RecordStore, owner: RouteEngineOwner) {
+    public init(records: RecordStore, owner: RouteEngineOwner) { self.init(records: records, owner: owner, failures: .none) }
+
+    public init(records: RecordStore, owner: RouteEngineOwner, failures: Failures) {
         self.records = records
         self.owner = owner
+        self.failures = failures
+    }
+
+    /// The same routes for another page or viewer, whose failures belong
+    /// together.
+    public func separate() -> ProviderRoutes {
+        var routes = self
+        routes.failures = failures.separate()
+        return routes
     }
 
     /// What `instance` uses from now on in place of its first route.
@@ -202,7 +215,10 @@ public struct ProviderRoutes: Sendable {
             guard let route = try? await SavedRoutes(records: records).route(id),
                 parsedRouteInfo(route: route).configurationKey == candidate.configuration
             else { throw .denied }
-            do { return RoutePath(route: try await owner.open(route, for: purpose)) } catch { throw .notStarted(error) }
+            do { return RoutePath(route: try await owner.open(route, for: purpose)) } catch {
+                if !Task.isCancelled { failures.report(.routeCreate, error.category) }
+                throw .notStarted(error)
+            }
         }
     }
 
@@ -245,6 +261,17 @@ public struct ProviderRoutes: Sendable {
         case .twitch: .twitch
         case .abema: .abema
         default: nil
+        }
+    }
+}
+
+extension RouteStartFailure {
+    /// As Android's journal names what starting a route throws.
+    fileprivate var category: FailureJournalCategory {
+        switch self {
+        case .unavailable: .illegalArgument
+        case .refused: .illegalState
+        case .failed: .io
         }
     }
 }

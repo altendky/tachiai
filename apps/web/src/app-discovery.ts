@@ -413,7 +413,7 @@ export class AppStreamDiscovery {
     const text = session.notice ? renderText(core.catalogNoticeText(session.notice))
       : failure ? pageFailureExplanation(core, failure.failure, failure.retryAtMs ?? undefined) : '';
     // Android's retry (the shared core's): offered beside any notice.
-    const retry = core.catalogRetryLine(session.streamsUnreadable, failure?.failure ?? null, !!session.capabilities) != null;
+    const retry = core.catalogRetryLine(session.streamsUnreadable, failure?.failure ?? null, !!session.capabilities, session.noRoute) != null;
     return { text, retry };
   }
   // Keeps keyboard focus on the same Find streams control after a re-render;

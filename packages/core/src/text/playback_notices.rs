@@ -38,6 +38,9 @@ pub enum PlaybackNotice {
     PlaybackBlocked { code: String },
     /// The recovery dialog's explanation after the incident's message.
     RecoveryDetails { code: String },
+    /// The same where the app cannot start itself again: Restart closes it,
+    /// and the user opens it.
+    RecoveryDetailsClosing { code: String },
     /// Restart from recovery failed.
     RestartFailed,
     /// Watch was chosen without a read setup.
@@ -100,6 +103,11 @@ pub fn playback_notice_text(notice: PlaybackNotice) -> Text {
         PlaybackNotice::RecoveryDetails { code } => format!(
             "Ignore dismisses this dialog; playback stays blocked. Restart returns to the main \
              menu and preserves your saved setup and picker choices.\n\nRecovery category: {code}."
+        ),
+        PlaybackNotice::RecoveryDetailsClosing { code } => format!(
+            "Ignore dismisses this dialog; playback stays blocked. Restart closes Tachiai; open it \
+             again to return to the main menu. Your saved setup and picker choices are kept.\n\n\
+             Recovery category: {code}."
         ),
         PlaybackNotice::RestartFailed => "Restart could not be completed. Playback remains \
             blocked; your saved setup was not cleared."

@@ -6,6 +6,8 @@ public struct FeedRefusal: Error, Equatable {
     public let failure: FeedFailure
     /// How the request that failed did, if one did.
     let evidence: RequestEvidence?
+    /// What the failure journal says of a preparation no request explains.
+    var category: FailureJournalCategory?
     /// Whether the end of the route it used is confirmed.
     var routeEnded = true
 
@@ -94,9 +96,12 @@ public protocol FeedSession: AnyObject {
     /// Once closed, whether the end of its route is confirmed; nil when it had
     /// none.
     var routeClosed: Task<Bool, Never>? { get }
+    /// What the failure journal says of its preparation.
+    var refusedCategory: FailureJournalCategory? { get }
 }
 
 extension FeedSession {
+    public var refusedCategory: FailureJournalCategory? { nil }
     public var routeClosed: Task<Bool, Never>? { nil }
     public func routeHolds() async -> Bool { true }
     public func routeLost() {}
@@ -130,6 +135,7 @@ public final class MediaFeedSession: FeedSession {
 
     public var failure: FeedFailure? { refusal?.failure ?? player?.failure }
     public var evidence: RequestEvidence? { refusal.map(\.evidence) ?? player?.evidence }
+    public var refusedCategory: FailureJournalCategory? { refusal?.category }
     public var routeClosed: Task<Bool, Never>? {
         // One that was still being prepared closes its own when it ends.
         guard closed, let preparation else { return nil }

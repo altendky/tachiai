@@ -1,0 +1,62 @@
+{
+  "function": "failure_journal_twitch_network_category",
+  "description": "The journal category of a request Twitch did not answer (#1699, Android's FailureJournal.providerCategory).",
+  "cases": [
+    {
+      "name": "dns",
+      "input": {
+        "failure": "dns"
+      },
+      "expected": "twitchCatalogNetworkDns"
+    },
+    {
+      "name": "timeout",
+      "input": {
+        "failure": "timeout"
+      },
+      "expected": "twitchCatalogNetworkTimeout"
+    },
+    {
+      "name": "tls",
+      "input": {
+        "failure": "tls"
+      },
+      "expected": "twitchCatalogNetworkTls"
+    },
+    {
+      "name": "connection",
+      "input": {
+        "failure": "connection"
+      },
+      "expected": "twitchCatalogNetworkConnection"
+    },
+    {
+      "name": "interrupted",
+      "input": {
+        "failure": "interrupted"
+      },
+      "expected": "twitchCatalogNetworkInterrupted"
+    },
+    {
+      "name": "budget",
+      "input": {
+        "failure": "budget"
+      },
+      "expected": "twitchCatalogNetworkBudget"
+    },
+    {
+      "name": "background",
+      "input": {
+        "failure": "background"
+      },
+      "expected": "twitchCatalogNetworkBackground"
+    },
+    {
+      "name": "io",
+      "input": {
+        "failure": "io"
+      },
+      "expected": "twitchCatalogNetworkIo"
+    }
+  ]
+}

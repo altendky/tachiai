@@ -557,7 +557,7 @@ class FeedAutoRecoveryStateTest {
         assertEquals(FeedAutoRecoveryDecision.SKIPPED, fail(state, member, 1))
     }
 
-    @Test fun `network failures need recent open or read evidence and deny TLS cancellation and unknown kinds`() {
+    @Test fun `network failures need recent open or read evidence and deny TLS cancellation unknown kinds and a socket lost before an answer`() {
         val admitted = listOf(transport(ProviderTransportFailure.DNS), transport(ProviderTransportFailure.CONNECT),
             transport(ProviderTransportFailure.TIMEOUT), transport(), transport(stage = NativeFailureStage.MEDIA_REQUEST_READ))
         val refused = listOf(null, transport(age = 5_001), transport(age = -1),
@@ -571,6 +571,21 @@ class FeedAutoRecoveryStateTest {
             val state = FeedAutoRecoveryState(); val member = Any()
             state.observe(member, sample(0), 0)
             assertEquals("evidence=$evidence", expected, fail(state, member, 0, evidence = evidence))
+        }
+    }
+
+    @Test fun `only a live connection that broke after the answer began is retried`() {
+        val read = NativeFailureStage.MEDIA_REQUEST_READ
+        for (kind in listOf(ProviderTransportExceptionKind.SOCKET, ProviderTransportExceptionKind.EOF,
+            ProviderTransportExceptionKind.PROTOCOL)) for ((evidence, live, expected) in listOf(
+            Triple(transport(kind = kind, stage = read), true, FeedAutoRecoveryDecision.SCHEDULED),
+            Triple(transport(kind = kind, stage = read), false, FeedAutoRecoveryDecision.SKIPPED),
+            Triple(transport(kind = kind), true, FeedAutoRecoveryDecision.SKIPPED),
+            Triple(transport(kind = kind, stage = read, cancelled = true), true, FeedAutoRecoveryDecision.SKIPPED),
+            Triple(transport(ProviderTransportFailure.TLS, kind, stage = read), true, FeedAutoRecoveryDecision.SKIPPED))) {
+            val state = FeedAutoRecoveryState(); val member = Any()
+            state.observe(member, sample(0).copy(liveClock = live), 0)
+            assertEquals("evidence=$evidence live=$live", expected, fail(state, member, 0, evidence = evidence, live = live))
         }
     }
 

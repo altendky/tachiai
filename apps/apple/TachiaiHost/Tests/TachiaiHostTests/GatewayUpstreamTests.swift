@@ -122,11 +122,16 @@ final class GatewayUpstreamTests: XCTestCase {
             let silent = path.hasPrefix("s")
             let outcome = await get(silent ? impatient : patient, base.appending(path: path), as: manifest ? .playlist : .segment)
             XCTAssertEqual(outcome.failure, failure, path)
-            print("UPSTREAM \(path): \(String(describing: outcome.evidence))")
             let evidence = outcome.evidence
             XCTAssertNil(evidence?.httpStatus, path)
             if silent { XCTAssertEqual(evidence?.transport?.failure, .timeout, path) }
             if ["cut", "nothing"].contains(path) { XCTAssertEqual(evidence?.transport?.localCancellation, false, path) }
+            #if !canImport(FoundationNetworking)
+            // Elsewhere Foundation has no name for it.
+            if path == "cut" {
+                XCTAssertEqual(evidence?.forRecovery.transport?.cause, .connectionLost, "\(String(describing: evidence))")
+            }
+            #endif
             if [nil, .tooLarge].contains(failure) || path == "elsewhere" { XCTAssertNil(evidence, path) }
             XCTAssertEqual(evidence?.stage, evidence.map { _ in ["cut", "stalls", "stallsatonce"].contains(path) ? .requestRead : .requestOpen }, path)
             if let body { XCTAssertEqual(outcome.body, body, path) }

@@ -162,6 +162,25 @@ final class WatchRecoveryTests: XCTestCase {
         }
     }
 
+    /// Only a live feed, and only once the provider's answer began.
+    func testABrokenConnectionOpensALiveFeedAgain() {
+        for (live, stage, cancelled, retried) in [
+            (true, .requestRead, false, true), (false, .requestRead, false, false), (true, .requestOpen, false, false),
+            (true, .requestRead, true, false),
+        ] as [(Bool, MediaFailureStage, Bool, Bool)] {
+            let viewer = FakeViewer(a: .twitch(title: "One", replay: !live), b: nil)
+            let session = viewer.session("One")
+            session.player = FakePlayer(live ? .live(positionMs: 24_000) : .replay())
+            for _ in 0..<3 { viewer.tick(after: 1_000) }
+            var transport = transportErrorRecord(kind: .socket)
+            transport.localCancellation = cancelled
+            session.evidence = RequestEvidence(transport: transport, stage: stage)
+            session.failure = .reason(.networkFailed)
+            viewer.tick()
+            XCTAssertEqual(message(viewer).hasSuffix(shortly), retried, "\(live) \(stage) \(cancelled)")
+        }
+    }
+
     /// The core's healthy minute needs the feed's clock to move.
     func testAMinuteOfPlaybackGivesEveryAttemptAgain() {
         let viewer = FakeViewer(a: .twitch(title: "One", replay: true), b: nil)

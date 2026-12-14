@@ -89,7 +89,7 @@ public final class LiveGateway: @unchecked Sendable {
     private var stopped = false
     /// Read outside `queue`, which may be busy.
     private let lock = NSLock()
-    private var failed: FeedFailure?
+    private var failed: (failure: FeedFailure, evidence: RequestEvidence?)?
     private var timeline: [HlsTimelineSample] = []
 
     /// A gateway for the Twitch stream at `address`. `configure` gives the
@@ -169,7 +169,10 @@ public final class LiveGateway: @unchecked Sendable {
     }
 
     /// Why the feed failed, once a request could not be made good.
-    public var failure: FeedFailure? { lock.withLock { failed } }
+    public var failure: FeedFailure? { lock.withLock { failed?.failure } }
+
+    /// How that request failed.
+    var evidence: RequestEvidence? { lock.withLock { failed?.evidence } }
 
     /// The newest segments the player was last given, which tell whether a
     /// marked live timeline goes on.
@@ -216,7 +219,8 @@ public final class LiveGateway: @unchecked Sendable {
     /// Fails the feed. Whoever waited is told only once the reason is known.
     private func end(_ failure: FeedFailure, refusing answers: [LoopbackServer.Answer] = [], _ status: Int = 503) {
         guard !stopped else { return }
-        lock.withLock { failed = failure }
+        let evidence = upstream.evidence
+        lock.withLock { failed = (failure, evidence) }
         answers.forEach { $0.fail(status) }
         stop()
     }

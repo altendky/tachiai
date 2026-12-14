@@ -11,7 +11,10 @@ final class FakePlayer: FeedPlayer {
     var reading: FeedReading
     var quality: QualityDetailsInput?
     var failure: FeedFailure?
+    var evidence: RequestEvidence?
     var changed: (() -> Void)?
+    /// Every play (true) and pause asked of it.
+    var plays: [Bool] = []
     var volumes: [Double] = []
     var seeks: [Int64] = []
     var liveSeeks = 0
@@ -28,6 +31,7 @@ final class FakePlayer: FeedPlayer {
     var asked: Bool { reading.sample?.playRequested == true }
 
     func setPlaying(_ playing: Bool) -> Bool {
+        plays.append(playing)
         guard acceptsPlay || !playing else { return false }
         reading.sample?.playRequested = playing
         reading.sample?.playing = playing
@@ -80,8 +84,11 @@ extension TimingSample {
 final class FakeSession: FeedSession {
     var player: (any FeedPlayer)?
     var failure: FeedFailure?
+    var evidence: RequestEvidence?
     var changed: (() -> Void)?
     var isAuthorized = true
+    /// It may look up when its show starts.
+    var asksStart = false
     private(set) var prepared = 0
     private(set) var closed = false
 
@@ -126,6 +133,8 @@ extension ChosenStream {
 @MainActor
 final class FakeViewer {
     var nowMs: Int64 = 1_000_000
+    /// The clock on the wall when `nowMs` is 0.
+    var epochMs: Int64 = 1_795_226_400_000
     let audio = FakeAudio()
     /// Every session opened, oldest first, with its stream's title.
     var opened: [(title: String, session: FakeSession)] = []
@@ -134,8 +143,12 @@ final class FakeViewer {
 
     init(a: ChosenStream?, b: ChosenStream?, turns: Bool = true, previews: ScrubPreviewLoader? = nil, memory: FakeMemory? = nil) {
         let clock: () -> Int64 = { [unowned self] in nowMs }
-        let watch = Watch(ChosenStreams(a: a, b: b)!, audio: audio, memory: memory, nowMs: clock) { [unowned self] stream in
+        let watch = Watch(
+            ChosenStreams(a: a, b: b)!, audio: audio, memory: memory, nowMs: clock,
+            wallMs: { [unowned self] in epochMs + nowMs }, jitter: { 0 }
+        ) { [unowned self] stream, asksStart in
             let session = FakeSession()
+            session.asksStart = asksStart
             opened.append((stream.title, session))
             return session
         }
@@ -203,6 +216,7 @@ actor FakeTwitch: TwitchAccess, TwitchExchange {
     enum Step {
         case answer(Int32, String, rateReset: String? = nil, contentType: String? = "application/json")
         case unanswered
+        case failed(TransportRecord)
     }
 
     private(set) var sent: [(url: String, authorization: String?)] = []
@@ -227,9 +241,9 @@ actor FakeTwitch: TwitchAccess, TwitchExchange {
 
     func send(_ request: TwitchRequest) async throws(TwitchUnanswered) -> TwitchAnswer {
         sent.append((request.url, request.headers.first { $0.name == "Authorization" }?.value))
-        guard let step = step(request), case .answer(let status, let body, let reset, let contentType) = step else {
-            throw TwitchUnanswered()
-        }
+        let step = step(request)
+        if case .failed(let transport) = step { throw TwitchUnanswered(unreached: true, transport: transport) }
+        guard case .answer(let status, let body, let reset, let contentType) = step else { throw TwitchUnanswered() }
         return TwitchAnswer(status: status, body: body, rateReset: reset, contentType: contentType)
     }
 

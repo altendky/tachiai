@@ -86,6 +86,8 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
         return stopped
     }
 
+    public var evidence: RequestEvidence? { gateway?.evidence }
+
     /// The error and those beneath it, outermost first: their domains and
     /// codes only, since their texts may name the address.
     private nonisolated static func errors(_ error: NSError?) -> [AvPlayerError] {
@@ -365,7 +367,8 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
     }
 
     /// A playing feed whose footage is no longer listed goes on at the oldest
-    /// that is, instead of failing behind live.
+    /// that is, instead of failing behind live; not while it waits to start
+    /// with the other feed, which a seek would undo.
     private func resumeWhenStale() {
         guard seeks == 0, startOver else { return }
         guard let sample = avPlayerSample(reading: raw), let positionMs = sample.positionMs else { return }

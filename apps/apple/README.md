@@ -159,6 +159,7 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | `FeedTransport` | Plays, pauses and moves the prepared feeds: skips, Live, Start over, Back to live and Timing's adjustments |
 | `PairOffset` | The pair's offset: applied, undone, restored after a retry and saved. `WatchTiming.swift` carries it out on the feeds |
 | `JointStart` | One moment for both feeds to start at, when they are told to play together |
+| `FeedRecovery`, `FeedWaiting` | A failed feed's automatic attempts, and the checks of an offline channel. `RequestEvidence` says how its request failed |
 | `WatchedPositions` | Where each replay was left, to resume there |
 | `ViewingMemory` | Where both are kept: the app's `RecordStore` |
 | `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`, its Timing and Status panels in `ViewerTiming.swift` and `ViewerStatusPanel.swift`. `Phone/ViewerScreen.swift` measures and draws it |

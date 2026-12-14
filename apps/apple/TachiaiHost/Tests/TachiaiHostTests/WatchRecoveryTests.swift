@@ -6,6 +6,7 @@ import XCTest
 @MainActor
 final class WatchRecoveryTests: XCTestCase {
     private let shortly = "Retrying automatically shortly…"
+    private let stopped = "Automatic recovery stopped after repeated failures. Retry when ready."
 
     /// Two replays that have played for a moment.
     private func playing() -> FakeViewer {
@@ -29,7 +30,8 @@ final class WatchRecoveryTests: XCTestCase {
         viewer.player("One").reading.sample?.positionMs = 20_000
         viewer.tick(after: 1_000)
         let other = viewer.player("Two")
-        let (volumes, seeks) = (other.volumes.count, other.seeks)
+        let (plays, seeks, volume) = (other.plays, other.seeks, other.volumes.last)
+        XCTAssertEqual(plays, [true])
         fail(viewer, "One")
         XCTAssertTrue(message(viewer).hasSuffix(shortly), message(viewer))
         XCTAssertEqual(viewer.model.panes[.a]?.action?.title, "Retry")
@@ -48,7 +50,8 @@ final class WatchRecoveryTests: XCTestCase {
         XCTAssertEqual(message(viewer), "")
         XCTAssertTrue(other.asked && !other.closed)
         XCTAssertEqual(other.seeks, seeks)
-        XCTAssertGreaterThanOrEqual(other.volumes.count, volumes)
+        XCTAssertEqual(other.plays, plays)
+        XCTAssertEqual(other.volumes.last, volume)
     }
 
     func testTheAttemptsWaitLongerAndThenStop() {
@@ -62,7 +65,7 @@ final class WatchRecoveryTests: XCTestCase {
             XCTAssertEqual(message(viewer), "Retrying automatically (attempt \(attempt) of 3)…")
             fail(viewer, "One")
         }
-        XCTAssertTrue(message(viewer).hasSuffix("Automatic recovery stopped after repeated failures. Retry when ready."))
+        XCTAssertTrue(message(viewer).hasSuffix(stopped))
         viewer.tick(after: 60_000)
         XCTAssertEqual(viewer.opened.count, 5)
         XCTAssertTrue(viewer.player("Two").asked)
@@ -70,6 +73,93 @@ final class WatchRecoveryTests: XCTestCase {
         viewer.model.recover(.a)
         XCTAssertEqual(viewer.opened.count, 6)
         XCTAssertEqual(message(viewer), "Retrying this feed…")
+        // It may be tried by itself again once it has played.
+        viewer.session("One").player = FakePlayer()
+        for _ in 0..<3 { viewer.tick(after: 1_000) }
+        fail(viewer, "One")
+        XCTAssertTrue(message(viewer).hasSuffix(shortly), message(viewer))
+    }
+
+    /// The feed that plays first is not touched when the other joins it.
+    func testBothFeedsMayFail() {
+        let viewer = playing()
+        fail(viewer, "One")
+        fail(viewer, "Two")
+        XCTAssertFalse(viewer.audio.held)
+        XCTAssertTrue(viewer.finished.isEmpty)
+        viewer.tick(after: 1_000)
+        XCTAssertEqual(viewer.opened.map(\.title), ["One", "Two", "One", "Two"])
+        viewer.session("Two").player = FakePlayer()
+        viewer.tick()
+        viewer.tick()
+        let two = viewer.player("Two")
+        XCTAssertTrue(two.asked && viewer.audio.held)
+        let plays = two.plays
+        viewer.session("One").player = FakePlayer()
+        viewer.tick()
+        viewer.tick()
+        XCTAssertTrue(viewer.player("One").asked)
+        XCTAssertEqual(two.plays, plays)
+        XCTAssertEqual(viewer.opened.count, 4)
+    }
+
+    func testPauseHoldsAnAttemptThatIsAlreadyOpening() {
+        let viewer = playing()
+        fail(viewer, "One")
+        viewer.tick(after: 1_000)
+        XCTAssertEqual(viewer.opened.count, 3)
+        viewer.model.playOrPause()
+        viewer.session("One").player = FakePlayer()
+        for _ in 0..<3 { viewer.tick(after: 1_000) }
+        XCTAssertEqual(message(viewer), "")
+        XCTAssertFalse(viewer.player("One").plays.contains(true))
+        XCTAssertFalse(viewer.player("Two").asked)
+        viewer.model.playOrPause()
+        viewer.tick()
+        XCTAssertTrue(viewer.player("One").asked && viewer.player("Two").asked)
+    }
+
+    /// Plays the feed, whose clock moves, for a little over a minute.
+    private func playAMinute(_ viewer: FakeViewer, _ title: String) {
+        viewer.session(title).player = FakePlayer()
+        for _ in 0..<130 {
+            viewer.player(title).reading.sample?.positionMs? += 400
+            viewer.tick(after: 500)
+        }
+    }
+
+    func testOnlySixAttemptsAreMadeInTenMinutes() {
+        let viewer = FakeViewer(a: .twitch(title: "One", replay: true), b: nil)
+        playAMinute(viewer, "One")
+        for attempt in 1...6 {
+            fail(viewer, "One")
+            viewer.tick(after: 1_000)
+            XCTAssertEqual(message(viewer), "Retrying automatically (attempt 1 of 3)…", "\(attempt)")
+            playAMinute(viewer, "One")
+        }
+        fail(viewer, "One")
+        XCTAssertTrue(message(viewer).hasSuffix(stopped), message(viewer))
+        viewer.tick(after: 600_000)
+        XCTAssertEqual(viewer.opened.count, 7)
+    }
+
+    /// A server's trouble may pass; a replay's missing media stays missing.
+    func testRefusedRequestsAreTriedAgainByTheirStatus() {
+        for (status, reason, replay, retried) in [
+            (503, .httpRejected, true, true), (503, .httpRejected, false, true), (404, .mediaNotFound, false, true),
+            (404, .mediaNotFound, true, false), (403, .httpRejected, false, false),
+        ] as [(Int32, FeedFailureReason, Bool, Bool)] {
+            let viewer = FakeViewer(a: .twitch(title: "One", replay: replay), b: nil)
+            let session = viewer.session("One")
+            session.player = FakePlayer(replay ? .replay() : .live(positionMs: 24_000))
+            for _ in 0..<3 { viewer.tick(after: 1_000) }
+            session.evidence = RequestEvidence(httpStatus: status)
+            session.failure = .reason(reason, httpStatus: status)
+            viewer.tick()
+            XCTAssertEqual(message(viewer).hasSuffix(shortly), retried, "\(status) \(replay)")
+            viewer.tick(after: 1_000)
+            XCTAssertEqual(viewer.opened.count, retried ? 2 : 1, "\(status) \(replay)")
+        }
     }
 
     /// The core's healthy minute needs the feed's clock to move.
@@ -78,15 +168,11 @@ final class WatchRecoveryTests: XCTestCase {
         viewer.session("One").player = FakePlayer()
         viewer.tick()
         for attempt in 1...2 {
-            viewer.tick()
+            viewer.tick(after: 1_000)
             fail(viewer, "One")
             viewer.tick(after: 1_000)
             XCTAssertEqual(message(viewer), "Retrying automatically (attempt 1 of 3)…", "\(attempt)")
-            viewer.session("One").player = FakePlayer()
-            for _ in 0..<130 {
-                viewer.player("One").reading.sample?.positionMs? += 400
-                viewer.tick(after: 500)
-            }
+            playAMinute(viewer, "One")
         }
         XCTAssertEqual(viewer.opened.count, 3)
     }

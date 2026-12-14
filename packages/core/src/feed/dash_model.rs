@@ -414,6 +414,14 @@ pub fn dash_location_allowed(manifest: String, location: String) -> bool {
     java_uri_text(&resolved) && java_uri_key(&resolved) == java_uri_key(&manifest)
 }
 
+/// `reference` resolved against the address `base` as RFC 3986 resolves one,
+/// with nothing checked; none when `base` has no scheme.
+pub(crate) fn resolve_reference(base: &str, reference: &str) -> Option<String> {
+    let (base, reference) = (UriParts::of(base)?, UriParts::of(reference)?);
+    base.scheme?;
+    Some(base.resolve(&reference).text())
+}
+
 /// RFC 3986's five components, as written.
 struct UriParts<'a> {
     scheme: Option<&'a str>,

@@ -33,6 +33,7 @@ pub use auto_recovery::*;
 pub use av_player_failure::*;
 pub use dash_admission::*;
 pub use dash_loads::*;
+pub(crate) use dash_model::resolve_reference;
 pub use dash_model::*;
 pub use failure::*;
 pub use latch::*;

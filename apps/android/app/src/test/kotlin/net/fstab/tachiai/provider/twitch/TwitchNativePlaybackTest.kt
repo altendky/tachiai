@@ -11,9 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.json.JSONObject
 
-// The replay CDN host the core admits for a replay (core route_hosts).
-private const val OBSERVED_TWITCH_REPLAY_CDN = "dgeft87wbj63p.cloudfront.net"
-
 class TwitchNativePlaybackTest {
     @Test fun `live URI uses fixed v2 path and separately encoded values`() {
         val value = "{\"sample\":\"a+b /&=?\"}"
@@ -117,15 +114,28 @@ class TwitchNativePlaybackTest {
         assertFalse(validTwitchPlaybackResource(TwitchAccessCase.LIVE, "bob\uD800"))
     }
 
-    @Test fun `observed replay comparison permits exactly one additional distribution`() {
-        val uri = URI("https://$OBSERVED_TWITCH_REPLAY_CDN/fixture.m3u8?token=synthetic")
-        assertFalse(allowedTwitchMediaUri(uri))
-        assertTrue(allowedTwitchMediaUri(uri, observedReplayCdn = true))
-        for (other in listOf("https://other.cloudfront.net/a", "https://$OBSERVED_TWITCH_REPLAY_CDN.other.example/a",
-            "https://user@$OBSERVED_TWITCH_REPLAY_CDN/a", "https://$OBSERVED_TWITCH_REPLAY_CDN:8443/a",
-            "https://$OBSERVED_TWITCH_REPLAY_CDN/a#fixture", "http://$OBSERVED_TWITCH_REPLAY_CDN/a")) {
-            assertFalse(allowedTwitchMediaUri(URI(other), observedReplayCdn = true))
-        }
+    @Test fun `a replay's storage is admitted only where its own playlists name it`() {
+        val master = "https://usher.ttvnw.net/vod/v2/1.m3u8?token=synthetic"
+        val video = "https://d2vi6trrdongqn.cloudfront.net/abc/chunked/"
+        val text = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n${video}index-dvr.m3u8\n"
+        val replay = TwitchMediaScope(replay = true)
+        assertTrue(replay.admits(URI(master)))
+        assertFalse(replay.admits(URI("${video}index-dvr.m3u8")))
+        // Another site's playlist of the same text names nothing.
+        replay.read("https://example.com/a.m3u8", text)
+        assertFalse(replay.admits(URI("${video}index-dvr.m3u8")))
+        replay.read(master, text)
+        assertTrue(replay.admits(URI("${video}index-dvr.m3u8")))
+        assertTrue(replay.admits(URI("${video}0.ts")))
+        for (other in listOf("https://d2vi6trrdongqn.cloudfront.net/other/0.ts", "https://d1m7jfoe9zdc1j.cloudfront.net/abc/chunked/0.ts",
+            "https://x.d2vi6trrdongqn.cloudfront.net/abc/chunked/0.ts", "http://d2vi6trrdongqn.cloudfront.net/abc/chunked/0.ts"))
+            assertFalse(other, replay.admits(URI(other)))
+        // Nothing carries over to another player, and a live feed learns nothing.
+        assertFalse(TwitchMediaScope(replay = true).admits(URI("${video}0.ts")))
+        val live = TwitchMediaScope(replay = false)
+        live.read(master, text)
+        assertFalse(live.admits(URI("${video}0.ts")))
+        assertTrue(live.admits(URI(master)))
     }
 
     private fun answer(kind: TwitchAccessCase, signature: Any?, value: Any?,

@@ -20,8 +20,8 @@ use crate::provider::url::dns_label;
 
 const ABEMA_CDN_PATTERN: &str = "*-abematv.akamaized.net";
 const ABEMA_CDN_SUFFIX: &str = "-abematv.akamaized.net";
-const STORYBOARD_PATTERN: &str = "d*.cloudfront.net";
-const STORYBOARD_SUFFIX: &str = ".cloudfront.net";
+const STORAGE_PATTERN: &str = "d*.cloudfront.net";
+const STORAGE_SUFFIX: &str = ".cloudfront.net";
 const SUBDOMAIN_PATTERNS: [&str; 3] = ["*.ttvnw.net", "*.twitchcdn.net", "*.abema-tv.com"];
 /// The longest host list text, and the most entries in one.
 const MAX_LIST_BYTES: usize = 4096;
@@ -31,9 +31,10 @@ const MAX_LIST_ENTRIES: usize = 64;
 pub(crate) const ABEMA_PAGE: &str = "abema.tv";
 const ABEMA_API: &str = "api.p-c3-e.abema-tv.com";
 const ABEMA_CHANNELS: &str = "api.abema.io";
-/// Native playback's union of reviewed hosts, ABEMA's then Twitch's. The
-/// image hosts are the scrub previews' (#673, #683).
-const PLAYBACK: [&str; 15] = [
+/// Native playback's union of reviewed hosts, ABEMA's then Twitch's. Twitch
+/// stores its replays' video (#1658) and scrub previews (#673, #683) under
+/// the CloudFront pattern; ABEMA's image host serves its own previews.
+const PLAYBACK: [&str; 14] = [
     ABEMA_PAGE,
     ABEMA_API,
     ABEMA_CHANNELS,
@@ -46,9 +47,8 @@ const PLAYBACK: [&str; 15] = [
     "*.ttvnw.net",
     "twitchcdn.net",
     "*.twitchcdn.net",
-    "dgeft87wbj63p.cloudfront.net",
     "image.p-c2-x.abema-tv.com",
-    STORYBOARD_PATTERN,
+    STORAGE_PATTERN,
 ];
 /// The desktop app's lists: every host the provider's operations use, its
 /// sign-in window's included (`auth.abema.tv` and every `*.abema-tv.com`
@@ -64,7 +64,7 @@ const ABEMA_PROVIDER: [&str; 9] = [
     "auth.abema.tv",
     "*.abema-tv.com",
 ];
-const TWITCH_PROVIDER: [&str; 9] = [
+const TWITCH_PROVIDER: [&str; 8] = [
     "id.twitch.tv",
     "api.twitch.tv",
     "gql.twitch.tv",
@@ -72,8 +72,7 @@ const TWITCH_PROVIDER: [&str; 9] = [
     "*.ttvnw.net",
     "twitchcdn.net",
     "*.twitchcdn.net",
-    "dgeft87wbj63p.cloudfront.net",
-    STORYBOARD_PATTERN,
+    STORAGE_PATTERN,
 ];
 
 /// What a route lease is for (Android's `RoutePurpose`); each has a closed
@@ -248,20 +247,21 @@ pub enum RouteHostClass {
 
 /// The provider-list entries that name a provider's media delivery hosts
 /// rather than its own service hosts.
-const CDN_ENTRIES: [&str; 6] = [
+const CDN_ENTRIES: [&str; 5] = [
     ABEMA_CDN_PATTERN,
     "ttvnw.net",
     "*.ttvnw.net",
     "twitchcdn.net",
     "*.twitchcdn.net",
-    "dgeft87wbj63p.cloudfront.net",
 ];
 
 /// The class of `host` under the desktop provider lists, matched exactly as
 /// a route permits it: an exact entry, a `*.` dot suffix or the one-label
-/// `*-abematv.akamaized.net` family. The multi-tenant `d*.cloudfront.net`
-/// storyboard pattern names no provider, so its hosts are [`Other`]
-/// (`dgeft87wbj63p.cloudfront.net`, an exact entry, stays Twitch's).
+/// `*-abematv.akamaized.net` family. Any CloudFront customer's host may
+/// match the `d*.cloudfront.net` pattern, so it names no provider and its
+/// hosts are [`Other`]. A route that carries a replay permits that pattern,
+/// so no `NOT_ALLOWED` or `BAD_PORT` refusal is about storage the replay's own
+/// playlists named.
 ///
 /// [`Other`]: RouteHostClass::Other
 #[export]
@@ -270,7 +270,7 @@ pub fn route_host_class(host: String) -> RouteHostClass {
         valid_host(&host)
             && entries
                 .iter()
-                .any(|entry| *entry != STORYBOARD_PATTERN && permits(entry, &host))
+                .any(|entry| *entry != STORAGE_PATTERN && permits(entry, &host))
     };
     let cdn = under(&CDN_ENTRIES);
     if under(&ABEMA_PROVIDER) {
@@ -424,13 +424,14 @@ fn valid_host(host: &str) -> bool {
 }
 
 fn pattern(entry: &str) -> bool {
-    entry == ABEMA_CDN_PATTERN || entry == STORYBOARD_PATTERN || SUBDOMAIN_PATTERNS.contains(&entry)
+    entry == ABEMA_CDN_PATTERN || entry == STORAGE_PATTERN || SUBDOMAIN_PATTERNS.contains(&entry)
 }
 
-/// A Twitch storyboard host: `d` and 8 to 32 lowercase letters or digits,
-/// then `.cloudfront.net`.
-pub(crate) fn storyboard_host(host: &str) -> bool {
-    host.strip_suffix(STORYBOARD_SUFFIX)
+/// A host of the form Twitch stores replays on, their storyboards included,
+/// which other CloudFront customers' hosts share: `d` and 8 to 32 lowercase
+/// letters or digits, then `.cloudfront.net`.
+pub(crate) fn storage_host(host: &str) -> bool {
+    host.strip_suffix(STORAGE_SUFFIX)
         .and_then(|label| label.strip_prefix('d'))
         .is_some_and(|rest| {
             (8..=32).contains(&rest.len())
@@ -449,8 +450,8 @@ fn permits(entry: &str, host: &str) -> bool {
             .strip_suffix(ABEMA_CDN_SUFFIX)
             .is_some_and(|prefix| !prefix.is_empty() && !prefix.contains('.'));
     }
-    if entry == STORYBOARD_PATTERN {
-        return storyboard_host(host);
+    if entry == STORAGE_PATTERN {
+        return storage_host(host);
     }
     SUBDOMAIN_PATTERNS.contains(&entry)
         && host
@@ -465,9 +466,9 @@ fn claims(entry: &str, name: &str) -> bool {
     if entry == ABEMA_CDN_PATTERN {
         return name.ends_with(ABEMA_CDN_SUFFIX);
     }
-    if entry == STORYBOARD_PATTERN {
+    if entry == STORAGE_PATTERN {
         return name
-            .strip_suffix(STORYBOARD_SUFFIX)
+            .strip_suffix(STORAGE_SUFFIX)
             .is_some_and(|label| label.starts_with('d'));
     }
     SUBDOMAIN_PATTERNS.contains(&entry) && name.ends_with(&entry[1..])
@@ -564,7 +565,7 @@ mod tests {
                     .replace("*.", "x.")
                     .replace("*-", "x-");
                 let class = route_host_class(host);
-                if entry == STORYBOARD_PATTERN {
+                if entry == STORAGE_PATTERN {
                     assert_eq!(class, RouteHostClass::Other);
                 } else {
                     assert_ne!(class, RouteHostClass::Other, "{entry}");

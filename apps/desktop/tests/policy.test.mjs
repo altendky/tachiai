@@ -78,11 +78,13 @@ test('the app origin is exact', () => {
 
 test('Twitch media hosts are exact suffix matches on default-port https', () => {
   for (const url of ['https://usher.ttvnw.net/api/x.m3u8', 'https://video-edge-1.abc.ttvnw.net/v1/segment/1.ts',
-    'https://ttvnw.net/x', 'https://static.twitchcdn.net/x', 'https://dgeft87wbj63p.cloudfront.net/x/index-dvr.m3u8'])
+    'https://ttvnw.net/x', 'https://static.twitchcdn.net/x', 'https://dgeft87wbj63p.cloudfront.net/x/index-dvr.m3u8',
+    'https://d2vi6trrdongqn.cloudfront.net/x/chunked/0.ts'])
     assert.ok(isTwitchMediaUrl(url), url);
   for (const url of ['http://usher.ttvnw.net/x', 'https://usher.ttvnw.net:8443/x', 'https://evilttvnw.net/x',
     'https://ttvnw.net.evil.example/x', 'https://u:p@usher.ttvnw.net/x', 'https://usher.ttvnw.net/x#y',
-    'https://other.cloudfront.net/x', 'https://gql.twitch.tv/gql', 'https://api.twitch.tv/helix/streams'])
+    'https://other.cloudfront.net/x', 'https://x.d2vi6trrdongqn.cloudfront.net/x', 'http://d2vi6trrdongqn.cloudfront.net/x',
+    'https://d2vi6trrdongqn.cloudfront.net.evil.example/x', 'https://gql.twitch.tv/gql', 'https://api.twitch.tv/helix/streams'])
     assert.ok(!isTwitchMediaUrl(url), url);
 });
 

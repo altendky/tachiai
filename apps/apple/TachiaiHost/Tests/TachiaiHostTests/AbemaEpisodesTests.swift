@@ -213,6 +213,36 @@ final class AbemaEpisodesTests: XCTestCase {
         XCTAssertThrowsError(try paths.first?.proxies())
     }
 
+    #if os(iOS)
+    /// What the player asks the app for goes to the route's peer, here one that
+    /// lets nothing through.
+    func testAnEpisodesPlaylistIsAskedForThroughTheRoute() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let peer = try PeerProxy(.http)
+        let port = try await peer.start()
+        defer { peer.stop() }
+        let saved = try await SavedRoutes(records: records)
+            .add("Home", SavedRoutes.admit(Data("http://viewer:test-secret@127.0.0.1:\(port)".utf8)))
+        try await choose(XCTUnwrap(saved.last?.id))
+        let host = "route-test-abematv.akamaized.net"
+        let page = FakeEpisodePage(
+            program: Self.program(), selection: Self.selection("https://\(host)/program/test-1_s1_p1/playlist.m3u8"))
+        let abema = FakeAbema()
+        let routes = ProviderRoutes(
+            records: records, owner: RouteEngineOwner(bridge: NativeRoutes(), idle: .milliseconds(50)) { _ in })
+        let media = try await AbemaParts(helper: abema.parts.helper, code: abema, pages: page, connection: abema)
+            .playback(routes, FakeClock().clock).media(for: Self.chosen)
+        XCTAssertEqual(media.address.host, "127.0.0.1")
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let answer = try? await session.data(from: media.address).1 as? HTTPURLResponse
+        XCTAssertNotEqual(answer?.statusCode, 200)
+        XCTAssertEqual(Set(peer.take()), ["\(host):443"])
+        media.gateway?.close()
+        await media.route?.ended()
+    }
+    #endif
+
     /// The phone's own network does not stand in for a route that is gone.
     func testAnEpisodeWithoutItsProvidersRouteIsRefused() async throws {
         defer { try? FileManager.default.removeItem(at: directory) }

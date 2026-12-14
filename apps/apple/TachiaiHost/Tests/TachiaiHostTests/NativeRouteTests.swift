@@ -187,6 +187,42 @@ final class NativeRouteTests: XCTestCase {
         XCTAssertTrue(player.close())
         try await open.close()
     }
+
+    /// AVPlayer plays an encrypted replay, as ABEMA's are, whose playlist,
+    /// segments and keys are all on a host that only the route's peer leads to.
+    @MainActor
+    func testAnEncryptedReplayIsReadOnlyThroughItsRoute() async throws {
+        let server = try LiveServer()
+        defer { server.stop() }
+        let source = try await server.start()
+        let path = server.serveEncrypted().path
+        let peer = try PeerProxy(.http, .relays(to: UInt16(try XCTUnwrap(source.port))))
+        let port = try await peer.start()
+        defer { peer.stop() }
+        let host = "route-test-abematv.akamaized.net"
+        let open = try await owner.open(try route("http://viewer:test-secret@127.0.0.1:\(port)"), for: .playback)
+        let proxy = try open.proxy()
+        let asked = Log()
+        let gateway = LiveGateway(
+            URL(string: "http://\(host):443\(path)")!, maxBytes: 0, live: false, keys: .aes128,
+            configure: { $0.proxyConfigurations = [proxy] }
+        ) { address, request in
+            asked.add("\(request)")
+            return address.host == host
+        }
+        let local = try await gateway.start()
+        XCTAssertEqual(local.host, "127.0.0.1")
+        let player = AVFeedPlayer(FeedMedia(address: local, kind: .replay, gateway: gateway), joint: nil)
+        try await wait("ready", player) { $0.reading.sample?.ready == true }
+        XCTAssertTrue(player.setPlaying(true))
+        try await wait("playing", player) {
+            $0.reading.sample?.playing == true && $0.reading.sample?.positionMs ?? 0 > 500
+        }
+        XCTAssertEqual(Set(asked.take()), ["playlist", "segment", "key"])
+        XCTAssertEqual(Set(peer.take()), ["\(host):443"])
+        XCTAssertTrue(player.close())
+        try await open.close()
+    }
 }
 
 /// The events an owner wrote.
@@ -242,7 +278,7 @@ private final class HandshakePeer: @unchecked Sendable {
 
 /// A proxy that writes down where it was asked to connect, and refuses unless
 /// it is told otherwise.
-private final class PeerProxy: @unchecked Sendable {
+final class PeerProxy: @unchecked Sendable {
     enum Kind { case http, socks5 }
     /// What the HTTP one does with a request to connect.
     enum Behaviour: Sendable {

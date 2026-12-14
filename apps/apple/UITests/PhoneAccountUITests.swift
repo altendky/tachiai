@@ -40,6 +40,13 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(element.isHittable, file: file, line: line)
     }
 
+    /// Waits for `element`, which is made only once the page is scrolled to it.
+    @MainActor
+    private func find(_ element: XCUIElement, _ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        _ = element.waitForExistence(timeout: 5)
+        reveal(element, app, file: file, line: line)
+    }
+
     /// `element` comes to rest where it was.
     @MainActor
     private func stays(
@@ -55,10 +62,10 @@ final class PhoneAccountUITests: XCTestCase {
         let following = app.buttons["Following"]
         reveal(following, app)
         following.tap()
+        XCTAssertTrue(following.wait(for: \.isSelected, toEqual: true, timeout: 10))
         let channel = app.buttons["Browse MidnightSumo"]
-        XCTAssertTrue(channel.waitForExistence(timeout: 10))
+        find(channel, app)
         XCTAssertTrue(channel.wait(for: \.isEnabled, toEqual: true, timeout: 10))
-        XCTAssertTrue(following.isSelected)
         // Added by its link before.
         XCTAssertEqual(app.buttons["Add MidnightSumo"].value as? String, "Already added")
         _ = capture(app, "Find streams, Following")
@@ -111,8 +118,8 @@ final class PhoneAccountUITests: XCTestCase {
         for _ in 0..<8 where !(search.exists && search.isHittable) { app.swipeDown() }
         search.tap()
         search.typeText("test\n")
-        XCTAssertTrue(app.staticTexts["Search results"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Browse Test channel"].waitForExistence(timeout: 10))
+        find(app.staticTexts["Search results"], app)
+        find(app.buttons["Browse Test channel"], app)
         _ = capture(app, "Find streams, search")
     }
 

@@ -139,7 +139,12 @@ final class PhoneRoutesUITests: XCTestCase {
         // Chosen for a provider. Without an account it is only held for the sign-in.
         app.navigationBars.buttons.firstMatch.tap()
         tap("Twitch, System network", app)
-        XCTAssertTrue(line("Using System network", app).waitForExistence(timeout: 10))
+        let status = line("Using System network", app)
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        // The heading keeps its place beside it.
+        let heading = app.staticTexts["Connection"]
+        XCTAssertGreaterThan(heading.frame.width, heading.frame.height)
+        XCTAssertGreaterThan(status.frame.minX, heading.frame.maxX)
         tap("Add Twitch route", app)
         tap("Add route: Tokyo", app)
         XCTAssertTrue(line("2. Tokyo", app).waitForExistence(timeout: 10))

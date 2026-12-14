@@ -9,6 +9,8 @@ public protocol PlaybackAudio: AnyObject {
     func giveUp()
     /// Called when another app takes it.
     var lost: (() -> Void)? { get set }
+    /// Called when its output changes: headphones unplugged or connected.
+    var outputChanged: ((AudioOutputEvent) -> Void)? { get set }
 }
 
 /// The chosen streams from Watch until playback stops (Android's
@@ -214,6 +216,7 @@ public final class Watch {
         loadOffset()
         positions.load { [weak self] in self?.look() }
         audio.lost = { [weak self] in self?.focusLost() }
+        audio.outputChanged = { [weak self] in self?.outputChanged($0) }
         if let routes { Task { await startRoutes(routes) } } else { for side in selected { prepare(side) } }
         changed?()
     }
@@ -434,10 +437,15 @@ public final class Watch {
         checkingAuthorization = true
         let sessions = playing.compactMap { side in feeds[side]?.session.map { (side, $0) } }
         Task { [weak self] in
-            // A feed whose route changed moves first, and one that waits to
-            // move once playback goes on keeps its route until then.
+            // The routes may be changed at any time. The viewer reads them
+            // after its feeds did, so that it moves each feed that lost its
+            // route; the others stop. One that waits to move once playback goes
+            // on keeps its route until then.
+            var lost: Set<FeedSide> = []
+            for (side, session) in sessions where await !session.routeHolds() { lost.insert(side) }
             await self?.routes?.observe()
             for (side, session) in sessions where self?.routes?.moving(side) != true {
+                if lost.contains(side) { session.routeLost() }
                 if await session.authorized() { continue }
                 guard let self, let feed = feeds[side], feed.session === session else { continue }
                 fail(side, .reason(authorizationLostReason(provider: feed.stream.service)))
@@ -626,9 +634,11 @@ public final class Watch {
         changed?()
     }
 
-    func pause() {
+    func pause() { pause(.userPause) }
+
+    private func pause(_ reason: PlaybackHealthIntent) {
         cancelOffset(.pause)
-        intend(false, .userPause)
+        intend(false, reason)
         waiting = nil
         transport.pause()
         savePositions(force: true)
@@ -708,6 +718,17 @@ public final class Watch {
         changed?()
     }
 
+    /// Both feeds at once: what AVPlayer does by itself when headphones are
+    /// unplugged is its own feed's only.
+    private func outputChanged(_ event: AudioOutputEvent) {
+        guard active else { return }
+        switch audioOutputAction(event: event, intent: intent) {
+        case .keep: break
+        case .hold: intend(false, .outputLoss)
+        case .pause: pause(.outputLoss)
+        }
+    }
+
     func setGains(_ gains: ViewerMixGains) {
         self.gains = gains
         volumeFailed = !transport.setVolume(gains)
@@ -732,6 +753,7 @@ public final class Watch {
             feed.waiting.cancel()
         }
         audio.lost = nil
+        audio.outputChanged = nil
         audio.giveUp()
         return playbackStoppedText(notice: notice, cleanupFailed: !confirmed)
     }

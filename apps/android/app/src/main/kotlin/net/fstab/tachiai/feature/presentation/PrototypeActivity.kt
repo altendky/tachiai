@@ -1,5 +1,8 @@
 package net.fstab.tachiai.feature.presentation
 
+import net.fstab.tachiai.core.AudioOutputAction
+import net.fstab.tachiai.core.AudioOutputEvent
+import net.fstab.tachiai.core.audioOutputAction
 import net.fstab.tachiai.core.FeedSide
 import net.fstab.tachiai.core.FeedProvider
 import net.fstab.tachiai.core.ConfiguredStreams
@@ -1360,7 +1363,9 @@ open class PrototypeActivity : ComponentActivity() {
     }
 
     private fun createViewer() {
-        val group = NativePlaybackAudioGroup(this) {
+        // Phones and tablets only (user decision, #1659).
+        val outputLost = if (isTelevision(resources.configuration)) null else ::audioOutputLost
+        val group = NativePlaybackAudioGroup(this, outputLost) {
             cancelPairOffsetPending(FeedRetryBurstAction.FocusLost)
             setPlaybackIntent(false, PlaybackHealthIntent.FOCUS_LOSS); invalidatePlay(); playback?.focusLost()
             sessions.forEachIndexed { index, host ->
@@ -2201,9 +2206,17 @@ open class PrototypeActivity : ComponentActivity() {
     }
 
     private fun invalidatePlay() { playBarrier?.cancel(); playBarrier = null; playMessage = null }
-    private fun pausePair() {
+    private fun pausePair() = pausePair(PlaybackHealthIntent.USER_PAUSE)
+    private fun audioOutputLost() {
+        when (audioOutputAction(AudioOutputEvent.LOST, playbackIntentReason)) {
+            AudioOutputAction.KEEP -> Unit
+            AudioOutputAction.HOLD -> setPlaybackIntent(false, PlaybackHealthIntent.OUTPUT_LOSS)
+            AudioOutputAction.PAUSE -> pausePair(PlaybackHealthIntent.OUTPUT_LOSS)
+        }
+    }
+    private fun pausePair(reason: PlaybackHealthIntent) {
         cancelPairOffsetPending(FeedRetryBurstAction.Pause)
-        setPlaybackIntent(false, PlaybackHealthIntent.USER_PAUSE); invalidatePlay(); playback?.pause(); syncDelayBuild()
+        setPlaybackIntent(false, reason); invalidatePlay(); playback?.pause(); syncDelayBuild()
         viewer?.refresh(); publishPairTransport()
         saveReplayPositions(force = true)
     }

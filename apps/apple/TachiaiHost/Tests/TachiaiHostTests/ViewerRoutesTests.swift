@@ -9,6 +9,7 @@ import XCTest
 final class ViewerRoutesTests: XCTestCase {
     private let bridge = FakeRouteBridge()
     private let provider = Provider()
+    private let audio = FakeAudio()
     private let instance = providerReservedInstanceId(service: .twitch)!
     private var directory: URL!
     private var records: RecordStore!
@@ -18,6 +19,8 @@ final class ViewerRoutesTests: XCTestCase {
     private var ended: [PlaybackNotice] = []
     private var sessions: [MediaFeedSession] = []
     private var watch: Watch!
+    /// What happens as a feed's account is checked.
+    private var accountCheck: @Sendable () async -> Void = {}
     /// How far the clock is ahead of the real one.
     private var skippedMs: Int64 = 0
 
@@ -37,6 +40,18 @@ final class ViewerRoutesTests: XCTestCase {
             lock.withLock {
                 defer { asked = [] }
                 return asked
+            }
+        }
+    }
+
+    private final class Checks: @unchecked Sendable {
+        private let lock = NSLock()
+        private var made = 0
+        var count: Int { lock.withLock { made } }
+        func add() -> Int {
+            lock.withLock {
+                made += 1
+                return made
             }
         }
     }
@@ -61,8 +76,10 @@ final class ViewerRoutesTests: XCTestCase {
         return .saved(route: try XCTUnwrap(saved.last?.id), nameSnapshot: name)
     }
 
-    private func choose(_ chosen: [RouteRef]) async throws {
-        try await records.update(.providerRegistry) { [instance] stored in
+    private func choose(_ chosen: [RouteRef]) async throws { try await Self.choose(chosen, for: instance, in: records) }
+
+    private nonisolated static func choose(_ chosen: [RouteRef], for instance: String, in records: RecordStore) async throws {
+        try await records.update(.providerRegistry) { stored in
             let registry = try stored.get().map { try providerRegistryFromJson(json: $0) } ?? providerRegistryUncommittedDefault()
             return (try providerRegistryToJson(registry: providerRegistrySetRoutes(registry: registry, id: instance, routes: chosen)), ())
         }
@@ -81,12 +98,16 @@ final class ViewerRoutesTests: XCTestCase {
             guard let candidate = await routes!.claim(instance).check() else { return .requiresMutation }
             return provider.ask(candidate.name.label)
         }
-        watch = Watch(chosen, audio: FakeAudio(), memory: nil, routes: viewer, nowMs: clock) { [unowned self, routes] stream, _ in
+        watch = Watch(chosen, audio: audio, memory: nil, routes: viewer, nowMs: clock) { [unowned self, routes] stream, _ in
+            let accountCheck = accountCheck
             let session = MediaFeedSession(resolve: { () async throws(FeedRefusal) in
                 try await routes!.playback(
                     stream.instance, service: .twitch,
                     prepare: { _ in FeedMedia(address: URL(string: "https://media.invalid/")!, kind: .replay) },
                     serve: { media, _ in media })
+            }, authorized: {
+                await accountCheck()
+                return true
             }) { _ in FakePlayer() }
             sessions.append(session)
             return session
@@ -162,6 +183,58 @@ final class ViewerRoutesTests: XCTestCase {
         XCTAssertEqual(bridge.take(), ["close socks5", "close socks5", "listen http", "listen http"])
         XCTAssertEqual(provider.take(), ["Tokyo", "Osaka"])
         XCTAssertEqual(announced, [routeNoticeText(notice: .nowUsing(route: .imported(title: "Osaka"))).render()])
+        XCTAssertEqual(ended, [])
+    }
+
+    private var asked: [Bool] { sessions.suffix(2).map { ($0.player as? FakePlayer)?.asked == true } }
+
+    /// Whether its route is still being changed or the feed on the new one is
+    /// not ready yet.
+    func testFeedsThatMoveStayPausedAfterTheOutputIsLost() async throws {
+        let tokyo = try await save(TestRoute.socks5, as: "Tokyo"), osaka = try await save(TestRoute.http, as: "Osaka")
+        for opened in [false, true] {
+            sessions = []
+            try await choose([tokyo, osaka])
+            let viewer = viewer(feeds: 2)
+            await play(viewer)
+            XCTAssertEqual(asked, [true, true])
+            try await choose([osaka])
+            await viewer.observe()
+            if opened {
+                await eventually { sessions.count == 4 }
+            } else {
+                XCTAssertTrue(viewer.moving(.a) && viewer.moving(.b))
+                XCTAssertEqual(sessions.count, 2)
+            }
+            audio.outputChanged?(.lost)
+            await eventually { sessions.count == 4 }
+            await playing()
+            skippedMs += 60_000
+            watch.tick()
+            XCTAssertEqual(asked, [false, false])
+            watch.play()
+            XCTAssertEqual(asked, [true, true])
+            _ = watch.stop(.stopped)
+        }
+    }
+
+    /// The one feed is checked before the change and the other after it.
+    func testBothFeedsMoveWhenTheRouteChangesDuringTheirCheck() async throws {
+        let tokyo = try await save(TestRoute.socks5, as: "Tokyo"), osaka = try await save(TestRoute.http, as: "Osaka")
+        try await choose([tokyo, osaka])
+        let checks = Checks()
+        accountCheck = { [records, instance] in
+            guard checks.add() == 1 else { return }
+            try? await Self.choose([osaka], for: instance, in: records!)
+        }
+        let viewer = viewer(feeds: 2)
+        await play(viewer)
+        skippedMs += 60_000
+        watch.tick()
+        await eventually { checks.count >= 2 }
+        await viewer.observe()
+        await eventually { sessions.count == 4 }
+        await playing()
         XCTAssertEqual(ended, [])
     }
 

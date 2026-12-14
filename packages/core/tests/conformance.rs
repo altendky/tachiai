@@ -338,6 +338,8 @@ functions! {
     reveal_clear_key_license(answer, request);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
+    feed_playback_sample(sample, ended, failed, now_ms);
+    media_transport_evidence(record, stage, age_ms);
     feed_configuration_change(change);
     feed_ended_reason(player_ended, playing_ad, kind);
     feed_prepare_resumes(replay_slot, sample);
@@ -489,6 +491,9 @@ functions! {
     waiting_remaining(remaining_ms);
     chromium_transport_evidence(error);
     transport_error_record(kind);
+    url_error_kind(code);
+    url_session_call_phase(times);
+    url_session_connect_status(code, times);
     transport_record_evidence(record);
     route_connect_answer(status);
     routed_request_failure(input);
@@ -588,6 +593,7 @@ functions! {
     cleanup_recovery_policy();
     // Settings screens (#1317).
     route_settings_text(line);
+    route_settings_platform_text(line, platform);
     route_display_name(choice, saved_name);
     settings_text(line);
     // Timing (#991 phase 3).
@@ -1039,6 +1045,9 @@ functions! {
     twitch_playback_resource_valid(kind, resource);
     reveal_twitch_playback_uri(kind, resource, body);
     twitch_media_admitted(kind, url);
+    twitch_media_possible(url);
+    twitch_replay_media_admitted(url, places);
+    twitch_replay_places(places, playlist_url, text);
     twitch_live_target_offset_ms();
     twitch_low_latency_playlist(text);
     twitch_manifest_rejection(status, body);

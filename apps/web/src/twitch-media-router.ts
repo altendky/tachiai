@@ -1,5 +1,5 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
-import { allowedTwitchMedia, type TwitchMediaCore } from './twitch-proof';
+import { TwitchMediaScope, type TwitchMediaCore } from './twitch-proof';
 import { createTwitchMediaPlugin } from './twitch-shaka-transport';
 import type { MediaRequestTiming } from './media-request-timer';
 import type { MediaRules } from './media-retry';
@@ -34,6 +34,7 @@ export class TwitchMediaRoute {
   private readonly observers = new TwitchMediaObservers();
   private readonly pending = new Set<shaka.extern.IAbortableOperation<shaka.extern.Response>>();
   private readonly plugin: shaka.extern.SchemePlugin;
+  private readonly scope: TwitchMediaScope;
   // Requests a filter saw as initialization segments (#1263).
   private readonly initSegments = new WeakSet<shaka.extern.Request>();
 
@@ -42,11 +43,16 @@ export class TwitchMediaRoute {
   // #1279).
   constructor(private readonly current: () => boolean, limits: MediaRequestTiming, core: TwitchMediaCore, rules: MediaRules,
     replay = false) {
-    this.plugin = createTwitchMediaPlugin(uri => this.active && allowedTwitchMedia(core, uri, replay),
-      request => this.observers.take(request), limits, rules, request => this.initSegments.has(request));
+    this.scope = new TwitchMediaScope(core, replay);
+    this.plugin = createTwitchMediaPlugin(uri => this.admits(uri),
+      request => this.observers.take(request), limits, rules, request => this.initSegments.has(request),
+      (uri, text) => this.scope.read(uri, text));
   }
 
   get active(): boolean { return !this.retired && this.current(); }
+
+  // Whether this route's feed may request the address now.
+  admits(uri: string): boolean { return this.active && this.scope.admits(uri); }
 
   // advanced: the request filter's advanced request type, when Shaka gave one.
   bind(request: shaka.extern.Request, observer: MediaObserver, advanced?: shaka.net.NetworkingEngine.AdvancedRequestType): void {

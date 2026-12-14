@@ -18,9 +18,10 @@ const VIDEO = '2080217716';
 const MEDIA = /^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/;
 const positionKey = core.replayPositionKey({ providerId: 'twitch', kind: 'video', identity: VIDEO, intent: 'VIDEO' });
 
-async function openViewer(page: Page) {
+// storage: where the video's master puts its media playlists, instead of beside it.
+async function openViewer(page: Page, storage?: string) {
   const origin = new URL(test.info().project.use.baseURL as string).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
-  const requests = { media: [] as string[], refused: [] as string[] };
+  const requests = { media: [] as string[], refused: [] as string[], storage: [] as string[] };
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   // Only the fixture's playlists and segments, by name; anything else is refused and counted.
   await page.route('https://usher.ttvnw.net/**', async route => {
@@ -28,6 +29,16 @@ async function openViewer(page: Page) {
     const name = url.pathname === `/vod/v2/${VIDEO}.m3u8` || url.pathname === '/api/v2/channel/hls/virtualjapan.m3u8' ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
     if (!MEDIA.test(name)) { requests.refused.push(name.slice(0, 40)); return route.abort(); }
     requests.media.push(name);
+    const body = await readFile(resolve(media, name));
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
+      contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4',
+      body: storage && name === 'master.m3u8' ? body.toString('utf8').replace(/media_[01]\.m3u8/g, name => storage + name) : body });
+  });
+  // Replay storage, with the same fixture.
+  await page.route('https://*.cloudfront.net/**', async route => {
+    const url = new URL(route.request().url()), name = url.pathname.split('/').at(-1)!;
+    requests.storage.push(name);
+    if (!MEDIA.test(name)) { requests.refused.push(name.slice(0, 40)); return route.abort(); }
     await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
       contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4', body: await readFile(resolve(media, name)) });
   });
@@ -62,7 +73,7 @@ async function openViewer(page: Page) {
       onExit() { document.querySelector('.app-header').hidden = false; document.getElementById('picker').hidden = false; },
     });
     let stopped = Promise.resolve();
-    window.twitchSeek = { positions, calls, observe: mountedViewerObservation,
+    window.twitchSeek = { positions, calls, observe: mountedViewerObservation, failure: () => players.at(-1)?.failure(),
       plan: delta => { const value = players.at(-1).relativePlan(BigInt(delta)); return { outcome: value.outcome }; },
       start: (A, B) => { stopped = viewer.watch({ A, B }).catch(() => {}); },
       stop: async () => { await viewer.stop(); await stopped; } };
@@ -133,6 +144,27 @@ test('a Twitch video is seekable: skips and scrub move it and Start over returns
   expect(requests.refused).toEqual([]);
   expect(requests.media.filter(name => name.startsWith('chunk-')).length).toBeGreaterThan(0);
   expect(logged.join('\n')).not.toMatch(/ownedsignature|ownedopaquevalue|usher/);
+});
+
+// #1658: the page's own policy allows every CloudFront host, so the limit is
+// the player's check of what the video's playlists named.
+test('a Twitch video plays from any replay storage host its own playlists name', async ({ page }) => {
+  const requests = await openViewer(page, 'https://d2vi6trrdongqn.cloudfront.net/owned/chunked/');
+  await watch(page, VOD, true);
+  expect(requests.media).toEqual(['master.m3u8']); expect(requests.refused).toEqual([]);
+  for (const kind of [/^media_[01]\.m3u8$/, /^init-/, /^chunk-/]) expect(requests.storage.some(name => kind.test(name))).toBe(true);
+  await expect.poll(async () => (await observe(page)).feeds.A.positionMs, { timeout: 10000 }).toBeGreaterThan(500);
+  await stop(page);
+});
+
+test('a CloudFront host not of the storage form is refused before any request', async ({ page }) => {
+  const logged: string[] = [];
+  page.on('console', message => logged.push(message.text()));
+  const requests = await openViewer(page, 'https://other.cloudfront.net/owned/chunked/');
+  await page.evaluate(VOD => (window as any).twitchSeek.start(VOD), VOD);
+  await expect.poll(() => page.evaluate(() => (window as any).twitchSeek.failure()?.media?.refusal), { timeout: 5000 }).toBe('policy');
+  expect(requests).toEqual({ media: ['master.m3u8'], refused: [], storage: [] });
+  expect(logged.join('\n')).not.toContain('cloudfront');
 });
 
 test('a Twitch video resumes its remembered position; Start over forgets it', async ({ page }) => {

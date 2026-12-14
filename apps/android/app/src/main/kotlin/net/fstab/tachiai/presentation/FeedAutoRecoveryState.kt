@@ -6,12 +6,10 @@ import net.fstab.tachiai.core.FeedFailureEvidence
 import net.fstab.tachiai.core.FeedPlaybackSample
 import net.fstab.tachiai.core.MediaFailureStage
 import net.fstab.tachiai.core.MediaHttpEvidence
-import net.fstab.tachiai.core.MediaTransportEvidence
 import net.fstab.tachiai.core.PlayerActivity
 import net.fstab.tachiai.core.PlayerFailureEvidence
-import net.fstab.tachiai.core.TransportCause
-import net.fstab.tachiai.core.TransportFailure
 import net.fstab.tachiai.core.feedAutoRecoveryApply
+import net.fstab.tachiai.core.mediaTransportEvidence
 import net.fstab.tachiai.core.FeedAutoRecoveryRequest as CoreRequest
 import net.fstab.tachiai.core.FeedAutoRecoveryState as CoreState
 import net.fstab.tachiai.platform.media.NativeFailureStage
@@ -20,8 +18,7 @@ import net.fstab.tachiai.platform.media.NativePlaybackHttpFailure
 import net.fstab.tachiai.platform.media.NativePlaybackTransportFailure
 import net.fstab.tachiai.platform.media.NativePlayerFailure
 import net.fstab.tachiai.platform.media.NativePlayerFailureSource
-import net.fstab.tachiai.platform.network.ProviderTransportExceptionKind
-import net.fstab.tachiai.platform.network.ProviderTransportFailure
+import net.fstab.tachiai.platform.network.toCore
 
 internal enum class FeedAutoRecoveryDecision { SKIPPED, SCHEDULED, EXHAUSTED }
 
@@ -37,15 +34,8 @@ private fun NativeFailureStage.toCore() = when (this) {
     else -> MediaFailureStage.OTHER
 }
 
-private fun NativePlaybackTransportFailure.toCore() = MediaTransportEvidence(stage.toCore(), ageMs,
-    TransportFailure.valueOf(evidence.failure.name), when (evidence.exceptionKind) {
-        ProviderTransportExceptionKind.IO -> TransportCause.IO
-        ProviderTransportExceptionKind.ROUTE_REFUSED -> TransportCause.ROUTE_REFUSED
-        ProviderTransportExceptionKind.TLS_HANDSHAKE, ProviderTransportExceptionKind.TLS_PEER,
-        ProviderTransportExceptionKind.TLS_OTHER -> TransportCause.TLS
-        ProviderTransportExceptionKind.INTERRUPTED_IO -> TransportCause.INTERRUPTED
-        else -> TransportCause.OTHER
-    }, evidence.localCancellationRequested)
+private fun NativePlaybackTransportFailure.toCore() =
+    mediaTransportEvidence(evidence.toCore(), stage.toCore(), ageMs)
 
 private fun NativePlaybackDiagnosticSnapshot.toCore() = FeedPlaybackSample(observedAtElapsedMs, sampleAgeMs, released,
     when (state) {

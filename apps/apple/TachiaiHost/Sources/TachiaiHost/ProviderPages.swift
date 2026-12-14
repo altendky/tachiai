@@ -8,41 +8,63 @@ import TachiaiCore
 public final class ProviderPages {
     public let accounts: TwitchAccounts
     public let picker: PickerModel
+    /// The Routes page.
+    public let routes: RoutesModel
 
     public let records: RecordStore
-    private let exchange: any TwitchExchange
+    private let exchange: @Sendable (String) -> any TwitchExchange
     private let abema: AbemaParts
     private let lengths = ReplayLengths()
     private let clock: AccountClock
 
-    public convenience init(
+    convenience init(
         records: RecordStore, oauth: any TwitchOAuthExchange, api: any TwitchExchange, abema: AbemaParts,
         background: BackgroundTime = .none
     ) {
         self.init(
-            accounts: TwitchAccounts(records: records, exchange: oauth, background: background), records: records, api: api,
-            abema: abema, clock: .device)
+            accounts: TwitchAccounts(records: records, exchange: oauth, clock: .device, background: background),
+            records: records, api: api, abema: abema, clock: .device)
     }
 
-    init(accounts: TwitchAccounts, records: RecordStore, api: any TwitchExchange, abema: AbemaParts, clock: AccountClock) {
+    #if canImport(Network)
+    /// With each instance's requests to Twitch on its own route.
+    public convenience init(records: RecordStore, routes: ProviderRoutes, abema: AbemaParts, background: BackgroundTime) {
+        self.init(
+            accounts: TwitchAccounts(
+                records: records, exchange: { RoutedTwitch($0, routes: routes) }, clock: .device, background: background),
+            records: records, api: { RoutedTwitch($0, routes: routes) }, abema: abema, clock: .device)
+    }
+    #endif
+
+    convenience init(
+        accounts: TwitchAccounts, records: RecordStore, api: any TwitchExchange, abema: AbemaParts, clock: AccountClock
+    ) {
+        self.init(accounts: accounts, records: records, api: { _ in api }, abema: abema, clock: clock)
+    }
+
+    init(
+        accounts: TwitchAccounts, records: RecordStore, api: @escaping @Sendable (String) -> any TwitchExchange,
+        abema: AbemaParts, clock: AccountClock
+    ) {
         self.accounts = accounts
         self.records = records
         exchange = api
         self.abema = abema
         self.clock = clock
+        routes = RoutesModel(records: records)
         let wallMs = clock.wallMs
         picker = PickerModel(
             records: records,
             live: LiveStatuses(wallMs: wallMs) {
-                TwitchCatalog(instance: $0, accounts: accounts, exchange: api, wallMs: wallMs)
+                TwitchCatalog(instance: $0, accounts: accounts, exchange: api($0), wallMs: wallMs)
             })
     }
 
     /// The Providers page (Android's `ProvidersActivity`).
-    public func list() async -> ProviderList { await ProviderList(records) }
+    public func list() -> ProviderList { ProviderList(records: records, accounts: accounts) }
 
-    /// A row's page; nil for one that does not open.
-    public func page(_ row: ProviderList.Row) -> ProviderPage? { row.opens ? page(row.id, row.service) : nil }
+    /// A row's page.
+    public func page(_ row: ProviderList.Row) -> ProviderPage { page(row.id, row.service) }
 
     func page(_ instance: String, _ service: Service) -> ProviderPage {
         ProviderPage(
@@ -52,7 +74,7 @@ public final class ProviderPages {
             guard service == .twitch else { return abema.listings(instance, records: records, clock) }
             return TwitchListings(
                 catalog: TwitchCatalog(
-                    instance: instance, accounts: accounts, exchange: exchange, checksAccount: checksAccount, wallMs: clock.wallMs),
+                    instance: instance, accounts: accounts, exchange: exchange(instance), checksAccount: checksAccount, wallMs: clock.wallMs),
                 monotonicMs: clock.monotonicMs)
         }
     }
@@ -84,39 +106,6 @@ public struct AbemaParts: Sendable {
     }
 }
 
-/// The Providers page's rows.
-public struct ProviderList: Equatable, Sendable {
-    public struct Row: Equatable, Sendable, Identifiable {
-        public let id: String
-        public let name: String
-        public let route: String
-        /// What choosing the row does, for VoiceOver.
-        public let action: String
-        let service: Service
-        /// The instance has a page here.
-        public var opens: Bool { serviceKey(service) != nil }
-    }
-
-    public let rows: [Row]
-    public let message: String?
-
-    init(_ records: RecordStore) async {
-        do {
-            rows = try await records.providers().instances.compactMap { instance in
-                guard serviceTitle(service: instance.service) != nil else { return nil }
-                let name = instance.names.primary
-                return Row(
-                    id: instance.id, name: instance.inlineName, route: instance.routeTitle,
-                    action: settingsText(line: .configureProvider(name: name)).render(), service: instance.service)
-            }
-            message = nil
-        } catch {
-            rows = []
-            message = settingsText(line: .providerSetupUnreadable).render()
-        }
-    }
-}
-
 /// One instance's page (the provider part of Android's
 /// `ManageStreamsActivity`): its account and its configured streams. The
 /// account's own actions close the streams; once one ends, the account and the
@@ -127,6 +116,7 @@ public struct ProviderList: Equatable, Sendable {
 public final class ProviderPage {
     /// Nil for ABEMA, whose accounts come later (#1607).
     public let account: TwitchAccountModel?
+    public let naming: ProviderNaming
     /// The instance's names; nil until it is read.
     public private(set) var names: ProviderDisplayNames?
     /// The instance was read since the page opened or an action ended, so its
@@ -164,8 +154,10 @@ public final class ProviderPage {
         self.lengths = lengths
         self.wallMs = wallMs
         self.catalog = catalog
+        naming = ProviderNaming(instance: instance, records: records)
         message = settingsText(line: .readingConfiguredStreams).render()
         account?.finished = { [weak self] in self?.acted() }
+        naming.renamed = { [weak self] in self?.names = $0 }
     }
 
     /// Retry stands beside the message, except while the page is read. As on
@@ -173,7 +165,7 @@ public final class ProviderPage {
     public var offersRetry: Bool { message != nil && streams == nil && !reading }
 
     /// The account's actions may be used.
-    public var accountEnabled: Bool { !reading && !leaving }
+    public var accountEnabled: Bool { !reading && !leaving && !naming.saving }
 
     /// Stands for the account until it can be shown.
     public var accountPending: String { accountActionsPendingText(checking: false).render() }
@@ -197,16 +189,23 @@ public final class ProviderPage {
     /// Closing the page waits for an accepted change, and is refused while a
     /// Forget has not cleared the account.
     public var holds: Bool {
-        leaving || account?.forgetting == true || account?.unconfirmed == true || streams?.saving == true
+        leaving || account?.forgetting == true || account?.unconfirmed == true || streams?.saving == true || naming.saving
+            || naming.failed
     }
 
     /// Waits for accepted changes; false when the page must stay.
     public func close() async -> Bool {
         leaving = true
         defer { leaving = false }
+        let shown = message
         message = settingsText(line: .savingBeforeReturning).render()
         await streams?.settled()
         await account?.settled()
+        await naming.settled()
+        guard !naming.failed else {
+            message = shown
+            return false
+        }
         guard account?.unconfirmed != true else {
             closeStreams()
             message = settingsText(line: .accountChangesUnconfirmed).render()
@@ -243,6 +242,7 @@ public final class ProviderPage {
                 return
             }
             names = saved.names
+            naming.read(registry)
             guard !saved.routes.isEmpty else {
                 message = settingsText(line: .chooseRouteToUse).render()
                 return

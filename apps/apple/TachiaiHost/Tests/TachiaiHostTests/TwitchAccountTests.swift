@@ -531,10 +531,16 @@ final class TwitchAccountTests: XCTestCase {
                 XCTAssertEqual(background.begun, 1)
                 XCTAssertEqual(background.ended, 0)
                 if leaves { await app.accounts.setForeground(false) } else { check.cancel() }
+                let refreshed = Task {
+                    await app.accounts.refreshed()
+                    return background.ended
+                }
                 try await Task.sleep(for: .milliseconds(20))
                 XCTAssertEqual(background.ended, 0)
                 await server.release()
                 _ = await check.value
+                let ended = await refreshed.value
+                XCTAssertEqual(ended, 1, "it waited for the refresh")
                 XCTAssertEqual(background.ended, 1)
 
                 let relaunched = await launch(server)
@@ -618,6 +624,18 @@ final class TwitchAccountTests: XCTestCase {
         XCTAssertTrue(latest)
         let refreshes = await server.count(.token) - before
         XCTAssertEqual(refreshes, 1)
+    }
+
+    /// A feed is opened again by itself only if its request never reached Twitch.
+    func testATokenThatCouldNotBeCheckedSaysWhy() async throws {
+        let server = FakeAccountServer()
+        _ = await connected(server)
+        let relaunched = await launch(server)
+        await server.next(.validate, .unreached)
+        let refused = await relaunched.token()
+        XCTAssertEqual(
+            refused, .failure(TwitchAccessRefusal(.networkFailed, transport: transportErrorRecord(kind: .dns))))
+        _ = try await relaunched.token().get()
     }
 
     /// A new launch neither sends a refresh nor gives a token.

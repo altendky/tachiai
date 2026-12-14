@@ -4,15 +4,21 @@ import TachiaiCore
 /// A feed's failure, thrown while its source is prepared.
 public struct FeedRefusal: Error, Equatable {
     public let failure: FeedFailure
+    /// How the request that failed did, if one did.
+    let evidence: RequestEvidence?
+    /// Whether the end of the route it used is confirmed.
+    var routeEnded = true
 
     public init(_ failure: FeedFailure) {
         self.failure = failure
+        evidence = nil
     }
 
     /// A failure with its reason, and the status of the HTTP refusal it
     /// names, if it names one.
-    init(_ reason: FeedFailureReason, httpStatus: Int32? = nil) {
+    init(_ reason: FeedFailureReason, httpStatus: Int32? = nil, evidence: RequestEvidence? = nil) {
         failure = .reason(reason, httpStatus: httpStatus)
+        self.evidence = evidence
     }
 }
 
@@ -31,6 +37,9 @@ public struct FeedMedia: Sendable, Redacted {
     public let kind: FeedPlaybackKind
     /// What serves the address, if this app does. The player closes it.
     let gateway: LiveGateway?
+    /// What its requests travel on, if its provider has routes. The session
+    /// closes it.
+    var route: PlaybackRoute?
 
     public init(address: URL, kind: FeedPlaybackKind) { self.init(address: address, kind: kind, gateway: nil) }
 
@@ -48,8 +57,17 @@ public struct FeedMedia: Sendable, Redacted {
     ) async throws(FeedRefusal) -> FeedMedia {
         guard kind == .live else { return self }
         let gateway = LiveGateway(address, kind: kind, configure: configure)
-        guard let local = try? await gateway.start() else { throw FeedRefusal(.playerFailed) }
+        guard let local = try? await gateway.start() else {
+            gateway.close()
+            throw FeedRefusal(.playerFailed)
+        }
         return FeedMedia(address: local, kind: kind, gateway: gateway)
+    }
+
+    /// Ends the gateway's session, then the route it used.
+    func close() {
+        gateway?.close()
+        route?.close()
     }
 }
 
@@ -60,6 +78,8 @@ public protocol FeedSession: AnyObject {
     var player: (any FeedPlayer)? { get }
     /// Why the source or the player stopped, if one did.
     var failure: FeedFailure? { get }
+    /// How the request behind the failure failed, if one is known.
+    var evidence: RequestEvidence? { get }
     /// Called when the player, its reading or the failure changed.
     var changed: (() -> Void)? { get set }
 
@@ -68,6 +88,13 @@ public protocol FeedSession: AnyObject {
     func authorized() async -> Bool
     /// Ends the preparation and the player; whether that is confirmed.
     func close() -> Bool
+    /// Once closed, whether the end of its route is confirmed; nil when it had
+    /// none.
+    var routeClosed: Task<Bool, Never>? { get }
+}
+
+extension FeedSession {
+    public var routeClosed: Task<Bool, Never>? { nil }
 }
 
 /// A feed whose source resolves to media that a player plays directly.
@@ -79,8 +106,11 @@ public final class MediaFeedSession: FeedSession {
     private let resolve: @Sendable () async throws(FeedRefusal) -> FeedMedia
     private let stillAuthorized: @Sendable () async -> Bool
     private let makePlayer: @MainActor (FeedMedia) -> any FeedPlayer
-    private var refusal: FeedFailure?
+    private var refusal: FeedRefusal?
     private var preparation: Task<Void, Never>?
+    private var media: FeedMedia?
+    /// Whether the route of a preparation that failed ended.
+    private var routeEnded = true
     private var closed = false
 
     public init(
@@ -93,7 +123,16 @@ public final class MediaFeedSession: FeedSession {
         self.makePlayer = makePlayer
     }
 
-    public var failure: FeedFailure? { refusal ?? player?.failure }
+    public var failure: FeedFailure? { refusal?.failure ?? player?.failure }
+    public var evidence: RequestEvidence? { refusal.map(\.evidence) ?? player?.evidence }
+    public var routeClosed: Task<Bool, Never>? {
+        // One that was still being prepared closes its own when it ends.
+        guard closed, let preparation else { return nil }
+        return Task {
+            await preparation.value
+            return await media?.route?.ended() ?? routeEnded
+        }
+    }
 
     public func prepare() {
         guard preparation == nil, !closed else { return }
@@ -101,13 +140,22 @@ public final class MediaFeedSession: FeedSession {
         preparation = Task { [weak self] in
             let resolved: Result<FeedMedia, FeedRefusal>
             do throws(FeedRefusal) { resolved = .success(try await resolve()) } catch { resolved = .failure(error) }
-            self?.resolved(resolved)
+            guard let self else {
+                // Nobody waits for it any more, and nothing else closes it.
+                if case .success(let media) = resolved { media.close() }
+                return
+            }
+            self.resolved(resolved)
         }
     }
 
     private func resolved(_ media: Result<FeedMedia, FeedRefusal>) {
+        if case .failure(let refused) = media { routeEnded = refused.routeEnded }
         guard !closed else {
-            if case .success(let media) = media { media.gateway?.close() }
+            if case .success(let media) = media {
+                self.media = media
+                media.close()
+            }
             return
         }
         switch media {
@@ -115,13 +163,23 @@ public final class MediaFeedSession: FeedSession {
             let player = makePlayer(media)
             player.changed = { [weak self] in self?.changed?() }
             self.player = player
+            self.media = media
         case .failure(let refused):
-            refusal = refused.failure
+            refusal = refused
         }
         changed?()
     }
 
-    public func authorized() async -> Bool { await stillAuthorized() }
+    /// A feed whose route changed or was removed stops with that failure and
+    /// sends nothing more.
+    public func authorized() async -> Bool {
+        if let route = media?.route, await !route.holds(), !closed, refusal == nil {
+            media?.close()
+            refusal = FeedRefusal(route.failure)
+            changed?()
+        }
+        return await stillAuthorized()
+    }
 
     public func close() -> Bool {
         guard !closed else { return true }
@@ -129,6 +187,7 @@ public final class MediaFeedSession: FeedSession {
         changed = nil
         preparation?.cancel()
         player?.changed = nil
+        defer { media?.close() }
         return player?.close() ?? true
     }
 }

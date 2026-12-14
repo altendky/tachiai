@@ -55,7 +55,7 @@ class RouteRefusalLogTest {
             "vod-abematv.akamaized.net" to "ABEMA_CDN", "ds-glb-linear-abematv.akamaized.net" to "ABEMA_CDN",
             "id.twitch.tv" to "TWITCH_PROVIDER", "api.twitch.tv" to "TWITCH_PROVIDER", "gql.twitch.tv" to "TWITCH_PROVIDER",
             "video-edge-abc123.ttvnw.net" to "TWITCH_CDN", "ttvnw.net" to "TWITCH_CDN",
-            "static.twitchcdn.net" to "TWITCH_CDN", "dgeft87wbj63p.cloudfront.net" to "TWITCH_CDN",
+            "static.twitchcdn.net" to "TWITCH_CDN",
             // Suffix spoofing, unlisted and multi-tenant names.
             "evilabema.tv" to "OTHER", "abema.tv.example.test" to "OTHER", "evilabema-tv.com" to "OTHER",
             "x.vod-abematv.akamaized.net" to "OTHER", "evilttvnw.net" to "OTHER", "www.twitch.tv" to "OTHER",

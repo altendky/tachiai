@@ -67,15 +67,12 @@ final class PairOffset {
             pair: pair)
     }
 
-    /// A failed feed is opened again, and whether the offset is restored then.
-    func retried(desiredPlaying: Bool, siblingRequested: Bool, held: Bool, setsIncident: Bool, pair: Int64?) {
-        let planned = noteIntent(
-            .plan(
-                savedOffsetEnabled: session?.preference?.enabled == true, automaticRestoreOffset: nil,
-                incidentRestoreWanted: run.incidentRestore, desiredPlaying: desiredPlaying, siblingRequested: siblingRequested,
-                explicitPlaybackHeld: held))
-        guard case .planned(let decision) = planned else { return }
+    /// A failed feed is opened again by `plan`, which decides whether the
+    /// offset is restored then.
+    func retried(_ plan: ViewerRetryIntentEvent, setsIncident: Bool, pair: Int64?) -> ViewerRetryIntentDecision? {
+        guard let decision = noteIntent(plan)?.decision else { return nil }
         note(.retryPlanned(decision: decision, setsIncident: setsIncident), pair: pair)
+        return decision
     }
 
     func toggleRequested(_ enabled: Bool) { noteIntent(.offsetToggleRequested(enabled: enabled)) }
@@ -166,6 +163,14 @@ final class PairOffset {
         pairOffsetReadbackView(
             readback: pairOffsetRunReadback(
                 state: run, session: view, owner: owner != nil, bound: bound, timeline: timeline))
+    }
+}
+
+extension ViewerRetryIntentOutcome {
+    /// What a planned retry does.
+    var decision: ViewerRetryIntentDecision? {
+        guard case .planned(let decision) = self else { return nil }
+        return decision
     }
 }
 

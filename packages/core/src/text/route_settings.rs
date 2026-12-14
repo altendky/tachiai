@@ -67,6 +67,45 @@ pub enum RouteSettingsLine {
     WindscribeUnavailable,
 }
 
+/// The app whose wording a Routes text uses, where the approved wording
+/// differs (#1660).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RouteTextPlatform {
+    /// Android, the web and desktop.
+    Shared,
+    /// The iPhone and iPad app on an iPhone.
+    Iphone,
+    /// The same app on an iPad.
+    Ipad,
+}
+
+/// The line's English on `platform`: its own where it has one, otherwise
+/// [`route_settings_text`]'s.
+#[export]
+pub fn route_settings_platform_text(line: RouteSettingsLine, platform: RouteTextPlatform) -> Text {
+    match (&line, platform) {
+        (
+            RouteSettingsLine::ProtonSetupHelp,
+            RouteTextPlatform::Iphone | RouteTextPlatform::Ipad,
+        ) => Text::from(proton_setup_help("iOS")),
+        _ => route_settings_text(line),
+    }
+}
+
+/// `option` is the one to choose on Proton's page under "Select platform".
+fn proton_setup_help(option: &str) -> String {
+    format!(
+        "1. Sign in on Proton’s site in your browser.\n\
+         2. Downloads → WireGuard configuration: select {option} and your desired server, then \
+         Create and Download.\n\
+         3. Open or share the downloaded file with Tachiai—not the web page.\n\
+         4. Preview and save here. No filename renaming is needed.\n\n\
+         An export is a one-server profile, not access to the app’s automatic server \
+         selection. Use Import file if Open/Share is unavailable."
+    )
+}
+
 /// The line's English.
 #[export]
 pub fn route_settings_text(line: RouteSettingsLine) -> Text {
@@ -75,14 +114,7 @@ pub fn route_settings_text(line: RouteSettingsLine) -> Text {
         L::Processing => "Processing…".to_owned(),
         L::SetUpProton => "Set up Proton".to_owned(),
         L::ProtonSetup => "Proton setup".to_owned(),
-        L::ProtonSetupHelp => "1. Sign in on Proton’s site in your browser.\n\
-            2. Downloads → WireGuard configuration: select Android and your desired server, then \
-            Create and Download.\n\
-            3. Open or share the downloaded file with Tachiai—not the web page.\n\
-            4. Preview and save here. No filename renaming is needed.\n\n\
-            An export is a one-server profile, not access to the app’s automatic server \
-            selection. Use Import file if Open/Share is unavailable."
-            .to_owned(),
+        L::ProtonSetupHelp => proton_setup_help("Android"),
         L::SetUpWindscribe => "Set up Windscribe".to_owned(),
         L::WindscribeSetup => "Windscribe setup".to_owned(),
         L::WindscribeSetupHelp => "Paid Windscribe account required: Pro includes all locations; \

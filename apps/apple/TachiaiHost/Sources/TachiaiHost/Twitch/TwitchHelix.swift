@@ -4,8 +4,8 @@ import TachiaiCore
 enum TwitchHelixRefusal: Error {
     /// The account gave no token.
     case access(TwitchAccessRefusal)
-    /// Twitch did not answer.
-    case unanswered
+    /// Twitch did not answer, with how the connection failed, if it did.
+    case unanswered(TransportRecord?)
     /// The read was cancelled while it waited to be repeated.
     case cancelled
     /// The core's reading of Twitch's answer, with when to try again.
@@ -36,7 +36,7 @@ struct TwitchHelix: Sendable {
                     TwitchRequest(
                         api: .helix, url: url, body: nil, headers: headers,
                         answerBytes: Int(twitchHelixLimits().responseBytes)))
-            } catch { throw .unanswered }
+            } catch { throw .unanswered(error.transport) }
             let now = wallMs()
             let plan = twitchHelixStatusPlan(
                 operation: twitchHelixOperation(query: query), status: answer.status,

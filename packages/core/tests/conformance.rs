@@ -456,6 +456,7 @@ functions! {
     media_response_admission(check);
     media_attempt_outcome(failure, http_status, bytes_loaded);
     playback_limits();
+    feed_preparation_ms(provider);
     restart_relay_text(line);
     restart_relay_limits();
     restart_message_shown(now_ms, drawn_at_ms, ready_at_ms);
@@ -479,6 +480,7 @@ functions! {
     // Feed failure mapping and recovery evidence (#1498).
     authorization_lost_reason(provider);
     abema_bootstrap_feed_failure(input);
+    abema_helper_failure_input(phase, http_status, failure, start_at_epoch_seconds);
     abema_helper_state(status);
     media_failure_replaces_fatal_evidence(http_status, transport);
     playback_intent_holds_recovery(intent);
@@ -870,11 +872,15 @@ functions! {
     abema_timeline_sheet_url(prefix, index);
     abema_timeline_sprite_allowed(prefix, url);
     abema_declared_media_verdict(url, manifest);
+    abema_hls_request_verdict(url, playlist);
     abema_license_allowed(url, method, binding, media_token);
     abema_license_request_admissible(url, method);
     abema_media_source_verdict(url, source, media_token);
     abema_replay_source_bound(url, advertised, episode_id, media_token, manifest_query);
     abema_replay_stream_allowed(stream);
+    abema_replay_delivery_argument(playable);
+    abema_replay_stream_delivery(stream, playable);
+    abema_replay_delivery_source_bound(delivery, url, advertised, episode_id, media_token, manifest_query);
     abema_approval_policy();
     abema_approval_region_reply(status, allow_origins);
     abema_approval_region_request_allowed(url, header_names, origins);
@@ -971,6 +977,7 @@ functions! {
     abema_bootstrap_slot(body_text, channel_id, slot_id, continuous, account, now_ms) -> Result;
     abema_bootstrap_program(body_text, episode_id, configured, now_ms) -> Result;
     abema_bootstrap_episode_source(url, episode_id, media_token);
+    abema_bootstrap_delivery_episode_source(delivery, url, episode_id, media_token);
     abema_bootstrap_channel_source(url, channel_id, media_token, modern, device_type_id);
     abema_bootstrap_slot_source(url, slot_id, media_token);
     abema_bootstrap_limits();
@@ -980,6 +987,8 @@ functions! {
     abema_identity_valid(kind, id);
     abema_title_valid(text, kind);
     abema_bootstrap_csp(run);
+    abema_bootstrap_page_url();
+    abema_free_window_open(expires_at_ms, prepared_at_ms, now_ms);
     abema_device_type_id_valid(value);
     abema_modern_channels_url(division, device_type_id);
     abema_bootstrap_program_url(episode_id);
@@ -1005,6 +1014,8 @@ functions! {
     abema_metadata_operation_rules(operation);
     abema_metadata_refusal(operation, failure);
     abema_metadata_csp(scope);
+    abema_injected_scripts_csp(policy);
+    abema_metadata_route_purpose(operation);
     abema_metadata_request(scope, url, main_frame, method);
     abema_metadata_admission_start(scope);
     abema_metadata_admit(scope, state, url, main_frame, method, preflight);
@@ -1081,6 +1092,7 @@ functions! {
     abema_channel_search(channels, search);
     abema_channel_status_plan(status, retry_at_ms, now_wall_ms);
     abema_metadata_read_failure(read, http_status);
+    abema_metadata_category_failure(read, category);
     twitch_access_token_valid(token);
     access_probe_target_allowed(endpoint, url);
     access_probe_request_allowed(endpoint, url, client_id, token, body_bytes, inspect_twitch_errors, blank_twitch_client_header);

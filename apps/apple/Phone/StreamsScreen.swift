@@ -8,7 +8,7 @@ enum Page: Hashable {
     /// An import's preview, on the Routes page.
     case routePreview(UUID)
     case providers
-    /// The open Twitch instance's page: 0, and one more for each listing that
+    /// The open provider instance's page: 0, and one more for each listing that
     /// was opened from another.
     case provider(step: Int)
     case licenses
@@ -20,9 +20,16 @@ enum Page: Hashable {
 struct StreamsScreen: View {
     private static let providers: ProviderPages = {
         #if DEBUG
-        if Viewing.testAccounts != nil || Viewing.test != nil { return .test() }
+        if Viewing.testAccounts != nil || Viewing.test != nil {
+            return .test(helper: .bundled, pages: AbemaWebPages())
+        }
         #endif
-        let pages = ProviderPages(records: records, routes: routes, background: .phone)
+        let pages = ProviderPages(
+            records: records, routes: routes,
+            abema: AbemaParts(
+                helper: .bundled, pages: AbemaWebPages(), connection: AbemaConnection(),
+                directory: .cachesDirectory.appending(path: "abema")),
+            background: .phone)
         if UIDevice.current.userInterfaceIdiom == .pad { pages.routes.platform = .ipad }
         return pages
     }()
@@ -185,7 +192,7 @@ struct StreamsScreen: View {
     }
 
     private func steps(_ page: ProviderPage, _ step: Int) -> some View {
-        TwitchPage(page: page, step: step, importing: { pages.append(.routes) }) { pages = [.providers] }
+        ProviderInstancePage(page: page, step: step, importing: { pages.append(.routes) }) { pages = [.providers] }
             .onDisappear {
                 // Another step may be in front of this one.
                 if provider === page, pages.contains(.provider(step: 0)) { return }
@@ -243,7 +250,11 @@ struct StreamsScreen: View {
                 .disabled(!picker.setupReady)
             Spacer(minLength: 0)
             ActionButton(title: pickerText(line: .watch).render()) {
-                if let chosen = picker.chosen { watch(.chosen(chosen, access: Self.providers.accounts, routes: Self.routes)) }
+                if let chosen = picker.chosen {
+                    watch(
+                        .chosen(
+                            chosen, access: Self.providers.accounts, abema: Self.providers.abemaPlayback(), routes: Self.routes))
+                }
             }
             .disabled(!picker.watch)
         }

@@ -16,6 +16,9 @@
 		7A1C5E0940D3B82F96E4A701 /* TachiaiCore in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1C5E0940D3B82F96E4A702 /* TachiaiCore */; };
 		7A1C5E0940D3B82F96E4A703 /* TachiaiHost in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1C5E0940D3B82F96E4A704 /* TachiaiHost */; };
 		7A1C5E0940D3B82F96E4A705 /* TachiaiTextVectors in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1C5E0940D3B82F96E4A706 /* TachiaiTextVectors */; };
+		7A1C5E0940D3B82F96E4A721 /* metadata-runtime.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */; };
+		7A1C5E0940D3B82F96E4A723 /* metadata-runtime-initialize.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */; };
+		7A1C5E0940D3B82F96E4A725 /* native-bootstrap.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */; };
 		7A1C5E0940D3B82F96E4B003 /* Routebridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */; };
 		7A1C5E0940D3B82F96E4B004 /* Routebridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */; platformFilter = ios; };
 		7A1C5E0940D3B82F96E4B005 /* routebridge-licenses in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B002 /* routebridge-licenses */; };
@@ -48,6 +51,9 @@
 		FA3E97F8404C3275F4AADF37 /* Tachiai-tvOS-UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Tachiai-tvOS-UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A9FBDD179A3ECDDA4AB2C410 /* tachiai-core-licenses */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "tachiai-core-licenses"; path = "apple/licenses/tachiai-core-licenses"; sourceTree = "<group>"; };
 		7A1C5E0940D3B82F96E4A711 /* TachiaiHostTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TachiaiHostTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "metadata-runtime.js"; path = "../android/app/src/main/assets/abema/metadata-runtime.js"; sourceTree = SOURCE_ROOT; };
+		7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "metadata-runtime-initialize.js"; path = "../android/app/src/main/assets/abema/metadata-runtime-initialize.js"; sourceTree = SOURCE_ROOT; };
+		7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "native-bootstrap.js"; path = "../android/app/src/main/assets/abema/native-bootstrap.js"; sourceTree = SOURCE_ROOT; };
 		7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Routebridge.xcframework; sourceTree = "<group>"; };
 		7A1C5E0940D3B82F96E4B002 /* routebridge-licenses */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "routebridge-licenses"; path = "licenses/routebridge-licenses"; sourceTree = "<group>"; };
 		1637A0B1C2D3E4F506172802 /* replay.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; name = replay.mp4; path = TestMedia/replay.mp4; sourceTree = "<group>"; };
@@ -137,6 +143,9 @@
 				5B0D9E7A41C62F83D7A1E094 /* Phone */,
 				7A1C5E0940D3B82F96E4B007 /* RouteBridge */,
 				C6DB1B1DC596061DE1DE693B /* Core */,
+				7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */,
+				7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */,
+				7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */,
 				7A1C5E0940D3B82F96E4B006 /* Routes */,
 				AD38731C9FBEE7D949081D28 /* UITests */,
 				1637A0B1C2D3E4F506172802 /* replay.mp4 */,
@@ -336,6 +345,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				80204EAC3CEBD66BFB921A6A /* tachiai-core-licenses in Resources */,
+				7A1C5E0940D3B82F96E4A721 /* metadata-runtime.js in Resources */,
+				7A1C5E0940D3B82F96E4A723 /* metadata-runtime-initialize.js in Resources */,
+				7A1C5E0940D3B82F96E4A725 /* native-bootstrap.js in Resources */,
 				7A1C5E0940D3B82F96E4B005 /* routebridge-licenses in Resources */,
 				1637A0B1C2D3E4F506172801 /* replay.mp4 in Resources */,
 				1637A0B1C2D3E4F506172803 /* live.m3u8 in Resources */,

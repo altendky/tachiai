@@ -5,11 +5,11 @@ SwiftUI applications for iPhone/iPad (`Tachiai-iOS`) and Apple TV
 slices ([#1607](https://github.com/altendky/tachiai/issues/1607)) with Android's
 UX and iOS's own controls
 ([UX-030](../../docs/src/project/ux-variations.md)). So far it has the streams
-screen, the Routes page, the Providers page, a Twitch provider's page, the
-viewer and the Open-source licenses pages. ABEMA's row and Add ABEMA instance in
-Providers are disabled until its page exists. The Apple TV app has no product
-screens: its single screen is a build and loading check, not the common Tachiai
-UX.
+screen, the Routes page, the Providers page, a Twitch and an ABEMA provider's
+page, the viewer and the Open-source licenses pages. Of ABEMA's streams, episodes
+can be watched; channels and broadcasts can only be found and added. The Apple TV
+app has no product screens: its single screen is a build and loading check, not
+the common Tachiai UX.
 
 | Part | Contents |
 | --- | --- |
@@ -84,7 +84,7 @@ keeps the records.
 `TachiaiHost/Sources/TachiaiHost/Streams/` finds the account's streams and keeps
 the configured ones. The core's session (`findStreamsNext`) decides what is
 read, kept and shown; `StreamManagement` hosts it for the page.
-`TwitchListings` reads its lists: Following, Live channels, a search, a
+`TwitchListings` (a `StreamCatalog`) reads its lists: Following, Live channels, a search, a
 channel's videos and Continue watching, which is offered only after Twitch
 refused a made-up token and answered the account's own.
 
@@ -116,6 +116,29 @@ page or chooses Validate or a notice's Retry. The background time a refresh runs
 `-test-accounts <path>`: a UI test then connects, adds streams and watches the
 replay at that path without reaching a provider.
 
+## ABEMA
+
+`TachiaiHost/Sources/TachiaiHost/Abema/` reads ABEMA as a guest, through
+Android's [metadata runtime](../../docs/src/project/abema-metadata-runtime.md):
+the project takes `metadata-runtime.js` and the script that starts it from the
+Android app's assets.
+
+| Type | What it does |
+| --- | --- |
+| `AbemaListings` | What the provider page lists (`Streams/`): channels, their programs, the schedule, a search, a series' episodes in their groups, links and titles |
+| `AbemaGuests`, `AbemaRun` | One read: a page, its guest, and the core's requests and answers. The page ends with the read |
+| `AbemaBundles` | ABEMA's public code, kept in the caches and used only when its SHA-256 is the one the core knows |
+| `AbemaEpisodes` | Prepares an episode for playback, in a page of its own with Android's `native-bootstrap.js` |
+| `AbemaWebPage` (`Phone/`) | The page: a `WKWebView` that shows and keeps nothing, loads no script and starts its own once its policy applies |
+
+A finished broadcast's length is read once and saved with its stream, as on
+Android. Nothing of a guest is logged or stored.
+
+In Debug builds, `TestPages.swift` also stands in for ABEMA under
+`-test-accounts`: a UI test opens a series' episodes and prepares one through
+the real web view and page scripts, with made-up code and answers inside the
+page.
+
 ## Routes
 
 `TachiaiHost/Sources/TachiaiHost/Routes/` imports, saves and runs the app's own
@@ -131,7 +154,7 @@ the device's VPN.
 | `RouteEngineOwner`, `OpenRoute` | The started routes, with at most one WireGuard engine for a pair of keys, and one use of a route until it is closed |
 | `RouteBridge` | What the native bridge does; `NativeRoutes` in `RouteBridge/` is the Go one |
 | `ProviderRoutes`, `RouteClaim` | The routes a provider's instances name, and one operation's claim on the route it uses |
-| `RoutedTwitch`, `RoutedFiles` | Twitch's requests and preview pictures on their provider's route |
+| `RoutedTwitch`, `RoutedFiles` | Twitch's requests and preview pictures on their provider's route. `AbemaGuests`, `AbemaListings` and `AbemaPlayback` take ABEMA's themselves |
 | `ViewerRoutes` | Tries each provider's routes before the viewer opens and carries out the core's route engine while it plays; `Playback/WatchRoutes.swift` moves the feeds |
 
 A started route is a proxy on the loopback interface with its own credentials
@@ -158,6 +181,7 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | --- | --- |
 | `FeedPlayer`, `FeedSession` | One feed's player, and the feed from its source to its player. Readings may arrive later than they are asked for, so a web view can be a player too. `AVFeedPlayer` is AVPlayer's |
 | `TwitchPlayback` | Resolves a chosen Twitch stream to its media address |
+| `AbemaPlayback` | Prepares a chosen ABEMA episode and gives its gateway, and says whether it is still free |
 | `LiveGateway` | In `Gateway/`: the server inside the app that AVPlayer plays a feed from (see below) |
 | `Watch` | The feeds from Watch until playback stops |
 | `FeedTransport` | Plays, pauses and moves the prepared feeds: skips, Live, Start over, Back to live and Timing's adjustments |
@@ -167,11 +191,11 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | `WatchedPositions` | Where each replay was left, to resume there |
 | `ViewingMemory` | Where both are kept: the app's `RecordStore` |
 | `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`, its Timing and Status panels in `ViewerTiming.swift` and `ViewerStatusPanel.swift`. `Phone/ViewerScreen.swift` measures and draws it |
-| `ScrubPreviewLoader` | The pictures shown while scrubbing a replay, from a `ScrubPreviewSource` such as `TwitchScrubPreviews` |
+| `ScrubPreviewLoader` | The pictures shown while scrubbing a replay, from a `ScrubPreviewSource`: `TwitchScrubPreviews` or `AbemaScrubPreviews` |
 
 Watch opens the viewer with the streams screen's `ChosenStreams` and the
-`TwitchAccounts` that give a connected account's token. There is no playback
-without an account.
+`TwitchAccounts` that give a connected account's token. Twitch is not played
+without an account; ABEMA's free episodes are played as a guest.
 
 A feed is played through a `LiveGateway`, one for each feed, because
 AVPlayer gives the app no say in its requests. The gateway makes them after the
@@ -180,8 +204,13 @@ memory for rewinding, and serves both to AVPlayer. It listens on 127.0.0.1 only,
 random port and under a random path that only AVPlayer is given, and
 `Phone-Info.plist` allows AVPlayer to load from it over HTTP
 (`NSAllowsLocalNetworking`). It writes nothing to storage. Twitch streams with a
-key are refused; another provider's gateway can be allowed AES-128 keys, which
-only pass through memory (`HlsKeys`).
+key are refused.
+
+An ABEMA episode is played through a gateway too. Its AES-128 keys only pass
+through memory (`HlsKeys`). ABEMA's own code chooses an episode's stream, only
+among those AVPlayer plays; any other choice ends the preparation. Its playlists,
+segments and keys must all be on the host of the chosen playlist
+(`abema_hls_request_verdict`).
 
 AVPlayer names none of a live playlist's segments, so the times marked in a live
 feed cannot be found again in a later viewer: the offset in seconds applies

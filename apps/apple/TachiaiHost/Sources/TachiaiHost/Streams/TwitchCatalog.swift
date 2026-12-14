@@ -1,12 +1,6 @@
 import Foundation
 import TachiaiCore
 
-/// Why a catalog request gave nothing, as the streams session reads it.
-struct CatalogRefusal: Error, Equatable {
-    let failure: CatalogPageFailure
-    var retryAtMs: Int64?
-}
-
 /// What one Twitch account's catalog answers: a link's or configured stream's
 /// metadata, and which channels are live (Android's `TwitchProviderCatalog`
 /// and `TwitchLocalVideoImportCatalog`). `TwitchListings` lists its streams.

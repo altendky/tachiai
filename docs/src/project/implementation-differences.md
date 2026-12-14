@@ -477,7 +477,10 @@ A Twitch replay goes through the gateway too, which keeps none of it
 ([#1623](https://github.com/altendky/tachiai/issues/1623)). As on Android, it
 may be requested only from Twitch's media hosts and the storage directories its
 own playlists named (`twitch_replay_places`,
-[#1658](https://github.com/altendky/tachiai/issues/1658)).
+[#1658](https://github.com/altendky/tachiai/issues/1658)). Twitch is reported
+to have used byte ranges for recordings of about September 2020, which the
+gateway would refuse and Media3 can read
+([#1682](https://github.com/altendky/tachiai/issues/1682)).
 
 Losing the device's audio is an audio session
 interruption, where Android loses audio focus. AirPlay takes the whole screen,

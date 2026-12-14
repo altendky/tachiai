@@ -400,8 +400,11 @@ public final class Watch {
         feed.rejoins = false
         waiting = nil
         transport.set(nil, for: side)
-        let closed = feed.session?.close() ?? true
-        feed.closing = feed.session?.routeClosed
+        var closed = true
+        if let session = feed.session {
+            closed = session.close()
+            feed.closing = session.routeClosed
+        }
         feed.session = nil
         if !byRoutes {
             routes?.failed(

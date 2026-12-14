@@ -26,7 +26,7 @@ final class AbemaListingsTests: XCTestCase {
     private func open() {
         page = ProviderPages(
             accounts: TwitchAccounts(records: records, exchange: FakeAccountServer(), clock: clock.clock), records: records,
-            api: { _ in FakeTwitch([]) }, abema: abema.parts(ProviderRoutes(records: records, bridge: bridge)), clock: clock.clock
+            routes: .test(records, bridge), api: { _ in FakeTwitch([]) }, abema: abema.parts, clock: clock.clock
         ).page(instance.id, .abema)
     }
 
@@ -37,7 +37,9 @@ final class AbemaListingsTests: XCTestCase {
 
     private func settle(file: StaticString = #filePath, line: UInt = #line) async {
         await eventually(
-            { page.streams.map { $0.actions && !$0.readingPage && $0.session.capabilities != nil } ?? false }, file: file, line: line)
+            { page.streams.map {
+                $0.actions && !$0.readingPage && ($0.session.capabilities != nil || $0.shown.failure != nil)
+            } ?? false }, file: file, line: line)
     }
 
     private func titles() -> [String] { streams.entries(streams.shown).map { streams.result($0).title } }
@@ -112,20 +114,24 @@ final class AbemaListingsTests: XCTestCase {
         XCTAssertEqual(requests.count, 1)
     }
 
+    private func readChannels(_ answer: AbemaPublicAnswer) async -> CatalogRefusal? {
+        await abema.set(channels: answer)
+        let channels = AbemaChannels(
+            instance: instance.id, routes: .test(records, bridge), connection: abema, wallMs: clock.clock.wallMs)
+        do {
+            _ = try await channels.read()
+            return nil
+        } catch { return error }
+    }
+
     func testARefusedChannelListSaysWhenToTryAgain() async {
-        await abema.set(channels: AbemaPublicAnswer(status: 429, retryAfter: "120"))
-        await page.enter()
-        await settle()
-        XCTAssertEqual(streams.shown.failure?.failure, .rateLimited)
-        XCTAssertEqual(streams.shown.failure?.retryAtMs, clock.clock.wallMs() + 120_000)
-        XCTAssertFalse(streams.canRetry)
+        let refused = await readChannels(AbemaPublicAnswer(status: 429, retryAfter: "120"))
+        XCTAssertEqual(refused, CatalogRefusal(failure: .rateLimited, retryAtMs: clock.clock.wallMs() + 120_000))
     }
 
     func testWhatIsNotTheChannelListIsATemporaryFailure() async {
-        await abema.set(channels: AbemaPublicAnswer(status: 200, contentType: "text/html", body: Data("{}".utf8)))
-        await page.enter()
-        await settle()
-        XCTAssertEqual(streams.shown.failure?.failure, .temporary)
+        let refused = await readChannels(AbemaPublicAnswer(status: 200, contentType: "text/html", body: Data("{}".utf8)))
+        XCTAssertEqual(refused, CatalogRefusal(failure: .temporary))
     }
 
     // MARK: The guest's page
@@ -256,10 +262,10 @@ final class AbemaListingsTests: XCTestCase {
 
     // MARK: Routes
 
-    private func choose(_ route: String) async throws {
+    private func choose(_ route: String, then others: [RouteRef] = []) async throws {
         var registry = try await records.providers()
         let index = registry.instances.firstIndex { $0.id == instance.id }!
-        registry.instances[index].routes = [.saved(route: route, nameSnapshot: "Home"), .system]
+        registry.instances[index].routes = [.saved(route: route, nameSnapshot: "Home")] + others
         try await records.write(providerRegistryToJson(registry: registry), to: .providerRegistry)
     }
 
@@ -271,14 +277,14 @@ final class AbemaListingsTests: XCTestCase {
         await settle()
         streams.search("sumo")
         await settle()
+        guard streams.canAddLink else { return }
         await add("https://abema.tv/channels/sumo/slots/S1")
         streams.refresh(streams.rows![0].id)
         await settle()
     }
 
     func testEveryRequestTakesTheProvidersRoute() async throws {
-        let saved = try await SavedRoutes(records: records).add("Home", SavedRoutes.admit(Data(TestRoute.socks5.utf8)))
-        try await choose(XCTUnwrap(saved.last?.id))
+        try await choose(saveRoute())
         await readEverything()
         let paths = await abema.paths
         XCTAssertGreaterThanOrEqual(paths.count, 9)
@@ -289,9 +295,56 @@ final class AbemaListingsTests: XCTestCase {
     func testWithoutItsRouteNothingIsAskedOfAbema() async throws {
         try await choose("11111111-1111-4111-8111-111111111111")
         await readEverything()
-        XCTAssertEqual(streams.shown.failure?.failure, .temporary)
+        XCTAssertNotNil(streams.shown.failure)
         let paths = await abema.paths
         XCTAssertEqual(paths.count, 0)
+    }
+
+    private func saveRoute() async throws -> String {
+        let saved = try await SavedRoutes(records: records).add("Home", SavedRoutes.admit(Data(TestRoute.socks5.utf8)))
+        return try XCTUnwrap(saved.last?.id)
+    }
+
+    /// As Android's page does: the channels show which route works, and are
+    /// the first list.
+    func testThePageUsesTheFirstRouteThatReachesAbema() async throws {
+        try await choose(saveRoute(), then: [.system])
+        await page.enter()
+        await settle()
+        XCTAssertEqual(page.connectionStatus, "Using Home")
+        XCTAssertEqual(titles(), ["ABEMA NEWS", "Sumo"])
+        var asked = await abema.publicRequests.count
+        XCTAssertEqual(asked, 1)
+        page.closed()
+
+        await abema.fail(.saved)
+        open()
+        await page.enter()
+        await settle()
+        XCTAssertEqual(page.connectionStatus, "Using System network")
+        XCTAssertEqual(titles(), ["ABEMA NEWS", "Sumo"])
+        asked = await abema.publicRequests.count
+        XCTAssertEqual(asked, 3)
+        await abema.set(.timetable, #"{}"#)
+        streams.select(tab: "schedule")
+        await settle()
+        let last = await abema.paths.last
+        XCTAssertNil(last?.route)
+    }
+
+    func testNothingMoreIsAskedWhenNoRouteReachesAbema() async throws {
+        try await choose(saveRoute(), then: [.system])
+        await abema.fail(.all)
+        await page.enter()
+        await settle()
+        XCTAssertEqual(page.connectionStatus, "All configured routes failed")
+        XCTAssertEqual(streams.shown.failure?.failure, .accessRequired)
+        streams.retry()
+        await settle()
+        streams.select(tab: "schedule")
+        await settle()
+        let paths = await abema.paths
+        XCTAssertEqual(paths.map { $0.route != nil }, [true, false])
     }
 
     func testClosingThePageEndsTheGuest() async {

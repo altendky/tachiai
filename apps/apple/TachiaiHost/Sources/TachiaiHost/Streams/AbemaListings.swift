@@ -28,14 +28,15 @@ actor AbemaListings: StreamCatalog {
     nonisolated let help = SettingsLine.abemaCatalogHelp
 
     private let guests: AbemaGuests
-    private let connection: any AbemaConnecting
-    private let wallMs: @Sendable () -> Int64
+    private let channels: AbemaChannels
+    /// No route of the provider works.
+    private let refused: Bool
     private var continuation: Continuation?
 
-    init(guests: AbemaGuests, connection: any AbemaConnecting, wallMs: @escaping @Sendable () -> Int64) {
+    init(guests: AbemaGuests, channels: AbemaChannels, refused: Bool) {
         self.guests = guests
-        self.connection = connection
-        self.wallMs = wallMs
+        self.channels = channels
+        self.refused = refused
     }
 
     /// Everything but the account's own lists, which need a sign-in.
@@ -61,6 +62,8 @@ actor AbemaListings: StreamCatalog {
             guard let previous, previous.handle == cursor, previous.query == query else { throw CatalogRefusal(failure: .invalidInput) }
             step = previous.step
         }
+        let started = await channels.take()
+        try allowed(.accessRequired)
         if let parent = query.parent {
             if parent.kind == "channel", parent.intent == CatalogEntryIntent.channel.key { return try await schedule(query, step) }
             if abemaSeriesParent(resource: parent) != nil { return try await series(parent, query, step) }
@@ -72,7 +75,7 @@ actor AbemaListings: StreamCatalog {
         if let refused = abemaChannelBrowseRefusal(collectionId: query.collection, parent: query.parent != nil) {
             throw CatalogRefusal(failure: refused)
         }
-        return try await channels(query, step)
+        return try await channels(query, step, started)
     }
 
     private func page(
@@ -83,9 +86,17 @@ actor AbemaListings: StreamCatalog {
         return ListingPage(entries: entries, nextCursor: continuation?.handle, groups: groups, group: group)
     }
 
-    private func channels(_ query: FindStreamsQuery, _ step: Step?) async throws(CatalogRefusal) -> ListingPage {
+    private func channels(
+        _ query: FindStreamsQuery, _ step: Step?, _ started: [AbemaChannel]?
+    ) async throws(CatalogRefusal) -> ListingPage {
         let (all, from): ([FindStreamsEntry], Int32)
-        if case .channels(let read, let next)? = step { (all, from) = (read, next) } else { (all, from) = (try await channels(), 0) }
+        if case .channels(let read, let next)? = step {
+            (all, from) = (read, next)
+        } else if let started {
+            (all, from) = (started.map(Self.entry), 0)
+        } else {
+            (all, from) = (try await channelList(), 0)
+        }
         guard let page = abemaChannelPage(offset: from, total: Int32(all.count)) else { throw CatalogRefusal(failure: .temporary) }
         return self.page(Array(all[Int(from)..<Int(page.end)]), query, next: page.more ? .channels(all, from: page.end) : nil)
     }
@@ -191,7 +202,8 @@ actor AbemaListings: StreamCatalog {
         case .metadata:
             let imported = isChannel == true ? named?.key.identity : nil
             guard let id = abemaChannelLookupId(input: link, importedChannelId: imported) else { break }
-            guard let found = try await channels().first(where: { $0.key.identity == id }) ?? named else {
+            _ = await channels.take()
+            guard let found = try await channelList().first(where: { $0.key.identity == id }) ?? named else {
                 throw CatalogRefusal(failure: .notFound)
             }
             return found
@@ -201,6 +213,7 @@ actor AbemaListings: StreamCatalog {
     }
 
     func refresh(_ key: CatalogResourceKey) async throws(CatalogRefusal) -> FindStreamsEntry {
+        _ = await channels.take()
         switch pickerPlayback(resource: key) {
         case .abemaEpisode:
             let id = key.identity
@@ -213,7 +226,7 @@ actor AbemaListings: StreamCatalog {
                 try abemaSlotTitle(bodyText: $0, channelId: slot.channelId, slotId: slot.slotId)
             }
         case .abemaChannel:
-            guard let found = try await channels().first(where: { $0.key == key }) else { throw CatalogRefusal(failure: .notFound) }
+            guard let found = try await channelList().first(where: { $0.key == key }) else { throw CatalogRefusal(failure: .notFound) }
             return found
         default: throw CatalogRefusal(failure: .notVerified)
         }
@@ -223,6 +236,7 @@ actor AbemaListings: StreamCatalog {
         _ key: CatalogResourceKey, _ scope: AbemaMetadataScope, _ request: AbemaRequest,
         _ title: @escaping @Sendable (String) throws -> String
     ) async throws(CatalogRefusal) -> FindStreamsEntry {
+        try allowed(.temporary)
         do {
             return Self.entry(key, title: try await guests.read(scope) { try await $0.get(request, title) })
         } catch {
@@ -233,6 +247,7 @@ actor AbemaListings: StreamCatalog {
     // MARK: Replay lengths
 
     func replayLengths(_ keys: [CatalogResourceKey]) async throws(CatalogRefusal) -> [ReplayLength] {
+        try allowed(.temporary)
         guard var runs = abemaReplayLengthRunsStart(resources: keys) else { throw CatalogRefusal(failure: .invalidInput) }
         var refusal: CatalogRefusal?
         while true {
@@ -256,29 +271,14 @@ actor AbemaListings: StreamCatalog {
 
     // MARK: The channel list
 
-    /// ABEMA's public channel list, which needs no guest.
-    private func channels() async throws(CatalogRefusal) -> [FindStreamsEntry] {
-        do {
-            let limits = abemaRequestLimits()
-            let request = AbemaPublicRequest(
-                url: abemaRequestUrl(request: .channels) ?? "", accept: "application/json", timeoutMs: Int64(limits.readMs),
-                budgetMs: Int64(playbackLimits().catalogRequestMs), answerBytes: Int(abemaResponseLimits().responseBytes))
-            let answer = try await guests.routes.through(guests.instance, for: .abemaCatalog) { [connection] path in
-                try await connection.get(request, through: path)
-            }
-            let now = wallMs()
-            let retryAtMs = answer.status == 429 ? abemaRetryAtMs(retryAfter: answer.retryAfter, nowWallMs: now) : nil
-            if case .failed(let failure, let retryAtMs) = abemaChannelStatusPlan(
-                status: answer.status, retryAtMs: retryAtMs, nowWallMs: now)
-            {
-                throw CatalogRefusal(failure: failure, retryAtMs: retryAtMs)
-            }
-            guard abemaJsonContentType(value: answer.contentType), let body = answer.body.flatMap({ String(data: $0, encoding: .utf8) })
-            else { throw CatalogRefusal(failure: .temporary) }
-            return try abemaChannels(bodyText: body).map { Self.entry("channel", $0.id, .channel, title: $0.name) }
-        } catch {
-            throw error as? CatalogRefusal ?? CatalogRefusal(failure: .temporary)
-        }
+    private func channelList() async throws(CatalogRefusal) -> [FindStreamsEntry] {
+        try allowed(.accessRequired)
+        return try await channels.read().map(Self.entry)
+    }
+
+    /// Nothing is asked of ABEMA while no route works.
+    private func allowed(_ failure: CatalogPageFailure) throws(CatalogRefusal) {
+        if refused { throw CatalogRefusal(failure: failure) }
     }
 
     // MARK: Entries
@@ -295,6 +295,10 @@ actor AbemaListings: StreamCatalog {
 
     private static func slot(_ channel: String, _ slot: String, title: String, seconds: Int64?) -> FindStreamsEntry {
         entry("slot", "\(channel)/\(slot)", .broadcast, title: title, seconds: seconds)
+    }
+
+    private static func entry(_ channel: AbemaChannel) -> FindStreamsEntry {
+        entry("channel", channel.id, .channel, title: channel.name)
     }
 
     private static func entry(_ link: PublicLinkEntry) -> FindStreamsEntry? {

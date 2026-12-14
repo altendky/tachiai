@@ -26,7 +26,7 @@ final class AbemaEpisodesTests: XCTestCase {
     private func prepare(
         _ page: FakeEpisodePage, _ episode: String = episode, clock: FakeClock = FakeClock()
     ) async throws -> AbemaEpisodeSource {
-        try await AbemaEpisodes(helper: FakeAbema().parts(.unused).helper, code: FakeAbema(), pages: page, clock: clock.clock)
+        try await AbemaEpisodes(helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, clock: clock.clock)
             .source(episode, through: .system)
     }
 
@@ -135,7 +135,7 @@ final class AbemaEpisodesTests: XCTestCase {
         let still = FakeClock().clock
         let clock = AccountClock(
             monotonicMs: still.monotonicMs, wallMs: still.wallMs, sleep: { _ in try await Task.sleep(for: .milliseconds(1)) })
-        let episodes = AbemaEpisodes(helper: FakeAbema().parts(.unused).helper, code: FakeAbema(), pages: page, clock: clock)
+        let episodes = AbemaEpisodes(helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, clock: clock)
         let episode = Self.episode
         let preparation = Task.detached { try await episodes.source(episode, through: .system) as AbemaEpisodeSource }
         await eventually { await page.asked.contains("reply") }
@@ -157,9 +157,8 @@ final class AbemaEpisodesTests: XCTestCase {
 
     private func playback(_ page: FakeEpisodePage, _ clock: FakeClock = FakeClock()) -> AbemaPlayback {
         let abema = FakeAbema()
-        let routes = ProviderRoutes(records: records, bridge: bridge)
-        return AbemaParts(helper: abema.parts(routes).helper, code: abema, pages: page, connection: abema, routes: routes)
-            .playback(clock.clock)
+        return AbemaParts(helper: abema.parts.helper, code: abema, pages: page, connection: abema)
+            .playback(.test(records, bridge), clock.clock)
     }
 
     private static func stream(_ kind: String, _ identity: String, _ intent: String, _ playback: PickerPlayback) -> ChosenStream {

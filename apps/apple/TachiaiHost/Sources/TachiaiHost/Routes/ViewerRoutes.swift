@@ -46,8 +46,12 @@ public final class ViewerRoutes {
     private var announced: Set<String> = []
     /// The route each instance is tried on.
     private var trying: [String: RouteCandidate] = [:]
+    /// The last one each instance was tried on.
+    private var tried: [String: RouteCandidate] = [:]
     /// How each startup scope ended, and who waits for that.
     private var outcomes: [Int64: ScopeOutcome] = [:]
+    /// A page's own walk, in place of the usual one.
+    private var walk: [WalkMode]?
     private var waiting: CheckedContinuation<Void, Never>?
     /// Shows what the startup does.
     private var status: ((String) -> Void)?
@@ -64,10 +68,6 @@ public final class ViewerRoutes {
         _ streams: ChosenStreams, routes: ProviderRoutes, nowMs: @escaping () -> Int64,
         log: @escaping @Sendable (String) -> Void, attempt: @escaping Attempt
     ) {
-        self.routes = routes
-        self.attempt = attempt
-        self.nowMs = nowMs
-        self.log = log
         var instances: [(id: String, service: RouteService)] = []
         var slots: [FeedSide: RouteFeedSlot] = [:]
         for side in FeedSide.both {
@@ -76,8 +76,27 @@ public final class ViewerRoutes {
             slots[side] = RouteFeedSlot(feed: side == .a ? 1 : 2, instanceId: stream.instance, service: service)
             if !instances.contains(where: { $0.id == stream.instance }) { instances.append((stream.instance, service)) }
         }
+        self.routes = routes
+        self.attempt = attempt
+        self.nowMs = nowMs
+        self.log = log
         self.instances = instances
         self.slots = slots
+    }
+
+    /// For the page of one instance, which plays nothing. It asks either
+    /// provider on each route.
+    init(
+        page instance: String, service: RouteService, routes: ProviderRoutes, nowMs: @escaping () -> Int64,
+        attempt: @escaping Attempt
+    ) {
+        self.routes = routes
+        self.attempt = attempt
+        self.nowMs = nowMs
+        log = RouteLog.write
+        instances = [(instance, service)]
+        slots = [:]
+        walk = [.readOnly]
     }
 
     // MARK: Before playback
@@ -94,9 +113,13 @@ public final class ViewerRoutes {
             var events: [RouteEvent] = []
             if case .snapshot = read { events.append(.settingsObserved(read: read)) }
             events.append(.scopeOpened(scope: scope, instanceId: instance.id, service: instance.service, deadlineMs: nil, skip: []))
-            // ABEMA is not asked: its first route is held.
-            events.append(.scopeWalk(scope: scope, mode: instance.service == .twitch ? .readOnly : .holdFirst, read: read))
             apply(events)
+            // ABEMA is not asked: its first route is held.
+            for mode in walk ?? [instance.service == .twitch ? .readOnly : .holdFirst] {
+                // What a kept route is asked replaces that it was kept.
+                if case .heldForMutation? = outcomes[scope] { outcomes[scope] = nil }
+                apply([.scopeWalk(scope: scope, mode: mode, read: read)])
+            }
             await withTaskCancellationHandler {
                 while outcomes[scope] == nil, !stopped, engine?.scopes.contains(where: { $0.scope == scope && $0.stopped == nil }) == true {
                     await withCheckedContinuation { waiting = $0 }
@@ -108,6 +131,23 @@ public final class ViewerRoutes {
         status = nil
         if Task.isCancelled { stop() }
         return !stopped
+    }
+
+    /// The route a page's requests use, once `prepare` ended: the one that
+    /// answered, else the last one tried.
+    var route: RouteCandidate? { instances.first.flatMap { found($0.id) } }
+
+    /// The provider answered on it for the account.
+    var admitted: Bool { if case .ready? = outcomes[1] { true } else { false } }
+
+    /// No route gave an answer that lets the page go on.
+    var failed: Bool { if case .failed? = outcomes[1] { true } else { false } }
+
+    /// Takes the route the page's account used before, without trying others,
+    /// and asks the provider on it unless the user cancelled that.
+    func keep(_ candidate: RouteCandidate, asks: Bool, _ show: @escaping (String) -> Void) async -> Bool {
+        walk = [.holdExact(proof: candidate.proof)] + (asks ? [.readOnly] : [])
+        return await prepare(show)
     }
 
     // MARK: Playback
@@ -244,7 +284,9 @@ public final class ViewerRoutes {
         guard running == nil, let index = instances.firstIndex(where: { $0.id == instance }) else { return nil }
         switch outcomes[Int64(index + 1)] {
         case .ready(let candidate), .heldForMutation(let candidate): return candidate
-        case .failed, nil: return nil
+        // A page goes on there: its account may have to be connected again.
+        case .failed: return slots.isEmpty ? tried[instance] : nil
+        case nil: return nil
         }
     }
 
@@ -301,6 +343,7 @@ public final class ViewerRoutes {
     private func attempt(_ scope: Int64, _ number: Int64, _ instance: String, _ candidate: RouteCandidate) async {
         guard !stopped else { return }
         trying[instance] = candidate
+        tried[instance] = candidate
         choose()
         let outcome = Task.isCancelled
             ? .rejected(rejection: StartupRejection(reason: .cancelled, transport: nil)) : await attempt(instance)

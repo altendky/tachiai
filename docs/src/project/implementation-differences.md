@@ -376,12 +376,11 @@ Add link and Find streams, the viewer, and the Open-source licenses pages. There
 a listing opened from another is one more page of the system's navigation, so
 that its Back and edge swipe return to the list first, as Android's Back does.
 Its menu has no Screen sharing or Developer tools, because those pages do not
-exist there yet. A saved route cannot be chosen for a provider on its page yet,
-though the Routes page's help says it can. ABEMA's page has no account, so it
-lists what a guest finds, and of its streams only episodes can be watched, not
-channels, broadcasts or an episode chosen from a series on the streams screen. A
-provider's page has no Connection or text settings, and its streams are reordered from their menu,
-not by dragging ([#1652](https://github.com/altendky/tachiai/issues/1652)). Its viewer has
+exist there yet. ABEMA's page has no account, so it lists what a guest finds, and
+of its streams only episodes can be watched, not channels, broadcasts or an
+episode chosen from a series on the streams screen. A provider's page has no text
+settings, and its streams are reordered from their menu, not by dragging
+([#1652](https://github.com/altendky/tachiai/issues/1652)). Its viewer has
 no frame text or Setup pages, its Quality is disabled, a Timing step goes back
 only as far as a live feed's history and builds no further delay, marks on a
 live feed are not found again by a later viewer, which applies the offset in
@@ -425,20 +424,19 @@ core's route engine from Watch until playback ends, where Android's startup
 scopes and playback run are separate owners. Each feed starts the route for
 itself, and the feeds share its engine. An attempt asks Twitch to validate the
 saved account and changes nothing there, as Android's read-only attempt does. A
-live feed's requests go through the app's gateway, so a feed is moved by closing
-its gateway and route and opening it again. AVPlayer makes a Twitch replay's
-requests itself until [#1658](https://github.com/altendky/tachiai/issues/1658) is
-done, and it takes no route: a replay plays on the System network and is refused
-on a saved route. The app starts new
+feed's requests go through the app's gateway, so a feed is moved by closing
+its gateway and route and opening it again. The app starts new
 engines whenever it returns to the foreground, because iOS may have closed their
 sockets while it was away. As on Android,
 a feed moves to the provider's next route once its automatic attempts on the
 first are used up and its requests' evidence says that the route was
 unavailable. `URLSession` does not say what a route's proxy answered, so a
 connection lost while waiting for that counts as the route being unavailable
-(`url_session_connect_status`). A provider's page and its account use only
-the provider's first route, where Android tries the configured ones in order and
-names the one it tries. This is a temporary gap.
+(`url_session_connect_status`). A provider's page tries the routes in order and
+keeps the one its account uses, as on Android. Once Twitch has validated the
+account there, the page does not check it a second time, as Android does. An
+ABEMA page asks for the channels on each route, also as on Android, and the
+answer is its first list.
 
 Its lists of streams come from the same requests as Android's. Each request may
 be repeated once after a service error, where Android repeats one for the whole

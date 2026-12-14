@@ -194,27 +194,19 @@ final class ProviderRoutesTests: XCTestCase {
     }
 
     #if canImport(Network)
-    /// AVPlayer makes a replay's requests itself and takes no route (#1658).
-    func testAFeedWithoutAGatewayPlaysOnlyOnTheDevicesOwnConnection() async throws {
-        let address = URL(string: "https://media.invalid/")!
-        func play() async -> Result<FeedMedia, FeedRefusal> {
-            do throws(FeedRefusal) {
-                return .success(
-                    try await routes.playback(instance, service: .twitch) { () async throws(FeedRefusal) in
-                        FeedMedia(address: address, kind: .replay)
-                    })
-            } catch { return .failure(error) }
-        }
-        let direct = try await play().get()
-        XCTAssertEqual(direct.address, address)
+    /// AVPlayer takes no route, but the gateway it plays from does.
+    func testAReplayPlaysOnASavedRoute() async throws {
         try await choose([.saved(route: try await save(TestRoute.socks5, as: "Tokyo"), nameSnapshot: nil)])
-        let refused = await play()
-        XCTAssertThrowsError(try refused.get())
-        var events: [String] = []
-        await eventually {
-            events += bridge.take()
-            return events == ["listen socks5", "close socks5"]
+        let media = try await routes.playback(instance, service: .twitch) { () async throws(FeedRefusal) in
+            FeedMedia(address: URL(string: "https://media.invalid/")!, kind: .replay)
         }
+        XCTAssertEqual(media.kind, .replay)
+        XCTAssertEqual(media.address.host(), "127.0.0.1")
+        XCTAssertEqual(bridge.take(), ["listen socks5"])
+        media.gateway?.close()
+        let ended = await media.route?.ended()
+        XCTAssertEqual(ended, true)
+        XCTAssertEqual(bridge.take(), ["close socks5"])
     }
     #endif
 

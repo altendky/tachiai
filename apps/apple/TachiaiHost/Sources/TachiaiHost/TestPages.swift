@@ -15,17 +15,17 @@ extension ProviderPages {
         let records = RecordStore(directory: directory, keys: TestKeys())
         return ProviderPages(
             records: records, oauth: twitch, api: twitch,
+            routes: ProviderRoutes(records: records, owner: RouteEngineOwner(bridge: TestBridge())),
             abema: AbemaParts(
                 helper: AbemaHelper(control: TestAbema.answers + helper.control, initialize: helper.initialize,
                     playback: TestAbema.answers + helper.playback),
-                code: abema, pages: pages, connection: abema,
-                routes: ProviderRoutes(records: records, owner: RouteEngineOwner(bridge: NoRoutes()))))
+                code: abema, pages: pages, connection: abema))
     }
 }
 
-/// UI tests use the device's own connection, or nothing.
-private struct NoRoutes: RouteBridge {
-    private struct Unavailable: Error {}
+/// Starts no route.
+private struct TestBridge: RouteBridge {
+    struct Unavailable: Error {}
 
     func wireGuard(_ transport: String) throws -> any RouteEngine { throw Unavailable() }
     func httpProxy(_ transport: String, _ access: RouteAccess) throws -> any RouteListener { throw Unavailable() }

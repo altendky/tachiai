@@ -7,11 +7,9 @@ UX and iOS's own controls
 ([UX-030](../../docs/src/project/ux-variations.md)). So far it has the streams
 screen, the Routes page, the Providers page, a Twitch and an ABEMA provider's
 page, the viewer and the Open-source licenses pages. Of ABEMA's streams, episodes
-can be watched; channels and broadcasts can only be found and added. A provider's
-page cannot choose its routes yet
-([#1640](https://github.com/altendky/tachiai/issues/1640)). The Apple TV app has
-no product screens: its single screen is a build and loading check, not the
-common Tachiai UX.
+can be watched; channels and broadcasts can only be found and added. The Apple TV
+app has no product screens: its single screen is a build and loading check, not
+the common Tachiai UX.
 
 | Part | Contents |
 | --- | --- |

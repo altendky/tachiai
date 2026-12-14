@@ -118,6 +118,25 @@ public protocol AbemaConnecting: Sendable {
     func get(_ request: AbemaPublicRequest, through path: RoutePath) async throws -> AbemaPublicAnswer
 }
 
+/// ABEMA gave no answer.
+struct AbemaUnanswered: Error {
+    /// How the connection failed, which decides whether the provider's next
+    /// route may be tried.
+    let transport: TransportRecord?
+
+    init(transport: TransportRecord?) { self.transport = transport }
+
+    /// Nil for another error.
+    init?(_ error: any Error) {
+        switch error {
+        case let error as AbemaUnanswered: self = error
+        // A route's peer may be out of reach for now. Nothing was sent.
+        case RouteRefused.notStarted(.failed): transport = transportErrorRecord(kind: .connect)
+        default: return nil
+        }
+    }
+}
+
 public struct AbemaPublicRequest: Equatable, Sendable {
     public let url: String
     let accept: String

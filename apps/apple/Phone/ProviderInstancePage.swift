@@ -3,21 +3,22 @@ import TachiaiCore
 import TachiaiHost
 
 /// A provider instance's page (Android's `StreamManagementScreen` with its
-/// provider header). Its routes and text settings, and ABEMA's account, come
-/// later (#1607).
+/// provider header). Its text settings, and ABEMA's account, come later (#1607).
 /// A listing opened from another shows the page once more, as its next step,
 /// so that Back and the edge swipe return from it.
 struct ProviderInstancePage: View {
     private let page: ProviderPage
     private let step: Int
+    private let importing: () -> Void
     private let close: () -> Void
 
     @State private var places: ListingPlaces
     @State private var height: CGFloat = 0
 
-    init(page: ProviderPage, step: Int, close: @escaping () -> Void) {
+    init(page: ProviderPage, step: Int, importing: @escaping () -> Void, close: @escaping () -> Void) {
         self.page = page
         self.step = step
+        self.importing = importing
         self.close = close
         _places = State(initialValue: ListingPlaces(step: step))
     }
@@ -47,7 +48,7 @@ struct ProviderInstancePage: View {
                 if before == nil, now != nil { withAnimation { scroll.scrollTo(TwitchAccountSection.activation) } }
             }
         }
-        .overlay(alignment: .top) { if let streams = page.streams { StreamsProgress(streams: streams, saving: streams.saving || page.naming.saving) } }
+        .overlay(alignment: .top) { if let streams = page.streams { StreamsProgress(streams: streams, saving: streams.saving || page.saving) } }
         .safeAreaInset(edge: .bottom) {
             if let streams = page.streams, streams.steps == step, let notice = streams.notice, !streams.noticeDismissed {
                 NoticeBar(streams: streams, text: notice)
@@ -99,6 +100,7 @@ struct ProviderInstancePage: View {
                 Text(settingsText(line: .fixInvalidName).render())
                     .foregroundStyle(Palette.error)
             }
+            if page.names != nil { ConnectionSection(page: page, importing: importing) }
             if page.accountRead {
                 if let account = page.account { TwitchAccountSection(page: page, account: account) }
             } else if page.names != nil {
@@ -112,10 +114,10 @@ struct ProviderInstancePage: View {
             }
             if let streams = page.streams {
                 ConfiguredStreamsSection(streams: streams)
-                    .disabled(page.naming.saving)
+                    .disabled(page.saving)
                 FindStreamsSection(streams: streams, step: step, places: places)
                     .id(ObjectIdentifier(streams))
-                    .disabled(page.naming.saving)
+                    .disabled(page.saving)
             }
         }
     }

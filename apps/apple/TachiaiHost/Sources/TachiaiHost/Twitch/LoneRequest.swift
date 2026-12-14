@@ -20,12 +20,17 @@ func sendAlone(
             rateReset: answer.response.value(forHTTPHeaderField: "Ratelimit-Reset"),
             contentType: answer.response.value(forHTTPHeaderField: "Content-Type"))
     } catch {
-        guard let code = (error as? URLError)?.code else { throw TwitchUnanswered() }
-        throw TwitchUnanswered(
-            unreached: unreached.contains(code),
-            transport: TransportRecord(
-                urlError: code.rawValue, metrics: watcher.metrics, bodyReadStarted: false, usingProxy: path.route != nil,
-                localCancellation: code == .cancelled))
+        guard let error = error as? URLError else { throw TwitchUnanswered() }
+        throw TwitchUnanswered(unreached: unreached.contains(error.code), transport: TransportRecord(error, watcher, path))
+    }
+}
+
+extension TransportRecord {
+    /// How a request of `sendOnce` failed.
+    init(_ error: URLError, _ watcher: RequestWatcher, _ path: RoutePath) {
+        self.init(
+            urlError: error.code.rawValue, metrics: watcher.metrics, bodyReadStarted: false, usingProxy: path.route != nil,
+            localCancellation: error.code == .cancelled)
     }
 }
 

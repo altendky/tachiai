@@ -23,7 +23,8 @@ final class FindStreamsTests: XCTestCase {
         let records = RecordStore(directory: directory, keys: FakeKeys())
         let accounts = TwitchAccounts(records: records, exchange: server, clock: clock.clock)
         await accounts.setForeground(true)
-        page = ProviderPages(accounts: accounts, records: records, api: api, clock: clock.clock).page(twitch.id, .twitch)
+        page = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: api, clock: clock.clock)
+            .page(twitch.id, .twitch)
     }
 
     override func tearDown() async throws {

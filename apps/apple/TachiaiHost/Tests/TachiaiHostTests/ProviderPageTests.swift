@@ -28,7 +28,8 @@ final class ProviderPageTests: XCTestCase {
         let accounts = TwitchAccounts(records: records, exchange: server, clock: clock.clock)
         await accounts.setForeground(true)
         api = FakeTwitch([], paths: FakeTwitch.lists)
-        page = ProviderPages(accounts: accounts, records: records, api: api, clock: clock.clock).page(twitch.id, .twitch)
+        page = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: api, clock: clock.clock)
+            .page(twitch.id, .twitch)
         await page.enter()
         if settles { await settle() }
         return accounts
@@ -121,8 +122,10 @@ final class ProviderPageTests: XCTestCase {
         let server = FakeAccountServer()
         _ = await open(server)
         await connect()
+        // Twitch is not well while the page looks for a route, so it checks again.
+        await server.next(.validate, .status(500))
         await server.next(.validate, .heldBefore)
-        let before = await server.count(.validate)
+        let before = await server.count(.validate) + 1
         page.leave()
         await page.enter()
         await eventually { await server.holds == 1 }
@@ -148,13 +151,35 @@ final class ProviderPageTests: XCTestCase {
         XCTAssertNil(page.account!.progressLine)
     }
 
+    /// Twitch does not answer while the page looks for a route.
+    func testLeavingEndsTheSearchForARoute() async {
+        let server = FakeAccountServer()
+        _ = await open(server)
+        await connect()
+        page.leave()
+        await server.next(.validate, .heldBefore)
+        let page = page!
+        let entering = Task { await page.enter() }
+        await eventually { await server.holds == 1 }
+        XCTAssertNil(page.streams)
+        XCTAssertFalse(page.accountRead)
+        XCTAssertFalse(page.accountEnabled)
+        page.leave()
+        await entering.value
+        XCTAssertNil(page.streams)
+        await page.enter()
+        await settle()
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .connected).render())
+    }
+
     /// The first check after a launch: no earlier one says what is allowed.
     func testCancellingTheFirstCheckAfterALaunchSendsNoOther() async {
         let server = FakeAccountServer()
         _ = await open(server)
         await connect()
         page.closed()
-        let before = await server.count(.validate)
+        let before = await server.count(.validate) + 1
+        await server.next(.validate, .status(500))
         await server.next(.validate, .heldBefore)
         _ = await open(server, settles: false)
         await eventually { await server.holds == 1 }
@@ -388,7 +413,8 @@ final class ProviderPageTests: XCTestCase {
         let accounts = TwitchAccounts(
             records: records, exchange: FakeAccountServer(), clock: clock.clock)
         await accounts.setForeground(true)
-        page = ProviderPages(accounts: accounts, records: records, api: FakeTwitch([]), clock: clock.clock).page(twitch.id, .twitch)
+        page = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: FakeTwitch([]), clock: clock.clock)
+            .page(twitch.id, .twitch)
         await page.enter()
         await eventually { page.streams?.notice != nil }
         XCTAssertEqual(page.streams?.notice, catalogNoticeText(notice: .streamsUnreadable).render())
@@ -409,7 +435,7 @@ final class ProviderPageTests: XCTestCase {
             key: CatalogResourceKey(provider: "twitch", kind: "broadcaster", identity: "40934651", intent: "CHANNEL"),
             title: "MidnightSumo", availability: .offline, scheduledStartMs: nil, durationSeconds: nil)))
         let api = FakeTwitch([.answer(200, FakeTwitch.liveStream)])
-        let picker = ProviderPages(accounts: accounts, records: records, api: api, clock: clock.clock).picker
+        let picker = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: api, clock: clock.clock).picker
         await picker.refresh()
         picker.visible(true, watching: false)
         let live = pickerLiveStatusText(status: .live).render()
@@ -419,7 +445,7 @@ final class ProviderPageTests: XCTestCase {
     func testTheProvidersPageListsTheInstances() async throws {
         let accounts = await open(FakeAccountServer())
         let records = RecordStore(directory: directory, keys: keys)
-        let pages = ProviderPages(accounts: accounts, records: records, api: FakeTwitch([]), clock: clock.clock)
+        let pages = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: FakeTwitch([]), clock: clock.clock)
         let list = pages.list()
         await list.read()
         XCTAssertEqual(list.rows?.map(\.name), ["ABEMA", "Twitch"])

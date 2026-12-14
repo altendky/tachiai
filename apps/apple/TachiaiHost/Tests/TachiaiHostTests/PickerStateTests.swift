@@ -23,7 +23,8 @@ final class PickerStateTests: XCTestCase {
     /// The streams screen of one launch, which no channel's check reaches.
     private func picker() -> PickerModel {
         ProviderPages(
-            records: RecordStore(directory: directory, keys: keys), oauth: FakeAccountServer(), api: FakeTwitch([]), abema: .unused).picker
+            records: RecordStore(directory: directory, keys: keys), oauth: FakeAccountServer(), api: FakeTwitch([]),
+            routes: .test(RecordStore(directory: directory, keys: keys)), abema: .unused).picker
     }
 
     private func read() async -> PickerState {

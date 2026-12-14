@@ -4,27 +4,23 @@ import TachiaiCore
 import XCTest
 
 extension ProviderPages {
-    convenience init(accounts: TwitchAccounts, records: RecordStore, api: any TwitchExchange, clock: AccountClock) {
-        self.init(accounts: accounts, records: records, api: { _ in api }, abema: .unused, clock: clock)
+    convenience init(
+        accounts: TwitchAccounts, records: RecordStore, routes: ProviderRoutes, api: any TwitchExchange, clock: AccountClock
+    ) {
+        self.init(accounts: accounts, records: records, routes: routes, api: { _ in api }, clock: clock)
     }
-}
 
-extension ProviderRoutes {
-    /// Nothing is saved there, so every provider uses the device's own
-    /// connection.
-    static let unused = ProviderRoutes(
-        records: RecordStore(
-            directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), keys: FakeKeys()),
-        bridge: FakeRouteBridge())
-
-    init(records: RecordStore, bridge: FakeRouteBridge) {
-        self.init(records: records, owner: RouteEngineOwner(bridge: bridge, idle: .seconds(60)) { _ in })
+    convenience init(
+        accounts: TwitchAccounts, records: RecordStore, routes: ProviderRoutes,
+        api: @escaping @Sendable (String) -> any TwitchExchange, clock: AccountClock
+    ) {
+        self.init(accounts: accounts, records: records, routes: routes, api: api, abema: .unused, clock: clock)
     }
 }
 
 extension AbemaParts {
     /// For tests that reach no ABEMA list.
-    static let unused = FakeAbema().parts(.unused)
+    static let unused = FakeAbema().parts
 }
 
 /// ABEMA's guests and public answers. Its pages answer as Android's page
@@ -50,16 +46,19 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
     /// Every address a guest asked for, in order.
     private(set) var asked: [String] = []
     private(set) var publicRequests: [AbemaPublicRequest] = []
+    /// Saved routes, or all, do not reach ABEMA.
+    var unreached: Unreached?
+    enum Unreached { case saved, all }
     private(set) var selected: [String] = []
     /// The path of each page, public request and reading of the code.
     private(set) var paths: [RoutePath] = []
 
-    nonisolated func parts(_ routes: ProviderRoutes) -> AbemaParts {
+    nonisolated var parts: AbemaParts {
         AbemaParts(
             helper: AbemaHelper(
                 control: "control __ABEMA_REQUEST_MS__ __DASH_MANIFEST_BYTES__",
                 initialize: "start('__NONCE__', '__OPERATION__'__ACCOUNT_ARGUMENT__)", playback: "playback __ABEMA_REQUEST_MS__"),
-            code: self, pages: self, connection: self, routes: routes)
+            code: self, pages: self, connection: self)
     }
 
     func set(_ request: AbemaRequest, _ body: String) { answer(abemaRequestUrl(request: request)!, .body(body)) }
@@ -67,6 +66,7 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
     func hold(_ request: AbemaRequest) { answer(abemaRequestUrl(request: request)!, .held) }
     func answer(_ url: String, _ answer: Answer) { answers[url] = answer }
     func crash() { crashed = true }
+    func fail(_ unreached: Unreached) { self.unreached = unreached }
     func set(channels: AbemaPublicAnswer) { self.channels = channels }
     func set(channels names: [(String, String)]) {
         let rows = names.map { #"{"id":"\#($0.0)","name":"\#($0.1)"}"# }.joined(separator: ",")
@@ -81,6 +81,9 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
     func get(_ request: AbemaPublicRequest, through path: RoutePath) async throws -> AbemaPublicAnswer {
         paths.append(path)
         publicRequests.append(request)
+        if unreached == .all || unreached == .saved && path.route != nil {
+            throw AbemaUnanswered(transport: transportErrorRecord(kind: .connect))
+        }
         return channels
     }
 

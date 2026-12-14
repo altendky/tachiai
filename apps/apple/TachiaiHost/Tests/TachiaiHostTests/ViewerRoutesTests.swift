@@ -10,7 +10,7 @@ final class ViewerRoutesTests: XCTestCase {
     private let bridge = FakeRouteBridge()
     private let provider = Provider()
     private let audio = FakeAudio()
-    private let instance = providerReservedInstanceId(service: .twitch)!
+    private var instance = providerReservedInstanceId(service: .twitch)!
     private var directory: URL!
     private var records: RecordStore!
     private var routes: ProviderRoutes!
@@ -85,9 +85,9 @@ final class ViewerRoutesTests: XCTestCase {
         }
     }
 
-    private func viewer(feeds: Int = 1, recovery: PlaybackRecovery? = nil) -> ViewerRoutes {
+    private func viewer(_ service: FeedProvider = .twitch, feeds: Int = 1, recovery: PlaybackRecovery? = nil) -> ViewerRoutes {
         let streams = (0..<feeds).map { number in
-            let stream = ChosenStream.twitch(title: "\(number)", replay: true)
+            let stream = service == .abema ? ChosenStream.abemaEpisode(title: "\(number)") : .twitch(title: "\(number)", replay: true)
             return ChosenStream(instance: instance, provider: stream.provider, title: stream.title, feed: stream.feed)
         }
         let start = ContinuousClock.now
@@ -103,7 +103,7 @@ final class ViewerRoutesTests: XCTestCase {
             let accountCheck = accountCheck
             let session = MediaFeedSession(resolve: { () async throws(FeedRefusal) in
                 try await routes!.playback(
-                    stream.instance, service: .twitch,
+                    stream.instance, service: service,
                     prepare: { _ in FeedMedia(address: URL(string: "https://media.invalid/")!, kind: .replay) },
                     serve: { media, _ in media })
             }, authorized: {
@@ -184,6 +184,30 @@ final class ViewerRoutesTests: XCTestCase {
         XCTAssertEqual(bridge.take(), ["close socks5", "close socks5", "listen http", "listen http"])
         XCTAssertEqual(provider.take(), ["Tokyo", "Osaka"])
         XCTAssertEqual(announced, [routeNoticeText(notice: .nowUsing(route: .imported(title: "Osaka"))).render()])
+        XCTAssertEqual(ended, [])
+    }
+
+    /// ABEMA's feeds share a route, which the core waits for.
+    func testAbemasFeedsKeepPlayingOnTheirRouteAndMoveWithIt() async throws {
+        instance = providerReservedInstanceId(service: .abema)!
+        let tokyo = try await save(TestRoute.socks5, as: "Tokyo"), osaka = try await save(TestRoute.http, as: "Osaka")
+        try await choose([tokyo, osaka])
+        let viewer = viewer(.abema, feeds: 2)
+        await play(viewer)
+        XCTAssertEqual(bridge.take(), ["listen socks5", "listen socks5"])
+        for moved in [false, true] {
+            if moved {
+                try await choose([osaka])
+                await viewer.observe()
+                await playing()
+                XCTAssertEqual(bridge.take(), ["close socks5", "close socks5", "listen http", "listen http"])
+            }
+            // Longer than the core waits.
+            try await Task.sleep(for: .milliseconds(3_500))
+            watch.tick()
+            for side in FeedSide.both { XCTAssertNil(watch.pane(side).message, "moved: \(moved)") }
+            XCTAssertEqual(sessions.count, moved ? 4 : 2)
+        }
         XCTAssertEqual(ended, [])
     }
 

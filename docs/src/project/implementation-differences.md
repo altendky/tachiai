@@ -430,7 +430,11 @@ a feed moves to the provider's next route once its automatic attempts on the
 first are used up and its requests' evidence says that the route was
 unavailable. `URLSession` does not say what a route's proxy answered, so a
 connection lost while waiting for that counts as the route being unavailable
-(`url_session_connect_status`). A provider's page tries the routes in order and
+(`url_session_connect_status`). After Stop,
+`PlaybackRecovery` waits for the routes of the viewer's feeds and raises
+Android's recovery when their end is not confirmed. The core's cleanup limit
+counts only time in which the app runs: iOS suspends it when the user leaves.
+A provider's page tries the routes in order and
 keeps the one its account uses, as on Android. Once Twitch has validated the
 account there, the page does not check it a second time, as Android does.
 

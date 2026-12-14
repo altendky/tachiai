@@ -13,6 +13,8 @@ public final class PickerModel {
     /// Why the choices could not be read or saved.
     private var choices: String?
     private let live: LiveStatuses
+    /// What an ended viewer left behind, which holds the next one.
+    public let recovery = PlaybackRecovery()
 
     @ObservationIgnored private let records: RecordStore
     @ObservationIgnored private var reads = 0
@@ -27,7 +29,7 @@ public final class PickerModel {
     }
 
     public var state: PickerState {
-        PickerState(setup, assignments: assignments, choices: choices, live: live.status)
+        PickerState(setup, assignments: assignments, choices: choices, block: recovery.block, live: live.status)
     }
 
     /// Reads the saved setup again, and the choices the first time.

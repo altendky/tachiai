@@ -113,6 +113,10 @@ public final class Watch {
     let offset: PairOffset?
     /// The feeds' routes; nil where they have none to move between.
     let routes: ViewerRoutes?
+    /// Holds the next viewer until this one ended; nil where none follows.
+    private let recovery: PlaybackRecovery?
+    /// Every player that was closed confirmed that.
+    private var playersClosed = true
     private let positions: WatchedPositions
     private var announcesResume = false
     private var gains = viewerMixGains(mix: viewerMixDefault(), paired: true)
@@ -127,7 +131,7 @@ public final class Watch {
 
     public init(
         _ streams: ChosenStreams, audio: any PlaybackAudio, memory: (any ViewingMemory)?, routes: ViewerRoutes? = nil,
-        nowMs: @escaping () -> Int64,
+        recovery: PlaybackRecovery? = nil, nowMs: @escaping () -> Int64,
         wallMs: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
         jitter: @escaping () -> Int64 = { .random(in: 0...feedWaitingJitterScale()) },
         open: @escaping @MainActor (ChosenStream, _ asksStart: Bool) -> any FeedSession
@@ -136,6 +140,7 @@ public final class Watch {
         self.audio = audio
         self.memory = memory
         self.routes = routes
+        self.recovery = recovery
         self.nowMs = nowMs
         self.wallMs = wallMs
         self.jitter = jitter
@@ -500,6 +505,7 @@ public final class Watch {
         var closed = true
         if let session = feed.session {
             closed = session.close()
+            if !closed { playersClosed = false }
             feed.closes(session.routeClosed)
         }
         feed.session = nil
@@ -713,15 +719,18 @@ public final class Watch {
         routes?.stop()
         intend(false, .stop)
         for side in selected { transport.set(nil, for: side) }
-        var confirmed = true
         for feed in feeds.values {
-            if let session = feed.session, !session.close() { confirmed = false }
+            if let session = feed.session {
+                if !session.close() { playersClosed = false }
+                feed.closes(session.routeClosed)
+            }
             feed.session = nil
             feed.recovery.cancel()
             feed.waiting.cancel()
         }
         audio.lost = nil
         audio.giveUp()
-        return playbackStoppedText(notice: notice, cleanupFailed: !confirmed)
+        recovery?.ended(playersClosed: playersClosed, routes: feeds.values.compactMap(\.closing))
+        return playbackStoppedText(notice: notice, cleanupFailed: !playersClosed)
     }
 }

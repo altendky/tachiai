@@ -117,7 +117,7 @@ struct StreamsScreen: View {
 
     private func open(_ viewing: Viewing) {
         returned = nil
-        viewer = viewing.viewer(memory: Self.providers.records) { line in
+        viewer = viewing.viewer(memory: Self.providers.records, recovery: Self.providers.picker.recovery) { line in
             returned = line
             viewer = nil
         }
@@ -196,26 +196,57 @@ struct StreamsScreen: View {
 
     private var streams: some View {
         let picker = Self.providers.picker.state
-        return VStack(alignment: .leading, spacing: 8) {
-            heading
-            actions(picker)
-            ForEach(picker.messages(playback: returned), id: \.self) { Text($0) }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(picker.providers) { provider in
-                        ProviderStreams(provider: provider) { stream, side, checked in
-                            Self.providers.picker.assign(stream, to: side, checked: checked)
-                        }
-                    }
-                }
-            }
-            ForEach(picker.status, id: \.self) { Text($0) }
+        return Group {
+            // With Recovery options the whole screen scrolls, as on Android.
+            if picker.recoveryOptions { ScrollView { content(picker) } } else { content(picker) }
         }
-        .padding(16)
         .screen()
+        .alert(
+            pickerText(line: .recoveryRequired).render(),
+            isPresented: Binding(get: { front && recovery.asking }, set: { _ in })
+        ) {
+            Button(pickerText(line: .ignore).render(), role: .cancel) { recovery.ignore() }
+        } message: {
+            Text(recovery.explanation)
+        }
         .navigationTitle(pickerText(line: .tachiai).render())
         // The screen's own heading row takes the bar's place.
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var recovery: PlaybackRecovery { Self.providers.picker.recovery }
+
+    private func content(_ picker: PickerState) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            heading
+            actions(picker)
+            ForEach(picker.messages(playback: returned), id: \.self) { Text($0) }
+            if let blocked = picker.blocked {
+                if picker.recoveryOptions {
+                    HStack(spacing: 8) {
+                        Text(blocked)
+                            .font(.caption)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        ActionButton(title: pickerText(line: .recoveryOptions).render()) { recovery.ask() }
+                    }
+                } else {
+                    Text(blocked)
+                }
+            }
+            if picker.recoveryOptions { streams(of: picker) } else { ScrollView { streams(of: picker) } }
+            ForEach(picker.status, id: \.self) { Text($0) }
+        }
+        .padding(16)
+    }
+
+    private func streams(of picker: PickerState) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(picker.providers) { provider in
+                ProviderStreams(provider: provider) { stream, side, checked in
+                    Self.providers.picker.assign(stream, to: side, checked: checked)
+                }
+            }
+        }
     }
 
     private var heading: some View {

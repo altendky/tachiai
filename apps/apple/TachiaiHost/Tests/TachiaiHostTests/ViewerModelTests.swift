@@ -143,7 +143,10 @@ final class ViewerModelTests: XCTestCase {
         viewer.player("One").closesCleanly = false
         viewer.session("One").failure = .reason(.playerFailed)
         viewer.tick()
-        XCTAssertEqual(viewer.finished, ["Playback stopped because cleanup could not be confirmed."])
+        XCTAssertEqual(
+            viewer.finished,
+            ["Playback stopped because cleanup could not be confirmed. Playback cleanup reported a failure."])
+        XCTAssertTrue(viewer.recovery.asking)
         XCTAssertTrue(viewer.session("Two").closed)
     }
 

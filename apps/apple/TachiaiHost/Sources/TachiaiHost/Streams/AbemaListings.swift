@@ -39,15 +39,17 @@ actor AbemaListings: StreamCatalog {
         self.refused = refused
     }
 
-    /// Everything but the account's own lists, which need a sign-in.
+    /// Everything but the account's own lists, which need a sign-in. Nothing
+    /// while no route works.
     func capabilities() -> FindStreamsCapabilities {
-        FindStreamsCapabilities(
-            browse: .available, search: .available, lookup: .available, refresh: .available,
+        let access = refused ? CatalogAccess.notVerified : .available
+        return FindStreamsCapabilities(
+            browse: access, search: access, lookup: access, refresh: access,
             collections: labels.collections.map {
-                FindStreamsCollection(id: $0.id, title: $0.title, access: $0.id == Self.schedule ? .available : .notVerified)
+                FindStreamsCollection(id: $0.id, title: $0.title, access: $0.id == Self.schedule ? access : .notVerified)
             },
             children: labels.children.map {
-                FindStreamsChildren(kind: $0.kind, intent: $0.intent.key, access: .available, headingPrefix: $0.headingPrefix)
+                FindStreamsChildren(kind: $0.kind, intent: $0.intent.key, access: access, headingPrefix: $0.headingPrefix)
             },
             browseTitle: labels.browseTitle, initialCollection: labels.initialCollection)
     }

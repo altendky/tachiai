@@ -266,7 +266,7 @@ functions! {
     catalog_listing_kind(children, lookup, search);
     catalog_back_line(kind, place);
     catalog_child_heading_text(heading_prefix, title);
-    catalog_retry_line(streams_unreadable, failure, capabilities_known);
+    catalog_retry_line(streams_unreadable, failure, capabilities_known, no_route);
     catalog_link_notice(already_configured, at_limit);
     catalog_add_refusal(already_configured, at_limit, other_provider);
     catalog_access_failure(access);

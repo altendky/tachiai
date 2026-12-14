@@ -48,6 +48,8 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
     private(set) var publicRequests: [AbemaPublicRequest] = []
     /// Saved routes, or all, do not reach ABEMA.
     var unreached: Unreached?
+    /// The channel list does not answer until its request is stopped.
+    private var holdsChannels = false
     enum Unreached { case saved, all }
     private(set) var selected: [String] = []
     /// The path of each page, public request and reading of the code.
@@ -66,7 +68,8 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
     func hold(_ request: AbemaRequest) { answer(abemaRequestUrl(request: request)!, .held) }
     func answer(_ url: String, _ answer: Answer) { answers[url] = answer }
     func crash() { crashed = true }
-    func fail(_ unreached: Unreached) { self.unreached = unreached }
+    func fail(_ unreached: Unreached?) { self.unreached = unreached }
+    func hold(channels: Bool) { holdsChannels = channels }
     func set(channels: AbemaPublicAnswer) { self.channels = channels }
     func set(channels names: [(String, String)]) {
         let rows = names.map { #"{"id":"\#($0.0)","name":"\#($0.1)"}"# }.joined(separator: ",")
@@ -81,6 +84,7 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
     func get(_ request: AbemaPublicRequest, through path: RoutePath) async throws -> AbemaPublicAnswer {
         paths.append(path)
         publicRequests.append(request)
+        if holdsChannels { try await Task.sleep(for: .seconds(60)) }
         if unreached == .all || unreached == .saved && path.route != nil {
             throw AbemaUnanswered(transport: transportErrorRecord(kind: .connect))
         }

@@ -191,6 +191,7 @@ final class ProviderConnectionTests: XCTestCase {
         XCTAssertEqual(used.direct, 0)
     }
 
+    /// Retry in the lists then looks for a route again.
     func testNothingIsSentWhenNoRouteWorks() async throws {
         await open()
         await connect()
@@ -201,18 +202,24 @@ final class ProviderConnectionTests: XCTestCase {
         await open()
         XCTAssertEqual(page.connectionStatus, "All configured routes failed")
         XCTAssertEqual(page.streams?.session.capabilities?.lookup, .notVerified)
-        // As on Android, a list's Retry stays refused until the page is read again.
+        let notice = page.streams?.notice
+        XCTAssertNotNil(notice)
+        XCTAssertEqual(page.streams?.retryLabel, settingsText(line: .retryCatalog).render())
+        page.streams?.retry()
+        await settle()
+        XCTAssertEqual(page.streams?.notice, notice)
+        let used = sent.take()
+        XCTAssertEqual(used.routed + used.direct, 0)
+
         bridge.fail([])
         page.streams?.retry()
         await settle()
-        XCTAssertEqual(page.streams?.session.capabilities?.lookup, .notVerified)
-        let used = sent.take()
-        XCTAssertEqual(used.routed + used.direct, 0)
-        page.leave()
-        await page.enter()
-        await settle()
         XCTAssertEqual(page.connectionStatus, "Using Tokyo")
         XCTAssertEqual(page.streams?.session.capabilities?.lookup, .available)
+        XCTAssertEqual(page.streams?.session.tab, twitchCatalogLabels().initialCollection)
+        XCTAssertNil(page.streams?.retryLabel)
+        XCTAssertEqual(page.account!.status, twitchAccountStatusText(status: .connected).render())
+        XCTAssertEqual(sent.take().direct, 0)
     }
 
     /// An action goes on where the page was, without trying the others again.

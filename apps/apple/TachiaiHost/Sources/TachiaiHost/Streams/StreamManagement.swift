@@ -48,7 +48,10 @@ public final class StreamManagement {
     /// Retry, in place of the session's, while the account is unchecked.
     @ObservationIgnored var retries: (() -> Void)?
 
-    @ObservationIgnored let catalog: any StreamCatalog
+    /// Looks for a working route again and gives what is found on it.
+    @ObservationIgnored private var findRoute: () async -> (any StreamCatalog)? = { nil }
+
+    @ObservationIgnored private(set) var catalog: any StreamCatalog
     @ObservationIgnored private let lengths: ReplayLengths
     @ObservationIgnored private let store: ConfiguredStreamStore
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
@@ -124,7 +127,8 @@ public final class StreamManagement {
     /// Retry's label, when the notice offers it.
     public var retryLabel: String? {
         catalogRetryLine(
-            streamsUnreadable: session.streamsUnreadable, failure: listingFailure?.failure, capabilitiesKnown: session.capabilities != nil)
+            streamsUnreadable: session.streamsUnreadable, failure: listingFailure?.failure, capabilitiesKnown: session.capabilities != nil,
+            noRoute: session.noRoute)
             .map { settingsText(line: $0).render() }
     }
 
@@ -165,6 +169,11 @@ public final class StreamManagement {
     // MARK: Actions
 
     public func load() { apply(.load) }
+    /// No route of the provider works, so Retry has `find` look for one.
+    func noRoute(_ find: @escaping () async -> (any StreamCatalog)?) {
+        findRoute = find
+        apply(.noRoute)
+    }
     public func openLink() { apply(.openLink) }
     public func dismissLink() { apply(.dismissLink) }
     public func editLink() { apply(.editLink) }
@@ -215,6 +224,12 @@ public final class StreamManagement {
 
     private func perform(_ effect: FindStreamsEffect) {
         switch effect {
+        case .findRoute(let call):
+            read(call) { model in
+                guard let found = await model.findRoute() else { return .route(found: false) }
+                model.catalog = found
+                return .route(found: true)
+            }
         case .readStreams(let call):
             read(call, failed: .unreadable) { model in
                 do { return .streams(streams: try await model.store.read().shown) } catch {

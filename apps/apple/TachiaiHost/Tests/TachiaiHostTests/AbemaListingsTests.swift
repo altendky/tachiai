@@ -277,9 +277,9 @@ final class AbemaListingsTests: XCTestCase {
         await settle()
         streams.search("sumo")
         await settle()
-        guard streams.canAddLink else { return }
         await add("https://abema.tv/channels/sumo/slots/S1")
-        streams.refresh(streams.rows![0].id)
+        guard let added = streams.rows?.first else { return }
+        streams.refresh(added.id)
         await settle()
     }
 
@@ -338,13 +338,82 @@ final class AbemaListingsTests: XCTestCase {
         await page.enter()
         await settle()
         XCTAssertEqual(page.connectionStatus, "All configured routes failed")
-        XCTAssertEqual(streams.shown.failure?.failure, .accessRequired)
-        streams.retry()
-        await settle()
+        XCTAssertEqual(streams.shown.failure?.failure, .notVerified)
         streams.select(tab: "schedule")
         await settle()
         let paths = await abema.paths
         XCTAssertEqual(paths.map { $0.route != nil }, [true, false])
+    }
+
+    func testRetryLooksForARouteAgain() async throws {
+        try await choose(saveRoute(), then: [.system])
+        await abema.fail(.all)
+        await page.enter()
+        await settle()
+        let notice = streams.notice
+        XCTAssertEqual(streams.retryLabel, settingsText(line: .retryCatalog).render())
+        XCTAssertTrue(streams.canRetry)
+        // Both look in the same search.
+        streams.retry()
+        streams.retry()
+        XCTAssertTrue(streams.loading)
+        XCTAssertNil(streams.notice)
+        await settle()
+        XCTAssertEqual(streams.notice, notice)
+        XCTAssertEqual(page.connectionStatus, "All configured routes failed")
+        var paths = await abema.paths
+        XCTAssertEqual(paths.map { $0.route != nil }, [true, false, true, false])
+
+        await abema.fail(.saved)
+        let before = streams
+        streams.retry()
+        await settle()
+        XCTAssertTrue(streams === before)
+        XCTAssertEqual(page.connectionStatus, "Using System network")
+        XCTAssertEqual(titles(), ["ABEMA NEWS", "Sumo"])
+        XCTAssertNil(streams.retryLabel)
+        paths = await abema.paths
+        XCTAssertEqual(paths.count, 6)
+        await abema.set(.timetable, #"{}"#)
+        streams.select(tab: "schedule")
+        await settle()
+        let last = await abema.paths.last
+        XCTAssertNil(last?.route)
+    }
+
+    func testAnotherListOrClosingThePageStopsTheSearchForARoute() async throws {
+        await abema.fail(.all)
+        await page.enter()
+        await settle()
+        let status = page.connectionStatus
+        await abema.fail(nil)
+        await abema.hold(channels: true)
+        streams.retry()
+        await eventually { await self.abema.publicRequests.count == 2 }
+        XCTAssertFalse(page.accountRead)
+        streams.select(tab: "schedule")
+        await settle()
+        await eventually { self.page.accountRead }
+        XCTAssertEqual(page.connectionStatus, status)
+        XCTAssertEqual(streams.shown.failure?.failure, .notVerified)
+
+        streams.retry()
+        await eventually { await self.abema.publicRequests.count == 3 }
+        page.closed()
+        await abema.hold(channels: false)
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertNil(page.streams)
+        let asked = await abema.publicRequests.count
+        XCTAssertEqual(asked, 3)
+
+        open()
+        await abema.fail(.all)
+        await page.enter()
+        await settle()
+        await abema.fail(nil)
+        streams.retry()
+        await settle()
+        XCTAssertEqual(titles(), ["ABEMA NEWS", "Sumo"])
     }
 
     func testClosingThePageEndsTheGuest() async {

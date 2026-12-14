@@ -438,7 +438,9 @@ account, and the choices, the replays' positions and the journals are written.
 Routes get one second to close.
 A provider's page tries the routes in order and
 keeps the one its account uses, as on Android. Once Twitch has validated the
-account there, the page does not check it a second time, as Android does. An
+account there, the page does not check it a second time, as Android does. When
+none works, Retry in its lists tries them again, as on Android
+([#1709](https://github.com/altendky/tachiai/issues/1709)). An
 ABEMA page asks for the channels on each route, also as on Android, and the
 answer is its first list.
 
@@ -1292,7 +1294,10 @@ streams come from the saved setup instead of a separate read, and the session
 is told again when they change on another screen (`StreamsChanged`); Android's
 controller reads them when it loads. The capability read is answered once the
 accounts have checked each list's access, and when the accounts change a list's
-access afterwards the session loads again. Without accounts, only Add link uses
+access afterwards the session loads again. Web and desktop do not tell the
+session when no route works (`NoRoute`), so only Android's and the iPhone's
+Retry looks for a route
+([#1709](https://github.com/altendky/tachiai/issues/1709)). Without accounts, only Add link uses
 the session, with the shared model's link parsers.
 
 ### ABEMA media URL rules on web and desktop

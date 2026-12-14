@@ -24,12 +24,14 @@ final class LicenseNoticesTests: XCTestCase {
         try ship("tachiai-core-licenses/tachiai/LICENSE-MIT", Data())
         try ship("tachiai-core-licenses/rust/b-1.0.0/LICENSE", Data())
         try ship("tachiai-core-licenses/rust/a-1.0.0/nested/COPYING", Data())
+        try ship("routebridge-licenses/WIREGUARD-MIT.txt", Data())
         try ship("elsewhere/LICENSE", Data())
         let groups = try await LicenseNotices(resources: resources).groups()
-        XCTAssertEqual(groups.map(\.name), ["tachiai-core-licenses"])
-        XCTAssertEqual(groups.first?.files.map(\.label),
+        XCTAssertEqual(groups.map(\.name), ["routebridge-licenses", "tachiai-core-licenses"])
+        XCTAssertEqual(groups.first?.files.map(\.path), ["routebridge-licenses/WIREGUARD-MIT.txt"])
+        XCTAssertEqual(groups.last?.files.map(\.label),
             ["rust/a-1.0.0/nested/COPYING", "rust/b-1.0.0/LICENSE", "tachiai/LICENSE-MIT"])
-        XCTAssertEqual(groups.first?.files.last?.path, "tachiai-core-licenses/tachiai/LICENSE-MIT")
+        XCTAssertEqual(groups.last?.files.last?.path, "tachiai-core-licenses/tachiai/LICENSE-MIT")
     }
 
     func testANoticeIsReadVerbatim() async throws {

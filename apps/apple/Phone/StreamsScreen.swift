@@ -4,6 +4,9 @@ import TachiaiHost
 
 /// A page opened from the streams screen.
 enum Page: Hashable {
+    case routes
+    /// An import's preview, on the Routes page.
+    case routePreview(UUID)
     case providers
     /// The open Twitch instance's page: 0, and one more for each listing that
     /// was opened from another.
@@ -13,8 +16,7 @@ enum Page: Hashable {
 }
 
 /// The streams screen (Android's `PrototypeSourcePicker`), the pages opened
-/// from it, and the viewer in its place while playing. Routes has no page yet
-/// (#1607).
+/// from it, and the viewer in its place while playing.
 struct StreamsScreen: View {
     private static let providers: ProviderPages = {
         #if DEBUG
@@ -36,6 +38,8 @@ struct StreamsScreen: View {
     /// What playback returned with.
     @State private var returned: String?
 
+    private var routes: RoutesModel { Self.providers.routes }
+
     /// The streams screen itself is in front.
     private var front: Bool { foreground && pages.isEmpty && viewer == nil }
 
@@ -55,6 +59,20 @@ struct StreamsScreen: View {
             Self.providers.picker.visible(front, watching: viewer != nil)
             if front { await Self.providers.picker.refresh() }
         }
+        // A route's configuration, opened or shared in another app.
+        .onOpenURL { if $0.isFileURL { importRoute($0) } }
+        .task { await Self.providers.routes.launched() }
+        .onChange(of: pages.contains(.routes)) { _, open in if open { routes.opened() } else { routes.closed() } }
+        // An import's preview is in front until Back discards it.
+        .onChange(of: routes.draft?.id) { before, draft in
+            if let before { pages.removeAll { $0 == .routePreview(before) } }
+            if let draft, pages.contains(.routes) { pages.append(.routePreview(draft)) }
+        }
+        .onChange(of: pages) { before, now in
+            if let draft = routes.draft?.id, before.contains(.routePreview(draft)), !now.contains(.routePreview(draft)) {
+                routes.discard()
+            }
+        }
         #if DEBUG
         .onAppear { if let viewing = Viewing.test { watch(viewing) } }
         #endif
@@ -68,12 +86,26 @@ struct StreamsScreen: View {
         }
     }
 
+    /// Reads the file with the Routes page in front, as Android opens its own
+    /// over whatever is there. That ends the viewer, as leaving the app does.
+    private func importRoute(_ file: URL) {
+        viewer?.background()
+        addingLink = false
+        routes.open(file)
+        if !pages.contains(.routes) { pages.append(.routes) }
+    }
+
     private var picking: some View {
         NavigationStack(path: $pages) {
             streams
                 .navigationDestination(for: Page.self) { page in
                     switch page {
-                    case .providers: ProvidersPage(pages: Self.providers) { openProvider(Self.providers.page($0)) }
+                    case .routes: RoutesPage(model: routes, previews: false)
+                    case .routePreview(let draft): RoutesPage(model: routes, previews: true).id(draft)
+                    case .providers:
+                        ProvidersPage(pages: Self.providers, routes: { pages.append(.routes) }) {
+                            openProvider(Self.providers.page($0))
+                        }
                     case .provider(let step): if let provider { steps(provider, step) }
                     case .licenses: LicensesPage()
                     case .notice(let path, let label): NoticePage(path: path, label: label)
@@ -84,7 +116,9 @@ struct StreamsScreen: View {
         // The session decides which listings Back returns to.
         .onChange(of: provider?.streams?.steps ?? 0) { _, steps in
             guard let first = pages.firstIndex(of: .provider(step: 0)) else { return }
-            pages = Array(pages[..<first]) + (0...steps).map { Page.provider(step: $0) }
+            // The Routes page may have opened over them for a file.
+            let over: ArraySlice<Page> = pages.firstIndex(of: .routes).map { $0 > first ? pages[$0...] : [] } ?? []
+            pages = Array(pages[..<first]) + (0...steps).map { Page.provider(step: $0) } + over
         }
         .onChange(of: pages) { _, now in
             if case .provider(let step)? = now.last { provider?.streams?.back(to: step) }
@@ -159,8 +193,7 @@ struct StreamsScreen: View {
 
     private func actions(_ picker: PickerState) -> some View {
         HStack(spacing: 8) {
-            ActionButton(title: settingsText(line: .routes).render()) {}
-                .disabled(true)
+            ActionButton(title: settingsText(line: .routes).render()) { pages.append(.routes) }
             ActionButton(title: settingsText(line: .providers).render()) { pages.append(.providers) }
                 .disabled(!picker.setupReady)
             Spacer(minLength: 0)

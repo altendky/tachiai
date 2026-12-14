@@ -51,6 +51,10 @@ run = "bash scripts/build-core-bindings.sh"
 description = "Build the shared native library as an Apple XCFramework (macOS)"
 run = "bash scripts/build-core-apple.sh"
 
+[tasks.routebridge-apple]
+description = "Build the Go route bridge for the iPhone and iPad app (macOS)"
+run = "bash scripts/build-apple-routebridge.sh"
+
 [tasks.web]
 description = "Build and test the controlled browser playback harness"
 depends = ["core"]

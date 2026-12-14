@@ -10,6 +10,12 @@ export function twitchMediaRequest(type: shaka.net.NetworkingEngine.RequestType,
     method: method === 'GET' ? 'GET' as const : method === 'HEAD' ? 'HEAD' as const : 'OTHER' as const };
 }
 
+// How the request failed whose error Shaka passes on as the player's own, by
+// that error's identity alone; undefined for any other error.
+const failedRequests = new WeakMap<object, MediaAttemptOutcome>();
+export const failedMediaRequest = (error: unknown): MediaAttemptOutcome | undefined =>
+  typeof error === 'object' && error !== null ? failedRequests.get(error) : undefined;
+
 // This diagnostic replaces Shaka's HTTPS scheme plugin, so no built-in XHR or
 // default Fetch implementation can follow redirects or send ambient cookies.
 // Each request has the shared core's media limits (#1263): its headers, then
@@ -162,8 +168,10 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
           timeout?.stop();
           if (wait === undefined || !await retryWait(wait, controller.signal) || !admit(uri)) {
             if (held) observe(held);
-            throw new shaka.util.Error(shaka.util.Error.Severity.CRITICAL, shaka.util.Error.Category.NETWORK,
+            const error = new shaka.util.Error(shaka.util.Error.Severity.CRITICAL, shaka.util.Error.Category.NETWORK,
               controller.signal.aborted ? shaka.util.Error.Code.OPERATION_ABORTED : shaka.util.Error.Code.HTTP_ERROR);
+            if (!controller.signal.aborted) failedRequests.set(error, outcome(refusal));
+            throw error;
           }
         } finally { timeout?.stop(); }
       }

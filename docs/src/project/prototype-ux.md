@@ -2363,6 +2363,19 @@ mid-session, both while the other feed kept playing.
 
 The presentation is the same on phone/tablet and TV.
 
+### Losing the audio output — December 13, 2026
+
+On 2026-12-13 the user approved this for Android and iPhone
+([#1659](https://github.com/altendky/tachiai/issues/1659)): when the audio
+output in use goes away, as when headphones are unplugged or a Bluetooth device
+disconnects, both feeds pause, as with Pause, and stay paused until Play.
+
+- Nothing plays by itself after that, also when the headphones come back. An
+  automatic retry stops, and a waiting show that goes live does not play, not
+  even if the user had paused before the output went away.
+- Connecting an output while playing changes nothing.
+- Android TV, web and desktop are not part of the decision and keep playing.
+
 ### Waiting for live shows — November 20, 2026
 
 [#587](https://github.com/altendky/tachiai/issues/587) lets a feed wait for its

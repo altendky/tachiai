@@ -40,6 +40,12 @@ final class FeedTransport {
         fileprivate(set) var dispatches = 0
     }
 
+    /// Where an adjustment sent the feeds, and how long ago.
+    struct PendingTargets {
+        let targets: [TimingStepTarget]
+        let elapsedMs: Int64
+    }
+
     /// What the feeds settle from, polled until they do.
     private enum Settling {
         /// A Timing step, or an alignment.
@@ -344,6 +350,12 @@ final class FeedTransport {
         case .catchUp(let state):
             drive(liveCatchUpNext(state: state, event: .poll(check: check(owned, sinceMs: since))), owned: owned, sinceMs: since)
         }
+    }
+
+    /// Nil once the feeds settled.
+    var pendingTargets: PendingTargets? {
+        guard case .adjustment(let state) = settling else { return nil }
+        return PendingTargets(targets: state.targets, elapsedMs: nowMs() - settlingSinceMs)
     }
 
     private func settle(_ value: Settling?, sinceMs: Int64) {

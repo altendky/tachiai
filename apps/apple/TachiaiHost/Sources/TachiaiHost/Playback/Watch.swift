@@ -96,7 +96,7 @@ public final class Watch {
     private let open: @MainActor (ChosenStream, _ asksStart: Bool) -> any FeedSession
     private let audio: any PlaybackAudio
     let nowMs: () -> Int64
-    private let wallMs: () -> Int64
+    let wallMs: () -> Int64
     /// What a waiting feed's check is delayed by, up to the core's scale.
     private let jitter: () -> Int64
     private let limits = playbackLimits()
@@ -105,7 +105,7 @@ public final class Watch {
     /// The feeds should play: at the start, and from Play until Pause.
     private(set) var desiredPlaying = false
     /// What last decided that, and how often it was decided.
-    private var intent = PlaybackHealthIntent.startup
+    private(set) var intent = PlaybackHealthIntent.startup
     private(set) var intentRevision: Int64 = 0
     /// The status Play waits with, in place of the transport's.
     var waiting: ViewerStatus?
@@ -115,6 +115,8 @@ public final class Watch {
     let offset: PairOffset?
     /// The feeds' routes; nil where they have none to move between.
     let routes: ViewerRoutes?
+    /// Nil: nothing is written to the journals.
+    let diagnostics: WatchDiagnostics?
     private let positions: WatchedPositions
     private var announcesResume = false
     private var gains = viewerMixGains(mix: viewerMixDefault(), paired: true)
@@ -129,7 +131,7 @@ public final class Watch {
 
     public init(
         _ streams: ChosenStreams, audio: any PlaybackAudio, memory: (any ViewingMemory)?, routes: ViewerRoutes? = nil,
-        nowMs: @escaping () -> Int64,
+        diagnostics: WatchDiagnostics? = nil, nowMs: @escaping () -> Int64,
         wallMs: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
         jitter: @escaping () -> Int64 = { .random(in: 0...feedWaitingJitterScale()) },
         open: @escaping @MainActor (ChosenStream, _ asksStart: Bool) -> any FeedSession
@@ -138,6 +140,7 @@ public final class Watch {
         self.audio = audio
         self.memory = memory
         self.routes = routes
+        self.diagnostics = diagnostics
         self.nowMs = nowMs
         self.wallMs = wallMs
         self.jitter = jitter
@@ -293,7 +296,9 @@ public final class Watch {
             }
             guard active else { return }
         }
+        holdTimingTargets()
         transport.poll()
+        finishTiming()
         processOffset()
         observeRecovery()
         playWhenReady()
@@ -350,6 +355,7 @@ public final class Watch {
             }
             transport.set(session.player, for: side)
             volumeFailed = !transport.setVolume(gains)
+            recordHealth(side, .feedPrepared)
             join(side, feed)
         }
     }
@@ -363,6 +369,7 @@ public final class Watch {
         guard join.resumes, join.automatic || join.peer == peer else { return }
         feed.rejoins = peer != nil && (join.peerPlayed || peerPlaying(side))
         intend(true, .retryRejoin)
+        recordHealth(side, .retryRejoin)
     }
 
     private func peerNumber(_ side: FeedSide) -> Int64? {
@@ -494,6 +501,14 @@ public final class Watch {
                 live: feed.liveClock ?? (feed.stream.playback == .live), allowed: failed.automaticRecoveryAllowed,
                 restoresOffset: offset?.run.incidentRestore == true, nowMs: now)
         }
+        recordFailure(side, failure, waits: waits)
+        recordHealth(side, .feedFailure)
+        switch decision {
+        case .scheduled: recordHealth(side, .autoRetryScheduled)
+        case .exhausted: recordHealth(side, .autoRetryExhausted)
+        case .skipped: break
+        }
+        finishTiming(failed: true)
         feed.notAiringMs = failed.notAiringChecked ? wallMs() : nil
         feed.failure = failure
         // Play again starts an ended replay from its beginning.
@@ -508,6 +523,7 @@ public final class Watch {
         var closed = true
         if let session = feed.session {
             closed = session.close()
+            if !closed { recordUnconfirmed(side) }
             feed.closes(session.routeClosed)
         }
         feed.session = nil
@@ -573,6 +589,8 @@ public final class Watch {
         feed.rejoins = false
         feed.join = RetryJoin(
             resumes: decision?.resumePlayback == true, peer: peerNumber(side), peerPlayed: sibling, automatic: automatic != nil)
+        recordHealth(side, .retryRequested)
+        if automatic != nil { recordHealth(side, .autoRetryStarted) }
         feed.retrying = true
         prepare(side)
         changed?()
@@ -610,6 +628,7 @@ public final class Watch {
         guard now - healthMs >= Int64(limits.healthSampleMs) else { return }
         healthMs = now
         for side in selected {
+            recordHealth(side, .sampleStateChanged)
             guard let feed = feeds[side], let player = feed.session?.player else { continue }
             feed.recovery.observe(
                 feed.number, player.reading, blocked: transport.busy || offset?.view?.busy == true, nowMs: now)
@@ -735,8 +754,11 @@ public final class Watch {
         intend(false, .stop)
         for side in selected { transport.set(nil, for: side) }
         var confirmed = true
-        for feed in feeds.values {
-            if let session = feed.session, !session.close() { confirmed = false }
+        for (side, feed) in feeds {
+            if let session = feed.session, !session.close() {
+                recordUnconfirmed(side)
+                confirmed = false
+            }
             feed.session = nil
             feed.recovery.cancel()
             feed.waiting.cancel()

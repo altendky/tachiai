@@ -150,10 +150,13 @@ final class FakeViewer {
     var finished: [String?] = []
     private(set) var model: ViewerModel!
 
-    init(a: ChosenStream?, b: ChosenStream?, turns: Bool = true, previews: ScrubPreviewLoader? = nil, memory: FakeMemory? = nil) {
+    init(
+        a: ChosenStream?, b: ChosenStream?, turns: Bool = true, previews: ScrubPreviewLoader? = nil, memory: FakeMemory? = nil,
+        diagnostics: WatchDiagnostics? = nil
+    ) {
         let clock: () -> Int64 = { [unowned self] in nowMs }
         let watch = Watch(
-            ChosenStreams(a: a, b: b)!, audio: audio, memory: memory, nowMs: clock,
+            ChosenStreams(a: a, b: b)!, audio: audio, memory: memory, diagnostics: diagnostics, nowMs: clock,
             wallMs: { [unowned self] in epochMs + nowMs }, jitter: { 0 }
         ) { [unowned self] stream, asksStart in
             let session = FakeSession()
@@ -168,8 +171,9 @@ final class FakeViewer {
     }
 
     /// Two replays, ready and playing.
-    static func playingPair(turns: Bool = true) -> FakeViewer {
-        let viewer = FakeViewer(a: .twitch(title: "One", replay: true), b: .twitch(title: "Two", replay: true), turns: turns)
+    static func playingPair(turns: Bool = true, diagnostics: WatchDiagnostics? = nil) -> FakeViewer {
+        let viewer = FakeViewer(
+            a: .twitch(title: "One", replay: true), b: .twitch(title: "Two", replay: true), turns: turns, diagnostics: diagnostics)
         for (_, session) in viewer.opened { session.player = FakePlayer() }
         viewer.model.tick()
         return viewer

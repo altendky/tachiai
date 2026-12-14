@@ -1394,36 +1394,8 @@ jobs:
           xcrun simctl list runtimes available
           xcrun simctl list devices available
 
-      # A push to main only builds: its pull request or merge-queue run tested
-      # the same commit (#1728).
-      # The newest installed runtime's device of that name.
-      - name: Boot the Simulator
-        if: github.event_name != 'push'
-        env:
-          RUNTIME: ${{ matrix.runtime }}
-          SIMULATOR: ${{ matrix.simulator }}
-        run: |
-          udid=$(xcrun simctl list devices available -j | jq -r --arg runtime "$RUNTIME" --arg name "$SIMULATOR" '
-            .devices | to_entries
-            | map(select(.key | test("SimRuntime\\." + $runtime + "-[0-9-]+$")))
-            | sort_by(.key | capture("-(?<v>[0-9-]+)$").v | split("-") | map(tonumber))
-            | map(.value[] | select(.name == $name)) | last | .udid // empty')
-          if [ -z "$udid" ]; then echo "No available $RUNTIME Simulator named $SIMULATOR" >&2; exit 1; fi
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid"
-          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
-
-      - name: Run UI tests
-        if: github.event_name != 'push'
-        env:
-          SCHEME: ${{ matrix.scheme }}
-          RESULTS: ${{ runner.temp }}/apple-device-tests-${{ matrix.device }}.xcresult
-        run: |
-          xcodebuild test -project Tachiai.xcodeproj -scheme "$SCHEME" \
-            -destination "id=$SIMULATOR_UDID,arch=arm64" -resultBundlePath "$RESULTS" \
-            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
-
-      # Compiles and links for hardware; unsigned, so not installable.
+      # Compiles and links for hardware; unsigned, so not installable. Before
+      # the tests, so that a build to try on a phone does not wait for them.
       - name: Build for devices
         env:
           SCHEME: ${{ matrix.scheme }}
@@ -1462,6 +1434,35 @@ jobs:
           path: ${{ runner.temp }}/Tachiai-iOS-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
+
+      # A push to main only builds: its pull request or merge-queue run tested
+      # the same commit (#1728).
+      # The newest installed runtime's device of that name.
+      - name: Boot the Simulator
+        if: github.event_name != 'push'
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+          SIMULATOR: ${{ matrix.simulator }}
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r --arg runtime "$RUNTIME" --arg name "$SIMULATOR" '
+            .devices | to_entries
+            | map(select(.key | test("SimRuntime\\." + $runtime + "-[0-9-]+$")))
+            | sort_by(.key | capture("-(?<v>[0-9-]+)$").v | split("-") | map(tonumber))
+            | map(.value[] | select(.name == $name)) | last | .udid // empty')
+          if [ -z "$udid" ]; then echo "No available $RUNTIME Simulator named $SIMULATOR" >&2; exit 1; fi
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+
+      - name: Run UI tests
+        if: github.event_name != 'push'
+        env:
+          SCHEME: ${{ matrix.scheme }}
+          RESULTS: ${{ runner.temp }}/apple-device-tests-${{ matrix.device }}.xcresult
+        run: |
+          xcodebuild test -project Tachiai.xcodeproj -scheme "$SCHEME" \
+            -destination "id=$SIMULATOR_UDID,arch=arm64" -resultBundlePath "$RESULTS" \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
 
       - name: Upload device test output
         if: failure()

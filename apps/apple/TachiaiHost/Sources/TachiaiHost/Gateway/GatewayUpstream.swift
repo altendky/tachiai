@@ -202,12 +202,15 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
             return RequestEvidence(httpStatus: status)
         }
         guard let code = (error as? URLError)?.code else { return nil }
+        // Apple's URLSession may hand over an answer only with its first bytes
+        // of body, so its metrics tell of one that stopped after the headers.
+        let began = transfer.metrics?.transactionMetrics.last?.responseStartDate != nil
         return RequestEvidence(
             transport: TransportRecord(
                 urlError: (transfer.late ? .timedOut : code).rawValue, metrics: transfer.metrics,
                 bodyReadStarted: transfer.answered, usingProxy: usingProxy,
                 localCancellation: code == .cancelled && !transfer.late),
-            stage: transfer.answered ? .requestRead : .requestOpen)
+            stage: transfer.answered || began ? .requestRead : .requestOpen)
     }
 
     private func measured() {

@@ -136,7 +136,10 @@ final class GatewayUpstreamTests: XCTestCase {
             }
             #endif
             if [nil, .tooLarge].contains(failure) || path == "elsewhere" { XCTAssertNil(evidence, path) }
-            XCTAssertEqual(evidence?.stage, evidence.map { _ in ["cut", "stalls", "stallsatonce"].contains(path) ? .requestRead : .requestOpen }, path)
+            let read = ["cut", "stalls", "stallsatonce"].contains(path)
+            XCTAssertEqual(
+                evidence?.stage, evidence.map { _ in read ? .requestRead : .requestOpen },
+                "\(path) \(String(describing: evidence))")
             if let body { XCTAssertEqual(outcome.body, body, path) }
             XCTAssertLessThan(outcome.body.count, 151, path)
             XCTAssertLessThan(Date().timeIntervalSince(began), 5, path)

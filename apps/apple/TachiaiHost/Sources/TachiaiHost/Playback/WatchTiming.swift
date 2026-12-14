@@ -32,6 +32,7 @@ extension Watch {
         if deltaMs != 0 { intend(false, .timing) }
         let outcome = transport.adjust(
             marked == nil ? .nudge(deltaMs: deltaMs) : .align(deltaMs: deltaMs, requestedDeltaMs: deltaMs))
+        followTiming(marked == nil ? .relative : .markAlignment, deltaMs: deltaMs, since: pair, outcome)
         dispatched(command, outcome, since: pair)
         return outcome
     }
@@ -62,6 +63,9 @@ extension Watch {
             .align(
                 deltaMs: command.deltaMs,
                 requestedDeltaMs: pairOffsetRequestedDeltaMs(origin: command.origin, deltaMs: command.deltaMs)))
+        if transport.pair?.dispatches != pair.dispatches {
+            followTiming(.savedOffset, deltaMs: command.deltaMs, since: pair, outcome)
+        }
         offset.note(.dispatched(deferred: false), pair: pair.id)
         dispatched(command, outcome, since: pair)
         if offset.session?.appliedMs == nil, outcome != .requested, outcome != .noChange { intend(false, .offsetUnconfirmed) }

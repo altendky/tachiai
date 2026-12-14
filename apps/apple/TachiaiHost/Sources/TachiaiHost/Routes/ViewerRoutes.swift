@@ -336,7 +336,10 @@ public final class ViewerRoutes {
                 do { try await Task.sleep(for: .milliseconds(ms)) } catch { return }
                 apply([.tick])
             }
-        case .retireScopes, .refuseBinding, .applySharedRoute: break
+        case .applySharedRoute(let run, let move, _, _):
+            // Nothing to install: each feed's own requests take its route.
+            apply([.sharedRouteApplied(run: run, switch: move, ok: true)])
+        case .retireScopes, .refuseBinding: break
         }
     }
 

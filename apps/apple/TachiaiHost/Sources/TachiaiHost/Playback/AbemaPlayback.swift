@@ -13,13 +13,14 @@ public actor AbemaPlayback {
         let timeline: String?
     }
 
-    private let episodes: AbemaEpisodes
+    /// One provider instance's.
+    private let episodes: @Sendable (String) -> AbemaEpisodes
     private let records: RecordStore
     private let clock: AccountClock
     /// The newest preparation of each episode.
     private var prepared: [String: Prepared] = [:]
 
-    init(episodes: AbemaEpisodes, records: RecordStore, clock: AccountClock) {
+    init(records: RecordStore, clock: AccountClock, episodes: @escaping @Sendable (String) -> AbemaEpisodes) {
         self.episodes = episodes
         self.records = records
         self.clock = clock
@@ -34,7 +35,7 @@ public actor AbemaPlayback {
         let episode = stream.feed.resource.identity
         try await requireSystemNetwork(stream.instance)
         let atMs = clock.wallMs()
-        let source = try await episodes.source(episode)
+        let source = try await episodes(stream.instance).source(episode)
         // The provider's route may have changed meanwhile.
         try await requireSystemNetwork(stream.instance)
         guard let address = URL(string: source.address) else { throw FeedRefusal(.preparationFailed) }

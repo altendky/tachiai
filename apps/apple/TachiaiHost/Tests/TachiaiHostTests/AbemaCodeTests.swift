@@ -4,20 +4,33 @@ import TachiaiCore
 @testable import TachiaiHost
 import XCTest
 
+/// Answers with a file of the right size and kind, and the wrong content.
+private actor Lookalikes: AbemaConnecting {
+    static func file(_ bundle: AbemaPublicBundle) -> Data { Data(repeating: 0x20, count: Int(bundle.size)) }
+
+    private(set) var asked: [String] = []
+
+    func get(_ request: AbemaPublicRequest) async throws -> AbemaPublicAnswer {
+        asked.append(request.url)
+        return AbemaPublicAnswer(
+            status: 200, contentType: "text/javascript",
+            body: abemaPublicBundles().first { $0.url == request.url }.map(Self.file))
+    }
+}
+
 /// ABEMA's public code is used only as the core knows it. No request reaches
 /// ABEMA.
 final class AbemaCodeTests: XCTestCase {
-    func testUnknownCodeIsNeitherKeptNorUsed() async throws {
+    func testUnknownCodeOfTheRightSizeIsNeitherKeptNorUsed() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let abema = FakeAbema()
-        await abema.set(channels: AbemaPublicAnswer(status: 200, contentType: "text/javascript", body: Data("changed".utf8)))
-        let bundles = AbemaBundles(directory: directory, connection: abema)
+        let connection = Lookalikes()
+        let bundles = AbemaBundles(directory: directory, connection: connection)
         do {
             _ = try await bundles.code()
             XCTFail("the code was used")
         } catch {}
-        let asked = Set(await abema.publicRequests.map(\.url))
+        let asked = Set(await connection.asked)
         let known = Dictionary(uniqueKeysWithValues: abemaPublicBundles().map { ($0.role, $0.url) })
         XCTAssertFalse(asked.isEmpty)
         XCTAssertTrue(asked.isSubset(of: ["application", "support", "legacy", "utilities"].compactMap { known[$0] }))
@@ -29,15 +42,15 @@ final class AbemaCodeTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for bundle in abemaPublicBundles() {
-            try Data("changed".utf8).write(to: directory.appending(path: "application-\(bundle.sha256).js"))
+            try Lookalikes.file(bundle).write(to: directory.appending(path: "application-\(bundle.sha256).js"))
         }
-        let abema = FakeAbema()
-        let bundles = AbemaBundles(directory: directory, connection: abema)
+        let connection = Lookalikes()
+        let bundles = AbemaBundles(directory: directory, connection: connection)
         do {
             _ = try await bundles.code()
             XCTFail("the code was used")
         } catch {}
-        let asked = await abema.publicRequests
+        let asked = await connection.asked
         XCTAssertFalse(asked.isEmpty)
     }
 }

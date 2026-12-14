@@ -228,7 +228,7 @@ public final class Watch {
 
     private func advance(_ side: FeedSide, _ feed: Feed, _ session: any FeedSession, _ sample: TimingSample?) {
         let now = nowMs()
-        if sample == nil, now - feed.startedMs >= Int64(limits.preparationMs) {
+        if sample == nil, now - feed.startedMs >= feedPreparationMs(provider: feed.stream.service) {
             return fail(side, .reason(.preparationTimeout))
         }
         var resumeStatus: ReplayResumeStatus?

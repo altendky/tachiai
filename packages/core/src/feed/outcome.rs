@@ -244,6 +244,37 @@ pub fn abema_bootstrap_feed_failure(input: AbemaBootstrapFailureInput) -> Option
     Some(FeedFailure::new(reason))
 }
 
+/// The evidence an ABEMA page's own report of its preparation gives
+/// [`abema_bootstrap_feed_failure`] (`native-bootstrap.js`'s `metadata`):
+/// its `phase`, its last request's `http_status` (0 when none was answered),
+/// its `failure` word and, for a slot not started, its start in epoch
+/// seconds. `TIMER_EXPIRED` ran out of time, `OWNED_CANCELLED` was cancelled
+/// and `FETCH_REJECTED_BEFORE_HTTP` got no answer; every other word leaves
+/// it to the status and the phase.
+#[export]
+pub fn abema_helper_failure_input(
+    phase: String,
+    http_status: i32,
+    failure: String,
+    start_at_epoch_seconds: Option<i64>,
+) -> AbemaBootstrapFailureInput {
+    let request = if failure == "FETCH_REJECTED_BEFORE_HTTP" {
+        Some(AbemaSetupRequest::NoAnswer)
+    } else if http_status != 0 {
+        Some(AbemaSetupRequest::Answered { http_status })
+    } else {
+        None
+    };
+    AbemaBootstrapFailureInput {
+        timed_out: failure == "TIMER_EXPIRED",
+        cancelled: failure == "OWNED_CANCELLED",
+        request,
+        refusal: Some(AbemaPreparationRefusal::Phase { phase }),
+        scheduled_start_epoch_ms: start_at_epoch_seconds
+            .and_then(|seconds| seconds.checked_mul(1000)),
+    }
+}
+
 /// The state Android's cached ABEMA helper reports for its preparation.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

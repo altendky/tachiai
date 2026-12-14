@@ -454,6 +454,7 @@ functions! {
     media_response_admission(check);
     media_attempt_outcome(failure, http_status, bytes_loaded);
     playback_limits();
+    feed_preparation_ms(provider);
     restart_relay_text(line);
     restart_relay_limits();
     restart_message_shown(now_ms, drawn_at_ms, ready_at_ms);
@@ -477,6 +478,7 @@ functions! {
     // Feed failure mapping and recovery evidence (#1498).
     authorization_lost_reason(provider);
     abema_bootstrap_feed_failure(input);
+    abema_helper_failure_input(phase, http_status, failure, start_at_epoch_seconds);
     abema_helper_state(status);
     media_failure_replaces_fatal_evidence(http_status, transport);
     playback_intent_holds_recovery(intent);
@@ -1006,6 +1008,7 @@ functions! {
     abema_metadata_operation_rules(operation);
     abema_metadata_refusal(operation, failure);
     abema_metadata_csp(scope);
+    abema_injected_scripts_csp(policy);
     abema_metadata_request(scope, url, main_frame, method);
     abema_metadata_admission_start(scope);
     abema_metadata_admit(scope, state, url, main_frame, method, preflight);
@@ -1079,6 +1082,7 @@ functions! {
     abema_channel_search(channels, search);
     abema_channel_status_plan(status, retry_at_ms, now_wall_ms);
     abema_metadata_read_failure(read, http_status);
+    abema_metadata_category_failure(read, category);
     twitch_access_token_valid(token);
     access_probe_target_allowed(endpoint, url);
     access_probe_request_allowed(endpoint, url, client_id, token, body_bytes, inspect_twitch_errors, blank_twitch_client_header);

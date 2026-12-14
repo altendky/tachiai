@@ -123,14 +123,16 @@ Android app's assets.
 | `AbemaGuests`, `AbemaRun` | One read: a page, its guest, and the core's requests and answers. The page ends with the read |
 | `AbemaBundles` | ABEMA's public code, kept in the caches and used only when its SHA-256 is the one the core knows |
 | `AbemaEpisodes` | Prepares an episode for playback, in a page of its own with Android's `native-bootstrap.js` |
-| `AbemaWebPage` (`Phone/`) | The page: a `WKWebView` that shows and keeps nothing |
+| `AbemaSystemNetwork` | Refuses every ABEMA request while its provider has a saved route, which ABEMA cannot take yet |
+| `AbemaWebPage` (`Phone/`) | The page: a `WKWebView` that shows and keeps nothing, loads no script and starts its own once its policy applies |
 
 A finished broadcast's length is read once and saved with its stream, as on
 Android. Nothing of a guest is logged or stored.
 
 In Debug builds, `TestPages.swift` also stands in for ABEMA under
-`-test-accounts`: a UI test opens a series' episodes through the real web view
-and page script, with made-up code and answers inside the page.
+`-test-accounts`: a UI test opens a series' episodes and prepares one through
+the real web view and page scripts, with made-up code and answers inside the
+page.
 
 ## Playback
 

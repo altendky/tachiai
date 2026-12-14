@@ -420,12 +420,14 @@ final class ProviderPageTests: XCTestCase {
         let accounts = await open(FakeAccountServer())
         let records = RecordStore(directory: directory, keys: keys)
         let pages = ProviderPages(accounts: accounts, records: records, api: FakeTwitch([]), clock: clock.clock)
-        let list = await pages.list()
-        XCTAssertEqual(list.rows.map(\.name), ["ABEMA", "Twitch"])
-        XCTAssertEqual(list.rows.map(\.opens), [false, true])
+        let list = pages.list()
+        await list.read()
+        XCTAssertEqual(list.rows?.map(\.name), ["ABEMA", "Twitch"])
+        XCTAssertEqual(list.rows?.map(\.opens), [false, true])
         XCTAssertNil(list.message)
         try await records.write(Data("{}".utf8), to: .providerRegistry)
-        let unreadable = await pages.list()
+        let unreadable = pages.list()
+        await unreadable.read()
         XCTAssertEqual(unreadable.message, settingsText(line: .providerSetupUnreadable).render())
     }
 }

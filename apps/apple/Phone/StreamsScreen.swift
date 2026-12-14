@@ -140,7 +140,7 @@ struct StreamsScreen: View {
                     case .routes: RoutesPage(model: routes, previews: false)
                     case .routePreview(let draft): RoutesPage(model: routes, previews: true).id(draft)
                     case .providers:
-                        ProvidersPage(pages: Self.providers, routes: { pages.append(.routes) }) {
+                        ProvidersPage(list: Self.providers.list(), routes: { pages.append(.routes) }) {
                             openProvider(Self.providers.page($0))
                         }
                     case .provider(let step): if let provider { steps(provider, step) }

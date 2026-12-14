@@ -116,6 +116,64 @@ final class PhoneAccountUITests: XCTestCase {
         _ = capture(app, "Find streams, search")
     }
 
+    /// Names the provider, adds another, moves it up and deletes it.
+    @MainActor
+    private func manageProviders(_ app: XCUIApplication) {
+        let edit = app.buttons["Edit provider name"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 10))
+        edit.tap()
+        let name = app.textFields.matching(NSPredicate(format: "label == 'Name' OR placeholderValue == 'Twitch'")).firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("Sumo")
+        XCTAssertTrue(app.staticTexts["Changes save automatically."].waitForExistence(timeout: 10))
+        _ = capture(app, "Provider name")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(name.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars.staticTexts["Sumo"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        let other = app.buttons["Provider actions: Sumo"]
+        XCTAssertTrue(other.waitForExistence(timeout: 10))
+        let add = app.buttons["Add Twitch instance"]
+        XCTAssertTrue(add.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        add.tap()
+        let actions = app.buttons["Provider actions: Twitch 2"]
+        XCTAssertTrue(actions.waitForExistence(timeout: 10))
+        // Tapping the handle at the row's start opens the moves.
+        let handle = app.buttons["Reorder provider: Twitch 2"]
+        XCTAssertLessThan(handle.frame.maxX, actions.frame.minX)
+        XCTAssertTrue(handle.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        handle.tap()
+        let earlier = app.buttons["Move earlier"]
+        XCTAssertTrue(earlier.waitForExistence(timeout: 5))
+        XCTAssertTrue(earlier.isEnabled)
+        XCTAssertFalse(app.buttons["Move later"].isEnabled)
+        _ = capture(app, "Providers, moving")
+        earlier.tap()
+        XCTAssertTrue(earlier.waitForNonExistence(timeout: 5))
+        for _ in 0..<25 where actions.frame.minY > other.frame.minY { usleep(200_000) }
+        XCTAssertLessThan(actions.frame.minY, other.frame.minY)
+        _ = capture(app, "Providers, two accounts")
+        // Dragging it past the other row's middle changes their places.
+        XCTAssertTrue(handle.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        let target = app.buttons["Reorder provider: Sumo"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+        handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 1, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertFalse(app.buttons["Move earlier"].exists)
+        for _ in 0..<25 where actions.frame.minY < other.frame.minY { usleep(200_000) }
+        _ = capture(app, "Providers, dragged")
+        XCTAssertGreaterThan(actions.frame.minY, other.frame.minY)
+        actions.tap()
+        XCTAssertTrue(app.buttons["Delete…"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Move earlier"].exists)
+        app.buttons["Delete…"].tap()
+        XCTAssertTrue(app.alerts["Delete Twitch 2?"].waitForExistence(timeout: 10))
+        _ = capture(app, "Provider, deleting")
+        app.alerts.buttons["Delete"].tap()
+        XCTAssertTrue(actions.waitForNonExistence(timeout: 10))
+    }
+
     @MainActor
     func testConnectingAddingAndWatching() throws {
         let replay = URL(filePath: #filePath).deletingLastPathComponent()
@@ -157,18 +215,19 @@ final class PhoneAccountUITests: XCTestCase {
         _ = capture(app, "Twitch, connected")
         findStreams(app)
 
-        // Back leaves the page from a search, as on Android: to the streams
-        // screen, which chooses and plays it.
-        for _ in 0..<2 { app.navigationBars.buttons.firstMatch.tap() }
-        let a = app.descendants(matching: .any)["Assign MidnightSumo to feed A"]
+        // Back leaves the page from a search, as on Android: to the providers,
+        // and then to the streams screen, which chooses and plays it.
+        manageProviders(app)
+        app.navigationBars.buttons.firstMatch.tap()
+        let a = app.descendants(matching: .any)["Assign MidnightSumo using Sumo · Twitch to feed A"]
         XCTAssertTrue(a.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Watch"].isEnabled)
         a.tap()
-        let b = app.descendants(matching: .any)["Assign Sumo day 1 to feed B"]
+        let b = app.descendants(matching: .any)["Assign Sumo day 1 using Sumo · Twitch to feed B"]
         reveal(b, app)
         b.tap()
         XCTAssertTrue(app.buttons["Watch"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["Twitch: a stream is selected for feed A"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["Sumo · Twitch: a stream is selected for feed A"].exists)
         _ = capture(app, "Streams, chosen")
         app.buttons["Watch"].tap()
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 30))

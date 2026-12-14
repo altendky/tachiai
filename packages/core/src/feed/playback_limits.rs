@@ -6,7 +6,9 @@
 //! sample cadences (#1543); its periodic diagnostic lines (#1557); and the
 //! wait for a pair's shared start (#1637).
 
-use crate::export;
+use crate::{abema_preparation_limits, export};
+
+use super::FeedProvider;
 
 /// One feed's source preparation and media load together: Android's Twitch
 /// source deadline, and each of its checks of the stored source.
@@ -103,6 +105,22 @@ pub struct PlaybackLimits {
     /// The longest feeds that are told to play together wait to start at one
     /// moment before each starts by itself.
     pub joint_start_ms: i32,
+}
+
+/// The longest a feed of `provider` may take from the start of its
+/// preparation until its player has its media, in milliseconds. Twitch's is
+/// [`PlaybackLimits`]' `preparation_ms`; ABEMA's is the time its page has to
+/// be ready and one read of the source it chose
+/// ([`crate::AbemaPreparationLimits`]), as Android's cached playback waits.
+#[export]
+pub fn feed_preparation_ms(provider: FeedProvider) -> i64 {
+    match provider {
+        FeedProvider::Twitch => i64::from(PREPARATION_MS),
+        FeedProvider::Abema => {
+            let limits = abema_preparation_limits();
+            limits.readiness_ms + limits.source_selection_ms
+        }
+    }
 }
 
 /// The time limits of a feed's preparation and the viewer's waits.

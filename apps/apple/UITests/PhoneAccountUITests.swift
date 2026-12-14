@@ -123,12 +123,12 @@ final class PhoneAccountUITests: XCTestCase {
         _ = capture(app, "Find streams, search")
     }
 
-    /// Drags a stream by its handle above the other one, and moves it back
+    /// Drags a stream by its handle above the one before it, and moves it back
     /// with a tap.
     @MainActor
-    private func reorderStreams(_ app: XCUIApplication) {
-        let first = app.buttons["Reorder MidnightSumo"]
-        let second = app.buttons["Reorder Sumo day 1"]
+    private func reorder(_ title: String, before other: String, _ app: XCUIApplication) {
+        let first = app.buttons["Reorder \(other)"]
+        let second = app.buttons["Reorder \(title)"]
         for _ in 0..<8 where !(first.exists && first.isHittable) { app.swipeDown() }
         XCTAssertTrue(second.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         XCTAssertLessThan(first.frame.minY, second.frame.minY)
@@ -136,17 +136,75 @@ final class PhoneAccountUITests: XCTestCase {
             forDuration: 1, thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)), withVelocity: .slow,
             thenHoldForDuration: 0.5)
         for _ in 0..<25 where second.frame.minY > first.frame.minY { usleep(200_000) }
-        _ = capture(app, "Twitch, a stream dragged")
+        _ = capture(app, "\(title), dragged")
         XCTAssertLessThan(second.frame.minY, first.frame.minY)
         XCTAssertTrue(second.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         second.tap()
-        let later = app.buttons["Move Sumo day 1 later"]
+        let later = app.buttons["Move \(title) later"]
         XCTAssertTrue(later.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Move Sumo day 1 earlier"].isEnabled)
+        XCTAssertFalse(app.buttons["Move \(title) earlier"].isEnabled)
         later.tap()
         XCTAssertTrue(later.waitForNonExistence(timeout: 5))
         for _ in 0..<25 where first.frame.minY > second.frame.minY { usleep(200_000) }
         XCTAssertLessThan(first.frame.minY, second.frame.minY)
+    }
+
+    /// ABEMA's lists, and the preparation of an episode, come through real web
+    /// views, whose code and answers the app makes itself.
+    @MainActor
+    func testFindingAndPreparingAbemaEpisodes() {
+        let replay = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../TestMedia/replay.mp4").standardizedFileURL
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "dark", "-test-accounts", replay.path]
+        app.launch()
+        let providers = app.buttons["Providers"]
+        XCTAssertTrue(providers.waitForExistence(timeout: 30))
+        XCTAssertTrue(providers.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        providers.tap()
+        let abema = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'ABEMA'")).firstMatch
+        XCTAssertTrue(abema.waitForExistence(timeout: 10))
+        abema.tap()
+        add("https://abema.tv/channels/test-sumo", app)
+        find(app.buttons["Browse Test news"], app)
+        _ = capture(app, "ABEMA, channels")
+
+        let search = app.textFields["Search streams"]
+        reveal(search, app)
+        search.tap()
+        search.typeText("sumo\n")
+        find(app.staticTexts["Search results"], app)
+        let series = app.buttons["Browse Test series"]
+        find(series, app)
+        _ = capture(app, "ABEMA, search")
+        series.tap()
+        XCTAssertTrue(app.buttons["Add Bouts 1"].waitForExistence(timeout: 30))
+        let highlights = app.buttons["Highlights"]
+        XCTAssertTrue(app.buttons["Bouts"].isSelected)
+        _ = capture(app, "ABEMA, a series' episodes")
+        highlights.tap()
+        let episode = app.buttons["Add Highlights 1"]
+        XCTAssertTrue(episode.waitForExistence(timeout: 30))
+        XCTAssertTrue(highlights.isSelected)
+        episode.tap()
+        let added = app.buttons.matching(
+            NSPredicate(format: "label == 'Add Highlights 1' AND value == 'Already added'")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 10))
+        _ = capture(app, "ABEMA, another group")
+        reorder("Highlights 1", before: "Test sumo", app)
+
+        // Its picture comes only once its page has chosen the stream.
+        let chosen = app.descendants(matching: .any)["Assign Highlights 1 to feed A"]
+        for _ in 0..<5 where !chosen.exists {
+            app.navigationBars.buttons.firstMatch.tap()
+            _ = chosen.waitForExistence(timeout: 3)
+        }
+        reveal(chosen, app)
+        chosen.tap()
+        XCTAssertTrue(app.buttons["Watch"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        app.buttons["Watch"].tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 60))
+        _ = capture(app, "ABEMA, watching")
     }
 
     /// Names the provider, adds another, moves it up and deletes it.
@@ -247,7 +305,7 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Browse videos for MidnightSumo"].waitForExistence(timeout: 10))
         _ = capture(app, "Twitch, connected")
         findStreams(app)
-        reorderStreams(app)
+        reorder("Sumo day 1", before: "MidnightSumo", app)
 
         // Back leaves the page from a search, as on Android: to the providers,
         // and then to the streams screen, which chooses and plays it.

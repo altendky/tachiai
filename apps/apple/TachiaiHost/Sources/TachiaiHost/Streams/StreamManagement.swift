@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import TachiaiCore
 
-/// One Twitch instance's configured streams, its Add link dialog and its Find
+/// One provider instance's configured streams, its Add link dialog and its Find
 /// streams (`FindStreams.swift`). The core's session (`findStreamsNext`,
 /// Android's `StreamManagementController`) decides what waits, what an answer
 /// means and which message shows; this reads and writes for it.
@@ -48,7 +48,8 @@ public final class StreamManagement {
     /// Retry, in place of the session's, while the account is unchecked.
     @ObservationIgnored var retries: (() -> Void)?
 
-    @ObservationIgnored private let listings: TwitchListings
+    @ObservationIgnored let catalog: any StreamCatalog
+    @ObservationIgnored private let lengths: ReplayLengths
     @ObservationIgnored private let store: ConfiguredStreamStore
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
     /// The furthest entry of each listing that was on screen; -1 is the
@@ -56,17 +57,24 @@ public final class StreamManagement {
     @ObservationIgnored var reached: [Int64: Int] = [:]
     @ObservationIgnored private var calls: [Int64: Task<Void, Never>] = [:]
     @ObservationIgnored private var write: Task<Void, Never>?
+    @ObservationIgnored private var lengthRead: Task<Void, Never>?
     @ObservationIgnored private var waiting: Task<Void, Never>?
 
-    init(instance: ProviderInstance, listings: TwitchListings, records: RecordStore, wallMs: @escaping @Sendable () -> Int64) {
-        self.listings = listings
+    /// Nil for a service this version does not support.
+    init?(
+        instance: ProviderInstance, catalog: any StreamCatalog, lengths: ReplayLengths, records: RecordStore,
+        wallMs: @escaping @Sendable () -> Int64
+    ) {
+        guard let provider = serviceKey(instance.service) else { return nil }
+        self.catalog = catalog
+        self.lengths = lengths
         self.wallMs = wallMs
         store = ConfiguredStreamStore(instance, records: records)
         nowMs = wallMs()
         session = findStreamsStart(
             setup: FindStreamsSetup(
-                provider: "twitch", instance: instance.id, allTab: Self.browseTab, maxStreams: Int32(modelLimits().maxStreamsPerProvider),
-                privacy: 0, context: 0))
+                provider: provider, instance: instance.id, allTab: Self.browseTab,
+                maxStreams: Int32(modelLimits().maxStreamsPerProvider), privacy: 0, context: 0))
     }
 
     // MARK: What the page shows
@@ -100,7 +108,7 @@ public final class StreamManagement {
             settingsText(line: .configuredStreamsHelp).render(),
             catalogMetadataRefreshText(access: session.capabilities?.refresh)?.render(),
             settingsText(line: .streamLimitHelp(max: Int64(modelLimits().maxStreamsPerProvider))).render(),
-            settingsText(line: .twitchCatalogHelp).render(),
+            settingsText(line: catalog.help).render(),
         ].compactMap { $0 }.joined(separator: "\n\n")
     }
 
@@ -208,25 +216,29 @@ public final class StreamManagement {
         case .readStreams(let call):
             read(call, failed: .unreadable) { model in .streams(streams: try await model.store.read().shown) }
         case .readCapabilities(let call):
-            read(call) { model in .capabilities(capabilities: await model.listings.capabilities()) }
+            read(call) { model in .capabilities(capabilities: await model.catalog.capabilities()) }
         case .lookup(let call, let input):
             read(call) { model in
                 let connected = model.session.capabilities?.refresh == .available
-                return .entry(entry: try await model.listings.catalog.lookup(input, connected: connected))
+                return .entry(entry: try await model.catalog.lookup(input, connected: connected))
             }
         case .refresh(let call, let key):
-            read(call) { model in .entry(entry: try await model.listings.catalog.refresh(key)) }
+            read(call) { model in .entry(entry: try await model.catalog.refresh(key)) }
         case .browse(let call, let query, let cursor):
             read(call) { model in
-                let page = try await model.listings.browse(query, cursor: cursor)
-                return .page(entries: page.entries, nextCursor: page.nextCursor, groups: [], group: nil)
+                let page = try await model.catalog.browse(query, cursor: cursor)
+                return .page(entries: page.entries, nextCursor: page.nextCursor, groups: page.groups, group: page.group)
             }
         case .cancel(let call): calls.removeValue(forKey: call)?.cancel()
-        case .write(let mutation, let change, _): write(mutation, change)
-        case .lookUpLengths: apply(.knownLengths(lengths: []))
-        // Only ABEMA's broadcasts have a replay length to read.
-        case .readLengths(let run, _): apply(.lengthsAnswered(run: run, answer: .notSent))
-        case .cancelLengths, .cacheLengths, .storeLengths, .streamLengths: break
+        case .write(let mutation, let change, let broadcast): write(mutation, change, length: broadcast.flatMap { lengths[$0] })
+        case .lookUpLengths(let keys):
+            apply(.knownLengths(lengths: keys.compactMap { key in lengths[key].map { ReplayLength(key: key, seconds: $0) } }))
+        case .readLengths(let run, let keys): readLengths(run, keys)
+        case .cancelLengths: lengthRead?.cancel()
+        case .cacheLengths(let read): lengths.record(read)
+        case .storeLengths(let known): store(known)
+        // The session's own streams have them.
+        case .streamLengths: break
         }
     }
 
@@ -249,10 +261,33 @@ public final class StreamManagement {
         }
     }
 
-    private func write(_ mutation: Int64, _ change: FindStreamsWrite) {
+    /// `length` is a broadcast's real replay length, saved with it.
+    private func write(_ mutation: Int64, _ change: FindStreamsWrite, length: Int64?) {
         write = Task {
-            let saved = try? await store.write(change)
+            let saved = try? await store.write(change, replayLength: length)
             apply(.written(mutation: mutation, streams: saved?.shown))
+        }
+    }
+
+    // MARK: Replay lengths
+
+    /// Reads broadcasts' real replay lengths in the background.
+    private func readLengths(_ run: Int64, _ keys: [CatalogResourceKey]) {
+        lengthRead = Task {
+            var answer: FindStreamsLengthAnswer
+            do throws(CatalogRefusal) {
+                answer = .read(lengths: try await catalog.replayLengths(keys))
+            } catch { answer = .failed(failure: error.failure) }
+            if Task.isCancelled { answer = .notSent }
+            apply(.lengthsAnswered(run: run, answer: answer))
+        }
+    }
+
+    /// Saves them with the configured broadcasts that lack one.
+    private func store(_ known: [ReplayLength]) {
+        Task {
+            let saved = try? await store.record(known)
+            apply(.lengthsStored(saved: saved?.shown))
         }
     }
 

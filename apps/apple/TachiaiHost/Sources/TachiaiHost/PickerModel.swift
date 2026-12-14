@@ -23,6 +23,8 @@ public final class PickerModel {
     @ObservationIgnored private var restored = false
     @ObservationIgnored private var changes = 0
     @ObservationIgnored private var saving: Task<Void, Never>?
+    /// The last change could not be saved.
+    @ObservationIgnored private var unsaved = false
 
     init(records: RecordStore, live: LiveStatuses, series: SeriesEpisodes) {
         self.records = records
@@ -142,10 +144,19 @@ public final class PickerModel {
             await saving?.value
             let saved = (try? await records.save(next)) != nil
             guard self.changes == changes else { return }
+            unsaved = !saved
             choices = saved ? nil : playbackNoticeText(notice: .choicesUnsaved).render()
         }
     }
 
     /// Waits for the choices to be saved.
     func settled() async { await saving?.value }
+
+    /// The app is about to end: tries once more to save what could not be.
+    func finish() async {
+        await settled()
+        if unsaved { choose(assignments) }
+        await settled()
+        await recovery.saved()
+    }
 }

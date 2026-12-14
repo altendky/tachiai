@@ -248,7 +248,8 @@ ffmpeg -f lavfi -i testsrc2=size=160x90:rate=5:duration=60 -f lavfi -i $sound:du
 its second quality.
 
 The app's Debug builds take `-test-viewer <path>` to open the viewer on two
-copies of a replay file, which the UI test uses.
+copies of a replay file, which the UI test uses. With `-test-recovery YES` the
+app starts as after a viewer whose route's end was not confirmed.
 
 `PairStartTrial` measures how far two feeds shift between being held and playing
 on, each started by itself and both by `JointStart`. It plays the replay file

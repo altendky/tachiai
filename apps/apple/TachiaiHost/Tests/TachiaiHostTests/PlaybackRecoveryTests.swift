@@ -56,6 +56,37 @@ final class PlaybackRecoveryTests: XCTestCase {
         XCTAssertEqual(recovery.block.line, blocked(by: .routeCleanupUnconfirmed))
     }
 
+    /// The text says what Restart does here: the app closes.
+    func testRestartIsChosenOnceAndClosesTheDialog() async {
+        let recovery = PlaybackRecovery()
+        XCTAssertFalse(recovery.restart())
+        recovery.fail()
+        await eventually { recovery.asking }
+        XCTAssertTrue(recovery.explanation.contains("Restart closes Tachiai; open it again"), recovery.explanation)
+        XCTAssertTrue(recovery.restart())
+        XCTAssertTrue(recovery.restarting)
+        recovery.ask()
+        XCTAssertFalse(recovery.asking)
+        XCTAssertFalse(recovery.restart())
+    }
+
+    /// The app ends only after that.
+    func testWhereTheReplaysWereLeftIsSavedFirst() async {
+        let memory = FakeMemory()
+        let viewer = FakeViewer(a: .twitch("1", title: "One", replay: true), b: nil, memory: memory)
+        viewer.session("One").player = FakePlayer()
+        await eventually {
+            viewer.tick()
+            return viewer.model.controls.playEnabled
+        }
+        viewer.player("One").reading.sample = .replay(positionMs: 25_000)
+        viewer.tick()
+        viewer.model.stop()
+        await viewer.recovery.saved()
+        let saved = await memory.positions
+        XCTAssertEqual(saved.map(\.positionMs), [25_000])
+    }
+
     func testWatchAndTheScreenFollowWhatHoldsPlayback() {
         let block = pickerPlaybackBlock(recoveryCode: "CODE", stopping: false, saving: false)
         let state = PickerState(PickerState.Setup(registry: providerRegistryUncommittedDefault(), ready: true), block: block)

@@ -55,6 +55,13 @@ final class JournalsTests: XCTestCase {
         XCTAssertEqual(try failures().first?.sessionId, session)
     }
 
+    func testWhatWasAddedIsWrittenBeforeTheAppEnds() async throws {
+        journals.add(observation(Journals.newId()))
+        journals.flushBeforeEnd()
+        let text = try String(contentsOf: journals.url(.failures), encoding: .utf8)
+        XCTAssertEqual(try failureJournalDecode(text: text).count, 1)
+    }
+
     func testAnUnreadableJournalIsLeftAsItIs() async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for file in [Journals.File.failures, .health, .timing] {

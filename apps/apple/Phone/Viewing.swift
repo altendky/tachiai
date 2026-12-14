@@ -15,7 +15,7 @@ struct Viewing {
     var routes: ViewerRoutes?
     private let start = ContinuousClock.now
     /// Why feeds failed and how they played, for a developer to read.
-    private static let journals = Journals(directory: .applicationSupportDirectory.appending(path: "diagnostics"))
+    static let journals = Journals(directory: .applicationSupportDirectory.appending(path: "diagnostics"))
 
     /// The streams chosen on the streams screen.
     static func chosen(

@@ -35,8 +35,12 @@ struct ConfiguredStreamStore: Sendable {
     let records: RecordStore
 
     init(_ instance: ProviderInstance, records: RecordStore) {
-        self.instance = instance.id
-        service = instance.service
+        self.init(instance: instance.id, service: instance.service, records: records)
+    }
+
+    init(instance: String, service: Service, records: RecordStore) {
+        self.instance = instance
+        self.service = service
         self.records = records
     }
 
@@ -47,22 +51,26 @@ struct ConfiguredStreamStore: Sendable {
     /// Makes one change the streams session asked for, and returns the saved
     /// list. `replayLength` is the broadcast's that it adds or refreshes.
     func write(_ write: FindStreamsWrite, replayLength: Int64? = nil) async throws -> StreamList {
-        try await update { try Self.change($0, write, replayLength) }
+        try await update { list in
+            let changed = try Self.change(list, write, replayLength)
+            return (changed, changed)
+        }
     }
 
     /// Saves real replay lengths with the broadcasts that lack one.
     func record(_ lengths: [ReplayLength]) async throws -> StreamList {
         try await update { list in
-            streamListRecordReplayLengths(
+            let changed = streamListRecordReplayLengths(
                 list: list, lengths: lengths.map { StreamReplayLength(resource: Resource($0.key), seconds: $0.seconds) }) ?? list
+            return (changed, changed)
         }
     }
 
-    private func update(_ change: @escaping @Sendable (StreamList) throws -> StreamList) async throws -> StreamList {
+    /// Saves what `change` makes of the list, with what else it gives.
+    func update<Given: Sendable>(_ change: @Sendable (StreamList) throws -> (StreamList, Given)) async throws -> Given {
         try await records.update(.streamList(instance)) { [instance, service] stored in
-            let list = try Self.list(stored.get(), instance: instance, service: service)
-            let changed = try change(list)
-            return (try streamListToJson(list: changed), changed)
+            let (changed, given) = try change(Self.list(stored.get(), instance: instance, service: service))
+            return (try streamListToJson(list: changed), given)
         }
     }
 
@@ -202,11 +210,15 @@ extension FeedChoice {
     fileprivate init(_ slot: PickerSlot) {
         self.init(
             stream: slot.choice.stream, instance: slot.choice.instance,
-            episode: slot.episode.map {
-                EpisodeChoice(
-                    provider: $0.collection.provider, collection: Resource($0.collection), episode: Resource($0.episode),
-                    title: $0.title)
-            })
+            episode: slot.episode.map(EpisodeChoice.init))
+    }
+}
+
+extension EpisodeChoice {
+    init(_ episode: PickerEpisode) {
+        self.init(
+            provider: episode.collection.provider, collection: Resource(episode.collection), episode: Resource(episode.episode),
+            title: episode.title)
     }
 }
 

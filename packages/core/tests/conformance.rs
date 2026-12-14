@@ -1136,6 +1136,7 @@ functions! {
     viewer_notices_next(state, event);
     quality_request_valid(kind, request);
     quality_resolve(input);
+    quality_fits_display(width, height, display_width, display_height, turns);
     quality_readback(kind, stream_default, feed_override);
     quality_choices(readback, control);
     quality_field(input);

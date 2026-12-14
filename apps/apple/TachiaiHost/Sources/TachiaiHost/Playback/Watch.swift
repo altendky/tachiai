@@ -35,8 +35,8 @@ public final class Watch {
     final class Feed {
         let stream: ChosenStream
         var session: (any FeedSession)?
-        /// Whether the end of the last session's route was confirmed.
-        var closing: Task<Bool, Never>?
+        /// Whether the ends of its sessions' routes were all confirmed.
+        private(set) var closing: Task<Bool, Never>?
         /// The routes have not heard yet that it is ready.
         var reportsReady = false
         var startedMs: Int64 = 0
@@ -61,6 +61,8 @@ public final class Watch {
         var waiting = FeedWaiting()
         /// Whether it plays once it is opened again.
         var join: RetryJoin?
+        /// Its player was asked for its quality.
+        var asksQuality = false
         /// Its player's number for the recovery.
         var number: Int64 = 0
         /// Its clock was live when it was last read.
@@ -70,6 +72,17 @@ public final class Watch {
 
         init(_ stream: ChosenStream) {
             self.stream = stream
+        }
+
+        /// One more of its sessions ended, and `route` tells whether its route
+        /// did. One that may still run counts until the viewer ends, also once
+        /// the feed was opened again.
+        func closes(_ route: Task<Bool, Never>?) {
+            guard let route else { return }
+            closing = Task { [closing] in
+                let earlier = await closing?.value ?? true
+                return await route.value && earlier
+            }
         }
     }
 
@@ -104,6 +117,8 @@ public final class Watch {
     let offset: PairOffset?
     /// The feeds' routes; nil where they have none to move between.
     let routes: ViewerRoutes?
+    /// What quality the feeds were asked to play.
+    var qualities = FeedQualities()
     /// Nil: nothing is written to the journals.
     let diagnostics: WatchDiagnostics?
     private let positions: WatchedPositions
@@ -214,6 +229,7 @@ public final class Watch {
         active = true
         intend(true, .startup)
         loadOffset()
+        loadQualities()
         positions.load { [weak self] in self?.look() }
         audio.lost = { [weak self] in self?.focusLost() }
         audio.outputChanged = { [weak self] in self?.outputChanged($0) }
@@ -241,6 +257,7 @@ public final class Watch {
         feed.resume = nil
         feed.prepared = false
         feed.reportsReady = false
+        feed.asksQuality = true
         feed.failure = nil
         feed.liveClock = nil
         feed.number = FeedNumbers.next()
@@ -268,6 +285,10 @@ public final class Watch {
         checkWaiting()
         for side in selected {
             guard let feed = feeds[side], let session = feed.session else { continue }
+            if feed.asksQuality, session.player != nil {
+                feed.asksQuality = false
+                applyQuality(side)
+            }
             let reading = session.player?.reading
             if let sample = reading?.sample { feed.liveClock = sample.live || sample.dynamic }
             if feed.prepared, feed.stream.playback == .replay, let ms = rememberedReplayPositionMs(sample: reading?.sample) {
@@ -513,7 +534,7 @@ public final class Watch {
         if let session = feed.session {
             closed = session.close()
             if !closed { recordUnconfirmed(side) }
-            feed.closing = session.routeClosed
+            feed.closes(session.routeClosed)
         }
         feed.session = nil
         if !byRoutes {

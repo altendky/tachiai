@@ -380,7 +380,7 @@ exist there yet. ABEMA's page has no account, so it lists what a guest finds, an
 of its streams only episodes can be watched, not channels, broadcasts or an
 episode chosen from a series on the streams screen. A provider's page has no text
 settings, because nothing there translates or reads text yet. Its viewer has
-no frame text or Setup pages, its Quality is disabled, a Timing step goes back
+no frame text or Setup pages, a Timing step goes back
 only as far as a live feed's history and builds no further delay, marks on a
 live feed are not found again by a later viewer, which applies the offset in
 seconds, and a failed feed is retried only by hand. These are temporary gaps of
@@ -504,9 +504,10 @@ shows them nowhere, as Android does
 ([#1695](https://github.com/altendky/tachiai/issues/1695)). Less goes into them:
 
 - The failure journal has only the viewer's entries: a failed feed, the request
-  behind it, and an end of a player or route that is not confirmed. Failures of
-  accounts, lists, settings and route setup are not in it, and no entry names
-  places in the code, which an iOS error does not carry.
+  behind it, an end of a player or route that is not confirmed, and a quality
+  default that could not be saved. Failures of accounts, lists, settings and
+  route setup are not in it, and no entry names places in the code, which an iOS
+  error does not carry.
 - A failed connection has the core's transport category (`TRANSPORT_DNS`) also
   when the player made the request, where Android has the media one. Only the
   request that ended the feed is named, not one that a retry made good.
@@ -516,6 +517,15 @@ shows them nowhere, as Android does
 Twitch also offers sound alone as a quality. Media3 never plays it beside
 qualities with video, and AVPlayer might on a slow connection, so the gateway
 leaves it out.
+
+AVPlayer takes limits on the quality but no exact choice. So the gateway
+gives it the chosen quality under every variant's address, and AVPlayer opens
+the gateway's address again at the same footage, since it reads a replay's
+playlist only once and keeps what it has loaded. Media3 1.11.1 also drops what
+it has loaded when the choice changes, and loads again from the playing position
+(`HlsSampleStreamWrapper.selectTracks`). The feed's session, route and rewind
+buffer stay. How long the picture stands still on a phone has not been
+compared.
 
 The buffer of one feed is Android's 256 MB, or a quarter of the memory iOS
 still grants the app if that is less. When iOS warns of low memory, the oldest

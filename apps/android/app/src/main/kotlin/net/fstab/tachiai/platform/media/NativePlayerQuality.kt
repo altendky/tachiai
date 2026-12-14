@@ -28,6 +28,7 @@ import net.fstab.tachiai.core.QualityResolveInput
 import net.fstab.tachiai.core.QualitySample
 import net.fstab.tachiai.core.qualityDetails
 import net.fstab.tachiai.core.qualityDetailsText
+import net.fstab.tachiai.core.qualityFitsDisplay
 import net.fstab.tachiai.core.qualityResolve
 import net.fstab.tachiai.core.qualityTrackOfFormat
 import net.fstab.tachiai.core.render
@@ -173,8 +174,8 @@ private fun qualityWithinLimits(format: Format, type: Int, parameters: DefaultTr
     val physical = parameters.isViewportSizeLimitedByPhysicalDisplaySize
     val width = minOf(parameters.viewportWidth, if (physical) displayWidth else Int.MAX_VALUE)
     val height = minOf(parameters.viewportHeight, if (physical) displayHeight else Int.MAX_VALUE)
-    return (format.width <= width && format.height <= height) ||
-        (parameters.viewportOrientationMayChange && format.width <= height && format.height <= width)
+    return qualityFitsDisplay(format.width.toLong(), format.height.toLong(), width.toLong(), height.toLong(),
+        parameters.viewportOrientationMayChange)
 }
 
 internal enum class NativeQualityKind { VIDEO, AUDIO }

@@ -174,6 +174,33 @@ final class JournalsTests: XCTestCase {
         XCTAssertEqual(try timing().count, 1)
     }
 
+    /// As on Android, a quality the player does not take is only said.
+    func testOnlyADefaultThatCannotBeSavedIsRecorded() async throws {
+        let memory = FakeMemory()
+        let viewer = FakeViewer(
+            a: .twitch(title: "One", replay: true), b: nil, memory: memory, diagnostics: WatchDiagnostics(journals))
+        let player = FakePlayer()
+        viewer.session("One").player = player
+        viewer.tick()
+        viewer.model.choose(.quality)
+        func field() throws -> ViewerModel.Quality.Field {
+            viewer.tick()
+            return try XCTUnwrap(viewer.model.quality?.feeds.first?.fields.first)
+        }
+        player.acceptsQuality = false
+        viewer.model.choose(try field().choices[0], for: try field())
+        XCTAssertNil(text(.failures))
+
+        await memory.set(QualityDefaults(), fails: true)
+        viewer.model.saveQuality(of: try field(), reset: false)
+        await eventually { (try? field().enabled) == true }
+        let failures = try failures()
+        XCTAssertEqual(failures.map(\.stage), [.qualitySettingsSave])
+        XCTAssertEqual(failures.map(\.slot), [FailureJournalSlot.none])
+        XCTAssertEqual(failures.map(\.failure.category), [.other])
+        XCTAssertEqual(failures.map(\.timestampMs), [viewer.epochMs + viewer.nowMs])
+    }
+
     func testATimingStepThatSettlesIsNotRecorded() async throws {
         let viewer = viewer()
         for title in ["One", "Two"] { viewer.player(title).reading.sample?.positionMs = 20_000 }

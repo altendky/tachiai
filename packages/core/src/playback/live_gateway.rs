@@ -18,7 +18,7 @@ use super::hls_recorder::{
     hls_recorder_references, hls_recorder_rewrite,
 };
 use super::tuning::native_player_tuning;
-use super::tuning::quality_codec_of_codecs;
+use super::tuning::{quality_codec_of_codecs, quality_format_limits};
 use crate::export;
 use crate::feed::{
     FeedFailure, FeedFailureLatchEvent, FeedFailureLatchSlot, FeedFailureReason,
@@ -29,7 +29,7 @@ use crate::feed::{
 use crate::provider::time::rfc3339_epoch_ms;
 use crate::timing::{HlsTimelineSample, MAX_TIMELINE_SAMPLES};
 use crate::twitch_low_latency_playlist;
-use crate::viewer::{QualityCodec, QualityKind};
+use crate::viewer::{QualityCodec, QualityKind, QualityTrack};
 
 const TARGET_DURATION: &str = "#EXT-X-TARGETDURATION:";
 const MEDIA_SEQUENCE: &str = "#EXT-X-MEDIA-SEQUENCE:";
@@ -232,11 +232,13 @@ pub enum LiveGatewayPlaylist {
     Refused { failure: LiveGatewayFailure },
     /// The renditions' playlists: serve `text` with each of `references`
     /// replaced ([`hls_replace_references`]). `roles` says what each of them
-    /// is, for [`live_gateway_listing`].
+    /// is, for [`live_gateway_listing`], and `pictures` a variant's video, as
+    /// Media3 reads it: the qualities the gateway can serve.
     Renditions {
         text: String,
         references: Vec<String>,
         roles: Vec<LiveGatewayRole>,
+        pictures: Vec<Option<QualityTrack>>,
     },
     /// One rendition's segments, for [`live_gateway_listing`]. The last
     /// `producing` references are segments still being produced, which arrive
@@ -292,6 +294,7 @@ pub fn live_gateway_playlist(text: String, keys: HlsKeys) -> LiveGatewayPlaylist
     match found.kind {
         HlsReferenceKind::Playlists => LiveGatewayPlaylist::Renditions {
             roles: roles(&kept),
+            pictures: pictures(&kept),
             text: kept,
             references: found.references,
         },
@@ -320,6 +323,51 @@ fn roles(text: &str) -> Vec<LiveGatewayRole> {
             _ => LiveGatewayRole::Whole,
         })
         .collect()
+}
+
+/// What each address of a multivariant playlist shows: a variant's video by its
+/// size, codec and peak bitrate, unless the playlist says nothing of it.
+fn pictures(text: &str) -> Vec<Option<QualityTrack>> {
+    let mut variant = None;
+    hls_lines(text)
+        .into_iter()
+        .filter_map(|line| {
+            if let Some(attributes) = line.strip_prefix(STREAM_INFO) {
+                variant = picture(attributes);
+            }
+            let address = hls_line(line)?.address_of()?;
+            Some(if address == HlsAddress::Own {
+                variant.take()
+            } else {
+                None
+            })
+        })
+        .collect()
+}
+
+fn picture(attributes: &str) -> Option<QualityTrack> {
+    if !video(attributes) {
+        return None;
+    }
+    let limits = quality_format_limits();
+    let within =
+        |value: &str, max: i64| value.parse().ok().filter(|value| (1..=max).contains(value));
+    let size = attribute(attributes, "RESOLUTION").and_then(|size| size.split_once('x'));
+    Some(QualityTrack {
+        kind: QualityKind::Video,
+        codec: attribute(attributes, "CODECS")
+            .into_iter()
+            .flat_map(|codecs| codecs.split(','))
+            .map(|codec| quality_codec_of_codecs(QualityKind::Video, codec.trim().to_owned()))
+            .find(|codec| *codec != QualityCodec::Other)
+            .unwrap_or(QualityCodec::Other),
+        bitrate_bps: attribute(attributes, "BANDWIDTH")
+            .and_then(|peak| within(peak, limits.bitrate_max_bps)),
+        width: size.and_then(|(width, _)| within(width, limits.size_max)),
+        height: size.and_then(|(_, height)| within(height, limits.size_max)),
+        channel_count: None,
+        sample_rate_hz: None,
+    })
 }
 
 /// What one feed's gateway remembers between playlists. Start with the empty

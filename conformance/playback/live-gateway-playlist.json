@@ -66,6 +66,9 @@
         "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"chunked\",NAME=\"1080p60\",AUTOSELECT=YES,DEFAULT=YES\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,VIDEO=\"chunked\"\nhttps://edge.example/a.m3u8\n",
         "roles": [
           "whole"
+        ],
+        "pictures": [
+          null
         ]
       }
     },
@@ -85,6 +88,26 @@
         "roles": [
           "whole",
           "whole"
+        ],
+        "pictures": [
+          {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 6000000,
+            "width": 1920,
+            "height": 1080,
+            "channelCount": null,
+            "sampleRateHz": null
+          },
+          {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 230000,
+            "width": null,
+            "height": null,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
         ]
       }
     },
@@ -102,6 +125,9 @@
         "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=160000,CODECS=\"mp4a.40.2\"\nhttps://edge.example/s.m3u8\n",
         "roles": [
           "whole"
+        ],
+        "pictures": [
+          null
         ]
       }
     },
@@ -219,6 +245,10 @@
         "roles": [
           "alternate",
           "variant"
+        ],
+        "pictures": [
+          null,
+          null
         ]
       }
     },
@@ -433,6 +463,9 @@
         "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000\nhigh.m3u8\n",
         "roles": [
           "whole"
+        ],
+        "pictures": [
+          null
         ]
       }
     },
@@ -838,6 +871,17 @@
         ],
         "roles": [
           "whole"
+        ],
+        "pictures": [
+          {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 6000000,
+            "width": 1920,
+            "height": 1080,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
         ]
       }
     },
@@ -1095,6 +1139,10 @@
         "roles": [
           "subtitles",
           "whole"
+        ],
+        "pictures": [
+          null,
+          null
         ]
       }
     },
@@ -1118,6 +1166,12 @@
           "subtitles",
           "variant",
           "variant"
+        ],
+        "pictures": [
+          null,
+          null,
+          null,
+          null
         ]
       }
     },
@@ -1135,6 +1189,9 @@
         ],
         "roles": [
           "whole"
+        ],
+        "pictures": [
+          null
         ]
       }
     },
@@ -1246,6 +1303,17 @@
         ],
         "roles": [
           "whole"
+        ],
+        "pictures": [
+          {
+            "kind": "video",
+            "codec": "hevc",
+            "bitrateBps": 6000000,
+            "width": 2560,
+            "height": 1440,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
         ]
       }
     }

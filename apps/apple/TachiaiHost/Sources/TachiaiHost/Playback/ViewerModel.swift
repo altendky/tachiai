@@ -117,6 +117,8 @@ public final class ViewerModel {
     public internal(set) var timing: Timing?
     /// The Status panel's text while it is open.
     public private(set) var status: Status?
+    /// The Quality panel while it is open.
+    public private(set) var quality: Quality?
     /// The picture at the pending position, if the replay has one.
     public internal(set) var preview: ScrubPreview?
     /// The feed in front in landscape.
@@ -247,6 +249,8 @@ public final class ViewerModel {
         if timing != self.timing { self.timing = timing }
         let details = panel == .status ? shownStatus() : nil
         if details != status { status = details }
+        let quality = panel == .quality ? shownQuality() : nil
+        if quality != self.quality { self.quality = quality }
         if asked != playing {
             playing = asked
             showControls()
@@ -289,7 +293,7 @@ public final class ViewerModel {
             input: ViewerControlsInput(
                 paired: paired, a: feed(.a), b: feed(.b), requestedPlaying: asked, busy: watch.busy,
                 pairBusy: watch.pairBusy, skipHold: holdingSkip, delayBuilding: nil, canMark: canMark, landscape: landscape,
-                television: false, startOver: startOver, quality: false))
+                television: false, startOver: startOver, quality: true))
     }
 
     // MARK: Layout
@@ -434,8 +438,7 @@ public final class ViewerModel {
         case .backToLive(let side): returnToLive(side)
         case .stop: confirmsStop = true
         case .status: toggle(.status)
-        // A later slice's item, disabled until then (#1607).
-        case .quality: break
+        case .quality: toggle(.quality)
         }
     }
 

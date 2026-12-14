@@ -184,9 +184,16 @@ final class PhoneUITests: XCTestCase {
         app.buttons["Back to playback controls"].tap()
 
         app.buttons["More"].tap()
+        let quality = app.buttons["Quality"]
+        XCTAssertTrue(quality.waitForExistence(timeout: 5))
+        quality.tap()
+        XCTAssertTrue(app.staticTexts["Quality controls"].waitForExistence(timeout: 5))
+        _ = try capture(app, "Viewer, quality")
+        app.buttons["Back to playback controls"].tap()
+
+        app.buttons["More"].tap()
         let portrait = app.buttons["Portrait / stacked layout"]
         XCTAssertTrue(portrait.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Quality"].isEnabled)
         _ = try capture(app, "Viewer, menu")
         portrait.tap()
         XCTAssertTrue(turned(landscape: false))

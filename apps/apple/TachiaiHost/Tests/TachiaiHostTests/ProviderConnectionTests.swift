@@ -200,8 +200,19 @@ final class ProviderConnectionTests: XCTestCase {
         _ = sent.take()
         await open()
         XCTAssertEqual(page.connectionStatus, "All configured routes failed")
+        XCTAssertEqual(page.streams?.session.capabilities?.lookup, .notVerified)
+        // As on Android, a list's Retry stays refused until the page is read again.
+        bridge.fail([])
+        page.streams?.retry()
+        await settle()
+        XCTAssertEqual(page.streams?.session.capabilities?.lookup, .notVerified)
         let used = sent.take()
         XCTAssertEqual(used.routed + used.direct, 0)
+        page.leave()
+        await page.enter()
+        await settle()
+        XCTAssertEqual(page.connectionStatus, "Using Tokyo")
+        XCTAssertEqual(page.streams?.session.capabilities?.lookup, .available)
     }
 
     /// An action goes on where the page was, without trying the others again.

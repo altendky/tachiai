@@ -438,9 +438,7 @@ unavailable. `URLSession` does not say what a route's proxy answered, so a
 connection lost while waiting for that counts as the route being unavailable
 (`url_session_connect_status`). A provider's page tries the routes in order and
 keeps the one its account uses, as on Android. Once Twitch has validated the
-account there, the page does not check it a second time, as Android does. When none works, its lists are
-read on the last one tried, so their Retry may succeed once that works again,
-where Android refuses them until the page is read again.
+account there, the page does not check it a second time, as Android does.
 
 Its lists of streams come from the same requests as Android's. Each request may
 be repeated once after a service error, where Android repeats one for the whole

@@ -135,6 +135,9 @@ public final class ViewerRoutes {
     /// The provider answered on it for the account.
     var admitted: Bool { if case .ready? = outcomes[1] { true } else { false } }
 
+    /// No route gave an answer that lets the page go on.
+    var failed: Bool { if case .failed? = outcomes[1] { true } else { false } }
+
     /// Takes the route the page's account used before, without trying others,
     /// and asks the provider on it unless the user cancelled that.
     func keep(_ candidate: RouteCandidate, asks: Bool, _ show: @escaping (String) -> Void) async -> Bool {

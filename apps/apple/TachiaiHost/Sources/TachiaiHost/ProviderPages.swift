@@ -71,10 +71,21 @@ public final class ProviderPages {
             [exchange, accounts, wallMs, monotonicMs] in
             TwitchListings(
                 catalog: TwitchCatalog(
-                    instance: instance, accounts: accounts, exchange: exchange(instance), checksAccount: $0, wallMs: wallMs),
-                monotonicMs: monotonicMs)
+                    instance: instance, accounts: accounts, exchange: exchange(instance), checksAccount: $0 != .unchecked,
+                    wallMs: wallMs),
+                refused: $0 == .refused, monotonicMs: monotonicMs)
         }
     }
+}
+
+/// How a page's lists read what the account allows.
+enum ListingsAccess {
+    /// It is checked with Twitch.
+    case checked
+    /// The user cancelled that: the saved account says it.
+    case unchecked
+    /// No route works: nothing is allowed until the page is read again.
+    case refused
 }
 
 /// One Twitch instance's page (the provider part of Android's
@@ -113,9 +124,8 @@ public final class ProviderPage {
     @ObservationIgnored private let monotonicMs: @Sendable () -> Int64
     /// The route its account and its lists use.
     @ObservationIgnored private var search: ViewerRoutes?
-    /// What the account finds, and whether reading its access checks the
-    /// account.
-    @ObservationIgnored private let listings: (Bool) -> TwitchListings
+    /// What the account finds.
+    @ObservationIgnored private let listings: (ListingsAccess) -> TwitchListings
     @ObservationIgnored private var reads = 0
     @ObservationIgnored private var acting = false
     /// Whether the account is checked again once that action ended.
@@ -125,7 +135,7 @@ public final class ProviderPage {
     init(
         instance: String, accounts: TwitchAccounts, records: RecordStore, routes: ProviderRoutes,
         wallMs: @escaping @Sendable () -> Int64, monotonicMs: @escaping @Sendable () -> Int64,
-        listings: @escaping (Bool) -> TwitchListings
+        listings: @escaping (ListingsAccess) -> TwitchListings
     ) {
         self.instance = instance
         self.accounts = accounts
@@ -266,7 +276,9 @@ public final class ProviderPage {
             self.search = search
             guard await look(search, keeps, asks: checksAccount), reads == read else { return }
             reading = false
-            let streams = StreamManagement(instance: saved, listings: listings(checksAccount), records: records, wallMs: wallMs)
+            let streams = StreamManagement(
+                instance: saved, listings: listings(!checksAccount ? .unchecked : search.failed ? .refused : .checked),
+                records: records, wallMs: wallMs)
             // The lists say nothing was checked, and their Retry checks it.
             if !checksAccount { streams.retries = { [weak self] in Task { await self?.read() } } }
             self.streams = streams

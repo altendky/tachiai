@@ -30,18 +30,22 @@ actor TwitchListings {
     }
 
     nonisolated let catalog: TwitchCatalog
+    /// No route of the provider works, so nothing is asked of Twitch.
+    private let refused: Bool
     private let monotonicMs: @Sendable () -> Int64
     private let policy = twitchContinueWatchingPolicy()
     private var continuations: [TwitchContinuation] = []
     private var proof: Proof?
 
-    init(catalog: TwitchCatalog, monotonicMs: @escaping @Sendable () -> Int64) {
+    init(catalog: TwitchCatalog, refused: Bool = false, monotonicMs: @escaping @Sendable () -> Int64) {
         self.catalog = catalog
+        self.refused = refused
         self.monotonicMs = monotonicMs
     }
 
     /// What the account may list now, with the core's tabs.
     func capabilities() async -> FindStreamsCapabilities {
+        if refused { return Self.denied }
         let access = await catalog.access()
         if access != .available { continuations = [] }
         let continues = await continueWatchingAccess(access)
@@ -65,6 +69,16 @@ actor TwitchListings {
                 FindStreamsChildren(kind: $0.kind, intent: $0.intent.key, access: access, headingPrefix: $0.headingPrefix)
             },
             browseTitle: labels.browseTitle, initialCollection: labels.initialCollection)
+    }
+
+    /// Nothing, with the core's one tab for that (Android's
+    /// `TwitchLocalVideoImportCatalog`).
+    private static var denied: FindStreamsCapabilities {
+        let labels = twitchCatalogDeniedLabels()
+        return FindStreamsCapabilities(
+            browse: .notVerified, search: .notVerified, lookup: .notVerified, refresh: .notVerified,
+            collections: labels.collections.map { FindStreamsCollection(id: $0.id, title: $0.title, access: .notVerified) },
+            children: [], browseTitle: labels.browseTitle, initialCollection: labels.initialCollection)
     }
 
     /// One page of the list `query` asks for; `cursor` is an earlier page's

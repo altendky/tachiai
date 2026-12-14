@@ -22,8 +22,15 @@ else
   task_targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-tvos aarch64-apple-tvos-sim)
 fi
 
-# The host library, the Swift sources and the export check, as on Linux.
-bash scripts/build-core-bindings.sh
+uv run --no-project "$task_root/scripts/check-build-toolchain.py" rust
+for task_target in "${task_targets[@]}"; do
+  rustup target add "$task_target"
+  cargo build --locked --release -p tachiai-core-ffi --target "$task_target"
+done
+
+# The Swift sources and the export check, as on Linux, from a library built
+# above instead of one more for the host.
+bash scripts/build-core-bindings.sh "$CARGO_TARGET_DIR/${task_targets[0]}/release/libtachiai_core_ffi.a"
 
 task_output=build/core/apple
 task_package="$task_output/TachiaiCore"
@@ -38,8 +45,6 @@ cat build/core/bindings/swift/TachiaiCoreFFI.modulemap build/core/bindings/swift
 
 task_libraries=()
 for task_target in "${task_targets[@]}"; do
-  rustup target add "$task_target"
-  cargo build --locked --release -p tachiai-core-ffi --target "$task_target"
   task_libraries+=(-library "$CARGO_TARGET_DIR/$task_target/release/libtachiai_core_ffi.a" -headers "$task_output/headers")
 done
 xcodebuild -create-xcframework "${task_libraries[@]}" -output "$task_package/TachiaiCoreFFI.xcframework"

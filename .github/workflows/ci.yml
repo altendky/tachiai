@@ -1300,7 +1300,7 @@ jobs:
   apple-device:
     name: Apple / Device tests (${{ matrix.device }})
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -1325,7 +1325,21 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Find the Xcode build
+        id: xcode
+        run: echo "build=$(xcodebuild -version | awk '/^Build version/ { print $3 }')" >> "$GITHUB_OUTPUT"
+
+      # The finished library and bindings, until something they are built from
+      # changes; the Rust cache below keeps only the dependencies.
+      - name: Restore the Rust core
+        id: core
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: build/core/apple
+          key: apple-core-${{ matrix.rust-device-target }}-${{ matrix.rust-target }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('packages/**', 'tools/**', 'providers/**', 'conformance/**', 'scripts/build-core-apple.sh', 'scripts/build-core-bindings.sh', 'scripts/license-policy.json', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml') }}
+
       - uses: ./.github/actions/setup-rust
+        if: steps.core.outputs.cache-hit != 'true'
         with:
           cache-key: apple-${{ matrix.device }}
 
@@ -1336,16 +1350,43 @@ jobs:
 
       # The Simulator slice this job runs and the device slice it builds.
       - name: Build the Rust core
+        if: steps.core.outputs.cache-hit != 'true'
         working-directory: .
         env:
           RUST_TARGET: ${{ matrix.rust-target }}
           RUST_DEVICE_TARGET: ${{ matrix.rust-device-target }}
         run: bash scripts/build-core-apple.sh "$RUST_TARGET" "$RUST_DEVICE_TARGET"
 
-      - name: Build the route bridge
+      - name: Save the Rust core
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.core.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: build/core/apple
+          key: ${{ steps.core.outputs.cache-primary-key }}
+
+      - name: Restore the route bridge
         if: matrix.device == 'phone'
+        id: routebridge
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            build/routebridge/apple
+            !build/routebridge/apple/tools
+          key: apple-routebridge-${{ steps.xcode.outputs.build }}-${{ hashFiles('apps/android/routebridge/**', 'scripts/build-apple-routebridge.sh', 'mise.toml') }}
+
+      - name: Build the route bridge
+        if: matrix.device == 'phone' && steps.routebridge.outputs.cache-hit != 'true'
         working-directory: .
         run: bash scripts/build-apple-routebridge.sh
+
+      - name: Save the route bridge
+        if: matrix.device == 'phone' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.routebridge.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            build/routebridge/apple
+            !build/routebridge/apple/tools
+          key: ${{ steps.routebridge.outputs.cache-primary-key }}
 
       - name: Report the Xcode environment
         run: |
@@ -1376,7 +1417,7 @@ jobs:
         run: |
           xcodebuild test -project Tachiai.xcodeproj -scheme "$SCHEME" \
             -destination "id=$SIMULATOR_UDID,arch=arm64" -resultBundlePath "$RESULTS" \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
 
       # Compiles and links for hardware; unsigned, so not installable.
       - name: Build for devices
@@ -1387,7 +1428,7 @@ jobs:
           products="$RUNNER_TEMP/apple-device-build"
           xcodebuild build -project Tachiai.xcodeproj -scheme "$SCHEME" \
             -destination "generic/platform=$RUNTIME" -derivedDataPath "$products" \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
           # The app ships the core's dependency notices verbatim.
           app="$(find "$products/Build/Products" -maxdepth 2 -type d -name "$SCHEME.app")"
           if [ -z "$app" ] || [ "$(printf '%s\n' "$app" | wc -l)" -ne 1 ]; then

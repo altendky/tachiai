@@ -33,8 +33,8 @@ public final class Watch {
     final class Feed {
         let stream: ChosenStream
         var session: (any FeedSession)?
-        /// Whether the end of the last session's route was confirmed.
-        var closing: Task<Bool, Never>?
+        /// Whether the ends of its sessions' routes were all confirmed.
+        private(set) var closing: Task<Bool, Never>?
         /// The routes have not heard yet that it is ready.
         var reportsReady = false
         var startedMs: Int64 = 0
@@ -68,6 +68,17 @@ public final class Watch {
 
         init(_ stream: ChosenStream) {
             self.stream = stream
+        }
+
+        /// One more of its sessions ended, and `route` tells whether its route
+        /// did. One that may still run counts until the viewer ends, also once
+        /// the feed was opened again.
+        func closes(_ route: Task<Bool, Never>?) {
+            guard let route else { return }
+            closing = Task { [closing] in
+                let earlier = await closing?.value ?? true
+                return await route.value && earlier
+            }
         }
     }
 
@@ -489,7 +500,7 @@ public final class Watch {
         var closed = true
         if let session = feed.session {
             closed = session.close()
-            feed.closing = session.routeClosed
+            feed.closes(session.routeClosed)
         }
         feed.session = nil
         if !byRoutes {

@@ -199,6 +199,31 @@ final class ViewerRoutesTests: XCTestCase {
         XCTAssertEqual(ended, [])
     }
 
+    /// The route of a feed that opened again by itself may still run: the
+    /// feed's next move finds that, and no other route starts beside it.
+    func testAnEarlierRouteWhoseEndIsNotConfirmedStopsTheNextMove() async throws {
+        let tokyo = try await save(TestRoute.socks5, as: "Tokyo"), osaka = try await save(TestRoute.http, as: "Osaka")
+        try await choose([tokyo, osaka])
+        let viewer = viewer()
+        await play(viewer)
+        _ = bridge.take()
+        bridge.fail(["close"])
+        fail()
+        await eventually { bridge.take() == ["close socks5"] }
+        bridge.fail([])
+        skippedMs += 1_000
+        watch.tick()
+        await playing()
+        XCTAssertEqual(sessions.count, 2)
+        XCTAssertEqual(bridge.take(), ["listen socks5"])
+        try await choose([osaka])
+        await viewer.observe()
+        await eventually { !ended.isEmpty || sessions.count > 2 }
+        XCTAssertEqual(ended, [viewerStopNotice(stop: .cleanupUnconfirmed, playbackRetiring: false)])
+        XCTAssertEqual(sessions.count, 2)
+        XCTAssertEqual(bridge.take(), ["close socks5"])
+    }
+
     /// Nothing says that its route is to blame.
     func testAFeedWhoseProviderRefusesItStaysOnItsRoute() async throws {
         try await choose([try await save(TestRoute.socks5, as: "Tokyo"), try await save(TestRoute.http, as: "Osaka")])

@@ -166,7 +166,7 @@ test('a CloudFront host not of the storage form is refused before any request', 
   const requests = await openViewer(page, { storage: 'https://other.cloudfront.net/owned/chunked/' });
   await page.evaluate(VOD => (window as any).twitchSeek.start(VOD), VOD);
   await expect.poll(() => page.evaluate(() => (window as any).twitchSeek.failure()?.media?.refusal), { timeout: 5000 }).toBe('policy');
-  expect(requests).toEqual({ media: ['master.m3u8'], refused: [], storage: [] });
+  expect(requests).toEqual({ media: ['master.m3u8'], refused: [], storage: [], asked: { 'master.m3u8': 1 } });
   expect(logged.join('\n')).not.toContain('cloudfront');
 });
 

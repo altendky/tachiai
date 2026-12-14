@@ -938,14 +938,15 @@ differ:
   Before, Android and the browser's Twitch player reported the player
   failure there too. A live channel's 404, on a playlist or a segment, says
   "The stream could not be found. A live channel may be offline. HTTP 404."
-  on Android and the iPhone (`live_stream_missing`, user decision on
-  2026-12-13, [#1639](https://github.com/altendky/tachiai/issues/1639)), as
-  ABEMA's does in the browser and the desktop app. There Twitch's still says
-  that the video player could not continue, which the decision does not cover.
+  everywhere (`live_stream_missing`, user decisions on 2026-12-13,
+  [#1639](https://github.com/altendky/tachiai/issues/1639) for Android and the
+  iPhone, [#1661](https://github.com/altendky/tachiai/issues/1661) for Twitch
+  in the browser and the desktop app, where ABEMA's said it already).
   Recovery takes it as the player failure it was before
   (`PlayerFailureCategory::LiveStreamMissing`). A replay's 404 keeps the player
-  failure's text on Android and the iPhone. Android's players take
-  the rule as Media3's load error policy (`CoreMediaRetryPolicy`), which
+  failure's text on Android and the iPhone and, for Twitch, in the browser and
+  the desktop app. Android's players take the rule as Media3's load error
+  policy (`CoreMediaRetryPolicy`), which
   ends the feed itself rather than when a renderer runs out of data. The
   browser's request plugins (ABEMA's policy and Twitch's transport) retry
   inside the request, so Shaka still makes one attempt; Twitch reports only

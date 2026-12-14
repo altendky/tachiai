@@ -16,6 +16,7 @@ import { abemaAppRequestReason, abemaMediaRequestReason } from '../src/abema-fee
 import type { TimingCore } from '../src/player';
 import { playbackFailureEntries } from '../src/diagnostics';
 import { diagnosticFields, type DiagnosticField, type DiagnosticTag } from '../src/diagnostic-fields';
+import { coreFailure } from '../src/app-route-run';
 import { PER_INSTANCE, RouteEngineHost, RouteRuns, type RunEffect, type RunFeedView } from '../src/route-engine-host';
 
 // Feed failure messages and waiting for live shows (#971, #587). The shared
@@ -212,6 +213,37 @@ test('a media request given up after retried HTTP answers is reported with its l
     // As an ordinary observation, the player's failure was reported instead.
     expect(report([{ kind: 'remember', failure: gaveUp }, failureObservation(core, player)])).toBe(player);
   }
+});
+
+// #1661 (user decision, 2026-12-13): a live Twitch feed that a 404 ended says
+// that its stream was not found. Only the text differs from the player failure
+// it was before; a feed behind its live window stays that.
+test('a missing live Twitch stream is the player\'s failure with its cause', () => {
+  const http = { kind: 'answered', httpStatus: 404 } as const;
+  expect([core.liveStreamMissing(http, true), core.liveStreamMissing(http, false)]).toEqual([true, false]);
+  const viewer = (failure: PlaybackFailure) => renderText(core.feedFailureText(core.feedFailureMessage(
+    feedFailureOf(core, failure), true, null)), localTextFormats({ timeZone: 'UTC', locale: 'en-US' }));
+  const refused: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'media-not-found', httpStatus: 404 };
+  // Loading fails without Shaka's error numbers; a playing feed has them.
+  for (const sdk of [{}, { sdkCategory: 1, sdkCode: 1002 }]) {
+    const failed = (behind: boolean, missing: boolean): PlaybackFailure => {
+      const { reason, category } = twitchPlayerFailure(core, { checkpoint: 'response', refusal: 'http-status', ...sdk }, behind, missing);
+      return { stage: 'media', phase: 'media', reason, ...(category ? { playerCategory: category } : {}), httpStatus: 404 };
+    };
+    const before = failed(false, false), missing = failed(false, true);
+    expect(missing).toEqual({ ...before, playerCategory: 'liveStreamMissing' });
+    expect(reportedObservation(core, [{ kind: 'remember', failure: refused }, failureObservation(core, missing)],
+      failure => feedFailureOf(core, failure))).toBe(missing);
+    expect([viewer(before), viewer(missing)]).toEqual(['The video player could not continue.',
+      'The stream could not be found. A live channel may be offline. HTTP 404.']);
+    // The route engine, waiting and the feed's action see no difference.
+    const [was, is] = [before, missing].map(failure => feedFailureOf(core, failure));
+    expect(coreFailure(is)).toEqual(coreFailure(was));
+    expect([core.feedWaitingSignal(is, true), core.feedRecoveryAction(is)]).toEqual([core.feedWaitingSignal(was, true), core.feedRecoveryAction(was)]);
+    expect(failed(true, true)).toEqual(failed(true, false));
+  }
+  // A license failure stays one.
+  expect(twitchPlayerFailure(core, { checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 6, sdkCode: 6007 }, false, true)).toEqual({ reason: 'license-failed' });
 });
 
 test('Twitch refusals map to Android\'s reasons', () => {

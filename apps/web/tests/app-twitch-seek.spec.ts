@@ -19,15 +19,18 @@ const MEDIA = /^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stre
 const positionKey = core.replayPositionKey({ providerId: 'twitch', kind: 'video', identity: VIDEO, intent: 'VIDEO' });
 
 // storage: where the video's master puts its media playlists, instead of beside it.
-async function openViewer(page: Page, storage?: string) {
+// refuse: the status to answer a file with instead of it, by its name and how often it was asked for.
+async function openViewer(page: Page, { storage, refuse = () => undefined }: { storage?: string; refuse?: (name: string, asked: number) => number | undefined } = {}) {
   const origin = new URL(test.info().project.use.baseURL as string).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
-  const requests = { media: [] as string[], refused: [] as string[], storage: [] as string[] };
+  const requests = { media: [] as string[], refused: [] as string[], storage: [] as string[], asked: {} as Record<string, number> };
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   // Only the fixture's playlists and segments, by name; anything else is refused and counted.
   await page.route('https://usher.ttvnw.net/**', async route => {
     const url = new URL(route.request().url());
     const name = url.pathname === `/vod/v2/${VIDEO}.m3u8` || url.pathname === '/api/v2/channel/hls/virtualjapan.m3u8' ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
     if (!MEDIA.test(name)) { requests.refused.push(name.slice(0, 40)); return route.abort(); }
+    const status = refuse(name, requests.asked[name] = (requests.asked[name] ?? 0) + 1);
+    if (status !== undefined) return route.fulfill({ status, headers: { 'access-control-allow-origin': origin } });
     requests.media.push(name);
     const body = await readFile(resolve(media, name));
     await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
@@ -149,7 +152,7 @@ test('a Twitch video is seekable: skips and scrub move it and Start over returns
 // #1658: the page's own policy allows every CloudFront host, so the limit is
 // the player's check of what the video's playlists named.
 test('a Twitch video plays from any replay storage host its own playlists name', async ({ page }) => {
-  const requests = await openViewer(page, 'https://d2vi6trrdongqn.cloudfront.net/owned/chunked/');
+  const requests = await openViewer(page, { storage: 'https://d2vi6trrdongqn.cloudfront.net/owned/chunked/' });
   await watch(page, VOD, true);
   expect(requests.media).toEqual(['master.m3u8']); expect(requests.refused).toEqual([]);
   for (const kind of [/^media_[01]\.m3u8$/, /^init-/, /^chunk-/]) expect(requests.storage.some(name => kind.test(name))).toBe(true);
@@ -160,7 +163,7 @@ test('a Twitch video plays from any replay storage host its own playlists name',
 test('a CloudFront host not of the storage form is refused before any request', async ({ page }) => {
   const logged: string[] = [];
   page.on('console', message => logged.push(message.text()));
-  const requests = await openViewer(page, 'https://other.cloudfront.net/owned/chunked/');
+  const requests = await openViewer(page, { storage: 'https://other.cloudfront.net/owned/chunked/' });
   await page.evaluate(VOD => (window as any).twitchSeek.start(VOD), VOD);
   await expect.poll(() => page.evaluate(() => (window as any).twitchSeek.failure()?.media?.refusal), { timeout: 5000 }).toBe('policy');
   expect(requests).toEqual({ media: ['master.m3u8'], refused: [], storage: [] });
@@ -202,4 +205,31 @@ test('a live Twitch channel stays unseekable and hides its transport, even over 
   // Live channels are never remembered.
   await stop(page);
   expect((await page.evaluate(() => (window as any).twitchSeek.calls)).filter(([name]: [string]) => name !== 'read')).toEqual([]);
+});
+
+// #1661 (user decision, 2026-12-13): a live channel's 404 says that its stream
+// was not found, as on Android and the iPhone. A replay's keeps the player's
+// text. Neither is tried again, and both still offer Retry.
+for (const [kind, id, text] of [
+  ['live channel', LIVE, 'The stream could not be found. A live channel may be offline. HTTP 404.'],
+  ['video', VOD, 'The video player could not continue.'],
+] as const) for (const [request, missing] of [
+  ['first playlist', 'master.m3u8'], ['media playlist', 'media_0.m3u8'], ['segment', 'chunk-stream0-00002.m4s'],
+] as const) test(`a Twitch ${kind} whose ${request} is answered 404 names its cause`, async ({ page }) => {
+  const requests = await openViewer(page, { refuse: name => name === missing ? 404 : undefined });
+  await page.evaluate(id => (window as any).twitchSeek.start(id), id);
+  await expect(page.locator('#message-A span')).toHaveText(text, { timeout: 15000 });
+  await expect(page.locator('#retry-A')).toBeVisible();
+  await expect(page.locator('#retry-A')).toBeEnabled();
+  // Shaka may ask for a segment ahead of time, and once more when it needs it.
+  expect(requests.asked[missing]).toBeLessThanOrEqual(request === 'segment' ? 2 : 1);
+});
+
+test('a live Twitch channel that another failure ends does not name an earlier 404', async ({ page }) => {
+  // The segment Shaka asks for ahead of time is missing at first and there when it is needed.
+  const early = 'chunk-stream0-00002.m4s', later = 'chunk-stream0-00004.m4s';
+  const requests = await openViewer(page, { refuse: (name, asked) => name === early && asked === 1 ? 404 : name === later ? 403 : undefined });
+  await page.evaluate(id => (window as any).twitchSeek.start(id), LIVE);
+  await expect(page.locator('#message-A span')).toHaveText('The video player could not continue.', { timeout: 15000 });
+  expect(requests.asked[early]).toBe(2); expect(requests.media).toContain(early); expect(requests.asked[later]).toBeGreaterThan(0);
 });

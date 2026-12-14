@@ -98,6 +98,8 @@ public actor TwitchAccount {
     private var lease: Lease?
     /// How the last check left the account.
     private(set) var outcome = TwitchSessionOutcome(state: .unverified, failure: nil)
+    /// How the last request of a check failed, if its connection did.
+    private var transport: TransportRecord?
     /// Forget ends what began before it.
     private var revision = 0
     /// Who asked for the latest sign-in, which Forget and a newer Connect end.
@@ -271,7 +273,9 @@ public actor TwitchAccount {
             let outcome = await account.check(unauthorized: unauthorized, asker)
             if outcome.state == .connected, let token = account.lease?.token { return .success(token) }
             return .failure(
-                TwitchAccessRefusal(twitchAccountPreparationStep(state: outcome.state, failure: outcome.failure) ?? .loginExpired))
+                TwitchAccessRefusal(
+                    twitchAccountPreparationStep(state: outcome.state, failure: outcome.failure) ?? .loginExpired,
+                    transport: account.transport))
         }
         return try result.get()
     }
@@ -304,6 +308,7 @@ public actor TwitchAccount {
     private func check(unauthorized: Bool, _ asker: Asker) async -> TwitchSessionOutcome {
         guard revision == asker.revision, !asker.gone else { return TwitchSessionOutcome(state: .superseded, failure: nil) }
         checking = asker
+        transport = nil
         let outcome = await checked(unauthorized: unauthorized, asker)
         checking = nil
         finishing = false
@@ -481,7 +486,14 @@ public actor TwitchAccount {
         let sent = Task { [exchange] in try await exchange.send(request) as TwitchAnswer }
         self.request = sent
         defer { self.request = nil }
-        return try? await sent.value
+        do {
+            let answer = try await sent.value
+            transport = nil
+            return answer
+        } catch {
+            transport = (error as? TwitchUnanswered)?.transport
+            return nil
+        }
     }
 
     /// Hands the saved pair out, unless the time it took outlasted it.

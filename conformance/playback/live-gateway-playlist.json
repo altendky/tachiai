@@ -760,10 +760,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -892,10 +894,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -905,10 +909,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -918,10 +924,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -931,10 +939,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -944,10 +954,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -972,10 +984,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -985,10 +999,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -998,10 +1014,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1011,10 +1029,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1024,10 +1044,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1052,10 +1074,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1065,10 +1089,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1078,10 +1104,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1091,10 +1119,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1104,10 +1134,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1117,10 +1149,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {

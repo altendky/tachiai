@@ -7,9 +7,10 @@
 //! ([`hls_line`]) and written anew from what was read: only tags and attributes
 //! known here, with at most one address, whose place is known. Of the rest,
 //! what a player may ignore is left out, and what changes how the segments are
-//! read ends the playlist. So does an advertisement the player would have to
-//! load: leaving it out and playing on would remove it. The finished playlist is then searched for an
-//! address that is not the host's, without relying on that reading.
+//! read ends the playlist. Left out are also the marks of an advertisement that
+//! the player would have to load itself, as Android's player ignores them
+//! (#1722). The finished playlist is then searched for an address that is not
+//! the host's, without relying on that reading.
 //!
 //! Whether a feed may have keys at all ([`HlsKeys`]) is decided before.
 //! References are the provider's: never log them.
@@ -280,30 +281,6 @@ fn name_without_addresses(value: &str) -> String {
     format!("\"{}\"", kept.join(" "))
 }
 
-/// Whether a date range has the player load something to play in between (an
-/// interstitial), or beforehand for that, which is how an advertisement outside
-/// the stream comes. One in the stream is among its segments, and its date
-/// range only marks it.
-fn interstitial(list: &str) -> bool {
-    const CLASSES: [&str; 2] = ["com.apple.hls.interstitial", "com.apple.hls.preload"];
-    attributes(list).map_or_else(
-        || {
-            ["X-ASSET-", "X-URI"]
-                .iter()
-                .chain(&CLASSES)
-                .any(|sign| list.contains(sign))
-        },
-        |found| {
-            found.iter().any(|(name, value)| {
-                name.starts_with("X-ASSET-")
-                    || *name == "X-URI"
-                    || (*name == "CLASS"
-                        && unquoted(value).is_some_and(|class| CLASSES.contains(&class)))
-            })
-        },
-    )
-}
-
 /// Reads one of [`hls_lines`]; none when the playlist must not be served.
 pub(super) fn hls_line(line: &str) -> Option<HlsLine<'_>> {
     if !line.starts_with('#') {
@@ -361,7 +338,6 @@ pub(super) fn hls_line(line: &str) -> Option<HlsLine<'_>> {
                 .then(|| with_attributes(tag, &found, HlsAddress::Map))
                 .flatten()
         }
-        "#EXT-X-DATERANGE" => (!interstitial(value)).then_some(HlsLine::LeftOut),
         // Without these the segments would be read wrongly.
         "#EXT-X-BYTERANGE"
         | "#EXT-X-DEFINE"
@@ -384,8 +360,8 @@ fn read(text: &str) -> Option<Vec<HlsLine<'_>>> {
 /// The addresses a player would request from a playlist, for the host to
 /// replace with its own ([`hls_replace_references`]); none for a playlist the
 /// host must not serve: not one, encrypted in another way than
-/// [`HlsKeys::Aes128`], without an address, with an advertisement the player
-/// would have to load, or with a tag it needs and the host cannot serve.
+/// [`HlsKeys::Aes128`], without an address, or with a tag it needs and the host
+/// cannot serve.
 #[export]
 pub fn hls_playlist_references(text: String) -> Option<HlsReferences> {
     let lines = read(&text)?;

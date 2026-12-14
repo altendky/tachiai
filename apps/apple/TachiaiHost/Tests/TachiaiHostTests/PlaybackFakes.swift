@@ -13,6 +13,8 @@ final class FakePlayer: FeedPlayer {
     var failure: FeedFailure?
     var evidence: RequestEvidence?
     var changed: (() -> Void)?
+    /// Every play (true) and pause asked of it.
+    var plays: [Bool] = []
     var volumes: [Double] = []
     var seeks: [Int64] = []
     var liveSeeks = 0
@@ -29,6 +31,7 @@ final class FakePlayer: FeedPlayer {
     var asked: Bool { reading.sample?.playRequested == true }
 
     func setPlaying(_ playing: Bool) -> Bool {
+        plays.append(playing)
         guard acceptsPlay || !playing else { return false }
         reading.sample?.playRequested = playing
         reading.sample?.playing = playing

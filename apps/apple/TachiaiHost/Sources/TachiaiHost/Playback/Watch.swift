@@ -19,6 +19,18 @@ public protocol PlaybackAudio: AnyObject {
 /// at the core's cadence. Nothing here draws.
 @MainActor
 public final class Watch {
+    /// What a retried feed does once it is ready (Android's
+    /// `FeedRetryPlaybackIntent`).
+    struct RetryJoin {
+        /// The core lets it play.
+        let resumes: Bool
+        /// The number of the other feed's player then, if it had one, and
+        /// whether that was playing.
+        let peer: Int64?
+        let peerPlayed: Bool
+        let automatic: Bool
+    }
+
     /// One chosen stream and what became of it.
     final class Feed {
         let stream: ChosenStream
@@ -43,8 +55,8 @@ public final class Watch {
         /// Its automatic attempts after failures, and its wait for a show.
         var recovery = FeedRecovery()
         var waiting = FeedWaiting()
-        /// An automatic attempt plays it again once it is ready.
-        var playsAgain = false
+        /// Whether it plays once it is opened again.
+        var join: RetryJoin?
         /// Its player's number for the recovery.
         var number: Int64 = 0
         /// Its clock was live when it was last read.
@@ -91,6 +103,7 @@ public final class Watch {
     private var gains = viewerMixGains(mix: viewerMixDefault(), paired: true)
     private(set) var volumeFailed = false
     private var authorizationMs: Int64 = 0
+    private var healthMs: Int64 = 0
     private var checkingAuthorization = false
     private(set) lazy var transport = FeedTransport(
         paired: feeds.count == 2, nowMs: nowMs,
@@ -215,6 +228,7 @@ public final class Watch {
         feed.resume = nil
         feed.prepared = false
         feed.failure = nil
+        feed.liveClock = nil
         feed.number = FeedNumbers.next()
         session.changed = { [weak self] in self?.tick() }
         session.prepare()
@@ -294,9 +308,6 @@ public final class Watch {
                 announcesResume = true
             }
             positions.resumed(side)
-            // It joins a feed that kept playing, also after Back to live.
-            if feed.rejoins && requestedPlaying || feed.playsAgain { intend(true, .retryRejoin) }
-            feed.playsAgain = false
             if feed.waiting.active {
                 feed.waiting.started()
                 // A show that goes live plays, even after Pause.
@@ -304,7 +315,27 @@ public final class Watch {
             }
             transport.set(session.player, for: side)
             volumeFailed = !transport.setVolume(gains)
+            join(side, feed)
         }
+    }
+
+    /// A retried feed plays with the other as that is now: only with the one
+    /// it had when the user asked, or with any for an automatic attempt.
+    private func join(_ side: FeedSide, _ feed: Feed) {
+        guard let join = feed.join else { return }
+        feed.join = nil
+        let peer = peerNumber(side)
+        guard join.resumes, join.automatic || join.peer == peer else { return }
+        feed.rejoins = peer != nil && (join.peerPlayed || peerPlaying(side))
+        intend(true, .retryRejoin)
+    }
+
+    private func peerNumber(_ side: FeedSide) -> Int64? {
+        transport.players[side.other] == nil ? nil : feeds[side.other]?.number
+    }
+
+    private func peerPlaying(_ side: FeedSide) -> Bool {
+        transport.players[side.other]?.reading.sample?.playRequested == true
     }
 
     private func move(_ side: FeedSide, _ step: FeedPrepareStep, _ plan: SeekPlan?) {
@@ -424,7 +455,7 @@ public final class Watch {
         feed.prepared = false
         feed.retrying = false
         feed.rejoins = false
-        feed.playsAgain = false
+        feed.join = nil
         waiting = nil
         transport.set(nil, for: side)
         let closed = feed.session?.close() ?? true
@@ -470,7 +501,7 @@ public final class Watch {
             (forgets, endsRecovery) = (forgetsPosition, ends)
         }
         if forgets { positions.forget([side]) }
-        let sibling = transport.players[side.other]?.reading.sample?.playRequested == true
+        let sibling = peerPlaying(side)
         if endsRecovery { feed.recovery.cancel() }
         let retry = ViewerRetryIntentEvent.plan(
             savedOffsetEnabled: offset?.session?.preference?.enabled == true,
@@ -478,8 +509,9 @@ public final class Watch {
             desiredPlaying: desiredPlaying, siblingRequested: sibling, explicitPlaybackHeld: held)
         let decision = offset.map { $0.retried(retry, setsIncident: endsRecovery, pair: transport.pair?.id) }
             ?? viewerRetryIntentApply(state: nil, events: [retry]).outcomes.first?.decision
-        feed.rejoins = sibling
-        feed.playsAgain = automatic != nil && decision?.resumePlayback == true
+        feed.rejoins = false
+        feed.join = RetryJoin(
+            resumes: decision?.resumePlayback == true, peer: peerNumber(side), peerPlayed: sibling, automatic: automatic != nil)
         feed.retrying = true
         prepare(side)
         changed?()
@@ -513,10 +545,13 @@ public final class Watch {
     /// Only a feed that was playing is retried automatically, and playing
     /// well for a minute gives it all its attempts again.
     private func observeRecovery() {
+        let now = nowMs()
+        guard now - healthMs >= Int64(limits.healthSampleMs) else { return }
+        healthMs = now
         for side in selected {
             guard let feed = feeds[side], let player = feed.session?.player else { continue }
             feed.recovery.observe(
-                feed.number, player.reading, blocked: transport.busy || offset?.view?.busy == true, nowMs: nowMs())
+                feed.number, player.reading, blocked: transport.busy || offset?.view?.busy == true, nowMs: now)
         }
     }
 
@@ -597,7 +632,7 @@ public final class Watch {
         for feed in feeds.values {
             feed.recovery.cancel()
             feed.rejoins = false
-            feed.playsAgain = false
+            feed.join = nil
         }
     }
 

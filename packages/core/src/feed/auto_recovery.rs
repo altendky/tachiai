@@ -138,8 +138,7 @@ pub enum TransportFailure {
 }
 
 /// A transport failure's underlying exception kind, as far as recovery uses
-/// it. Android maps IO, ROUTE_REFUSED, the TLS kinds and INTERRUPTED_IO; every
-/// other kind is `Other`.
+/// it ([`media_transport_evidence`]).
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TransportCause {
@@ -148,6 +147,8 @@ pub enum TransportCause {
     RouteRefused,
     Tls,
     Interrupted,
+    /// The connection broke or ended early.
+    ConnectionLost,
     Other,
 }
 
@@ -180,6 +181,8 @@ pub fn media_transport_evidence(
             K::RouteRefused => TransportCause::RouteRefused,
             K::TlsHandshake | K::TlsPeer | K::TlsOther => TransportCause::Tls,
             K::InterruptedIo => TransportCause::Interrupted,
+            // Protocol: how a body shorter than declared is reported.
+            K::Socket | K::Eof | K::Protocol => TransportCause::ConnectionLost,
             _ => TransportCause::Other,
         },
         local_cancellation: record.local_cancellation,
@@ -350,17 +353,22 @@ fn refusing_transport(transport: &MediaTransportEvidence) -> bool {
         )
 }
 
-fn network_failure(evidence: &FeedFailureEvidence) -> bool {
+/// A connection that breaks is a network failure only on a live feed and once
+/// the answer had started (#1665).
+fn network_failure(evidence: &FeedFailureEvidence, live: bool) -> bool {
     recent_transport(evidence).is_some_and(|transport| {
         request_stage(transport.stage)
             && (matches!(
                 transport.failure,
                 TransportFailure::Dns | TransportFailure::Connect | TransportFailure::Timeout
             ) || transport.failure == TransportFailure::Unknown
-                && matches!(
-                    transport.cause,
-                    TransportCause::Io | TransportCause::RouteRefused
-                ))
+                && match transport.cause {
+                    TransportCause::Io | TransportCause::RouteRefused => true,
+                    TransportCause::ConnectionLost => {
+                        live && transport.stage == MediaFailureStage::RequestRead
+                    }
+                    _ => false,
+                })
     })
 }
 
@@ -452,13 +460,13 @@ fn eligible(
     }
     let category = failure.player_category();
     match failure.reason {
-        R::NetworkFailed => network_failure(evidence),
+        R::NetworkFailed => network_failure(evidence, live),
         R::HttpRejected => transient_http(failure.http_status),
         R::MediaNotFound | R::LiveWindowExpired | R::LivePositionFailed => live,
         R::PlayerFailed => {
             live && category == Some(PlayerFailureCategory::BehindLiveWindow)
                 || category == Some(PlayerFailureCategory::IoUnspecified)
-                    && (network_failure(evidence) || retryable_http_failure(evidence, live))
+                    && (network_failure(evidence, live) || retryable_http_failure(evidence, live))
                 || live && period_boundary_failure(failure, evidence)
         }
         R::PreparationTimeout => continuation,

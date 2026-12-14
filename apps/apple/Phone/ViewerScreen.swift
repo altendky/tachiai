@@ -340,6 +340,16 @@ private struct FeedPaneView: View {
                 .accessibilityLabel(pane?.description ?? "")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { model.tap(side) }
+            if let pane, let delay = pane.delay {
+                Text(delay)
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.text)
+                    .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                    .background(Palette.panel, in: RoundedRectangle(cornerRadius: 12))
+                    .allowsHitTesting(false)
+                    .accessibilityLabel(pane.spokenDelay)
+            }
             if let pane, let message = pane.message {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {

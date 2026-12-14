@@ -191,6 +191,35 @@ final class AVFeedTransportTests: XCTestCase {
         XCTAssertLessThan(abs(offset), 4_000)
     }
 
+    /// A step further back than the history there is: the feed is held while
+    /// the other plays on, and then plays as far behind as asked.
+    func testADelayBeyondTheHistoryIsBuilt() async throws {
+        server = try LiveServer(forgets: true, loops: true)
+        let source = try await server.start()
+        func media() async throws -> FeedMedia {
+            let gateway = LiveGateway(source) { address, _ in address.host == source.host && address.port == source.port }
+            return FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway)
+        }
+        try await play([.a: (media(), nil), .b: (media(), 2_000)])
+        let before = offset
+        log("live pair playing")
+        XCTAssertEqual(transport.adjust(.nudge(deltaMs: 5_000)), .requested)
+        XCTAssertEqual(transport.delayBuild?.side, .b)
+        XCTAssertTrue(sample(.a)?.playRequested == true && sample(.b)?.playRequested == false)
+        let held = try XCTUnwrap(clock(.b))
+        try await wait("half of it") { transport.delayBuild?.remainingMs ?? 0 < 2_500 }
+        log("building")
+        XCTAssertEqual(Double(clock(.b) ?? 0), Double(held), accuracy: 50)
+        XCTAssertEqual(sample(.a)?.playing, true)
+        try await wait("the delay") { !transport.busy }
+        log("built")
+        XCTAssertEqual(transport.takeDelayEnd()?.completed, true)
+        XCTAssertEqual(transport.pair?.settlement?.deltaMs, 5_000)
+        XCTAssertEqual(transport.pair?.requestedMs, 5_000)
+        XCTAssertEqual(Double(offset), Double(before) + 5_000, accuracy: 600)
+        try await wait("playing on") { both(\.playing) }
+    }
+
     /// Whether the position row would show it at live.
     private func atLive(_ side: FeedSide) -> Bool {
         sample(side).flatMap { behindLivePointMs(sample: $0) }.map { $0 <= timingConstants().liveEdgeMs } ?? false

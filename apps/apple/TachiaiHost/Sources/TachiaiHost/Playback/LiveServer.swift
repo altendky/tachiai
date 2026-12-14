@@ -14,6 +14,9 @@ final class LiveServer: @unchecked Sendable {
     private let longer: Int?
     /// Whether a segment is gone once it left the playlist a moment ago.
     private let forgets: Bool
+    /// Whether the clip starts over at its end, instead of the window staying
+    /// there.
+    private let loops: Bool
     private let queue = DispatchQueue(label: "live-server")
     private let listener: NWListener
     private let began: Date
@@ -41,10 +44,12 @@ final class LiveServer: @unchecked Sendable {
     /// Serves the live clip in `clips`. `first` is the window's oldest segment
     /// when it starts.
     init(
-        clips: URL, window: Int = LiveServer.window, first: Int = 0, longer: Int? = nil, forgets: Bool = false
+        clips: URL, window: Int = LiveServer.window, first: Int = 0, longer: Int? = nil, forgets: Bool = false,
+        loops: Bool = false
     ) throws {
         self.window = window
         self.forgets = forgets
+        self.loops = loops
         self.longer = longer
         began = Date().addingTimeInterval(-Double(first))
         let media = try Data(contentsOf: clips.appending(path: "live.mpegts"))
@@ -94,7 +99,7 @@ final class LiveServer: @unchecked Sendable {
     /// When the oldest segment of the playlist starts.
     var oldest: Date { began.addingTimeInterval(Double(first)) }
 
-    private var now: Int { min(Int(Date().timeIntervalSince(began)), segments.count - window) }
+    private var now: Int { min(Int(Date().timeIntervalSince(began)), loops ? .max : segments.count - window) }
     private var first: Int { if case .finished(let first) = lock.withLock({ ending }) { first } else { now } }
 
     private func receive(_ connection: NWConnection, _ received: Data) {
@@ -138,9 +143,9 @@ final class LiveServer: @unchecked Sendable {
         let name = path.dropFirst(isLarge ? 7 : 1).split(separator: ".")
         guard let number = name.first.flatMap({ Int($0) }) else { return refusal(404) }
         // A playlist named after a status is answered with it.
-        guard name.last == "ts", segments.indices.contains(number) else { return refusal(number) }
+        guard name.last == "ts", loops || segments.indices.contains(number) else { return refusal(number) }
         if forgets, number < first - 2 { return refusal(404) }
-        return ok("video/mp2t", segments[number])
+        return ok("video/mp2t", segments[number % segments.count])
     }
 
     private func refusal(_ status: Int) -> Data {
@@ -160,9 +165,16 @@ final class LiveServer: @unchecked Sendable {
         var lines = [
             "#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:\(longer == nil ? 1 : 3)",
             "#EXT-X-MEDIA-SEQUENCE:\(first)",
-            "#EXT-X-PROGRAM-DATE-TIME:\(dates.string(from: began.addingTimeInterval(Double(first))))",
         ]
-        for index in first..<first + window { lines += ["#EXTINF:\(index == longer ? 3 : 1).000,", "\(clip)\(index).ts"] }
+        if loops { lines.append("#EXT-X-DISCONTINUITY-SEQUENCE:\(max(0, first - 1) / segments.count)") }
+        for index in first..<first + window {
+            let startsOver = index > 0 && index % segments.count == 0
+            if startsOver { lines.append("#EXT-X-DISCONTINUITY") }
+            if startsOver || index == first {
+                lines.append("#EXT-X-PROGRAM-DATE-TIME:\(dates.string(from: began.addingTimeInterval(Double(index))))")
+            }
+            lines += ["#EXTINF:\(index == longer ? 3 : 1).000,", "\(clip)\(index).ts"]
+        }
         if case .finished = lock.withLock({ ending }) { lines.append("#EXT-X-ENDLIST") }
         return lines.joined(separator: "\n") + "\n"
     }

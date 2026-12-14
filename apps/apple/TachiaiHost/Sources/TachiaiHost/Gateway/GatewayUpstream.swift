@@ -5,13 +5,7 @@ import FoundationNetworking
 import TachiaiCore
 
 /// What a gateway asks a provider for.
-public enum GatewayRequest: Sendable {
-    case playlist
-    /// A segment or its initialization.
-    case segment
-    /// The key of encrypted segments: never logged, counted or kept.
-    case key
-}
+public typealias GatewayRequest = LiveGatewayRequest
 
 /// The gateway's requests to the provider, in memory only, with the core's
 /// limits for media requests. Each address is asked for only when `admit`
@@ -208,8 +202,9 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
     private func measured() {
         measuring -= 1
         let now = nowMs
-        // Within the same millisecond they count with the next.
-        guard now > measuredSince else { return }
+        // Within the same millisecond they count with the one that ended in it,
+        // or else with the next.
+        guard now > measuredSince || speed.transfers.last?.endedMs == now else { return }
         speed = liveGatewaySpeedAdd(speed: speed, bytes: measuredBytes, elapsedMs: now - measuredSince, nowMs: now)
         measuredSince = now
         measuredBytes = 0

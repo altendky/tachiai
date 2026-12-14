@@ -158,6 +158,74 @@
           }
         ]
       }
+    },
+    {
+      "name": "what arrived in the millisecond a transfer ended in belongs to it",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 10,
+              "bytes": 100,
+              "elapsedMs": 160,
+              "endedMs": 1000
+            },
+            {
+              "weight": 100,
+              "bytes": 10000,
+              "elapsedMs": 30,
+              "endedMs": 2000
+            }
+          ]
+        },
+        "bytes": 30000,
+        "elapsedMs": 0,
+        "nowMs": 2000
+      },
+      "expected": {
+        "transfers": [
+          {
+            "bytes": 100,
+            "elapsedMs": 160,
+            "endedMs": 1000,
+            "weight": 10
+          },
+          {
+            "bytes": 40000,
+            "elapsedMs": 30,
+            "endedMs": 2000,
+            "weight": 200
+          }
+        ]
+      }
+    },
+    {
+      "name": "nothing more in that millisecond changes nothing",
+      "input": {
+        "speed": {
+          "transfers": [
+            {
+              "weight": 100,
+              "bytes": 10000,
+              "elapsedMs": 30,
+              "endedMs": 2000
+            }
+          ]
+        },
+        "bytes": 0,
+        "elapsedMs": 0,
+        "nowMs": 2000
+      },
+      "expected": {
+        "transfers": [
+          {
+            "bytes": 10000,
+            "elapsedMs": 30,
+            "endedMs": 2000,
+            "weight": 100
+          }
+        ]
+      }
     }
   ]
 }

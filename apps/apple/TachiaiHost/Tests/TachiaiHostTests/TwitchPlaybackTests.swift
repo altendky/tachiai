@@ -40,6 +40,21 @@ final class TwitchPlaybackTests: XCTestCase {
         XCTAssertEqual(sent.map(\.url), ["https://gql.twitch.tv/gql"])
     }
 
+    /// Its video may be on hosts the gateway does not admit yet (#1658).
+    func testOnlyALiveFeedGoesThroughTheGateway() async throws {
+        let twitch = FakeTwitch([.answer(200, FakeTwitch.videoAccess)])
+        let replay = try await resolve(twitch, .twitch("2080217716", replay: true)).get()
+        let played = try await replay.throughGateway()
+        XCTAssertEqual(played.address, replay.address)
+        XCTAssertNil(played.gateway)
+        #if canImport(Network)
+        let live = try await FeedMedia(address: URL(string: "https://provider.invalid/live.m3u8")!, kind: .live).throughGateway()
+        XCTAssertEqual(live.address.host, "127.0.0.1")
+        XCTAssertNotNil(live.gateway)
+        live.gateway?.close()
+        #endif
+    }
+
     func testNothingPrintsATokenOrAnAddress() async throws {
         let twitch = FakeTwitch([.answer(200, FakeTwitch.videoAccess)])
         let media = try await resolve(twitch, .twitch("2080217716", replay: true)).get()

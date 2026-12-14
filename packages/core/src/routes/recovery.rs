@@ -34,7 +34,7 @@ pub fn route_transport_feed_failure(
     if failure.http_status.is_some() {
         return false;
     }
-    let category = failure.player.map(|player| player.category);
+    let category = failure.player_category();
     let eligible = match failure.reason {
         FeedFailureReason::NetworkFailed
         | FeedFailureReason::PreparationFailed

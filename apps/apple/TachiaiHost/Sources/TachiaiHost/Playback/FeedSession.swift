@@ -84,6 +84,11 @@ public protocol FeedSession: AnyObject {
     func prepare()
     /// Whether the provider account the feed plays with still allows it.
     func authorized() async -> Bool
+    /// Whether the provider still has the route the feed plays on.
+    func routeHolds() async -> Bool
+    /// The feed stops, as its route changed or was removed, and sends nothing
+    /// more.
+    func routeLost()
     /// Ends the preparation and the player; whether that is confirmed.
     func close() -> Bool
     /// Once closed, whether the end of its route is confirmed; nil when it had
@@ -93,6 +98,8 @@ public protocol FeedSession: AnyObject {
 
 extension FeedSession {
     public var routeClosed: Task<Bool, Never>? { nil }
+    public func routeHolds() async -> Bool { true }
+    public func routeLost() {}
 }
 
 /// A feed whose source resolves to media that a player plays directly.
@@ -168,15 +175,15 @@ public final class MediaFeedSession: FeedSession {
         changed?()
     }
 
-    /// A feed whose route changed or was removed stops with that failure and
-    /// sends nothing more.
-    public func authorized() async -> Bool {
-        if let route = media?.route, await !route.holds(), !closed, refusal == nil {
-            media?.close()
-            refusal = FeedRefusal(route.failure)
-            changed?()
-        }
-        return await stillAuthorized()
+    public func authorized() async -> Bool { await stillAuthorized() }
+
+    public func routeHolds() async -> Bool { await media?.route?.holds() ?? true }
+
+    public func routeLost() {
+        guard let route = media?.route, !closed, refusal == nil else { return }
+        media?.close()
+        refusal = FeedRefusal(route.failure)
+        changed?()
     }
 
     public func close() -> Bool {

@@ -105,6 +105,33 @@ final class ViewerModelTests: XCTestCase {
         XCTAssertFalse(viewer.player("One").asked)
     }
 
+    func testLosingTheAudioOutputPausesBothUntilPlay() {
+        let viewer = FakeViewer.playingPair()
+        viewer.audio.outputChanged?(.connected)
+        XCTAssertTrue(viewer.player("One").asked && viewer.player("Two").asked)
+        viewer.audio.outputChanged?(.lost)
+        XCTAssertFalse(viewer.player("One").asked || viewer.player("Two").asked)
+        XCTAssertEqual(viewer.model.controls.play, "Play")
+        // Not by itself, nor when the headphones are back.
+        viewer.audio.outputChanged?(.connected)
+        viewer.tick(after: 60_000)
+        XCTAssertFalse(viewer.player("One").asked || viewer.player("Two").asked)
+        viewer.model.playOrPause()
+        XCTAssertTrue(viewer.player("One").asked && viewer.player("Two").asked)
+    }
+
+    func testFeedsThatLoadAfterTheOutputIsLostStayPaused() {
+        let viewer = FakeViewer(a: .twitch(title: "One", replay: true), b: .twitch(title: "Two", replay: true))
+        viewer.session("One").player = FakePlayer()
+        viewer.tick()
+        XCTAssertTrue(viewer.player("One").asked)
+        viewer.audio.outputChanged?(.lost)
+        viewer.session("Two").player = FakePlayer()
+        viewer.tick()
+        viewer.tick(after: 1_000)
+        XCTAssertFalse(viewer.player("One").asked || viewer.player("Two").asked)
+    }
+
     // MARK: Failures
 
     func testAFailedFeedLeavesTheOtherPlayingAndRetryRejoinsIt() {

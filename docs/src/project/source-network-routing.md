@@ -865,7 +865,10 @@ no Japanese exit. The ABEMA image host is in the playback CONNECT host list.
 Twitch's per-VOD CloudFront storyboard hosts are admitted there by the route
 bridge token `d*.cloudfront.net` (#683, user request 2026-11-24): exactly one
 label of `d` plus 8–32 lowercase alphanumerics, the shape the app accepts, not
-other CloudFront hosts, so imported Twitch routes can show previews too.
+other CloudFront hosts, so imported Twitch routes can show previews too. The
+same token carries the replays' video
+([#1658](https://github.com/altendky/tachiai/issues/1658)); the player itself
+admits only what a replay's own playlists name.
 
 Both feed slots currently run in one presentation process. Historical and
 cached prototypes have different named processes and WebView data-directory

@@ -126,6 +126,7 @@ Android app's assets.
 | Type | What it does |
 | --- | --- |
 | `AbemaListings` | What the provider page lists (`Streams/`): channels, their programs, the schedule, a search, a series' episodes in their groups, links and titles |
+| `SeriesEpisodes`, `PickerEpisodes` | The episodes of a configured series on the streams screen, as Android's `PickerCollectionEpisodes` and `CollectionEpisodesPage`, each series with an `AbemaListings` of its own |
 | `AbemaGuests`, `AbemaRun` | One read: a page, its guest, and the core's requests and answers. The page ends with the read |
 | `AbemaBundles` | ABEMA's public code, kept in the caches and used only when its SHA-256 is the one the core knows |
 | `AbemaEpisodes` | Prepares an episode for playback, in a page of its own with Android's `native-bootstrap.js` |

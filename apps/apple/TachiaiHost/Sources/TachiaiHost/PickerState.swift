@@ -21,6 +21,8 @@ public struct PickerState: Equatable, Sendable {
         public let title: String
         /// The lines below its title.
         public let lines: [String]
+        /// It is a series, whose episodes are listed on a page of their own.
+        public let episodes: Bool
         /// Each feed's checkbox, A before B.
         public let feeds: [Feed]
 
@@ -82,7 +84,7 @@ public struct PickerState: Equatable, Sendable {
                 }
             },
             // ABEMA's channels and broadcasts do not play here yet (#1646).
-            capabilities: PickerCapabilities(collectionEpisodes: false, abemaEpisodes: true, abemaChannels: false, abemaSlots: false))
+            capabilities: PickerCapabilities(collectionEpisodes: true, abemaEpisodes: true, abemaChannels: false, abemaSlots: false))
         let failure: PickerSelectionFailure?
         switch selection {
         case .failed(let reason): (failure, chosen) = (reason, nil)
@@ -91,7 +93,9 @@ public struct PickerState: Equatable, Sendable {
                 guard let feed, setup.streams.indices.contains(Int(feed.stream)) else { return nil }
                 let stream = setup.streams[Int(feed.stream)]
                 guard let instance = instances.first(where: { $0.id == stream.instance }) else { return nil }
-                return ChosenStream(instance: instance.id, provider: instance.names, title: stream.displayTitle, feed: feed)
+                let title = feed.episodeTitle.map { configuredStreamDisplayTitle(resource: feed.resource, title: $0) }
+                return ChosenStream(
+                    instance: instance.id, provider: instance.names, title: title ?? stream.displayTitle, feed: feed)
             }
             (failure, chosen) = (nil, ChosenStreams(a: stream(a), b: stream(b)))
         }
@@ -127,7 +131,9 @@ extension ProviderInstance {
 }
 
 extension PickerAssignments {
-    fileprivate func choice(_ side: FeedSide) -> PickerChoice? { (side == .a ? a : b)?.choice }
+    func slot(_ side: FeedSide) -> PickerSlot? { side == .a ? a : b }
+
+    fileprivate func choice(_ side: FeedSide) -> PickerChoice? { slot(side)?.choice }
 }
 
 extension PickerState.Provider {
@@ -151,13 +157,17 @@ extension PickerState.Provider {
             return PickerState.Feed(side: side, selected: selected, label: pickerText(line: line).render())
         }
         streams = own.map { stream in
-            let choice = PickerChoice(stream: stream.id, instance: instance.id)
+            let choice = stream.choice
             let title = stream.displayTitle
+            let chosen = FeedSide.both.compactMap { side -> PickerChosenEpisode? in
+                guard let slot = assignments.slot(side), slot.choice == choice, let episode = slot.episode else { return nil }
+                return PickerChosenEpisode(feed: side.letter, title: episode.displayTitle)
+            }
             let row = pickerStreamRow(
-                resource: stream.entry.key, episodesListed: false, chosen: [], live: live(stream),
+                resource: stream.entry.key, episodesListed: true, chosen: chosen, live: live(stream),
                 availability: stream.entry.availability)
             return PickerState.Stream(
-                choice: choice, title: title, lines: row.lines.map { $0.render() },
+                choice: choice, title: title, lines: row.lines.map { $0.render() }, episodes: row.episodes,
                 feeds: FeedSide.both.map { side in
                     let line: PickerLine = isDefault
                         ? .assign(title: title, feed: side.letter) : .assignUsing(title: title, provider: name, feed: side.letter)

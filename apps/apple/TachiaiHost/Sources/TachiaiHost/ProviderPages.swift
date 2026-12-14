@@ -53,6 +53,10 @@ public final class ProviderPages {
             records: records,
             live: LiveStatuses(wallMs: wallMs) {
                 TwitchCatalog(instance: $0, accounts: accounts, exchange: api($0), wallMs: wallMs)
+            },
+            series: SeriesEpisodes(lengths: lengths) {
+                let channels = AbemaChannels(instance: $0, routes: routes, connection: abema.connection, wallMs: wallMs)
+                return abema.listings($0, routes, channels, refused: false, clock)
             })
     }
 

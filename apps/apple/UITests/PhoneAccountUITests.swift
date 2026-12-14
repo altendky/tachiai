@@ -140,16 +140,16 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(abema.waitForExistence(timeout: 10))
         abema.tap()
         add("https://abema.tv/channels/test-sumo", app)
-        XCTAssertTrue(app.buttons["Browse Test news"].waitForExistence(timeout: 10))
+        find(app.buttons["Browse Test news"], app)
         _ = capture(app, "ABEMA, channels")
 
         let search = app.textFields["Search streams"]
         reveal(search, app)
         search.tap()
         search.typeText("sumo\n")
-        XCTAssertTrue(app.staticTexts["Search results"].waitForExistence(timeout: 30))
+        find(app.staticTexts["Search results"], app)
         let series = app.buttons["Browse Test series"]
-        XCTAssertTrue(series.waitForExistence(timeout: 30))
+        find(series, app)
         _ = capture(app, "ABEMA, search")
         series.tap()
         XCTAssertTrue(app.buttons["Add Bouts 1"].waitForExistence(timeout: 30))

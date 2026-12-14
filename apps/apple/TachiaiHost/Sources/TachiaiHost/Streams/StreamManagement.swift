@@ -161,6 +161,11 @@ public final class StreamManagement {
     public func refresh(_ id: String) { apply(.refresh(id: id, nowMs: wallMs())) }
     public func remove(_ id: String) { apply(.remove(id: id)) }
     public func move(_ id: String, by delta: Int) { apply(.move(id: id, delta: Int32(delta))) }
+    /// Saves the order a drag left the shown streams in.
+    public func reorder(_ ids: [String]) async {
+        apply(.reorder(ids: ids))
+        await settled()
+    }
     public func retry() {
         if let retries { retries() } else { apply(.retry(nowMs: wallMs())) }
     }

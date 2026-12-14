@@ -377,8 +377,7 @@ of the system's navigation, so that its Back and edge swipe return to the list
 first, as Android's Back does. Its menu has no Screen sharing or Developer tools,
 because those pages do not exist there yet. ABEMA's row
 does not open, and no ABEMA instance can be added. A Twitch provider's page has no
-text settings, and its streams are reordered from their menu, not by dragging
-([#1652](https://github.com/altendky/tachiai/issues/1652)). Its viewer has
+text settings, because nothing there translates or reads text yet. Its viewer has
 no frame text or Setup pages, its Quality is disabled, a Timing step goes back
 only as far as a live feed's history and builds no further delay, marks on a
 live feed are not found again by a later viewer, which applies the offset in

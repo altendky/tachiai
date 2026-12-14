@@ -63,13 +63,16 @@ public final class TwitchAccountModel {
 
     /// The page opened, or the app returned to it: the account is checked
     /// again, except during a sign-in, which goes on.
-    public func enter() {
+    public func enter() { enter(checked: false) }
+
+    /// `checked` when Twitch has just validated the account.
+    func enter(checked: Bool) {
         foreground = true
         guard operation != .connect, operation != .forget else {
             ready = operation == .connect
             return
         }
-        check()
+        check(again: !checked)
     }
 
     /// Shows the saved account again without checking it.
@@ -174,8 +177,10 @@ public final class TwitchAccountModel {
 
     // MARK: Operations
 
-    private func check() {
-        start(.validate) { model, account, token in model.summary(await account.validate(), token) }
+    private func check(again: Bool = true) {
+        start(.validate) { model, account, token in
+            model.summary(again ? await account.validate() : await account.current(), token)
+        }
     }
 
     private func start(

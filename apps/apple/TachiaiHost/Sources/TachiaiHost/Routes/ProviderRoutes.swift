@@ -190,7 +190,7 @@ public struct ProviderRoutes: Sendable {
     }
 
     /// The route as it is saved now, if the instance still has it unchanged.
-    private func current(_ candidate: RouteCandidate, of instance: String) async -> RouteCandidate? {
+    func current(_ candidate: RouteCandidate, of instance: String) async -> RouteCandidate? {
         guard case .snapshot(let settings) = await settings(of: [instance]), let saved = settings.instances.first else {
             return nil
         }

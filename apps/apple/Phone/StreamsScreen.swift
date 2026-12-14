@@ -36,7 +36,7 @@ struct StreamsScreen: View {
     private static let records = RecordStore(
         directory: .applicationSupportDirectory.appending(path: "records"), keys: KeychainRecordKeys())
     private static let engines = RouteEngineOwner(bridge: NativeRoutes())
-    private static let routes = ProviderRoutes(records: records, owner: engines)
+    private static let routes = ProviderRoutes(records: records, owner: engines, failures: Failures(Viewing.journals))
 
     @Environment(\.scenePhase) private var scenePhase
     /// The app is on screen, and the accounts know it.

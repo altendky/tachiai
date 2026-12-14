@@ -503,10 +503,17 @@ records, text and limits, in app-private storage that is not backed up, and
 shows them nowhere, as Android does
 ([#1695](https://github.com/altendky/tachiai/issues/1695)). Less goes into them:
 
-- The failure journal has only the viewer's entries: a failed feed, the request
-  behind it, and an end of a player or route that is not confirmed. Failures of
-  accounts, lists, settings and route setup are not in it, and no entry names
-  places in the code, which an iOS error does not carry.
+- The failure journal has the viewer's entries (a failed feed, the request or
+  preparation behind it, an end of a player or route that is not confirmed) and
+  those of Twitch accounts, lists, saved streams and providers, and routes that
+  do not start ([#1699](https://github.com/altendky/tachiai/issues/1699)), with
+  the core's categories. Ends of pages, lists and accounts are not in it, and no
+  entry names places in the code, which an iOS error does not carry.
+- A list that ABEMA's page refused a guest has an entry with the category of how
+  its last request ended (`failure_journal_abema_metadata_category`). Android
+  writes such a result only to its log. Both log it with the request's name and
+  its HTTP status (`GUEST_SEARCH_HTTP_403`), and an episode's preparation with
+  its phase and HTTP status.
 - A failed connection has the core's transport category (`TRANSPORT_DNS`) also
   when the player made the request, where Android has the media one. Only the
   request that ended the feed is named, not one that a retry made good.

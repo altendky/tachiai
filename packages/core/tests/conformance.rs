@@ -488,6 +488,16 @@ functions! {
     failure_journal_transport_category(transport);
     failure_journal_media_category(failure);
     failure_journal_startup_category(startup);
+    failure_journal_abema_account_category(failure);
+    failure_journal_abema_bootstrap_category(refusal);
+    failure_journal_abema_channel_category(failure);
+    failure_journal_abema_helper_category(failure);
+    failure_journal_abema_metadata_category(result);
+    failure_journal_twitch_auth_category(failure);
+    failure_journal_twitch_helix_category(failure);
+    failure_journal_twitch_network_category(failure);
+    failure_journal_twitch_store_category(failure);
+    twitch_network_failure(transport);
     feed_waiting_jitter_scale();
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);

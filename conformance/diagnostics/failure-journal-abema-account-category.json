@@ -1,0 +1,62 @@
+{
+  "function": "failure_journal_abema_account_category",
+  "description": "An ABEMA account failure's journal category (#1699, Android's FailureJournal.providerCategory).",
+  "cases": [
+    {
+      "name": "refused",
+      "input": {
+        "failure": "refused"
+      },
+      "expected": "abemaAccountRefused"
+    },
+    {
+      "name": "notVerified",
+      "input": {
+        "failure": "notVerified"
+      },
+      "expected": "abemaAccountNotVerified"
+    },
+    {
+      "name": "temporary",
+      "input": {
+        "failure": "temporary"
+      },
+      "expected": "abemaAccountTemporary"
+    },
+    {
+      "name": "timeLimitReached",
+      "input": {
+        "failure": "timeLimitReached"
+      },
+      "expected": "abemaAccountTimeLimitReached"
+    },
+    {
+      "name": "expired",
+      "input": {
+        "failure": "expired"
+      },
+      "expected": "abemaAccountExpired"
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "failure": "cancelled"
+      },
+      "expected": "abemaAccountCancelled"
+    },
+    {
+      "name": "cleanupFailed",
+      "input": {
+        "failure": "cleanupFailed"
+      },
+      "expected": "abemaAccountCleanupFailed"
+    },
+    {
+      "name": "storageFailed",
+      "input": {
+        "failure": "storageFailed"
+      },
+      "expected": "abemaAccountStorageFailed"
+    }
+  ]
+}

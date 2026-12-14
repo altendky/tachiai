@@ -1126,4 +1126,4 @@ internal fun twitchCatalogSessionSummary(event: TwitchSessionEvent): TwitchCatal
             it.failure?.let { failure -> TwitchCatalogAuthFailure.valueOf(failure.name) })
     }
 
-private fun TwitchCatalogAuthFailure.core() = TwitchAuthFailure.valueOf(name)
+internal fun TwitchCatalogAuthFailure.core() = TwitchAuthFailure.valueOf(name)

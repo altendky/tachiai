@@ -39,6 +39,13 @@ final class AbemaEpisodesTests: XCTestCase {
         } catch { return (error as? FeedRefusal)?.failure }
     }
 
+    private final class Lines: @unchecked Sendable {
+        private let lock = NSLock()
+        private var lines: [String] = []
+        @Sendable func add(_ line: String) { lock.withLock { lines.append(line) } }
+        var all: [String] { lock.withLock { lines } }
+    }
+
     func testAFreeEpisodeGivesItsPlaylist() async throws {
         let page = FakeEpisodePage(program: Self.program(), selection: Self.selection())
         let source = try await prepare(page)
@@ -96,6 +103,25 @@ final class AbemaEpisodesTests: XCTestCase {
         let failure = await refusal(page)
         XCTAssertEqual(failure?.reason, .httpRejected)
         XCTAssertEqual(failure?.httpStatus, 403)
+    }
+
+    /// What the journal and the device's log say of it: names and numbers.
+    func testARefusedPreparationSaysWhereItStood() async throws {
+        let lines = Lines()
+        for (failure, clock, category) in [
+            ("HTTP_REFUSED", FakeClock(), FailureJournalCategory.abemaCachedHttpRefused), ("NONE", FakeClock(), nil),
+        ] {
+            let page = FakeEpisodePage(program: nil, selection: Self.selection(), http: 403, failure: failure)
+            let episodes = AbemaEpisodes(
+                helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, clock: clock.clock, log: lines.add)
+            do {
+                _ = try await episodes.source(Self.episode, through: .system)
+                XCTFail("it was prepared")
+            } catch { XCTAssertEqual(error.category, category) }
+        }
+        XCTAssertEqual(lines.all.count, 2)
+        for part in ["REPLAY", "CONTENT", "403", "HTTP_REFUSED"] { XCTAssertTrue(lines.all[0].contains(part), lines.all[0]) }
+        XCTAssertFalse(lines.all.joined().contains(canaryToken))
     }
 
     func testARequestTheCoreRefusesIsNotSent() async throws {
@@ -306,6 +332,7 @@ private actor FakeEpisodePage: AbemaPages, AbemaPage {
     private let program: String?
     private let selection: String
     private var http: Int
+    private let failure: String
     private let language: String
     /// The step whose answer never comes, or "ended" for a page the system
     /// ended.
@@ -319,7 +346,10 @@ private actor FakeEpisodePage: AbemaPages, AbemaPage {
     private(set) var asked: [String] = []
     private(set) var ended = 0
 
-    init(program: String?, selection: String, http: Int = 0, language: String = "ja", never: String? = nil) {
+    init(
+        program: String?, selection: String, http: Int = 0, language: String = "ja", never: String? = nil, failure: String = "NONE"
+    ) {
+        self.failure = failure
         self.language = language
         self.never = never
         self.program = program
@@ -365,7 +395,7 @@ private actor FakeEpisodePage: AbemaPages, AbemaPage {
             phase = named ?? phase
             refused = true
             return "REFUSED"
-        case .metadata: return #"{"phase":"\#(phase)","modules":1,"lastModule":1,"http":\#(http),"failure":"NONE"}"#
+        case .metadata: return #"{"phase":"\#(phase)","modules":1,"lastModule":1,"http":\#(http),"failure":"\#(failure)"}"#
         default: return nil
         }
     }

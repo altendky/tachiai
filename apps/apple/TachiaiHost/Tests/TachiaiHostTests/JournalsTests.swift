@@ -103,6 +103,18 @@ final class JournalsTests: XCTestCase {
         XCTAssertEqual(health.last?.prepared, true)
     }
 
+    func testARefusedPreparationIsRecordedWithItsFeed() async throws {
+        let viewer = viewer()
+        viewer.session("Two").refusedCategory = .abemaCachedHttpRefused
+        viewer.session("Two").failure = .reason(.httpRejected, httpStatus: 403)
+        viewer.tick()
+        let failures = try failures()
+        XCTAssertEqual(failures.map(\.stage), [.cachedAbemaSourcePrepare, .feedFailure])
+        XCTAssertEqual(failures[0].failure.category, .abemaCachedHttpRefused)
+        XCTAssertEqual(Set(failures.map(\.slot)), [.b])
+        XCTAssertEqual(Set(failures.map(\.sessionId)).count, 1)
+    }
+
     func testANormalEndIsNoFailure() async throws {
         let viewer = viewer()
         viewer.player("One").reading.ended = true

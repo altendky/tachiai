@@ -99,7 +99,7 @@ public actor TwitchAccount {
     /// How the last check left the account.
     private(set) var outcome = TwitchSessionOutcome(state: .unverified, failure: nil)
     /// How the last request of a check failed, if its connection did.
-    private var transport: TransportRecord?
+    private(set) var transport: TransportRecord?
     /// Forget ends what began before it.
     private var revision = 0
     /// Who asked for the latest sign-in, which Forget and a newer Connect end.

@@ -123,6 +123,9 @@ extension Watch {
                 diagnostics.failed(side, at: wallMs(), stage, failureJournalMediaCategory(failure: .httpRejected))
             }
         }
+        if let category = feed.session?.refusedCategory {
+            diagnostics.failed(side, at: wallMs(), .cachedAbemaSourcePrepare, category)
+        }
         diagnostics.failed(
             side, at: wallMs(), .feedFailure, failure.startup.map { failureJournalStartupCategory(startup: $0) } ?? .none,
             cause: failure.startup == nil ? nil : transport.map { failureJournalTransportCategory(transport: $0) },

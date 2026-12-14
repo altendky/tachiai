@@ -85,6 +85,7 @@ final class FakeSession: FeedSession {
     var player: (any FeedPlayer)?
     var failure: FeedFailure?
     var evidence: RequestEvidence?
+    var refusedCategory: FailureJournalCategory?
     var changed: (() -> Void)?
     var isAuthorized = true
     /// It may look up when its show starts.

@@ -15,7 +15,7 @@ struct Viewing {
     var routes: ViewerRoutes?
     private let start = ContinuousClock.now
     /// Why feeds failed and how they played, for a developer to read.
-    private static let journals = Journals(directory: .applicationSupportDirectory.appending(path: "diagnostics"))
+    static let journals = Journals(directory: .applicationSupportDirectory.appending(path: "diagnostics"))
 
     /// The streams chosen on the streams screen.
     static func chosen(
@@ -33,6 +33,7 @@ struct Viewing {
     static func providers(
         _ streams: ChosenStreams, access: TwitchAccounts, abema: AbemaPlayback, routes: ProviderRoutes
     ) -> Viewing {
+        let routes = routes.separate()
         let twitch = TwitchPlayback(access: access, exchange: { RoutedTwitch($0, routes: routes) })
         let joint = JointStart()
         var viewing = Viewing(

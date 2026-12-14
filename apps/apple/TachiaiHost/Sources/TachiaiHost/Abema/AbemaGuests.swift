@@ -11,6 +11,7 @@ struct AbemaGuests: Sendable {
     let code: any AbemaCodeSource
     let pages: any AbemaPages
     let clock: AccountClock
+    var log: @Sendable (String) -> Void = AbemaLog.write
 
     /// Signs a guest in, does `work` and ends the page, all within the core's
     /// time for one read.
@@ -25,12 +26,18 @@ struct AbemaGuests: Sendable {
         do {
             return try await routes.through(instance, for: abemaMetadataRoutePurpose(operation: scope.operation)) { path in
                 let nonce = (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
-                let page = try await pages.open(
-                    AbemaPageContents(
-                        address: abemaMetadataRuntime().pageUrl, policy: policy,
-                        scripts: helper.scripts(try await code.code(through: path)),
-                        start: helper.start(nonce: nonce, operation: operation.page),
-                        name: "__tachiaiGuest_\(nonce)"), through: path)
+                let page: any AbemaPage
+                do {
+                    page = try await pages.open(
+                        AbemaPageContents(
+                            address: abemaMetadataRuntime().pageUrl, policy: policy,
+                            scripts: helper.scripts(try await code.code(through: path)),
+                            start: helper.start(nonce: nonce, operation: operation.page),
+                            name: "__tachiaiGuest_\(nonce)"), through: path)
+                } catch {
+                    if !Task.isCancelled { routes.failures.report(.catalogLoad, .abemaPage(error)) }
+                    throw error
+                }
                 let run = AbemaRun(
                     page: page, scope: scope, read: operation.read, admission: admission, clock: clock, deadline: deadline)
                 let ended: Result<Value, any Error>
@@ -44,13 +51,31 @@ struct AbemaGuests: Sendable {
                         } onCancel: {
                             Task { await page.close() }
                         })
-                } catch { ended = .failure(error) }
+                } catch {
+                    ended = .failure(error)
+                    if !Task.isCancelled { report(await run.result(of: error), scope.operation) }
+                }
                 await page.close()
                 return try ended.get()
             }
         } catch {
             throw error as? CatalogRefusal ?? CatalogRefusal(failure: .temporary)
         }
+    }
+
+    /// How the read ended, which names the request and its HTTP status.
+    private func report(_ result: String, _ operation: AbemaMetadataOperation) {
+        routes.failures.report(.catalogLoad, failureJournalAbemaMetadataCategory(result: result))
+        let tag: DiagnosticTag =
+            switch operation {
+            case .fetchSeries: .abemaSeriesRuntime
+            case .fetchSchedule: .abemaScheduleRuntime
+            case .fetchSearch: .abemaSearchRuntime
+            case .fetchReplayLengths: .abemaReplayRuntime
+            case .fetchEpisode: .abemaEpisodeRuntime
+            default: .abemaGuestRuntime
+            }
+        log(diagnosticEventLine(tag: tag, event: result, fields: []))
     }
 }
 
@@ -91,6 +116,8 @@ actor AbemaRun {
     private let read: AbemaMetadataRead
     private var admission: AbemaMetadataAdmissionState
     private let clock: AccountClock
+    /// How the page ended the read, as the core names it.
+    private var refused: String?
     /// The broadcast whose replay length is read next.
     private var nextSlot = 0
 
@@ -179,9 +206,18 @@ actor AbemaRun {
         guard let status, status.state == "REFUSED",
             let category = abemaMetadataRefusal(operation: scope.operation, failure: status.failure)
         else { return Unusable() }
+        refused = category
         let failure = abemaMetadataCategoryFailure(read: read, category: category)
         return CatalogRefusal(
             failure: failure, retryAtMs: failure == .rateLimited ? catalogRetryAtMs(retryAtMs: nil, nowWallMs: clock.wallMs()) : nil)
+    }
+
+    /// How the read ended with `error`: as the page said, or, where the page
+    /// had no part in it, as the app did.
+    func result(of error: any Error) -> String {
+        if let refused { return refused }
+        let failure = error is AbemaPageReader.Late ? "TIMEOUT" : error is AbemaPageEnded ? "RUNTIME" : "RESPONSE"
+        return abemaMetadataRefusal(operation: scope.operation, failure: failure) ?? ""
     }
 
     // MARK: Replay lengths

@@ -672,15 +672,14 @@ the decode vector includes a journal in the format the app writes.
 | --- | --- | --- |
 | Vocabulary | `FailureJournalStage`, `FailureJournalSlot`, `FailureJournalThread`, `FailureJournalRelation`, `FailureJournalCategory`, `FailureJournalOwner`, `FailureJournalMethod`, `failure_journal_vocabulary` | `FailureStage`, `FailureSlot`, … (aliases, `FailureJournal.kt`); `scripts/failure-diagnostics.py` reads the vocabulary vector |
 | Records | `FailureJournalFrame`, `FailureJournalFailure`, `FailureJournalObservation`, `FailureJournalRecord`, `failure_journal_limits` | `FailureFrame`, `SafeFailure`, `FailureObservation`, `FailureRecord` (aliases) |
-| Categories (#1498) | `failure_journal_transport_category`, `failure_journal_startup_category`, `failure_journal_media_category` (#1560), `abema_readiness_failure_category` | `FailureJournal.kt` (transport evidence, startup refusals and media request failures; provider failures and platform exceptions keep their native tables), `PrototypeActivity` (a retry's ABEMA account check) |
+| Categories (#1498) | `failure_journal_transport_category`, `failure_journal_startup_category`, `failure_journal_media_category` (#1560), `abema_readiness_failure_category` | `FailureJournal.kt` (transport evidence, startup refusals and media request failures; platform exceptions keep their native table), `PrototypeActivity` (a retry's ABEMA account check) |
+| Provider categories (#1699) | `failure_journal_abema_account_category`, `failure_journal_abema_channel_category`, `failure_journal_abema_bootstrap_category`, `failure_journal_abema_helper_category`, `failure_journal_twitch_auth_category`, `failure_journal_twitch_helix_category`, `failure_journal_twitch_network_category`, `failure_journal_twitch_store_category`, `twitch_network_failure`, and for the iPhone `failure_journal_abema_metadata_category` | `FailureJournal.kt`, `CachedPrototypeAbemaSession.kt`, `AbemaCachedHelperMetadata.kt`, `TwitchDeviceHttpTransport.kt` (its socket exceptions stay native) |
 | Stack frames | `failure_journal_frames` | `SafeFailure.capture` passes an error chain's stack elements, at most `failure_journal_limits`' `stack_frames_per_error` of each of `stack_errors` errors |
 | Text format | `failure_journal_decode`, `failure_journal_encode` | `FailureJournalCodec` (bytes as Latin-1 characters) |
 | Retention, repeats and relations | `failure_journal_apply` | `FailureJournal.recordAll` (fresh record identifiers, file lock, atomic replace) |
 
-Android still maps its own errors onto `FailureJournalCategory`
-(`SafeFailure.capture` and `SafeFailure.startup`). These maps cover
-exception classes and Android's own provider, transport and media failure
-enums. They are not yet core types.
+Android still maps its own exception classes onto `FailureJournalCategory`
+(`SafeFailure.capture`), as the iPhone maps its own errors (`Failures.swift`).
 
 The timing failure journal (`journal/timing.rs`, #1380) keeps the newest 8
 timing operations the viewer could not confirm, in

@@ -261,7 +261,10 @@ It runs when `TEST_RUNNER_LIVE_CLOCK_ROUNDS` is set, for example to 6.
 `failure-diagnostics.tsv`, `playback-health.tsv` and `timing-failures.tsv`. The
 core makes and bounds every record, from names of its own, counts and times, so
 none holds an address, a token, a title or text from a video.
-`Playback/WatchDiagnostics.swift` says what the viewer adds. A file that the core
+`Playback/WatchDiagnostics.swift` says what the viewer adds, and
+`Diagnostics/Failures.swift` what accounts, lists, settings and routes do. ABEMA's
+phase and HTTP status are only in the device's log (category `abema`), as on
+Android. A file that the core
 cannot read is left as it is, and a record that cannot be written changes
 nothing but a line in the device's log. No page shows or shares them.
 

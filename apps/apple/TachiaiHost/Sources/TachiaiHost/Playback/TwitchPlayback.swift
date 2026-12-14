@@ -216,6 +216,7 @@ public actor TwitchPlayback {
                     twitchCatalogFeedFailureReason(
                         failure: .temporary, transport: transport.map { transportRecordEvidence(record: $0) }),
                     evidence: RequestEvidence(unavailable: transport))
+            case .unreadable: throw FeedRefusal(catalogReason(.temporary))
             case .cancelled: throw refusal(TwitchAccessRefusal(.cancelled))
             case .failed(let failure, let retryAtMs):
                 if failure == .rateLimited {

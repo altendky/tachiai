@@ -15,13 +15,15 @@ public final class PickerModel {
     private let live: LiveStatuses
 
     @ObservationIgnored private let records: RecordStore
+    @ObservationIgnored private let failures: Failures
     @ObservationIgnored private var reads = 0
     /// The saved choices were read, and stand until the user changes them.
     @ObservationIgnored private var restored = false
     @ObservationIgnored private var changes = 0
     @ObservationIgnored private var saving: Task<Void, Never>?
 
-    init(records: RecordStore, live: LiveStatuses) {
+    init(records: RecordStore, live: LiveStatuses, failures: Failures = .none) {
+        self.failures = failures
         self.records = records
         self.live = live
     }
@@ -38,7 +40,11 @@ public final class PickerModel {
         if !restored {
             do { saved = .success(try await records.selection()) } catch { saved = .failure(error) }
         }
-        let setup = try? await readSetup()
+        let setup: PickerState.Setup?
+        do { setup = try await readSetup() } catch {
+            setup = nil
+            if reads == read { failures.report(.providerSetupRead, settings: error) }
+        }
         guard reads == read else { return }
         if let saved { restore(saved) }
         guard let setup else {

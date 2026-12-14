@@ -52,12 +52,12 @@ public final class ProviderPages {
         picker = PickerModel(
             records: records,
             live: LiveStatuses(wallMs: wallMs) {
-                TwitchCatalog(instance: $0, accounts: accounts, exchange: api($0), wallMs: wallMs)
-            })
+                TwitchCatalog(instance: $0, accounts: accounts, exchange: api($0), failures: routes.failures, wallMs: wallMs)
+            }, failures: routes.failures)
     }
 
     /// Prepares ABEMA's streams for the viewer.
-    public func abemaPlayback() -> AbemaPlayback { abema.playback(paths, clock) }
+    public func abemaPlayback() -> AbemaPlayback { abema.playback(paths.separate(), clock) }
 
     /// The Providers page (Android's `ProvidersActivity`).
     public func list() -> ProviderList { ProviderList(records: records, accounts: accounts) }
@@ -66,6 +66,8 @@ public final class ProviderPages {
     public func page(_ row: ProviderList.Row) -> ProviderPage { page(row.id, row.service) }
 
     func page(_ instance: String, _ service: Service) -> ProviderPage {
+        // The page's failures belong together.
+        let paths = paths.separate()
         let account: TwitchAccountModel?
         let attempt: ViewerRoutes.Attempt
         let catalog: (ListingsAccess) -> any StreamCatalog
@@ -73,15 +75,15 @@ public final class ProviderPages {
             let channels = AbemaChannels(instance: instance, routes: paths, connection: abema.connection, wallMs: clock.wallMs)
             account = nil
             attempt = { _ in await channels.attempt() }
-            catalog = { [abema, paths, clock] in abema.listings(instance, paths, channels, refused: $0 == .refused, clock) }
+            catalog = { [abema, clock] in abema.listings(instance, paths, channels, refused: $0 == .refused, clock) }
         } else {
-            account = TwitchAccountModel(instance: instance, accounts: accounts)
+            account = TwitchAccountModel(instance: instance, accounts: accounts, failures: paths.failures)
             attempt = { [accounts] in await accounts.startup($0) }
             catalog = { [exchange, accounts, clock] in
                 TwitchListings(
                     catalog: TwitchCatalog(
                         instance: instance, accounts: accounts, exchange: exchange(instance), checksAccount: $0 != .unchecked,
-                        wallMs: clock.wallMs),
+                        failures: paths.failures, wallMs: clock.wallMs),
                     refused: $0 == .refused, monotonicMs: clock.monotonicMs)
             }
         }
@@ -327,7 +329,7 @@ public final class ProviderPage {
             guard
                 let streams = StreamManagement(
                     instance: saved, catalog: catalog(!checksAccount ? .unchecked : search.failed ? .refused : .checked),
-                    lengths: lengths, records: records, wallMs: clock.wallMs)
+                    lengths: lengths, records: records, failures: routes.failures, wallMs: clock.wallMs)
             else {
                 message = settingsText(line: .instanceUnavailableReturn).render()
                 return
@@ -341,6 +343,7 @@ public final class ProviderPage {
             if checksAccount { account?.enter(checked: search.admitted) } else { account?.showSaved() }
         } catch {
             guard reads == read else { return }
+            routes.failures.report(.configuredSourcesRead, settings: error)
             reading = false
             message = settingsText(line: .streamSettingsUnreadable).render()
         }

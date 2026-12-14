@@ -408,6 +408,18 @@ pub fn abema_metadata_csp(scope: AbemaMetadataScope) -> Option<String> {
     ))
 }
 
+/// An ABEMA page's `policy` ([`abema_metadata_csp`],
+/// [`crate::abema_bootstrap_csp`]) for a host that runs the page's scripts
+/// in it itself and cannot see what the page loads: the page may load no
+/// script at all, not even from its own origin, which is the provider's.
+/// `None` for a policy that does not name the page's own files once.
+#[export]
+pub fn abema_injected_scripts_csp(policy: String) -> Option<String> {
+    const OWN: &str = "; script-src 'self'; ";
+    (policy.matches("script-src").count() == 1 && policy.contains(OWN))
+        .then(|| policy.replace(OWN, "; script-src 'none'; "))
+}
+
 /// What one request the page makes is.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

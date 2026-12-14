@@ -14,7 +14,8 @@ struct AbemaGuests: Sendable {
     func read<Value: Sendable>(
         _ scope: AbemaMetadataScope, _ work: @escaping @Sendable (AbemaRun) async throws -> Value
     ) async throws(CatalogRefusal) -> Value {
-        guard let policy = abemaMetadataCsp(scope: scope), let admission = abemaMetadataAdmissionStart(scope: scope),
+        guard let policy = abemaMetadataCsp(scope: scope).flatMap({ abemaInjectedScriptsCsp(policy: $0) }),
+            let admission = abemaMetadataAdmissionStart(scope: scope),
             let operation = scope.operation.names
         else { throw CatalogRefusal(failure: .invalidInput) }
         let deadline = clock.monotonicMs() + Int64(abemaRequestLimits().metadataRunMs)
@@ -111,7 +112,7 @@ actor AbemaRun {
     func signIn() async throws {
         while true {
             // Nil until the page's script has run.
-            let status: Status? = await answer(.status)
+            let status: Status? = try await answer(.status)
             switch status?.state {
             case nil, "WAITING", "MODULES": try await wait(100)
             case "READY":
@@ -119,7 +120,7 @@ actor AbemaRun {
                 guard let body = try await text(.guest, maximum: Int(abemaResponseBytes(operation: .guest) ?? 0)) else { throw Unusable() }
                 let user = try revealAbemaGuestValue(body: body, field: .userId)
                 let token = try revealAbemaGuestValue(body: body, field: .accessToken)
-                guard await page.call(.bind(user: user, token: token)) == "true" else { throw await refusal() }
+                guard try await page.call(.bind(user: user, token: token)) == "true" else { throw await refusal() }
                 return
             default: throw await refusal()
             }
@@ -128,7 +129,7 @@ actor AbemaRun {
 
     /// The page's last check.
     func complete() async throws {
-        guard await page.call(.complete) == "true" else { throw await refusal() }
+        guard try await page.call(.complete) == "true" else { throw await refusal() }
     }
 
     // MARK: Requests
@@ -166,9 +167,9 @@ actor AbemaRun {
 
     /// The answer of a request the page starts with `step`, in its pieces.
     private func text(_ step: AbemaPageStep, maximum: Int, item: Bool = false) async throws -> String? {
-        guard let handle = await page.call(step).flatMap({ Int($0) }), handle > 0 else { throw await refusal() }
+        guard let handle = try await page.call(step).flatMap({ Int($0) }), handle > 0 else { throw await refusal() }
         while true {
-            guard let reply: Reply = await answer(.reply(handle)) else { throw await refusal() }
+            guard let reply: Reply = try await answer(.reply(handle)) else { throw await refusal() }
             switch reply.state {
             case "PENDING": try await wait(20)
             case "DONE":
@@ -176,15 +177,15 @@ actor AbemaRun {
                 var text = ""
                 var units = 0
                 while units < length {
-                    guard let part = await page.call(.body(handle, from: units)), !part.isEmpty else { throw await refusal() }
+                    guard let part = try await page.call(.body(handle, from: units)), !part.isEmpty else { throw await refusal() }
                     text += part
                     units += part.utf16.count
                 }
                 guard units == length else { throw Unusable() }
-                _ = await page.call(.release(handle))
+                _ = try await page.call(.release(handle))
                 return text
             case "FAILED" where item:
-                _ = await page.call(.release(handle))
+                _ = try await page.call(.release(handle))
                 return nil
             default: throw await refusal()
             }
@@ -196,21 +197,19 @@ actor AbemaRun {
         try await clock.sleep(ms)
     }
 
-    private func answer<Value: Decodable>(_ step: AbemaPageStep) async -> Value? {
-        await page.call(step).flatMap { try? JSONDecoder().decode(Value.self, from: Data($0.utf8)) }
+    private func answer<Value: Decodable>(_ step: AbemaPageStep) async throws -> Value? {
+        try await page.call(step).flatMap { try? JSONDecoder().decode(Value.self, from: Data($0.utf8)) }
     }
 
     /// Why the page refused, as the core reads it: only a request's HTTP
     /// status says more than that the read failed.
     private func refusal() async -> any Error {
         if Task.isCancelled { return CancellationError() }
-        let status: Status? = await answer(.status)
+        let status: Status? = try? await answer(.status)
         guard let status, status.state == "REFUSED",
             let category = abemaMetadataRefusal(operation: scope.operation, failure: status.failure)
         else { return Unusable() }
-        let prefix = "GUEST_\(abemaMetadataOperationRules(operation: scope.operation).fetchPrefix ?? "")HTTP_"
-        let http = category.hasPrefix(prefix) ? Int32(category.dropFirst(prefix.count)) : nil
-        let failure = abemaMetadataReadFailure(read: read, httpStatus: http)
+        let failure = abemaMetadataCategoryFailure(read: read, category: category)
         return CatalogRefusal(
             failure: failure, retryAtMs: failure == .rateLimited ? catalogRetryAtMs(retryAtMs: nil, nowWallMs: clock.wallMs()) : nil)
     }
@@ -224,7 +223,7 @@ actor AbemaRun {
     nonisolated func replayLengths(_ slots: [AbemaSlotKey]) async throws -> (lengths: [AbemaReplayLengthRead], unread: Int) {
         let limits = replayLengthLimits()
         let began = clock.monotonicMs()
-        guard let client: Client = await answer(.client) else { throw await refusal() }
+        guard let client: Client = try await answer(.client) else { throw await refusal() }
         let tokenRequest = AbemaRequest.mediaToken(language: client.language, timeZone: client.timeZone)
         guard let body = try await fetch(tokenRequest, timeoutMs: limits.abemaRequestMs),
             let token = revealAbemaMediaToken(bodyText: body)
@@ -259,7 +258,7 @@ actor AbemaRun {
                 bodyText: body, channelId: slot.channelId, slotId: slot.slotId, nowMs: clock.wallMs())
         else { return nil }
         guard
-            let selected: Selected = await answer(
+            let selected: Selected = try await answer(
                 .select(playback: replay.playback, drm: replay.drm, slot: slot.slotId, mediaToken: mediaToken))
         else { throw await refusal() }
         guard let url = selected.uri, abemaReplayLengthManifest(value: url, slotId: slot.slotId, mediaToken: mediaToken),

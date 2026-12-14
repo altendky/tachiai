@@ -4,10 +4,15 @@ import Foundation
 /// guest in and reads ABEMA's lists (Android's `AndroidAbemaMetadataRuntime`).
 /// It holds the guest's identity, which ends with it.
 public protocol AbemaPage: Sendable {
-    /// The page's answer as text; nil for none, or once the page has ended.
-    func call(_ step: AbemaPageStep) async -> String?
+    /// The page's answer as text; nil for none.
+    func call(_ step: AbemaPageStep) async throws(AbemaPageEnded) -> String?
     /// Ends the page and every request it has under way.
     func close() async
+}
+
+/// The page was closed, or the system ended it. It answers nothing more.
+public struct AbemaPageEnded: Error {
+    public init() {}
 }
 
 public protocol AbemaPages: Sendable {
@@ -37,6 +42,14 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
     case client
     case select(playback: String, drm: Bool, slot: String, mediaToken: String)
     case complete
+
+    /// The page sends a request for it.
+    var sends: Bool {
+        switch self {
+        case .guest, .fetch: true
+        default: false
+        }
+    }
 
     public var function: String {
         switch self {

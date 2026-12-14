@@ -59,13 +59,15 @@ private final class AbemaWebPage: NSObject, AbemaPage {
             baseURL: address)
     }
 
-    func call(_ step: AbemaPageStep) async -> String? {
-        let answer = try? await web?.callAsyncJavaScript(
+    func call(_ step: AbemaPageStep) async throws(AbemaPageEnded) -> String? {
+        guard let web else { throw AbemaPageEnded() }
+        let answer = try? await web.callAsyncJavaScript(
             """
             const value = window[name]?.[step](...values);
             return value === undefined || value === null ? null : typeof value === 'string' ? value : JSON.stringify(value);
             """,
             arguments: ["name": name, "step": step.function, "values": step.arguments], in: nil, contentWorld: .page)
+        guard self.web != nil else { throw AbemaPageEnded() }
         return answer as? String
     }
 

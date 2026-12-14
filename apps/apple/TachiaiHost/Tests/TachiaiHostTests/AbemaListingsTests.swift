@@ -153,6 +153,7 @@ final class AbemaListingsTests: XCTestCase {
         XCTAssertEqual(contents.scripts[5], "start('\(nonce)', 'FETCH_SCHEDULE')")
         XCTAssertEqual(nonce.count, 32)
         XCTAssertTrue(contents.policy.contains(abemaRequestUrl(request: .timetable)!))
+        XCTAssertTrue(contents.policy.contains("script-src 'none'"), "the page loads no script")
         XCTAssertFalse("\(contents)".contains(nonce))
     }
 
@@ -239,6 +240,68 @@ final class AbemaListingsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(clock.nowMs, Int64(abemaRequestLimits().metadataRunMs) - 100)
         let ended = await abema.ended
         XCTAssertEqual(ended, 1)
+    }
+
+    func testAPageTheSystemEndedFailsAtOnce() async {
+        await abema.crash()
+        await page.enter()
+        await settle()
+        let began = clock.nowMs
+        streams.select(tab: "schedule")
+        await settle()
+        XCTAssertEqual(streams.shown.failure?.failure, .temporary)
+        XCTAssertEqual(clock.nowMs, began)
+    }
+
+    // MARK: Routes
+
+    private func chooseRoute() async throws {
+        var registry = try await records.providers()
+        let index = registry.instances.firstIndex { $0.id == instance.id }!
+        registry.instances[index].routes = [
+            .saved(route: "11111111-1111-4111-8111-111111111111", nameSnapshot: "Home"), .system,
+        ]
+        try await records.write(providerRegistryToJson(registry: registry), to: .providerRegistry)
+    }
+
+    /// Nothing goes out without the route the user chose.
+    func testWithASavedRouteNothingIsAskedOfAbema() async throws {
+        try await chooseRoute()
+        await page.enter()
+        await settle()
+        XCTAssertEqual(streams.shown.failure?.failure, .unsupported)
+        streams.select(tab: "schedule")
+        await settle()
+        XCTAssertEqual(streams.shown.failure?.failure, .unsupported)
+        streams.search("sumo")
+        await settle()
+        await add("https://abema.tv/channels/sumo/slots/S1")
+        streams.refresh(streams.rows![0].id)
+        await settle()
+        let (publicRequests, opened) = (await abema.publicRequests, await abema.opened)
+        XCTAssertEqual(publicRequests, [])
+        XCTAssertEqual(opened.count, 0)
+    }
+
+    func testARouteChosenDuringAReadStopsItsRequests() async throws {
+        await page.enter()
+        await settle()
+        let network = AbemaSystemNetwork(instance: instance.id, records: records, parts: abema.parts)
+        let contents = AbemaPageContents(address: "", policy: "", scripts: [], name: "")
+        let guest = try await network.open(contents)
+        _ = try await guest.call(.guest)
+        try await chooseRoute()
+        do {
+            _ = try await guest.call(.fetch(url: "", maximum: 1, timeoutMs: 1, item: false, bearer: true))
+            XCTFail("the request was sent")
+        } catch {}
+        let (asked, ended) = (await abema.asked, await abema.ended)
+        XCTAssertEqual(asked, [])
+        XCTAssertEqual(ended, 1)
+        do {
+            _ = try await network.code()
+            XCTFail("the code was read")
+        } catch {}
     }
 
     func testClosingThePageEndsTheGuest() async {

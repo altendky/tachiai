@@ -48,8 +48,8 @@ public final class ProviderPages {
         ProviderPage(
             instance: instance, account: service == .twitch ? TwitchAccountModel(instance: instance, accounts: accounts) : nil,
             records: records, lengths: lengths, wallMs: clock.wallMs
-        ) { [exchange, accounts, abema, clock] checksAccount in
-            guard service == .twitch else { return abema.listings(clock) }
+        ) { [exchange, accounts, records, abema, clock] checksAccount in
+            guard service == .twitch else { return abema.listings(instance, records: records, clock) }
             return TwitchListings(
                 catalog: TwitchCatalog(
                     instance: instance, accounts: accounts, exchange: exchange, checksAccount: checksAccount, wallMs: clock.wallMs),
@@ -77,9 +77,10 @@ public struct AbemaParts: Sendable {
         self.init(helper: helper, code: AbemaBundles(directory: directory, connection: connection), pages: pages, connection: connection)
     }
 
-    func listings(_ clock: AccountClock) -> AbemaListings {
-        AbemaListings(
-            guests: AbemaGuests(helper: helper, code: code, pages: pages, clock: clock), connection: connection, wallMs: clock.wallMs)
+    func listings(_ instance: String, records: RecordStore, _ clock: AccountClock) -> AbemaListings {
+        let system = AbemaSystemNetwork(instance: instance, records: records, parts: self)
+        return AbemaListings(
+            guests: AbemaGuests(helper: helper, code: system, pages: system, clock: clock), connection: system, wallMs: clock.wallMs)
     }
 }
 

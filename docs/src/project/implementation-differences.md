@@ -415,8 +415,14 @@ scripts are user scripts instead of files of the page, the page's text is the
 app's and the core's content security policy (`abema_metadata_csp`) is an
 element of it. Nor does it show the app its requests: the core admits each
 (`abema_metadata_admit`) before the app asks the page to send it, where Android
-checks what the page sends, and a CORS preflight is not seen. WebKit's own user
-agent is used unchanged.
+checks what the page sends, and a CORS preflight is not seen. As a script the
+page loaded would not be seen either, its policy allows none
+(`abema_injected_scripts_csp`), where Android's allows the page's own files,
+which the app serves. WebKit's own user agent is used unchanged.
+
+ABEMA does not take a saved route yet: while one is chosen for the provider,
+every ABEMA request is refused ("This catalog operation is not supported."),
+where Android sends it on that route.
 
 It plays a feed with AVPlayer, where Android uses Media3. The core reads
 AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).

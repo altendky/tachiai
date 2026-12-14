@@ -999,6 +999,7 @@ functions! {
     abema_metadata_operation_rules(operation);
     abema_metadata_refusal(operation, failure);
     abema_metadata_csp(scope);
+    abema_injected_scripts_csp(policy);
     abema_metadata_request(scope, url, main_frame, method);
     abema_metadata_admission_start(scope);
     abema_metadata_admit(scope, state, url, main_frame, method, preflight);
@@ -1072,6 +1073,7 @@ functions! {
     abema_channel_search(channels, search);
     abema_channel_status_plan(status, retry_at_ms, now_wall_ms);
     abema_metadata_read_failure(read, http_status);
+    abema_metadata_category_failure(read, category);
     twitch_access_token_valid(token);
     access_probe_target_allowed(endpoint, url);
     access_probe_request_allowed(endpoint, url, client_id, token, body_bytes, inspect_twitch_errors, blank_twitch_client_header);

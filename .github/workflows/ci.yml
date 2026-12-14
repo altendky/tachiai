@@ -1394,8 +1394,11 @@ jobs:
           xcrun simctl list runtimes available
           xcrun simctl list devices available
 
+      # A push to main only builds: its pull request or merge-queue run tested
+      # the same commit (#1728).
       # The newest installed runtime's device of that name.
       - name: Boot the Simulator
+        if: github.event_name != 'push'
         env:
           RUNTIME: ${{ matrix.runtime }}
           SIMULATOR: ${{ matrix.simulator }}
@@ -1411,6 +1414,7 @@ jobs:
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
 
       - name: Run UI tests
+        if: github.event_name != 'push'
         env:
           SCHEME: ${{ matrix.scheme }}
           RESULTS: ${{ runner.temp }}/apple-device-tests-${{ matrix.device }}.xcresult

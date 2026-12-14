@@ -54,9 +54,7 @@ public struct RoutedTwitch: TwitchExchange, TwitchOAuthExchange {
             // A peer may be out of reach for now, like Twitch itself. Nothing
             // was sent.
             case RouteRefused.notStarted(.failed):
-                throw TwitchUnanswered(
-                    unreached: true,
-                    transport: RouteTransportEvidence(failure: .connect, phase: .connect, localCancellation: false))
+                throw TwitchUnanswered(unreached: true, transport: transportErrorRecord(kind: .connect))
             case RouteRefused.notStarted: throw TwitchUnanswered(unreached: true)
             default: throw TwitchUnanswered()
             }

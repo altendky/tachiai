@@ -426,11 +426,12 @@ requests itself until [#1658](https://github.com/altendky/tachiai/issues/1658) i
 done, and it takes no route: a replay plays on the System network and is refused
 on a saved route. The app starts new
 engines whenever it returns to the foreground, because iOS may have closed their
-sockets while it was away. When a feed fails while it plays, its route is not
-changed yet, because the app does not say yet how a request failed; a changed or
-removed route does move its feeds. A provider's page and its account use only
+sockets while it was away. As on Android,
+a feed moves to the provider's next route once its automatic attempts on the
+first are used up and its requests' evidence says that the route was
+unavailable. A provider's page and its account use only
 the provider's first route, where Android tries the configured ones in order and
-names the one it tries. Both are temporary gaps.
+names the one it tries. This is a temporary gap.
 
 Its lists of streams come from the same requests as Android's. Each request may
 be repeated once after a service error, where Android repeats one for the whole
@@ -505,6 +506,16 @@ device's clock (`JointStart`,
 [#1637](https://github.com/altendky/tachiai/issues/1637)), 50 ms after the last
 one has loaded. If one is not ready within the core's `joint_start_ms`, a second,
 each starts by itself, as Android's two players always do.
+
+A failed feed is retried and an offline channel is checked by the same core
+rules ([#1651](https://github.com/altendky/tachiai/issues/1651)). What failed
+comes from the gateway's and Twitch's requests: the code of `URLSession`'s error
+(`url_error_kind`), where Android names exception classes, and how far the
+request got from its metrics (`url_session_call_phase`). iOS tells a device
+without a connection apart from a host that is not found; both count as the
+latter, as on Android. AVPlayer counts no drawn frames, so a minute of good
+playback, which makes every attempt available again, is judged by the feed's
+clock alone.
 
 Library choices, feasibility gaps and proposed adapters remain in the
 [platform research](platforms.md) until implemented. Do not turn research

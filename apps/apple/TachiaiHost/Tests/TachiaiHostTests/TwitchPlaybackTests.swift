@@ -40,6 +40,21 @@ final class TwitchPlaybackTests: XCTestCase {
         XCTAssertEqual(sent.map(\.url), ["https://gql.twitch.tv/gql"])
     }
 
+    /// Its video may be on hosts the gateway does not admit yet (#1658).
+    func testOnlyALiveFeedGoesThroughTheGateway() async throws {
+        let twitch = FakeTwitch([.answer(200, FakeTwitch.videoAccess)])
+        let replay = try await resolve(twitch, .twitch("2080217716", replay: true)).get()
+        let played = try await replay.throughGateway()
+        XCTAssertEqual(played.address, replay.address)
+        XCTAssertNil(played.gateway)
+        #if canImport(Network)
+        let live = try await FeedMedia(address: URL(string: "https://provider.invalid/live.m3u8")!, kind: .live).throughGateway()
+        XCTAssertEqual(live.address.host, "127.0.0.1")
+        XCTAssertNotNil(live.gateway)
+        live.gateway?.close()
+        #endif
+    }
+
     func testNothingPrintsATokenOrAnAddress() async throws {
         let twitch = FakeTwitch([.answer(200, FakeTwitch.videoAccess)])
         let media = try await resolve(twitch, .twitch("2080217716", replay: true)).get()
@@ -91,7 +106,7 @@ final class TwitchPlaybackTests: XCTestCase {
         let other = FakeTwitch.user.replacingOccurrences(of: "40934651", with: "1")
         for (steps, expected) in [
             ([.answer(200, FakeTwitch.nothing)], FeedFailureReason.mediaNotFound),
-            ([.unanswered], .networkFailed),
+            ([.unanswered], .catalogUnavailable),
             (found + [.unanswered], .networkFailed),
             (found + [.answer(404, "")], .mediaNotFound),
             (found + [.answer(403, "")], .httpRejected),
@@ -104,6 +119,39 @@ final class TwitchPlaybackTests: XCTestCase {
         }
         if case .failure(let refusal) = await resolve(FakeTwitch(found + [.answer(403, "")])) {
             XCTAssertEqual(refusal.failure.httpStatus, 403)
+        }
+    }
+
+    /// Only a request that never reached Twitch may be tried again by itself.
+    func testARequestThatNeverReachedTwitchSaysHowItFailed() async {
+        let found: [FakeTwitch.Step] = [.answer(200, FakeTwitch.user), .answer(200, FakeTwitch.liveStream)]
+        for steps in [[], found] {
+            for (kind, reached) in [(TransportExceptionKind.dns, false), (.connect, false), (.tlsPeer, true)] {
+                let result = await resolve(FakeTwitch(steps + [.failed(transportErrorRecord(kind: kind))]))
+                guard case .failure(let refusal) = result else { return XCTFail("It resolved") }
+                XCTAssertEqual(refusal.evidence?.transport?.exceptionKind, reached ? nil : kind)
+                XCTAssertEqual(refusal.failure.reason, reached && steps.isEmpty ? .catalogUnavailable : .networkFailed)
+            }
+        }
+    }
+
+    func testAnOfflineChannelsNextStartIsLookedUpOnce() async {
+        let schedule = #"{"data":{"segments":[{"id":"1","start_time":"2026-11-21T10:00:00Z","end_time":"2026-11-21T12:00:00Z","title":"Sumo","canceled_until":null,"category":null,"is_recurring":false}],"broadcaster_id":"40934651","broadcaster_name":"MidnightSumo","broadcaster_login":"midnightsumo","vacation":null},"pagination":{}}"#
+        for (asks, answer, start) in [
+            (true, FakeTwitch.Step.answer(200, schedule), 1_795_255_200_000), (true, .answer(404, ""), nil), (true, .unanswered, nil),
+            (false, .answer(200, schedule), nil),
+        ] as [(Bool, FakeTwitch.Step, Int64?)] {
+            let twitch = FakeTwitch([.answer(200, FakeTwitch.user), .answer(200, FakeTwitch.nothing), answer])
+            let playback = TwitchPlayback(access: twitch, exchange: { _ in twitch }, wallMs: { 1_795_226_400_000 })
+            do throws(FeedRefusal) {
+                _ = try await playback.media(for: .twitch(), asksStart: asks)
+                XCTFail("It resolved")
+            } catch {
+                XCTAssertEqual(error.failure.reason, .notLiveYet)
+                XCTAssertEqual(error.failure.scheduledStartEpochMs, start)
+            }
+            let sent = await twitch.sent
+            XCTAssertEqual(sent.count, asks ? 3 : 2)
         }
     }
 

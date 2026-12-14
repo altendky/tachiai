@@ -626,6 +626,18 @@ final class TwitchAccountTests: XCTestCase {
         XCTAssertEqual(refreshes, 1)
     }
 
+    /// A feed is opened again by itself only if its request never reached Twitch.
+    func testATokenThatCouldNotBeCheckedSaysWhy() async throws {
+        let server = FakeAccountServer()
+        _ = await connected(server)
+        let relaunched = await launch(server)
+        await server.next(.validate, .unreached)
+        let refused = await relaunched.token()
+        XCTAssertEqual(
+            refused, .failure(TwitchAccessRefusal(.networkFailed, transport: transportErrorRecord(kind: .dns))))
+        _ = try await relaunched.token().get()
+    }
+
     /// A new launch neither sends a refresh nor gives a token.
     private func assertReconnectNeeded(_ server: FakeAccountServer, tokenRequests: Int) async {
         let relaunched = await launch(server)

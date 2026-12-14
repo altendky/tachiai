@@ -193,6 +193,11 @@ public final class ViewerRoutes {
     /// Any feed does.
     var switching: Bool { running.map { $0.switch != nil || !$0.pending.isEmpty } ?? false }
 
+    /// The route the feed plays on.
+    func route(_ side: FeedSide) -> FailureRoute? {
+        running?.owners.first { $0.instanceId == slots[side]?.instanceId }?.candidate.name
+    }
+
     /// Every route of the feed's provider failed.
     func exhausted(_ side: FeedSide) -> Bool { running?.feeds.first { $0.feed == slots[side]?.feed }?.exhausted != nil }
 

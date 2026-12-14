@@ -1,4 +1,5 @@
 import Foundation
+import TachiaiCore
 
 /// Sends one request over a connection of its own, as Android does. A
 /// connection kept from before iOS suspended the app may be dead without the
@@ -10,10 +11,17 @@ func sendAlone(
     _ request: URLRequest, through path: RoutePath = .system, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int,
     reads: (Int32) -> Bool = { _ in true }
 ) async throws(TwitchUnanswered) -> TwitchAnswer {
+    let watcher = RequestWatcher()
     do {
-        return try await sendOnce(request, path, timeoutMs: timeoutMs, budgetMs: budgetMs, answerBytes: answerBytes, reads: reads)
+        return try await sendOnce(
+            request, path, timeoutMs: timeoutMs, budgetMs: budgetMs, answerBytes: answerBytes, watcher: watcher, reads: reads)
     } catch {
-        throw TwitchUnanswered(unreached: (error as? URLError).map { unreached.contains($0.code) } ?? false)
+        guard let code = (error as? URLError)?.code else { throw TwitchUnanswered() }
+        throw TwitchUnanswered(
+            unreached: unreached.contains(code),
+            transport: TransportRecord(
+                urlError: code.rawValue, metrics: watcher.metrics, bodyReadStarted: false, usingProxy: path.route != nil,
+                localCancellation: code == .cancelled))
     }
 }
 
@@ -23,7 +31,8 @@ private let unreached: Set<URLError.Code> = [
 ]
 
 private func sendOnce(
-    _ request: URLRequest, _ path: RoutePath, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int, reads: (Int32) -> Bool
+    _ request: URLRequest, _ path: RoutePath, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int, watcher: RequestWatcher,
+    reads: (Int32) -> Bool
 ) async throws -> TwitchAnswer {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.httpCookieStorage = nil
@@ -38,7 +47,7 @@ private func sendOnce(
     defer { session.invalidateAndCancel() }
     var request = request
     request.httpShouldHandleCookies = false
-    let (bytes, response) = try await session.bytes(for: request, delegate: NoRedirects())
+    let (bytes, response) = try await session.bytes(for: request, delegate: watcher)
     guard let response = response as? HTTPURLResponse, !(300..<400).contains(response.statusCode) else {
         throw TwitchUnanswered()
     }
@@ -58,7 +67,16 @@ private func sendOnce(
         contentType: response.value(forHTTPHeaderField: "Content-Type"))
 }
 
-private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+/// Follows no redirect, and keeps how far the request got.
+private final class RequestWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var collected: URLSessionTaskMetrics?
+    var metrics: URLSessionTaskMetrics? { lock.withLock { collected } }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        lock.withLock { collected = metrics }
+    }
+
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest

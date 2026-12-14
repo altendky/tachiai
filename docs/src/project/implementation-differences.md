@@ -376,10 +376,10 @@ Open-source licenses pages. There, a listing opened from another is one more pag
 of the system's navigation, so that its Back and edge swipe return to the list
 first, as Android's Back does. Its menu has no Screen sharing or Developer tools,
 because those pages do not exist there yet. A saved route cannot be chosen for a
-provider on its page yet, though the Routes page's help says it can. Providers cannot be added,
-deleted, renamed or reordered, and ABEMA's row does not open. A Twitch
-provider's page has no name editing, Connection or text settings,
-and its streams are reordered from their menu, not by dragging. Its viewer has
+provider on its page yet, though the Routes page's help says it can. ABEMA's row
+does not open, and no ABEMA instance can be added. A Twitch provider's page has
+no Connection or text settings, and its streams are reordered from their menu,
+not by dragging ([#1652](https://github.com/altendky/tachiai/issues/1652)). Its viewer has
 no frame text or Setup pages, its Quality is disabled, a Timing step goes back
 only as far as a live feed's history and builds no further delay, marks on a
 live feed are not found again by a later viewer, which applies the offset in
@@ -400,6 +400,9 @@ one after another here and share one check on Android; cancelling one never
 fails another's. On both, a sign-in whose polls cannot reach Twitch goes on
 polling at Twitch's interval for up to 30 seconds, but not past its code's
 expiry (`TwitchSignInEvent::PollUnreached`).
+
+Deleting a Twitch provider there also asks Twitch to revoke its token, as Forget
+does, where Android only clears the saved account.
 
 Its routes ([#1640](https://github.com/altendky/tachiai/issues/1640)) run in the
 same Go route bridge as Android's, linked into the app. It runs WireGuard,

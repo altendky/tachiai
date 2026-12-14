@@ -134,7 +134,7 @@
     {
       "name": "what is no tag's name is not written",
       "input": {
-        "text": "#EXTM3U\n#EXT-X-testtoken\n#EXT-X-TOKEN=ABC\n#EXT-X-A1B2C3D4E5F6\n#EXT-X-ABCDEFGHIJKLMNOPQRSTUVWXYZ\n#EXTeyJhbGciOi.eyJz\n#EXT/path?q=1\n#EXTINF:4,\nseg-1.ts\n",
+        "text": "#EXTM3U\n#EXT-X-testtoken\n#EXT-X-TOKEN=ABC\n#EXT-X-A1B2C3D4E5F6\n#EXT-X-ABCDEFGHIJKLMNOPQRSTUVWXYZ\n#EXTtesttoken.test\n#EXT/path?q=1\n#EXTINF:4,\nseg-1.ts\n",
         "keys": "aes128"
       },
       "expected": {

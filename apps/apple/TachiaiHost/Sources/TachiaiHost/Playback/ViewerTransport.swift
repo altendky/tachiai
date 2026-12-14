@@ -95,7 +95,7 @@ extension ViewerModel {
     private func requestSkip(_ deltaMs: Int64, flash: Bool) {
         guard let bar = watch.navigation(primary: primary).transport else { return }
         let action = nextMove(
-            .skip(deltaMs: deltaMs, flash: flash, target: bar.target, settling: settling, busy: watch.busy))
+            .skip(deltaMs: deltaMs, flash: flash, target: bar.target, settling: settling, busy: watch.blocked))
         switch action {
         case .flash(let flash): flashPosition(flash.deltaMs, flash.positionMs, bar)
         case .skip(let deltaMs, let flash): dispatchSkip(deltaMs, flash: flash, bar)
@@ -123,7 +123,8 @@ extension ViewerModel {
         let alone = paired ? nil : sides.first(where: watch.live)
         switch nextMove(
             .live(
-                target: navigation.transport?.target, atLive: navigation.atLive, settling: settling, busy: watch.busy,
+                target: navigation.transport?.target, atLive: navigation.atLive && watch.buildingDelay == nil,
+                settling: settling, busy: watch.blocked,
                 backToLive: alone))
         {
         case .live: if let bar = navigation.transport { dispatchLive(bar) }

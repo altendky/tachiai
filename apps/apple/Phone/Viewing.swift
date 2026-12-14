@@ -43,7 +43,7 @@ struct Viewing {
                     return MediaFeedSession(
                         resolve: { () async throws(FeedRefusal) in try await abema.media(for: stream) },
                         authorized: { await abema.available(stream) },
-                        makePlayer: { AVFeedPlayer($0, joint: joint) })
+                        makePlayer: { AVFeedPlayer($0, joint: joint, display: Orientation.display) })
                 }
                 return MediaFeedSession(
                     resolve: { () async throws(FeedRefusal) in
@@ -51,7 +51,7 @@ struct Viewing {
                             try await twitch.media(for: stream, asksStart: asksStart)
                         }
                     },
-                    authorized: { await twitch.connected(stream) }, makePlayer: { AVFeedPlayer($0, joint: joint) })
+                    authorized: { await twitch.connected(stream) }, makePlayer: { AVFeedPlayer($0, joint: joint, display: Orientation.display) })
             },
             previews: { stream in
                 let files = RoutedFiles(stream.instance, routes: routes)
@@ -106,7 +106,7 @@ extension Viewing {
                     if stream.isAbema { try await abema?.prepareOnly(stream) }
                     return FeedMedia(address: URL(filePath: path), kind: .replay)
                 },
-                authorized: { true }, makePlayer: { AVFeedPlayer($0, joint: joint) })
+                authorized: { true }, makePlayer: { AVFeedPlayer($0, joint: joint, display: Orientation.display) })
         }
     }
 }

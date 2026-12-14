@@ -13,6 +13,7 @@ public final class PickerModel {
     /// Why the choices could not be read or saved.
     private var choices: String?
     private let live: LiveStatuses
+    private let series: SeriesEpisodes
 
     @ObservationIgnored private let records: RecordStore
     @ObservationIgnored private let failures: Failures
@@ -22,10 +23,11 @@ public final class PickerModel {
     @ObservationIgnored private var changes = 0
     @ObservationIgnored private var saving: Task<Void, Never>?
 
-    init(records: RecordStore, live: LiveStatuses, failures: Failures = .none) {
+    init(records: RecordStore, live: LiveStatuses, series: SeriesEpisodes, failures: Failures = .none) {
         self.failures = failures
         self.records = records
         self.live = live
+        self.series = series
     }
 
     public var state: PickerState {
@@ -67,6 +69,51 @@ public final class PickerModel {
         choose(
             pickerAssignmentsApply(state: assignments, events: [.assign(side: side, choice: stream.choice, checked: checked)])
                 .state)
+    }
+
+    // MARK: A series' episodes
+
+    /// What the stream's Episodes page shows; nil once the stream is gone or
+    /// lists none.
+    public func episodes(of stream: PickerState.Stream) -> PickerEpisodes? {
+        configured(stream).map {
+            PickerEpisodes(
+                $0, provider: setup.registry?.instances.first { $0.id == stream.choice.instance }?.inlineName,
+                list: series.list($0), assignments: assignments)
+        }
+    }
+
+    /// The page is on screen. It reads the newest episodes the first time.
+    public func openEpisodes(of stream: PickerState.Stream) {
+        if let stream = configured(stream) { series.appeared(stream) }
+    }
+
+    /// The page left the screen.
+    public func closeEpisodes() { series.disappeared() }
+
+    public func select(_ group: String, of stream: PickerState.Stream) {
+        if let stream = configured(stream) { series.select(group, of: stream) }
+    }
+
+    /// Does what the button below the episodes says.
+    public func more(of stream: PickerState.Stream) {
+        guard let action = episodes(of: stream)?.action, let stream = configured(stream) else { return }
+        switch action {
+        case .retry: series.load(stream, more: false)
+        case .more: series.load(stream, more: true)
+        case .loading, .loadingMore: break
+        }
+    }
+
+    /// Chooses an episode for a feed, or with `checked` unset empties the feed.
+    public func assign(_ row: PickerEpisodes.Row, of stream: PickerState.Stream, to side: FeedSide, checked: Bool) {
+        let event = PickerAssignmentEvent.assignEpisode(
+            side: side, choice: stream.choice, episode: row.episode, checked: checked)
+        choose(pickerAssignmentsApply(state: assignments, events: [event]).state)
+    }
+
+    private func configured(_ stream: PickerState.Stream) -> FindStreamsStream? {
+        setup.streams.first { $0.choice == stream.choice && pickerCollectionEpisodes(resource: $0.entry.key) }
     }
 
     /// Whether the streams screen is in front, and whether Watch is.

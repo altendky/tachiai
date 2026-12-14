@@ -48,6 +48,8 @@ struct StreamsScreen: View {
     @State private var viewer: ViewerModel?
     /// Tries the providers' routes before the viewer opens.
     @State private var checking: Task<Void, Never>?
+    /// The series whose episodes are in the streams' place.
+    @State private var browsing: PickerState.Stream?
     /// What playback returned with, or what that is doing.
     @State private var returned: String?
 
@@ -124,6 +126,7 @@ struct StreamsScreen: View {
 
     private func open(_ viewing: Viewing) {
         returned = nil
+        browsing = nil
         viewer = viewing.viewer(memory: Self.providers.records) { line in
             returned = line
             viewer = nil
@@ -207,11 +210,15 @@ struct StreamsScreen: View {
             heading
             actions(picker)
             ForEach(picker.messages(playback: returned), id: \.self) { Text($0) }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(picker.providers) { provider in
-                        ProviderStreams(provider: provider) { stream, side, checked in
-                            Self.providers.picker.assign(stream, to: side, checked: checked)
+            if let browsing, let episodes = Self.providers.picker.episodes(of: browsing) {
+                EpisodesPage(picker: Self.providers.picker, stream: browsing, episodes: episodes) { self.browsing = nil }
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(picker.providers) { provider in
+                            ProviderStreams(provider: provider, browse: { browsing = $0 }) { stream, side, checked in
+                                Self.providers.picker.assign(stream, to: side, checked: checked)
+                            }
                         }
                     }
                 }
@@ -265,6 +272,7 @@ struct StreamsScreen: View {
 /// that says there are none.
 private struct ProviderStreams: View {
     let provider: PickerState.Provider
+    let browse: (PickerState.Stream) -> Void
     let assign: (PickerState.Stream, FeedSide, Bool) -> Void
 
     var body: some View {
@@ -305,26 +313,52 @@ private struct ProviderStreams: View {
                     .padding(.leading, 24)
             }
             ForEach(provider.streams) { stream in
-                StreamRow(stream: stream) { assign(stream, $0, $1) }
+                StreamRow(stream: stream, browse: { browse(stream) }) { assign(stream, $0, $1) }
             }
         }
     }
 }
 
-/// A configured stream with a checkbox for each feed.
+/// A configured stream with a checkbox for each feed, and its episodes when it
+/// is a series.
 private struct StreamRow: View {
     let stream: PickerState.Stream
+    let browse: () -> Void
     let assign: (FeedSide, Bool) -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
+        PickerRow(feeds: stream.feeds, assign: assign) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(stream.title)
                     .font(.headline)
-                ForEach(stream.lines, id: \.self) { Text($0).font(.caption) }
+                ForEach(stream.lines, id: \.self) {
+                    Text($0)
+                        .font(.caption)
+                        .lineLimit(stream.episodes ? 1 : nil)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            ForEach(stream.feeds) { feed in
+            if stream.episodes {
+                Button(pickerText(line: .episodes).render(), action: browse)
+                    .foregroundStyle(Palette.primary)
+                    .frame(minHeight: 48)
+                    .padding(.horizontal, 8)
+            }
+        }
+        .padding(.leading, 24)
+    }
+}
+
+/// What can be chosen, with a checkbox for each feed.
+struct PickerRow<Content: View>: View {
+    let feeds: [PickerState.Feed]
+    let assign: (FeedSide, Bool) -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 0) {
+            content
+            ForEach(feeds) { feed in
                 Button {
                     assign(feed.side, !feed.selected)
                 } label: {
@@ -340,6 +374,5 @@ private struct StreamRow: View {
         .padding(.leading, 12)
         .padding(.vertical, 4)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
-        .padding(.leading, 24)
     }
 }

@@ -54,7 +54,7 @@ extension FailureJournalCategory {
     }
 
     /// The app's own errors, as Android's journal names its exceptions.
-    fileprivate init(settings error: any Error) {
+    init(settings error: any Error) {
         self =
             switch error as? RecordError {
             case .fileUnavailable: .io

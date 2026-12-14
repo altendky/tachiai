@@ -177,6 +177,13 @@ final class PhoneAccountUITests: XCTestCase {
         let series = app.buttons["Browse Test series"]
         find(series, app)
         _ = capture(app, "ABEMA, search")
+        let addSeries = app.buttons["Add Test series"]
+        XCTAssertTrue(addSeries.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        addSeries.tap()
+        let addedSeries = app.buttons.matching(
+            NSPredicate(format: "label == 'Add Test series' AND value == 'Already added'")).firstMatch
+        XCTAssertTrue(addedSeries.waitForExistence(timeout: 10))
+        find(series, app)
         series.tap()
         XCTAssertTrue(app.buttons["Add Bouts 1"].waitForExistence(timeout: 30))
         let highlights = app.buttons["Highlights"]
@@ -202,9 +209,31 @@ final class PhoneAccountUITests: XCTestCase {
         reveal(chosen, app)
         chosen.tap()
         XCTAssertTrue(app.buttons["Watch"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        pickASeriesEpisode(app)
         app.buttons["Watch"].tap()
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 60))
         _ = capture(app, "ABEMA, watching")
+    }
+
+    /// Chooses an episode for the configured series in feed A's other choice's
+    /// place.
+    @MainActor
+    private func pickASeriesEpisode(_ app: XCUIApplication) {
+        let episodes = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Episodes'")).firstMatch
+        reveal(episodes, app)
+        episodes.tap()
+        let highlights = app.buttons["Highlights"]
+        XCTAssertTrue(highlights.waitForExistence(timeout: 30))
+        highlights.tap()
+        let episode = app.descendants(matching: .any)["Assign Highlights 2 to feed A"]
+        XCTAssertTrue(episode.waitForExistence(timeout: 30))
+        find(episode, app)
+        episode.tap()
+        _ = capture(app, "A series' episodes on the streams screen")
+        app.buttons["‹ Back"].tap()
+        find(app.staticTexts["A: Highlights 2"], app)
+        _ = capture(app, "A series' chosen episode")
+        XCTAssertTrue(app.buttons["Watch"].isEnabled)
     }
 
     /// Names the provider, adds another, moves it up and deletes it.

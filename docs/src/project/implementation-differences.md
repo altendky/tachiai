@@ -377,13 +377,9 @@ a listing opened from another is one more page of the system's navigation, so
 that its Back and edge swipe return to the list first, as Android's Back does.
 Its menu has no Screen sharing or Developer tools, because those pages do not
 exist there yet. ABEMA's page has no account, so it lists what a guest finds, and
-of its streams only episodes can be watched, not channels, broadcasts or an
-episode chosen from a series on the streams screen. A provider's page has no text
+of its streams only episodes can be watched, not channels or broadcasts. A provider's page has no text
 settings, because nothing there translates or reads text yet. Its viewer has
-no frame text or Setup pages, its Quality is disabled, a Timing step goes back
-only as far as a live feed's history and builds no further delay, marks on a
-live feed are not found again by a later viewer, which applies the offset in
-seconds, and a failed feed is retried only by hand. These are temporary gaps of
+no frame text or Setup pages. These are temporary gaps of
 an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
 differences. Stored records follow
@@ -504,11 +500,12 @@ shows them nowhere, as Android does
 ([#1695](https://github.com/altendky/tachiai/issues/1695)). Less goes into them:
 
 - The failure journal has the viewer's entries (a failed feed, the request or
-  preparation behind it, an end of a player or route that is not confirmed) and
-  those of Twitch accounts, lists, saved streams and providers, and routes that
-  do not start ([#1699](https://github.com/altendky/tachiai/issues/1699)), with
-  the core's categories. Ends of pages, lists and accounts are not in it, and no
-  entry names places in the code, which an iOS error does not carry.
+  preparation behind it, an end of a player or route that is not confirmed, and
+  a quality default that could not be saved) and those of Twitch accounts,
+  lists, saved streams and providers, and routes that do not start
+  ([#1699](https://github.com/altendky/tachiai/issues/1699)), with the core's
+  categories. Ends of pages, lists and accounts are not in it, and no entry
+  names places in the code, which an iOS error does not carry.
 - A list that ABEMA's page refused a guest has an entry with the category of how
   its last request ended (`failure_journal_abema_metadata_category`). Android
   writes such a result only to its log. Both log it with the request's name and
@@ -523,6 +520,15 @@ shows them nowhere, as Android does
 Twitch also offers sound alone as a quality. Media3 never plays it beside
 qualities with video, and AVPlayer might on a slow connection, so the gateway
 leaves it out.
+
+AVPlayer takes limits on the quality but no exact choice. So the gateway
+gives it the chosen quality under every variant's address, and AVPlayer opens
+the gateway's address again at the same footage, since it reads a replay's
+playlist only once and keeps what it has loaded. Media3 1.11.1 also drops what
+it has loaded when the choice changes, and loads again from the playing position
+(`HlsSampleStreamWrapper.selectTracks`). The feed's session, route and rewind
+buffer stay. How long the picture stands still on a phone has not been
+compared.
 
 The buffer of one feed is Android's 256 MB, or a quarter of the memory iOS
 still grants the app if that is less. When iOS warns of low memory, the oldest

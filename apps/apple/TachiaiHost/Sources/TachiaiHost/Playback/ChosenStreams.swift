@@ -9,8 +9,11 @@ public struct ChosenStream: Equatable, Sendable {
     public let provider: ProviderDisplayNames
     public let title: String
     public let feed: PickerFeed
+    /// Its id among the instance's streams, where its settings are saved.
+    let id: String?
 
-    public init(instance: String, provider: ProviderDisplayNames, title: String, feed: PickerFeed) {
+    public init(instance: String, provider: ProviderDisplayNames, title: String, feed: PickerFeed, id: String? = nil) {
+        self.id = id
         self.instance = instance
         self.provider = provider
         self.title = title

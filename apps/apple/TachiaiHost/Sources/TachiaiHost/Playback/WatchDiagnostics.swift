@@ -34,11 +34,26 @@ public final class WatchDiagnostics {
         _ side: FeedSide, at wallMs: Int64, _ stage: FailureJournalStage, _ category: FailureJournalCategory = .none,
         cause: FailureJournalCategory? = nil, reason: FeedFailureReason? = nil
     ) {
+        add(
+            wallMs, stage, side == .a ? .a : .b, .main,
+            FailureJournalFailure(category: category, causes: cause.map { [$0] } ?? [], frames: []), reason)
+    }
+
+    private func add(
+        _ wallMs: Int64, _ stage: FailureJournalStage, _ slot: FailureJournalSlot, _ thread: FailureJournalThread,
+        _ failure: FailureJournalFailure, _ reason: FeedFailureReason? = nil
+    ) {
         journals.add(
             FailureJournalObservation(
                 timestampMs: min(max(wallMs, 0), failureJournalLimits().timestampMs), sessionId: session, stage: stage,
-                slot: side == .a ? .a : .b, thread: .main, blocked: false,
-                failure: FailureJournalFailure(category: category, causes: cause.map { [$0] } ?? [], frames: []), reason: reason))
+                slot: slot, thread: thread, blocked: false, failure: failure, reason: reason))
+    }
+
+    /// A stream's quality default could not be saved.
+    func qualityNotSaved(at wallMs: Int64, _ error: any Error) {
+        add(
+            wallMs, .qualitySettingsSave, .none, .worker,
+            FailureJournalFailure(category: FailureJournalCategory(settings: error), causes: [], frames: []))
     }
 
     /// What `sample`, taken now from the feed's player number `player`, shows
@@ -183,6 +198,9 @@ extension Watch {
         default: record(timing)
         }
     }
+
+    /// The user ended the step.
+    func dropTiming() { diagnostics?.timing = nil }
 
     /// Keeps where the feeds were sent, which is gone once they are there.
     func holdTimingTargets() {

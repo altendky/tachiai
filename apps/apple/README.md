@@ -126,6 +126,7 @@ Android app's assets.
 | Type | What it does |
 | --- | --- |
 | `AbemaListings` | What the provider page lists (`Streams/`): channels, their programs, the schedule, a search, a series' episodes in their groups, links and titles |
+| `SeriesEpisodes`, `PickerEpisodes` | The episodes of a configured series on the streams screen, as Android's `PickerCollectionEpisodes` and `CollectionEpisodesPage`, each series with an `AbemaListings` of its own |
 | `AbemaGuests`, `AbemaRun` | One read: a page, its guest, and the core's requests and answers. The page ends with the read |
 | `AbemaBundles` | ABEMA's public code, kept in the caches and used only when its SHA-256 is the one the core knows |
 | `AbemaEpisodes` | Prepares an episode for playback, in a page of its own with Android's `native-bootstrap.js` |
@@ -190,8 +191,9 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | `FeedRecovery`, `FeedWaiting` | A failed feed's automatic attempts, and the checks of an offline channel. `RequestEvidence` says how its request failed |
 | `WatchDiagnostics` | What the viewer adds to the [journals](#journals) |
 | `WatchedPositions` | Where each replay was left, to resume there |
-| `ViewingMemory` | Where both are kept: the app's `RecordStore` |
-| `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`, its Timing and Status panels in `ViewerTiming.swift` and `ViewerStatusPanel.swift`. `Phone/ViewerScreen.swift` measures and draws it |
+| `FeedQualities` | The quality chosen for each feed and its stream's saved default. `LiveGateway` serves exactly that one, as AVPlayer takes only limits |
+| `ViewingMemory` | Where these are kept: the app's `RecordStore` |
+| `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`, its Timing, Quality and Status panels in `ViewerTiming.swift`, `ViewerQuality.swift` and `ViewerStatusPanel.swift`. `Phone/ViewerScreen.swift` measures and draws it |
 | `ScrubPreviewLoader` | The pictures shown while scrubbing a replay, from a `ScrubPreviewSource`: `TwitchScrubPreviews` or `AbemaScrubPreviews` |
 
 Watch opens the viewer with the streams screen's `ChosenStreams` and the
@@ -213,9 +215,15 @@ among those AVPlayer plays; any other choice ends the preparation. Its playlists
 segments and keys must all be on the host of the chosen playlist
 (`abema_hls_request_verdict`).
 
-AVPlayer names none of a live playlist's segments, so the times marked in a live
-feed cannot be found again in a later viewer: the offset in seconds applies
-then, as in the browser. Replays are recognized by their length, as on Android.
+The marks of a saved offset keep what tells whether a later viewer plays the same
+media, as on Android: a replay's length, or the newest segments of a live
+playlist, which AVPlayer does not name but the gateway does. While a later viewer
+still finds one of those segments, the marked times apply again; after that, the
+offset in seconds.
+
+A feed held while a delay is built (#618) keeps its place in the rewind buffer:
+AVPlayer goes on reading a live playlist while it is paused, which is how the
+gateway learns what to record.
 
 No address or token is logged or shown. `FeedMedia`, `TwitchToken` and the
 requests and answers print only their type's name, and a player's failure
@@ -235,6 +243,9 @@ ffmpeg -f lavfi -i testsrc2=size=160x90:rate=10:duration=48 -f lavfi -i $sound:d
 ffmpeg -f lavfi -i testsrc2=size=160x90:rate=5:duration=60 -f lavfi -i $sound:duration=60 \
   $video -g 25 -c:a aac -b:a 12k -ac 1 -movflags +faststart -fflags +bitexact -map_metadata -1 replay.mp4
 ```
+
+`large.m3u8` and `large.mpegts` are the live clip in 320x180 with `-crf 44`, as
+its second quality.
 
 The app's Debug builds take `-test-viewer <path>` to open the viewer on two
 copies of a replay file, which the UI test uses.

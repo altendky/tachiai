@@ -153,5 +153,5 @@ struct RoutesPage: View {
         }
     }
 
-    private func text(_ line: RouteSettingsLine) -> String { routeSettingsText(line: line).render() }
+    private func text(_ line: RouteSettingsLine) -> String { model.text(line) }
 }

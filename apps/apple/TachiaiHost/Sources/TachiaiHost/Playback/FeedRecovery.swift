@@ -68,6 +68,22 @@ struct FeedRecovery {
         return value
     }
 
+    /// Whether the feed has played well for a minute, which ends the search for
+    /// a route that works.
+    mutating func sustained(nowMs: Int64) -> Bool {
+        guard case .answer(let value) = apply(.sustained(nowMs: nowMs)) else { return false }
+        return value
+    }
+
+    /// The first attempt on another route, which spends none of the feed's own.
+    mutating func routeSwitched(restoresOffset: Bool, nowMs: Int64) -> FeedAutoRecoveryRequest? {
+        guard
+            case .request(let request) = apply(
+                .routeSwitched(restoreOffset: restoresOffset, nowMs: nowMs, request: FeedNumbers.next()))
+        else { return nil }
+        return request
+    }
+
     mutating func cancel() { _ = apply(.cancel) }
 }
 

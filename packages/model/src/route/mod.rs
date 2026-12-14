@@ -313,15 +313,26 @@ impl ParsedRoute {
     }
 }
 
-/// Recognizes and parses new input without admitting it.
-pub(crate) fn parse_any(bytes: &[u8]) -> Result<ParsedRoute, RouteImportError> {
-    let text = decode_text(bytes)?;
-    let mut recognized = KNOWN.iter().filter(|kind| kind.recognizes(&text));
+/// The one kind that recognizes new input.
+fn recognize(bytes: &[u8]) -> Result<KnownKind, RouteImportError> {
+    recognize_text(&decode_text(bytes)?)
+}
+
+fn recognize_text(text: &str) -> Result<KnownKind, RouteImportError> {
+    let mut recognized = KNOWN.iter().filter(|kind| kind.recognizes(text));
     // An ambiguous recognizer fails closed instead of selecting by order.
     let (Some(kind), None) = (recognized.next(), recognized.next()) else {
         return fail(RouteImportCategory::Format);
     };
-    kind.parse(&text).map(ParsedRoute::from_parsed)
+    Ok(*kind)
+}
+
+/// Recognizes and parses new input without admitting it.
+pub(crate) fn parse_any(bytes: &[u8]) -> Result<ParsedRoute, RouteImportError> {
+    let text = decode_text(bytes)?;
+    recognize_text(&text)?
+        .parse(&text)
+        .map(ParsedRoute::from_parsed)
 }
 
 /// Admits a new import (Android `parseConnectionProfile`), then checks that

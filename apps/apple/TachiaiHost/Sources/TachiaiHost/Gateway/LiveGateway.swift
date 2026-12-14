@@ -86,6 +86,8 @@ public final class LiveGateway: @unchecked Sendable {
     private var requested = QualityRequest(track: nil)
     private var qualities: [(number: Int, candidate: QualityCandidate)] = []
     private var chosen: Int?
+    /// The display's pixels; nil when no quality is too large.
+    private var display: CGSize?
     /// The stream's choice of renditions as served. The provider may not give
     /// it a second time, and a player that opens again needs it.
     private var choice: [Int: String] = [:]
@@ -302,6 +304,17 @@ public final class LiveGateway: @unchecked Sendable {
         request(load)
     }
 
+    /// Qualities larger than the display of these pixels, held either way, are
+    /// not offered. For a stream that is not asked for yet.
+    func limit(to display: CGSize?) { queue.async { self.display = display } }
+
+    private func fits(_ picture: QualityTrack) -> Bool {
+        guard let display else { return true }
+        return qualityFitsDisplay(
+            width: picture.width ?? 0, height: picture.height ?? 0, displayWidth: Int64(display.width),
+            displayHeight: Int64(display.height), turns: true)
+    }
+
     /// Finds the quality asked for among the stream's; whether it is another
     /// than before.
     private func choose() -> Bool {
@@ -421,7 +434,7 @@ public final class LiveGateway: @unchecked Sendable {
             }
             guard let names, let served = hlsReplaceReferences(text: text, addresses: names) else { break }
             qualities = zip(resolve(references) ?? [], pictures).compactMap { address, picture in
-                guard let picture, let number = playlists.firstIndex(of: address) else { return nil }
+                guard let picture, fits(picture), let number = playlists.firstIndex(of: address) else { return nil }
                 return (number, QualityCandidate(track: picture, selectable: true))
             }
             lock.withLock { offered = qualities.map(\.candidate) }

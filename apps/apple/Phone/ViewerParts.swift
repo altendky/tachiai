@@ -87,6 +87,9 @@ struct MoreButton: View {
 /// its shape, and the viewer takes the layout asked for instead.
 @MainActor
 enum Orientation {
+    /// The display's pixels, held upright.
+    static var display: CGSize { UIScreen.main.nativeBounds.size }
+
     static let turns = UIDevice.current.userInterfaceIdiom == .phone
     private static let screens: UIInterfaceOrientationMask = turns ? .allButUpsideDown : .all
     fileprivate static var allowed = screens

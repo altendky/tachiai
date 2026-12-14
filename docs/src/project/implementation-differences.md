@@ -472,10 +472,11 @@ leaves it out.
 AVPlayer takes limits on the quality but no exact choice. So the gateway
 gives it the chosen quality under every variant's address, and AVPlayer opens
 the gateway's address again at the same footage, since it reads a replay's
-playlist only once and keeps what it has loaded. Media3 also drops what it has
-loaded when the choice changes, and loads from the same place. The feed's
-session, route and rewind buffer stay. How long the picture stands still on a
-phone has not been compared.
+playlist only once and keeps what it has loaded. Media3 1.11.1 also drops what
+it has loaded when the choice changes, and loads again from the playing position
+(`HlsSampleStreamWrapper.selectTracks`). The feed's session, route and rewind
+buffer stay. How long the picture stands still on a phone has not been
+compared.
 
 The buffer of one feed is Android's 256 MB, or a quarter of the memory iOS
 still grants the app if that is less. When iOS warns of low memory, the oldest

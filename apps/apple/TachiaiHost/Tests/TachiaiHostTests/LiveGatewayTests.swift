@@ -304,6 +304,29 @@ final class LiveGatewayTests: XCTestCase {
         }
     }
 
+    /// The player may still take one that is larger than the screen by itself.
+    func testAQualityLargerThanTheScreenIsNotOffered() async throws {
+        provider.answer(
+            "/live.m3u8",
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2,RESOLUTION=640x360,CODECS=\"avc1.4D401F\"\nhigh.m3u8\n"
+                + "#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=320x180,CODECS=\"avc1.4D401F\"\nlow.m3u8\n")
+        provider.answer("/high.m3u8", playlist(from: 1))
+        // A phone is held upright or sideways.
+        gateway.limit(to: CGSize(width: 180, height: 400))
+        let variants = addresses(try await get(entry).text)
+        XCTAssertEqual(variants.count, 2)
+        XCTAssertEqual(gateway.renditions.map(\.track.height), [180])
+        // One that was saved on a larger device is not available.
+        let large = QualityTrack(
+            kind: .video, codec: .avc, bitrateBps: 2, width: 640, height: 360, channelCount: nil, sampleRateHz: nil)
+        let again = await withCheckedContinuation { answer in
+            gateway.request(QualityRequest(track: large)) { answer.resume(returning: $0) }
+        }
+        XCTAssertFalse(again)
+        _ = try await get(variants[0])
+        XCTAssertTrue(provider.asked.contains("/high.m3u8"))
+    }
+
     /// A stream's default is asked for before the stream names its qualities.
     func testAQualityAskedForEarlyIsServedFromTheFirstPlaylist() async throws {
         let track = QualityTrack(

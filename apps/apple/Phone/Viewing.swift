@@ -37,7 +37,7 @@ struct Viewing {
                             try await twitch.media(for: stream, asksStart: asksStart)
                         }
                     },
-                    authorized: { await twitch.connected(stream) }, makePlayer: { AVFeedPlayer($0, joint: joint) })
+                    authorized: { await twitch.connected(stream) }, makePlayer: { AVFeedPlayer($0, joint: joint, display: Orientation.display) })
             }, previews: {
                 TwitchScrubPreviews(
                     $0, exchange: RoutedTwitch($0.instance, routes: routes), files: RoutedFiles($0.instance, routes: routes))
@@ -83,7 +83,7 @@ extension Viewing {
         return Viewing(streams: streams) { _, _ in
             MediaFeedSession(
                 resolve: { () async throws(FeedRefusal) in FeedMedia(address: URL(filePath: path), kind: .replay) },
-                authorized: { true }, makePlayer: { AVFeedPlayer($0, joint: joint) })
+                authorized: { true }, makePlayer: { AVFeedPlayer($0, joint: joint, display: Orientation.display) })
         }
     }
 }

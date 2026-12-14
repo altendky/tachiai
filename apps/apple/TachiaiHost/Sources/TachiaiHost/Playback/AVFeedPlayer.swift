@@ -48,8 +48,9 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
     /// when it started by itself.
     private(set) var sharedStartS: Double?
 
-    /// `joint` starts it at one moment with the other feeds that have it.
-    public init(_ media: FeedMedia, joint: JointStart?) {
+    /// `joint` starts it at one moment with the other feeds that have it. No
+    /// quality larger than `display`, in pixels, is offered.
+    public init(_ media: FeedMedia, joint: JointStart?, display: CGSize? = nil) {
         kind = media.kind
         self.joint = joint
         gateway = media.gateway
@@ -60,7 +61,10 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
         player.allowsExternalPlayback = false
         player.actionAtItemEnd = .pause
         observe()
-        if let gateway { follow(gateway) }
+        if let gateway {
+            gateway.limit(to: display)
+            follow(gateway)
+        }
     }
 
     private static func item(_ address: URL, _ kind: FeedPlaybackKind) -> AVPlayerItem {

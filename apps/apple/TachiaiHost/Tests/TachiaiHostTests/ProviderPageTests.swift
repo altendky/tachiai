@@ -28,7 +28,7 @@ final class ProviderPageTests: XCTestCase {
         let accounts = TwitchAccounts(records: records, exchange: server, clock: clock.clock)
         await accounts.setForeground(true)
         api = FakeTwitch([], paths: FakeTwitch.lists)
-        page = ProviderPages(accounts: accounts, records: records, api: api, clock: clock.clock).page(twitch.id)
+        page = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: api, clock: clock.clock).page(twitch.id)
         await page.enter()
         if settles { await settle() }
         return accounts
@@ -388,7 +388,7 @@ final class ProviderPageTests: XCTestCase {
         let accounts = TwitchAccounts(
             records: records, exchange: FakeAccountServer(), clock: clock.clock)
         await accounts.setForeground(true)
-        page = ProviderPages(accounts: accounts, records: records, api: FakeTwitch([]), clock: clock.clock).page(twitch.id)
+        page = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: FakeTwitch([]), clock: clock.clock).page(twitch.id)
         await page.enter()
         await eventually { page.streams?.notice != nil }
         XCTAssertEqual(page.streams?.notice, catalogNoticeText(notice: .streamsUnreadable).render())
@@ -409,7 +409,7 @@ final class ProviderPageTests: XCTestCase {
             key: CatalogResourceKey(provider: "twitch", kind: "broadcaster", identity: "40934651", intent: "CHANNEL"),
             title: "MidnightSumo", availability: .offline, scheduledStartMs: nil, durationSeconds: nil)))
         let api = FakeTwitch([.answer(200, FakeTwitch.liveStream)])
-        let picker = ProviderPages(accounts: accounts, records: records, api: api, clock: clock.clock).picker
+        let picker = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: api, clock: clock.clock).picker
         await picker.refresh()
         picker.visible(true, watching: false)
         let live = pickerLiveStatusText(status: .live).render()
@@ -419,7 +419,7 @@ final class ProviderPageTests: XCTestCase {
     func testTheProvidersPageListsTheInstances() async throws {
         let accounts = await open(FakeAccountServer())
         let records = RecordStore(directory: directory, keys: keys)
-        let pages = ProviderPages(accounts: accounts, records: records, api: FakeTwitch([]), clock: clock.clock)
+        let pages = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: FakeTwitch([]), clock: clock.clock)
         let list = pages.list()
         await list.read()
         XCTAssertEqual(list.rows?.map(\.name), ["ABEMA", "Twitch"])

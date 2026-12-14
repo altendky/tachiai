@@ -65,7 +65,9 @@ public final class ProviderPages {
 
     /// One Twitch instance's page.
     public func page(_ instance: String) -> ProviderPage {
-        ProviderPage(instance: instance, accounts: accounts, records: records, routes: paths, wallMs: wallMs, monotonicMs: monotonicMs) {
+        ProviderPage(
+            instance: instance, accounts: accounts, records: records, routes: paths, wallMs: wallMs, monotonicMs: monotonicMs
+        ) {
             [exchange, accounts, wallMs, monotonicMs] in
             TwitchListings(
                 catalog: TwitchCatalog(
@@ -147,7 +149,10 @@ public final class ProviderPage {
     public var offersRetry: Bool { message != nil && streams == nil && !reading }
 
     /// The account's actions may be used.
-    public var accountEnabled: Bool { !reading && !leaving && !naming.saving && !connection.saving }
+    public var accountEnabled: Bool { !reading && !leaving && !saving }
+
+    /// Its name or its routes are being saved.
+    public var saving: Bool { naming.saving || connection.saving }
 
     /// Stands for the account until it can be shown.
     public var accountPending: String { accountActionsPendingText(checking: false).render() }
@@ -175,11 +180,11 @@ public final class ProviderPage {
     /// Closing the page waits for an accepted change, and is refused while a
     /// Forget has not cleared the account.
     public var holds: Bool {
-        leaving || account.forgetting || account.unconfirmed || streams?.saving == true || naming.saving || connection.saving || unsaved
+        leaving || account.forgetting || account.unconfirmed || streams?.saving == true || saving || unsaved
     }
 
     /// A change of the name or the routes could not be saved.
-    public var unsaved: Bool { !naming.saving && !connection.saving && (naming.failed || connection.failed) }
+    public var unsaved: Bool { !saving && (naming.failed || connection.failed) }
 
     public func retryUnsaved() {
         naming.retry()
@@ -255,7 +260,9 @@ public final class ProviderPage {
                 message = settingsText(line: .chooseRouteToUse).render()
                 return
             }
-            let search = ViewerRoutes(page: instance, routes: routes, nowMs: monotonicMs) { [accounts] in await accounts.startup($0) }
+            let search = ViewerRoutes(page: instance, routes: routes, nowMs: monotonicMs) { [accounts] in
+                await accounts.startup($0)
+            }
             self.search = search
             guard await look(search, keeps, asks: checksAccount), reads == read else { return }
             reading = false

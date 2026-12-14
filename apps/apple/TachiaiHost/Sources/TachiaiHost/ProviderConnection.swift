@@ -17,6 +17,8 @@ public final class ProviderConnection {
     public private(set) var saving = false
     /// The last change could not be saved.
     public private(set) var failed = false
+    /// VoiceOver's name for Add route.
+    public private(set) var addLabel = ""
     private var routes: [RouteRef] = []
     private var previous: [RouteRef] = []
     private var saved: [RouteSummary] = []
@@ -43,6 +45,7 @@ public final class ProviderConnection {
     func read(_ instance: ProviderInstance, _ saved: [RouteSummary]) {
         self.saved = saved
         previous = instance.previousRoutes
+        addLabel = settingsText(line: .addServiceRoute(service: serviceTitle(service: instance.service) ?? "")).render()
         guard pending == 0 else { return }
         committed = instance.routes
         routes = instance.routes
@@ -94,7 +97,7 @@ public final class ProviderConnection {
     }
 
     /// Waits for every accepted change.
-    func settled() async { while let last, pending > 0 { await last.value } }
+    public func settled() async { while let last, pending > 0 { await last.value } }
 
     private func change(_ new: [RouteRef]) {
         guard new != routes || failed else { return }

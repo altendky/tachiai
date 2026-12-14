@@ -375,10 +375,9 @@ page with its account, Add link and Find streams, the viewer, and the
 Open-source licenses pages. There, a listing opened from another is one more page
 of the system's navigation, so that its Back and edge swipe return to the list
 first, as Android's Back does. Its menu has no Screen sharing or Developer tools,
-because those pages do not exist there yet. A saved route cannot be chosen for a
-provider on its page yet, though the Routes page's help says it can. ABEMA's row
+because those pages do not exist there yet. ABEMA's row
 does not open, and no ABEMA instance can be added. A Twitch provider's page has no
-Connection or text settings, and its streams are reordered from their menu, not by dragging
+text settings, and its streams are reordered from their menu, not by dragging
 ([#1652](https://github.com/altendky/tachiai/issues/1652)). Its viewer has
 no frame text or Setup pages, its Quality is disabled, a Timing step goes back
 only as far as a live feed's history and builds no further delay, marks on a
@@ -434,9 +433,10 @@ on a saved route. The app starts new
 engines whenever it returns to the foreground, because iOS may have closed their
 sockets while it was away. When a feed fails while it plays, its route is not
 changed yet, because the app does not say yet how a request failed; a changed or
-removed route does move its feeds. A provider's page and its account use only
-the provider's first route, where Android tries the configured ones in order and
-names the one it tries. Both are temporary gaps.
+removed route does move its feeds. That is a temporary gap. A provider's page tries
+the routes in order and keeps the one its account uses, as on Android. When none
+works, its lists are read on the last one tried, so their Retry may succeed once
+that works again, where Android refuses them until the page is read again.
 
 Its lists of streams come from the same requests as Android's. Each request may
 be repeated once after a service error, where Android repeats one for the whole

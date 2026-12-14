@@ -157,12 +157,20 @@ struct StreamsScreen: View {
             let over: ArraySlice<Page> = pages.firstIndex(of: .routes).map { $0 > first ? pages[$0...] : [] } ?? []
             pages = Array(pages[..<first]) + (0...steps).map { Page.provider(step: $0) } + over
         }
-        .onChange(of: pages) { _, now in
-            if case .provider(let step)? = now.last { provider?.streams?.back(to: step) }
+        .onChange(of: pages) { before, now in
+            if case .provider(let step)? = now.last {
+                provider?.streams?.back(to: step)
+                // The Routes page may have changed what it shows.
+                if let provider, before.contains(.routes) { Task { await provider.enter() } }
+            } else if now.contains(.provider(step: 0)), case .provider? = before.last {
+                provider?.leave()
+            }
         }
         .onChange(of: foreground) { _, here in
             guard let provider else { return }
-            if here { Task { await provider.enter() } } else { provider.leave() }
+            guard here else { return provider.leave() }
+            // Behind the Routes page it waits for that to close.
+            if case .provider? = pages.last { Task { await provider.enter() } }
         }
         .onChange(of: provider?.streams?.link != nil) { _, open in addingLink = open }
         .sheet(isPresented: $addingLink, onDismiss: { provider?.streams?.dismissLink() }) {
@@ -177,7 +185,7 @@ struct StreamsScreen: View {
     }
 
     private func steps(_ page: ProviderPage, _ step: Int) -> some View {
-        TwitchPage(page: page, step: step) { pages = [.providers] }
+        TwitchPage(page: page, step: step, importing: { pages.append(.routes) }) { pages = [.providers] }
             .onDisappear {
                 // Another step may be in front of this one.
                 if provider === page, pages.contains(.provider(step: 0)) { return }

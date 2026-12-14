@@ -371,13 +371,15 @@ surfaces.
 
 The iPhone/iPad app, in `apps/apple` (its `README.md` describes the parts), has
 the streams screen, the Routes page, the Providers list, a Twitch provider's
-page with its account, Add link and Find streams, the viewer, and the
-Open-source licenses pages. There, a listing opened from another is one more page
-of the system's navigation, so that its Back and edge swipe return to the list
-first, as Android's Back does. Its menu has no Screen sharing or Developer tools,
-because those pages do not exist there yet. ABEMA's row
-does not open, and no ABEMA instance can be added. A Twitch provider's page has no
-text settings, and its streams are reordered from their menu, not by dragging
+page with its account, Add link and Find streams, an ABEMA provider's page with
+Add link and Find streams, the viewer, and the Open-source licenses pages. There,
+a listing opened from another is one more page of the system's navigation, so
+that its Back and edge swipe return to the list first, as Android's Back does.
+Its menu has no Screen sharing or Developer tools, because those pages do not
+exist there yet. ABEMA's page has no account, so it lists what a guest finds, and
+of its streams only episodes can be watched, not channels, broadcasts or an
+episode chosen from a series on the streams screen. A provider's page has no text
+settings, and its streams are reordered from their menu, not by dragging
 ([#1652](https://github.com/altendky/tachiai/issues/1652)). Its viewer has
 no frame text or Setup pages, a Timing step goes back
 only as far as a live feed's history and builds no further delay, marks on a
@@ -432,13 +434,30 @@ unavailable. `URLSession` does not say what a route's proxy answered, so a
 connection lost while waiting for that counts as the route being unavailable
 (`url_session_connect_status`). A provider's page tries the routes in order and
 keeps the one its account uses, as on Android. Once Twitch has validated the
-account there, the page does not check it a second time, as Android does.
+account there, the page does not check it a second time, as Android does. An
+ABEMA page asks for the channels on each route, also as on Android, and the
+answer is its first list.
 
 Its lists of streams come from the same requests as Android's. Each request may
 be repeated once after a service error, where Android repeats one for the whole
 list. When Twitch refuses the account's token within a list read in several
 requests, only that request is repeated with the new token, where Android reads
 the list again from its beginning.
+
+It reads ABEMA's lists with Android's page script (`metadata-runtime.js`) and
+the same public code, in a `WKWebView` for each read where Android has a
+process for them. A `WKWebView` answers no `https` request from the app, so the
+scripts are user scripts instead of files of the page, the page's text is the
+app's and the core's content security policy (`abema_metadata_csp`) is an
+element of it. Nor does it show the app its requests: the core admits each
+(`abema_metadata_admit`) before the app asks the page to send it, where Android
+checks what the page sends, and a CORS preflight is not seen. As a script the
+page loaded would not be seen either, its policy allows none
+(`abema_injected_scripts_csp`), where Android's allows the page's own files,
+which the app serves. WebKit's own user agent is used unchanged. All of a read's
+requests, the public code's included, take its provider's route
+(`abema_metadata_route_purpose`): the view's data store has the route's local
+proxy as its only way out, where Android sets the proxy of the process.
 
 It plays a feed with AVPlayer, where Android uses Media3. The core reads
 AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).
@@ -464,6 +483,21 @@ needs three things Media3 does not:
   the network's speed. Media3 leaves them out of its measurement. Without enough
   recent transfers the last known speed stands in, until enough is measured
   anew or the player is back near live.
+
+An ABEMA episode is prepared with Android's page script
+(`native-bootstrap.js`), in a `WKWebView` as for the lists
+([#1646](https://github.com/altendky/tachiai/issues/1646)). That script signs
+its guest in by itself, so the core admits that request
+(`abema_bootstrap_request_allowed`) before the app starts the script, which it
+does once the page has loaded with its policy; Android starts it with the page
+and checks the request when the page sends it. AVPlayer plays no
+DASH, so the app names the replay streams it plays when it starts the script
+(`abema_replay_delivery_argument`): HLS with an ordinary key. Android leaves
+that out and plays DASH with Clear Key. ABEMA's own code chooses among those,
+and any other choice ends the preparation. The page never asks for a license:
+AVPlayer asks for the key the playlist names, through the gateway, which
+admits every address of an episode on its playlist's own host
+(`abema_hls_request_verdict`).
 
 Twitch also offers sound alone as a quality. Media3 never plays it beside
 qualities with video, and AVPlayer might on a slow connection, so the gateway

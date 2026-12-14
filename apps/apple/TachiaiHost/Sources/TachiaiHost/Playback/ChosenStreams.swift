@@ -34,6 +34,8 @@ public struct ChosenStream: Equatable, Sendable {
         }
     }
 
+    public var isAbema: Bool { service == .abema }
+
     /// The feed's label in the viewer: "A · Twitch · Title".
     func label(_ side: FeedSide) -> String {
         viewerFeedLabel(

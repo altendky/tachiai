@@ -49,10 +49,19 @@ struct ConfiguredStreamStore: Sendable {
     }
 
     /// Makes one change the streams session asked for, and returns the saved
-    /// list.
-    func write(_ write: FindStreamsWrite) async throws -> StreamList {
+    /// list. `replayLength` is the broadcast's that it adds or refreshes.
+    func write(_ write: FindStreamsWrite, replayLength: Int64? = nil) async throws -> StreamList {
         try await update { list in
-            let changed = try Self.change(list, write)
+            let changed = try Self.change(list, write, replayLength)
+            return (changed, changed)
+        }
+    }
+
+    /// Saves real replay lengths with the broadcasts that lack one.
+    func record(_ lengths: [ReplayLength]) async throws -> StreamList {
+        try await update { list in
+            let changed = streamListRecordReplayLengths(
+                list: list, lengths: lengths.map { StreamReplayLength(resource: Resource($0.key), seconds: $0.seconds) }) ?? list
             return (changed, changed)
         }
     }
@@ -70,11 +79,11 @@ struct ConfiguredStreamStore: Sendable {
         return try streamListFromJson(json: content, instance: instance, provider: service)
     }
 
-    private static func change(_ list: StreamList, _ write: FindStreamsWrite) throws -> StreamList {
+    private static func change(_ list: StreamList, _ write: FindStreamsWrite, _ replayLength: Int64?) throws -> StreamList {
         switch write {
         case .add(let entry):
             let added = ConfiguredStream(
-                id: UUID().uuidString.lowercased(), entry, quality: QualityPreference(video: nil, audio: nil), extra: [])
+                id: UUID().uuidString.lowercased(), entry, replayLength, quality: QualityPreference(video: nil, audio: nil), extra: [])
             return try streamListAdd(list: list, stream: added)
         case .remove(let id): return try streamListRemove(list: list, id: id)
         case .move(let id, let delta): return try streamListMove(list: list, id: id, delta: Int64(delta))
@@ -82,7 +91,7 @@ struct ConfiguredStreamStore: Sendable {
         case .refresh(let id, let entry):
             guard let stored = list.streams.first(where: { $0.id == id }) else { return list }
             return try streamListRefresh(
-                list: list, entry: ConfiguredStream(id: id, entry, quality: stored.quality, extra: stored.extra))
+                list: list, entry: ConfiguredStream(id: id, entry, replayLength, quality: stored.quality, extra: stored.extra))
         }
     }
 }
@@ -153,16 +162,16 @@ extension Resource {
         self.init(kind: key.kind, identity: key.identity, intent: Intent(key: key.intent))
     }
 
-    fileprivate func key(provider: String) -> CatalogResourceKey? {
+    func key(provider: String) -> CatalogResourceKey? {
         intent.key.map { CatalogResourceKey(provider: provider, kind: kind, identity: identity, intent: $0) }
     }
 }
 
 extension ConfiguredStream {
-    fileprivate init(id: String, _ entry: FindStreamsEntry, quality: QualityPreference, extra: [ExtraField]) {
+    fileprivate init(id: String, _ entry: FindStreamsEntry, _ replayLength: Int64?, quality: QualityPreference, extra: [ExtraField]) {
         self.init(
             id: id, resource: Resource(entry.key), title: entry.title, availability: Availability(entry.availability),
-            scheduledStartMs: entry.scheduledStartMs, durationSeconds: entry.durationSeconds, replayLengthSeconds: nil,
+            scheduledStartMs: entry.scheduledStartMs, durationSeconds: entry.durationSeconds, replayLengthSeconds: replayLength,
             quality: quality, extra: extra)
     }
 }

@@ -136,6 +136,14 @@ extension ChosenStream {
                 playback: replay ? .twitchVideo : .twitchBroadcaster, kind: replay ? .replay : .live, collection: nil,
                 episodeTitle: nil), id: "stream")
     }
+
+    static func abemaEpisode(title: String) -> ChosenStream {
+        ChosenStream(
+            instance: "abema", provider: ProviderDisplayNames(primary: "ABEMA", service: nil), title: title,
+            feed: PickerFeed(
+                stream: 0, resource: CatalogResourceKey(provider: "abema", kind: "episode", identity: "E1", intent: "VIDEO"),
+                playback: .abemaEpisode, kind: .replay, collection: nil, episodeTitle: nil))
+    }
 }
 
 /// A viewer over fake feeds with a clock the test moves.

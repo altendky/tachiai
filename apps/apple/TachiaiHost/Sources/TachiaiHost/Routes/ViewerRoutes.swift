@@ -50,8 +50,8 @@ public final class ViewerRoutes {
     private var tried: [String: RouteCandidate] = [:]
     /// How each startup scope ended, and who waits for that.
     private var outcomes: [Int64: ScopeOutcome] = [:]
-    /// The page's own walk, in place of the usual one.
-    private var kept: [WalkMode]?
+    /// A page's own walk, in place of the usual one.
+    private var walk: [WalkMode]?
     private var waiting: CheckedContinuation<Void, Never>?
     /// Shows what the startup does.
     private var status: ((String) -> Void)?
@@ -84,14 +84,19 @@ public final class ViewerRoutes {
         self.slots = slots
     }
 
-    /// For the page of one Twitch instance, which plays nothing.
-    init(page instance: String, routes: ProviderRoutes, nowMs: @escaping () -> Int64, attempt: @escaping Attempt) {
+    /// For the page of one instance, which plays nothing. It asks either
+    /// provider on each route.
+    init(
+        page instance: String, service: RouteService, routes: ProviderRoutes, nowMs: @escaping () -> Int64,
+        attempt: @escaping Attempt
+    ) {
         self.routes = routes
         self.attempt = attempt
         self.nowMs = nowMs
         log = RouteLog.write
-        instances = [(instance, .twitch)]
+        instances = [(instance, service)]
         slots = [:]
+        walk = [.readOnly]
     }
 
     // MARK: Before playback
@@ -110,7 +115,7 @@ public final class ViewerRoutes {
             events.append(.scopeOpened(scope: scope, instanceId: instance.id, service: instance.service, deadlineMs: nil, skip: []))
             apply(events)
             // ABEMA is not asked: its first route is held.
-            for mode in kept ?? [instance.service == .twitch ? .readOnly : .holdFirst] {
+            for mode in walk ?? [instance.service == .twitch ? .readOnly : .holdFirst] {
                 // What a kept route is asked replaces that it was kept.
                 if case .heldForMutation? = outcomes[scope] { outcomes[scope] = nil }
                 apply([.scopeWalk(scope: scope, mode: mode, read: read)])
@@ -141,7 +146,7 @@ public final class ViewerRoutes {
     /// Takes the route the page's account used before, without trying others,
     /// and asks the provider on it unless the user cancelled that.
     func keep(_ candidate: RouteCandidate, asks: Bool, _ show: @escaping (String) -> Void) async -> Bool {
-        kept = [.holdExact(proof: candidate.proof)] + (asks ? [.readOnly] : [])
+        walk = [.holdExact(proof: candidate.proof)] + (asks ? [.readOnly] : [])
         return await prepare(show)
     }
 

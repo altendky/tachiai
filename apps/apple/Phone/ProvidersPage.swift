@@ -3,10 +3,10 @@ import TachiaiCore
 import TachiaiHost
 
 /// The Providers page (Android's `ProviderInstancesScreen`): the provider
-/// instances, whose rows open their pages. ABEMA's page comes later (#1607).
+/// instances, whose rows open their pages.
 struct ProvidersPage: View {
     let routes: () -> Void
-    let open: (String) -> Void
+    let open: (ProviderList.Row) -> Void
 
     @Environment(\.inForeground) private var foreground
     @State private var list: ProviderList
@@ -16,7 +16,7 @@ struct ProvidersPage: View {
     @State private var heights: [String: CGFloat] = [:]
     @State private var drag: RowDrag?
 
-    init(list: ProviderList, routes: @escaping () -> Void, open: @escaping (String) -> Void) {
+    init(list: ProviderList, routes: @escaping () -> Void, open: @escaping (ProviderList.Row) -> Void) {
         _list = State(initialValue: list)
         self.routes = routes
         self.open = open
@@ -80,7 +80,7 @@ struct ProvidersPage: View {
                     label: settingsText(line: .reorderProvider(name: row.primary)).render(), index: index, count: count,
                     enabled: list.actions && count > 1, dragging: drag != nil
                 ) { list.move(row.id, by: $0) } drag: { follow($0, row.id) }
-                ProviderRow(list: list, row: row, index: index, count: count, actions: actions) { open(row.id) } delete: {
+                ProviderRow(list: list, row: row, index: index, count: count, actions: actions) { open(row) } delete: {
                     deleting = row
                     asking = true
                 }
@@ -132,7 +132,7 @@ private struct ProviderRow: View {
             Button(action: open) { ProviderRowText(row: row) }
                 .buttonStyle(.plain)
                 .accessibilityHint(row.action)
-                .disabled(!actions || !row.opens)
+                .disabled(!actions)
                 .accessibilityActions {
                     if actions, index > 0 {
                         Button(settingsText(line: .moveEarlier).render()) { list.move(row.id, by: -1) }
@@ -164,7 +164,7 @@ private struct ProviderRowText: View {
         }
         .lineLimit(2)
         .multilineTextAlignment(.leading)
-        .foregroundStyle(row.opens ? Palette.text : Palette.muted)
+        .foregroundStyle(Palette.text)
         .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
         .contentShape(Rectangle())
     }

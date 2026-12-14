@@ -60,6 +60,15 @@ final class ViewerModelTests: XCTestCase {
         XCTAssertEqual(viewer.model.panes[.a]?.action?.title, "Retry")
     }
 
+    /// ABEMA's page has more time than Twitch's requests.
+    func testAnAbemaFeedHasItsOwnTimeToLoad() {
+        let viewer = FakeViewer(a: .abemaEpisode(title: "One"), b: nil)
+        viewer.tick(after: abemaPreparationLimits().readinessMs + abemaPreparationLimits().sourceSelectionMs - 1)
+        XCTAssertEqual(viewer.model.panes[.a]?.message, "Preparing this feed…")
+        viewer.tick(after: 1)
+        XCTAssertNotEqual(viewer.model.panes[.a]?.message, "Preparing this feed…")
+    }
+
     func testPauseHoldsTheFeedsAndPlayResumesThem() {
         let viewer = FakeViewer.playingPair()
         viewer.model.playOrPause()

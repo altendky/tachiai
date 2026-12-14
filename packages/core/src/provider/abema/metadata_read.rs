@@ -38,3 +38,30 @@ pub fn abema_metadata_read_failure(
         _ => CatalogPageFailure::Temporary,
     }
 }
+
+/// The failure a read ends with, from the guest's result `category`
+/// ([`crate::abema_metadata_refusal`]): only this read's own
+/// `GUEST_<read>_HTTP_<status>` carries a status, for
+/// [`abema_metadata_read_failure`]. Every other category (another read's, a
+/// status class such as `HTTP_5XX`, a timeout) ended without one.
+#[export]
+pub fn abema_metadata_category_failure(
+    read: AbemaMetadataRead,
+    category: String,
+) -> CatalogPageFailure {
+    let name = match read {
+        AbemaMetadataRead::Series => "SERIES",
+        AbemaMetadataRead::Episode => "EPISODE",
+        AbemaMetadataRead::Slot => "SLOT",
+        AbemaMetadataRead::Schedule => "SCHEDULE",
+        AbemaMetadataRead::Search => "SEARCH",
+        AbemaMetadataRead::ReplayLengths => "REPLAY",
+    };
+    let status = category
+        .strip_prefix("GUEST_")
+        .and_then(|rest| rest.strip_prefix(name))
+        .and_then(|rest| rest.strip_prefix("_HTTP_"))
+        .filter(|status| status.len() == 3 && status.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|status| status.parse().ok());
+    abema_metadata_read_failure(read, status)
+}

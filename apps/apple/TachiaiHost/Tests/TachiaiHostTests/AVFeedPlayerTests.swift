@@ -220,8 +220,9 @@ final class AVFeedPlayerTests: XCTestCase {
             let before = try XCTUnwrap(clock())
             let began = Date()
             XCTAssertTrue(player.setQuality(video: QualityRequest(track: track), audio: QualityRequest(track: nil)))
-            try await Task.sleep(for: .milliseconds(200))
-            try await wait("playing again") { sample?.playing == true && clock() != nil }
+            try await wait("the live picture of \(track.height ?? 0) lines") {
+                sample?.playing == true && clock() != nil && player.quality?.video?.height == track.height
+            }
             let (tookMs, movedMs) = (Date().timeIntervalSince(began) * 1_000, (clock() ?? 0) - before)
             print("AVPLAYER live quality \(track.height ?? 0) after \(Int(tookMs)) ms, moved \(movedMs) ms")
             XCTAssertGreaterThan(movedMs, -1_000)

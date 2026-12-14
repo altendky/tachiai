@@ -428,7 +428,9 @@ on a saved route. The app starts new
 engines whenever it returns to the foreground, because iOS may have closed their
 sockets while it was away. When a feed fails while it plays, its route is not
 changed yet, because the app does not say yet how a request failed; a changed or
-removed route does move its feeds. This is a temporary gap.
+removed route does move its feeds. A provider's page and its account use only
+the provider's first route, where Android tries the configured ones in order and
+names the one it tries. Both are temporary gaps.
 
 Its lists of streams come from the same requests as Android's. Each request may
 be repeated once after a service error, where Android repeats one for the whole

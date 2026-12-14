@@ -156,8 +156,9 @@ public struct ProviderRoutes: Sendable {
             served.route = route
             return served
         } catch {
-            route.close()
-            throw error
+            var refused = error
+            refused.routeEnded = await route.ended()
+            throw refused
         }
     }
 

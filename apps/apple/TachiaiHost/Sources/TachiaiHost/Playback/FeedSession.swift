@@ -4,6 +4,8 @@ import TachiaiCore
 /// A feed's failure, thrown while its source is prepared.
 public struct FeedRefusal: Error, Equatable {
     public let failure: FeedFailure
+    /// Whether the end of the route it used is confirmed.
+    var routeEnded = true
 
     public init(_ failure: FeedFailure) {
         self.failure = failure
@@ -101,6 +103,8 @@ public final class MediaFeedSession: FeedSession {
     private var refusal: FeedFailure?
     private var preparation: Task<Void, Never>?
     private var media: FeedMedia?
+    /// Whether the route of a preparation that failed ended.
+    private var routeEnded = true
     private var closed = false
 
     public init(
@@ -119,7 +123,7 @@ public final class MediaFeedSession: FeedSession {
         guard closed, let preparation else { return nil }
         return Task {
             await preparation.value
-            return await media?.route?.ended() ?? true
+            return await media?.route?.ended() ?? routeEnded
         }
     }
 
@@ -129,11 +133,17 @@ public final class MediaFeedSession: FeedSession {
         preparation = Task { [weak self] in
             let resolved: Result<FeedMedia, FeedRefusal>
             do throws(FeedRefusal) { resolved = .success(try await resolve()) } catch { resolved = .failure(error) }
-            self?.resolved(resolved)
+            guard let self else {
+                // Nobody waits for it any more, and nothing else closes it.
+                if case .success(let media) = resolved { media.close() }
+                return
+            }
+            self.resolved(resolved)
         }
     }
 
     private func resolved(_ media: Result<FeedMedia, FeedRefusal>) {
+        if case .failure(let refused) = media { routeEnded = refused.routeEnded }
         guard !closed else {
             if case .success(let media) = media {
                 self.media = media

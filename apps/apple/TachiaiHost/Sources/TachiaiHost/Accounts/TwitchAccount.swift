@@ -109,7 +109,14 @@ public actor TwitchAccount {
     private var checking: Asker?
     /// That check has begun a refresh, which nothing but a Forget stops, and
     /// what gives back the background time it was begun with.
-    private var finishing = false
+    private var finishing = false {
+        didSet {
+            guard !finishing else { return }
+            afterRefresh.forEach { $0.resume() }
+            afterRefresh = []
+        }
+    }
+    private var afterRefresh: [CheckedContinuation<Void, Never>] = []
     private var giveBack: (@Sendable () async -> Void)?
     /// The request of the check under way.
     private var request: Task<TwitchAnswer, any Error>?
@@ -189,6 +196,11 @@ public actor TwitchAccount {
     /// Waits for the Forgets accepted so far, and for no check.
     func forgotten() async {
         while forgets > 0 { await withCheckedContinuation { afterForgets.append($0) } }
+    }
+
+    /// Waits for a refresh that has begun, and for nothing else.
+    func refreshed() async {
+        while finishing { await withCheckedContinuation { afterRefresh.append($0) } }
     }
 
     // MARK: The app's foreground

@@ -145,10 +145,7 @@ final class NativeRouteTests: XCTestCase {
         configuration.proxyConfigurations = [proxy]
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
-        do { _ = try await session.data(from: address) } catch let error as URLError
-            where error.code == .appTransportSecurityRequiresSecureConnection {
-            throw XCTSkip("The test process may not ask for a named host in plain HTTP")
-        }
+        _ = try await session.data(from: address)
     }
 
     @MainActor

@@ -47,7 +47,17 @@ public actor TwitchAccounts: TwitchAccess {
     /// refresh that has begun goes on.
     public func setForeground(_ value: Bool) async {
         foreground = value
-        for account in accounts.values { await account.setForeground(value) }
+        for account in accounts.values {
+            // The app may have left or returned again meanwhile.
+            guard foreground == value else { return }
+            await account.setForeground(value)
+        }
+    }
+
+    /// Waits for the refreshes that have begun: one that is cut off costs its
+    /// account.
+    public func refreshed() async {
+        for account in accounts.values { await account.refreshed() }
     }
 
     /// Only an instance with a route connects. Its exchange decides which of

@@ -114,8 +114,14 @@ public actor RouteEngineOwner {
     /// Closes every engine, so that the next use starts a new one. The app
     /// calls it as it returns to the screen, before anything new is asked for:
     /// iOS may have ended a suspended app's sockets, and an engine does not say
-    /// that it lost them. What still used one fails.
-    public func closeAll() async {
+    /// that it lost them. Where an engine is still used it first waits for
+    /// `finishing`, what must not be cut off; any other use then fails.
+    public func closeAll(after finishing: @Sendable () async -> Void = {}) async {
+        await closeIdle()
+        var used = false
+        for identity in identities.values where await identity.used { used = true }
+        guard used else { return }
+        await finishing()
         for identity in identities.values { await identity.closeAll() }
     }
 
@@ -211,6 +217,8 @@ private actor RouteIdentity {
     func closeIdle() {
         if let held, held.leases == 0, !held.unconfirmed { retire() }
     }
+
+    var used: Bool { held.map { !$0.unconfirmed } ?? false }
 
     /// An engine closes the uses it has left.
     func closeAll() {

@@ -57,7 +57,12 @@ struct StreamsScreen: View {
         // The accounts first: a request made while the app is away is refused.
         .task(id: scenePhase == .background) {
             let here = scenePhase != .background
-            if here { await Self.engines.closeAll() }
+            if here {
+                let accounts = Self.providers.accounts
+                await Self.engines.closeAll { await accounts.refreshed() }
+                // The app may have left again meanwhile.
+                guard !Task.isCancelled else { return }
+            }
             await Self.providers.accounts.setForeground(here)
             if !here { await Self.engines.closeIdle() }
             if !Task.isCancelled { foreground = here }
@@ -94,7 +99,7 @@ struct StreamsScreen: View {
         returned = playbackNoticeText(notice: .checkingConnections).render()
         checking = Task {
             let ready = await routes.prepare { returned = $0 }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return routes.stop() }
             checking = nil
             if ready { open(viewing) }
         }

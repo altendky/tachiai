@@ -106,7 +106,8 @@ public final class ViewerRoutes {
             }
         }
         status = nil
-        return !Task.isCancelled && !stopped
+        if Task.isCancelled { stop() }
+        return !stopped
     }
 
     // MARK: Playback
@@ -226,6 +227,7 @@ public final class ViewerRoutes {
     /// What an instance's requests use from now on: the route it is tried on,
     /// or plays on.
     private func choose() {
+        guard !stopped else { return }
         for instance in instances {
             let owner = running?.owners.first { $0.instanceId == instance.id }?.candidate
             routes.choose(trying[instance.id] ?? owner ?? found(instance.id), for: instance.id)
@@ -292,6 +294,7 @@ public final class ViewerRoutes {
     }
 
     private func attempt(_ scope: Int64, _ number: Int64, _ instance: String, _ candidate: RouteCandidate) async {
+        guard !stopped else { return }
         trying[instance] = candidate
         choose()
         let outcome = Task.isCancelled

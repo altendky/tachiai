@@ -83,6 +83,20 @@ final class RouteEngineOwnerTests: XCTestCase {
         await eventually { bridge.take().contains("end 2") }
     }
 
+    /// A use that must not be cut off keeps its engine until it ended.
+    func testReturningToTheAppWaitsForWhatMustFinish() async throws {
+        let owner = owner(idle: .seconds(60))
+        let route = try route(TestRoute.wireGuard())
+        let refresh = try await owner.open(route, for: .twitchCatalog)
+        await owner.closeAll { [bridge] in
+            XCTAssertEqual(bridge.take(), ["start 1", "listen 1"])
+            try? await refresh.close()
+        }
+        XCTAssertEqual(bridge.take(), ["close 1", "end 1"])
+        // Without a use there is nothing to wait for.
+        await owner.closeAll { XCTFail("It waited") }
+    }
+
     func testAClosedRouteIsNotUsedAgain() async throws {
         let open = try await owner().open(try route(TestRoute.socks5), for: .playback)
         XCTAssertTrue(open.isOpen)

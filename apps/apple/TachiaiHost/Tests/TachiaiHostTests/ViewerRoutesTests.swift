@@ -179,16 +179,35 @@ final class ViewerRoutesTests: XCTestCase {
         XCTAssertEqual(bridge.take(), ["listen socks5", "close socks5"])
     }
 
+    /// Whenever it is cancelled: while a route is tried, and between two
+    /// providers once one was found.
     func testACancelledSearchEndsAndLeavesNoChoice() async throws {
-        try await choose([try await save(TestRoute.socks5, as: "Tokyo"), .system])
+        try await choose([try await save(TestRoute.socks5, as: "Tokyo"), try await save(TestRoute.http, as: "Osaka")])
         provider.answer(Self.down, on: "Tokyo")
-        let viewer = viewer()
-        let search = Task { await viewer.prepare { _ in } }
-        search.cancel()
-        let ready = await search.value
-        XCTAssertFalse(ready)
-        let first = await routes.claim(instance).check()
-        XCTAssertEqual(first?.name, .imported(title: "Tokyo"))
+        let stream = ChosenStream.twitch(title: "One", replay: true)
+        let streams = ChosenStreams(
+            a: ChosenStream(instance: instance, provider: stream.provider, title: stream.title, feed: stream.feed),
+            b: ChosenStream(instance: "another", provider: stream.provider, title: stream.title, feed: stream.feed))!
+        var wait = 0, ready = false, cancelled = 0
+        while !ready {
+            let found = Gate()
+            let viewer = ViewerRoutes(streams, routes: routes, nowMs: { 0 }, log: { _ in }) { [routes, provider] instance in
+                guard let candidate = await routes!.claim(instance).check() else { return .requiresMutation }
+                let outcome = provider.ask(candidate.name.label)
+                if outcome == .admitted { found.open() }
+                return outcome
+            }
+            let search = Task { await viewer.prepare { _ in } }
+            await found.wait()
+            for _ in 0..<wait { await Task.yield() }
+            search.cancel()
+            ready = await search.value
+            if ready { viewer.stop() } else { cancelled += 1 }
+            let left = await routes.claim(instance).check()
+            XCTAssertEqual(left?.name, .imported(title: "Tokyo"), "cancelled after \(wait)")
+            wait += 1 + wait / 8
+        }
+        XCTAssertGreaterThan(cancelled, 0)
     }
 }
 

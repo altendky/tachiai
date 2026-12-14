@@ -121,8 +121,10 @@ final class ProviderPageTests: XCTestCase {
         let server = FakeAccountServer()
         _ = await open(server)
         await connect()
+        // Twitch is not well while the page looks for a route, so it checks again.
+        await server.next(.validate, .status(500))
         await server.next(.validate, .heldBefore)
-        let before = await server.count(.validate)
+        let before = await server.count(.validate) + 1
         page.leave()
         await page.enter()
         await eventually { await server.holds == 1 }
@@ -148,13 +150,35 @@ final class ProviderPageTests: XCTestCase {
         XCTAssertNil(page.account.progressLine)
     }
 
+    /// Twitch does not answer while the page looks for a route.
+    func testLeavingEndsTheSearchForARoute() async {
+        let server = FakeAccountServer()
+        _ = await open(server)
+        await connect()
+        page.leave()
+        await server.next(.validate, .heldBefore)
+        let page = page!
+        let entering = Task { await page.enter() }
+        await eventually { await server.holds == 1 }
+        XCTAssertNil(page.streams)
+        XCTAssertFalse(page.accountRead)
+        XCTAssertFalse(page.accountEnabled)
+        page.leave()
+        await entering.value
+        XCTAssertNil(page.streams)
+        await page.enter()
+        await settle()
+        XCTAssertEqual(page.account.status, twitchAccountStatusText(status: .connected).render())
+    }
+
     /// The first check after a launch: no earlier one says what is allowed.
     func testCancellingTheFirstCheckAfterALaunchSendsNoOther() async {
         let server = FakeAccountServer()
         _ = await open(server)
         await connect()
         page.closed()
-        let before = await server.count(.validate)
+        let before = await server.count(.validate) + 1
+        await server.next(.validate, .status(500))
         await server.next(.validate, .heldBefore)
         _ = await open(server, settles: false)
         await eventually { await server.holds == 1 }

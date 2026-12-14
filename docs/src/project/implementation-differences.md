@@ -459,9 +459,31 @@ leaves it out.
 The buffer of one feed is Android's 256 MB, or a quarter of the memory iOS
 still grants the app if that is less. When iOS warns of low memory, the oldest
 half goes and the limit halves, both to no less than 32 MiB; the limit doubles
-again with every 5 minutes without another warning. A playlist that asks for a key, or names
-an address the gateway cannot replace, ends the feed. A replay is still given to
-AVPlayer directly, so the core admits only its first address.
+again with every 5 minutes without another warning.
+
+The gateway writes each playlist anew for AVPlayer, with the tags and attributes
+the core knows and with its own addresses only (`hls_replace_references`).
+Comments, unknown tags and date ranges are left out. An advertisement in the
+stream is among its segments and plays as delivered. A Twitch playlist that asks
+for a key ends the feed, and so does any that uses byte ranges, variables or
+partial segments. Separate sound or subtitles are one more playlist of the
+gateway, without rewind history. Beside separate sound or another picture, the
+variants have none either, since the sound would not reach as far back.
+
+An advertisement that the player would have to load itself (an interstitial:
+`#EXT-X-DATERANGE` with `X-ASSET-URI`, `X-ASSET-LIST` or Apple's interstitial
+or preload class) also ends a feed that goes through the gateway. The gateway does not
+serve it, and leaving it out would remove it. The viewer then says "This
+prototype cannot play the media format or provider configuration." and offers no
+Retry for that feed. On Android the same stream plays on without the
+interstitial: Media3 only loads one through its `HlsInterstitialsAdsLoader`,
+which the app does not use. No stream with interstitials has been seen yet.
+
+The gateway can serve a replay too, of which it
+keeps nothing ([#1623](https://github.com/altendky/tachiai/issues/1623)), but a
+Twitch replay is still given to AVPlayer directly, so the core admits only its
+first address: the media hosts the core admits do not cover every replay yet
+([#1658](https://github.com/altendky/tachiai/issues/1658)).
 
 Losing the device's audio is an audio session
 interruption, where Android loses audio focus. AirPlay takes the whole screen,
@@ -910,7 +932,16 @@ differ:
   HTTP 503."), as the browser's ABEMA frame already did (user decision on
   2026-12-08, [#1348](https://github.com/altendky/tachiai/issues/1348)).
   Before, Android and the browser's Twitch player reported the player
-  failure there too. Android's players take
+  failure there too. A live channel's 404, on a playlist or a segment, says
+  "The stream could not be found. A live channel may be offline. HTTP 404."
+  on Android and the iPhone (`live_stream_missing`, user decision on
+  2026-12-13, [#1639](https://github.com/altendky/tachiai/issues/1639)), as
+  ABEMA's does in the browser and the desktop app. There Twitch's still says
+  that the video player could not continue, which the decision does not cover.
+  Recovery takes it as the player failure it was before
+  (`PlayerFailureCategory::LiveStreamMissing`). A replay's 404 keeps the player
+  failure's text on Android; a Twitch replay on the iPhone shows AVPlayer's own
+  failure. Android's players take
   the rule as Media3's load error policy (`CoreMediaRetryPolicy`), which
   ends the feed itself rather than when a renderer runs out of data. The
   browser's request plugins (ABEMA's policy and Twitch's transport) retry

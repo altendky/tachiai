@@ -320,10 +320,11 @@ functions! {
     hls_playlist_admission(text);
     hls_playlist_references(text);
     hls_replace_references(text, addresses);
-    live_gateway_playlist(text);
+    hls_key_bytes();
+    live_gateway_playlist(text, keys);
     live_gateway_listing(input);
     live_gateway_retry_ms(request, failure, failed_attempts);
-    live_gateway_feed_failure(failure);
+    live_gateway_feed_failure(request, failure, live);
     live_gateway_speed_add(speed, bytes, elapsed_ms, now_ms);
     live_gateway_peak_bit_rate(input);
     quality_track_of_format(format);
@@ -448,6 +449,7 @@ functions! {
     playback_health_journal_decode(text) -> Result;
     media_retry_delay_ms(request, outcome, failed_attempts);
     media_retry_gave_up_reason(outcome);
+    live_stream_missing(outcome, live);
     media_retry_table();
     media_response_admission(check);
     media_attempt_outcome(failure, http_status, bytes_loaded);
@@ -1036,6 +1038,9 @@ functions! {
     twitch_playback_resource_valid(kind, resource);
     reveal_twitch_playback_uri(kind, resource, body);
     twitch_media_admitted(kind, url);
+    twitch_media_possible(url);
+    twitch_replay_media_admitted(url, places);
+    twitch_replay_places(places, playlist_url, text);
     twitch_live_target_offset_ms();
     twitch_low_latency_playlist(text);
     twitch_manifest_rejection(status, body);

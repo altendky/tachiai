@@ -80,8 +80,7 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
     }
 
     public var failure: FeedFailure? {
-        if stopped == nil, !closed, let refused = gateway?.failure { stopped = refused }
-        if stopped == nil, !closed, item.status == .failed || player.status == .failed {
+        if stopped == nil, !closed, gateway?.failure != nil || item.status == .failed || player.status == .failed {
             fail(Self.errors((item.error ?? player.error) as NSError?))
         }
         return stopped
@@ -99,8 +98,14 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
         return found
     }
 
+    /// The gateway knows why AVPlayer got no answer, which only says that it
+    /// got none.
     private func fail(_ errors: [AvPlayerError]) {
         guard !closed, stopped == nil else { return }
+        if let refused = gateway?.failure {
+            stopped = refused
+            return
+        }
         let failed = avPlayerFailure(errors: errors, reading: raw)
         stopped = .reason(
             providerMediaFailureReason(event: failed.event, httpStatus: failed.httpStatus), httpStatus: failed.httpStatus,
@@ -354,7 +359,7 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
                         liveOffsetMs: sample?.liveOffsetMs, durationMs: sample?.durationMs, positionMs: sample?.positionMs))
                 guard usable else { return }
                 if item.preferredPeakBitRate != peak { item.preferredPeakBitRate = peak }
-                resumeWhenStale()
+                if kind == .live { resumeWhenStale() }
             }
         }
     }

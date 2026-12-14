@@ -1,5 +1,8 @@
 #if canImport(Network)
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Network
 import TachiaiCore
 @testable import TachiaiHost
@@ -33,8 +36,11 @@ final class GatewayUpstreamTests: XCTestCase {
                     let path = data.flatMap { String(decoding: $0, as: UTF8.self).split(separator: " ").dropFirst().first }
                     guard let path = path.map(String.init), let answer = answers[path] else { return link.cancel() }
                     lock.withLock { paths.append(path) }
-                    link.send(content: Data(answer.text.utf8), completion: .contentProcessed { _ in
-                        if answer.closes { link.cancel() }
+                    link.send(content: Data(answer.text.utf8), completion: .contentProcessed { [self] _ in
+                        guard answer.closes else { return }
+                        // URLSession may drop bytes that a break follows at once.
+                        guard path == "/cut" else { return link.cancel() }
+                        queue.asyncAfter(deadline: .now() + 1) { link.cancel() }
                     })
                 }
             }
@@ -69,14 +75,14 @@ final class GatewayUpstreamTests: XCTestCase {
         limits.stallMs = waitMs ?? limits.stallMs
         limits.manifestBytes = 100
         limits.responseBytes = 200
-        return GatewayUpstream(queue: queue, limits: limits) { $0.host == "127.0.0.1" }
+        return GatewayUpstream(queue: queue, limits: limits) { address, _ in address.host == "127.0.0.1" }
     }
 
-    private func get(_ upstream: GatewayUpstream, _ address: URL, manifest: Bool = false) async -> Outcome {
+    private func get(_ upstream: GatewayUpstream, _ address: URL, as request: GatewayRequest = .segment) async -> Outcome {
         await withCheckedContinuation { ended in
             queue.async {
                 var body = Data()
-                _ = upstream.get(address, manifest: manifest) { body.append($0) } done: {
+                _ = upstream.get(address, as: request) { body.append($0) } done: {
                     ended.resume(returning: Outcome(body: String(decoding: body, as: UTF8.self), failure: $0))
                 }
             }
@@ -114,7 +120,7 @@ final class GatewayUpstreamTests: XCTestCase {
             let before = provider.asked.count
             let began = Date()
             let silent = path.hasPrefix("s")
-            let outcome = await get(silent ? impatient : patient, base.appending(path: path), manifest: manifest)
+            let outcome = await get(silent ? impatient : patient, base.appending(path: path), as: manifest ? .playlist : .segment)
             XCTAssertEqual(outcome.failure, failure, path)
             if let body { XCTAssertEqual(outcome.body, body, path) }
             XCTAssertLessThan(outcome.body.count, 151, path)
@@ -128,24 +134,59 @@ final class GatewayUpstreamTests: XCTestCase {
     }
 
     /// What arrived within the same millisecond counts with the next transfer,
-    /// as in Media3's bandwidth meter.
+    /// as in Media3's bandwidth meter, or with one that ended in it.
     func testBytesOfAnInstantTransferAreKept() async throws {
         let provider = try Provider(["/": ("HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\n\r\nten bytes.", true)])
         let base = await provider.start().appending(path: "/")
         defer { provider.stop() }
         nonisolated(unsafe) var nowMs: Int64 = 5
-        let upstream = GatewayUpstream(queue: queue, clock: { nowMs }) { _ in true }
-        for step in [0, 0, 3] as [Int64] {
+        let upstream = GatewayUpstream(queue: queue, clock: { nowMs }) { _, _ in true }
+        for step in [0, 0, 3, 0] as [Int64] {
             let failure: LiveGatewayFailure? = await withCheckedContinuation { ended in
                 queue.async {
-                    _ = upstream.get(base, manifest: false, measured: true) { _ in nowMs += step } done: { ended.resume(returning: $0) }
+                    _ = upstream.get(base, as: .segment, measured: true) { _ in nowMs += step } done: { ended.resume(returning: $0) }
                 }
             }
             XCTAssertNil(failure)
         }
         let speed = queue.sync { upstream.speed }
-        XCTAssertEqual(speed.transfers.map(\.bytes), [30])
+        XCTAssertEqual(speed.transfers.map(\.bytes), [40])
         XCTAssertEqual(speed.transfers.map(\.elapsedMs), [3])
+        queue.sync { upstream.close() }
+    }
+
+    /// Stands in for a route: it answers every request of its session.
+    private final class Route: URLProtocol {
+        private static let lock = NSLock()
+        nonisolated(unsafe) private static var asked: [String] = []
+        static var paths: [String] { lock.withLock { asked } }
+
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            Self.lock.withLock { Self.asked.append(request.url!.path) }
+            let answer = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:])!
+            client?.urlProtocol(self, didReceive: answer, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data("routed".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        override func stopLoading() {}
+    }
+
+    func testEveryRequestTakesTheRouteItIsGiven() async {
+        let upstream = GatewayUpstream(queue: queue, configure: { $0.protocolClasses = [Route.self] }) { _, _ in true }
+        for request in [GatewayRequest.playlist, .segment, .key] {
+            let body: String = await withCheckedContinuation { ended in
+                queue.async {
+                    var body = Data()
+                    _ = upstream.get(URL(string: "https://provider.invalid/\(request)")!, as: request) { body.append($0) } done: {
+                        ended.resume(returning: $0 == nil ? String(decoding: body, as: UTF8.self) : "")
+                    }
+                }
+            }
+            XCTAssertEqual(body, "routed")
+        }
+        XCTAssertEqual(Route.paths, ["/playlist", "/segment", "/key"])
         queue.sync { upstream.close() }
     }
 
@@ -165,9 +206,9 @@ final class GatewayUpstreamTests: XCTestCase {
         let called = NSLock()
         nonisolated(unsafe) var calls = 0
         queue.sync {
-            _ = upstream.get(base.appending(path: "silent"), manifest: false) { _ in } done: { _ in called.withLock { calls += 1 } }
+            _ = upstream.get(base.appending(path: "silent"), as: .segment) { _ in } done: { _ in called.withLock { calls += 1 } }
             upstream.close()
-            let task = upstream.get(base.appending(path: "silent"), manifest: false) { _ in } done: { _ in called.withLock { calls += 1 } }
+            let task = upstream.get(base.appending(path: "silent"), as: .segment) { _ in } done: { _ in called.withLock { calls += 1 } }
             XCTAssertNil(task)
             upstream.close()
         }

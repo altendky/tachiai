@@ -15,6 +15,8 @@ import net.fstab.tachiai.core.twitchPlaybackAccessRequest
 import net.fstab.tachiai.core.twitchManifestRejection
 import net.fstab.tachiai.core.twitchMediaAdmitted
 import net.fstab.tachiai.core.twitchPlaybackResourceValid
+import net.fstab.tachiai.core.twitchReplayMediaAdmitted
+import net.fstab.tachiai.core.twitchReplayPlaces
 import net.fstab.tachiai.platform.net.AccessProbeEndpoint
 import net.fstab.tachiai.platform.net.AccessProbeHttp
 
@@ -81,13 +83,31 @@ internal fun resolveTwitchPlayback(http: AccessProbeHttp, kind: TwitchAccessCase
     }
 }
 
-// The shared core's media admission (#1372): the ttvnw.net and twitchcdn.net
-// families over https without user information, fragment or a port but 443,
-// and the observed replay CDN only for a replay. Text the core cannot read
-// (an unpaired surrogate) is refused.
-internal fun allowedTwitchMediaUri(uri: URI, observedReplayCdn: Boolean = false): Boolean = try {
-    twitchMediaAdmitted(if (observedReplayCdn) TwitchPlaybackKind.REPLAY else TwitchPlaybackKind.LIVE, uri.toString())
+// The shared core's media admission (#1372) for a live feed: the ttvnw.net
+// and twitchcdn.net families over https without user information, fragment or
+// a port but 443. Text the core cannot read (an unpaired surrogate) is refused.
+internal fun allowedTwitchMediaUri(uri: URI): Boolean = try {
+    twitchMediaAdmitted(TwitchPlaybackKind.LIVE, uri.toString())
 } catch (_: CharacterCodingException) { false }
+
+// What one feed's player may request: a live feed the rule above; a replay
+// also the storage directories its own playlists named (#1658), so each
+// playlist's text must be read here before the player loads what it names.
+// One for each player, never shared; its loader threads call it.
+internal class TwitchMediaScope(private val replay: Boolean) {
+    private var places = emptyList<String>()
+
+    @Synchronized fun admits(uri: URI): Boolean = if (!replay) allowedTwitchMediaUri(uri) else try {
+        twitchReplayMediaAdmitted(uri.toString(), places)
+    } catch (_: CharacterCodingException) { false }
+
+    @Synchronized fun read(playlist: String, text: String) {
+        if (!replay) return
+        places = try { twitchReplayPlaces(places, playlist, text) } catch (_: CharacterCodingException) { return }
+    }
+
+    override fun toString() = "TwitchMediaScope(redacted)"
+}
 
 // The shared core's reading of a refused manifest (#1372), for diagnostics.
 internal fun parseTwitchManifestRejection(status: Int, body: String): TwitchManifestRejection = try {

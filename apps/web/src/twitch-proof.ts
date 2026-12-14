@@ -23,11 +23,28 @@ const record = (value: unknown): Record<string, unknown> => {
 type TwitchCore = typeof import('../../../build/core/web/tachiai_core_web.js');
 // The shared core's media admission (#1372), as Android's: the ttvnw.net and
 // twitchcdn.net families over https without user information, fragment or a
-// port but 443, and the one observed replay distribution only for a replay.
-// The binding would replace a lone surrogate, so such text is refused here.
-export type TwitchMediaCore = Pick<TwitchCore, 'twitchMediaAdmitted' | 'twitchApiRequestAdmitted'>;
+// port but 443. The binding would replace a lone surrogate, so such text is
+// refused here.
+export type TwitchMediaCore = Pick<TwitchCore, 'twitchMediaAdmitted' | 'twitchReplayMediaAdmitted' | 'twitchReplayPlaces' |
+  'twitchApiRequestAdmitted'>;
 export function allowedTwitchMedia(core: TwitchMediaCore, raw: string, replay: boolean): boolean {
   try { return wellFormed(raw) && core.twitchMediaAdmitted(replay ? 'replay' : 'live', raw); } catch { return false; }
+}
+
+// What one feed may request: a live feed the rule above; a replay also the
+// storage directories its own playlists named (#1658), so each playlist's
+// text must be read here before the player loads what it names. One for each
+// feed and player, never shared.
+export class TwitchMediaScope {
+  private places: string[] = [];
+  constructor(private readonly core: TwitchMediaCore, private readonly replay: boolean) {}
+  admits(raw: string): boolean {
+    if (!this.replay) return allowedTwitchMedia(this.core, raw, false);
+    try { return wellFormed(raw) && this.core.twitchReplayMediaAdmitted(raw, this.places); } catch { return false; }
+  }
+  read(playlist: string, text: string): void {
+    if (this.replay && wellFormed(playlist)) this.places = this.core.twitchReplayPlaces(this.places, playlist, text);
+  }
 }
 
 // For a diagnostic page without the core already loaded.

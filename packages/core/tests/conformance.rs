@@ -494,6 +494,7 @@ functions! {
     transport_error_record(kind);
     url_error_kind(code);
     url_session_call_phase(times);
+    url_session_connect_status(code, times);
     transport_record_evidence(record);
     route_connect_answer(status);
     routed_request_failure(input);
@@ -593,6 +594,7 @@ functions! {
     cleanup_recovery_policy();
     // Settings screens (#1317).
     route_settings_text(line);
+    route_settings_platform_text(line, platform);
     route_display_name(choice, saved_name);
     settings_text(line);
     // Timing (#991 phase 3).

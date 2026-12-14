@@ -191,6 +191,20 @@ pub fn url_session_call_phase(times: UrlSessionTimes) -> RoutedCallPhase {
     }
 }
 
+/// What the route's local proxy answered a `URLSession` request's `CONNECT`
+/// with. `URLSession` names no status: it reports every refusal as a lost
+/// connection, also that of a host the route is not for, which the host's own
+/// purposes prevent. So one that was lost while it waited for that answer
+/// counts as a failed dial (502), and any other failure as no answer.
+#[export]
+pub fn url_session_connect_status(code: i64, times: UrlSessionTimes) -> Option<i32> {
+    const NETWORK_CONNECTION_LOST: i64 = -1005;
+    (code == NETWORK_CONNECTION_LOST
+        && times.tunnelled
+        && url_session_call_phase(times) == RoutedCallPhase::Connect)
+        .then_some(502)
+}
+
 /// Where a routed request had got to, as its call's events reported it
 /// (Android's `RoutedHttpsCallPhase`).
 #[export]

@@ -106,3 +106,12 @@ final class FakeRouteBridge: RouteBridge, @unchecked Sendable {
         func close() throws { try bridge.step("close", "close \(name)") }
     }
 }
+
+/// Lets who waits pass once it is open.
+final class Gate: Sendable {
+    private let stream: AsyncStream<Void>
+    private let continuation: AsyncStream<Void>.Continuation
+    init() { (stream, continuation) = AsyncStream.makeStream() }
+    func open() { continuation.finish() }
+    func wait() async { for await _ in stream {} }
+}

@@ -10,37 +10,49 @@ struct Viewing {
     let open: @MainActor (ChosenStream, _ asksStart: Bool) -> any FeedSession
     /// Where a replay's seek previews come from, if it has any.
     var previews: (ChosenStream) -> (any ScrubPreviewSource)? = { _ in nil }
+    /// What tries the providers' routes before the viewer opens and moves its
+    /// feeds between them; nil where no provider is asked.
+    var routes: ViewerRoutes?
+    private let start = ContinuousClock.now
 
     /// The streams chosen on the streams screen.
-    static func chosen(_ streams: ChosenStreams, access: any TwitchAccess) -> Viewing {
+    static func chosen(_ streams: ChosenStreams, access: TwitchAccounts, routes: ProviderRoutes) -> Viewing {
         #if DEBUG
         if let path = testAccounts { return playing(path, for: streams) }
         #endif
-        return twitch(streams, access: access)
+        return twitch(streams, access: access, routes: routes)
     }
 
-    /// Twitch streams, with the tokens of the accounts connected in Providers.
-    static func twitch(_ streams: ChosenStreams, access: any TwitchAccess) -> Viewing {
-        let twitch = TwitchPlayback(access: access, exchange: TwitchConnection())
+    /// Twitch streams, with the tokens of the accounts connected in Providers
+    /// and every request on the provider's route.
+    static func twitch(_ streams: ChosenStreams, access: TwitchAccounts, routes: ProviderRoutes) -> Viewing {
+        let twitch = TwitchPlayback(access: access, exchange: { RoutedTwitch($0, routes: routes) })
         let joint = JointStart()
-        return Viewing(
+        var viewing = Viewing(
             streams: streams,
             open: { stream, asksStart in
                 MediaFeedSession(
                     resolve: { () async throws(FeedRefusal) in
-                        try await twitch.media(for: stream, asksStart: asksStart).throughGateway()
+                        try await routes.playback(stream.instance, service: stream.service) { () async throws(FeedRefusal) in
+                            try await twitch.media(for: stream, asksStart: asksStart)
+                        }
                     },
                     authorized: { await twitch.connected(stream) }, makePlayer: { AVFeedPlayer($0, joint: joint) })
-            }, previews: { TwitchScrubPreviews($0, exchange: TwitchConnection(), files: PublicDownloads()) })
+            }, previews: {
+                TwitchScrubPreviews(
+                    $0, exchange: RoutedTwitch($0.instance, routes: routes), files: RoutedFiles($0.instance, routes: routes))
+            })
+        viewing.routes = ViewerRoutes(streams, routes: routes, nowMs: viewing.clock) { await access.startup($0) }
+        return viewing
     }
+
+    private var clock: () -> Int64 { { [start] in Int64((ContinuousClock.now - start) / .milliseconds(1)) } }
 
     /// Its viewer, which ends by giving `finished` the line the streams screen
     /// shows. `memory` keeps the pair's offset and the replays' positions.
     func viewer(memory: any ViewingMemory, finished: @escaping (String?) -> Void) -> ViewerModel {
-        let start = ContinuousClock.now
-        let clock: () -> Int64 = { Int64((ContinuousClock.now - start) / .milliseconds(1)) }
         let model = ViewerModel(
-            Watch(streams, audio: DeviceAudio(), memory: memory, nowMs: clock, open: open), turns: Orientation.turns,
+            Watch(streams, audio: DeviceAudio(), memory: memory, routes: routes, nowMs: clock, open: open), turns: Orientation.turns,
             previews: ScrubPreviewLoader(streams.previews(previews), decode: { ScrubSheetImage($0, largest: $1) }), nowMs: clock)
         model.finished = finished
         return model

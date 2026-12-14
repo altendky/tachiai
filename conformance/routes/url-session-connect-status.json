@@ -1,0 +1,118 @@
+{
+  "function": "url_session_connect_status",
+  "description": "What the route's proxy answered CONNECT with, as far as URLSession tells: a connection lost while waiting for it was a failed dial.",
+  "cases": [
+    {
+      "name": "refused while waiting for the proxy's answer",
+      "input": {
+        "code": -1005,
+        "times": {
+          "domainLookup": false,
+          "connect": true,
+          "secureConnection": false,
+          "request": false,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": true
+        }
+      },
+      "expected": 502
+    },
+    {
+      "name": "refused, with the request reported as started",
+      "input": {
+        "code": -1005,
+        "times": {
+          "domainLookup": false,
+          "connect": true,
+          "secureConnection": false,
+          "request": true,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": true
+        }
+      },
+      "expected": 502
+    },
+    {
+      "name": "the proxy never answered",
+      "input": {
+        "code": -1001,
+        "times": {
+          "domainLookup": false,
+          "connect": true,
+          "secureConnection": false,
+          "request": false,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "lost after the tunnel opened",
+      "input": {
+        "code": -1005,
+        "times": {
+          "domainLookup": false,
+          "connect": true,
+          "secureConnection": true,
+          "request": true,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "lost on a tunnel used before",
+      "input": {
+        "code": -1005,
+        "times": {
+          "domainLookup": false,
+          "connect": false,
+          "secureConnection": false,
+          "request": true,
+          "response": false,
+          "reusedConnection": true,
+          "tunnelled": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "lost during the answer",
+      "input": {
+        "code": -1005,
+        "times": {
+          "domainLookup": false,
+          "connect": true,
+          "secureConnection": false,
+          "request": true,
+          "response": true,
+          "reusedConnection": false,
+          "tunnelled": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "lost without a route",
+      "input": {
+        "code": -1005,
+        "times": {
+          "domainLookup": false,
+          "connect": true,
+          "secureConnection": false,
+          "request": false,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": false
+        }
+      },
+      "expected": null
+    }
+  ]
+}

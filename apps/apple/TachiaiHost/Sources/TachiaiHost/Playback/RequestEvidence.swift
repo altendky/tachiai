@@ -46,26 +46,25 @@ public struct RequestEvidence: Equatable, Sendable {
 extension TransportRecord {
     /// A request's failure with `error`, an `NSURLErrorDomain` code, as the
     /// core classifies it. `metrics` are the request's, if they arrived.
-    /// `usingProxy`: it went through its route's local proxy, which answered
-    /// its `CONNECT` with `connectStatus`, if that is known.
+    /// `usingProxy`: it went through its route's local proxy.
     init(
         urlError code: Int, metrics: URLSessionTaskMetrics?, bodyReadStarted: Bool, usingProxy: Bool = false,
-        connectStatus: Int32? = nil, routeActive: Bool? = true, localCancellation: Bool = false
+        routeActive: Bool? = true, localCancellation: Bool = false
     ) {
-        let last = metrics?.transactionMetrics.last
-        let phase: RoutedCallPhase = last.map { last in
-            urlSessionCallPhase(
-                times: UrlSessionTimes(
-                    domainLookup: last.domainLookupStartDate != nil, connect: last.connectStartDate != nil,
-                    secureConnection: last.secureConnectionStartDate != nil, request: last.requestStartDate != nil,
-                    response: last.responseStartDate != nil, reusedConnection: last.isReusedConnection,
-                    tunnelled: usingProxy && last.request.url?.scheme == "https"))
-        } ?? .notStarted
+        let times = metrics?.transactionMetrics.last.map { last in
+            UrlSessionTimes(
+                domainLookup: last.domainLookupStartDate != nil, connect: last.connectStartDate != nil,
+                secureConnection: last.secureConnectionStartDate != nil, request: last.requestStartDate != nil,
+                response: last.responseStartDate != nil, reusedConnection: last.isReusedConnection,
+                tunnelled: usingProxy && last.request.url?.scheme == "https")
+        }
         self = routedRequestFailure(
             input: RoutedFailureInput(
-                error: urlErrorKind(code: Int64(code)), carried: nil, connectStatus: connectStatus,
+                error: urlErrorKind(code: Int64(code)), carried: nil,
+                connectStatus: times.flatMap { urlSessionConnectStatus(code: Int64(code), times: $0) },
                 localCancellation: localCancellation, routeActive: routeActive, setupExpired: false, usingProxy: usingProxy,
-                phaseAvailable: last != nil, callPhase: phase, bodyReadStarted: bodyReadStarted)
+                phaseAvailable: times != nil, callPhase: times.map { urlSessionCallPhase(times: $0) } ?? .notStarted,
+                bodyReadStarted: bodyReadStarted)
         ).record
     }
 }

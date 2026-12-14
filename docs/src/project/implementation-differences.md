@@ -429,7 +429,9 @@ engines whenever it returns to the foreground, because iOS may have closed their
 sockets while it was away. As on Android,
 a feed moves to the provider's next route once its automatic attempts on the
 first are used up and its requests' evidence says that the route was
-unavailable. A provider's page and its account use only
+unavailable. `URLSession` does not say what a route's proxy answered, so a
+connection lost while waiting for that counts as the route being unavailable
+(`url_session_connect_status`). A provider's page and its account use only
 the provider's first route, where Android tries the configured ones in order and
 names the one it tries. This is a temporary gap.
 

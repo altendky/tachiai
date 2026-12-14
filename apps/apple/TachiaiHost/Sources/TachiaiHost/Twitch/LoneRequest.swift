@@ -68,7 +68,7 @@ private func sendOnce(
 }
 
 /// Follows no redirect, and keeps how far the request got.
-private final class RequestWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class RequestWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var collected: URLSessionTaskMetrics?
     var metrics: URLSessionTaskMetrics? { lock.withLock { collected } }

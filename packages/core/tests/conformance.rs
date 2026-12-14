@@ -493,6 +493,7 @@ functions! {
     transport_error_record(kind);
     url_error_kind(code);
     url_session_call_phase(times);
+    url_session_connect_status(code, times);
     transport_record_evidence(record);
     route_connect_answer(status);
     routed_request_failure(input);

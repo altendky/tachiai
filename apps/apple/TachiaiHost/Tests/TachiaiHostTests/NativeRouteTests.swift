@@ -80,13 +80,14 @@ final class NativeRouteTests: XCTestCase {
         }
     }
 
-    /// What a request reports for each way its route fails it: all of them fail
-    /// before the provider is asked.
+    /// Each way its route fails a request: all of them fail before the provider
+    /// is asked. When the peer is to blame, the evidence says so, which lets a
+    /// feed move to the next route.
     func testEachFailureOfARoutesPeerFailsItsRequest() async throws {
         let allowed = try host
-        for (name, behaviour, target) in [
-            ("refused by the peer", PeerProxy.Behaviour.refuses, allowed), ("not the purpose's host", .refuses, "route-test.invalid"),
-            ("never answered", .keepsSilent, allowed),
+        for (name, behaviour, target, moves) in [
+            ("refused by the peer", PeerProxy.Behaviour.refuses, allowed, true),
+            ("not the purpose's host", .refuses, "route-test.invalid", false), ("never answered", .keepsSilent, allowed, true),
         ] {
             let peer = try PeerProxy(.http, behaviour)
             let port = try await peer.start()
@@ -97,12 +98,16 @@ final class NativeRouteTests: XCTestCase {
             configuration.timeoutIntervalForRequest = 5
             let session = URLSession(configuration: configuration)
             defer { session.invalidateAndCancel() }
+            let watcher = RequestWatcher()
             do {
-                _ = try await session.data(from: URL(string: "https://\(target)/")!)
+                _ = try await session.data(from: URL(string: "https://\(target)/")!, delegate: watcher)
                 XCTFail("\(name): it got an answer")
             } catch {
                 let code = try XCTUnwrap(error as? URLError, name).code.rawValue
-                print("ROUTE FAILURE \(name): \(code)")
+                let record = TransportRecord(urlError: code, metrics: watcher.metrics, bodyReadStarted: false, usingProxy: true)
+                let evidence = transportRecordEvidence(record: record)
+                print("ROUTE FAILURE \(name): \(code) \(evidence.failure) \(evidence.phase)")
+                if moves { XCTAssertTrue(routeTransportRetryable(evidence: evidence), name) }
             }
             try await open.close()
         }

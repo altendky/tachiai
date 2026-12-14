@@ -139,6 +139,7 @@ final class NativeRouteTests: XCTestCase {
 
     /// The stream is asked for in plain HTTP, since its server has no
     /// certificate for the host.
+    @MainActor
     private func ask(_ address: URL, _ proxy: ProxyConfiguration) async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.proxyConfigurations = [proxy]

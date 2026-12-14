@@ -36,8 +36,11 @@ final class GatewayUpstreamTests: XCTestCase {
                     let path = data.flatMap { String(decoding: $0, as: UTF8.self).split(separator: " ").dropFirst().first }
                     guard let path = path.map(String.init), let answer = answers[path] else { return link.cancel() }
                     lock.withLock { paths.append(path) }
-                    link.send(content: Data(answer.text.utf8), completion: .contentProcessed { _ in
-                        if answer.closes { link.cancel() }
+                    link.send(content: Data(answer.text.utf8), completion: .contentProcessed { [self] _ in
+                        guard answer.closes else { return }
+                        // URLSession may drop bytes that a break follows at once.
+                        guard path == "/cut" else { return link.cancel() }
+                        queue.asyncAfter(deadline: .now() + 1) { link.cancel() }
                     })
                 }
             }

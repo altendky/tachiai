@@ -422,11 +422,8 @@ core's route engine from Watch until playback ends, where Android's startup
 scopes and playback run are separate owners. Each feed starts the route for
 itself, and the feeds share its engine. An attempt asks Twitch to validate the
 saved account and changes nothing there, as Android's read-only attempt does. A
-live feed's requests go through the app's gateway, so a feed is moved by closing
-its gateway and route and opening it again. AVPlayer makes a Twitch replay's
-requests itself until [#1658](https://github.com/altendky/tachiai/issues/1658) is
-done, and it takes no route: a replay plays on the System network and is refused
-on a saved route. The app starts new
+feed's requests go through the app's gateway, so a feed is moved by closing
+its gateway and route and opening it again. The app starts new
 engines whenever it returns to the foreground, because iOS may have closed their
 sockets while it was away. As on Android,
 a feed moves to the provider's next route once its automatic attempts on the

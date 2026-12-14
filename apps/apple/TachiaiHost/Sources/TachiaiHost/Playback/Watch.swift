@@ -466,10 +466,11 @@ public final class Watch {
         } else {
             feed.waiting.cancel()
         }
+        var decision = FeedAutoRecoveryDecision.skipped
         if waits {
             feed.recovery.cancel()
         } else {
-            _ = feed.recovery.failed(
+            decision = feed.recovery.failed(
                 failure, player: feed.session?.player == nil ? nil : feed.number, evidence: evidence,
                 live: feed.liveClock ?? (feed.stream.playback == .live), allowed: failed.automaticRecoveryAllowed,
                 restoresOffset: offset?.run.incidentRestore == true, nowMs: now)
@@ -485,14 +486,18 @@ public final class Watch {
         feed.join = nil
         waiting = nil
         transport.set(nil, for: side)
-        let closed = feed.session?.close() ?? true
-        feed.closing = feed.session?.routeClosed
+        var closed = true
+        if let session = feed.session {
+            closed = session.close()
+            feed.closing = session.routeClosed
+        }
         feed.session = nil
         if !byRoutes {
             routes?.failed(
                 side,
                 RouteFeedFailureInput(
-                    failure: failure, transport: nil, decision: .skipped, waiting: false, retryable: canRetry(side)))
+                    failure: failure, transport: evidence?.forRoutes, decision: decision, waiting: waits,
+                    retryable: canRetry(side)))
         }
         let plan = feedViewerPlan(
             input: FeedViewerInput(
@@ -589,6 +594,7 @@ public final class Watch {
             guard let feed = feeds[side], let player = feed.session?.player else { continue }
             feed.recovery.observe(
                 feed.number, player.reading, blocked: transport.busy || offset?.view?.busy == true, nowMs: now)
+            if let routes, feed.recovery.sustained(nowMs: now) { routes.sustained(side) }
         }
     }
 

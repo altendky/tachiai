@@ -2,6 +2,9 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+#if canImport(Network)
+import Network
+#endif
 import TachiaiCore
 
 /// What a gateway asks a provider for.
@@ -42,6 +45,8 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
     private(set) var speed = LiveGatewaySpeed(transfers: [])
     /// The clock of `speed`.
     private let clock: () -> Int64
+    /// The session's requests go through a route's local proxy.
+    private let usingProxy: Bool
     /// The session raises an exception when it is asked once it ended.
     private var closed = false
 
@@ -54,9 +59,14 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         self.queue = queue
         self.limits = limits
         self.admit = admit
-        super.init()
         let configuration = URLSessionConfiguration.ephemeral
         configure(configuration)
+        #if canImport(Network)
+        usingProxy = !configuration.proxyConfigurations.isEmpty
+        #else
+        usingProxy = false
+        #endif
+        super.init()
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
@@ -180,13 +190,13 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         guard let transfer = transfers.removeValue(forKey: task.taskIdentifier) else { return }
         transfer.deadline?.cancel()
         if transfer.measured, transfer.answered { measured() }
-        evidence = Self.evidence(of: transfer, error)
+        evidence = evidence(of: transfer, error)
         transfer.done(
             transfer.refusal ?? (error == nil ? nil : transfer.received > 0 ? .partialBody : .noAnswer))
         evidence = nil
     }
 
-    private static func evidence(of transfer: Transfer, _ error: (any Error)?) -> RequestEvidence? {
+    private func evidence(of transfer: Transfer, _ error: (any Error)?) -> RequestEvidence? {
         if let refusal = transfer.refusal {
             guard case .answered(let status) = refusal else { return nil }
             return RequestEvidence(httpStatus: status)
@@ -195,7 +205,8 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         return RequestEvidence(
             transport: TransportRecord(
                 urlError: (transfer.late ? .timedOut : code).rawValue, metrics: transfer.metrics,
-                bodyReadStarted: transfer.answered, localCancellation: code == .cancelled && !transfer.late),
+                bodyReadStarted: transfer.answered, usingProxy: usingProxy,
+                localCancellation: code == .cancelled && !transfer.late),
             stage: transfer.answered ? .requestRead : .requestOpen)
     }
 

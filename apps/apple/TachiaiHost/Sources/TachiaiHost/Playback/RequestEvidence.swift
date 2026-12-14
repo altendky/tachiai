@@ -36,6 +36,11 @@ public struct RequestEvidence: Equatable, Sendable {
             http: httpStatus.map { MediaHttpEvidence(stage: stage, ageMs: ageMs, status: $0) },
             player: nil, periodBoundaryAgeMs: nil)
     }
+
+    /// What tells the route engine whether the feed's route is to blame.
+    var forRoutes: RouteFeedTransport? {
+        transport.map { RouteFeedTransport(evidence: transportRecordEvidence(record: $0), ageMs: ageMs) }
+    }
 }
 
 extension TransportRecord {

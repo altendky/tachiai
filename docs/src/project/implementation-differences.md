@@ -426,9 +426,10 @@ requests itself until [#1658](https://github.com/altendky/tachiai/issues/1658) i
 done, and it takes no route: a replay plays on the System network and is refused
 on a saved route. The app starts new
 engines whenever it returns to the foreground, because iOS may have closed their
-sockets while it was away. When a feed fails while it plays, its route is not
-changed yet, because the app does not say yet how a request failed; a changed or
-removed route does move its feeds. This is a temporary gap.
+sockets while it was away. As on Android,
+a feed moves to the provider's next route once its automatic attempts on the
+first are used up and its requests' evidence says that the route was
+unavailable.
 
 Its lists of streams come from the same requests as Android's. Each request may
 be repeated once after a service error, where Android repeats one for the whole

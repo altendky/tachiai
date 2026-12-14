@@ -20,7 +20,8 @@ func sendAlone(
         throw TwitchUnanswered(
             unreached: unreached.contains(code),
             transport: TransportRecord(
-                urlError: code.rawValue, metrics: watcher.metrics, bodyReadStarted: false, localCancellation: code == .cancelled))
+                urlError: code.rawValue, metrics: watcher.metrics, bodyReadStarted: false, usingProxy: path.route != nil,
+                localCancellation: code == .cancelled))
     }
 }
 

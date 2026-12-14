@@ -118,6 +118,8 @@ public actor TwitchAccount {
     /// That check was made, and the pair's expiry leaves no later one.
     private var maintained = false
     private var maintaining = false
+    /// The connection the last check's unanswered request failed on.
+    private var transport: RouteTransportEvidence?
 
     init(
         grants: TwitchGrantStore, exchange: any TwitchOAuthExchange, clock: AccountClock, background: BackgroundTime,
@@ -243,6 +245,28 @@ public actor TwitchAccount {
         await asking { account, asker in await account.check(unauthorized: false, asker) }
     }
 
+    /// Whether Twitch answers for the account on the route its instance has
+    /// now. This asks Twitch to validate the pair and changes nothing: one that
+    /// has to be refreshed waits for its next use.
+    func startup() async -> AttemptOutcome {
+        await asking { account, asker in
+            let outcome = await account.check(unauthorized: false, refreshes: false, asker)
+            switch outcome.state {
+            case .connected: return .admitted
+            case .missing, .reconnectRequired, .unverified: return .requiresMutation
+            case .paused, .superseded:
+                return .rejected(rejection: StartupRejection(reason: .cancelled, transport: nil))
+            default:
+                return .rejected(
+                    rejection: providerStartupRejection(
+                        read: StartupRead(
+                            transport: account.transport,
+                            failure: twitchStartupReadFailure(state: outcome.state, failure: outcome.failure),
+                            httpStatusSeen: false, cleanupConfirmed: true)))
+            }
+        }
+    }
+
     /// The account as its last check left it while that still holds, else as
     /// a new one does.
     func current() async -> TwitchSessionOutcome {
@@ -301,10 +325,13 @@ public actor TwitchAccount {
     /// record between these steps: it holds the core's lock throughout. A
     /// check asked for before a Forget, whose turn comes after it was
     /// accepted, sends nothing, and neither does one nobody waits for.
-    private func check(unauthorized: Bool, _ asker: Asker) async -> TwitchSessionOutcome {
+    private func check(
+        unauthorized: Bool, refreshes: Bool = true, _ asker: Asker
+    ) async -> TwitchSessionOutcome {
         guard revision == asker.revision, !asker.gone else { return TwitchSessionOutcome(state: .superseded, failure: nil) }
         checking = asker
-        let outcome = await checked(unauthorized: unauthorized, asker)
+        transport = nil
+        let outcome = await checked(unauthorized: unauthorized, refreshes: refreshes, asker)
         checking = nil
         finishing = false
         await giveBack?()
@@ -313,11 +340,11 @@ public actor TwitchAccount {
         return outcome
     }
 
-    private func checked(unauthorized: Bool, _ asker: Asker) async -> TwitchSessionOutcome {
+    private func checked(unauthorized: Bool, refreshes: Bool, _ asker: Asker) async -> TwitchSessionOutcome {
         var check = Check(asker: asker)
         var event = TwitchUpkeepEvent.start(
             at: moment(check),
-            operation: .check(unauthorized: unauthorized, allowRefresh: true))
+            operation: .check(unauthorized: unauthorized, allowRefresh: refreshes))
         while true {
             let applied = twitchUpkeepApply(state: check.state, events: [event])
             check.state = applied.state
@@ -481,7 +508,10 @@ public actor TwitchAccount {
         let sent = Task { [exchange] in try await exchange.send(request) as TwitchAnswer }
         self.request = sent
         defer { self.request = nil }
-        return try? await sent.value
+        do { return try await sent.value } catch {
+            transport = (error as? TwitchUnanswered)?.transport
+            return nil
+        }
     }
 
     /// Hands the saved pair out, unless the time it took outlasted it.

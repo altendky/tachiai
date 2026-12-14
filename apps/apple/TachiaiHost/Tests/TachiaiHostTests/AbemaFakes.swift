@@ -5,7 +5,7 @@ import XCTest
 
 extension ProviderPages {
     convenience init(accounts: TwitchAccounts, records: RecordStore, api: any TwitchExchange, clock: AccountClock) {
-        self.init(accounts: accounts, records: records, api: api, abema: .unused, clock: clock)
+        self.init(accounts: accounts, records: records, api: { _ in api }, abema: .unused, clock: clock)
     }
 }
 

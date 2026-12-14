@@ -5,7 +5,7 @@ import XCTest
 
 final class TwitchPlaybackTests: XCTestCase {
     private func resolve(_ twitch: FakeTwitch, _ stream: ChosenStream = .twitch()) async -> Result<FeedMedia, FeedRefusal> {
-        await resolve(TwitchPlayback(access: twitch, exchange: twitch, wallMs: { 1_000_000 }), stream)
+        await resolve(TwitchPlayback(access: twitch, exchange: { _ in twitch }, wallMs: { 1_000_000 }), stream)
     }
 
     private func resolve(_ playback: TwitchPlayback, _ stream: ChosenStream = .twitch()) async -> Result<FeedMedia, FeedRefusal> {
@@ -109,7 +109,7 @@ final class TwitchPlaybackTests: XCTestCase {
 
     func testARateLimitHoldsTheAccountsNextIdentityRequest() async {
         let twitch = FakeTwitch([.answer(429, "", rateReset: "2000")])
-        let playback = TwitchPlayback(access: twitch, exchange: twitch, wallMs: { 1_000_000 })
+        let playback = TwitchPlayback(access: twitch, exchange: { _ in twitch }, wallMs: { 1_000_000 })
         let first = await resolve(playback)
         let held = await resolve(playback)
         XCTAssertEqual(reason(first), .catalogRateLimited)

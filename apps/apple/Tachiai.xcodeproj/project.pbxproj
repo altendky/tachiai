@@ -19,6 +19,9 @@
 		7A1C5E0940D3B82F96E4A721 /* metadata-runtime.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */; };
 		7A1C5E0940D3B82F96E4A723 /* metadata-runtime-initialize.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */; };
 		7A1C5E0940D3B82F96E4A725 /* native-bootstrap.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */; };
+		7A1C5E0940D3B82F96E4B003 /* Routebridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */; };
+		7A1C5E0940D3B82F96E4B004 /* Routebridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */; platformFilter = ios; };
+		7A1C5E0940D3B82F96E4B005 /* routebridge-licenses in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B002 /* routebridge-licenses */; };
 		1637A0B1C2D3E4F506172801 /* replay.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 1637A0B1C2D3E4F506172802 /* replay.mp4 */; };
 		1637A0B1C2D3E4F506172803 /* live.m3u8 in Resources */ = {isa = PBXBuildFile; fileRef = 1637A0B1C2D3E4F506172804 /* live.m3u8 */; };
 		1637A0B1C2D3E4F506172805 /* live.mpegts in Resources */ = {isa = PBXBuildFile; fileRef = 1637A0B1C2D3E4F506172806 /* live.mpegts */; };
@@ -51,6 +54,8 @@
 		7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "metadata-runtime.js"; path = "../android/app/src/main/assets/abema/metadata-runtime.js"; sourceTree = SOURCE_ROOT; };
 		7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "metadata-runtime-initialize.js"; path = "../android/app/src/main/assets/abema/metadata-runtime-initialize.js"; sourceTree = SOURCE_ROOT; };
 		7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "native-bootstrap.js"; path = "../android/app/src/main/assets/abema/native-bootstrap.js"; sourceTree = SOURCE_ROOT; };
+		7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Routebridge.xcframework; sourceTree = "<group>"; };
+		7A1C5E0940D3B82F96E4B002 /* routebridge-licenses */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "routebridge-licenses"; path = "licenses/routebridge-licenses"; sourceTree = "<group>"; };
 		1637A0B1C2D3E4F506172802 /* replay.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; name = replay.mp4; path = TestMedia/replay.mp4; sourceTree = "<group>"; };
 		1637A0B1C2D3E4F506172804 /* live.m3u8 */ = {isa = PBXFileReference; lastKnownFileType = text; name = live.m3u8; path = TestMedia/live.m3u8; sourceTree = "<group>"; };
 		1637A0B1C2D3E4F506172806 /* live.mpegts */ = {isa = PBXFileReference; lastKnownFileType = file; name = live.mpegts; path = TestMedia/live.mpegts; sourceTree = "<group>"; };
@@ -78,6 +83,11 @@
 			path = TachiaiHost/Tests/TachiaiHostTests;
 			sourceTree = "<group>";
 		};
+		7A1C5E0940D3B82F96E4B007 /* RouteBridge */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = RouteBridge;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -87,6 +97,7 @@
 			files = (
 				DC0CC888FD738DFB42EFD0A0 /* TachiaiCore in Frameworks */,
 				E456071D66F44AB38A938EE4 /* TachiaiHost in Frameworks */,
+				7A1C5E0940D3B82F96E4B003 /* Routebridge.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -106,6 +117,7 @@
 				7A1C5E0940D3B82F96E4A701 /* TachiaiCore in Frameworks */,
 				7A1C5E0940D3B82F96E4A703 /* TachiaiHost in Frameworks */,
 				7A1C5E0940D3B82F96E4A705 /* TachiaiTextVectors in Frameworks */,
+				7A1C5E0940D3B82F96E4B004 /* Routebridge.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -129,10 +141,12 @@
 			children = (
 				C22650AEF625CD09B84F6178 /* Sources */,
 				5B0D9E7A41C62F83D7A1E094 /* Phone */,
+				7A1C5E0940D3B82F96E4B007 /* RouteBridge */,
 				C6DB1B1DC596061DE1DE693B /* Core */,
 				7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */,
 				7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */,
 				7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */,
+				7A1C5E0940D3B82F96E4B006 /* Routes */,
 				AD38731C9FBEE7D949081D28 /* UITests */,
 				1637A0B1C2D3E4F506172802 /* replay.mp4 */,
 				1637A0B1C2D3E4F506172804 /* live.m3u8 */,
@@ -149,6 +163,16 @@
 			);
 			name = Core;
 			path = ../../build/core;
+			sourceTree = "<group>";
+		};
+		7A1C5E0940D3B82F96E4B006 /* Routes */ = {
+			isa = PBXGroup;
+			children = (
+				7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */,
+				7A1C5E0940D3B82F96E4B002 /* routebridge-licenses */,
+			);
+			name = Routes;
+			path = ../../build/routebridge/apple;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -193,6 +217,7 @@
 			fileSystemSynchronizedGroups = (
 				C22650AEF625CD09B84F6178 /* Sources */,
 				5B0D9E7A41C62F83D7A1E094 /* Phone */,
+				7A1C5E0940D3B82F96E4B007 /* RouteBridge */,
 			);
 			name = "Tachiai-iOS";
 			packageProductDependencies = (
@@ -258,6 +283,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				7A1C5E0940D3B82F96E4A712 /* TachiaiHostTests */,
+				7A1C5E0940D3B82F96E4B007 /* RouteBridge */,
 			);
 			name = TachiaiHostTests;
 			packageProductDependencies = (
@@ -322,6 +348,7 @@
 				7A1C5E0940D3B82F96E4A721 /* metadata-runtime.js in Resources */,
 				7A1C5E0940D3B82F96E4A723 /* metadata-runtime-initialize.js in Resources */,
 				7A1C5E0940D3B82F96E4A725 /* native-bootstrap.js in Resources */,
+				7A1C5E0940D3B82F96E4B005 /* routebridge-licenses in Resources */,
 				1637A0B1C2D3E4F506172801 /* replay.mp4 in Resources */,
 				1637A0B1C2D3E4F506172803 /* live.m3u8 in Resources */,
 				1637A0B1C2D3E4F506172805 /* live.mpegts in Resources */,
@@ -463,6 +490,14 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lresolv",
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Security,
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.ios;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -482,6 +517,14 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lresolv",
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Security,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.ios;
 				SDKROOT = iphoneos;
@@ -659,6 +702,14 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
+				"OTHER_LDFLAGS[sdk=iphone*]" = (
+					"$(inherited)",
+					"-lresolv",
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Security,
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.hosttests;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator";
@@ -675,6 +726,14 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
+				);
+				"OTHER_LDFLAGS[sdk=iphone*]" = (
+					"$(inherited)",
+					"-lresolv",
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Security,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.hosttests;
 				SDKROOT = auto;

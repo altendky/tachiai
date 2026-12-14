@@ -25,7 +25,7 @@ final class AbemaListingsTests: XCTestCase {
     private func open() {
         page = ProviderPages(
             accounts: TwitchAccounts(records: records, exchange: FakeAccountServer(), clock: clock.clock), records: records,
-            api: FakeTwitch([]), abema: abema.parts, clock: clock.clock
+            api: { _ in FakeTwitch([]) }, abema: abema.parts, clock: clock.clock
         ).page(instance.id, .abema)
     }
 

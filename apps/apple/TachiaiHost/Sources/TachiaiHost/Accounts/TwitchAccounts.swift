@@ -13,17 +13,21 @@ struct TwitchHolder: Sendable, Redacted {
 /// the Providers pages share them, so their requests take turns.
 public actor TwitchAccounts: TwitchAccess {
     private let records: RecordStore
-    private let exchange: any TwitchOAuthExchange
+    /// Each instance's own, since each has a route of its own.
+    private let exchange: @Sendable (String) -> any TwitchOAuthExchange
     private let clock: AccountClock
     private let background: BackgroundTime
     private var accounts: [String: TwitchAccount] = [:]
     private var foreground = false
 
-    public init(records: RecordStore, exchange: any TwitchOAuthExchange, background: BackgroundTime) {
-        self.init(records: records, exchange: exchange, clock: .device, background: background)
+    init(records: RecordStore, exchange: any TwitchOAuthExchange, clock: AccountClock, background: BackgroundTime = .none) {
+        self.init(records: records, exchange: { _ in exchange }, clock: clock, background: background)
     }
 
-    init(records: RecordStore, exchange: any TwitchOAuthExchange, clock: AccountClock, background: BackgroundTime = .none) {
+    init(
+        records: RecordStore, exchange: @escaping @Sendable (String) -> any TwitchOAuthExchange, clock: AccountClock,
+        background: BackgroundTime = .none
+    ) {
         self.records = records
         self.exchange = exchange
         self.clock = clock
@@ -33,7 +37,7 @@ public actor TwitchAccounts: TwitchAccess {
     func account(_ instance: String) -> TwitchAccount {
         if let account = accounts[instance] { return account }
         let account = TwitchAccount(
-            grants: TwitchGrantStore(instance: instance, records: records, wallMs: clock.wallMs), exchange: exchange,
+            grants: TwitchGrantStore(instance: instance, records: records, wallMs: clock.wallMs), exchange: exchange(instance),
             clock: clock, background: background, foreground: foreground)
         accounts[instance] = account
         return account
@@ -46,12 +50,12 @@ public actor TwitchAccounts: TwitchAccess {
         for account in accounts.values { await account.setForeground(value) }
     }
 
-    /// Only an instance that uses the phone's own network connects: there is
-    /// no other route here yet.
+    /// Only an instance with a route connects. Its exchange decides which of
+    /// them a request uses, and sends none without it.
     func usable(_ instance: String) async -> Bool {
         guard let registry = try? await records.providers() else { return false }
         guard let saved = registry.instances.first(where: { $0.id == instance }) else { return false }
-        return saved.service == .twitch && saved.routes.first == .system
+        return saved.service == .twitch && !saved.routes.isEmpty
     }
 
     public func token(for instance: String, refused: TwitchToken?) async throws(TwitchAccessRefusal) -> TwitchToken {
@@ -75,6 +79,10 @@ public actor TwitchAccounts: TwitchAccess {
         }
         return TwitchHolder(userId: pair.userId, generation: pair.generation, token: token)
     }
+
+    /// Whether an instance can be used on the route it has now, before its
+    /// feeds play there.
+    public func startup(_ instance: String) async -> AttemptOutcome { await account(instance).startup() }
 
     public func connected(_ instance: String) async -> Bool {
         await account(instance).connected()

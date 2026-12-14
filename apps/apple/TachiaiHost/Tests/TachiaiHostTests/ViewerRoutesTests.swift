@@ -1,0 +1,202 @@
+import Foundation
+import TachiaiCore
+@testable import TachiaiHost
+import XCTest
+
+/// Finding a provider's route before playback, and moving its feeds when it
+/// changed.
+@MainActor
+final class ViewerRoutesTests: XCTestCase {
+    private let bridge = FakeRouteBridge()
+    private let provider = Provider()
+    private let instance = providerReservedInstanceId(service: .twitch)!
+    private var directory: URL!
+    private var records: RecordStore!
+    private var routes: ProviderRoutes!
+    private var shown: [String] = []
+    private var announced: [String] = []
+    private var ended: [PlaybackNotice] = []
+    private var sessions: [MediaFeedSession] = []
+    private var watch: Watch!
+
+    /// Answers on some routes; asked through which, in order.
+    private final class Provider: @unchecked Sendable {
+        private let lock = NSLock()
+        private var asked: [String] = []
+        private var outcomes: [String: AttemptOutcome] = [:]
+        func answer(_ outcome: AttemptOutcome, on route: String) { lock.withLock { outcomes[route] = outcome } }
+        func ask(_ route: String) -> AttemptOutcome {
+            lock.withLock {
+                asked.append(route)
+                return outcomes[route] ?? .admitted
+            }
+        }
+        func take() -> [String] {
+            lock.withLock {
+                defer { asked = [] }
+                return asked
+            }
+        }
+    }
+
+    private static let down = AttemptOutcome.rejected(
+        rejection: StartupRejection(
+            reason: .transport, transport: RouteTransportEvidence(failure: .connect, phase: .connect, localCancellation: false)))
+
+    override func setUp() async throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        records = RecordStore(directory: directory, keys: FakeKeys())
+        routes = ProviderRoutes(records: records, owner: RouteEngineOwner(bridge: bridge, idle: .seconds(60)) { _ in })
+    }
+
+    override func tearDown() async throws {
+        _ = watch?.stop(.stopped)
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func save(_ configuration: String, as name: String) async throws -> RouteRef {
+        let saved = try await SavedRoutes(records: records).add(name, SavedRoutes.admit(Data(configuration.utf8)))
+        return .saved(route: try XCTUnwrap(saved.last?.id), nameSnapshot: name)
+    }
+
+    private func choose(_ chosen: [RouteRef]) async throws {
+        try await records.update(.providerRegistry) { [instance] stored in
+            let registry = try stored.get().map { try providerRegistryFromJson(json: $0) } ?? providerRegistryUncommittedDefault()
+            return (try providerRegistryToJson(registry: providerRegistrySetRoutes(registry: registry, id: instance, routes: chosen)), ())
+        }
+    }
+
+    private func viewer(feeds: Int = 1) -> ViewerRoutes {
+        let streams = (0..<feeds).map { number in
+            let stream = ChosenStream.twitch(title: "\(number)", replay: true)
+            return ChosenStream(instance: instance, provider: stream.provider, title: stream.title, feed: stream.feed)
+        }
+        let start = ContinuousClock.now
+        let clock: () -> Int64 = { Int64((ContinuousClock.now - start) / .milliseconds(1)) }
+        let chosen = ChosenStreams(a: streams[0], b: feeds > 1 ? streams[1] : nil)!
+        let viewer = ViewerRoutes(chosen, routes: routes, nowMs: clock, log: { _ in }) { [routes, provider] instance in
+            // As the account's requests find their route.
+            guard let candidate = await routes!.claim(instance).check() else { return .requiresMutation }
+            return provider.ask(candidate.name.label)
+        }
+        watch = Watch(chosen, audio: FakeAudio(), memory: nil, routes: viewer, nowMs: clock) { [unowned self, routes] stream in
+            let session = MediaFeedSession(resolve: { () async throws(FeedRefusal) in
+                try await routes!.playback(
+                    stream.instance, service: .twitch,
+                    prepare: { _ in FeedMedia(address: URL(string: "https://media.invalid/")!, kind: .replay) },
+                    serve: { media, _ in media })
+            }) { _ in FakePlayer() }
+            sessions.append(session)
+            return session
+        }
+        watch.announced = { [unowned self] in announced.append($0) }
+        watch.ended = { [unowned self] in ended.append($0) }
+        return viewer
+    }
+
+    private func play(_ viewer: ViewerRoutes) async {
+        let ready = await viewer.prepare { self.shown.append($0) }
+        XCTAssertTrue(ready)
+        watch.start()
+        await playing()
+    }
+
+    private func playing() async {
+        await eventually {
+            // The feeds that open together become ready in one pass.
+            guard sessions.suffix(watch.selected.count).allSatisfy({ $0.player != nil || $0.failure != nil }) else { return false }
+            watch.tick()
+            return watch.selected.allSatisfy { watch.ready($0) && watch.pane($0).message == nil }
+        }
+    }
+
+    func testTheFirstRouteThatWorksIsUsed() async throws {
+        try await choose([try await save(TestRoute.socks5, as: "Tokyo"), try await save(TestRoute.http, as: "Osaka")])
+        provider.answer(Self.down, on: "Tokyo")
+        await play(viewer(feeds: 2))
+        XCTAssertEqual(provider.take(), ["Tokyo", "Osaka"])
+        XCTAssertEqual(bridge.take(), ["listen http", "listen http"])
+        XCTAssertTrue(shown.contains { $0.contains("Tokyo") }, "\(shown)")
+        XCTAssertTrue(shown.contains { $0.contains("Osaka") }, "\(shown)")
+        XCTAssertTrue(watch.routeLine(.a).map { routeStatusLineText(line: $0).render().contains("Osaka") } ?? false)
+    }
+
+    /// A route that answered is right for the provider, whatever it answered.
+    func testAProvidersRefusalEndsTheSearch() async throws {
+        try await choose([try await save(TestRoute.socks5, as: "Tokyo"), .system])
+        provider.answer(.rejected(rejection: StartupRejection(reason: .region, transport: nil)), on: "Tokyo")
+        let viewer = viewer()
+        let ready = await viewer.prepare { _ in }
+        XCTAssertTrue(ready)
+        watch.start()
+        await eventually { !ended.isEmpty || watch.pane(.a).message != nil }
+        XCTAssertEqual(provider.take(), ["Tokyo"])
+        XCTAssertTrue(sessions.isEmpty)
+        XCTAssertEqual(bridge.take(), [])
+    }
+
+    func testNothingPlaysWhenNoRouteWorks() async throws {
+        try await choose([try await save(TestRoute.socks5, as: "Tokyo"), try await save(TestRoute.http, as: "Osaka")])
+        for route in ["Tokyo", "Osaka"] { provider.answer(Self.down, on: route) }
+        let viewer = viewer()
+        _ = await viewer.prepare { _ in }
+        watch.start()
+        await eventually { !ended.isEmpty || watch.pane(.a).message != nil }
+        XCTAssertEqual(provider.take(), ["Tokyo", "Osaka"])
+        XCTAssertTrue(sessions.isEmpty)
+        XCTAssertEqual(bridge.take(), [])
+    }
+
+    func testARemovedRoutesFeedsMoveToTheNextOne() async throws {
+        let tokyo = try await save(TestRoute.socks5, as: "Tokyo"), osaka = try await save(TestRoute.http, as: "Osaka")
+        try await choose([tokyo, osaka])
+        let viewer = viewer(feeds: 2)
+        await play(viewer)
+        XCTAssertEqual(bridge.take(), ["listen socks5", "listen socks5"])
+        try await choose([osaka])
+        await viewer.observe()
+        await playing()
+        XCTAssertEqual(sessions.count, 4)
+        XCTAssertEqual(bridge.take(), ["close socks5", "close socks5", "listen http", "listen http"])
+        XCTAssertEqual(provider.take(), ["Tokyo", "Osaka"])
+        XCTAssertEqual(announced, [routeNoticeText(notice: .nowUsing(route: .imported(title: "Osaka"))).render()])
+        XCTAssertEqual(ended, [])
+    }
+
+    func testAPausedFeedMovesOncePlaybackGoesOn() async throws {
+        let tokyo = try await save(TestRoute.socks5, as: "Tokyo")
+        try await choose([tokyo, .system])
+        let viewer = viewer()
+        await play(viewer)
+        watch.pause()
+        try await choose([.system])
+        await viewer.observe()
+        XCTAssertTrue(viewer.moving(.a))
+        XCTAssertEqual(sessions.count, 1)
+        watch.play()
+        await eventually { sessions.count == 2 }
+        await playing()
+        XCTAssertEqual(bridge.take(), ["listen socks5", "close socks5"])
+    }
+
+    func testACancelledSearchEndsAndLeavesNoChoice() async throws {
+        try await choose([try await save(TestRoute.socks5, as: "Tokyo"), .system])
+        provider.answer(Self.down, on: "Tokyo")
+        let viewer = viewer()
+        let search = Task { await viewer.prepare { _ in } }
+        search.cancel()
+        let ready = await search.value
+        XCTAssertFalse(ready)
+        let first = await routes.claim(instance).check()
+        XCTAssertEqual(first?.name, .imported(title: "Tokyo"))
+    }
+}
+
+extension FailureRoute {
+    fileprivate var label: String {
+        switch self {
+        case .imported(let title): title
+        case .systemNetwork: "System"
+        }
+    }
+}

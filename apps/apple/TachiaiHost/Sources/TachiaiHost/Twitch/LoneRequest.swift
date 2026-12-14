@@ -7,11 +7,12 @@ import Foundation
 /// followed. The answer has a body only when `reads` its status and it is no
 /// longer than `answerBytes`.
 func sendAlone(
-    _ request: URLRequest, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int,
+    _ request: URLRequest, through path: RoutePath = .system, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int,
     reads: (Int32) -> Bool = { _ in true }
 ) async throws(TwitchUnanswered) -> TwitchAnswer {
     do {
-        let answer = try await sendOnce(request, timeoutMs: timeoutMs, budgetMs: budgetMs, answerBytes: answerBytes, reads: reads)
+        let answer = try await sendOnce(
+            request, through: path, timeoutMs: timeoutMs, budgetMs: budgetMs, answerBytes: answerBytes, reads: reads)
         return TwitchAnswer(
             status: Int32(answer.response.statusCode), body: answer.body.flatMap { String(data: $0, encoding: .utf8) },
             rateReset: answer.response.value(forHTTPHeaderField: "Ratelimit-Reset"),
@@ -33,7 +34,7 @@ struct LoneAnswer {
 
 /// `sendAlone` for any service, with the error as it came.
 func sendOnce(
-    _ request: URLRequest, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int, reads: (Int32) -> Bool
+    _ request: URLRequest, through path: RoutePath, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int, reads: (Int32) -> Bool
 ) async throws -> LoneAnswer {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.httpCookieStorage = nil
@@ -43,6 +44,7 @@ func sendOnce(
     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
     configuration.timeoutIntervalForRequest = Double(timeoutMs) / 1000
     if let budgetMs { configuration.timeoutIntervalForResource = Double(budgetMs) / 1000 }
+    configuration.proxyConfigurations = try path.proxies()
     let session = URLSession(configuration: configuration)
     defer { session.invalidateAndCancel() }
     var request = request

@@ -8,33 +8,49 @@ import TachiaiCore
 public final class ProviderPages {
     public let accounts: TwitchAccounts
     public let picker: PickerModel
+    /// The Routes page.
+    public let routes: RoutesModel
 
     public let records: RecordStore
-    private let exchange: any TwitchExchange
+    private let exchange: @Sendable (String) -> any TwitchExchange
     private let abema: AbemaParts
     private let lengths = ReplayLengths()
     private let clock: AccountClock
 
-    public convenience init(
+    convenience init(
         records: RecordStore, oauth: any TwitchOAuthExchange, api: any TwitchExchange, abema: AbemaParts,
         background: BackgroundTime = .none
     ) {
         self.init(
-            accounts: TwitchAccounts(records: records, exchange: oauth, background: background), records: records, api: api,
-            abema: abema, clock: .device)
+            accounts: TwitchAccounts(records: records, exchange: oauth, clock: .device, background: background),
+            records: records, api: { _ in api }, abema: abema, clock: .device)
     }
 
-    init(accounts: TwitchAccounts, records: RecordStore, api: any TwitchExchange, abema: AbemaParts, clock: AccountClock) {
+    #if canImport(Network)
+    /// With each instance's requests on its own route.
+    public convenience init(records: RecordStore, routes: ProviderRoutes, abema: AbemaParts, background: BackgroundTime) {
+        self.init(
+            accounts: TwitchAccounts(
+                records: records, exchange: { RoutedTwitch($0, routes: routes) }, clock: .device, background: background),
+            records: records, api: { RoutedTwitch($0, routes: routes) }, abema: abema, clock: .device)
+    }
+    #endif
+
+    init(
+        accounts: TwitchAccounts, records: RecordStore, api: @escaping @Sendable (String) -> any TwitchExchange,
+        abema: AbemaParts, clock: AccountClock
+    ) {
         self.accounts = accounts
         self.records = records
         exchange = api
         self.abema = abema
         self.clock = clock
+        routes = RoutesModel(records: records)
         let wallMs = clock.wallMs
         picker = PickerModel(
             records: records,
             live: LiveStatuses(wallMs: wallMs) {
-                TwitchCatalog(instance: $0, accounts: accounts, exchange: api, wallMs: wallMs)
+                TwitchCatalog(instance: $0, accounts: accounts, exchange: api($0), wallMs: wallMs)
             })
     }
 
@@ -55,7 +71,7 @@ public final class ProviderPages {
             guard service == .twitch else { return abema.listings(clock) }
             return TwitchListings(
                 catalog: TwitchCatalog(
-                    instance: instance, accounts: accounts, exchange: exchange, checksAccount: checksAccount, wallMs: clock.wallMs),
+                    instance: instance, accounts: accounts, exchange: exchange(instance), checksAccount: checksAccount, wallMs: clock.wallMs),
                 monotonicMs: clock.monotonicMs)
         }
     }

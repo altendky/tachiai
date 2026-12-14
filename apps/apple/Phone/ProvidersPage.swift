@@ -7,6 +7,7 @@ import TachiaiHost
 /// them and their routes come later (#1607).
 struct ProvidersPage: View {
     let pages: ProviderPages
+    let routes: () -> Void
     let open: (ProviderList.Row) -> Void
 
     @Environment(\.inForeground) private var foreground
@@ -31,6 +32,8 @@ struct ProvidersPage: View {
                 } else {
                     Text(settingsText(line: .readingProviderSetup).render())
                 }
+                ActionButton(title: settingsText(line: .routesImportSetup).render(), action: routes)
+                    .disabled(list == nil)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -26,7 +26,7 @@ final class ProviderSetupTests: XCTestCase {
         let video = #"{"data":[{"id":"2300000000","stream_id":null,"user_id":"1","user_login":"c","user_name":"C","title":"Day 1","#
             + #""created_at":"2026-10-10T00:00:00Z","published_at":"2026-10-10T00:00:00Z","type":"archive","duration":"1h"}]}"#
         let answers = FakeTwitch.lists.merging(["/helix/videos": [.answer(200, video)]]) { $1 }
-        pages = ProviderPages(accounts: accounts, records: records, api: FakeTwitch([], paths: answers), clock: clock.clock)
+        pages = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: FakeTwitch([], paths: answers), clock: clock.clock)
         list = pages.list()
         await list.read()
     }

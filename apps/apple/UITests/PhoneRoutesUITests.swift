@@ -135,6 +135,29 @@ final class PhoneRoutesUITests: XCTestCase {
         capture(app, "Providers, with Routes")
         routes.tap()
         XCTAssertTrue(line("Tokyo · WireGuard", app).waitForExistence(timeout: 10))
+
+        // Chosen for a provider. Without an account it is only held for the sign-in.
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("Twitch, System network", app)
+        let status = line("Using System network", app)
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        // The heading keeps its place beside it.
+        let heading = app.staticTexts["Connection"]
+        XCTAssertGreaterThan(heading.frame.width, heading.frame.height)
+        XCTAssertGreaterThan(status.frame.minX, heading.frame.maxX)
+        tap("Add Twitch route", app)
+        tap("Add route: Tokyo", app)
+        XCTAssertTrue(line("2. Tokyo", app).waitForExistence(timeout: 10))
+        capture(app, "Twitch, with a route")
+        tap("Remove route: System network", app)
+        XCTAssertTrue(line("1. Tokyo", app).waitForExistence(timeout: 10))
+        XCTAssertTrue(line("Using Tokyo", app).waitForExistence(timeout: 10))
+        capture(app, "Twitch, on a saved route")
+        tap("Add Twitch route", app)
+        tap("Setup / import routes", app)
+        XCTAssertTrue(line("Tokyo · WireGuard", app).waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(line("1. Tokyo", app).waitForExistence(timeout: 10))
     }
 }
 #endif

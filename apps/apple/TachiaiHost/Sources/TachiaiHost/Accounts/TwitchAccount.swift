@@ -179,7 +179,9 @@ public actor TwitchAccount {
             await turn { account in await operation(account, asker) }
         } onCancel: {
             asker.leave()
-            Task { await self.stop(asker) }
+            // A screen ends all its checks at once on the main actor. Stopping
+            // before it is done would give the next its turn (#1681).
+            Task { @MainActor in await self.stop(asker) }
         }
     }
 

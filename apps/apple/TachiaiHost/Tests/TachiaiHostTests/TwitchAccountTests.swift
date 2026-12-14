@@ -488,6 +488,31 @@ final class TwitchAccountTests: XCTestCase {
         XCTAssertEqual(after, before + 2)
     }
 
+    /// A screen that ends its checks together ends them all, even if the main
+    /// thread stalls between them (#1681).
+    func testChecksCancelledTogetherSendNoOther() async {
+        let server = FakeAccountServer()
+        let app = await connected(server)
+        let account = await app.account
+        let before = await server.count(.validate)
+        await server.next(.validate, .heldAfter)
+        let first = Task { await account.validate() }
+        await eventually { await server.count(.validate) == before + 1 }
+        let second = Task { await account.validate() }
+        try? await Task.sleep(for: .milliseconds(50))
+        await MainActor.run {
+            first.cancel()
+            Thread.sleep(forTimeInterval: 0.3)
+            second.cancel()
+        }
+        for check in [first, second] {
+            let state = await check.value.state
+            XCTAssertEqual(state, .superseded)
+        }
+        let after = await server.count(.validate)
+        XCTAssertEqual(after, before + 1)
+    }
+
     /// The account stands as before a check that was cancelled, and its token
     /// is still given.
     func testACancelledCheckKeepsTheAccount() async {

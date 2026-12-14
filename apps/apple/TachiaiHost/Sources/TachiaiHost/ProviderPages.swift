@@ -12,16 +12,18 @@ public final class ProviderPages {
     public let routes: RoutesModel
 
     public let records: RecordStore
+    private let paths: ProviderRoutes
     private let exchange: @Sendable (String) -> any TwitchExchange
     private let wallMs: @Sendable () -> Int64
     private let monotonicMs: @Sendable () -> Int64
 
     convenience init(
-        records: RecordStore, oauth: any TwitchOAuthExchange, api: any TwitchExchange, background: BackgroundTime = .none
+        records: RecordStore, oauth: any TwitchOAuthExchange, api: any TwitchExchange, routes: ProviderRoutes,
+        background: BackgroundTime = .none
     ) {
         self.init(
             accounts: TwitchAccounts(records: records, exchange: oauth, clock: .device, background: background),
-            records: records, api: api, clock: .device)
+            records: records, routes: routes, api: api, clock: .device)
     }
 
     #if canImport(Network)
@@ -30,23 +32,26 @@ public final class ProviderPages {
         self.init(
             accounts: TwitchAccounts(
                 records: records, exchange: { RoutedTwitch($0, routes: routes) }, clock: .device, background: background),
-            records: records, api: { RoutedTwitch($0, routes: routes) }, clock: .device)
+            records: records, routes: routes, api: { RoutedTwitch($0, routes: routes) }, clock: .device)
     }
     #endif
 
-    convenience init(accounts: TwitchAccounts, records: RecordStore, api: any TwitchExchange, clock: AccountClock) {
-        self.init(accounts: accounts, records: records, api: { _ in api }, clock: clock)
+    convenience init(
+        accounts: TwitchAccounts, records: RecordStore, routes: ProviderRoutes, api: any TwitchExchange, clock: AccountClock
+    ) {
+        self.init(accounts: accounts, records: records, routes: routes, api: { _ in api }, clock: clock)
     }
 
     init(
-        accounts: TwitchAccounts, records: RecordStore, api: @escaping @Sendable (String) -> any TwitchExchange,
-        clock: AccountClock
+        accounts: TwitchAccounts, records: RecordStore, routes: ProviderRoutes,
+        api: @escaping @Sendable (String) -> any TwitchExchange, clock: AccountClock
     ) {
+        paths = routes
         self.accounts = accounts
         self.records = records
         exchange = api
         wallMs = clock.wallMs
-        routes = RoutesModel(records: records)
+        self.routes = RoutesModel(records: records)
         monotonicMs = clock.monotonicMs
         picker = PickerModel(
             records: records,
@@ -60,14 +65,27 @@ public final class ProviderPages {
 
     /// One Twitch instance's page.
     public func page(_ instance: String) -> ProviderPage {
-        ProviderPage(instance: instance, accounts: accounts, records: records, wallMs: wallMs) {
+        ProviderPage(
+            instance: instance, accounts: accounts, records: records, routes: paths, wallMs: wallMs, monotonicMs: monotonicMs
+        ) {
             [exchange, accounts, wallMs, monotonicMs] in
             TwitchListings(
                 catalog: TwitchCatalog(
-                    instance: instance, accounts: accounts, exchange: exchange(instance), checksAccount: $0, wallMs: wallMs),
-                monotonicMs: monotonicMs)
+                    instance: instance, accounts: accounts, exchange: exchange(instance), checksAccount: $0 != .unchecked,
+                    wallMs: wallMs),
+                refused: $0 == .refused, monotonicMs: monotonicMs)
         }
     }
+}
+
+/// How a page's lists read what the account allows.
+enum ListingsAccess {
+    /// It is checked with Twitch.
+    case checked
+    /// The user cancelled that: the saved account says it.
+    case unchecked
+    /// No route works: nothing is allowed until the page is read again.
+    case refused
 }
 
 /// One Twitch instance's page (the provider part of Android's
@@ -80,6 +98,10 @@ public final class ProviderPages {
 public final class ProviderPage {
     public let account: TwitchAccountModel
     public let naming: ProviderNaming
+    /// Its routes.
+    public let connection: ProviderConnection
+    /// What its routes do.
+    public private(set) var connectionStatus = routeStartupStatusText(status: .waitingForRoute).render()
     /// The instance's names; nil until it is read.
     public private(set) var names: ProviderDisplayNames?
     /// The instance was read since the page opened or an action ended, so its
@@ -97,10 +119,13 @@ public final class ProviderPage {
     @ObservationIgnored private let instance: String
     @ObservationIgnored private let accounts: TwitchAccounts
     @ObservationIgnored private let records: RecordStore
+    @ObservationIgnored private let routes: ProviderRoutes
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
-    /// What the account finds, and whether reading its access checks the
-    /// account.
-    @ObservationIgnored private let listings: (Bool) -> TwitchListings
+    @ObservationIgnored private let monotonicMs: @Sendable () -> Int64
+    /// The route its account and its lists use.
+    @ObservationIgnored private var search: ViewerRoutes?
+    /// What the account finds.
+    @ObservationIgnored private let listings: (ListingsAccess) -> TwitchListings
     @ObservationIgnored private var reads = 0
     @ObservationIgnored private var acting = false
     /// Whether the account is checked again once that action ended.
@@ -108,19 +133,25 @@ public final class ProviderPage {
     @ObservationIgnored private var foreground = false
 
     init(
-        instance: String, accounts: TwitchAccounts, records: RecordStore, wallMs: @escaping @Sendable () -> Int64,
-        listings: @escaping (Bool) -> TwitchListings
+        instance: String, accounts: TwitchAccounts, records: RecordStore, routes: ProviderRoutes,
+        wallMs: @escaping @Sendable () -> Int64, monotonicMs: @escaping @Sendable () -> Int64,
+        listings: @escaping (ListingsAccess) -> TwitchListings
     ) {
         self.instance = instance
         self.accounts = accounts
         self.records = records
+        self.routes = routes
         self.wallMs = wallMs
+        self.monotonicMs = monotonicMs
         self.listings = listings
         account = TwitchAccountModel(instance: instance, accounts: accounts)
         naming = ProviderNaming(instance: instance, records: records)
+        connection = ProviderConnection(instance: instance, records: records)
         message = settingsText(line: .readingConfiguredStreams).render()
         account.finished = { [weak self] in self?.acted() }
         naming.renamed = { [weak self] in self?.names = $0 }
+        connection.changing = { [weak self] in self?.rerouting() }
+        connection.settling = { [weak self] in self?.rerouted() }
     }
 
     /// Retry stands beside the message, except while the page is read. As on
@@ -128,7 +159,10 @@ public final class ProviderPage {
     public var offersRetry: Bool { message != nil && streams == nil && !reading }
 
     /// The account's actions may be used.
-    public var accountEnabled: Bool { !reading && !leaving && !naming.saving }
+    public var accountEnabled: Bool { !reading && !leaving && !saving }
+
+    /// Its name or its routes are being saved.
+    public var saving: Bool { naming.saving || connection.saving }
 
     /// Stands for the account until it can be shown.
     public var accountPending: String { accountActionsPendingText(checking: false).render() }
@@ -146,13 +180,30 @@ public final class ProviderPage {
         foreground = false
         account.leave()
         if !account.busy { acting = false }
-        if !acting { closeStreams() }
+        // An action keeps its route.
+        if !acting {
+            closeStreams()
+            endSearch()
+        }
     }
 
     /// Closing the page waits for an accepted change, and is refused while a
     /// Forget has not cleared the account.
     public var holds: Bool {
-        leaving || account.forgetting || account.unconfirmed || streams?.saving == true || naming.saving || naming.failed
+        leaving || account.forgetting || account.unconfirmed || streams?.saving == true || saving || unsaved
+    }
+
+    /// A change of the name or the routes could not be saved.
+    public var unsaved: Bool { !saving && (naming.failed || connection.failed) }
+
+    public func retryUnsaved() {
+        naming.retry()
+        connection.retry()
+    }
+
+    public func discardUnsaved() {
+        naming.discard()
+        connection.discard()
     }
 
     /// Waits for accepted changes; false when the page must stay.
@@ -164,7 +215,8 @@ public final class ProviderPage {
         await streams?.settled()
         await account.settled()
         await naming.settled()
-        guard !naming.failed else {
+        await connection.settled()
+        guard !unsaved else {
             message = shown
             return false
         }
@@ -181,47 +233,92 @@ public final class ProviderPage {
         foreground = false
         account.close()
         closeStreams()
+        endSearch()
     }
 
     /// Reads the instance, then its account and its streams.
-    public func read() async { await read(checksAccount: true) }
+    public func read() async { await read(checksAccount: true, keeps: nil) }
 
-    private func read(checksAccount: Bool) async {
+    /// Tries its routes in order, or goes on with the one an action `keeps`.
+    private func read(checksAccount: Bool, keeps: RouteCandidate?) async {
         guard foreground, !acting, !leaving else { return }
         closeStreams()
+        endSearch()
         if checksAccount { account.reset() }
         accountRead = false
+        connectionStatus = routeStartupStatusText(status: .waitingForRoute).render()
         reading = true
         let read = reads
         message = settingsText(line: .readingConfiguredStreams).render()
         do {
+            await connection.settled()
             let registry = try await records.providers()
+            let inventory = try await SavedRoutes(records: records).list()
             guard reads == read else { return }
-            reading = false
             guard let saved = registry.instances.first(where: { $0.id == instance }) else {
+                reading = false
                 names = nil
                 message = settingsText(line: .instanceUnavailableReturn).render()
                 return
             }
             names = saved.names
             naming.read(registry)
+            connection.read(saved, inventory)
             guard !saved.routes.isEmpty else {
+                reading = false
+                connectionStatus = settingsText(line: .chooseRoute).render()
                 message = settingsText(line: .chooseRouteToUse).render()
                 return
             }
-            let streams = StreamManagement(instance: saved, listings: listings(checksAccount), records: records, wallMs: wallMs)
+            let search = ViewerRoutes(page: instance, routes: routes, nowMs: monotonicMs) { [accounts] in
+                await accounts.startup($0)
+            }
+            self.search = search
+            guard await look(search, keeps, asks: checksAccount), reads == read else { return }
+            reading = false
+            let streams = StreamManagement(
+                instance: saved, listings: listings(!checksAccount ? .unchecked : search.failed ? .refused : .checked),
+                records: records, wallMs: wallMs)
             // The lists say nothing was checked, and their Retry checks it.
             if !checksAccount { streams.retries = { [weak self] in Task { await self?.read() } } }
             self.streams = streams
             message = nil
             streams.load()
             accountRead = true
-            if checksAccount { account.enter() } else { account.showSaved() }
+            if checksAccount { account.enter(checked: search.admitted) } else { account.showSaved() }
         } catch {
             guard reads == read else { return }
             reading = false
             message = settingsText(line: .streamSettingsUnreadable).render()
         }
+    }
+
+    private func look(_ search: ViewerRoutes, _ keeps: RouteCandidate?, asks: Bool) async -> Bool {
+        let show: (String) -> Void = { [weak self] in self?.connectionStatus = $0 }
+        if let keeps, let now = await routes.current(keeps, of: instance) { return await search.keep(now, asks: asks, show) }
+        return await search.prepare(show)
+    }
+
+    private func endSearch() {
+        search?.stop()
+        search = nil
+    }
+
+    // MARK: Its routes
+
+    /// What uses the old routes ends, also an action under way.
+    private func rerouting() {
+        closeStreams()
+        acting = false
+        account.reset()
+        accountRead = false
+        endSearch()
+        message = settingsText(line: .updatingProviderAccess).render()
+    }
+
+    private func rerouted() {
+        guard foreground, streams == nil else { return }
+        Task { await read() }
     }
 
     // MARK: The account's actions
@@ -245,7 +342,8 @@ public final class ProviderPage {
         guard acting else { return }
         acting = false
         let checks = checksAgain
-        if foreground { Task { await read(checksAccount: checks) } }
+        let route = search?.route
+        if foreground { Task { await read(checksAccount: checks, keeps: route) } }
     }
 
     private func closeStreams() {

@@ -1259,6 +1259,11 @@ Following the user's request on 2026-11-10, native viewing schedules recovery
 independently for either or both selected feeds after eligible failures during
 actual playback. A recent media DNS/connect/timeout or plain I/O failure,
 transient HTTP response, or expired live window can start a bounded retry burst.
+So can a live feed's connection that breaks after the provider's answer began
+(user decision 2026-12-13, Android and iPhone,
+[#1665](https://github.com/altendky/tachiai/issues/1665)); a replay's does not.
+Web and desktop report every failed connection as plain I/O, so they are
+unchanged.
 So can a live source I/O error (2000) within a minute of a DASH period boundary
 such as an ad break, or after a live manifest refresh was refused as out of sync
 ([#722](https://github.com/altendky/tachiai/issues/722)). There are at most three automatic attempts, delayed by one, three and ten

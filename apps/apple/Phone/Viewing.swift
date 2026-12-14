@@ -7,7 +7,7 @@ import TachiaiHost
 @MainActor
 struct Viewing {
     let streams: ChosenStreams
-    let open: @MainActor (ChosenStream) -> any FeedSession
+    let open: @MainActor (ChosenStream, _ asksStart: Bool) -> any FeedSession
     /// Where a replay's seek previews come from, if it has any.
     var previews: (ChosenStream) -> (any ScrubPreviewSource)? = { _ in nil }
     /// What tries the providers' routes before the viewer opens and moves its
@@ -30,11 +30,11 @@ struct Viewing {
         let joint = JointStart()
         var viewing = Viewing(
             streams: streams,
-            open: { stream in
+            open: { stream, asksStart in
                 MediaFeedSession(
                     resolve: { () async throws(FeedRefusal) in
                         try await routes.playback(stream.instance, service: stream.service) { () async throws(FeedRefusal) in
-                            try await twitch.media(for: stream)
+                            try await twitch.media(for: stream, asksStart: asksStart)
                         }
                     },
                     authorized: { await twitch.connected(stream) }, makePlayer: { AVFeedPlayer($0, joint: joint) })
@@ -80,7 +80,7 @@ extension Viewing {
 
     private static func playing(_ path: String, for streams: ChosenStreams) -> Viewing {
         let joint = JointStart()
-        return Viewing(streams: streams) { _ in
+        return Viewing(streams: streams) { _, _ in
             MediaFeedSession(
                 resolve: { () async throws(FeedRefusal) in FeedMedia(address: URL(filePath: path), kind: .replay) },
                 authorized: { true }, makePlayer: { AVFeedPlayer($0, joint: joint) })

@@ -19,10 +19,17 @@ public struct TwitchToken: Equatable, Sendable, Redacted {
 public struct TwitchAccessRefusal: Error, Equatable, Sendable {
     public let step: TwitchPreparationStep
     public let httpStatus: Int32?
+    /// How the connection to Twitch failed, if it did.
+    let transport: TransportRecord?
 
     public init(_ step: TwitchPreparationStep, httpStatus: Int32? = nil) {
+        self.init(step, httpStatus: httpStatus, transport: nil)
+    }
+
+    init(_ step: TwitchPreparationStep, httpStatus: Int32? = nil, transport: TransportRecord?) {
         self.step = step
         self.httpStatus = httpStatus
+        self.transport = transport
     }
 }
 
@@ -75,12 +82,12 @@ public struct TwitchAnswer: Sendable, Redacted {
 public struct TwitchUnanswered: Error {
     /// The request did not reach Twitch, or its connection broke.
     let unreached: Bool
-    /// What is known of the connection it failed on, which decides whether
-    /// the provider's next route may be tried.
-    let transport: RouteTransportEvidence?
+    /// How its connection failed, if it did, which also decides whether the
+    /// provider's next route may be tried.
+    let transport: TransportRecord?
 
     public init() { self.init(unreached: false) }
-    init(unreached: Bool, transport: RouteTransportEvidence? = nil) {
+    init(unreached: Bool, transport: TransportRecord? = nil) {
         self.unreached = unreached
         self.transport = transport
     }
@@ -119,11 +126,13 @@ public actor TwitchPlayback {
         await access.connected(stream.instance)
     }
 
-    public func media(for stream: ChosenStream) async throws(FeedRefusal) -> FeedMedia {
+    /// `asksStart`: an offline channel's schedule may be asked for its next
+    /// start.
+    public func media(for stream: ChosenStream, asksStart: Bool = false) async throws(FeedRefusal) -> FeedMedia {
         let identity = stream.feed.resource.identity
         switch stream.feed.playback {
         case .twitchBroadcaster:
-            let broadcaster = try await liveBroadcaster(identity, instance: stream.instance)
+            let broadcaster = try await liveBroadcaster(identity, instance: stream.instance, asksStart: asksStart)
             let body = try await playbackAccess(.live, resource: broadcaster.login, instance: stream.instance)
             try await confirm(broadcaster, instance: stream.instance)
             return try media(.live, resource: broadcaster.login, body: body)
@@ -137,15 +146,28 @@ public actor TwitchPlayback {
 
     // MARK: The broadcaster
 
-    private func liveBroadcaster(_ id: String, instance: String) async throws(FeedRefusal) -> TwitchHelixBroadcaster {
+    private func liveBroadcaster(
+        _ id: String, instance: String, asksStart: Bool
+    ) async throws(FeedRefusal) -> TwitchHelixBroadcaster {
         let user = try await user(.id(id: id), query: .usersById(ids: [id]), instance: instance)
         let streams = try await helix(.streams(userIds: [user.id], after: nil), instance: instance) { status, body in
             try twitchHelixStreams(status: status, body: body)
         }
         switch twitchHelixLiveCheck(page: streams, userId: user.id, login: user.login) {
         case .live: return user
-        case .offline: throw FeedRefusal(twitchNotLiveReason(availability: .offline))
+        case .offline:
+            var failure = FeedFailure.reason(twitchNotLiveReason(availability: .offline))
+            if asksStart { failure.scheduledStartEpochMs = await scheduledStart(user.id, instance: instance) }
+            throw FeedRefusal(failure)
         case .refused: throw FeedRefusal(catalogReason(.temporary))
+        }
+    }
+
+    /// When the channel's schedule says its next show starts, if it does.
+    private func scheduledStart(_ id: String, instance: String) async -> Int64? {
+        let now = wallMs()
+        return try? await helix(.schedule(broadcasterId: id, startEpochMs: now), instance: instance) { status, body in
+            try twitchHelixScheduleStart(status: status, body: body, broadcasterId: id, nowEpochMs: now)
         }
     }
 
@@ -188,9 +210,13 @@ public actor TwitchPlayback {
                 .read(query, instance: instance, read)
         } catch {
             switch error {
-            case .access(let access): throw refusal(access.step, httpStatus: access.httpStatus)
-            case .unanswered: throw refusal(.networkFailed)
-            case .cancelled: throw refusal(.cancelled)
+            case .access(let access): throw refusal(access)
+            case .unanswered(let transport):
+                throw FeedRefusal(
+                    twitchCatalogFeedFailureReason(
+                        failure: .temporary, transport: transport.map { transportRecordEvidence(record: $0) }),
+                    evidence: RequestEvidence(unavailable: transport))
+            case .cancelled: throw refusal(TwitchAccessRefusal(.cancelled))
             case .failed(let failure, let retryAtMs):
                 if failure == .rateLimited {
                     gates[instance] = catalogRetryGateDeadline(
@@ -244,17 +270,20 @@ public actor TwitchPlayback {
         do {
             return try await access.token(for: instance, refused: refused)
         } catch {
-            throw refusal(error.step, httpStatus: error.httpStatus)
+            throw refusal(error)
         }
     }
 
     private func send(_ request: TwitchRequest, instance: String) async throws(FeedRefusal) -> TwitchAnswer {
-        do { return try await exchange(instance).send(request) } catch { throw refusal(.networkFailed) }
+        do { return try await exchange(instance).send(request) } catch {
+            throw refusal(TwitchAccessRefusal(.networkFailed, transport: error.transport))
+        }
     }
 
-    private func refusal(_ step: TwitchPreparationStep, httpStatus: Int32? = nil) -> FeedRefusal {
-        FeedRefusal(
-            twitchPreparationFailureReason(step: step, httpStatus: httpStatus, accessReached: false) ?? .preparationFailed,
-            httpStatus: httpStatus)
+    private func refusal(_ refused: TwitchAccessRefusal) -> FeedRefusal {
+        let reason = twitchPreparationFailureReason(step: refused.step, httpStatus: refused.httpStatus, accessReached: false)
+        return FeedRefusal(
+            reason ?? .preparationFailed, httpStatus: refused.httpStatus,
+            evidence: refused.step == .networkFailed ? RequestEvidence(unavailable: refused.transport) : nil)
     }
 }

@@ -2,6 +2,9 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+#if canImport(Network)
+import Network
+#endif
 import TachiaiCore
 
 /// What a gateway asks a provider for.
@@ -21,6 +24,9 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         var refusal: LiveGatewayFailure?
         var deadline: DispatchWorkItem?
         var answered = false
+        /// Its deadline passed.
+        var late = false
+        var metrics: URLSessionTaskMetrics?
     }
 
     private let queue: DispatchQueue
@@ -33,9 +39,14 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
     private var measuring = 0
     private var measuredSince: Int64 = 0
     private var measuredBytes: Int64 = 0
+    /// How the request whose `done` is called with a failure failed, if the
+    /// connection or the provider's status did.
+    private(set) var evidence: RequestEvidence?
     private(set) var speed = LiveGatewaySpeed(transfers: [])
     /// The clock of `speed`.
     private let clock: () -> Int64
+    /// The session's requests go through a route's local proxy.
+    private let usingProxy: Bool
     /// The session raises an exception when it is asked once it ended.
     private var closed = false
 
@@ -48,9 +59,14 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         self.queue = queue
         self.limits = limits
         self.admit = admit
-        super.init()
         let configuration = URLSessionConfiguration.ephemeral
         configure(configuration)
+        #if canImport(Network)
+        usingProxy = !configuration.proxyConfigurations.isEmpty
+        #else
+        usingProxy = false
+        #endif
+        super.init()
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
@@ -97,7 +113,11 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
 
     private func wait(for task: URLSessionTask, ms: Int32) {
         transfers[task.taskIdentifier]?.deadline?.cancel()
-        let deadline = DispatchWorkItem { [weak task] in task?.cancel() }
+        let deadline = DispatchWorkItem { [weak self, weak task] in
+            guard let task else { return }
+            self?.transfers[task.taskIdentifier]?.late = true
+            task.cancel()
+        }
         transfers[task.taskIdentifier]?.deadline = deadline
         queue.asyncAfter(deadline: .now() + .milliseconds(Int(ms)), execute: deadline)
     }
@@ -162,12 +182,35 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         transfer.data(data)
     }
 
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        transfers[task.taskIdentifier]?.metrics = metrics
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         guard let transfer = transfers.removeValue(forKey: task.taskIdentifier) else { return }
         transfer.deadline?.cancel()
         if transfer.measured, transfer.answered { measured() }
+        evidence = evidence(of: transfer, error)
         transfer.done(
             transfer.refusal ?? (error == nil ? nil : transfer.received > 0 ? .partialBody : .noAnswer))
+        evidence = nil
+    }
+
+    private func evidence(of transfer: Transfer, _ error: (any Error)?) -> RequestEvidence? {
+        if let refusal = transfer.refusal {
+            guard case .answered(let status) = refusal else { return nil }
+            return RequestEvidence(httpStatus: status)
+        }
+        guard let code = (error as? URLError)?.code else { return nil }
+        // Apple's URLSession may hand over an answer only with its first bytes
+        // of body, so its metrics tell of one that stopped after the headers.
+        let began = transfer.metrics?.transactionMetrics.last?.responseStartDate != nil
+        return RequestEvidence(
+            transport: TransportRecord(
+                urlError: (transfer.late ? .timedOut : code).rawValue, metrics: transfer.metrics,
+                bodyReadStarted: transfer.answered, usingProxy: usingProxy,
+                localCancellation: code == .cancelled && !transfer.late),
+            stage: transfer.answered || began ? .requestRead : .requestOpen)
     }
 
     private func measured() {

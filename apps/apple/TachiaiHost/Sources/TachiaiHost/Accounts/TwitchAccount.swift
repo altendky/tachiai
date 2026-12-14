@@ -98,6 +98,8 @@ public actor TwitchAccount {
     private var lease: Lease?
     /// How the last check left the account.
     private(set) var outcome = TwitchSessionOutcome(state: .unverified, failure: nil)
+    /// How the last request of a check failed, if its connection did.
+    private var transport: TransportRecord?
     /// Forget ends what began before it.
     private var revision = 0
     /// Who asked for the latest sign-in, which Forget and a newer Connect end.
@@ -125,8 +127,6 @@ public actor TwitchAccount {
     /// That check was made, and the pair's expiry leaves no later one.
     private var maintained = false
     private var maintaining = false
-    /// The connection the last check's unanswered request failed on.
-    private var transport: RouteTransportEvidence?
 
     init(
         grants: TwitchGrantStore, exchange: any TwitchOAuthExchange, clock: AccountClock, background: BackgroundTime,
@@ -272,7 +272,7 @@ public actor TwitchAccount {
                 return .rejected(
                     rejection: providerStartupRejection(
                         read: StartupRead(
-                            transport: account.transport,
+                            transport: account.transport.map { transportRecordEvidence(record: $0) },
                             failure: twitchStartupReadFailure(state: outcome.state, failure: outcome.failure),
                             httpStatusSeen: false, cleanupConfirmed: true)))
             }
@@ -307,7 +307,9 @@ public actor TwitchAccount {
             let outcome = await account.check(unauthorized: unauthorized, asker)
             if outcome.state == .connected, let token = account.lease?.token { return .success(token) }
             return .failure(
-                TwitchAccessRefusal(twitchAccountPreparationStep(state: outcome.state, failure: outcome.failure) ?? .loginExpired))
+                TwitchAccessRefusal(
+                    twitchAccountPreparationStep(state: outcome.state, failure: outcome.failure) ?? .loginExpired,
+                    transport: account.transport))
         }
         return try result.get()
     }
@@ -520,7 +522,11 @@ public actor TwitchAccount {
         let sent = Task { [exchange] in try await exchange.send(request) as TwitchAnswer }
         self.request = sent
         defer { self.request = nil }
-        do { return try await sent.value } catch {
+        do {
+            let answer = try await sent.value
+            transport = nil
+            return answer
+        } catch {
             transport = (error as? TwitchUnanswered)?.transport
             return nil
         }

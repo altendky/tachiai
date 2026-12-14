@@ -732,7 +732,7 @@ from Android's presentation rules with their tests turned into vectors under
 | Waiting for live shows | `feed_waiting_signal`, `feed_failure_transient_while_waiting`, `feed_failure_rate_limited`, `feed_waiting_apply`, `feed_waiting_jitter_scale` | `FeedWaitingState`; the web's `pair.ts` (its jitter sample) |
 | Media responses (#1234) | `provider_media_response_event` | `BoundedMediaDataSource` (which response status is an HTTP refusal); the web's `twitchRequestReason` and `abemaMediaRequestReason` (#1263) |
 | Schedule lookups (#560) | `feed_airing_apply` | `FeedAiringLookup` (keeps titles) |
-| Automatic feed recovery | `feed_auto_recovery_apply`, `media_failure_replaces_fatal_evidence`, `playback_intent_holds_recovery` | `FeedAutoRecoveryState` (maps Media3 diagnostics); `NativePlayerDiagnostics` (which later failure replaces a fatal error's evidence, #1498); `PrototypeActivity.explicitPlaybackHeld` (#1498) |
+| Automatic feed recovery | `feed_auto_recovery_apply`, `media_failure_replaces_fatal_evidence`, `media_transport_evidence`, `feed_playback_sample`, `playback_intent_holds_recovery` | `FeedAutoRecoveryState` (maps Media3 diagnostics); the iPhone/iPad app's `FeedRecovery` (#1651), whose evidence and player samples `media_transport_evidence` and `feed_playback_sample` make; `NativePlayerDiagnostics` (which later failure replaces a fatal error's evidence, #1498); `PrototypeActivity.explicitPlaybackHeld` (#1498) |
 | Web session failures (#1380) | `PlaybackFailureStage`, `PlaybackFailureObservation`, `playback_failure_reason`, `playback_failure_observation` | Android's sessions name their reason; the web's `feedFailureOf` and `failureObservation` take the adapter's reason or the core's fallback for the failed step, and enter the latch as Android's `fail(value)` |
 | Ended feeds (#553) | `feed_ended_reason` | `FeedEnded.kt` |
 | Retry intent | `viewer_retry_intent_apply` | `ViewerRetryIntentPolicy` |
@@ -841,6 +841,7 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | A feed moving to another route (#1381) | `route_feed_moving` | `ViewerRouteRun.moving`; the browser's `RouteRuns` feed view (`route-engine-host.ts`) |
 | Desktop transport evidence (D6) | `chromium_transport_evidence` | — |
 | Android transport evidence | `transport_error_record`, `transport_record_evidence`, `route_connect_answer`, `routed_request_failure` | `providerTransportEvidence`, `RoutedHttpsConnection`'s failure record; the platform's exception classes stay a native mapping to `TransportExceptionKind` |
+| Apple transport evidence (#1651) | `url_error_kind`, `url_session_call_phase`, `url_session_connect_status` (#1640) | `RequestEvidence.swift`, which passes a `URLSession` error's code and which times its metrics have |
 | A routed request's own rules | `routed_connection_limits`, `routed_timeout_ms`, `routed_request_header_valid`, `routed_request_method` | `RoutedHttpsConnection` |
 | Route host allowlists | `route_purpose_hosts`, `route_provider_hosts`, `route_host_list_valid`, `route_host_match` | `RoutePurpose.allowedHosts`; the Go route bridge keeps its own matcher (`internal/hostmatch`), tested against the same vectors in `conformance/routes` |
 | Startup stops (R2) | `route_startup_terminal_phase`, `route_startup_stop_replaces` | `ProviderRouteStartup`'s stops after the engine dropped its scope |

@@ -18,6 +18,8 @@ final class ViewerRoutesTests: XCTestCase {
     private var ended: [PlaybackNotice] = []
     private var sessions: [MediaFeedSession] = []
     private var watch: Watch!
+    /// How far the clock is ahead of the real one.
+    private var skippedMs: Int64 = 0
 
     /// Answers on some routes; asked through which, in order.
     private final class Provider: @unchecked Sendable {
@@ -72,14 +74,14 @@ final class ViewerRoutesTests: XCTestCase {
             return ChosenStream(instance: instance, provider: stream.provider, title: stream.title, feed: stream.feed)
         }
         let start = ContinuousClock.now
-        let clock: () -> Int64 = { Int64((ContinuousClock.now - start) / .milliseconds(1)) }
+        let clock: () -> Int64 = { [unowned self] in Int64((ContinuousClock.now - start) / .milliseconds(1)) + skippedMs }
         let chosen = ChosenStreams(a: streams[0], b: feeds > 1 ? streams[1] : nil)!
         let viewer = ViewerRoutes(chosen, routes: routes, nowMs: clock, log: { _ in }) { [routes, provider] instance in
             // As the account's requests find their route.
             guard let candidate = await routes!.claim(instance).check() else { return .requiresMutation }
             return provider.ask(candidate.name.label)
         }
-        watch = Watch(chosen, audio: FakeAudio(), memory: nil, routes: viewer, nowMs: clock) { [unowned self, routes] stream in
+        watch = Watch(chosen, audio: FakeAudio(), memory: nil, routes: viewer, nowMs: clock) { [unowned self, routes] stream, _ in
             let session = MediaFeedSession(resolve: { () async throws(FeedRefusal) in
                 try await routes!.playback(
                     stream.instance, service: .twitch,
@@ -161,6 +163,53 @@ final class ViewerRoutesTests: XCTestCase {
         XCTAssertEqual(provider.take(), ["Tokyo", "Osaka"])
         XCTAssertEqual(announced, [routeNoticeText(notice: .nowUsing(route: .imported(title: "Osaka"))).render()])
         XCTAssertEqual(ended, [])
+    }
+
+    /// The connection of the feed that plays breaks.
+    private func fail() {
+        // It counts as playing once it was seen to.
+        skippedMs += 1_000
+        watch.tick()
+        let player = sessions.last?.player as? FakePlayer
+        player?.evidence = RequestEvidence(transport: transportErrorRecord(kind: .connect))
+        player?.failure = .reason(.networkFailed)
+        watch.tick()
+    }
+
+    func testAFeedWhoseConnectionKeepsFailingMovesToTheNextRoute() async throws {
+        try await choose([try await save(TestRoute.socks5, as: "Tokyo"), try await save(TestRoute.http, as: "Osaka")])
+        await play(viewer())
+        XCTAssertEqual(provider.take(), ["Tokyo"])
+        // It is tried again on its route first.
+        for wait in [1_000, 3_000, 10_000] as [Int64] {
+            fail()
+            XCTAssertEqual(provider.take(), [])
+            skippedMs += wait
+            watch.tick()
+            await playing()
+        }
+        XCTAssertEqual(sessions.count, 4)
+        _ = bridge.take()
+        fail()
+        await eventually { sessions.count == 5 }
+        await playing()
+        XCTAssertEqual(provider.take(), ["Osaka"])
+        XCTAssertEqual(bridge.take(), ["close socks5", "listen http"])
+        XCTAssertEqual(announced, [routeNoticeText(notice: .nowUsing(route: .imported(title: "Osaka"))).render()])
+        XCTAssertEqual(ended, [])
+    }
+
+    /// Nothing says that its route is to blame.
+    func testAFeedWhoseProviderRefusesItStaysOnItsRoute() async throws {
+        try await choose([try await save(TestRoute.socks5, as: "Tokyo"), try await save(TestRoute.http, as: "Osaka")])
+        let viewer = viewer()
+        await play(viewer)
+        _ = provider.take()
+        (sessions.last?.player as? FakePlayer)?.failure = .reason(.loginRejected)
+        watch.tick()
+        XCTAssertFalse(viewer.moving(.a))
+        XCTAssertEqual(sessions.count, 1)
+        XCTAssertEqual(provider.take(), [])
     }
 
     func testAPausedFeedMovesOncePlaybackGoesOn() async throws {

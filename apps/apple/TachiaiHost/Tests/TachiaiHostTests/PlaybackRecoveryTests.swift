@@ -41,6 +41,7 @@ final class PlaybackRecoveryTests: XCTestCase {
     func testARouteThatTakesTooLongBlocksPlayback() async {
         let recovery = PlaybackRecovery(limitMs: 20, stepMs: 10)
         let gate = Gate()
+        var noted: [FailureJournalStage] = []
         recovery.ended(
             playersClosed: true,
             routes: [
@@ -48,12 +49,14 @@ final class PlaybackRecoveryTests: XCTestCase {
                     await gate.wait()
                     return true
                 }
-            ])
+            ]
+        ) { noted.append($0) }
         XCTAssertEqual(recovery.block.line, playbackNoticeText(notice: .routeStoppingWait))
         await eventually { recovery.asking }
         gate.open()
         for _ in 0..<20 { await Task.yield() }
         XCTAssertEqual(recovery.block.line, blocked(by: .routeCleanupUnconfirmed))
+        XCTAssertEqual(noted, [.routeClearTimeout])
     }
 
     /// The text says what Restart does here: the app closes.

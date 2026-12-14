@@ -373,6 +373,7 @@ public final class ProviderPage {
         accountRead = false
         let search = walk()
         self.search = search
+        await noteUnreadable()
         let ended = await look(search, nil, asks: true)
         guard reads == read else { return nil }
         if !ended {
@@ -383,6 +384,17 @@ public final class ProviderPage {
         accountRead = true
         account?.enter(checked: search.admitted)
         return ended && !search.failed ? catalog(.checked) : nil
+    }
+
+    /// Settings that cannot be read fail every route, and are noted as when the
+    /// page opens.
+    private func noteUnreadable() async {
+        do {
+            _ = try await records.providers()
+            _ = try await SavedRoutes(records: records).list()
+        } catch {
+            if !Task.isCancelled { routes.failures.report(.configuredSourcesRead, settings: error) }
+        }
     }
 
     private func walk() -> ViewerRoutes {

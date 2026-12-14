@@ -94,6 +94,7 @@ final class FakeSession: FeedSession {
     var failure: FeedFailure?
     var evidence: RequestEvidence?
     var refusedCategory: FailureJournalCategory?
+    var routeClosed: Task<Bool, Never>?
     var changed: (() -> Void)?
     var isAuthorized = true
     /// It may look up when its show starts.

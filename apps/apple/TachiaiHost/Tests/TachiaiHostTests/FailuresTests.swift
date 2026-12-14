@@ -165,6 +165,38 @@ final class FailuresTests: XCTestCase {
         try assertOnly(.routeCreate, .io)
     }
 
+    /// Retry in a page's lists looks for a route again and notes why none works,
+    /// as when the page opened.
+    func testASearchForARouteIsNotedLikeThePagesFirst() async throws {
+        try await records.write(
+            providerRegistryToJson(registry: providerRegistryUncommittedDefault()), to: .providerRegistry)
+        await abema.fail(.all)
+        let page = ProviderPages(
+            accounts: TwitchAccounts(records: records, exchange: FakeAccountServer(), clock: clock.clock), records: records,
+            routes: routes, api: { _ in FakeTwitch([]) }, abema: abema.parts, clock: clock.clock
+        ).page(instances[0].id, .abema)
+        await page.enter()
+        let streams = try XCTUnwrap(page.streams)
+        await eventually { streams.canRetry }
+        XCTAssertEqual(try written().map(\.count), [1])
+        streams.retry()
+        await eventually { streams.canRetry }
+        // The journal counts the same failure again on its entry.
+        XCTAssertEqual(try written().map(\.failure.category), [.abemaChannelNetworkFailed])
+        XCTAssertEqual(try written().map(\.count), [2])
+
+        let saved = directory.appendingPathComponent("records")
+        for file in try FileManager.default.contentsOfDirectory(at: saved, includingPropertiesForKeys: nil) {
+            try Data("unreadable".utf8).write(to: file)
+        }
+        streams.retry()
+        await eventually { streams.canRetry }
+        page.closed()
+        let records = try written()
+        XCTAssertEqual(records.map(\.stage), [.catalogLoad, .configuredSourcesRead])
+        XCTAssertEqual(Set(records.map(\.sessionId)).count, 1)
+    }
+
     func testSettingsThatCannotBeReadAreNoted() async throws {
         try await records.write(
             providerRegistryToJson(registry: providerRegistryUncommittedDefault()), to: .providerRegistry)

@@ -62,6 +62,27 @@ final class JournalsTests: XCTestCase {
         XCTAssertEqual(try failureJournalDecode(text: text).count, 1)
     }
 
+    /// As Android notes it, for the viewer and not for a feed.
+    func testARouteWhoseEndIsNotConfirmedAfterStopIsNoted() async throws {
+        let viewer = viewer()
+        viewer.session("One").routeClosed = Task { false }
+        viewer.session("Two").routeClosed = Task { true }
+        viewer.model.stop()
+        await eventually { viewer.recovery.asking }
+        await eventually { (try? self.failures().count) == 1 }
+        let records = try failures()
+        XCTAssertEqual(records.map(\.stage), [.routeClose])
+        XCTAssertEqual(records.map(\.slot), [.none])
+    }
+
+    func testRoutesThatEndAfterStopAreNotNoted() async throws {
+        let viewer = viewer()
+        viewer.session("One").routeClosed = Task { true }
+        viewer.model.stop()
+        await eventually { viewer.recovery.block.playbackAvailable }
+        XCTAssertNil(text(.failures))
+    }
+
     func testAnUnreadableJournalIsLeftAsItIs() async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for file in [Journals.File.failures, .health, .timing] {

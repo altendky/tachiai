@@ -56,6 +56,11 @@ public final class WatchDiagnostics {
             FailureJournalFailure(category: FailureJournalCategory(settings: error), causes: [], frames: []))
     }
 
+    /// The viewer was stopped, and the end of its routes is not confirmed.
+    func routesUnconfirmed(at wallMs: Int64, _ stage: FailureJournalStage) {
+        add(wallMs, stage, .none, .main, FailureJournalFailure(category: .none, causes: [], frames: []))
+    }
+
     /// What `sample`, taken now from the feed's player number `player`, shows
     /// of its progress. A new player starts afresh.
     fileprivate func observe(

@@ -33,7 +33,11 @@ public final class PlaybackRecovery {
 
     /// A viewer ended: `playersClosed` if all of its players did, and `routes`
     /// tell whether theirs do. `saving` ends once what it saves is written.
-    func ended(playersClosed: Bool, routes: [Task<Bool, Never>], saving last: Task<Void, Never>? = nil) {
+    /// `unconfirmed` is told how the routes' end was not confirmed.
+    func ended(
+        playersClosed: Bool, routes: [Task<Bool, Never>], saving last: Task<Void, Never>? = nil,
+        unconfirmed: @escaping (FailureJournalStage) -> Void = { _ in }
+    ) {
         if let last {
             saving = Task { [saving] in
                 await saving?.value
@@ -53,20 +57,22 @@ public final class PlaybackRecovery {
                 do { try await Task.sleep(for: .milliseconds(stepMs)) } catch { return }
                 waitedMs += stepMs
             }
-            self?.stopped(viewer, confirmed: false)
+            if self?.stopped(viewer, confirmed: false) == true { unconfirmed(.routeClearTimeout) }
         }
         Task { [weak self] in
             var confirmed = true
             for route in routes where await !route.value { confirmed = false }
             limit.cancel()
-            self?.stopped(viewer, confirmed: confirmed)
+            if self?.stopped(viewer, confirmed: confirmed) == true { unconfirmed(.routeClose) }
         }
     }
 
-    /// What comes after the limit changes nothing.
-    private func stopped(_ viewer: Int, confirmed: Bool) {
-        guard stopping.remove(viewer) != nil, !confirmed else { return }
+    /// Whether this left the routes' end unconfirmed. What comes after the
+    /// limit changes nothing.
+    private func stopped(_ viewer: Int, confirmed: Bool) -> Bool {
+        guard stopping.remove(viewer) != nil, !confirmed else { return false }
         raise(cleanupRecovery(routeCleanupUnconfirmed: true, playbackCleanupUnconfirmed: false))
+        return true
     }
 
     private func raise(_ recovery: CleanupRecovery?) {

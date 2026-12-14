@@ -794,7 +794,9 @@ public final class Watch {
         audio.lost = nil
         audio.outputChanged = nil
         audio.giveUp()
-        recovery?.ended(playersClosed: playersClosed, routes: feeds.values.compactMap(\.closing), saving: positions.writes)
+        recovery?.ended(playersClosed: playersClosed, routes: feeds.values.compactMap(\.closing), saving: positions.writes) {
+            [diagnostics, wallMs] in diagnostics?.routesUnconfirmed(at: wallMs(), $0)
+        }
         return playbackStoppedText(notice: notice, cleanupFailed: !playersClosed)
     }
 }

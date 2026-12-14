@@ -9,7 +9,7 @@ final class LiveServer: @unchecked Sendable {
     /// How many segments the window holds, unless a test asks for more.
     static let window = 15
     private let window: Int
-    private var segments: [Data]
+    private(set) var segments: [Data]
     /// A segment of three seconds instead of one.
     private let longer: Int?
     /// Whether a segment is gone once it left the playlist a moment ago.
@@ -19,6 +19,8 @@ final class LiveServer: @unchecked Sendable {
     private let began: Date
     private let lock = NSLock()
     private var ending = Ending.none
+    /// What else it answers with, by path.
+    private var others: [String: (type: String, body: Data)] = [:]
 
     /// How the stream ends.
     enum Ending {
@@ -31,6 +33,7 @@ final class LiveServer: @unchecked Sendable {
 
     func finish() { lock.withLock { ending = .finished(first: now) } }
     func refuse(_ status: Int) { lock.withLock { ending = .refused(status) } }
+    func serve(_ path: String, _ type: String, _ body: Data) { lock.withLock { others[path] = (type, body) } }
 
     /// Serves the live clip in `clips`. `first` is the window's oldest segment
     /// when it starts.
@@ -108,6 +111,7 @@ final class LiveServer: @unchecked Sendable {
 
     private func answer(_ path: String) -> Data {
         if case .refused(let status) = lock.withLock({ ending }) { return refusal(status) }
+        if let other = lock.withLock({ others[path] }) { return ok(other.type, other.body) }
         if path == "/live.m3u8" { return ok("application/vnd.apple.mpegurl", Data(playlist.utf8)) }
         if path == "/recording.m3u8" {
             let lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-PLAYLIST-TYPE:VOD"]

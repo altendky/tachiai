@@ -282,10 +282,21 @@ What is retained:
   never logs, so other apps cannot read it. App Transport Security allows plain
   HTTP to local addresses for this (`NSAllowsLocalNetworking`). The gateway's
   own requests to the provider are HTTPS only, admitted one by one and never
-  redirected. A playlist that asks for a key ends the feed. The gateway closes
-  with the player. A replay does not go through it: AVPlayer makes those
-  requests itself, the core admits only the first address, and App Transport
-  Security decides on the rest, including plain HTTP to local addresses.
+  redirected. AVPlayer is given no address of the provider's: each playlist is
+  written anew from the tags the core knows, and one with any other address left
+  in it ends the feed. So does a Twitch playlist that asks for a key. The gateway
+  closes with the player. A Twitch replay does not go through it yet: AVPlayer
+  makes those requests itself, the core admits only the first address, and App
+  Transport Security decides on the rest, including plain HTTP to local
+  addresses ([#1658](https://github.com/altendky/tachiai/issues/1658)).
+
+  The gateway can also pass AES-128 HLS keys, which no feed uses yet. On
+  2026-12-13 the user approved that for ABEMA's encrypted HLS on iPhone, in
+  memory and only while playing
+  ([#1641](https://github.com/altendky/tachiai/issues/1641)). A key is asked for
+  through the feed's route each time AVPlayer asks, handed on and dropped: it is
+  not stored, cached, counted or logged, and nothing is derived from it. Every
+  other scheme, FairPlay among them, ends the feed.
 
 ## Failure journal writer — #757
 

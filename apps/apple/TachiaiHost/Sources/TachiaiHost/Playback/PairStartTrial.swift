@@ -158,7 +158,7 @@ public final class PairStartTrial {
             guard clip == .gateway else {
                 return FeedMedia(address: clip == .live ? live : server.recording, kind: clip.kind)
             }
-            let gateway = LiveGateway(live) { $0.host == live.host && $0.port == live.port }
+            let gateway = LiveGateway(live) { address, _ in address.host == live.host && address.port == live.port }
             return FeedMedia(address: try await gateway.start(), kind: clip.kind, gateway: gateway)
         }
         let joint = way == .joint ? JointStart() : nil

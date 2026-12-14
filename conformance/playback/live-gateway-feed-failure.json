@@ -5,10 +5,12 @@
     {
       "name": "a refusal",
       "input": {
+        "request": "playlist",
         "failure": {
           "kind": "answered",
           "httpStatus": 403
-        }
+        },
+        "live": true
       },
       "expected": {
         "httpStatus": 403,
@@ -23,10 +25,35 @@
     {
       "name": "a missing stream",
       "input": {
+        "request": "playlist",
         "failure": {
           "kind": "answered",
           "httpStatus": 404
-        }
+        },
+        "live": true
+      },
+      "expected": {
+        "httpStatus": null,
+        "player": {
+          "category": "liveStreamMissing",
+          "code": null
+        },
+        "reason": "playerFailed",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    },
+    {
+      "name": "a replay's missing playlist or segment",
+      "input": {
+        "request": "playlist",
+        "failure": {
+          "kind": "answered",
+          "httpStatus": 404
+        },
+        "live": false
       },
       "expected": {
         "httpStatus": null,
@@ -44,10 +71,12 @@
     {
       "name": "a server error",
       "input": {
+        "request": "playlist",
         "failure": {
           "kind": "answered",
           "httpStatus": 503
-        }
+        },
+        "live": true
       },
       "expected": {
         "httpStatus": 503,
@@ -62,9 +91,11 @@
     {
       "name": "no answer",
       "input": {
+        "request": "playlist",
         "failure": {
           "kind": "noAnswer"
-        }
+        },
+        "live": true
       },
       "expected": {
         "httpStatus": null,
@@ -79,9 +110,11 @@
     {
       "name": "a body cut short",
       "input": {
+        "request": "playlist",
         "failure": {
           "kind": "partialBody"
-        }
+        },
+        "live": true
       },
       "expected": {
         "httpStatus": null,
@@ -96,9 +129,11 @@
     {
       "name": "too large",
       "input": {
+        "request": "playlist",
         "failure": {
           "kind": "tooLarge"
-        }
+        },
+        "live": true
       },
       "expected": {
         "httpStatus": null,
@@ -113,9 +148,11 @@
     {
       "name": "not admitted",
       "input": {
+        "request": "playlist",
         "failure": {
           "kind": "notAdmitted"
-        }
+        },
+        "live": true
       },
       "expected": {
         "httpStatus": null,
@@ -130,9 +167,11 @@
     {
       "name": "encrypted",
       "input": {
+        "request": "playlist",
         "failure": {
           "kind": "encrypted"
-        }
+        },
+        "live": true
       },
       "expected": {
         "httpStatus": null,
@@ -147,9 +186,96 @@
     {
       "name": "unsupported",
       "input": {
+        "request": "playlist",
         "failure": {
           "kind": "unsupported"
-        }
+        },
+        "live": true
+      },
+      "expected": {
+        "httpStatus": null,
+        "player": null,
+        "reason": "unsupportedMedia",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    },
+    {
+      "name": "a live stream's missing segment",
+      "input": {
+        "request": "segment",
+        "failure": {
+          "kind": "answered",
+          "httpStatus": 404
+        },
+        "live": true
+      },
+      "expected": {
+        "httpStatus": null,
+        "player": {
+          "category": "liveStreamMissing",
+          "code": null
+        },
+        "reason": "playerFailed",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    },
+    {
+      "name": "a live stream's missing key",
+      "input": {
+        "request": "key",
+        "failure": {
+          "kind": "answered",
+          "httpStatus": 404
+        },
+        "live": true
+      },
+      "expected": {
+        "httpStatus": null,
+        "player": {
+          "category": "ioUnspecified",
+          "code": null
+        },
+        "reason": "playerFailed",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    },
+    {
+      "name": "a key refused",
+      "input": {
+        "request": "key",
+        "failure": {
+          "kind": "answered",
+          "httpStatus": 403
+        },
+        "live": true
+      },
+      "expected": {
+        "httpStatus": 403,
+        "player": null,
+        "reason": "httpRejected",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    },
+    {
+      "name": "too large for a key",
+      "input": {
+        "request": "key",
+        "failure": {
+          "kind": "tooLarge"
+        },
+        "live": true
       },
       "expected": {
         "httpStatus": null,

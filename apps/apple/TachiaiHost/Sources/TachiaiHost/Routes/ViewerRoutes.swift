@@ -271,7 +271,7 @@ public final class ViewerRoutes {
 
     /// What an instance's requests use from now on: the route it is tried on,
     /// or plays on.
-    private func choose() {
+    func choose() {
         guard !stopped else { return }
         for instance in instances {
             let owner = running?.owners.first { $0.instanceId == instance.id }?.candidate

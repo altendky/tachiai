@@ -1086,7 +1086,7 @@ turned into vectors under `conformance/catalog`:
 | Tabs, child lists and Twitch's list access (#1382) | `abema_catalog_labels`, `twitch_catalog_labels`, `twitch_catalog_access`; `twitch_catalog_denied_labels`, Twitch's one "All" tab while the instance is not the app's (#1492) | `AbemaChannelCatalog`, `AbemaScheduleCatalog`, `AbemaSeriesChildrenCatalog`, `AbemaCollectionKind`, `TwitchProviderCatalog.capabilities`, `TwitchLocalVideoImportCatalog` (denied) |
 | Find streams' choices (#1382) | `catalog_listing_kind`, `catalog_back_line`, `catalog_child_heading_text`, `catalog_retry_line`, `catalog_link_notice`, `catalog_add_refusal` | The Find streams session's children and Add by link, `StreamManagementScreen` notice and heading |
 | A list's access, Retry and search (#1555) | `catalog_listing_access`, `catalog_access_failure`, `catalog_retry_action`, `catalog_search_input` | The Find streams session's access, refusal, Retry and search; `StreamManagementScreen` Search |
-| The Find streams session (#1555) | `find_streams_start`, `find_streams_next`: the shown listing and its entries, Back steps and kept tabs, stale continuations and rebuilds, the link dialog, writes, background replay lengths and which actions wait | `StreamManagementController`, which reads, writes and publishes for it |
+| The Find streams session (#1555) | `find_streams_start`, `find_streams_next`: the shown listing and its entries, Back steps and kept tabs, stale continuations and rebuilds, Retry without a working route, the link dialog, writes, background replay lengths and which actions wait | `StreamManagementController`, which reads, writes and publishes for it |
 | Tachiai's own Twitch titles (#643, #1382) | `twitch_unavailable_title`, `twitch_unchecked_video_title` | `twitchUnavailableTitle`, `twitchUncheckedVideoTitle` (`TwitchProviderCatalog.kt`) |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
@@ -1120,6 +1120,14 @@ turned into vectors under `conformance/catalog`:
 - **Failures** keep the shown entries, except lost access and a refused
   continuation of the shown listing (`InvalidInput` with a cursor, outside a
   rebuild). Those clear every listing, Back step and kept tab listing.
+- **Without a working route** (#1709) Find streams' lists are refused. A page
+  that tries its provider's routes tells the session when none worked
+  (`NoRoute`). Until one does, Retry catalog is offered beside any failure of
+  the lists and asks the host to try the saved routes again in their order
+  (`FindRoute`), while the list shows that it loads. When one works, the
+  session loads as when the page opened; when none does, the same failure
+  shows again. Another Retry meanwhile waits for the same search. Choosing
+  another list or closing the page stops it, and nothing starts it by itself.
 - **A collection's Episodes** (#550, #622) list newest first, one page at a
   time. A read takes the listing's single-use continuation: More reads after
   it, and the newest page or a failed read discards it. While a read runs,

@@ -75,6 +75,8 @@ internal data class StreamManagementState(
     // A browsed parent's provider child groups (#622) and the one listed.
     val childGroups: List<CatalogChildGroup> = emptyList(),
     val childGroup: String? = null,
+    // No route of the provider works: Retry looks for one (#1709).
+    val noRoute: Boolean = false,
 )
 
 // Activity/controller recreation keeps accepted writes visible in this process.
@@ -123,7 +125,7 @@ private fun CatalogCapabilities.core() = FindStreamsCapabilities(browse.core(), 
 // publishes its state.
 internal class StreamManagementController(
     private val instance: ProviderInstance,
-    private val catalog: ProviderCatalog,
+    @Volatile private var catalog: ProviderCatalog,
     private val store: ConfiguredSourceStore,
     private val legacy: () -> List<ConfiguredSource>,
     private val scope: CoroutineScope,
@@ -159,6 +161,8 @@ internal class StreamManagementController(
     private var depth = 0 // stateLock
     private var written: Job? = null // stateLock; the write the last event started
     @Volatile private var closed = false
+    // Looks for a working route again and gives the catalog on it.
+    private var findRoute: suspend () -> ProviderCatalog? = { null }
     @Volatile var pendingMutation: Job? = null
         private set
 
@@ -175,7 +179,8 @@ internal class StreamManagementController(
         selectedTabId = s.tab,
         link = s.link?.let { StreamLinkState(it.loading, it.entry?.android(), it.failure?.android(),
             it.notice?.let { notice -> catalogNoticeText(notice).render() }, it.saving) },
-        childGroups = s.shown.groups.map { CatalogChildGroup(it.id, it.title) }, childGroup = s.shown.group)
+        childGroups = s.shown.groups.map { CatalogChildGroup(it.id, it.title) }, childGroup = s.shown.group,
+        noRoute = s.noRoute)
 
     // One event: the session's next state, published, then its effects.
     // `adopt` keeps this platform's copy of an answer the session accepted.
@@ -201,6 +206,11 @@ internal class StreamManagementController(
 
     private fun perform(effect: FindStreamsEffect) {
         when (effect) {
+            is FindStreamsEffect.FindRoute -> read(effect.call) {
+                val found = findRoute()
+                if (found != null) use(found)
+                FindStreamsAnswer.Route(found != null) to {}
+            }
             is FindStreamsEffect.ReadStreams -> read(effect.call, FailureStage.CONFIGURED_SOURCES_READ, FindStreamsAnswer.Unreadable) {
                 StreamManagementWrites.await(instance.id)
                 val read = withContext(io) { store.read(legacy) }
@@ -254,6 +264,16 @@ internal class StreamManagementController(
                 effect.lengths.firstOrNull { it.id == source.id }?.let { source.copy(replayLengthSeconds = it.seconds) } ?: source
             }
         }
+    }
+
+    // The catalog on a route found again takes the refused one's place.
+    private fun use(found: ProviderCatalog) {
+        val unused = synchronized(stateLock) { if (closed) found else catalog.also { catalog = found } }
+        close(unused)
+    }
+    // Adapter close can cancel blocking requests; keep it off the UI thread.
+    private fun close(unused: ProviderCatalog) {
+        CoroutineScope(io).launch { diagnostics.cleanup(FailureStage.CATALOG_CLOSE) { unused.close() } }
     }
 
     private fun valid(entries: List<CatalogEntry>): List<CatalogEntry> = entries.also {
@@ -348,6 +368,8 @@ internal class StreamManagementController(
     }
 
     fun load() { apply(FindStreamsEvent.Load) }
+    // No route of the provider worked, so Retry has [find] look for one.
+    fun noRoute(find: suspend () -> ProviderCatalog?) { findRoute = find; apply(FindStreamsEvent.NoRoute) }
     fun all() { apply(FindStreamsEvent.SelectTab(DISCOVERY_ALL_TAB)) }
     // The shared core trims and checks the search (#1555).
     fun search(text: String) { apply(FindStreamsEvent.Search(text)) }
@@ -384,8 +406,7 @@ internal class StreamManagementController(
     override fun close() {
         synchronized(stateLock) { if (closed) return; closed = true }
         apply(FindStreamsEvent.Close)
-        // Adapter close can cancel blocking requests; keep it off the UI thread.
-        CoroutineScope(io).launch { diagnostics.cleanup(FailureStage.CATALOG_CLOSE) { catalog.close() } }
+        close(catalog)
         if (pendingMutation?.isCompleted != false) writes.cancel()
     }
 }

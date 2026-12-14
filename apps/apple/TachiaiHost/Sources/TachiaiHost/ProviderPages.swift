@@ -134,7 +134,7 @@ enum ListingsAccess {
     case checked
     /// The user cancelled that: the saved account says it.
     case unchecked
-    /// No route works: nothing is allowed until the page is read again.
+    /// No route works: nothing is allowed until Retry finds one.
     case refused
 }
 
@@ -324,7 +324,7 @@ public final class ProviderPage {
                 message = settingsText(line: .chooseRouteToUse).render()
                 return
             }
-            let search = ViewerRoutes(page: instance, service: service, routes: routes, nowMs: clock.monotonicMs, attempt: attempt)
+            let search = walk()
             self.search = search
             guard await look(search, keeps, asks: checksAccount), reads == read else { return }
             reading = false
@@ -338,6 +338,7 @@ public final class ProviderPage {
             }
             // The lists say nothing was checked, and their Retry checks it.
             if !checksAccount { streams.retries = { [weak self] in Task { await self?.read() } } }
+            if checksAccount, search.failed { streams.noRoute { [weak self] in await self?.findRoute() } }
             self.streams = streams
             message = nil
             streams.load()
@@ -348,6 +349,31 @@ public final class ProviderPage {
             reading = false
             message = settingsText(line: .streamSettingsUnreadable).render()
         }
+    }
+
+    /// Retry in the lists, when no route worked: the page tries its routes
+    /// again as when it opened. Nil when none works, or when the user chose
+    /// another list meanwhile, which leaves the page as it was.
+    private func findRoute() async -> (any StreamCatalog)? {
+        let (read, last, status) = (reads, search, connectionStatus)
+        account?.reset()
+        accountRead = false
+        let search = walk()
+        self.search = search
+        let ended = await look(search, nil, asks: true)
+        guard reads == read else { return nil }
+        if !ended {
+            last?.choose()
+            self.search = last
+            connectionStatus = status
+        }
+        accountRead = true
+        account?.enter(checked: search.admitted)
+        return ended && !search.failed ? catalog(.checked) : nil
+    }
+
+    private func walk() -> ViewerRoutes {
+        ViewerRoutes(page: instance, service: service, routes: routes, nowMs: clock.monotonicMs, attempt: attempt)
     }
 
     private func look(_ search: ViewerRoutes, _ keeps: RouteCandidate?, asks: Bool) async -> Bool {

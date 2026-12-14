@@ -53,7 +53,12 @@ public final class WatchDiagnostics {
     func qualityNotSaved(at wallMs: Int64, _ error: any Error) {
         add(
             wallMs, .qualitySettingsSave, .none, .worker,
-            FailureJournalFailure(category: error is RecordError ? .io : .other, causes: [], frames: []))
+            FailureJournalFailure(category: FailureJournalCategory(settings: error), causes: [], frames: []))
+    }
+
+    /// The viewer was stopped, and the end of its routes is not confirmed.
+    func routesUnconfirmed(at wallMs: Int64, _ stage: FailureJournalStage) {
+        add(wallMs, stage, .none, .main, FailureJournalFailure(category: .none, causes: [], frames: []))
     }
 
     /// What `sample`, taken now from the feed's player number `player`, shows
@@ -138,6 +143,9 @@ extension Watch {
                 diagnostics.failed(side, at: wallMs(), stage, failureJournalMediaCategory(failure: .httpRejected))
             }
         }
+        if let category = feed.session?.refusedCategory {
+            diagnostics.failed(side, at: wallMs(), .cachedAbemaSourcePrepare, category)
+        }
         diagnostics.failed(
             side, at: wallMs(), .feedFailure, failure.startup.map { failureJournalStartupCategory(startup: $0) } ?? .none,
             cause: failure.startup == nil ? nil : transport.map { failureJournalTransportCategory(transport: $0) },
@@ -195,6 +203,9 @@ extension Watch {
         default: record(timing)
         }
     }
+
+    /// The user ended the step.
+    func dropTiming() { diagnostics?.timing = nil }
 
     /// Keeps where the feeds were sent, which is gone once they are there.
     func holdTimingTargets() {

@@ -1,0 +1,62 @@
+{
+  "function": "failure_journal_abema_channel_category",
+  "description": "An ABEMA channel list failure's journal category (#1699, Android's FailureJournal.providerCategory).",
+  "cases": [
+    {
+      "name": "invalidResponse",
+      "input": {
+        "failure": "invalidResponse"
+      },
+      "expected": "abemaChannelInvalidResponse"
+    },
+    {
+      "name": "responseLimit",
+      "input": {
+        "failure": "responseLimit"
+      },
+      "expected": "abemaChannelResponseLimit"
+    },
+    {
+      "name": "policyRefused",
+      "input": {
+        "failure": "policyRefused"
+      },
+      "expected": "abemaChannelPolicyRefused"
+    },
+    {
+      "name": "cookieHandlerRefused",
+      "input": {
+        "failure": "cookieHandlerRefused"
+      },
+      "expected": "abemaChannelCookieHandlerRefused"
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "failure": "cancelled"
+      },
+      "expected": "abemaChannelCancelled"
+    },
+    {
+      "name": "timeLimitReached",
+      "input": {
+        "failure": "timeLimitReached"
+      },
+      "expected": "abemaChannelTimeLimitReached"
+    },
+    {
+      "name": "networkFailed",
+      "input": {
+        "failure": "networkFailed"
+      },
+      "expected": "abemaChannelNetworkFailed"
+    },
+    {
+      "name": "cleanupFailed",
+      "input": {
+        "failure": "cleanupFailed"
+      },
+      "expected": "abemaChannelCleanupFailed"
+    }
+  ]
+}

@@ -41,6 +41,7 @@ class StreamManagementControllerTest {
         var failure: CatalogFailure? = null
         var throwBrowse = false
         var throwCapabilities = false
+        var browseAccess = CatalogAccess.AVAILABLE
         var lookupAccess = CatalogAccess.AVAILABLE
         var historyAccess = CatalogAccess.UNSUPPORTED
         var browseTitle = "All"
@@ -67,7 +68,7 @@ class StreamManagementControllerTest {
                 title, availability, if (availability == CatalogAvailability.UPCOMING) 10_000 else null)
         override fun capabilities(): CatalogCapabilities {
             if (throwCapabilities) throw IllegalStateException("sensitive-account-state")
-            return CatalogCapabilities(browse = CatalogAccess.AVAILABLE, search = CatalogAccess.AVAILABLE,
+            return CatalogCapabilities(browse = browseAccess, search = browseAccess,
             lookup = lookupAccess, children = childrenAccess, refresh = refreshAccess,
             childCapabilities = listOf(CatalogChildrenCapability("series", CatalogIntent.COLLECTION, seriesAccess,
                 "Browse episodes", "Episodes from")),
@@ -132,6 +133,56 @@ class StreamManagementControllerTest {
     }
     private suspend fun linkIdle(controller: StreamManagementController) = withTimeout(5_000) {
         controller.state.first { !it.loading && !it.saving && it.link?.loading != true }
+    }
+
+    // A page none of whose routes worked (#1709).
+    private fun refused(instance: ProviderInstance): Catalog = Catalog(instance, CatalogAccess.NOT_VERIFIED).apply {
+        browseAccess = CatalogAccess.NOT_VERIFIED; lookupAccess = CatalogAccess.NOT_VERIFIED
+    }
+
+    @Test fun retryWithoutARouteLooksForOneAndListsOnIt() = runBlocking {
+        val instance = defaultProviderInstances().single { it.service == PrototypeService.TWITCH }
+        val refused = refused(instance)
+        val working = Catalog(instance).apply { initialCollectionId = collectionId }
+        val controller = controller(this, refused, Memory())
+        val answers = listOf(CompletableDeferred<ProviderCatalog?>(), CompletableDeferred())
+        var searches = 0
+        controller.noRoute { answers[searches++].await() }
+        controller.load()
+        val failed = idle(controller)
+        assertEquals(CatalogFailure.NOT_VERIFIED, failed.failure!!.reason); assertTrue(failed.noRoute)
+        assertEquals("Nothing is retried by itself", 0, searches)
+        controller.retry(); controller.retry(); yield()
+        assertEquals("One search serves both", 1, searches)
+        assertTrue(controller.state.value.loading); assertNull(controller.state.value.failure)
+        answers[0].complete(null)
+        assertEquals(failed.failure, idle(controller).failure)
+        assertEquals(0, refused.browses)
+        controller.retry(); answers[1].complete(working)
+        val listed = idle(controller)
+        assertEquals(2, searches)
+        assertNull(listed.failure); assertFalse(listed.noRoute)
+        assertEquals(working.collectionId, listed.query.collectionId); assertEquals(1, working.browses)
+        withTimeout(5_000) { refused.closedSignal.await() }
+        assertFalse(working.closed)
+        controller.close()
+        withTimeout(5_000) { working.closedSignal.await() }
+    }
+
+    @Test fun anotherListOrClosingStopsTheSearchForARoute() = runBlocking {
+        val refused = refused(defaultProviderInstances().first())
+        val controller = controller(this, refused, Memory())
+        var stopped = 0
+        controller.noRoute { try { awaitCancellation() } finally { stopped++ } }
+        controller.load(); idle(controller)
+        controller.retry(); yield()
+        controller.collection(refused.collectionId)
+        assertEquals(CatalogFailure.NOT_VERIFIED, idle(controller).failure!!.reason)
+        yield(); assertEquals(1, stopped)
+        controller.retry(); yield()
+        controller.close()
+        yield(); assertEquals(2, stopped)
+        assertEquals(0, refused.browses)
     }
 
     @Test fun childRequestsRequireDeclaredKindIntentAndBothCurrentAccessGates() = runBlocking {

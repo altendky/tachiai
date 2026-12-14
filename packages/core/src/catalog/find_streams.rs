@@ -54,7 +54,8 @@ pub(super) fn child_heading(heading_prefix: Option<&str>, title: &str) -> String
 }
 
 /// The retry Find streams' notice offers: Retry when the configured streams
-/// could not be read; Retry catalog after a temporary, rate-limited or
+/// could not be read; Retry catalog beside any failure while none of the
+/// provider's routes worked (#1709), and after a temporary, rate-limited or
 /// access failure of the shown listing, or a refused input before the
 /// catalog's capabilities were read; otherwise none.
 #[export]
@@ -62,12 +63,14 @@ pub fn catalog_retry_line(
     streams_unreadable: bool,
     failure: Option<CatalogPageFailure>,
     capabilities_known: bool,
+    no_route: bool,
 ) -> Option<SettingsLine> {
     use CatalogPageFailure as F;
     if streams_unreadable {
         return Some(SettingsLine::Retry);
     }
     match failure? {
+        _ if no_route => Some(SettingsLine::RetryCatalog),
         F::Temporary | F::RateLimited | F::AccessRequired => Some(SettingsLine::RetryCatalog),
         F::InvalidInput if !capabilities_known => Some(SettingsLine::RetryCatalog),
         _ => None,
@@ -162,12 +165,16 @@ pub struct CatalogRetryState {
     /// The shown listing has a next page whose continuation another catalog
     /// call may have discarded.
     pub continuation_stale: bool,
+    /// None of the provider's routes worked when last tried (#1709).
+    pub no_route: bool,
 }
 
 /// What Retry does.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CatalogRetryAction {
+    /// Look for a working route of the provider again, then load (#1709).
+    FindRoute,
     /// Read the configured streams and the catalog's capabilities again, then
     /// the shown listing.
     Load,
@@ -185,10 +192,10 @@ pub enum CatalogRetryAction {
 
 /// What Retry does (Android's `retry`), in this order: nothing while busy or
 /// before the retry time; load everything again when the configured streams
-/// are unread or unreadable; the interrupted refresh; load again without
-/// capabilities; the interrupted lookup; the failed next page; the next page
-/// of a listing whose continuation may be discarded; otherwise the shown
-/// listing again.
+/// are unread or unreadable; look for a working route when none worked; the
+/// interrupted refresh; load again without capabilities; the interrupted
+/// lookup; the failed next page; the next page of a listing whose
+/// continuation may be discarded; otherwise the shown listing again.
 #[export]
 pub fn catalog_retry_action(state: CatalogRetryState) -> Option<CatalogRetryAction> {
     use CatalogRetryAction as A;
@@ -196,6 +203,8 @@ pub fn catalog_retry_action(state: CatalogRetryState) -> Option<CatalogRetryActi
         return None;
     } else if state.streams_unreadable || !state.streams_read {
         A::Load
+    } else if state.no_route {
+        A::FindRoute
     } else if state.refresh_failed {
         A::Refresh
     } else if !state.capabilities_known {

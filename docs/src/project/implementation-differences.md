@@ -377,13 +377,9 @@ a listing opened from another is one more page of the system's navigation, so
 that its Back and edge swipe return to the list first, as Android's Back does.
 Its menu has no Screen sharing or Developer tools, because those pages do not
 exist there yet. ABEMA's page has no account, so it lists what a guest finds, and
-of its streams only episodes can be watched, not channels, broadcasts or an
-episode chosen from a series on the streams screen. A provider's page has no text
+of its streams only episodes can be watched, not channels or broadcasts. A provider's page has no text
 settings, because nothing there translates or reads text yet. Its viewer has
-no frame text or Setup pages, a Timing step goes back
-only as far as a live feed's history and builds no further delay, marks on a
-live feed are not found again by a later viewer, which applies the offset in
-seconds, and a failed feed is retried only by hand. These are temporary gaps of
+no frame text or Setup pages. These are temporary gaps of
 an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
 differences. Stored records follow
@@ -431,9 +427,20 @@ a feed moves to the provider's next route once its automatic attempts on the
 first are used up and its requests' evidence says that the route was
 unavailable. `URLSession` does not say what a route's proxy answered, so a
 connection lost while waiting for that counts as the route being unavailable
-(`url_session_connect_status`). A provider's page tries the routes in order and
+(`url_session_connect_status`). After Stop,
+`PlaybackRecovery` waits for the routes of the viewer's feeds and raises
+Android's recovery when their end is not confirmed. The core's cleanup limit
+counts only time in which the app runs: iOS suspends it when the user leaves.
+The dialog's Restart ends the process with `exit(0)`
+([UX-037](ux-variations.md)), where Android starts itself again. Before that a
+token refresh that has begun ends, because one that is cut off costs its
+account, and the choices, the replays' positions and the journals are written.
+Routes get one second to close.
+A provider's page tries the routes in order and
 keeps the one its account uses, as on Android. Once Twitch has validated the
-account there, the page does not check it a second time, as Android does. An
+account there, the page does not check it a second time, as Android does. When
+none works, Retry in its lists tries them again, as on Android
+([#1709](https://github.com/altendky/tachiai/issues/1709)). An
 ABEMA page asks for the channels on each route, also as on Android, and the
 answer is its first list.
 
@@ -503,11 +510,18 @@ records, text and limits, in app-private storage that is not backed up, and
 shows them nowhere, as Android does
 ([#1695](https://github.com/altendky/tachiai/issues/1695)). Less goes into them:
 
-- The failure journal has only the viewer's entries: a failed feed, the request
-  behind it, an end of a player or route that is not confirmed, and a quality
-  default that could not be saved. Failures of accounts, lists, settings and
-  route setup are not in it, and no entry names places in the code, which an iOS
-  error does not carry.
+- The failure journal has the viewer's entries (a failed feed, the request or
+  preparation behind it, an end of a player or route that is not confirmed, and
+  a quality default that could not be saved) and those of Twitch accounts,
+  lists, saved streams and providers, and routes that do not start
+  ([#1699](https://github.com/altendky/tachiai/issues/1699)), with the core's
+  categories. Ends of pages, lists and accounts are not in it, and no entry
+  names places in the code, which an iOS error does not carry.
+- A list that ABEMA's page refused a guest has an entry with the category of how
+  its last request ended (`failure_journal_abema_metadata_category`). Android
+  writes such a result only to its log. Both log it with the request's name and
+  its HTTP status (`GUEST_SEARCH_HTTP_403`), and an episode's preparation with
+  its phase and HTTP status.
 - A failed connection has the core's transport category (`TRANSPORT_DNS`) also
   when the player made the request, where Android has the media one. Only the
   request that ended the feed is named, not one that a retry made good.
@@ -1280,7 +1294,10 @@ streams come from the saved setup instead of a separate read, and the session
 is told again when they change on another screen (`StreamsChanged`); Android's
 controller reads them when it loads. The capability read is answered once the
 accounts have checked each list's access, and when the accounts change a list's
-access afterwards the session loads again. Without accounts, only Add link uses
+access afterwards the session loads again. Web and desktop do not tell the
+session when no route works (`NoRoute`), so only Android's and the iPhone's
+Retry looks for a route
+([#1709](https://github.com/altendky/tachiai/issues/1709)). Without accounts, only Add link uses
 the session, with the shared model's link parsers.
 
 ### ABEMA media URL rules on web and desktop

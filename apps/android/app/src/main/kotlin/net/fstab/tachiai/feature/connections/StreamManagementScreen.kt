@@ -294,7 +294,8 @@ internal fun StreamManagementScreen(state: StreamManagementState,
     val listingFailure = state.failure?.takeIf { state.shownPageFailure() == null }
     val feedback = state.message ?: if (state.storageFailed) catalogNoticeText(CatalogNotice.STREAMS_UNREADABLE_RETRY).render()
         else listingFailure?.let(::catalogFailureExplanation)
-    val retryLabel = catalogRetryLine(state.storageFailed, listingFailure?.reason?.page(), capabilities != null)?.render()
+    val retryLabel = catalogRetryLine(state.storageFailed, listingFailure?.reason?.page(), capabilities != null,
+        state.noRoute)?.render()
     var feedbackDismissed by remember(state.instance.id, state.privacyRevision, feedback) { mutableStateOf(false) }
     // The user is near the end once one of the last listed entries, or the
     // listing's end, is on screen: scrolling, or focus moving down on a

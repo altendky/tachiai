@@ -109,6 +109,13 @@ repos:
         files: '^scripts/verify-release-isolation\.py$|^apps/android/app/build\.gradle\.kts$'
         pass_filenames: false
 
+      - id: ios-release-isolation-tests
+        name: iPhone Debug log isolation from release builds
+        entry: uv run scripts/tests/ios-release-isolation.test.py
+        language: system
+        files: '^apps/.*\.(swift|kts?|java|[cm]?[jt]sx?|go|rs|html|pbxproj)$|^scripts/tests/ios-release-isolation\.test\.py$'
+        pass_filenames: false
+
       - id: inspection-policy
         name: Local inspection access and build isolation guards
         entry: uv run scripts/verify-inspection-policy.py --self-test --check

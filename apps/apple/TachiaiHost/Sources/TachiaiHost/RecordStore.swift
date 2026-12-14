@@ -177,6 +177,9 @@ public actor RecordStore {
         if !clearing { clearings.remove(record.name) }
     }
 
+    /// Returns once the reads and writes asked for before it are done.
+    func settled() {}
+
     // Readable from the first unlock after a restart, as the keys are.
     private static let protection: Data.WritingOptions = .completeFileProtectionUntilFirstUserAuthentication
 

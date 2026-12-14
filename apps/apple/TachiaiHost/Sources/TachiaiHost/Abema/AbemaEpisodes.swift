@@ -22,6 +22,7 @@ struct AbemaEpisodes: Sendable {
     let code: any AbemaCodeSource
     let pages: any AbemaPages
     let clock: AccountClock
+    var log: @Sendable (String) -> Void = AbemaLog.write
 
     /// Every request goes on `path`.
     func source(_ episode: String, through path: RoutePath) async throws(FeedRefusal) -> AbemaEpisodeSource {
@@ -41,7 +42,7 @@ struct AbemaEpisodes: Sendable {
                     start: helper.playbackStart(nonce: nonce, episode: episode, plays: Self.plays),
                     name: "__tachiaiNative_\(nonce)"), through: path)
             let preparation = AbemaPreparation(
-                page: AbemaPageReader(page: page, clock: clock, deadline: deadline), run: run, episode: episode)
+                page: AbemaPageReader(page: page, clock: clock, deadline: deadline), run: run, episode: episode, log: log)
             let ended: Result<AbemaEpisodeSource, any Error>
             do {
                 ended = .success(
@@ -55,7 +56,10 @@ struct AbemaEpisodes: Sendable {
             return try ended.get()
         } catch {
             if Task.isCancelled { throw FeedRefusal(.stopped) }
-            throw error as? FeedRefusal ?? FeedRefusal(.preparationFailed)
+            if let refused = error as? FeedRefusal { throw refused }
+            var refused = FeedRefusal(.preparationFailed)
+            refused.category = .abemaPage(error)
+            throw refused
         }
     }
 }
@@ -86,6 +90,8 @@ private struct AbemaPreparation: Sendable {
 
     private struct Metadata: Decodable {
         let phase: String
+        let modules: Int64?
+        let lastModule: Int64?
         let http: Int32
         let failure: String
     }
@@ -93,6 +99,7 @@ private struct AbemaPreparation: Sendable {
     let page: AbemaPageReader
     let run: AbemaBootstrapRun
     let episode: String
+    let log: @Sendable (String) -> Void
 
     func source() async throws -> AbemaEpisodeSource {
         while try await page.call(.next) != "token" {
@@ -170,6 +177,28 @@ private struct AbemaPreparation: Sendable {
             }
             ?? AbemaBootstrapFailureInput(timedOut: false, cancelled: false, request: nil, refusal: nil, scheduledStartEpochMs: nil)
         if error is AbemaPageReader.Late { input.timedOut = true }
-        return abemaBootstrapFeedFailure(input: input).map { FeedRefusal($0) } ?? FeedRefusal(.preparationFailed)
+        var refusal = abemaBootstrapFeedFailure(input: input).map { FeedRefusal($0) } ?? FeedRefusal(.preparationFailed)
+        guard !Task.isCancelled else { return refusal }
+        if let metadata { log(Self.line(metadata)) }
+        // A phase alone is for the device's log, as on Android.
+        let failure = metadata?.failure ?? "NONE"
+        if failure != "NONE" || input.timedOut {
+            refusal.category = failureJournalAbemaHelperCategory(failure: failure == "NONE" ? "TIMER_EXPIRED" : failure)
+        }
+        return refusal
+    }
+
+    /// Where the preparation stood, with its last request's HTTP status.
+    private static func line(_ metadata: Metadata) -> String {
+        func number(_ key: DiagnosticKey, _ value: Int64?) -> [DiagnosticField] {
+            value.map { [DiagnosticField(key: key, value: .number(value: $0))] } ?? []
+        }
+        return diagnosticLine(
+            tag: .abemaPlayback,
+            fields: [
+                DiagnosticField(key: .kind, value: .name(value: "REPLAY")),
+                DiagnosticField(key: .phase, value: .name(value: metadata.phase)),
+            ] + number(.modules, metadata.modules) + number(.lastModule, metadata.lastModule)
+                + number(.http, Int64(metadata.http)) + [DiagnosticField(key: .failure, value: .name(value: metadata.failure))])
     }
 }

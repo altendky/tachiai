@@ -1,0 +1,20 @@
+{
+  "function": "failure_journal_twitch_helix_category",
+  "description": "A Twitch Helix failure's journal category (#1699, Android's FailureJournal.providerCategory).",
+  "cases": [
+    {
+      "name": "invalidInput",
+      "input": {
+        "failure": "invalidInput"
+      },
+      "expected": "twitchHelixInvalidInput"
+    },
+    {
+      "name": "invalidResponse",
+      "input": {
+        "failure": "invalidResponse"
+      },
+      "expected": "twitchHelixInvalidResponse"
+    }
+  ]
+}

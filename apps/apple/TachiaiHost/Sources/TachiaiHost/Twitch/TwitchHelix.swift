@@ -6,6 +6,8 @@ enum TwitchHelixRefusal: Error {
     case access(TwitchAccessRefusal)
     /// Twitch did not answer, with how the connection failed, if it did.
     case unanswered(TransportRecord?)
+    /// Twitch's answer could not be read.
+    case unreadable
     /// The read was cancelled while it waited to be repeated.
     case cancelled
     /// The core's reading of Twitch's answer, with when to try again.
@@ -45,7 +47,7 @@ struct TwitchHelix: Sendable {
             switch plan {
             case .read:
                 guard let body = answer.status == 200 ? answer.body : "", let page = try? read(answer.status, body) else {
-                    throw .failed(.temporary, retryAtMs: nil)
+                    throw .unreadable
                 }
                 return page
             case .refresh:

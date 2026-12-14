@@ -125,6 +125,14 @@ pub fn picker_recovery_body(message: Text, code: String, restart_failed: bool) -
     Text::join([message, details].into_iter().chain(restart), "\n\n")
 }
 
+/// [`picker_recovery_body`] on iPhone and iPad, where an app cannot start
+/// itself again: Restart closes it, and the user opens it (UX-037).
+#[export]
+pub fn picker_recovery_closing_body(message: Text, code: String) -> Text {
+    let details = playback_notice_text(PlaybackNotice::RecoveryDetailsClosing { code });
+    Text::join([message, details], "\n\n")
+}
+
 /// A collection's episode chosen for a feed, as its stream's row names it.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

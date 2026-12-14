@@ -81,6 +81,35 @@ final class PhoneUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Watch"].waitForExistence(timeout: 5))
     }
 
+    /// As after a viewer whose route's end was not confirmed (`-test-recovery`).
+    /// Restart ends the app, so it is opened again at the end.
+    @MainActor
+    func testARouteThatMayStillRunBlocksPlaybackUntilTheAppIsOpenedAgain() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "dark", "-test-recovery", "YES"]
+        app.launch()
+        let dialog = app.alerts["Playback recovery required"]
+        XCTAssertTrue(dialog.waitForExistence(timeout: 30))
+        let closes = NSPredicate(format: "label CONTAINS %@", "Restart closes Tachiai; open it again to return to the main menu.")
+        XCTAssertTrue(dialog.staticTexts.matching(closes).firstMatch.exists)
+        _ = try capture(app, "Recovery, dialog")
+        dialog.buttons["Ignore"].tap()
+        XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
+
+        let blocked = app.staticTexts["Playback blocked. Recovery category: ROUTE_CLEANUP_UNCONFIRMED."]
+        XCTAssertTrue(blocked.exists)
+        XCTAssertFalse(app.buttons["Watch"].isEnabled)
+        _ = try capture(app, "Recovery, streams")
+        app.buttons["Recovery options"].tap()
+        XCTAssertTrue(dialog.waitForExistence(timeout: 5))
+        dialog.buttons["Restart"].tap()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 30))
+
+        let again = launch(dark: true)
+        XCTAssertFalse(blocked.exists)
+        XCTAssertFalse(again.alerts.firstMatch.exists)
+    }
+
     /// Two copies of the test replay, opened without Watch, which stays
     /// disabled without a chosen stream.
     @MainActor

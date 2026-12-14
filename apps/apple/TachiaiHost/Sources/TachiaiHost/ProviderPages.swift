@@ -52,16 +52,26 @@ public final class ProviderPages {
         picker = PickerModel(
             records: records,
             live: LiveStatuses(wallMs: wallMs) {
-                TwitchCatalog(instance: $0, accounts: accounts, exchange: api($0), wallMs: wallMs)
+                TwitchCatalog(instance: $0, accounts: accounts, exchange: api($0), failures: routes.failures, wallMs: wallMs)
             },
             series: SeriesEpisodes(lengths: lengths) {
                 let channels = AbemaChannels(instance: $0, routes: routes, connection: abema.connection, wallMs: wallMs)
                 return abema.listings($0, routes, channels, refused: false, clock)
-            })
+            }, failures: routes.failures)
     }
 
     /// Prepares ABEMA's streams for the viewer.
-    public func abemaPlayback() -> AbemaPlayback { abema.playback(paths, clock) }
+    public func abemaPlayback() -> AbemaPlayback { abema.playback(paths.separate(), clock) }
+
+    /// Prepares the end of the app: no new token is asked for, a refresh that
+    /// has begun ends, because one that is cut off costs its account, and what
+    /// is still being saved is written.
+    public func finish() async {
+        await accounts.setForeground(false)
+        await accounts.refreshed()
+        await picker.finish()
+        await records.settled()
+    }
 
     /// The Providers page (Android's `ProvidersActivity`).
     public func list() -> ProviderList { ProviderList(records: records, accounts: accounts) }
@@ -70,6 +80,8 @@ public final class ProviderPages {
     public func page(_ row: ProviderList.Row) -> ProviderPage { page(row.id, row.service) }
 
     func page(_ instance: String, _ service: Service) -> ProviderPage {
+        // The page's failures belong together.
+        let paths = paths.separate()
         let account: TwitchAccountModel?
         let attempt: ViewerRoutes.Attempt
         let catalog: (ListingsAccess) -> any StreamCatalog
@@ -77,15 +89,15 @@ public final class ProviderPages {
             let channels = AbemaChannels(instance: instance, routes: paths, connection: abema.connection, wallMs: clock.wallMs)
             account = nil
             attempt = { _ in await channels.attempt() }
-            catalog = { [abema, paths, clock] in abema.listings(instance, paths, channels, refused: $0 == .refused, clock) }
+            catalog = { [abema, clock] in abema.listings(instance, paths, channels, refused: $0 == .refused, clock) }
         } else {
-            account = TwitchAccountModel(instance: instance, accounts: accounts)
+            account = TwitchAccountModel(instance: instance, accounts: accounts, failures: paths.failures)
             attempt = { [accounts] in await accounts.startup($0) }
             catalog = { [exchange, accounts, clock] in
                 TwitchListings(
                     catalog: TwitchCatalog(
                         instance: instance, accounts: accounts, exchange: exchange(instance), checksAccount: $0 != .unchecked,
-                        wallMs: clock.wallMs),
+                        failures: paths.failures, wallMs: clock.wallMs),
                     refused: $0 == .refused, monotonicMs: clock.monotonicMs)
             }
         }
@@ -134,7 +146,7 @@ enum ListingsAccess {
     case checked
     /// The user cancelled that: the saved account says it.
     case unchecked
-    /// No route works: nothing is allowed until the page is read again.
+    /// No route works: nothing is allowed until Retry finds one.
     case refused
 }
 
@@ -324,20 +336,21 @@ public final class ProviderPage {
                 message = settingsText(line: .chooseRouteToUse).render()
                 return
             }
-            let search = ViewerRoutes(page: instance, service: service, routes: routes, nowMs: clock.monotonicMs, attempt: attempt)
+            let search = walk()
             self.search = search
             guard await look(search, keeps, asks: checksAccount), reads == read else { return }
             reading = false
             guard
                 let streams = StreamManagement(
                     instance: saved, catalog: catalog(!checksAccount ? .unchecked : search.failed ? .refused : .checked),
-                    lengths: lengths, records: records, wallMs: clock.wallMs)
+                    lengths: lengths, records: records, failures: routes.failures, wallMs: clock.wallMs)
             else {
                 message = settingsText(line: .instanceUnavailableReturn).render()
                 return
             }
             // The lists say nothing was checked, and their Retry checks it.
             if !checksAccount { streams.retries = { [weak self] in Task { await self?.read() } } }
+            if checksAccount, search.failed { streams.noRoute { [weak self] in await self?.findRoute() } }
             self.streams = streams
             message = nil
             streams.load()
@@ -345,9 +358,47 @@ public final class ProviderPage {
             if checksAccount { account?.enter(checked: search.admitted) } else { account?.showSaved() }
         } catch {
             guard reads == read else { return }
+            routes.failures.report(.configuredSourcesRead, settings: error)
             reading = false
             message = settingsText(line: .streamSettingsUnreadable).render()
         }
+    }
+
+    /// Retry in the lists, when no route worked: the page tries its routes
+    /// again as when it opened. Nil when none works, or when the user chose
+    /// another list meanwhile, which leaves the page as it was.
+    private func findRoute() async -> (any StreamCatalog)? {
+        let (read, last, status) = (reads, search, connectionStatus)
+        account?.reset()
+        accountRead = false
+        let search = walk()
+        self.search = search
+        await noteUnreadable()
+        let ended = await look(search, nil, asks: true)
+        guard reads == read else { return nil }
+        if !ended {
+            last?.choose()
+            self.search = last
+            connectionStatus = status
+        }
+        accountRead = true
+        account?.enter(checked: search.admitted)
+        return ended && !search.failed ? catalog(.checked) : nil
+    }
+
+    /// Settings that cannot be read fail every route, and are noted as when the
+    /// page opens.
+    private func noteUnreadable() async {
+        do {
+            _ = try await records.providers()
+            _ = try await SavedRoutes(records: records).list()
+        } catch {
+            if !Task.isCancelled { routes.failures.report(.configuredSourcesRead, settings: error) }
+        }
+    }
+
+    private func walk() -> ViewerRoutes {
+        ViewerRoutes(page: instance, service: service, routes: routes, nowMs: clock.monotonicMs, attempt: attempt)
     }
 
     private func look(_ search: ViewerRoutes, _ keeps: RouteCandidate?, asks: Bool) async -> Bool {

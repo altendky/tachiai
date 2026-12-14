@@ -1,0 +1,159 @@
+{
+  "function": "hls_unused_tags",
+  "description": "The names of the playlist tags that a feed's gateway leaves out or refuses (#1710), without their values. What does not look like a tag's name is OTHER.",
+  "cases": [
+    {
+      "name": "every tag is used",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://keys.example/k?t=TESTTOKEN\",IV=0x1\n#EXTINF:4,\nseg-1.ts\n#EXT-X-ENDLIST\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "leftOut": [],
+        "refused": []
+      }
+    },
+    {
+      "name": "left out",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-CUE-OUT:30\n#EXT-X-ALLOW-CACHE:YES\n#EXT-X-CUE-OUT:60\n#EXTINF:4,\nseg-1.ts\n#EXT-X-CUE-IN\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "leftOut": [
+          "EXT-X-CUE-OUT",
+          "EXT-X-ALLOW-CACHE",
+          "EXT-X-CUE-IN"
+        ],
+        "refused": []
+      }
+    },
+    {
+      "name": "refused",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-BYTERANGE:100@0\n#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"10@0\"\n#EXTINF:4,\nseg-1.ts\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "leftOut": [],
+        "refused": [
+          "EXT-X-BYTERANGE",
+          "EXT-X-MAP"
+        ]
+      }
+    },
+    {
+      "name": "another encryption",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://TESTTOKEN\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n#EXTINF:4,\nseg-1.ts\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "leftOut": [],
+        "refused": [
+          "EXT-X-KEY"
+        ]
+      }
+    },
+    {
+      "name": "a served session key",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-SESSION-KEY:METHOD=AES-128,URI=\"https://keys.example/k\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "leftOut": [
+          "EXT-X-SESSION-KEY"
+        ],
+        "refused": []
+      }
+    },
+    {
+      "name": "a refused session key",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES,URI=\"https://keys.example/k\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "leftOut": [],
+        "refused": [
+          "EXT-X-SESSION-KEY"
+        ]
+      }
+    },
+    {
+      "name": "a feed without keys",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://keys.example/k?t=TESTTOKEN\",IV=0x1\n#EXTINF:4,\nseg-1.ts\n",
+        "keys": "refused"
+      },
+      "expected": {
+        "leftOut": [],
+        "refused": [
+          "EXT-X-KEY"
+        ]
+      }
+    },
+    {
+      "name": "a date range that only marks",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-DATERANGE:ID=\"TESTTOKEN\",START-DATE=\"2026-12-14T00:00:00Z\"\n#EXTINF:4,\nseg-1.ts\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "leftOut": [
+          "EXT-X-DATERANGE"
+        ],
+        "refused": []
+      }
+    },
+    {
+      "name": "an advertisement to load",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-DATERANGE:ID=\"a\",CLASS=\"com.apple.hls.interstitial\",X-ASSET-URI=\"https://ads.example/TESTTOKEN\"\n#EXTINF:4,\nseg-1.ts\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "leftOut": [],
+        "refused": [
+          "EXT-X-DATERANGE"
+        ]
+      }
+    },
+    {
+      "name": "comments and addresses are no tags",
+      "input": {
+        "text": "#EXTM3U\n# TESTTOKEN\n## https://keys.example/TESTTOKEN\n#USER\nhttps://user:pass@cdn.example/seg.ts?t=TESTTOKEN\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "leftOut": [],
+        "refused": []
+      }
+    },
+    {
+      "name": "what is no tag's name is not written",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-testtoken\n#EXT-X-TOKEN=ABC\n#EXT-X-A1B2C3D4E5F6\n#EXT-X-ABCDEFGHIJKLMNOPQRSTUVWXYZ\n#EXTtesttoken.test\n#EXT/path?q=1\n#EXTINF:4,\nseg-1.ts\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "leftOut": [
+          "OTHER"
+        ],
+        "refused": []
+      }
+    },
+    {
+      "name": "not a playlist",
+      "input": {
+        "text": "<html>\n#EXT-X-CUE-IN\n",
+        "keys": "aes128"
+      },
+      "expected": {
+        "leftOut": [],
+        "refused": []
+      }
+    }
+  ]
+}

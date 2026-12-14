@@ -657,6 +657,7 @@ follow its buffer policy and playlist admission.
 | Buffering (#1497) | `player_buffer_policy` (media kept ahead, to start and after a rebuffer; `native_player_tuning`'s buffer durations come from it) | `NativePlaybackBudget.kt` through `native_player_tuning`; the web Twitch player and the ABEMA provider frame's player (`player-buffer.ts`, the frame receiving the policy from the app) |
 | Playlist admission (#1497) | `hls_playlist_admission` (a playlist starts `#EXTM3U` and asks for no key but `METHOD=NONE`) | `BoundedNativePlayer.kt`'s playlist parser and `NativePlaybackBudget.kt` (`unencryptedHls`); the web Twitch transport (`twitch-shaka-transport.ts`), which fails the feed with unsupported media as Android does |
 | Feed gateway (#1630, replays #1623) | `live_gateway_playlist` (a stream's qualities too; with `HlsKeys`, `hls_playlist_references` and `hls_replace_references`), `hls_key_bytes`, `live_gateway_listing`, `live_gateway_retry_ms`, `live_gateway_feed_failure` (by `LiveGatewayRequest`), `live_gateway_speed_add`, `live_gateway_peak_bit_rate`, `live_cache_available_bytes`, `LiveCacheOperation::MemoryWarning` and their records | none: Media3 asks Android's own data source; `LiveGateway.swift` on the iPhone resolves references, makes the requests and holds the segments |
+| Playlist names for a log (#1710) | `hls_key_hosts`, `hls_unused_tags` (bare host names and tag names only, never a value) | none: only the iPhone's Debug build uses them, for ABEMA (`AbemaPlaylistNotes.swift`) |
 
 ## Failure journal
 
@@ -672,15 +673,14 @@ the decode vector includes a journal in the format the app writes.
 | --- | --- | --- |
 | Vocabulary | `FailureJournalStage`, `FailureJournalSlot`, `FailureJournalThread`, `FailureJournalRelation`, `FailureJournalCategory`, `FailureJournalOwner`, `FailureJournalMethod`, `failure_journal_vocabulary` | `FailureStage`, `FailureSlot`, … (aliases, `FailureJournal.kt`); `scripts/failure-diagnostics.py` reads the vocabulary vector |
 | Records | `FailureJournalFrame`, `FailureJournalFailure`, `FailureJournalObservation`, `FailureJournalRecord`, `failure_journal_limits` | `FailureFrame`, `SafeFailure`, `FailureObservation`, `FailureRecord` (aliases) |
-| Categories (#1498) | `failure_journal_transport_category`, `failure_journal_startup_category`, `failure_journal_media_category` (#1560), `abema_readiness_failure_category` | `FailureJournal.kt` (transport evidence, startup refusals and media request failures; provider failures and platform exceptions keep their native tables), `PrototypeActivity` (a retry's ABEMA account check) |
+| Categories (#1498) | `failure_journal_transport_category`, `failure_journal_startup_category`, `failure_journal_media_category` (#1560), `abema_readiness_failure_category` | `FailureJournal.kt` (transport evidence, startup refusals and media request failures; platform exceptions keep their native table), `PrototypeActivity` (a retry's ABEMA account check) |
+| Provider categories (#1699) | `failure_journal_abema_account_category`, `failure_journal_abema_channel_category`, `failure_journal_abema_bootstrap_category`, `failure_journal_abema_helper_category`, `failure_journal_twitch_auth_category`, `failure_journal_twitch_helix_category`, `failure_journal_twitch_network_category`, `failure_journal_twitch_store_category`, `twitch_network_failure`, and for the iPhone `failure_journal_abema_metadata_category` | `FailureJournal.kt`, `CachedPrototypeAbemaSession.kt`, `AbemaCachedHelperMetadata.kt`, `TwitchDeviceHttpTransport.kt` (its socket exceptions stay native) |
 | Stack frames | `failure_journal_frames` | `SafeFailure.capture` passes an error chain's stack elements, at most `failure_journal_limits`' `stack_frames_per_error` of each of `stack_errors` errors |
 | Text format | `failure_journal_decode`, `failure_journal_encode` | `FailureJournalCodec` (bytes as Latin-1 characters) |
 | Retention, repeats and relations | `failure_journal_apply` | `FailureJournal.recordAll` (fresh record identifiers, file lock, atomic replace) |
 
-Android still maps its own errors onto `FailureJournalCategory`
-(`SafeFailure.capture` and `SafeFailure.startup`). These maps cover
-exception classes and Android's own provider, transport and media failure
-enums. They are not yet core types.
+Android still maps its own exception classes onto `FailureJournalCategory`
+(`SafeFailure.capture`), as the iPhone maps its own errors (`Failures.swift`).
 
 The timing failure journal (`journal/timing.rs`, #1380) keeps the newest 8
 timing operations the viewer could not confirm, in
@@ -1086,7 +1086,7 @@ turned into vectors under `conformance/catalog`:
 | Tabs, child lists and Twitch's list access (#1382) | `abema_catalog_labels`, `twitch_catalog_labels`, `twitch_catalog_access`; `twitch_catalog_denied_labels`, Twitch's one "All" tab while the instance is not the app's (#1492) | `AbemaChannelCatalog`, `AbemaScheduleCatalog`, `AbemaSeriesChildrenCatalog`, `AbemaCollectionKind`, `TwitchProviderCatalog.capabilities`, `TwitchLocalVideoImportCatalog` (denied) |
 | Find streams' choices (#1382) | `catalog_listing_kind`, `catalog_back_line`, `catalog_child_heading_text`, `catalog_retry_line`, `catalog_link_notice`, `catalog_add_refusal` | The Find streams session's children and Add by link, `StreamManagementScreen` notice and heading |
 | A list's access, Retry and search (#1555) | `catalog_listing_access`, `catalog_access_failure`, `catalog_retry_action`, `catalog_search_input` | The Find streams session's access, refusal, Retry and search; `StreamManagementScreen` Search |
-| The Find streams session (#1555) | `find_streams_start`, `find_streams_next`: the shown listing and its entries, Back steps and kept tabs, stale continuations and rebuilds, the link dialog, writes, background replay lengths and which actions wait | `StreamManagementController`, which reads, writes and publishes for it |
+| The Find streams session (#1555) | `find_streams_start`, `find_streams_next`: the shown listing and its entries, Back steps and kept tabs, stale continuations and rebuilds, Retry without a working route, the link dialog, writes, background replay lengths and which actions wait | `StreamManagementController`, which reads, writes and publishes for it |
 | Tachiai's own Twitch titles (#643, #1382) | `twitch_unavailable_title`, `twitch_unchecked_video_title` | `twitchUnavailableTitle`, `twitchUncheckedVideoTitle` (`TwitchProviderCatalog.kt`) |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
@@ -1120,6 +1120,14 @@ turned into vectors under `conformance/catalog`:
 - **Failures** keep the shown entries, except lost access and a refused
   continuation of the shown listing (`InvalidInput` with a cursor, outside a
   rebuild). Those clear every listing, Back step and kept tab listing.
+- **Without a working route** (#1709) Find streams' lists are refused. A page
+  that tries its provider's routes tells the session when none worked
+  (`NoRoute`). Until one does, Retry catalog is offered beside any failure of
+  the lists and asks the host to try the saved routes again in their order
+  (`FindRoute`), while the list shows that it loads. When one works, the
+  session loads as when the page opened; when none does, the same failure
+  shows again. Another Retry meanwhile waits for the same search. Choosing
+  another list or closing the page stops it, and nothing starts it by itself.
 - **A collection's Episodes** (#550, #622) list newest first, one page at a
   time. A read takes the listing's single-use continuation: More reads after
   it, and the newest page or a failed read discards it. While a read runs,
@@ -1577,7 +1585,7 @@ ported from Android's selection with its tests turned into vectors under
 | Former built-in entries | `configured_legacy_id`, `picker_legacy_twitch_live` | Not yet (`configuredLegacyId`, `legacyTwitchLiveSource`) | The model's web setup migration |
 | Playable identities | `picker_playback`, `picker_playback_kind` (live or replay, #1497), `picker_playback_provider`, `picker_feed_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported`, `ConfiguredPlaybackFeed` (its check) and `PickerFeed.native` (#1559) | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerPlaybackKind` (replay positions and recovery's live flag), `pickerCollectionEpisodes` |
 | Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
-| Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines`, `picker_messages`, `PickerPlaybackBlock`, `picker_playback_block`, `picker_recovery_body` (#1559) | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`), `PrototypeActivity` (`showPicker`, `updateRecoveryState`, `showRecoveryDialog`) | `pickerStatusLines`, `app-main.ts` (`render`, `showRecovery`) |
+| Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines`, `picker_messages`, `PickerPlaybackBlock`, `picker_playback_block`, `picker_recovery_body` (#1559), `picker_recovery_closing_body` (#1690) | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`), `PrototypeActivity` (`showPicker`, `updateRecoveryState`, `showRecoveryDialog`) | `pickerStatusLines`, `app-main.ts` (`render`, `showRecovery`) |
 | Rows and Episodes page (#1559) | `PickerChosenEpisode`, `PickerStreamRow`, `picker_stream_row`, `collection_episodes_lines` | `PrototypeSourcePicker` (its rows and `CollectionEpisodesPage`) | `app-main.ts` (`renderSources`, `renderEpisodes`) |
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) and its proxy clear (`proxy_clear_ms`, #1498) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
 | Playback notices | `PlaybackNotice`, `playback_notice_text`, `playback_stopped_text`, `viewer_stop_notice` | `PrototypeActivity` (`noticeLine`, `stopToPicker`, `viewerStopNotice`) | `app-main.ts` (`playbackLine`), `BrowserAppPlayback.watch` (an engine stop's line) |
@@ -1595,7 +1603,9 @@ ported from Android's selection with its tests turned into vectors under
   stays Kotlin. The dialog's title stays in each platform; its explanation
   is `picker_recovery_body`: what the incident left behind, the category
   line (`playback_notice_text`'s `RecoveryDetails`) and, after a failed
-  restart, `RestartFailed`. `picker_playback_block` gives the picker's
+  restart, `RestartFailed`. On iPhone and iPad, where Restart closes the app,
+  it is `picker_recovery_closing_body` with `RecoveryDetailsClosing`.
+  `picker_playback_block` gives the picker's
   recovery line (the incident's `PlaybackBlocked`, or `RouteStoppingWait`
   while a route or cleanup is still stopping), whether Recovery options is
   offered, and whether anything holds playback.

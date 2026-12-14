@@ -360,6 +360,35 @@ final class AVFeedPlayerTests: XCTestCase {
     }
 
     /// Says what Android's feed does when a live playlist is gone (#1639).
+    /// A delay may take minutes to build, with the feed held at its oldest
+    /// footage: AVPlayer goes on reading the playlist, from which the gateway
+    /// learns what to keep.
+    func testTheHistoryOfAHeldFeedGrows() async throws {
+        server = try LiveServer(forgets: true, loops: true)
+        let source = try await server.start()
+        let gateway = LiveGateway(source) { address, _ in address.host == source.host && address.port == source.port }
+        player = AVFeedPlayer(FeedMedia(address: try await gateway.start(), kind: .live, gateway: gateway), joint: nil)
+        try await wait("ready") { sample?.ready == true }
+        XCTAssertTrue(player.setPlaying(true))
+        try await wait("playing") { sample?.playing == true }
+        XCTAssertNotNil(player.seek(toMs: 2_000).movesToMs)
+        XCTAssertTrue(player.setPlaying(false))
+        try await wait("held") { sample?.ready == true }
+        let before = try XCTUnwrap(sample)
+        log("held at the oldest")
+        for _ in 0..<9 {
+            try await Task.sleep(for: .seconds(10))
+            log("still held")
+        }
+        let after = try XCTUnwrap(sample)
+        XCTAssertGreaterThan(try XCTUnwrap(after.durationMs) - XCTUnwrap(before.durationMs), 80_000)
+        XCTAssertEqual(after.positionMs ?? 0, before.positionMs ?? 0, "its frame is still in the history")
+        XCTAssertTrue(player.setPlaying(true))
+        try await wait("playing on") { sample?.playing == true && sample?.positionMs ?? 0 > (after.positionMs ?? 0) + 2_000 }
+        log("playing on")
+        XCTAssertNil(player.failure)
+    }
+
     func testAMissingLiveStreamThroughTheGateway() async throws {
         server = try LiveServer()
         let source = try await server.start()

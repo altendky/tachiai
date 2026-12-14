@@ -85,7 +85,7 @@ final class ViewerRoutesTests: XCTestCase {
         }
     }
 
-    private func viewer(feeds: Int = 1) -> ViewerRoutes {
+    private func viewer(feeds: Int = 1, recovery: PlaybackRecovery? = nil) -> ViewerRoutes {
         let streams = (0..<feeds).map { number in
             let stream = ChosenStream.twitch(title: "\(number)", replay: true)
             return ChosenStream(instance: instance, provider: stream.provider, title: stream.title, feed: stream.feed)
@@ -98,7 +98,8 @@ final class ViewerRoutesTests: XCTestCase {
             guard let candidate = await routes!.claim(instance).check() else { return .requiresMutation }
             return provider.ask(candidate.name.label)
         }
-        watch = Watch(chosen, audio: audio, memory: nil, routes: viewer, nowMs: clock) { [unowned self, routes] stream, _ in
+        watch = Watch(chosen, audio: audio, memory: nil, routes: viewer, recovery: recovery, nowMs: clock) {
+            [unowned self, routes] stream, _ in
             let accountCheck = accountCheck
             let session = MediaFeedSession(resolve: { () async throws(FeedRefusal) in
                 try await routes!.playback(
@@ -295,6 +296,41 @@ final class ViewerRoutesTests: XCTestCase {
         XCTAssertEqual(ended, [viewerStopNotice(stop: .cleanupUnconfirmed, playbackRetiring: false)])
         XCTAssertEqual(sessions.count, 2)
         XCTAssertEqual(bridge.take(), ["close socks5"])
+    }
+
+    func testTheNextViewerWaitsUntilTheRoutesStopped() async throws {
+        let recovery = PlaybackRecovery()
+        try await choose([try await save(TestRoute.socks5, as: "Tokyo")])
+        await play(viewer(feeds: 2, recovery: recovery))
+        XCTAssertNil(watch.stop(.stopped))
+        XCTAssertFalse(recovery.block.playbackAvailable)
+        XCTAssertEqual(recovery.block.line, playbackNoticeText(notice: .routeStoppingWait))
+        await eventually { recovery.block.playbackAvailable }
+        XCTAssertNil(recovery.block.line)
+        XCTAssertFalse(recovery.asking)
+        XCTAssertEqual(bridge.take(), ["listen socks5", "listen socks5", "close socks5", "close socks5"])
+    }
+
+    /// Also when the one that may still run is not the feed's last one.
+    func testARouteThatMayStillRunBlocksTheNextViewer() async throws {
+        let recovery = PlaybackRecovery()
+        try await choose([try await save(TestRoute.socks5, as: "Tokyo")])
+        await play(viewer(recovery: recovery))
+        _ = bridge.take()
+        bridge.fail(["close"])
+        fail()
+        await eventually { bridge.take() == ["close socks5"] }
+        bridge.fail([])
+        skippedMs += 1_000
+        watch.tick()
+        await playing()
+        XCTAssertTrue(recovery.block.playbackAvailable)
+        XCTAssertNil(watch.stop(.stopped))
+        await eventually { recovery.asking }
+        XCTAssertFalse(recovery.block.playbackAvailable)
+        XCTAssertTrue(recovery.block.recoveryOptions)
+        XCTAssertEqual(
+            recovery.block.line, playbackNoticeText(notice: .playbackBlocked(code: cleanupRecoveryCode(recovery: .routeCleanupUnconfirmed))))
     }
 
     /// Nothing says that its route is to blame.

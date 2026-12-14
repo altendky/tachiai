@@ -266,7 +266,7 @@ functions! {
     catalog_listing_kind(children, lookup, search);
     catalog_back_line(kind, place);
     catalog_child_heading_text(heading_prefix, title);
-    catalog_retry_line(streams_unreadable, failure, capabilities_known);
+    catalog_retry_line(streams_unreadable, failure, capabilities_known, no_route);
     catalog_link_notice(already_configured, at_limit);
     catalog_add_refusal(already_configured, at_limit, other_provider);
     catalog_access_failure(access);
@@ -318,8 +318,10 @@ functions! {
     native_player_tuning();
     player_buffer_policy();
     hls_playlist_admission(text);
+    hls_key_hosts(text, address);
     hls_playlist_references(text);
     hls_replace_references(text, addresses);
+    hls_unused_tags(text, keys);
     hls_key_bytes();
     live_gateway_playlist(text, keys);
     live_gateway_listing(input);
@@ -489,6 +491,16 @@ functions! {
     failure_journal_transport_category(transport);
     failure_journal_media_category(failure);
     failure_journal_startup_category(startup);
+    failure_journal_abema_account_category(failure);
+    failure_journal_abema_bootstrap_category(refusal);
+    failure_journal_abema_channel_category(failure);
+    failure_journal_abema_helper_category(failure);
+    failure_journal_abema_metadata_category(result);
+    failure_journal_twitch_auth_category(failure);
+    failure_journal_twitch_helix_category(failure);
+    failure_journal_twitch_network_category(failure);
+    failure_journal_twitch_store_category(failure);
+    twitch_network_failure(transport);
     feed_waiting_jitter_scale();
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);
@@ -576,6 +588,7 @@ functions! {
     picker_messages(setup, playback, choices);
     picker_playback_block(recovery_code, stopping, saving);
     picker_recovery_body(message, code, restart_failed);
+    picker_recovery_closing_body(message, code);
     picker_stream_row(resource, episodes_listed, chosen, live, availability);
     collection_episodes_lines(loading, loaded, empty, status, failure);
     picker_live_apply(state, events);

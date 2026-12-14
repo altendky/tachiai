@@ -329,6 +329,36 @@ Logcat is not persistent. The failure journal gains only the closed
 `TRANSPORT_ROUTE_REFUSED` category, never a host. See
 [source network routing](source-network-routing.md#subsequent-native-transport-implementation).
 
+## ABEMA playlist names in the iPhone's Debug log — 2026-12-14
+
+The user decided that the iPhone app's Debug build may write two more things
+to the phone's log, to learn how ABEMA's episodes are encrypted and which
+playlist tags the app lacks ([#1710](https://github.com/altendky/tachiai/issues/1710)):
+
+- the bare host name of each server that an episode's keys come from, or would
+  come from if the app did not refuse the key;
+- the names of the playlist tags that the app leaves out or refuses, such as
+  `EXT-X-BYTERANGE`, without their values.
+
+Limits:
+
+- Never an address or its path, query, port or user, an IP address, a key or a
+  token. The shared core picks the names (`hls_key_hosts`, `hls_unused_tags`)
+  and gives only what has the shape of a DNS name or a tag's name. Anything else
+  is written as `KEY_HOST_UNNAMED` or `OTHER`. The shape is all it can judge:
+  a short word of small letters inside a host name is written as it stands.
+- Only for ABEMA's episodes, in the log category `abema`. Twitch's playlists are
+  never read for this, and no other app does it.
+- Only in a Debug build. In a Release build the code is not compiled
+  (`#if DEBUG`), which `scripts/tests/ios-release-isolation.test.py` checks in
+  the sources.
+- The names stay in the phone's own log, like the rest of it. The app does not
+  store them in a file or a journal or send them. A developer can
+  [record the lines over USB](../../../apps/apple/README.md#recording-abemas-log).
+
+This is an exception to the rule above that ordinary log lines name only a
+host's closed class, and it allows no other host or provider text in a log.
+
 ## Route owner store verdicts — #745
 
 ABEMA's account binding and per-request playback ownership still check the

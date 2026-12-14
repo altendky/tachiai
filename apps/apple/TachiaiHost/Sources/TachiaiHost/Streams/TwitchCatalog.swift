@@ -23,11 +23,13 @@ struct TwitchCatalog: Sendable {
     private let checksAccount: Bool
     let helix: TwitchHelix
     let wallMs: @Sendable () -> Int64
+    private let failures: Failures
 
     init(
         instance: String, accounts: TwitchAccounts, exchange: any TwitchExchange, checksAccount: Bool = true,
-        wallMs: @escaping @Sendable () -> Int64 = AccountClock.device.wallMs
+        failures: Failures = .none, wallMs: @escaping @Sendable () -> Int64 = AccountClock.device.wallMs
     ) {
+        self.failures = failures
         self.instance = instance
         self.accounts = accounts
         self.checksAccount = checksAccount
@@ -153,10 +155,20 @@ struct TwitchCatalog: Sendable {
         do {
             return try await helix.read(query, instance: instance, parse)
         } catch {
+            let stopped = Task.isCancelled
             switch error {
-            case .unanswered, .cancelled: throw CatalogRefusal(failure: .temporary)
+            case .cancelled: throw CatalogRefusal(failure: .temporary)
+            case .unanswered(let transport):
+                if !stopped { failures.report(.catalogLoad, twitch: transport) }
+                throw CatalogRefusal(failure: .temporary)
+            case .unreadable:
+                if !stopped { failures.report(.catalogLoad, failureJournalTwitchHelixCategory(failure: .invalidResponse)) }
+                throw CatalogRefusal(failure: .temporary)
+            // An answer Twitch refused the read with is no failure of it.
             case .failed(let failure, let retryAtMs): throw CatalogRefusal(failure: failure, retryAtMs: retryAtMs)
-            case .access: throw await accountRefusal()
+            case .access(let access):
+                if !stopped, access.step == .networkFailed { failures.report(.catalogLoad, twitch: access.transport) }
+                throw await accountRefusal()
             }
         }
     }

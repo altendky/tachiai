@@ -1,0 +1,216 @@
+{
+  "function": "url_session_call_phase",
+  "description": "How far a URLSession request got, from its metrics. Through the route's proxy, a request that started no TLS still waited for its CONNECT.",
+  "cases": [
+    {
+      "name": "nothing started",
+      "input": {
+        "times": {
+          "domainLookup": false,
+          "connect": false,
+          "secureConnection": false,
+          "request": false,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": false
+        }
+      },
+      "expected": "call"
+    },
+    {
+      "name": "looking the host up",
+      "input": {
+        "times": {
+          "domainLookup": true,
+          "connect": false,
+          "secureConnection": false,
+          "request": false,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": false
+        }
+      },
+      "expected": "dns"
+    },
+    {
+      "name": "connecting",
+      "input": {
+        "times": {
+          "domainLookup": true,
+          "connect": true,
+          "secureConnection": false,
+          "request": false,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": false
+        }
+      },
+      "expected": "connect"
+    },
+    {
+      "name": "connecting securely",
+      "input": {
+        "times": {
+          "domainLookup": true,
+          "connect": true,
+          "secureConnection": true,
+          "request": false,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": false
+        }
+      },
+      "expected": "tls"
+    },
+    {
+      "name": "asking",
+      "input": {
+        "times": {
+          "domainLookup": true,
+          "connect": true,
+          "secureConnection": true,
+          "request": true,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": false
+        }
+      },
+      "expected": "requestHeaders"
+    },
+    {
+      "name": "asking over a connection that was there",
+      "input": {
+        "times": {
+          "domainLookup": false,
+          "connect": false,
+          "secureConnection": false,
+          "request": true,
+          "response": false,
+          "reusedConnection": true,
+          "tunnelled": false
+        }
+      },
+      "expected": "requestHeaders"
+    },
+    {
+      "name": "answering",
+      "input": {
+        "times": {
+          "domainLookup": false,
+          "connect": true,
+          "secureConnection": true,
+          "request": true,
+          "response": true,
+          "reusedConnection": false,
+          "tunnelled": false
+        }
+      },
+      "expected": "responseHeaders"
+    },
+    {
+      "name": "through the proxy, connected to it only",
+      "input": {
+        "times": {
+          "domainLookup": false,
+          "connect": true,
+          "secureConnection": false,
+          "request": false,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": true
+        }
+      },
+      "expected": "connect"
+    },
+    {
+      "name": "through the proxy, whose CONNECT counts as the request",
+      "input": {
+        "times": {
+          "domainLookup": false,
+          "connect": true,
+          "secureConnection": false,
+          "request": true,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": true
+        }
+      },
+      "expected": "connect"
+    },
+    {
+      "name": "through the proxy, nothing known",
+      "input": {
+        "times": {
+          "domainLookup": false,
+          "connect": false,
+          "secureConnection": false,
+          "request": false,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": true
+        }
+      },
+      "expected": "connect"
+    },
+    {
+      "name": "through the proxy, connecting securely",
+      "input": {
+        "times": {
+          "domainLookup": false,
+          "connect": true,
+          "secureConnection": true,
+          "request": false,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": true
+        }
+      },
+      "expected": "tls"
+    },
+    {
+      "name": "through the proxy, asking",
+      "input": {
+        "times": {
+          "domainLookup": false,
+          "connect": true,
+          "secureConnection": true,
+          "request": true,
+          "response": false,
+          "reusedConnection": false,
+          "tunnelled": true
+        }
+      },
+      "expected": "requestHeaders"
+    },
+    {
+      "name": "through the proxy, over a connection that was there",
+      "input": {
+        "times": {
+          "domainLookup": false,
+          "connect": false,
+          "secureConnection": false,
+          "request": true,
+          "response": false,
+          "reusedConnection": true,
+          "tunnelled": true
+        }
+      },
+      "expected": "requestHeaders"
+    },
+    {
+      "name": "through the proxy, answering",
+      "input": {
+        "times": {
+          "domainLookup": false,
+          "connect": true,
+          "secureConnection": true,
+          "request": true,
+          "response": true,
+          "reusedConnection": false,
+          "tunnelled": true
+        }
+      },
+      "expected": "responseHeaders"
+    }
+  ]
+}

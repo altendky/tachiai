@@ -54,7 +54,11 @@ final class NoServerTests: XCTestCase {
         do throws(TwitchUnanswered) {
             _ = try await sendAlone(URLRequest(url: url), timeoutMs: 5000, budgetMs: 5000, answerBytes: 100)
             XCTFail("It answered")
-        } catch { XCTAssertTrue(error.unreached) }
+        } catch {
+            XCTAssertTrue(error.unreached)
+            XCTAssertEqual(error.transport?.failure, .connect)
+            XCTAssertNotNil(RequestEvidence(unavailable: error.transport))
+        }
     }
 
     func testARedirectReachedTheServer() async throws {

@@ -27,7 +27,10 @@ extension Watch: RoutedFeeds {
         changed?()
         var confirmed = true
         for side in sides {
-            if let closing = feeds[side]?.closing, await !closing.value { confirmed = false }
+            if let closing = feeds[side]?.closing, await !closing.value {
+                recordUnconfirmed(side, .routeClose)
+                confirmed = false
+            }
         }
         return confirmed
     }

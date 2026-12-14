@@ -30,11 +30,11 @@ struct Viewing {
         let joint = JointStart()
         var viewing = Viewing(
             streams: streams,
-            open: { stream in
+            open: { stream, asksStart in
                 MediaFeedSession(
                     resolve: { () async throws(FeedRefusal) in
                         try await routes.playback(stream.instance, service: stream.service) { () async throws(FeedRefusal) in
-                            try await twitch.media(for: stream)
+                            try await twitch.media(for: stream, asksStart: asksStart)
                         }
                     },
                     authorized: { await twitch.connected(stream) }, makePlayer: { AVFeedPlayer($0, joint: joint) })

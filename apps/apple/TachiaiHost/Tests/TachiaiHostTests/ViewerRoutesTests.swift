@@ -79,7 +79,7 @@ final class ViewerRoutesTests: XCTestCase {
             guard let candidate = await routes!.claim(instance).check() else { return .requiresMutation }
             return provider.ask(candidate.name.label)
         }
-        watch = Watch(chosen, audio: FakeAudio(), memory: nil, routes: viewer, nowMs: clock) { [unowned self, routes] stream in
+        watch = Watch(chosen, audio: FakeAudio(), memory: nil, routes: viewer, nowMs: clock) { [unowned self, routes] stream, _ in
             let session = MediaFeedSession(resolve: { () async throws(FeedRefusal) in
                 try await routes!.playback(
                     stream.instance, service: .twitch,

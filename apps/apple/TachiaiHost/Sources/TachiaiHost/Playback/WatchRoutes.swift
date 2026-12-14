@@ -27,7 +27,7 @@ extension Watch: RoutedFeeds {
     }
 
     func reopen(_ sides: [FeedSide], _ retry: RetryKind) {
-        for side in sides where feeds[side]?.failure != nil { self.retry(side, origin: .user) }
+        for side in sides where feeds[side]?.failure != nil { reopen(side, origin: .user) }
     }
 
     func announce(_ text: String) { announced?(text) }

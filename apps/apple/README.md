@@ -215,9 +215,15 @@ among those AVPlayer plays; any other choice ends the preparation. Its playlists
 segments and keys must all be on the host of the chosen playlist
 (`abema_hls_request_verdict`).
 
-AVPlayer names none of a live playlist's segments, so the times marked in a live
-feed cannot be found again in a later viewer: the offset in seconds applies
-then, as in the browser. Replays are recognized by their length, as on Android.
+The marks of a saved offset keep what tells whether a later viewer plays the same
+media, as on Android: a replay's length, or the newest segments of a live
+playlist, which AVPlayer does not name but the gateway does. While a later viewer
+still finds one of those segments, the marked times apply again; after that, the
+offset in seconds.
+
+A feed held while a delay is built (#618) keeps its place in the rewind buffer:
+AVPlayer goes on reading a live playlist while it is paused, which is how the
+gateway learns what to record.
 
 No address or token is logged or shown. `FeedMedia`, `TwitchToken` and the
 requests and answers print only their type's name, and a player's failure

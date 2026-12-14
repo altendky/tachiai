@@ -207,10 +207,10 @@ extension ChosenStream {
 
 extension FeedReading {
     /// What tells whether the feed still plays the media it was marked in: a
-    /// replay's length. AVPlayer names no live playlist's segments.
+    /// replay's length, or a live playlist's newest segments. Never logged.
     var timeline: TimelineEvidence? {
-        guard let sample, !sample.live, !sample.dynamic, !sample.playingAd, let durationMs = sample.durationMs, durationMs > 0
-        else { return nil }
-        return .replay(durationMs: durationMs)
+        guard let sample, !sample.playingAd else { return nil }
+        if sample.live || sample.dynamic { return liveSegments.isEmpty ? nil : .hls(samples: liveSegments) }
+        return sample.durationMs.flatMap { $0 > 0 ? .replay(durationMs: $0) : nil }
     }
 }

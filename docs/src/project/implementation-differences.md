@@ -379,9 +379,7 @@ Its menu has no Screen sharing or Developer tools, because those pages do not
 exist there yet. ABEMA's page has no account, so it lists what a guest finds, and
 of its streams only episodes can be watched, not channels or broadcasts. A provider's page has no text
 settings, because nothing there translates or reads text yet. Its viewer has
-no frame text or Setup pages, and marks on a
-live feed are not found again by a later viewer, which applies the offset in
-seconds. These are temporary gaps of
+no frame text or Setup pages. These are temporary gaps of
 an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
 differences. Stored records follow

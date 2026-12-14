@@ -1,0 +1,48 @@
+{
+  "function": "abema_injected_scripts_csp",
+  "description": "An ABEMA page's policy for a host that runs the page's scripts itself (the Apple app's WKWebView): no script may be loaded; null for a policy without exactly the page's own files.",
+  "cases": [
+    {
+      "name": "the page's own files",
+      "input": {
+        "policy": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest; frame-src 'none'"
+      },
+      "expected": "default-src 'none'; script-src 'none'; connect-src https://abema.tv/api/auth/login/guest; frame-src 'none'"
+    },
+    {
+      "name": "already none",
+      "input": {
+        "policy": "default-src 'none'; script-src 'none'; connect-src https://abema.tv/api/auth/login/guest; frame-src 'none'"
+      },
+      "expected": null
+    },
+    {
+      "name": "another script source beside the page's own",
+      "input": {
+        "policy": "default-src 'none'; script-src 'self' https://abema.tv; connect-src https://abema.tv/api/auth/login/guest; frame-src 'none'"
+      },
+      "expected": null
+    },
+    {
+      "name": "scripts named twice",
+      "input": {
+        "policy": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest; frame-src 'none'; script-src-elem 'self'; img-src 'none'"
+      },
+      "expected": null
+    },
+    {
+      "name": "no script source",
+      "input": {
+        "policy": "default-src 'none'"
+      },
+      "expected": null
+    },
+    {
+      "name": "empty",
+      "input": {
+        "policy": ""
+      },
+      "expected": null
+    }
+  ]
+}

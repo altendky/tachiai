@@ -81,9 +81,7 @@ import net.fstab.tachiai.presentation.providerMedia
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.ProviderMediaEvent
-import net.fstab.tachiai.core.AbemaBootstrapFailureInput
 import net.fstab.tachiai.core.AbemaHelperState
-import net.fstab.tachiai.core.AbemaPreparationRefusal
 import net.fstab.tachiai.core.AbemaAccountFailure as CoreAccountFailure
 import net.fstab.tachiai.core.abemaAccountFeedFailure
 import net.fstab.tachiai.core.abemaBootstrapFeedFailure
@@ -877,11 +875,7 @@ internal class CachedPrototypeAbemaSession(
             // future slot waits for its start, #587; a channel ABEMA isn't
             // opening waits too, #632).
             if (first || helperEvidence.firstFailure == AbemaCachedHelperFailure.NONE) helperFailure =
-                abemaBootstrapFeedFailure(AbemaBootstrapFailureInput(
-                    timedOut = value.failure == AbemaCachedHelperFailure.TIMER_EXPIRED,
-                    cancelled = value.failure == AbemaCachedHelperFailure.OWNED_CANCELLED,
-                    request = value.setupRequest(), refusal = AbemaPreparationRefusal.Phase(value.phase),
-                    scheduledStartEpochMs = value.startAtEpochSeconds?.let { it * 1000 }))?.toPrototype()
+                abemaBootstrapFeedFailure(value.failureInput())?.toPrototype()
             onRead(value)
         }
     }

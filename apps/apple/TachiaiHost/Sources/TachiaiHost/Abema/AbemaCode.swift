@@ -16,7 +16,7 @@ public struct AbemaHelper: Sendable {
     }
 
     /// The page's scripts in Android's order, for one guest's read.
-    func scripts(_ code: AbemaCode, nonce: String, operation: String) -> [String] {
+    func scripts(_ code: AbemaCode) -> [String] {
         [
             Self.filled(
                 control,
@@ -25,19 +25,26 @@ public struct AbemaHelper: Sendable {
                     "__DASH_MANIFEST_BYTES__": String(dashManifestLimits().bytes),
                 ]),
             code.support, code.utilities, code.application, code.legacy,
-            Self.filled(initialize, ["__NONCE__": nonce, "__OPERATION__": operation, "__ACCOUNT_ARGUMENT__": ""]),
         ]
     }
 
-    /// The scripts of the page that prepares an episode. The start line is
-    /// Android's, with the streams this app's player plays.
-    func playbackScripts(_ code: AbemaCode, nonce: String, episode: String, plays: [AbemaReplayDelivery]) -> [String] {
+    func start(nonce: String, operation: String) -> String {
+        Self.filled(initialize, ["__NONCE__": nonce, "__OPERATION__": operation, "__ACCOUNT_ARGUMENT__": ""])
+    }
+
+    /// The scripts of the page that prepares an episode.
+    func playbackScripts(_ code: AbemaCode) -> [String] {
         [
             Self.filled(playback, ["__ABEMA_REQUEST_MS__": String(abemaRequestLimits().requestMs)]),
             code.support, code.utilities, code.application, code.legacy,
-            "window.__tachiaiStartNativeBootstrap('\(nonce)', true, '\(episode)', undefined, undefined, undefined, false, false, "
-                + "false, false, false, \(abemaReplayDeliveryArgument(playable: plays)));",
         ]
+    }
+
+    /// Android's start line, with the streams this app's player plays. The
+    /// page then signs its guest in.
+    func playbackStart(nonce: String, episode: String, plays: [AbemaReplayDelivery]) -> String {
+        "window.__tachiaiStartNativeBootstrap('\(nonce)', true, '\(episode)', undefined, undefined, undefined, false, false, "
+            + "false, false, false, \(abemaReplayDeliveryArgument(playable: plays)));"
     }
 
     private static func filled(_ script: String, _ values: [String: String]) -> String {

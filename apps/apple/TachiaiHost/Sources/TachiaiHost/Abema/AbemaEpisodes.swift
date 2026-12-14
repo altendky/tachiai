@@ -25,14 +25,19 @@ struct AbemaEpisodes: Sendable {
 
     func source(_ episode: String) async throws(FeedRefusal) -> AbemaEpisodeSource {
         let run = AbemaBootstrapRun(episodeId: episode, channelId: nil, slotIdentity: nil, modern: false, continuous: false)
-        guard let policy = abemaBootstrapCsp(run: run) else { throw FeedRefusal(.preparationFailed) }
+        guard let policy = abemaBootstrapCsp(run: run).flatMap({ abemaInjectedScriptsCsp(policy: $0) }),
+            // The page signs its guest in by itself once it starts.
+            let guest = abemaRequestUrl(request: .guest),
+            abemaBootstrapRequestAllowed(url: guest, mainFrame: false, method: "POST", run: run)
+        else { throw FeedRefusal(.preparationFailed) }
         let deadline = clock.monotonicMs() + abemaPreparationLimits().readinessMs
         do {
             let nonce = (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
             let page = try await pages.open(
                 AbemaPageContents(
                     address: abemaBootstrapPageUrl(), policy: policy,
-                    scripts: helper.playbackScripts(try await code.code(), nonce: nonce, episode: episode, plays: Self.plays),
+                    scripts: helper.playbackScripts(try await code.code()),
+                    start: helper.playbackStart(nonce: nonce, episode: episode, plays: Self.plays),
                     name: "__tachiaiNative_\(nonce)"))
             let preparation = AbemaPreparation(
                 page: AbemaPageReader(page: page, clock: clock, deadline: deadline), run: run, episode: episode)
@@ -89,19 +94,19 @@ private struct AbemaPreparation: Sendable {
     let episode: String
 
     func source() async throws -> AbemaEpisodeSource {
-        while await page.call(.next) != "token" {
+        while try await page.call(.next) != "token" {
             // Nil until the guest is ready, and once the page has stopped.
-            if let status = await page.call(.status), abemaHelperState(status: status) != .waitingSession {
+            if let status = try await page.call(.status), abemaHelperState(status: status) != .waitingSession {
                 throw AbemaPageReader.Stopped()
             }
             try await page.wait(Int64(abemaPreparationLimits().helperPollMs))
         }
-        guard let locale: Locale = await page.answer(.locale) else { throw AbemaPageReader.Stopped() }
+        guard let locale: Locale = try await page.answer(.locale) else { throw AbemaPageReader.Stopped() }
         let token = try revealAbemaBootstrapMediaToken(
             bodyText: try await text(
                 abemaRequestUrl(request: .mediaToken(language: locale.language, timeZone: locale.timeZone)), .mediaToken
             ) { .token(url: $0, maximum: $1) }.text)
-        guard await page.call(.mediaToken(token, version: abemaAppVersion())) == "ACCEPTED" else { throw AbemaPageReader.Stopped() }
+        guard try await page.call(.mediaToken(token, version: abemaAppVersion())) == "ACCEPTED" else { throw AbemaPageReader.Stopped() }
 
         // The page keeps the answer for ABEMA's own code.
         let answer = try await text(abemaBootstrapProgramUrl(episodeId: episode), .program, keep: true) {
@@ -150,26 +155,20 @@ private struct AbemaPreparation: Sendable {
         return url
     }
 
-    /// Why the preparation ended, from what the page and the core say.
+    /// Why the preparation ended, as the core reads the page's report. The
+    /// page is first told what the core refused, as on Android.
     func refusal(_ error: any Error) async -> FeedRefusal {
-        let metadata: Metadata? = await page.answer(.metadata)
-        var timedOut = metadata?.failure == "TIMER_EXPIRED" || page.clock.monotonicMs() >= page.deadline
-        var phase = metadata?.phase
         if let read = error as? AbemaBootstrapReadError {
             let refused = abemaBootstrapPhaseRefusal(error: read, diagnostic: false)
-            phase = refused.phase ?? phase
-            timedOut = timedOut || refused.failure == "TIMER_EXPIRED"
+            _ = try? await page.call(.refuse(phase: refused.phase, failure: refused.failure))
         }
-        let request: AbemaSetupRequest? =
-            switch metadata {
-            case let metadata? where metadata.failure == "FETCH_REJECTED_BEFORE_HTTP": .noAnswer
-            case let metadata? where metadata.http != 0: .answered(httpStatus: metadata.http)
-            default: nil
+        let metadata: Metadata? = try? await page.answer(.metadata)
+        var input =
+            metadata.map {
+                abemaHelperFailureInput(phase: $0.phase, httpStatus: $0.http, failure: $0.failure, startAtEpochSeconds: nil)
             }
-        let failure = abemaBootstrapFeedFailure(
-            input: AbemaBootstrapFailureInput(
-                timedOut: timedOut, cancelled: Task.isCancelled, request: request, refusal: phase.map { .phase(phase: $0) },
-                scheduledStartEpochMs: nil))
-        return failure.map { FeedRefusal($0) } ?? FeedRefusal(.preparationFailed)
+            ?? AbemaBootstrapFailureInput(timedOut: false, cancelled: false, request: nil, refusal: nil, scheduledStartEpochMs: nil)
+        if error is AbemaPageReader.Late { input.timedOut = true }
+        return abemaBootstrapFeedFailure(input: input).map { FeedRefusal($0) } ?? FeedRefusal(.preparationFailed)
     }
 }

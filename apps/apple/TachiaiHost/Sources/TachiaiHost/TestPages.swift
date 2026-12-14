@@ -15,8 +15,9 @@ extension ProviderPages {
         return ProviderPages(
             records: RecordStore(directory: directory, keys: TestKeys()), oauth: twitch, api: twitch,
             abema: AbemaParts(
-                helper: AbemaHelper(control: TestAbema.answers + helper.control, initialize: helper.initialize, playback: ""), code: abema,
-                pages: pages, connection: abema))
+                helper: AbemaHelper(control: TestAbema.answers + helper.control, initialize: helper.initialize,
+                    playback: TestAbema.answers + helper.playback),
+                code: abema, pages: pages, connection: abema))
     }
 }
 
@@ -127,7 +128,49 @@ private struct TestAbema: AbemaCodeSource, AbemaConnecting {
                 """
                 2833: (m, e) => { e.B9 = () => 0; e.b2 = async () => 'test-key'; },
                 24968: (m, e) => { e.T = { LOGIN_GUEST: '/api/auth/login/guest' }; },
-                74284: (m, e) => { e.FH = { apiOrigin: 'https://api.p-c3-e.abema-tv.com' }; }
+                74284: (m, e) => {
+                  e.FH = { apiOrigin: 'https://api.p-c3-e.abema-tv.com' };
+                  e.kt = { api: 'https://api.p-c3-e.abema-tv.com' };
+                },
+                14405: (m, e, load) => { load.r(e); load.d(e, { default: () => () => () => undefined }); },
+                27594: () => {},
+                60506: (m, e) => { e.N = { browser: { name: 'Test', version: '1' }, os: { name: 'Test', version: '1' } }; },
+                87328: (m, e) => { e.xl = () => false; },
+                17453: (m, e) => { e.sD = () => ({ stringVariation: (name, fallback) => fallback }); },
+                91060: (m, e) => { e.OW = { fromJSON: value => value }; },
+                18278: (m, e) => {
+                  e.WebStreamFilter = class { async isAvailableStream() { return true; } isAvailableManifest() { return true; } };
+                },
+                29067: (m, e) => { e.WebManifestComparator = class {}; },
+                43306: (m, e) => {
+                  e.STREAMING_TECHNOLOGY_MAPPING = { HLS: 'hls', DASH: 'dash' };
+                  e.DRM_SYSTEMID_MAPPING = { custom: '81376844-f976-481e-a84e-cc25d39b0b33' };
+                  e.isRawKeyStream = stream => stream.rawKey;
+                },
+                87: (m, e) => { e.DOMAINS = { playbackResources: 'https://streaming-api-cf.p-c2-x.abema-tv.com' }; },
+                45808: (m, e) => { e.PlaybackResourceAdInsertionMode = { AD_INSERTION_MODE_NONE: 0 }; },
+                32025: (m, e) => { e.getManifestQuery = () => []; },
+                65364: (m, e) => {
+                  e.createMediaURL = ({ playbackURL, query }) => `${playbackURL}?t=${query.t}&enc=${query.enc}`;
+                },
+                17046: (m, e) => {
+                  e.PlaybackResourceGateway = class {
+                    constructor(content, filter, comparator, domains) { Object.assign(this, { content, filter, domains }); }
+                    async fetchAvailableStreams(useCase) {
+                      const { programId, arin } = this.content.source;
+                      const reply = await window.fetch(`${this.domains.playbackResources}/v1/playbackResources/${arin}`);
+                      const streams = [];
+                      for (const stream of (await reply.json()).streams) {
+                        if (await this.filter.isAvailableStream(stream, useCase)) {
+                          streams.push({ streamingTechnology: stream.streamingTechnology.toLowerCase(), drm: 'custom',
+                            isRawKey: stream.rawKey, manifestChain: [{ adInsertion: { mode: 0 },
+                              url: `https://vod-abematv.akamaized.net/program/${programId}/${stream.playlist}` }] });
+                        }
+                      }
+                      return streams;
+                    }
+                  };
+                }
                 """),
             support: Self.chunk(
                 """
@@ -139,7 +182,6 @@ private struct TestAbema: AbemaCodeSource, AbemaConnecting {
             legacy: Self.chunk("50052: (m, e) => { e.bq = { DEVICE_TYPE_WEB: 3 }; }"),
             utilities: Self.chunk(
                 """
-                60506: (m, e) => { e.N = {}; },
                 68610: (m, e) => { e.Y1 = { Streaming: 1 }; },
                 21470: (m, e) => { e.tw = () => undefined; }
                 """))
@@ -155,13 +197,20 @@ private struct TestAbema: AbemaCodeSource, AbemaConnecting {
 
     /// The page asks these in place of the network.
     static let answers = """
-        window.fetch = async (address, options) => {
+        window.fetch = async (address, options = {}) => {
           const { pathname, searchParams } = new URL(address);
-          const guest = options.headers?.authorization === 'Bearer test-access';
+          const guest = new Headers(options.headers).get('authorization') === 'Bearer test-access';
+          const system = { systemId: '81376844-f976-481e-a84e-cc25d39b0b33' };
           const contents = name => ({ episodeGroupContents: [1, 2, 3].map(number => ({ type: 1,
             id: `test-1_${name}_${number}`, episode: { title: `${name} ${number}` }, info: { duration: 3600 } })) });
           const body = pathname === '/api/auth/login/guest' ? { user_id: 'test-guest', access_token: 'test-access' } :
+            pathname === '/v1/playbackResources/test-arin' ? { streams: [
+              { streamingTechnology: 'DASH', drm: system, rawKey: false, playlist: 'manifest.mpd' },
+              { streamingTechnology: 'HLS', drm: system, rawKey: true, playlist: 'playlist.m3u8' }] } :
             !guest ? undefined :
+            pathname === '/v1/media/token' ? { token: 'test-media' } :
+            pathname.includes('/video/programs/') ? { id: pathname.split('/').at(-1), playback: { arin: 'test-arin' },
+              label: { free: true }, freeEndAt: 4102444800, terms: [{ onDemandType: 3, endAt: 4102444800 }] } :
             pathname.includes('search') ? { modules: [{ id: 'package', moduleType: 'MODULE_TYPE_CONTENT', displayName: 'Series',
               items: { content: { results: [{ contentId: 'test-1', contentType: 3,
                 contentData: { videoSeries: { title: 'Test series' } } }] } }, totalItemCount: 1 }] } :
@@ -173,5 +222,13 @@ private struct TestAbema: AbemaCodeSource, AbemaConnecting {
         };
 
         """
+}
+
+extension AbemaPlayback {
+    /// Prepares an episode as the app does, and asks nothing of the address it
+    /// would play.
+    public func prepareOnly(_ stream: ChosenStream) async throws(FeedRefusal) {
+        try await media(for: stream).gateway?.close()
+    }
 }
 #endif

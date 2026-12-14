@@ -23,14 +23,18 @@ final class AbemaEpisodesTests: XCTestCase {
             + #""stream":{"technology":"\#(technology)","systemId":"81376844-f976-481e-a84e-cc25d39b0b33","rawKey":\#(rawKey),"adMode":"NONE"}}"#
     }
 
-    private func prepare(_ page: FakeEpisodePage, _ episode: String = episode) async throws -> AbemaEpisodeSource {
-        try await AbemaEpisodes(helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, clock: FakeClock().clock)
+    private func prepare(
+        _ page: FakeEpisodePage, _ episode: String = episode, clock: FakeClock = FakeClock()
+    ) async throws -> AbemaEpisodeSource {
+        try await AbemaEpisodes(helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, clock: clock.clock)
             .source(episode)
     }
 
-    private func refusal(_ page: FakeEpisodePage, _ episode: String = episode) async -> FeedFailure? {
+    private func refusal(
+        _ page: FakeEpisodePage, _ episode: String = episode, clock: FakeClock = FakeClock()
+    ) async -> FeedFailure? {
         do {
-            _ = try await prepare(page, episode)
+            _ = try await prepare(page, episode, clock: clock)
             return nil
         } catch { return (error as? FeedRefusal)?.failure }
     }
@@ -49,10 +53,18 @@ final class AbemaEpisodesTests: XCTestCase {
     func testThePageIsToldWhatThePlayerPlays() async throws {
         let page = FakeEpisodePage(program: Self.program(), selection: Self.selection())
         _ = try await prepare(page)
-        let start = await page.opened.first?.scripts.last
+        let start = await page.opened.first?.start
         let plays = abemaReplayDeliveryArgument(playable: [.hlsCustomRawKey])
         XCTAssertTrue(start?.hasSuffix(", \(plays));") == true)
         XCTAssertTrue(start?.contains("'\(Self.episode)'") == true)
+    }
+
+    func testThePageLoadsNoScript() async throws {
+        let page = FakeEpisodePage(program: Self.program(), selection: Self.selection())
+        _ = try await prepare(page)
+        let policy = await page.opened.first?.policy
+        XCTAssertTrue(policy?.contains("script-src 'none'") == true)
+        XCTAssertTrue(policy?.contains(abemaRequestUrl(request: .guest)!) == true)
     }
 
     /// Nothing else is played in its place.
@@ -76,6 +88,7 @@ final class AbemaEpisodesTests: XCTestCase {
         XCTAssertEqual(failure?.reason, .unsupportedMedia)
         let asked = await page.asked
         XCTAssertFalse(asked.contains("programSource"))
+        XCTAssertTrue(asked.contains("refuse"))
     }
 
     func testARefusedRequestNamesItsStatus() async throws {
@@ -85,6 +98,56 @@ final class AbemaEpisodesTests: XCTestCase {
         XCTAssertEqual(failure?.httpStatus, 403)
     }
 
+    func testARequestTheCoreRefusesIsNotSent() async throws {
+        let page = FakeEpisodePage(
+            program: Self.program(), selection: Self.selection(), language: String(repeating: "x", count: 5_000))
+        let failure = await refusal(page)
+        XCTAssertEqual(failure?.reason, .preparationFailed)
+        let asked = await page.asked
+        XCTAssertTrue(asked.contains("locale"))
+        XCTAssertFalse(asked.contains("token"))
+    }
+
+    /// Whether the guest, or an answer, never comes.
+    func testAPreparationEndsAtItsDeadline() async throws {
+        for step in ["step", "token"] {
+            let page = FakeEpisodePage(program: Self.program(), selection: Self.selection(), never: step)
+            let clock = FakeClock()
+            let failure = await refusal(page, clock: clock)
+            XCTAssertEqual(failure?.reason, .preparationTimeout, step)
+            XCTAssertEqual(clock.nowMs, abemaPreparationLimits().readinessMs, step)
+            let ended = await page.ended
+            XCTAssertEqual(ended, 1, step)
+        }
+    }
+
+    func testAPageTheSystemEndedFailsAtOnce() async throws {
+        let page = FakeEpisodePage(program: Self.program(), selection: Self.selection(), never: "ended")
+        let clock = FakeClock()
+        let failure = await refusal(page, clock: clock)
+        XCTAssertEqual(failure?.reason, .preparationFailed)
+        XCTAssertEqual(clock.nowMs, 0)
+    }
+
+    func testCancellingAPreparationEndsItsPage() async throws {
+        let page = FakeEpisodePage(program: Self.program(), selection: Self.selection(), never: "token")
+        // A clock that stands still, so that only cancelling ends it.
+        let still = FakeClock().clock
+        let clock = AccountClock(
+            monotonicMs: still.monotonicMs, wallMs: still.wallMs, sleep: { _ in try await Task.sleep(for: .milliseconds(1)) })
+        let episodes = AbemaEpisodes(helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, clock: clock)
+        let episode = Self.episode
+        let preparation = Task.detached { try await episodes.source(episode) as AbemaEpisodeSource }
+        await eventually { await page.asked.contains("reply") }
+        preparation.cancel()
+        let result = await preparation.result
+        XCTAssertThrowsError(try result.get()) { XCTAssertEqual(($0 as? FeedRefusal)?.failure.reason, .stopped) }
+        let ended = await page.ended
+        XCTAssertGreaterThanOrEqual(ended, 1)
+        let asked = await page.asked
+        XCTAssertFalse(asked.contains("program"))
+    }
+
     // MARK: Playback
 
     /// Nothing is saved there, so ABEMA uses the System network.
@@ -92,9 +155,8 @@ final class AbemaEpisodesTests: XCTestCase {
     private lazy var records = RecordStore(directory: directory, keys: FakeKeys())
 
     private func playback(_ page: FakeEpisodePage, _ clock: FakeClock = FakeClock()) -> AbemaPlayback {
-        AbemaPlayback(
-            episodes: AbemaEpisodes(helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, clock: clock.clock),
-            records: records, clock: clock.clock)
+        let abema = FakeAbema()
+        return AbemaParts(helper: abema.parts.helper, code: abema, pages: page, connection: abema).playback(records, clock.clock)
     }
 
     private static func stream(_ kind: String, _ identity: String, _ intent: String, _ playback: PickerPlayback) -> ChosenStream {
@@ -189,7 +251,12 @@ final class AbemaEpisodesTests: XCTestCase {
 private actor FakeEpisodePage: AbemaPages, AbemaPage {
     private let program: String?
     private let selection: String
-    private let http: Int
+    private var http: Int
+    private let language: String
+    /// The step whose answer never comes, or "ended" for a page the system
+    /// ended.
+    private let never: String?
+    private var phase = "CONTENT"
     private var next: String? = "token"
     private var replies: [String?] = []
     private var refused = false
@@ -197,7 +264,9 @@ private actor FakeEpisodePage: AbemaPages, AbemaPage {
     private(set) var asked: [String] = []
     private(set) var ended = 0
 
-    init(program: String?, selection: String, http: Int = 0) {
+    init(program: String?, selection: String, http: Int = 0, language: String = "ja", never: String? = nil) {
+        self.language = language
+        self.never = never
         self.program = program
         self.selection = selection
         self.http = http
@@ -210,13 +279,16 @@ private actor FakeEpisodePage: AbemaPages, AbemaPage {
 
     func close() async { ended += 1 }
 
-    func call(_ step: AbemaPageStep) async -> String? {
+    func call(_ step: AbemaPageStep) async throws(AbemaPageEnded) -> String? {
+        if ended > 0 || never == "ended" { throw AbemaPageEnded() }
         asked.append(step.function)
         if refused, step.function != "metadata" { return nil }
         switch step {
+        case .next where never == "step": return nil
+        case .reply where never == "token": return #"{"state":"PENDING"}"#
         case .next: return next
         case .status: return "WAITING_SESSION"
-        case .locale: return #"{"language":"ja","timeZone":"Asia/Tokyo"}"#
+        case .locale: return #"{"language":"\#(language)","timeZone":"Asia/Tokyo"}"#
         case .token: return take("token", #"{"token":"\#(canaryToken)"}"#, then: "mediaToken")
         case .mediaToken(let token, let version):
             guard next == "mediaToken", token == canaryToken, version == abemaAppVersion() else { return nil }
@@ -233,7 +305,11 @@ private actor FakeEpisodePage: AbemaPages, AbemaPage {
             }
             return #"{"state":"DONE","length":\#(text.utf16.count)}"#
         case .body(let handle, let from): return replies[handle - 1].map { String($0.utf16.dropFirst(from))! }
-        case .metadata: return #"{"phase":"CONTENT","modules":1,"lastModule":1,"http":\#(http),"failure":"NONE"}"#
+        case .refuse(let named, _):
+            phase = named ?? phase
+            refused = true
+            return "REFUSED"
+        case .metadata: return #"{"phase":"\#(phase)","modules":1,"lastModule":1,"http":\#(http),"failure":"NONE"}"#
         default: return nil
         }
     }

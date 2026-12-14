@@ -32,6 +32,8 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
     var channels = AbemaPublicAnswer(status: 200, contentType: "application/json", body: Data(#"{"channels":[]}"#.utf8))
     private(set) var opened: [AbemaPageContents] = []
     private(set) var ended = 0
+    /// The system ended the pages' process.
+    var crashed = false
     /// Every address a guest asked for, in order.
     private(set) var asked: [String] = []
     private(set) var publicRequests: [AbemaPublicRequest] = []
@@ -49,6 +51,7 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
     func set(_ request: AbemaRequest, refused: String) { answer(abemaRequestUrl(request: request)!, .refused(refused)) }
     func hold(_ request: AbemaRequest) { answer(abemaRequestUrl(request: request)!, .held) }
     func answer(_ url: String, _ answer: Answer) { answers[url] = answer }
+    func crash() { crashed = true }
     func set(channels: AbemaPublicAnswer) { self.channels = channels }
     func set(channels names: [(String, String)]) {
         let rows = names.map { #"{"id":"\#($0.0)","name":"\#($0.1)"}"# }.joined(separator: ",")
@@ -96,8 +99,11 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
             await abema.end()
         }
 
-        func call(_ step: AbemaPageStep) async -> String? {
-            guard !ended else { return nil }
+        func call(_ step: AbemaPageStep) async throws(AbemaPageEnded) -> String? {
+            guard !ended, await !abema.crashed else {
+                ended = true
+                throw AbemaPageEnded()
+            }
             if failure != nil, step != .status { return nil }
             switch step {
             case .status:
@@ -138,7 +144,7 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
                 await abema.select(playback)
                 return #"{"uri":"\#(FakeAbema.manifest(slot, token))"}"#
             case .complete: return bound ? "true" : "false"
-            case .next, .locale, .token, .mediaToken, .program, .programSource, .metadata: return nil
+            case .next, .locale, .token, .mediaToken, .program, .programSource, .metadata, .refuse: return nil
             }
         }
 

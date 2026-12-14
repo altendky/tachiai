@@ -20,7 +20,7 @@ struct Viewing {
         _ streams: ChosenStreams, access: TwitchAccounts, abema: AbemaPlayback, routes: ProviderRoutes
     ) -> Viewing {
         #if DEBUG
-        if let path = testAccounts { return playing(path, for: streams) }
+        if let path = testAccounts { return playing(path, for: streams, abema: abema) }
         #endif
         return providers(streams, access: access, abema: abema, routes: routes)
     }
@@ -91,11 +91,16 @@ extension Viewing {
     /// accounts that reach no provider, with `-test-accounts <path>`.
     static let testAccounts = UserDefaults.standard.string(forKey: "test-accounts")
 
-    private static func playing(_ path: String, for streams: ChosenStreams) -> Viewing {
+    /// An ABEMA episode is first prepared as the app does, with answers made up
+    /// in `ProviderPages.test`.
+    private static func playing(_ path: String, for streams: ChosenStreams, abema: AbemaPlayback? = nil) -> Viewing {
         let joint = JointStart()
-        return Viewing(streams: streams) { _ in
+        return Viewing(streams: streams) { stream in
             MediaFeedSession(
-                resolve: { () async throws(FeedRefusal) in FeedMedia(address: URL(filePath: path), kind: .replay) },
+                resolve: { () async throws(FeedRefusal) in
+                    if stream.isAbema { try await abema?.prepareOnly(stream) }
+                    return FeedMedia(address: URL(filePath: path), kind: .replay)
+                },
                 authorized: { true }, makePlayer: { AVFeedPlayer($0, joint: joint) })
         }
     }

@@ -28,13 +28,16 @@ private final class AbemaWebPage: NSObject, AbemaPage {
     private let name: String
     private let address: URL
     private var web: WKWebView?
+    private let start: String
     private var opened = false
+    private var started = false
 
     init(_ contents: AbemaPageContents) throws {
         guard let address = URL(string: contents.address), !contents.policy.contains("\""),
             let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
         else { throw Unavailable() }
         name = contents.name
+        start = contents.start
         self.address = address
         super.init()
         let settings = WKWebViewConfiguration()
@@ -60,13 +63,16 @@ private final class AbemaWebPage: NSObject, AbemaPage {
             baseURL: address)
     }
 
-    func call(_ step: AbemaPageStep) async -> String? {
-        let answer = try? await web?.callAsyncJavaScript(
+    func call(_ step: AbemaPageStep) async throws(AbemaPageEnded) -> String? {
+        guard let web else { throw AbemaPageEnded() }
+        guard started else { return nil }
+        let answer = try? await web.callAsyncJavaScript(
             """
             const value = window[name]?.[step](...values);
             return value === undefined || value === null ? null : typeof value === 'string' ? value : JSON.stringify(value);
             """,
             arguments: ["name": name, "step": step.function, "values": step.arguments], in: nil, contentWorld: .page)
+        guard self.web != nil else { throw AbemaPageEnded() }
         return answer as? String
     }
 
@@ -88,6 +94,13 @@ extension AbemaWebPage: WKNavigationDelegate, WKUIDelegate {
         guard !opened, action.targetFrame?.isMainFrame == true, action.request.url == address else { return .cancel }
         opened = true
         return .allow
+    }
+
+    /// The page stands, and its policy applies to what the script asks.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard !started else { return }
+        started = true
+        webView.evaluateJavaScript(start, completionHandler: nil)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { end() }

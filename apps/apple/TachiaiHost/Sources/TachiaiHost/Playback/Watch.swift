@@ -430,10 +430,15 @@ public final class Watch {
         checkingAuthorization = true
         let sessions = playing.compactMap { side in feeds[side]?.session.map { (side, $0) } }
         Task { [weak self] in
-            // A feed whose route changed moves first, and one that waits to
-            // move once playback goes on keeps its route until then.
+            // The routes may be changed at any time. The viewer reads them
+            // after its feeds did, so that it moves each feed that lost its
+            // route; the others stop. One that waits to move once playback goes
+            // on keeps its route until then.
+            var lost: Set<FeedSide> = []
+            for (side, session) in sessions where await !session.routeHolds() { lost.insert(side) }
             await self?.routes?.observe()
             for (side, session) in sessions where self?.routes?.moving(side) != true {
+                if lost.contains(side) { session.routeLost() }
                 if await session.authorized() { continue }
                 guard let self, let feed = feeds[side], feed.session === session else { continue }
                 fail(side, .reason(authorizationLostReason(provider: feed.stream.service)))

@@ -228,9 +228,8 @@ final class ProviderRoutesTests: XCTestCase {
         XCTAssertEqual(bridge.take(), ["listen socks5"])
         // The provider's other routes may change.
         try await choose([.system, .saved(route: id, nameSnapshot: nil)])
-        let authorized = await session.authorized()
-        XCTAssertTrue(authorized)
-        XCTAssertNil(session.failure)
+        let holds = await session.routeHolds()
+        XCTAssertTrue(holds)
         XCTAssertTrue(session.close())
         await eventually { bridge.take() == ["close socks5"] }
     }
@@ -279,7 +278,9 @@ final class ProviderRoutesTests: XCTestCase {
             let session = await session(try await play().get())
             _ = bridge.take()
             if removal == 0 { try await choose([.system]) } else { _ = try await SavedRoutes(records: records).remove(id) }
-            _ = await session.authorized()
+            let holds = await session.routeHolds()
+            XCTAssertFalse(holds)
+            session.routeLost()
             XCTAssertEqual(session.failure?.reason, .routeFailed)
             XCTAssertEqual(session.failure?.routes, [.imported(title: "Tokyo")])
             await eventually { bridge.take() == ["close socks5"] }
@@ -291,7 +292,9 @@ final class ProviderRoutesTests: XCTestCase {
     func testAFeedOnTheSystemNetworkStopsWhenThatIsRemoved() async throws {
         let session = await session(try await play().get())
         try await choose([.saved(route: try await save(TestRoute.socks5, as: "Tokyo"), nameSnapshot: nil)])
-        _ = await session.authorized()
+        let holds = await session.routeHolds()
+        XCTAssertFalse(holds)
+        session.routeLost()
         XCTAssertEqual(session.failure?.reason, .routeFailed)
     }
 

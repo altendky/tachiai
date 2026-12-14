@@ -82,14 +82,14 @@ final class ProviderSetupTests: XCTestCase {
         // Not past either end.
         list.move(second, by: -1)
         XCTAssertTrue(list.actions)
-        // Dragged before the third row, where it stays while that is saved.
-        list.drop(second, before: 2)
+        // It stays where it was moved while that is saved.
+        list.move(second, by: 1)
         XCTAssertEqual(names(), ["ABEMA", "Twitch 2", "Twitch"])
         await list.settled()
-        list.drop(second, before: 3)
+        list.move(second, by: 1)
         await list.settled()
         XCTAssertEqual(names(), ["ABEMA", "Twitch", "Twitch 2"])
-        list.drop(second, before: 3)
+        list.move(second, by: 0)
         XCTAssertTrue(list.actions)
         let again = pages.list()
         await again.read()
@@ -109,7 +109,7 @@ final class ProviderSetupTests: XCTestCase {
         XCTAssertEqual(list.message, settingsText(line: .providerSetupUnchanged).render())
         XCTAssertEqual(names(), ["ABEMA", "Twitch", "Twitch 2"])
         XCTAssertTrue(list.actions)
-        list.drop(first, before: 0)
+        list.move(first, by: -1)
         await list.settled()
         XCTAssertEqual(names(), ["ABEMA", "Twitch", "Twitch 2"])
         try access(0o755)
@@ -128,6 +128,13 @@ final class ProviderSetupTests: XCTestCase {
         await list.settled()
         let stored = try await records.read(.providerRegistry)
         XCTAssertEqual(stored, Data("{}".utf8))
+    }
+
+    func testUnreadableRoutesHoldTheList() async throws {
+        try await records.write(Data("{}".utf8), to: .routeInventory)
+        await list.read()
+        XCTAssertEqual(list.message, settingsText(line: .providerSetupUnreadable).render())
+        XCTAssertFalse(list.actions)
     }
 
     // MARK: Several accounts

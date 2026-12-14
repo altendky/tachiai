@@ -13,6 +13,8 @@ struct ProvidersPage: View {
     /// The instance whose deletion is asked about.
     @State private var deleting: ProviderList.Row?
     @State private var asking = false
+    @State private var heights: [String: CGFloat] = [:]
+    @State private var drag: RowDrag?
 
     init(list: ProviderList, routes: @escaping () -> Void, open: @escaping (String) -> Void) {
         _list = State(initialValue: list)
@@ -22,45 +24,35 @@ struct ProvidersPage: View {
 
     private var title: String { settingsText(line: .providers).render() }
 
+    private var actions: Bool { list.actions && drag == nil }
+
     var body: some View {
-        List {
-            Group {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
                 if let message = list.message { Text(message) }
                 if let rows = list.rows {
-                    if rows.isEmpty { Text(settingsText(line: .noProviders).render()) }
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        VStack(spacing: 0) {
-                            ProviderRow(list: list, row: row, index: index, count: rows.count) { open(row.id) } delete: {
-                                deleting = row
-                                asking = true
-                            }
-                            Divider()
-                        }
+                    if rows.isEmpty { Text(settingsText(line: .noProviders).render()).padding(.vertical, 12) }
+                    ForEach(Array(shown(rows).enumerated()), id: \.element.id) { index, row in
+                        line(row, index, rows.count)
                     }
-                    .onMove { from, offset in
-                        if let index = from.first { list.drop(rows[index].id, before: offset) }
-                    }
-                    .moveDisabled(rows.count < 2)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                     ForEach(list.additions) { addition in
                         ActionButton(title: addition.title) { list.add(addition) }
-                            .disabled(!addition.enabled)
+                            .disabled(!addition.enabled || drag != nil)
+                            .padding(.top, 12)
                     }
+                    ActionButton(title: settingsText(line: .routesImportSetup).render(), action: routes)
+                        .disabled(!actions)
+                        .padding(.top, 12)
                 } else if list.message == nil {
                     Text(settingsText(line: .readingProviderSetup).render())
                 }
-                ActionButton(title: settingsText(line: .routesImportSetup).render(), action: routes)
-                    .disabled(!list.actions)
             }
-            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .environment(\.defaultMinListRowHeight, 0)
-        // Each row always has the system's handle, which reorders it.
-        .environment(\.editMode, .constant(.active))
+        // A drag ends if the list changes or can no longer be changed.
+        .onChange(of: list.rows) { drag = nil }
+        .onChange(of: list.actions) { if !list.actions { drag = nil } }
         .page(title)
         // An accepted change holds the page until it is saved.
         .navigationBarBackButtonHidden(list.changing)
@@ -79,13 +71,59 @@ struct ProvidersPage: View {
         }
         .task(id: foreground) { if foreground { await list.read() } }
     }
+
+    private func line(_ row: ProviderList.Row, _ index: Int, _ count: Int) -> some View {
+        let dragged = drag?.id == row.id
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ReorderHandle(
+                    label: settingsText(line: .reorderProvider(name: row.primary)).render(), index: index, count: count,
+                    enabled: list.actions && count > 1, dragging: drag != nil
+                ) { list.move(row.id, by: $0) } drag: { follow($0, row.id) }
+                ProviderRow(list: list, row: row, index: index, count: count, actions: actions) { open(row.id) } delete: {
+                    deleting = row
+                    asking = true
+                }
+            }
+            .frame(minHeight: 72)
+            .background(dragged ? Palette.surface : .clear)
+            Divider()
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[row.id] = $0 }
+        .offset(y: dragged ? drag?.offset ?? 0 : 0)
+        .zIndex(dragged ? 1 : 0)
+    }
+
+    /// In the order a drag previews.
+    private func shown(_ rows: [ProviderList.Row]) -> [ProviderList.Row] {
+        guard let drag else { return rows }
+        return drag.order.compactMap { id in rows.first { $0.id == id } }
+    }
+
+    private func follow(_ event: ReorderHandle.Drag, _ id: String) {
+        switch event {
+        case .began:
+            guard actions, let rows = list.rows else { return }
+            drag = RowDrag(id, in: rows.map(\.id), heights: heights)
+        case .moved(let distance):
+            if drag?.id == id { drag?.move(distance) }
+        case .dropped:
+            guard let drag, drag.id == id else { return }
+            self.drag = nil
+            list.move(id, by: drag.steps)
+        case .cancelled:
+            if drag?.id == id { drag = nil }
+        }
+    }
 }
 
+/// What follows the handle: the row's own button and its menu.
 private struct ProviderRow: View {
     let list: ProviderList
     let row: ProviderList.Row
     let index: Int
     let count: Int
+    let actions: Bool
     let open: () -> Void
     let delete: () -> Void
 
@@ -94,26 +132,27 @@ private struct ProviderRow: View {
             Button(action: open) { ProviderRowText(row: row) }
                 .buttonStyle(.plain)
                 .accessibilityHint(row.action)
-                .disabled(!list.actions || !row.opens)
+                .disabled(!actions || !row.opens)
+                .accessibilityActions {
+                    if actions, index > 0 {
+                        Button(settingsText(line: .moveEarlier).render()) { list.move(row.id, by: -1) }
+                    }
+                    if actions, index < count - 1 {
+                        Button(settingsText(line: .moveLater).render()) { list.move(row.id, by: 1) }
+                    }
+                }
             Menu {
-                Button(settingsText(line: .moveEarlier).render()) { list.move(row.id, by: -1) }
-                    .disabled(index == 0)
-                Button(settingsText(line: .moveLater).render()) { list.move(row.id, by: 1) }
-                    .disabled(index == count - 1)
                 Button(settingsText(line: .deleteEllipsis).render(), role: .destructive, action: delete)
             } label: {
                 IconLabel(icon: "ellipsis")
             }
-            .disabled(!list.actions)
+            .disabled(!actions)
             .accessibilityLabel(settingsText(line: .providerActions(name: row.primary)).render())
-            .accessibilityValue(settingsText(line: .listPosition(index: Int64(index), count: Int64(count))).render())
         }
-        .frame(minHeight: 72)
     }
 }
 
 private struct ProviderRowText: View {
-    @Environment(\.isEnabled) private var enabled
     let row: ProviderList.Row
 
     var body: some View {
@@ -125,7 +164,7 @@ private struct ProviderRowText: View {
         }
         .lineLimit(2)
         .multilineTextAlignment(.leading)
-        .foregroundStyle(enabled ? Palette.text : Palette.muted)
+        .foregroundStyle(row.opens ? Palette.text : Palette.muted)
         .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
         .contentShape(Rectangle())
     }

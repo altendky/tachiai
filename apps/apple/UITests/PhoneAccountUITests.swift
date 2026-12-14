@@ -140,24 +140,33 @@ final class PhoneAccountUITests: XCTestCase {
         add.tap()
         let actions = app.buttons["Provider actions: Twitch 2"]
         XCTAssertTrue(actions.waitForExistence(timeout: 10))
-        actions.tap()
-        app.buttons["Move earlier"].tap()
+        // Tapping the handle at the row's start opens the moves.
+        let handle = app.buttons["Reorder provider: Twitch 2"]
+        XCTAssertLessThan(handle.frame.maxX, actions.frame.minX)
+        XCTAssertTrue(handle.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        handle.tap()
+        let earlier = app.buttons["Move earlier"]
+        XCTAssertTrue(earlier.waitForExistence(timeout: 5))
+        XCTAssertTrue(earlier.isEnabled)
+        XCTAssertFalse(app.buttons["Move later"].isEnabled)
+        _ = capture(app, "Providers, moving")
+        earlier.tap()
+        XCTAssertTrue(earlier.waitForNonExistence(timeout: 5))
         for _ in 0..<25 where actions.frame.minY > other.frame.minY { usleep(200_000) }
         XCTAssertLessThan(actions.frame.minY, other.frame.minY)
         _ = capture(app, "Providers, two accounts")
-        // The handle at the row's end drags it below the other one.
-        XCTAssertTrue(actions.wait(for: \.isEnabled, toEqual: true, timeout: 10))
-        func handle(_ row: XCUIElement) -> XCUICoordinate {
-            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.maxX - 30, dy: row.frame.midY))
-        }
-        // Past the other row's middle, where the two change places.
-        handle(actions).press(
-            forDuration: 0.3, thenDragTo: handle(other).withOffset(CGVector(dx: 0, dy: other.frame.height / 2)), withVelocity: .slow,
-            thenHoldForDuration: 0.5)
+        // Dragging it past the other row's middle changes their places.
+        XCTAssertTrue(handle.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        let target = app.buttons["Reorder provider: Sumo"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+        handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 1, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertFalse(app.buttons["Move earlier"].exists)
         for _ in 0..<25 where actions.frame.minY < other.frame.minY { usleep(200_000) }
         _ = capture(app, "Providers, dragged")
         XCTAssertGreaterThan(actions.frame.minY, other.frame.minY)
         actions.tap()
+        XCTAssertTrue(app.buttons["Delete…"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Move earlier"].exists)
         app.buttons["Delete…"].tap()
         XCTAssertTrue(app.alerts["Delete Twitch 2?"].waitForExistence(timeout: 10))
         _ = capture(app, "Provider, deleting")

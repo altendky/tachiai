@@ -76,9 +76,11 @@ public final class ProviderList {
         let current = revision
         reading = true
         await change?.value
+        // As on Android, the page also needs the saved routes to be readable.
+        let routes = try? await SavedRoutes(records: records).list()
         let registry = try? await records.providers()
         guard revision == current else { return }
-        if let registry {
+        if let registry, routes != nil {
             show(registry)
             message = nil
             reading = false
@@ -95,19 +97,10 @@ public final class ProviderList {
         }
     }
 
+    /// Moves an instance by `delta` places. It stays there while that is saved.
     public func move(_ id: String, by delta: Int) {
         guard let from = rows?.firstIndex(where: { $0.id == id }) else { return }
-        move(from: from, to: from + delta)
-    }
-
-    /// The row was dragged to before the one at `offset`, or to the end. It
-    /// stays there while that is saved.
-    public func drop(_ id: String, before offset: Int) {
-        guard let from = rows?.firstIndex(where: { $0.id == id }) else { return }
-        move(from: from, to: offset > from ? offset - 1 : offset)
-    }
-
-    private func move(from: Int, to: Int) {
+        let to = from + delta
         guard actions, var moved = rows, moved.indices.contains(to), from != to else { return }
         moved.insert(moved.remove(at: from), at: to)
         let order = moved.map(\.id)

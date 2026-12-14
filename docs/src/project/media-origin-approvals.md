@@ -398,7 +398,7 @@ the same evidence. What each platform enforces:
 | Android | The player's request check, for each player | The same check, and the playback route's CONNECT list |
 | Web page (also the desktop app's) | Each feed's media route | The same check. The page's Content-Security-Policy is wider, see below |
 | Desktop main process | Cannot: it sees addresses, not the playlists they came from | `twitch_media_possible`, for removing `Origin` and granting the app's origin |
-| iPhone | Not yet: the system player fetches replays itself | Not yet |
+| iPhone | The gateway inside the app, for each feed | The same check |
 
 The user also [approved](https://github.com/altendky/tachiai/issues/1658#issuecomment-7682514683)
 `https://*.cloudfront.net` in the `connect-src` of `apps/web/app.html`, which

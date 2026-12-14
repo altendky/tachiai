@@ -447,7 +447,7 @@ It plays a feed with AVPlayer, where Android uses Media3. The core reads
 AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).
 
 AVPlayer makes its requests itself and gives the app no say in them, where
-Media3 asks Android's own data source. So a live Twitch feed goes through a
+Media3 asks Android's own data source. So a Twitch feed goes through a
 server inside the app, `LiveGateway`, on the loopback interface
 ([#1630](https://github.com/altendky/tachiai/issues/1630)). It makes each
 request with Android's admission, limits, refused redirects, retries and
@@ -495,11 +495,14 @@ Retry for that feed. On Android the same stream plays on without the
 interstitial: Media3 only loads one through its `HlsInterstitialsAdsLoader`,
 which the app does not use. No stream with interstitials has been seen yet.
 
-The gateway can serve a replay too, of which it
-keeps nothing ([#1623](https://github.com/altendky/tachiai/issues/1623)), but a
-Twitch replay is still given to AVPlayer directly, so the core admits only its
-first address: the media hosts the core admits do not cover every replay yet
-([#1658](https://github.com/altendky/tachiai/issues/1658)).
+A Twitch replay goes through the gateway too, which keeps none of it
+([#1623](https://github.com/altendky/tachiai/issues/1623)). As on Android, it
+may be requested only from Twitch's media hosts and the storage directories its
+own playlists named (`twitch_replay_places`,
+[#1658](https://github.com/altendky/tachiai/issues/1658)). Twitch is reported
+to have used byte ranges for recordings of about September 2020, which the
+gateway would refuse and Media3 can read
+([#1682](https://github.com/altendky/tachiai/issues/1682)).
 
 Losing the device's audio is an audio session
 interruption, where Android loses audio focus. AirPlay takes the whole screen,
@@ -960,15 +963,15 @@ differ:
   Before, Android and the browser's Twitch player reported the player
   failure there too. A live channel's 404, on a playlist or a segment, says
   "The stream could not be found. A live channel may be offline. HTTP 404."
-  on Android and the iPhone (`live_stream_missing`, user decision on
-  2026-12-13, [#1639](https://github.com/altendky/tachiai/issues/1639)), as
-  ABEMA's does in the browser and the desktop app. There Twitch's still says
-  that the video player could not continue, which the decision does not cover.
+  everywhere (`live_stream_missing`, user decisions on 2026-12-13,
+  [#1639](https://github.com/altendky/tachiai/issues/1639) for Android and the
+  iPhone, [#1661](https://github.com/altendky/tachiai/issues/1661) for Twitch
+  in the browser and the desktop app, where ABEMA's said it already).
   Recovery takes it as the player failure it was before
   (`PlayerFailureCategory::LiveStreamMissing`). A replay's 404 keeps the player
-  failure's text on Android; a Twitch replay on the iPhone shows AVPlayer's own
-  failure. Android's players take
-  the rule as Media3's load error policy (`CoreMediaRetryPolicy`), which
+  failure's text on Android and the iPhone and, for Twitch, in the browser and
+  the desktop app. Android's players take the rule as Media3's load error
+  policy (`CoreMediaRetryPolicy`), which
   ends the feed itself rather than when a renderer runs out of data. The
   browser's request plugins (ABEMA's policy and Twitch's transport) retry
   inside the request, so Shaka still makes one attempt; Twitch reports only

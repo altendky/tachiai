@@ -292,8 +292,9 @@ What is retained:
   ([#1646](https://github.com/altendky/tachiai/issues/1646)). On 2026-12-13 the
   user approved that for ABEMA's encrypted HLS on iPhone, in memory and only
   while playing ([#1641](https://github.com/altendky/tachiai/issues/1641)). An
-  episode's playlists, segments and keys are asked for only on the host of the
-  playlist ABEMA's own code chose. A key is asked for
+  episode's playlists and segments are asked for only on the host of the
+  playlist ABEMA's own code chose, and its keys only there or on
+  [ABEMA's license server](media-origin-approvals.md#iphone-episode-keys). A key is asked for
   through the feed's route each time AVPlayer asks, handed on and dropped: it is
   not stored, cached, counted or logged, and nothing is derived from it. Every
   other scheme, FairPlay among them, ends the feed.

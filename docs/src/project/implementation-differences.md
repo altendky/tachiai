@@ -379,8 +379,7 @@ Its menu has no Screen sharing or Developer tools, because those pages do not
 exist there yet. ABEMA's page has no account, so it lists what a guest finds, and
 of its streams only episodes can be watched, not channels, broadcasts or an
 episode chosen from a series on the streams screen. A provider's page has no text
-settings, and its streams are reordered from their menu, not by dragging
-([#1652](https://github.com/altendky/tachiai/issues/1652)). Its viewer has
+settings, because nothing there translates or reads text yet. Its viewer has
 no frame text or Setup pages, its Quality is disabled, a Timing step goes back
 only as far as a live feed's history and builds no further delay, marks on a
 live feed are not found again by a later viewer, which applies the offset in

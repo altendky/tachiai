@@ -19,6 +19,9 @@ struct ReorderHandle: View {
     /// The row's place among the `count` shown.
     let index: Int
     let count: Int
+    /// What VoiceOver says for the two moves, when that is more than they show.
+    var earlier: SettingsLine?
+    var later: SettingsLine?
     /// The list can be changed and has another row.
     let enabled: Bool
     /// A row is being dragged.
@@ -37,9 +40,9 @@ struct ReorderHandle: View {
             .overlay { Control(handle: self) { choosing = true } }
             .popover(isPresented: $choosing) {
                 VStack(alignment: .leading, spacing: 0) {
-                    choice(.moveEarlier, -1, possible: index > 0)
+                    choice(.moveEarlier, earlier, -1, possible: index > 0)
                     Divider()
-                    choice(.moveLater, 1, possible: index < count - 1)
+                    choice(.moveLater, later, 1, possible: index < count - 1)
                 }
                 .fixedSize()
                 .presentationCompactAdaptation(.popover)
@@ -47,7 +50,7 @@ struct ReorderHandle: View {
             .onChange(of: usable) { if !usable { choosing = false } }
     }
 
-    private func choice(_ line: SettingsLine, _ delta: Int, possible: Bool) -> some View {
+    private func choice(_ line: SettingsLine, _ spoken: SettingsLine?, _ delta: Int, possible: Bool) -> some View {
         Button {
             choosing = false
             move(delta)
@@ -59,6 +62,7 @@ struct ReorderHandle: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(settingsText(line: spoken ?? line).render())
         .disabled(!possible)
     }
 

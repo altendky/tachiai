@@ -115,6 +115,8 @@ struct ProviderInstancePage: View {
             if let streams = page.streams {
                 ConfiguredStreamsSection(streams: streams)
                     .disabled(page.saving)
+                    // A stream being dragged shows above what is around them.
+                    .zIndex(1)
                 FindStreamsSection(streams: streams, step: step, places: places)
                     .id(ObjectIdentifier(streams))
                     .disabled(page.saving)
@@ -178,24 +180,27 @@ private struct ConfiguredStreamsSection: View {
     /// The stream whose removal is asked about.
     @State private var removing: StreamManagement.Row?
     @State private var asking = false
+    @State private var heights: [String: CGFloat] = [:]
+    @State private var drag: RowDrag?
+    @Environment(\.isEnabled) private var enabled
+
+    /// The streams may be changed, so also reordered.
+    private var editable: Bool { enabled && streams.actions }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsSection(title: settingsText(line: .configuredStreams).render(), help: streams.help) {
                 TextAction(line: .addLink, icon: "link") { streams.openLink() }
-                    .disabled(!streams.canAddLink)
+                    .disabled(!streams.canAddLink || drag != nil)
             }
             if let rows = streams.rows {
                 if rows.isEmpty { Text(settingsText(line: .noConfiguredStreams).render()) }
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                    ConfiguredStreamRow(streams: streams, row: row, index: index, count: rows.count) {
-                        removing = row
-                        asking = true
-                    }
-                    Divider()
-                }
+                ForEach(Array(shown(rows).enumerated()), id: \.element.id) { index, row in line(row, index, rows.count) }
             }
         }
+        // A drag ends if the streams change or can no longer be changed.
+        .onChange(of: streams.rows?.map(\.id)) { drag = nil }
+        .onChange(of: editable) { if !editable, drag?.dropped == false { drag = nil } }
         .alert(settingsText(line: .removeStreamQuestion).render(), isPresented: $asking, presenting: removing) { row in
             Button(settingsText(line: .remove).render(), role: .destructive) {
                 if streams.actions { streams.remove(row.id) }
@@ -206,49 +211,96 @@ private struct ConfiguredStreamsSection: View {
             Text(settingsText(line: .removeStreamDetail(title: row.title)).render())
         }
     }
+
+    private func line(_ row: StreamManagement.Row, _ index: Int, _ count: Int) -> some View {
+        let dragged = drag?.id == row.id && drag?.dropped == false
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ReorderHandle(
+                    label: settingsText(line: .reorderStream(title: row.title)).render(), index: index, count: count,
+                    earlier: .moveStreamEarlier(title: row.title), later: .moveStreamLater(title: row.title),
+                    enabled: editable && count > 1, dragging: drag != nil
+                ) { streams.move(row.id, by: $0) } drag: { follow($0, row.id) }
+                ConfiguredStreamRow(streams: streams, row: row, index: index, count: count, actions: editable && drag == nil) {
+                    removing = row
+                    asking = true
+                }
+            }
+            .frame(minHeight: 72)
+            .background {
+                Rectangle()
+                    .fill(dragged ? Palette.surface : .clear)
+                    .shadow(radius: dragged ? 8 : 0)
+            }
+            Divider()
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[row.id] = $0 }
+        .offset(y: dragged ? drag?.offset ?? 0 : 0)
+        .zIndex(dragged ? 1 : 0)
+    }
+
+    /// In the order a drag previews, until that is saved.
+    private func shown(_ rows: [StreamManagement.Row]) -> [StreamManagement.Row] {
+        guard let drag else { return rows }
+        return drag.order.compactMap { id in rows.first { $0.id == id } }
+    }
+
+    private func follow(_ event: ReorderHandle.Drag, _ id: String) {
+        switch event {
+        case .began:
+            guard editable, drag == nil, let rows = streams.rows else { return }
+            drag = RowDrag(id, in: rows.map(\.id), heights: heights)
+        case .moved(let distance):
+            if drag?.id == id, drag?.dropped == false { drag?.move(distance) }
+        case .dropped:
+            guard let order = drag?.order, let steps = drag?.steps, drag?.id == id, steps != 0 else { return drag = nil }
+            drag?.drop()
+            Task {
+                await streams.reorder(order)
+                drag = nil
+            }
+        case .cancelled:
+            if drag?.id == id { drag = nil }
+        }
+    }
 }
 
+/// What follows the handle: the stream and its own buttons.
 private struct ConfiguredStreamRow: View {
     let streams: StreamManagement
     let row: StreamManagement.Row
     let index: Int
     let count: Int
+    let actions: Bool
     let remove: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
-            Menu {
-                move(.moveEarlier, .moveStreamEarlier(title: row.title), by: -1)
-                    .disabled(index == 0)
-                move(.moveLater, .moveStreamLater(title: row.title), by: 1)
-                    .disabled(index == count - 1)
-            } label: {
-                IconLabel(icon: "line.3.horizontal")
+            Group {
+                if let browse = row.browse {
+                    Button { streams.browse(row) } label: { StreamRowText(title: row.title, details: row.details) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(browse)
+                        .accessibilityValue(row.details)
+                        .disabled(!actions)
+                } else {
+                    StreamRowText(title: row.title, details: row.details)
+                        .accessibilityElement(children: .combine)
+                }
             }
-            .disabled(!streams.actions || count < 2)
-            .accessibilityLabel(settingsText(line: .reorderStream(title: row.title)).render())
-            .accessibilityValue(settingsText(line: .listPosition(index: Int64(index), count: Int64(count))).render())
-            if let browse = row.browse {
-                Button { streams.browse(row) } label: { StreamRowText(title: row.title, details: row.details) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(browse)
-                    .accessibilityValue(row.details)
-                    .disabled(!streams.actions)
-            } else {
-                StreamRowText(title: row.title, details: row.details)
-                    .accessibilityElement(children: .combine)
+            .accessibilityActions {
+                if actions, index > 0 {
+                    Button(settingsText(line: .moveEarlier).render()) { streams.move(row.id, by: -1) }
+                }
+                if actions, index < count - 1 {
+                    Button(settingsText(line: .moveLater).render()) { streams.move(row.id, by: 1) }
+                }
             }
             IconButton(icon: "arrow.clockwise", label: .refreshMetadata(title: row.title)) { streams.refresh(row.id) }
-                .disabled(!streams.canRefresh)
+                .disabled(!actions || !streams.canRefresh)
             IconButton(icon: "xmark", label: .removeStream(title: row.title), action: remove)
-                .disabled(!streams.actions)
+                .disabled(!actions)
         }
-        .frame(minHeight: 72)
-    }
-
-    private func move(_ line: SettingsLine, _ label: SettingsLine, by delta: Int) -> some View {
-        Button(settingsText(line: line).render()) { streams.move(row.id, by: delta) }
-            .accessibilityLabel(settingsText(line: label).render())
     }
 }
 

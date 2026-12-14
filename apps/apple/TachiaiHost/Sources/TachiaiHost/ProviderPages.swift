@@ -56,7 +56,7 @@ public final class ProviderPages {
     }
 
     /// The Providers page (Android's `ProvidersActivity`).
-    public func list() async -> ProviderList { await ProviderList(records) }
+    public func list() -> ProviderList { ProviderList(records: records, accounts: accounts) }
 
     /// One Twitch instance's page.
     public func page(_ instance: String) -> ProviderPage {
@@ -70,38 +70,6 @@ public final class ProviderPages {
     }
 }
 
-/// The Providers page's rows.
-public struct ProviderList: Equatable, Sendable {
-    public struct Row: Equatable, Sendable, Identifiable {
-        public let id: String
-        public let name: String
-        public let route: String
-        /// What choosing the row does, for VoiceOver.
-        public let action: String
-        /// The instance has a page here. ABEMA's comes later (#1607).
-        public let opens: Bool
-    }
-
-    public let rows: [Row]
-    public let message: String?
-
-    init(_ records: RecordStore) async {
-        do {
-            rows = try await records.providers().instances.compactMap { instance in
-                guard serviceTitle(service: instance.service) != nil else { return nil }
-                let name = instance.names.primary
-                return Row(
-                    id: instance.id, name: instance.inlineName, route: instance.routeTitle,
-                    action: settingsText(line: .configureProvider(name: name)).render(), opens: instance.service == .twitch)
-            }
-            message = nil
-        } catch {
-            rows = []
-            message = settingsText(line: .providerSetupUnreadable).render()
-        }
-    }
-}
-
 /// One Twitch instance's page (the provider part of Android's
 /// `ManageStreamsActivity`): its account and its configured streams. The
 /// account's own actions close the streams; once one ends, the account and the
@@ -111,6 +79,7 @@ public struct ProviderList: Equatable, Sendable {
 @Observable
 public final class ProviderPage {
     public let account: TwitchAccountModel
+    public let naming: ProviderNaming
     /// The instance's names; nil until it is read.
     public private(set) var names: ProviderDisplayNames?
     /// The instance was read since the page opened or an action ended, so its
@@ -148,8 +117,10 @@ public final class ProviderPage {
         self.wallMs = wallMs
         self.listings = listings
         account = TwitchAccountModel(instance: instance, accounts: accounts)
+        naming = ProviderNaming(instance: instance, records: records)
         message = settingsText(line: .readingConfiguredStreams).render()
         account.finished = { [weak self] in self?.acted() }
+        naming.renamed = { [weak self] in self?.names = $0 }
     }
 
     /// Retry stands beside the message, except while the page is read. As on
@@ -157,7 +128,7 @@ public final class ProviderPage {
     public var offersRetry: Bool { message != nil && streams == nil && !reading }
 
     /// The account's actions may be used.
-    public var accountEnabled: Bool { !reading && !leaving }
+    public var accountEnabled: Bool { !reading && !leaving && !naming.saving }
 
     /// Stands for the account until it can be shown.
     public var accountPending: String { accountActionsPendingText(checking: false).render() }
@@ -180,15 +151,23 @@ public final class ProviderPage {
 
     /// Closing the page waits for an accepted change, and is refused while a
     /// Forget has not cleared the account.
-    public var holds: Bool { leaving || account.forgetting || account.unconfirmed || streams?.saving == true }
+    public var holds: Bool {
+        leaving || account.forgetting || account.unconfirmed || streams?.saving == true || naming.saving || naming.failed
+    }
 
     /// Waits for accepted changes; false when the page must stay.
     public func close() async -> Bool {
         leaving = true
         defer { leaving = false }
+        let shown = message
         message = settingsText(line: .savingBeforeReturning).render()
         await streams?.settled()
         await account.settled()
+        await naming.settled()
+        guard !naming.failed else {
+            message = shown
+            return false
+        }
         guard !account.unconfirmed else {
             closeStreams()
             message = settingsText(line: .accountChangesUnconfirmed).render()
@@ -225,6 +204,7 @@ public final class ProviderPage {
                 return
             }
             names = saved.names
+            naming.read(registry)
             guard !saved.routes.isEmpty else {
                 message = settingsText(line: .chooseRouteToUse).render()
                 return

@@ -94,6 +94,36 @@ pub(crate) fn rfc3339_epoch_ms(text: &str) -> Option<i64> {
     (0..=MAX_EPOCH_MS).contains(&epoch_ms).then_some(epoch_ms)
 }
 
+/// A millisecond instant of years 1970 to 9999 as RFC 3339 in UTC, always
+/// with milliseconds: `2026-12-14T03:00:00.000Z`.
+pub(crate) fn epoch_ms_rfc3339(epoch_ms: i64) -> String {
+    let epoch_ms = epoch_ms.clamp(0, MAX_EPOCH_MS);
+    let days = epoch_ms.div_euclid(86_400_000);
+    let of_day = epoch_ms.rem_euclid(86_400_000);
+    // Howard Hinnant's civil_from_days, the inverse of days_from_civil.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let of_era = z.rem_euclid(146_097);
+    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    let seconds = of_day / 1000;
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60,
+        of_day % 1000
+    )
+}
+
 /// An instant as Java 17's `Instant.parse` (`DateTimeFormatter.ISO_INSTANT`)
 /// reads it: `uuuu-MM-ddTHH:mm:ss` with a four-digit year and a real
 /// calendar date, an optional `.` and up to nine fraction digits (truncated

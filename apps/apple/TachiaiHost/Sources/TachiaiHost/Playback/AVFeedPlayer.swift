@@ -109,16 +109,16 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
                 center.addObserver(forName: AVPlayerItem.newErrorLogEntryNotification, object: item, queue: .main) {
                     [weak self] _ in
                     MainActor.assumeIsolated {
-                        guard let self, let event = item.errorLog()?.events.last else { return }
-                        gateway?.notePlayer("PLAYER_ERROR", "\(event.errorDomain) \(event.errorStatusCode)")
+                        guard let self, let event = self.item.errorLog()?.events.last else { return }
+                        self.gateway?.notePlayer("PLAYER_ERROR", "\(event.errorDomain) \(event.errorStatusCode)")
                     }
                 },
                 center.addObserver(forName: AVPlayerItem.playbackStalledNotification, object: item, queue: .main) {
                     [weak self] _ in
                     MainActor.assumeIsolated {
                         guard let self else { return }
-                        let stalls = item.accessLog()?.events.reduce(0) { $0 + $1.numberOfStalls } ?? -1
-                        gateway?.notePlayer("PLAYER_STALLED", "stalls=\(stalls)")
+                        let stalls = self.item.accessLog()?.events.reduce(0) { $0 + $1.numberOfStalls } ?? -1
+                        self.gateway?.notePlayer("PLAYER_STALLED", "stalls=\(stalls)")
                     }
                 },
             ]

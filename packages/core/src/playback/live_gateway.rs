@@ -578,7 +578,7 @@ fn plain_kind(role: LiveGatewayRole, uri: &str) -> &'static str {
 }
 
 /// FNV-1a, which tells a playlist's few initializations and keys apart.
-fn fnv1a(text: &str) -> u64 {
+pub(super) fn fnv1a(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     })

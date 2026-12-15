@@ -125,7 +125,7 @@ fn expand(count: &mut i64, start: i64, duration: i64, repeat: i32, end: i64) -> 
 }
 
 /// Java's `Long.parseLong`, ASCII digits only.
-fn java_long(text: &str) -> Option<i64> {
+pub(crate) fn java_long(text: &str) -> Option<i64> {
     let (negative, digits) = match text.as_bytes().first()? {
         b'-' => (true, &text[1..]),
         b'+' => (false, &text[1..]),
@@ -192,7 +192,7 @@ fn java_double(text: &str) -> Option<f64> {
 /// `^(-)?P((n)Y)?((n)M)?((n)D)?(T((n)H)?((n)M)?((s)S)?)?$` with digits `n`
 /// and digits and points `s`, a year 31556908.8 s and a month 2629739 s;
 /// anything else a number of hours.
-fn xs_duration_ms(text: &str) -> Option<i64> {
+pub(crate) fn xs_duration_ms(text: &str) -> Option<i64> {
     let Some(parts) = xs_duration_parts(text) else {
         return Some((java_double(text)? * 3600.0 * 1000.0) as i64);
     };

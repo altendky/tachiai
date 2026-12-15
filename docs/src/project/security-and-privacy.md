@@ -306,7 +306,10 @@ What is retained:
   ([#1733](https://github.com/altendky/tachiai/issues/1733),
   [#1747](https://github.com/altendky/tachiai/issues/1747));
   see [ABEMA live channels on iPhone](#abema-live-channels-on-iphone--2026-12-15).
-  None of a live channel is recorded for rewinding.
+  A live channel's segments are kept in memory for rewinding, as fetched and
+  still encrypted, and decrypted only when served
+  ([#1745](https://github.com/altendky/tachiai/issues/1745)); a broadcast
+  slot's are not kept.
 
 ## ABEMA live channels on iPhone — 2026-12-15
 

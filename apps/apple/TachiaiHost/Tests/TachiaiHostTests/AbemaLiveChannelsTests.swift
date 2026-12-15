@@ -3,7 +3,8 @@ import TachiaiCore
 @testable import TachiaiHost
 import XCTest
 
-/// Preparing an ABEMA live channel for AVPlayer (#1733). Its page answers as
+/// Preparing an ABEMA live channel or broadcast slot for AVPlayer (#1733,
+/// #1747). Its page answers as
 /// Android's page script does, without a web view or ABEMA, and its licence
 /// helper with a made-up key.
 final class AbemaLiveChannelsTests: XCTestCase {
@@ -89,13 +90,21 @@ final class AbemaLiveChannelsTests: XCTestCase {
     func testAManifestTheGatewayCannotServeIsUnsupported() async throws {
         let page = FakeChannelPage(list: Self.list, selected: Self.selected)
         let document = DashFixture.document(first: Self.nowS - 20, count: 10).replacingOccurrences(
-            of: "type=\"dynamic\"", with: "type=\"static\"")
+            of: "type=\"dynamic\"", with: "type=\"event\"")
         let failure = await refusal(page, FakeManifest(document))
         XCTAssertEqual(failure?.reason, .unsupportedMedia)
         // The core names its rule, and nothing of the manifest.
-        XCTAssertEqual(notes.all, ["PLAN_REFUSED static type"])
+        XCTAssertEqual(notes.all, ["PLAN_REFUSED unknownType type"])
         let asked = await page.asked
         XCTAssertFalse(asked.contains("begin"))
+    }
+
+    /// A channel is live: a whole presentation is not its.
+    func testAChannelsStaticManifestIsUnsupported() async throws {
+        let page = FakeChannelPage(list: Self.list, selected: Self.selected)
+        let failure = await refusal(page, FakeManifest(Self.whole))
+        XCTAssertEqual(failure?.reason, .unsupportedMedia)
+        XCTAssertEqual(notes.all, ["PLAN_REFUSED ended"])
     }
 
     /// Only the channel's own playlist, as the selector chose it, is played.
@@ -162,6 +171,142 @@ final class AbemaLiveChannelsTests: XCTestCase {
         XCTAssertTrue(opened.isEmpty)
     }
 
+    // MARK: Broadcast slots
+
+    private static let slot = "abema-news/SLOT_1"
+    private static let slotManifest = "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd"
+        + "?t=\(canaryToken)&enc=clear&dt=pc_chrome&ut=1&ccf=0"
+    private static let region =
+        #"<html><script>window.__CLIENT_REGION__ = {"isAllowed":true,"status":true,"isoCountryCode":"JP","divisionCode":0,"#
+        + #""cdnURL":"https://ds-glb-linear-abematv.akamaized.net/region","timezone":"Asia/Tokyo"};</script></html>"#
+    /// A whole broadcast of 20 s.
+    private static let whole = DashFixture.document(first: 0, count: 10).replacingOccurrences(
+        of: #"type="dynamic""#, with: #"type="static" mediaPresentationDuration="PT20S""#)
+
+    /// The slot's answer, starting and ending `start` and `end` seconds from
+    /// now, its Free catch-up open for a day.
+    private static func slotBody(start: Int64, end: Int64, free: Bool = true) -> String {
+        #"{"slot":{"id":"SLOT_1","channelId":"abema-news","startAt":\#(nowS + start),"endAt":\#(nowS + end),"#
+            + #""timeshiftEndAt":\#(nowS + 86400),"timeshiftFreeEndAt":\#(nowS + 86400),"#
+            + #""flags":{"timeshift":true,"timeshiftFree":\#(free)},"#
+            + #""broadcastRegionPolicies":{"linear":1,"timeshift":"BROADCAST_REGION_ALLOW_ALL"},"#
+            + #""playback":{"dash":"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd"}}}"#
+    }
+
+    private func slotPage(_ body: String) -> FakeChannelPage {
+        FakeChannelPage(list: Self.list, selected: Self.selected, slot: (Self.region, body, Self.slotManifest))
+    }
+
+    private func slotRefusal(_ page: FakeChannelPage, _ manifest: FakeManifest) async -> FeedFailure? {
+        do {
+            _ = try await channels(page, manifest).source(slot: Self.slot, through: .system)
+            return nil
+        } catch { return error.failure }
+    }
+
+    /// A finished broadcast's catch-up, by Android's slot steps: the region
+    /// and its CDN check, the slot, its playlists for ABEMA's selector, and a
+    /// licence for the slot.
+    func testAFinishedSlotGivesItsCatchUp() async throws {
+        let page = slotPage(Self.slotBody(start: -7200, end: -3600))
+        let manifest = FakeManifest(Self.whole)
+        let source = try await channels(page, manifest).source(slot: Self.slot, through: .system)
+        XCTAssertEqual(source.manifest, Self.slotManifest)
+        XCTAssertEqual(source.keys, [DashFixture.keyId: DashFixture.key])
+        XCTAssertEqual(source.catchUp, AbemaCatchUp(expiresAtMs: (Self.nowS + 86400) * 1000, timeline: nil, ended: true))
+        XCTAssertFalse("\(source)".contains(canaryToken))
+        XCTAssertTrue(notes.all.isEmpty, "\(notes.all)")
+        let asked = await page.asked
+        XCTAssertEqual(
+            asked.filter { ["region", "regionCheck", "slot", "linear", "slotSource", "channels"].contains($0) },
+            ["region", "regionCheck", "slot", "slotSource"])
+        let license = await page.license
+        XCTAssertEqual(license, abemaLicenseUrl(content: .slot(slotId: "SLOT_1"), mediaToken: canaryToken))
+        XCTAssertTrue(license?.contains("ct=slot") == true)
+        let start = await page.opened.first?.start
+        // A replay that plays its channel while it airs, as Android's picker.
+        XCTAssertTrue(
+            start?.contains("', true, undefined, undefined, '\(Self.slot)', undefined, false, false, true, false, false)") == true,
+            start ?? "")
+    }
+
+    /// A broadcast on air plays its live channel, as on Android.
+    func testAnAiringSlotPlaysItsChannel() async throws {
+        let page = slotPage(Self.slotBody(start: -60, end: 3600))
+        let source = try await channels(page, Self.manifest()).source(slot: Self.slot, through: .system)
+        XCTAssertEqual(source.manifest, Self.selected)
+        XCTAssertNil(source.catchUp)
+        let asked = await page.asked
+        XCTAssertTrue(asked.contains("linear") && asked.contains("channels") && !asked.contains("slotSource"))
+        let license = await page.license
+        XCTAssertEqual(license, abemaLicenseUrl(content: .channel(channelId: Self.channel), mediaToken: canaryToken))
+    }
+
+    /// The page is told the start, which it words as Android's does.
+    func testASlotThatHasNotBegunSaysWhen() async throws {
+        let page = slotPage(Self.slotBody(start: 60, end: 3600))
+        let manifest = FakeManifest(Self.whole)
+        let failure = await slotRefusal(page, manifest)
+        let refused = await page.refused
+        XCTAssertEqual(refused?.phase, "SLOT_NOT_STARTED")
+        XCTAssertEqual(refused?.startAt, Self.nowS + 60)
+        XCTAssertEqual(failure?.reason, .notLiveYet)
+        XCTAssertEqual(failure?.scheduledStartEpochMs, (Self.nowS + 60) * 1000)
+        let asked = await manifest.asked
+        XCTAssertTrue(asked.isEmpty)
+    }
+
+    /// A guest has no Premium: the core's refusal is the page's, and the
+    /// page's report is the feed's failure as Android's
+    /// (`abema_bootstrap_feed_failure`): unsupported media, after the slot's
+    /// answered request.
+    func testAPremiumSlotIsRefused() async throws {
+        let page = slotPage(Self.slotBody(start: -7200, end: -3600, free: false))
+        let manifest = FakeManifest(Self.whole)
+        let lines = Lines()
+        var preparing = channels(page, manifest)
+        preparing.log = lines.add
+        do {
+            _ = try await preparing.source(slot: Self.slot, through: .system)
+            XCTFail("it was prepared")
+        } catch {
+            XCTAssertEqual(error.failure.reason, .unsupportedMedia)
+            XCTAssertEqual(error.category, failureJournalAbemaHelperCategory(failure: "UNKNOWN"))
+        }
+        let refused = await page.refused
+        XCTAssertEqual(refused?.phase, "SLOT_FREE")
+        XCTAssertNil(refused?.startAt)
+        XCTAssertEqual(lines.all.count, 1)
+        XCTAssertTrue(lines.all.first?.contains("SLOT_FREE") == true, lines.all.first ?? "")
+        let asked = await manifest.asked
+        XCTAssertTrue(asked.isEmpty)
+    }
+
+    /// Only the slot's own catch-up, as the selector chose it, is played.
+    func testAnotherSlotsSourceEndsThePreparation() async throws {
+        let page = FakeChannelPage(
+            list: Self.list, selected: Self.selected,
+            slot: (Self.region, Self.slotBody(start: -7200, end: -3600), Self.slotManifest.replacingOccurrences(of: "SLOT_1", with: "SLOT_2")))
+        let manifest = FakeManifest(Self.whole)
+        let failure = await slotRefusal(page, manifest)
+        XCTAssertEqual(failure?.reason, .preparationFailed)
+        XCTAssertEqual(notes.all.last, "SOURCE_REFUSED")
+        let asked = await manifest.asked
+        XCTAssertTrue(asked.isEmpty)
+    }
+
+    func testAnIdentityThatIsNotASlotOpensNoPage() async throws {
+        for identity in ["abema-news", "abema-news/SLOT_1/x", "x'); start('/S"] {
+            let page = slotPage(Self.slotBody(start: -7200, end: -3600))
+            do {
+                _ = try await channels(page, Self.manifest()).source(slot: identity, through: .system)
+                XCTFail("it was prepared")
+            } catch { XCTAssertEqual(error.failure.reason, .preparationFailed) }
+            let opened = await page.opened
+            XCTAssertTrue(opened.isEmpty)
+        }
+    }
+
     // MARK: Playback
 
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -192,6 +337,31 @@ final class AbemaLiveChannelsTests: XCTestCase {
         XCTAssertFalse(media.address.absoluteString.contains(canaryToken))
         let available = await playback.available(Self.chosen)
         XCTAssertTrue(available)
+    }
+
+    /// A finished broadcast plays as a replay, free while its window is open.
+    func testASlotsCatchUpPlaysAsAReplay() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let page = slotPage(Self.slotBody(start: -7200, end: -3600))
+        let abema = FakeAbema()
+        let clock = FakeClock()
+        let playback = AbemaPlayback(
+            episodes: AbemaEpisodes(helper: abema.parts.helper, code: abema, pages: page, clock: clock.clock),
+            channels: channels(page, FakeManifest(Self.whole)), routes: .test(records, bridge), clock: clock.clock)
+        let chosen = ChosenStream(
+            instance: Self.chosen.instance, provider: Self.chosen.provider, title: "News",
+            feed: PickerFeed(
+                stream: 0, resource: CatalogResourceKey(provider: "abema", kind: "slot", identity: Self.slot, intent: "BROADCAST"),
+                playback: .abemaSlot, kind: pickerPlaybackKind(playback: .abemaSlot), collection: nil, episodeTitle: nil))
+        let media = try await playback.media(for: chosen)
+        defer { media.gateway?.close() }
+        XCTAssertEqual(media.kind, .replay)
+        XCTAssertEqual(media.address.host, "127.0.0.1")
+        let available = await playback.available(chosen)
+        XCTAssertTrue(available)
+        clock.advance(86_401_000)
+        let closed = await playback.available(chosen)
+        XCTAssertFalse(closed)
     }
     #endif
 
@@ -247,6 +417,8 @@ private actor FakeChannelPage: AbemaPages, AbemaPage {
     private let list: String
     private let selected: String
     private let licence: Licence
+    /// A broadcast slot's region page, answer and selected manifest.
+    private let slot: (region: String, body: String, selected: String)?
     private var next: String? = "token"
     private var replies: [String?] = []
     private var challenge: String?
@@ -256,11 +428,14 @@ private actor FakeChannelPage: AbemaPages, AbemaPage {
     private(set) var asked: [String] = []
     private(set) var ended = 0
     private(set) var license: String?
+    private(set) var refused: (phase: String?, startAt: Int64?)?
+    private var refusedFailure = "NONE"
 
-    init(list: String, selected: String, licence: Licence = .key) {
+    init(list: String, selected: String, licence: Licence = .key, slot: (String, String, String)? = nil) {
         self.list = list
         self.selected = selected
         self.licence = licence
+        self.slot = slot.map { (region: $0.0, body: $0.1, selected: $0.2) }
     }
 
     func open(_ contents: AbemaPageContents, through path: RoutePath) async throws -> any AbemaPage {
@@ -280,8 +455,23 @@ private actor FakeChannelPage: AbemaPages, AbemaPage {
         case .token: return take("token", #"{"token":"\#(canaryToken)"}"#, then: "mediaToken")
         case .mediaToken(let token, let version):
             guard next == "mediaToken", token == canaryToken, version == abemaAppVersion() else { return nil }
-            next = "channels"
+            next = slot == nil ? "channels" : "region"
             return "ACCEPTED"
+        case .region: return take("region", slot?.region, then: "regionCheck")
+        case .regionCheck: return take("regionCheck", "", then: "slot")
+        case .slot: return take("slot", slot?.body, then: "slotChoice")
+        case .linear:
+            guard next == "slotChoice" else { return nil }
+            next = "channels"
+            return "LEGACY"
+        case .slotSource(_, let chase, _, _):
+            guard next == "slotChoice", !chase, let slot else { return nil }
+            next = "license"
+            return #"{"uri":"\#(slot.selected)"}"#
+        case .refuse(let phase, let failure, let startAt):
+            refused = (phase, startAt)
+            refusedFailure = failure
+            return "REFUSED"
         case .channels: return take("channels", list, then: "channelSource")
         case .channelSource:
             guard next == "channelSource" else { return nil }
@@ -303,6 +493,12 @@ private actor FakeChannelPage: AbemaPages, AbemaPage {
             return #"{"state":"DONE","length":\#(text.utf16.count)}"#
         case .body(let handle, let from): return replies[handle - 1].map { String($0.utf16.dropFirst(from))! }
         case .metadata:
+            // As the page reports a refusal: its phase and word after the
+            // slot's answered request, and a start only when it has not begun.
+            if let refused, let named = refused.phase {
+                let start = refused.startAt.map { #","startAt":\#($0)"# } ?? ""
+                return #"{"phase":"\#(named)","modules":1,"lastModule":1,"http":200,"failure":"\#(refusedFailure)"\#(start)}"#
+            }
             let reported = if case .failed(let phase) = licence { phase } else { phase }
             return #"{"phase":"\#(reported)","modules":1,"lastModule":1,"http":0,"failure":"NONE"}"#
         default: return nil

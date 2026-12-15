@@ -11,6 +11,7 @@
           "bandwidth": 400000,
           "channels": null,
           "codecs": "avc1.64001f",
+          "ended": false,
           "frameRateMilli": 29970,
           "height": 360,
           "id": "v0",
@@ -134,6 +135,7 @@
           "bandwidth": 64000,
           "channels": 2,
           "codecs": "mp4a.40.2",
+          "ended": false,
           "frameRateMilli": null,
           "height": null,
           "id": "a0",
@@ -299,6 +301,7 @@
           "bandwidth": 400000,
           "channels": null,
           "codecs": "avc1.64001f",
+          "ended": false,
           "frameRateMilli": 29970,
           "height": 360,
           "id": "v0",
@@ -365,6 +368,7 @@
           "bandwidth": 400000,
           "channels": null,
           "codecs": "avc1.64001f",
+          "ended": false,
           "frameRateMilli": 29970,
           "height": 360,
           "id": "v0",
@@ -390,6 +394,7 @@
           "bandwidth": 1500000,
           "channels": null,
           "codecs": "avc1.64001f",
+          "ended": false,
           "frameRateMilli": null,
           "height": 720,
           "id": "v1",
@@ -722,6 +727,7 @@
           "bandwidth": 128000,
           "channels": null,
           "codecs": "mp4a.40.2",
+          "ended": false,
           "frameRateMilli": null,
           "height": null,
           "id": "a0",
@@ -1009,6 +1015,7 @@
           "bandwidth": 400000,
           "channels": null,
           "codecs": "avc1.64001f",
+          "ended": false,
           "frameRateMilli": null,
           "height": 360,
           "id": "v0",
@@ -1565,6 +1572,395 @@
             "startTimeMs": 1765000048000
           }
         ]
+      }
+    },
+    {
+      "name": "a whole presentation (#1747): VOD, no dates, a discontinuity into the clear period, and its end",
+      "input": {
+        "base": "http://127.0.0.1:49152/gateway-secret/",
+        "playlist": 1,
+        "representation": {
+          "bandwidth": 400000,
+          "channels": null,
+          "codecs": "avc1.64001f",
+          "ended": true,
+          "frameRateMilli": null,
+          "height": 360,
+          "id": "v0",
+          "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/init.mp4",
+          "kind": "video",
+          "language": null,
+          "peakBandwidth": 400000,
+          "retained": 0,
+          "segments": [
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 1,
+              "startMs": 0,
+              "time": 0,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/0.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 2,
+              "startMs": 4000,
+              "time": 360000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/360000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 3,
+              "startMs": 8000,
+              "time": 720000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/720000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 4,
+              "startMs": 12000,
+              "time": 1080000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/1080000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 5,
+              "startMs": 16000,
+              "time": 1440000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/1440000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 6,
+              "startMs": 20000,
+              "time": 1800000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/1800000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 7,
+              "startMs": 24000,
+              "time": 2160000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/2160000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 8,
+              "startMs": 28000,
+              "time": 2520000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/2520000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 9,
+              "startMs": 32000,
+              "time": 2880000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/2880000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 10,
+              "startMs": 36000,
+              "time": 3240000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/3240000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 11,
+              "startMs": 40000,
+              "time": 3600000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/3600000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 12,
+              "startMs": 44000,
+              "time": 3960000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/3960000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 13,
+              "startMs": 48000,
+              "time": 4320000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/4320000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 14,
+              "startMs": 52000,
+              "time": 4680000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/4680000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4",
+              "sequence": 15,
+              "startMs": 56000,
+              "time": 5040000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/5040000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/init.mp4",
+              "sequence": 16,
+              "startMs": 60000,
+              "time": 0,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/1.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/init.mp4",
+              "sequence": 17,
+              "startMs": 64000,
+              "time": 360000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/2.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/init.mp4",
+              "sequence": 18,
+              "startMs": 68000,
+              "time": 720000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/3.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/init.mp4",
+              "sequence": 19,
+              "startMs": 72000,
+              "time": 1080000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/4.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/init.mp4",
+              "sequence": 20,
+              "startMs": 76000,
+              "time": 1440000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/5.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/init.mp4",
+              "sequence": 21,
+              "startMs": 80000,
+              "time": 1800000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/6.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 360000,
+              "durationUs": 4000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/init.mp4",
+              "sequence": 22,
+              "startMs": 84000,
+              "time": 2160000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/7.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/init.mp4",
+              "sequence": 23,
+              "startMs": 88000,
+              "time": 2520000,
+              "url": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/8.m4s"
+            }
+          ],
+          "targetDurationS": 4,
+          "timescale": 90000,
+          "width": 640
+        }
+      },
+      "expected": {
+        "initializations": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16
+        ],
+        "segments": [
+          {
+            "name": "i1-7fb9eb5ec353e1bd.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/init.mp4"
+          },
+          {
+            "name": "s1-1.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/0.m4s"
+          },
+          {
+            "name": "s1-2.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/360000.m4s"
+          },
+          {
+            "name": "s1-3.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/720000.m4s"
+          },
+          {
+            "name": "s1-4.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/1080000.m4s"
+          },
+          {
+            "name": "s1-5.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/1440000.m4s"
+          },
+          {
+            "name": "s1-6.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/1800000.m4s"
+          },
+          {
+            "name": "s1-7.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/2160000.m4s"
+          },
+          {
+            "name": "s1-8.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/2520000.m4s"
+          },
+          {
+            "name": "s1-9.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/2880000.m4s"
+          },
+          {
+            "name": "s1-10.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/3240000.m4s"
+          },
+          {
+            "name": "s1-11.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/3600000.m4s"
+          },
+          {
+            "name": "s1-12.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/3960000.m4s"
+          },
+          {
+            "name": "s1-13.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/4320000.m4s"
+          },
+          {
+            "name": "s1-14.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/4680000.m4s"
+          },
+          {
+            "name": "s1-15.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/p0/v0/5040000.m4s"
+          },
+          {
+            "name": "i1-fce2d02c51da27bc.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/init.mp4"
+          },
+          {
+            "name": "s1-16.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/1.m4s"
+          },
+          {
+            "name": "s1-17.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/2.m4s"
+          },
+          {
+            "name": "s1-18.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/3.m4s"
+          },
+          {
+            "name": "s1-19.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/4.m4s"
+          },
+          {
+            "name": "s1-20.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/5.m4s"
+          },
+          {
+            "name": "s1-21.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/6.m4s"
+          },
+          {
+            "name": "s1-22.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/7.m4s"
+          },
+          {
+            "name": "s1-23.mp4",
+            "uri": "https://ds-vod-abematv.akamaized.net/slot/fixture/1080/ad/v0/8.m4s"
+          }
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:1\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"http://127.0.0.1:49152/gateway-secret/i1-7fb9eb5ec353e1bd.mp4\"\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-1.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-2.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-3.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-4.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-5.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-6.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-7.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-8.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-9.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-10.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-11.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-12.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-13.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-14.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-15.mp4\n#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"http://127.0.0.1:49152/gateway-secret/i1-fce2d02c51da27bc.mp4\"\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-16.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-17.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-18.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-19.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-20.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-21.mp4\n#EXTINF:4.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-22.mp4\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-23.mp4\n#EXT-X-ENDLIST\n",
+        "timeline": []
       }
     }
   ]

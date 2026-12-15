@@ -300,11 +300,16 @@ What is retained:
   not stored, cached, counted or logged, and nothing is derived from it. Every
   other scheme, FairPlay among them, ends the feed.
 
-  ABEMA's live channels are DASH with `cenc` Clear Key protection, which
-  AVPlayer plays neither of. The gateway serves them as HLS and decrypts their
-  segments in memory ([#1733](https://github.com/altendky/tachiai/issues/1733));
+  ABEMA's live channels and broadcast slots are DASH with `cenc` Clear Key
+  protection, which AVPlayer plays neither of. The gateway serves them as HLS
+  and decrypts their segments in memory
+  ([#1733](https://github.com/altendky/tachiai/issues/1733),
+  [#1747](https://github.com/altendky/tachiai/issues/1747));
   see [ABEMA live channels on iPhone](#abema-live-channels-on-iphone--2026-12-15).
-  None of a live channel is recorded for rewinding.
+  A live channel's segments are kept in memory for rewinding, as fetched and
+  still encrypted, and decrypted only when served
+  ([#1745](https://github.com/altendky/tachiai/issues/1745)); a broadcast
+  slot's are not kept.
 
 ## ABEMA live channels on iPhone — 2026-12-15
 
@@ -343,6 +348,17 @@ and the app decrypts the stream in memory only, so that AVPlayer can play it.
   ends the feed with the existing failure the core gives it
   (`dash_hls_init_key`, `live_gateway_feed_failure`), as on Android. There is
   no renewal and no second licence request.
+- **Broadcast slots.** A guest's broadcast slot is prepared by the same page
+  with Android's slot steps ([#1747](https://github.com/altendky/tachiai/issues/1747)):
+  ABEMA's public region page and its CDN check, then the slot, which the core
+  reads (`abema_bootstrap_slot`), Free catch-up only, without Premium or Chase.
+  A slot on air plays its live channel as above. A finished slot's catch-up
+  manifest, as ABEMA's selector chose it, is admitted by the core
+  (`abema_bootstrap_slot_source`), and its one licence is asked for with
+  `ct=slot` (`abema_license_url`). Its stream is decrypted in memory exactly as
+  a channel's, under the same rules and limits. A whole broadcast (`static`)
+  is read once and has no rewind buffer: nothing of it is kept beyond what
+  AVPlayer is handed.
 
 Limits:
 
@@ -355,12 +371,12 @@ Limits:
   [above](#live-rewind-buffer--2026-11-21)) keeps segments and initializations
   as ABEMA sent them, encrypted, and each is decrypted again in memory when
   AVPlayer asks for it.
-- Only ABEMA's live channels. Episodes keep their AES-128 HLS above; broadcast
-  slots do not play yet. Every other protection scheme, FairPlay among them,
-  ends the feed.
+- Only ABEMA's live channels and broadcast slots. Episodes keep their AES-128
+  HLS above. Every other protection scheme, FairPlay among them, ends the
+  feed.
 - The Debug build may write why a channel's preparation, playback or gateway
   refused it, in the log category `abema`, as `TachiaiCachedAbema` with
-  `LIVE_SOURCE`, `LIVE_PLAYBACK` or `LIVE_GATEWAY`, a closed event (such as
+  `LIVE_SOURCE`, `LIVE_PLAYBACK` or `LIVE_GATEWAY` (a slot's too), a closed event (such as
   `PLAN_REFUSED`, `INIT_REFUSED`, `MANIFEST_HTTP`, `LICENSE_UNREAD`) and the
   core's closed names for it (such as a plan's refusal and its `DashHlsRule`),
   at most with an HTTP status. Never an address, key ID, key, token or media.

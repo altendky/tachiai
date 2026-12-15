@@ -84,12 +84,12 @@ final class DashGatewayTests: XCTestCase {
 
     override func tearDown() async throws { gateway?.close() }
 
-    private func start(keys: [String: Data] = [DashFixture.keyId: DashFixture.key]) async throws {
+    private func start(keys: [String: Data] = [DashFixture.keyId: DashFixture.key], kind: FeedPlaybackKind = .live) async throws {
         let manifest = DashFixture.manifest
         let refreshes = try XCTUnwrap(AbemaManifestRefreshes([DashFixture.keyId]))
         gateway = LiveGateway(
             dash: DashFeed(manifest: try XCTUnwrap(URL(string: manifest)), admission: .abema, keys: keys, accepts: refreshes.accepts),
-            configure: { $0.protocolClasses = [CDN.self] }, wallMs: { [wall] in wall.ms }, notes: notes.add
+            kind: kind, configure: { $0.protocolClasses = [CDN.self] }, wallMs: { [wall] in wall.ms }, notes: notes.add
         ) { AbemaPlayback.allows($0, $1, ofManifest: manifest) }
         entry = try await gateway.start()
     }
@@ -246,6 +246,34 @@ final class DashGatewayTests: XCTestCase {
         XCTAssertEqual(oldest.body, DashFixture.clearSegment)
         XCTAssertNil(gateway.failure)
         XCTAssertGreaterThan(gateway.heldBytes, 0)
+    }
+
+    /// A broadcast's catch-up (#1747), a static manifest, is one whole
+    /// presentation: read once, listed whole with its end, and served with no
+    /// rewind buffer.
+    func testAStaticManifestIsServedWhole() async throws {
+        CDN.change {
+            $0.manifest = DashFixture.document(first: 0, count: 10).replacingOccurrences(
+                of: #"type="dynamic""#, with: #"type="static" mediaPresentationDuration="PT20S""#)
+        }
+        try await start(kind: .replay)
+        let multivariant = try await text(entry)
+        let picture = try XCTUnwrap(addresses(multivariant).last)
+        let playlist = try await text(picture)
+        XCTAssertTrue(playlist.contains("#EXT-X-PLAYLIST-TYPE:VOD"), playlist)
+        XCTAssertTrue(playlist.hasSuffix("#EXT-X-ENDLIST\n"), playlist)
+        XCTAssertFalse(playlist.contains("#EXT-X-PROGRAM-DATE-TIME:"))
+        let segments = addresses(playlist).filter { $0.lastPathComponent.hasPrefix("s") }
+        XCTAssertEqual(segments.count, 10)
+        let segment = try await get(segments[9])
+        XCTAssertEqual(segment.status, 200)
+        XCTAssertEqual(segment.body, DashFixture.clearSegment)
+        wall.advance(10)
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(CDN.asked.filter { $0.hasSuffix(".mpd") }.count, 1)
+        XCTAssertEqual(gateway.heldBytes, 0)
+        XCTAssertNil(gateway.failure)
+        XCTAssertTrue(notes.failures.isEmpty, "\(notes.all)")
     }
 
     /// One licence covers the stream: another key ID is not played.

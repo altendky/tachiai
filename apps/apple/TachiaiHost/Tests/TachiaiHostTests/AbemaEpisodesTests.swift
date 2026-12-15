@@ -292,19 +292,6 @@ final class AbemaEpisodesTests: XCTestCase {
         XCTAssertTrue(opened.isEmpty)
     }
 
-    /// Channels are prepared by their own steps (`AbemaLiveChannelsTests`).
-    func testBroadcastsAreNotPrepared() async throws {
-        for stream in [Self.stream("slot", "sumo/S1", "BROADCAST", .abemaSlot)] {
-            let page = FakeEpisodePage(program: Self.program(), selection: Self.selection())
-            do {
-                _ = try await playback(page).media(for: stream)
-                XCTFail("it was prepared")
-            } catch { XCTAssertEqual(error.failure.reason, .unsupportedMedia) }
-            let opened = await page.opened
-            XCTAssertTrue(opened.isEmpty)
-        }
-    }
-
     func testPreviewsAreReadOnceTheEpisodeIsPrepared() async throws {
         let playback = playback(FakeEpisodePage(program: Self.program(), selection: Self.selection()))
         let files = SheetFiles()
@@ -397,7 +384,7 @@ private actor FakeEpisodePage: AbemaPages, AbemaPage {
             }
             return #"{"state":"DONE","length":\#(text.utf16.count)}"#
         case .body(let handle, let from): return replies[handle - 1].map { String($0.utf16.dropFirst(from))! }
-        case .refuse(let named, _):
+        case .refuse(let named, _, _):
             phase = named ?? phase
             refused = true
             return "REFUSED"

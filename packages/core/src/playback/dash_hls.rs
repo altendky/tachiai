@@ -169,6 +169,9 @@ pub struct DashHlsRepresentation {
     pub codecs: String,
     /// Peak bits a second.
     pub bandwidth: i64,
+    /// The highest bandwidth of the representations its listed segments come
+    /// from, through the periods (#1743).
+    pub peak_bandwidth: i64,
     pub width: Option<i32>,
     pub height: Option<i32>,
     /// Frames a second, in thousandths.
@@ -1281,6 +1284,7 @@ fn plan_track(
     let oldest_end_ms =
         time_shift_buffer_depth_ms.map_or(i64::MIN, |depth| newest.end_ms.saturating_sub(depth));
     let mut listed = Vec::new();
+    let mut peak_bandwidth = spec.described.bandwidth;
     for (at, segment) in segments.iter().enumerate() {
         let sequence = first_sequence.saturating_add(at as i64);
         let discontinuity = discontinuities[segment.period];
@@ -1288,6 +1292,7 @@ fn plan_track(
             continue;
         }
         let read = segment.read;
+        peak_bandwidth = peak_bandwidth.max(read.described.bandwidth);
         let values = Values {
             id: &read.id,
             bandwidth: read.described.bandwidth,
@@ -1342,6 +1347,7 @@ fn plan_track(
             kind: described.kind,
             codecs: described.codecs,
             bandwidth: described.bandwidth,
+            peak_bandwidth,
             width: described.width,
             height: described.height,
             frame_rate_milli: described.frame_rate_milli,
@@ -1598,30 +1604,18 @@ fn seconds_text(us: i64) -> String {
 /// choices for the viewer: only the one of the highest bandwidth is offered
 /// (the first of equals), so the player keeps one sound throughout.
 /// `addresses` are the gateway's addresses of the representations' media
-/// playlists, in the plan's order; those of the other tiers are left out. A
-/// variant's bandwidth adds the largest sound's, and its codecs each sound's.
-/// None unless there is one usable address for each representation
-/// ([`hls_replace_references`]) and a video representation.
+/// playlists, in the plan's order; those of the other tiers are left out.
+/// A variant's codecs add each sound's, and its bandwidths are
+/// [`dash_hls_variant_bandwidths`]. Its frame rate is not stated: a later
+/// period may have another. None unless there is one usable address for each
+/// representation ([`hls_replace_references`]) and a video representation.
 #[export]
 pub fn dash_hls_multivariant(plan: DashHlsPlan, addresses: Vec<String>) -> Option<String> {
     let representations = &plan.representations;
     if addresses.len() != representations.len() {
         return None;
     }
-    let mut audio: Vec<usize> = Vec::new();
-    for at in
-        (0..representations.len()).filter(|at| representations[*at].kind == DashHlsKind::Audio)
-    {
-        let sound = &representations[at];
-        match audio
-            .iter_mut()
-            .find(|kept| representations[**kept].language == sound.language)
-        {
-            Some(kept) if representations[*kept].bandwidth < sound.bandwidth => *kept = at,
-            Some(_) => {}
-            None => audio.push(at),
-        }
-    }
+    let audio = offered_sounds(representations);
     let video: Vec<usize> = (0..representations.len())
         .filter(|at| representations[*at].kind == DashHlsKind::Video)
         .collect();
@@ -1656,11 +1650,7 @@ pub fn dash_hls_multivariant(plan: DashHlsPlan, addresses: Vec<String>) -> Optio
         text.push_str(&format!("URI=\"{}\"\n", addresses[at]));
         ordered.push(addresses[at].clone());
     }
-    let sound_bandwidth = audio
-        .iter()
-        .map(|at| representations[*at].bandwidth)
-        .max()
-        .unwrap_or(0);
+    let bandwidths = dash_hls_variant_bandwidths(plan.clone());
     let mut sound_codecs: Vec<&str> = Vec::new();
     for at in &audio {
         for codec in representations[*at].codecs.split(',') {
@@ -1676,15 +1666,13 @@ pub fn dash_hls_multivariant(plan: DashHlsPlan, addresses: Vec<String>) -> Optio
             codecs.push(',');
             codecs.push_str(codec);
         }
+        let declared = bandwidths[at]?;
         text.push_str(&format!(
-            "#EXT-X-STREAM-INF:BANDWIDTH={},CODECS=\"{codecs}\"",
-            picture.bandwidth.saturating_add(sound_bandwidth)
+            "#EXT-X-STREAM-INF:BANDWIDTH={},AVERAGE-BANDWIDTH={},CODECS=\"{codecs}\"",
+            declared.bandwidth, declared.average_bandwidth
         ));
         if let (Some(width), Some(height)) = (picture.width, picture.height) {
             text.push_str(&format!(",RESOLUTION={width}x{height}"));
-        }
-        if let Some(milli) = picture.frame_rate_milli {
-            text.push_str(&format!(",FRAME-RATE={}.{:03}", milli / 1000, milli % 1000));
         }
         if !audio.is_empty() {
             text.push_str(&format!(",AUDIO=\"{AUDIO_GROUP}\""));
@@ -1695,6 +1683,109 @@ pub fn dash_hls_multivariant(plan: DashHlsPlan, addresses: Vec<String>) -> Optio
         ordered.push(addresses[at].clone());
     }
     hls_replace_references(text, ordered)
+}
+
+/// How much more than a picture's own bandwidth its variant declares at
+/// most (#1743).
+const BANDWIDTH_HEADROOM: i64 = 2;
+
+/// The bandwidths each representation's variant declares, in the plan's
+/// order; none for sound. `AVERAGE-BANDWIDTH` is the picture's own bandwidth
+/// with the largest offered sound's, which orders the variants and names
+/// their qualities as before. `BANDWIDTH`, the most a segment may carry, is
+/// twice the highest bandwidth the picture's playlist was served from in the
+/// first plan, with twice the sound's. AVPlayer drops a variant whose
+/// segments exceed its `BANDWIDTH` (and plays nothing once none is left);
+/// a DASH bandwidth is a rate under a buffer model that single segments
+/// exceed, and a later period, such as a clear advertisement, is encoded
+/// apart and served under the variant of the nearest height
+/// ([`dash_hls_plan`]), at a rate the first plan cannot know.
+#[export]
+pub fn dash_hls_variant_bandwidths(plan: DashHlsPlan) -> Vec<Option<DashHlsVariantBandwidth>> {
+    let representations = &plan.representations;
+    let sounds = offered_sounds(representations);
+    let largest = |of: fn(&DashHlsRepresentation) -> i64| {
+        sounds
+            .iter()
+            .map(|at| of(&representations[*at]))
+            .max()
+            .unwrap_or(0)
+    };
+    let (sound, sound_peak) = (
+        largest(|sound| sound.bandwidth),
+        largest(|sound| sound.peak_bandwidth.max(sound.bandwidth)),
+    );
+    representations
+        .iter()
+        .map(|picture| {
+            (picture.kind == DashHlsKind::Video).then(|| DashHlsVariantBandwidth {
+                bandwidth: picture
+                    .peak_bandwidth
+                    .max(picture.bandwidth)
+                    .saturating_add(sound_peak)
+                    .saturating_mul(BANDWIDTH_HEADROOM),
+                average_bandwidth: picture.bandwidth.saturating_add(sound),
+            })
+        })
+        .collect()
+}
+
+/// What a variant declares of its bits a second.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DashHlsVariantBandwidth {
+    pub bandwidth: i64,
+    pub average_bandwidth: i64,
+}
+
+/// A segment that carried more than its variant's average bandwidth, as
+/// percentages of its two bandwidths, for diagnostics.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DashHlsOverBandwidth {
+    pub percent: i32,
+    pub average_percent: i32,
+}
+
+/// Whether a picture segment of `bytes` lasting `duration_us` carried more
+/// than its variant's average bandwidth (`bytes × 8 / duration`); none
+/// otherwise, or without a duration or a bandwidth.
+#[export]
+pub fn dash_hls_over_bandwidth(
+    bytes: i64,
+    duration_us: i64,
+    declared: DashHlsVariantBandwidth,
+) -> Option<DashHlsOverBandwidth> {
+    if bytes < 0 || duration_us <= 0 || declared.bandwidth <= 0 || declared.average_bandwidth <= 0 {
+        return None;
+    }
+    let bps = i128::from(bytes) * 8 * 1_000_000 / i128::from(duration_us);
+    let percent = |of: i64| (bps * 100 / i128::from(of)).min(i128::from(i32::MAX)) as i32;
+    (bps > i128::from(declared.average_bandwidth)).then(|| DashHlsOverBandwidth {
+        percent: percent(declared.bandwidth),
+        average_percent: percent(declared.average_bandwidth),
+    })
+}
+
+/// The sound representations a multivariant playlist offers: of each
+/// language (or of none), the one of the highest bandwidth, the first of
+/// equals.
+fn offered_sounds(representations: &[DashHlsRepresentation]) -> Vec<usize> {
+    let mut audio: Vec<usize> = Vec::new();
+    for at in
+        (0..representations.len()).filter(|at| representations[*at].kind == DashHlsKind::Audio)
+    {
+        let sound = &representations[at];
+        match audio
+            .iter_mut()
+            .find(|kept| representations[**kept].language == sound.language)
+        {
+            Some(kept) if representations[*kept].bandwidth < sound.bandwidth => *kept = at,
+            Some(_) => {}
+            None => audio.push(at),
+        }
+    }
+    audio
 }
 
 /// One representation's live media playlist, under the gateway's names:
@@ -2312,9 +2403,12 @@ mod tests {
             .map(|number| format!("{base}p{number}.m3u8"))
             .collect();
         let multivariant = dash_hls_multivariant(plan.clone(), addresses.clone()).unwrap();
+        // Room for later periods' segments; its own bandwidth on average, and
+        // no frame rate that a later period could contradict (#1743).
         assert!(multivariant.contains(
-            "#EXT-X-STREAM-INF:BANDWIDTH=3192000,CODECS=\"avc1.64001f,mp4a.40.2\",RESOLUTION=1920x1080,FRAME-RATE=29.970,AUDIO=\"audio\"\n"
+            "#EXT-X-STREAM-INF:BANDWIDTH=6384000,AVERAGE-BANDWIDTH=3192000,CODECS=\"avc1.64001f,mp4a.40.2\",RESOLUTION=1920x1080,AUDIO=\"audio\"\n"
         ));
+        assert!(!multivariant.contains("FRAME-RATE"));
         // The three sounds are tiers of one: only the best is offered.
         assert!(multivariant.contains(
             "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"ja\",LANGUAGE=\"ja\",DEFAULT=YES,AUTOSELECT=YES,CHANNELS=\"2\",URI=\"http://127.0.0.1:8080/secret/p8.m3u8\"\n"
@@ -2324,12 +2418,19 @@ mod tests {
             text,
             references,
             roles,
-            ..
+            pictures,
         } = live_gateway_playlist(multivariant.clone(), HlsKeys::Refused)
         else {
             panic!("not renditions");
         };
         assert_eq!(text, multivariant);
+        // Its quality is named by its own bandwidth, as before.
+        assert!(
+            pictures
+                .iter()
+                .flatten()
+                .any(|picture| picture.bitrate_bps == Some(3_192_000))
+        );
         assert_eq!(references.len(), 6);
         assert_eq!(
             roles
@@ -2395,6 +2496,7 @@ mod tests {
             kind: DashHlsKind::Video,
             codecs: "avc1.64001f".to_owned(),
             bandwidth: 1,
+            peak_bandwidth: 1,
             width: None,
             height: None,
             frame_rate_milli: None,
@@ -2761,6 +2863,89 @@ mod tests {
         let newest = |plan: &DashHlsPlan| plan.representations[1].segments.last().unwrap().sequence;
         assert!(media(&two).ends_with(&format!("/s/s2-{}.mp4\n", newest(&two))));
         assert_eq!(newest(&two), newest(&one) + 4);
+    }
+
+    /// A variant declares room for a later period served under it at more
+    /// than its own bandwidth: twice the most it was served from, with the
+    /// sound's (#1743).
+    #[test]
+    fn a_variant_declares_room_for_later_periods() {
+        let now = FETCHED / 1000;
+        let mut plan = planned(dash_hls_plan(input_at(
+            periods(&[
+                period("p0", now - 60, 15, Some(KID)),
+                Spec {
+                    pictures: &[("c0", 6_000_000, 1080)],
+                    ..period("p1", now - 30, 14, None)
+                },
+            ]),
+            DashHlsState::default(),
+            FETCHED,
+        )));
+        let bandwidths = dash_hls_variant_bandwidths(plan.clone());
+        let pictures: Vec<_> = plan
+            .representations
+            .iter()
+            .filter(|representation| representation.kind == DashHlsKind::Video)
+            .map(|representation| (representation.bandwidth, representation.peak_bandwidth))
+            .collect();
+        assert!(
+            pictures.iter().all(|(_, peak)| *peak == 6_000_000),
+            "{pictures:?}"
+        );
+        let sound = plan
+            .representations
+            .iter()
+            .filter(|representation| representation.kind == DashHlsKind::Audio)
+            .map(|representation| representation.bandwidth)
+            .max()
+            .unwrap();
+        for (representation, declared) in plan.representations.iter().zip(&bandwidths) {
+            let Some(declared) = declared else {
+                assert_eq!(representation.kind, DashHlsKind::Audio);
+                continue;
+            };
+            assert_eq!(declared.bandwidth, (6_000_000 + sound) * 2);
+            assert_eq!(declared.average_bandwidth, representation.bandwidth + sound);
+        }
+        // Without a later period, twice its own.
+        for representation in &mut plan.representations {
+            representation.peak_bandwidth = representation.bandwidth;
+        }
+        let own = dash_hls_variant_bandwidths(plan.clone());
+        assert_eq!(
+            own[0].unwrap().bandwidth,
+            own[0].unwrap().average_bandwidth * 2
+        );
+    }
+
+    #[test]
+    fn a_segment_over_its_average_bandwidth_is_told() {
+        let declared = DashHlsVariantBandwidth {
+            bandwidth: 2_000_000,
+            average_bandwidth: 1_000_000,
+        };
+        // 500 kB in 2 s: 2 Mb/s.
+        assert_eq!(
+            dash_hls_over_bandwidth(500_000, 2_000_000, declared),
+            Some(DashHlsOverBandwidth {
+                percent: 100,
+                average_percent: 200
+            })
+        );
+        assert_eq!(dash_hls_over_bandwidth(250_000, 2_000_000, declared), None);
+        assert_eq!(dash_hls_over_bandwidth(500_000, 0, declared), None);
+        assert_eq!(
+            dash_hls_over_bandwidth(
+                500_000,
+                2_000_000,
+                DashHlsVariantBandwidth {
+                    bandwidth: 0,
+                    average_bandwidth: 0
+                }
+            ),
+            None
+        );
     }
 
     /// A later period protected with another key: ABEMA's refresh rule

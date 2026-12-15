@@ -27,7 +27,7 @@ use crate::feed::{
     media_retry_delay_ms, media_retry_gave_up_reason, provider_media_failure_reason,
 };
 use crate::provider::time::rfc3339_epoch_ms;
-use crate::timing::{HlsTimelineSample, MAX_TIMELINE_SAMPLES};
+use crate::timing::{AvPlayerControlStatus, HlsTimelineSample, MAX_TIMELINE_SAMPLES};
 use crate::twitch_low_latency_playlist;
 use crate::viewer::{QualityCodec, QualityKind, QualityTrack};
 
@@ -326,7 +326,10 @@ fn roles(text: &str) -> Vec<LiveGatewayRole> {
 }
 
 /// What each address of a multivariant playlist shows: a variant's video by its
-/// size, codec and peak bitrate, unless the playlist says nothing of it.
+/// size, codec and bitrate, unless the playlist says nothing of it. The bitrate
+/// is its average one where it states it: the gateway's own DASH variants state
+/// their peak with room for later periods (#1743), and their average is the
+/// representation's bandwidth.
 fn pictures(text: &str) -> Vec<Option<QualityTrack>> {
     let mut variant = None;
     hls_lines(text)
@@ -361,8 +364,9 @@ fn picture(attributes: &str) -> Option<QualityTrack> {
             .map(|codec| quality_codec_of_codecs(QualityKind::Video, codec.trim().to_owned()))
             .find(|codec| *codec != QualityCodec::Other)
             .unwrap_or(QualityCodec::Other),
-        bitrate_bps: attribute(attributes, "BANDWIDTH")
-            .and_then(|peak| within(peak, limits.bitrate_max_bps)),
+        bitrate_bps: attribute(attributes, "AVERAGE-BANDWIDTH")
+            .or_else(|| attribute(attributes, "BANDWIDTH"))
+            .and_then(|bps| within(bps, limits.bitrate_max_bps)),
         width: size.and_then(|(width, _)| within(width, limits.size_max)),
         height: size.and_then(|(_, height)| within(height, limits.size_max)),
         channel_count: None,
@@ -935,5 +939,110 @@ mod tests {
         ] {
             assert_eq!(retry(failure, 1), None, "{failure:?}");
         }
+    }
+}
+
+/// Target durations without a request for media after which a waiting player
+/// has given up (#1743).
+const STALL_TARGET_DURATIONS: i64 = 3;
+
+/// What a gateway knows of its player for [`live_gateway_stalled`]: times on
+/// one elapsed clock.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LiveGatewayStallInput {
+    pub control: AvPlayerControlStatus,
+    pub now_ms: i64,
+    /// When the player last asked for an initialization or a segment; none
+    /// before it did.
+    pub media_asked_ms: Option<i64>,
+    /// When the gateway last listed a newer segment; none when it does not
+    /// follow the stream by itself.
+    pub grew_ms: Option<i64>,
+    pub target_duration_s: i32,
+}
+
+/// Whether a live player gave up without failing: it is asked to play and
+/// waits for media (AVPlayer's `waitingToPlayAtSpecifiedRate`), yet has asked
+/// for none for three target durations while newer segments were listed.
+/// AVPlayer may do so once it dropped every variant (#1743); Android's player
+/// fails instead, and the feed is retried. Then the feed ends with
+/// [`live_gateway_stall_failure`].
+#[export]
+pub fn live_gateway_stalled(input: LiveGatewayStallInput) -> bool {
+    let (Some(asked), Some(grew)) = (input.media_asked_ms, input.grew_ms) else {
+        return false;
+    };
+    let wait_ms = i64::from(input.target_duration_s.max(1))
+        .saturating_mul(1000)
+        .saturating_mul(STALL_TARGET_DURATIONS);
+    input.control == AvPlayerControlStatus::WaitingToPlay
+        && grew > asked
+        && input.now_ms.saturating_sub(asked) >= wait_ms
+}
+
+/// The failure of a live feed whose player gave up ([`live_gateway_stalled`]):
+/// its live position could not be played, which a live feed retries.
+#[export]
+pub fn live_gateway_stall_failure() -> FeedFailure {
+    FeedFailure::new(FeedFailureReason::LivePositionFailed)
+}
+
+#[cfg(test)]
+mod stall_tests {
+    use super::*;
+
+    fn waiting(asked: Option<i64>, grew: Option<i64>, now_ms: i64) -> LiveGatewayStallInput {
+        LiveGatewayStallInput {
+            control: AvPlayerControlStatus::WaitingToPlay,
+            now_ms,
+            media_asked_ms: asked,
+            grew_ms: grew,
+            target_duration_s: 2,
+        }
+    }
+
+    #[test]
+    fn a_player_that_waits_without_asking_while_the_stream_grows_gave_up() {
+        assert!(live_gateway_stalled(waiting(
+            Some(10_000),
+            Some(12_000),
+            16_000
+        )));
+        assert!(!live_gateway_stalled(waiting(
+            Some(10_000),
+            Some(12_000),
+            15_999
+        )));
+        // The stream did not grow since it asked: the provider is late.
+        assert!(!live_gateway_stalled(waiting(
+            Some(10_000),
+            Some(10_000),
+            60_000
+        )));
+        // Before it asked for any, or without a gateway that follows the stream.
+        assert!(!live_gateway_stalled(waiting(None, Some(12_000), 60_000)));
+        assert!(!live_gateway_stalled(waiting(Some(10_000), None, 60_000)));
+        for control in [
+            AvPlayerControlStatus::Paused,
+            AvPlayerControlStatus::Playing,
+        ] {
+            assert!(!live_gateway_stalled(LiveGatewayStallInput {
+                control,
+                ..waiting(Some(10_000), Some(12_000), 60_000)
+            }));
+        }
+        // A target duration of at least 1 s.
+        assert!(live_gateway_stalled(LiveGatewayStallInput {
+            target_duration_s: 0,
+            ..waiting(Some(10_000), Some(12_000), 13_000)
+        }));
+    }
+
+    #[test]
+    fn a_player_that_gave_up_is_retried_as_live() {
+        let failure = live_gateway_stall_failure();
+        assert_eq!(failure.reason, FeedFailureReason::LivePositionFailed);
+        assert_eq!(failure.http_status, None);
     }
 }

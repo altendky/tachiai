@@ -1350,6 +1350,34 @@
           }
         ]
       }
+    },
+    {
+      "name": "a variant's quality is named by its average bitrate where it states one (#1743)",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6384000,AVERAGE-BANDWIDTH=3192000,CODECS=\"avc1.64001f,mp4a.40.2\",RESOLUTION=1920x1080\nhttps://edge.example/a.m3u8\n",
+        "keys": "refused"
+      },
+      "expected": {
+        "kind": "renditions",
+        "references": [
+          "https://edge.example/a.m3u8"
+        ],
+        "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6384000,AVERAGE-BANDWIDTH=3192000,CODECS=\"avc1.64001f,mp4a.40.2\",RESOLUTION=1920x1080\nhttps://edge.example/a.m3u8\n",
+        "roles": [
+          "whole"
+        ],
+        "pictures": [
+          {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 3192000,
+            "width": 1920,
+            "height": 1080,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
+        ]
+      }
     }
   ]
 }

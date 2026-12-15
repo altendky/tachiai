@@ -87,6 +87,15 @@ public final class LiveGateway: @unchecked Sendable {
         /// that were stale.
         var told = ""
         var stale = 0
+        /// What each variant's playlist number declares of its bandwidth, and
+        /// each listed picture segment's variant, duration and discontinuity,
+        /// for the notes.
+        var declared: [Int: DashHlsVariantBandwidth] = [:]
+        var segmentOf: [URL: (number: Int, durationUs: Int64, discontinuity: Int64)] = [:]
+        /// When the player last asked for media, and when a plan last listed
+        /// newer segments, on the upstream's clock (#1743).
+        var mediaAskedMs: Int64?
+        var grewMs: Int64?
         var failedRefreshes: Int32 = 0
         var refresh: DispatchWorkItem?
 
@@ -306,6 +315,20 @@ public final class LiveGateway: @unchecked Sendable {
                         peak: peak))
                 answer.resume(returning: peak.map { Double($0.bitsPerSecond) } ?? 0)
             }
+        }
+    }
+
+    /// Told at each tick how a live DASH stream's player plays: one that gave
+    /// up without failing ends the feed, as the core decides (#1743).
+    func watch(_ control: AvPlayerControlStatus) {
+        queue.async { [self] in
+            guard let dash, !stopped else { return }
+            let input = LiveGatewayStallInput(
+                control: control, nowMs: upstream.nowMs, mediaAskedMs: dash.mediaAskedMs, grewMs: dash.grewMs,
+                targetDurationS: dash.plan?.representations.map(\.targetDurationS).max() ?? 0)
+            guard liveGatewayStalled(input: input) else { return }
+            note("STALLED")
+            end(liveGatewayStallFailure())
         }
     }
 
@@ -602,12 +625,13 @@ public final class LiveGateway: @unchecked Sendable {
 
     private func note(_ event: String, _ name: String? = nil) { notes(event + (name.map { " \($0)" } ?? "")) }
 
-    /// Notes `event` the 1st, 2nd, 4th, 8th… time, with how often.
-    private func noteCounted(_ event: String, _ detail: String) {
+    /// Notes `event` the 1st, 2nd, 4th, 8th… time, with how often, and with
+    /// `then` as it was that time.
+    private func noteCounted(_ event: String, _ detail: String, _ then: String? = nil) {
         let key = event + " " + detail
         let count = (counted[key] ?? 0) + 1
         counted[key] = count
-        if count & (count - 1) == 0 { note(event, "\(detail) n=\(count)") }
+        if count & (count - 1) == 0 { note(event, "\(detail) n=\(count)" + (then.map { " \($0)" } ?? "")) }
     }
 
     /// What a name the player asks for is, for the notes.
@@ -654,6 +678,7 @@ public final class LiveGateway: @unchecked Sendable {
             noteCounted("UNLISTED", "\(Self.kind(name)) 404")
             return answer.refuse(404)
         }
+        dash.mediaAskedMs = upstream.nowMs
         if let held = dash.initializations[address] { return answer.whole(Self.type(name), held.body) }
         load(address, playlist: nil, name: name, for: answer)
     }
@@ -687,12 +712,16 @@ public final class LiveGateway: @unchecked Sendable {
         }
         for segment in representation.segments {
             if let address = URL(string: segment.initUrl) { dash.discontinuityOf[address] = segment.discontinuity }
+            if picture, let address = URL(string: segment.url) {
+                dash.segmentOf[address] = (number, segment.durationUs, segment.discontinuity)
+            }
         }
         let listedAddresses = Set(listed.values.flatMap { $0.names.values.map(\.address) })
         dash.initializationOf = dash.initializationOf.filter { listedAddresses.contains($0.key) }
         // Periods come and go: an initialization no longer listed is dropped.
         dash.initializations = dash.initializations.filter { listedAddresses.contains($0.key) }
         dash.discontinuityOf = dash.discontinuityOf.filter { listedAddresses.contains($0.key) }
+        dash.segmentOf = dash.segmentOf.filter { listedAddresses.contains($0.key) }
         if picture { lock.withLock { timeline = media.timeline } }
         answer.whole(Self.playlistType, Data(media.text.utf8))
     }
@@ -707,6 +736,7 @@ public final class LiveGateway: @unchecked Sendable {
             case .renditions(let served, let references, let roles, let pictures) = liveGatewayPlaylist(text: text, keys: .refused)
         else { return false }
         for (number, representation) in zip(numbers, plan.representations) { dash.ids[number] = representation.id }
+        for (number, declared) in zip(numbers, dashHlsVariantBandwidths(plan: plan)) { dash.declared[number] = declared }
         var offered: [(number: Int, candidate: QualityCandidate)] = []
         for (reference, (role, picture)) in zip(references, zip(roles, pictures)) {
             guard let at = addresses.firstIndex(of: reference) else { return false }
@@ -757,6 +787,7 @@ public final class LiveGateway: @unchecked Sendable {
             state: dash.state)
         switch dashHlsPlan(input: input) {
         case .planned(let plan):
+            if plan.liveEdgeMs > dash.plan?.liveEdgeMs ?? .min { dash.grewMs = upstream.nowMs }
             dash.plan = plan
             dash.state = plan.state
             note(plan, of: dash)
@@ -806,7 +837,16 @@ public final class LiveGateway: @unchecked Sendable {
         withInitialization(address, of: dash) { [weak self] initialization in
             guard let self, !stopped else { return }
             switch decrypt(body, initialization, of: dash) {
-            case .success(let clear): answers.forEach { $0.whole(type, clear) }
+            case .success(let clear):
+                if let segment = dash.segmentOf[load.address], let declared = dash.declared[segment.number],
+                    let over = dashHlsOverBandwidth(
+                        bytes: Int64(clear.count), durationUs: segment.durationUs, declared: declared)
+                {
+                    noteCounted(
+                        "OVER_BANDWIDTH", "v\(segment.number) d=\(segment.discontinuity)",
+                        "pct=\(over.percent) avg_pct=\(over.averagePercent)")
+                }
+                answers.forEach { $0.whole(type, clear) }
             case .failure(let refused):
                 note("SEGMENT_REFUSED", "\(refused.failure)")
                 end(liveGatewayFeedFailure(request: .segment, failure: refused.failure, live: true), refusing: answers, 502)

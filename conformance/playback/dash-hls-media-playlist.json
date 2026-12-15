@@ -17,6 +17,7 @@
           "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
           "kind": "video",
           "language": null,
+          "peakBandwidth": 400000,
           "segments": [
             {
               "discontinuity": 0,
@@ -138,6 +139,7 @@
           "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
           "kind": "audio",
           "language": "ja",
+          "peakBandwidth": 64000,
           "segments": [
             {
               "discontinuity": 0,
@@ -301,6 +303,7 @@
           "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
           "kind": "video",
           "language": null,
+          "peakBandwidth": 400000,
           "segments": [
             {
               "discontinuity": 0,
@@ -365,6 +368,7 @@
           "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
           "kind": "video",
           "language": null,
+          "peakBandwidth": 400000,
           "segments": [],
           "targetDurationS": 2,
           "timescale": 90000,
@@ -388,6 +392,7 @@
           "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/init.mp4",
           "kind": "video",
           "language": null,
+          "peakBandwidth": 1500000,
           "segments": [
             {
               "discontinuity": 0,
@@ -718,6 +723,7 @@
           "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/init.mp4",
           "kind": "audio",
           "language": "ja",
+          "peakBandwidth": 128000,
           "segments": [
             {
               "discontinuity": 1,

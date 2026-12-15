@@ -503,7 +503,10 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
                         liveOffsetMs: sample?.liveOffsetMs, durationMs: sample?.durationMs, positionMs: sample?.positionMs))
                 guard usable else { return }
                 if item.preferredPeakBitRate != peak { item.preferredPeakBitRate = peak }
-                if kind == .live { resumeWhenStale() }
+                if kind == .live {
+                    gateway.watch(raw.control)
+                    resumeWhenStale()
+                }
             }
         }
     }

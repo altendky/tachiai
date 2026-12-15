@@ -1,0 +1,110 @@
+{
+  "function": "live_gateway_stalled",
+  "description": "Whether a live gateway's player gave up without failing (#1743): asked to play and waiting for media, it asked for none for three target durations while the gateway listed newer segments.",
+  "cases": [
+    {
+      "name": "waiting three target durations without asking while the stream grew",
+      "input": {
+        "input": {
+          "control": "waitingToPlay",
+          "nowMs": 16000,
+          "mediaAskedMs": 10000,
+          "grewMs": 12000,
+          "targetDurationS": 2
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "not yet three target durations",
+      "input": {
+        "input": {
+          "control": "waitingToPlay",
+          "nowMs": 15999,
+          "mediaAskedMs": 10000,
+          "grewMs": 12000,
+          "targetDurationS": 2
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the stream did not grow since it asked: the provider is late",
+      "input": {
+        "input": {
+          "control": "waitingToPlay",
+          "nowMs": 60000,
+          "mediaAskedMs": 10000,
+          "grewMs": 10000,
+          "targetDurationS": 2
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "before it asked for any media",
+      "input": {
+        "input": {
+          "control": "waitingToPlay",
+          "nowMs": 60000,
+          "mediaAskedMs": null,
+          "grewMs": 12000,
+          "targetDurationS": 2
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a gateway that does not follow the stream by itself",
+      "input": {
+        "input": {
+          "control": "waitingToPlay",
+          "nowMs": 60000,
+          "mediaAskedMs": 10000,
+          "grewMs": null,
+          "targetDurationS": 2
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "paused",
+      "input": {
+        "input": {
+          "control": "paused",
+          "nowMs": 60000,
+          "mediaAskedMs": 10000,
+          "grewMs": 12000,
+          "targetDurationS": 2
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "playing",
+      "input": {
+        "input": {
+          "control": "playing",
+          "nowMs": 60000,
+          "mediaAskedMs": 10000,
+          "grewMs": 12000,
+          "targetDurationS": 2
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a target duration of at least 1 s",
+      "input": {
+        "input": {
+          "control": "waitingToPlay",
+          "nowMs": 13000,
+          "mediaAskedMs": 10000,
+          "grewMs": 12000,
+          "targetDurationS": 0
+        }
+      },
+      "expected": true
+    }
+  ]
+}

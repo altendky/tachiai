@@ -159,13 +159,11 @@ struct AbemaChannelProbe: Sendable {
         guard answer.status == 200, let body = answer.body else { throw Stop(stage: "MPD") }
         let manifest = AbemaManifestNames(body)
         for line in manifest.lines { note(line.0, line.1) }
-        guard !manifest.kids.isEmpty else { throw Stop(stage: "NO_KID") }
+        guard !manifest.uuids.isEmpty else { throw Stop(stage: "NO_KID") }
 
         // The standard ClearKey request a CDM makes from the manifest's key
         // IDs; ABEMA's own helper answers it, as on Android.
-        let challenge = Data(
-            #"{"kids":[\#(manifest.kids.map { "\"\($0)\"" }.joined(separator: ",")),"type":"temporary"}"#.utf8)
-            .base64EncodedString()
+        guard let challenge = clearKeyChallenge(kidUuids: manifest.uuids) else { throw Stop(stage: "KEY_REQUEST") }
         let request = clearKeyRequest(body: challenge, expectedKids: manifest.uuids)
         note("KEY_REQUEST", "\(request.shape),\(request.sessionType),\(request.kidMatch),kids=\(request.kidCount)")
         let began = clock.monotonicMs()
@@ -193,7 +191,7 @@ struct AbemaChannelProbe: Sendable {
         guard let taken = try await page.call(.take) else { return note("KEY_FAILED", "TAKE") }
         // Checked, then dropped: nothing of it is kept or written.
         let keys = revealClearKeyLicense(answer: taken, request: challenge)
-        note(keys == nil ? "KEY_FAILED" : "KEY_OK", "kids=\(manifest.kids.count)")
+        note(keys == nil ? "KEY_FAILED" : "KEY_OK", "kids=\(manifest.uuids.count)")
         if keys == nil { note("KEY_ANSWER", Self.answerShape(taken)) }
     }
 
@@ -280,10 +278,9 @@ struct AbemaChannelProbe: Sendable {
 /// The names of a DASH manifest's structure, and its key IDs, which stay in
 /// memory for the license request. It reads the elements' start tags only:
 /// enough to name what the manifest uses.
-private struct AbemaManifestNames {
+struct AbemaManifestNames {
     private(set) var lines: [(String, String)] = []
-    private(set) var kids: [String] = []
-    /// The same key IDs as the manifest writes them.
+    /// The key IDs as the manifest writes them (`cenc:default_KID`), once each.
     private(set) var uuids: [String] = []
     private var type = "ABSENT"
     private var periods = 0
@@ -330,7 +327,7 @@ private struct AbemaManifestNames {
             ("SCHEMES", Self.joined(schemes)),
             ("SYSTEMS", Self.joined(systems)),
             ("ADDRESSING", Self.joined(addressing)),
-            ("KIDS", String(kids.count)),
+            ("KIDS", String(uuids.count)),
         ]
     }
 
@@ -354,8 +351,7 @@ private struct AbemaManifestNames {
             } else {
                 systems.insert(Self.system(scheme))
             }
-            if let uuid = attributes["cenc:default_KID"], let kid = Self.kid(uuid), !kids.contains(kid) {
-                kids.append(kid)
+            if let uuid = attributes["cenc:default_KID"], !uuids.contains(where: { $0.lowercased() == uuid.lowercased() }) {
                 uuids.append(uuid)
             }
         case "SegmentTemplate":
@@ -386,22 +382,6 @@ private struct AbemaManifestNames {
         case "urn:uuid:94ce86fb-07ff-4f43-adb8-93d2fa968ca2": "FAIRPLAY"
         default: "OTHER"
         }
-    }
-
-    /// A key ID as ClearKey names it: unpadded base64url of its 16 bytes.
-    static func kid(_ uuid: String) -> String? {
-        let hex = uuid.replacingOccurrences(of: "-", with: "")
-        guard hex.count == 32, hex.allSatisfy(\.isHexDigit) else { return nil }
-        var bytes = Data()
-        var index = hex.startIndex
-        while index < hex.endIndex {
-            let next = hex.index(index, offsetBy: 2)
-            guard let byte = UInt8(hex[index..<next], radix: 16) else { return nil }
-            bytes.append(byte)
-            index = next
-        }
-        return bytes.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
     }
 }
 #endif

@@ -337,6 +337,7 @@ functions! {
     native_video_counters_observe(state, same_decoder, rendered, dropped, now);
     clear_key_limits();
     clear_key_request(body, expected_kids);
+    clear_key_challenge(kid_uuids);
     reveal_clear_key_license(answer, request);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);

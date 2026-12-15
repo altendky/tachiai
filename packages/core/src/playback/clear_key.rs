@@ -249,6 +249,35 @@ fn uuid_kid(uuid: &str) -> Option<String> {
 
 const BASE64_URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
+/// The standard Clear Key challenge a CDM sends for a manifest's key IDs
+/// (each a `cenc:default_KID` UUID, either case), as standard base64:
+/// `{"kids":[…],"type":"temporary"}`, in the IDs' order (#1733). For a host
+/// whose player has no Clear Key CDM. `None` for no ID, more than 16, one
+/// that is not a UUID, or the same ID twice.
+#[export]
+pub fn clear_key_challenge(kid_uuids: Vec<String>) -> Option<String> {
+    if kid_uuids.is_empty() || kid_uuids.len() > MAX_KIDS {
+        return None;
+    }
+    let kids = kid_uuids
+        .iter()
+        .map(|uuid| uuid_kid(uuid))
+        .collect::<Option<Vec<String>>>()?;
+    let mut unique = kids.clone();
+    unique.sort();
+    unique.dedup();
+    if unique.len() != kids.len() {
+        return None;
+    }
+    let listed = kids
+        .iter()
+        .map(|kid| format!("\"{kid}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    let body = format!("{{\"kids\":[{listed}],\"type\":\"temporary\"}}");
+    Some(base64_encode(body.as_bytes(), BASE64, true))
+}
+
 fn request_of(body: &[u8], expected_kids: &[String]) -> ClearKeyRequest {
     let closed = |shape, bytes| ClearKeyRequest {
         shape,
@@ -383,6 +412,40 @@ pub fn reveal_clear_key_license(answer: String, request: String) -> Option<Strin
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_challenge_is_the_standard_request_for_its_key_ids() {
+        let uuids = vec![
+            "0123abcd-4567-89ef-0123-456789ABCDEF".to_owned(),
+            "fedcba98-7654-3210-fedc-ba9876543210".to_owned(),
+        ];
+        let challenge = super::clear_key_challenge(uuids.clone()).unwrap();
+        let request = super::clear_key_request(challenge.clone(), uuids);
+        assert_eq!(request.shape, super::ClearKeyRequestShape::StandardKidsJson);
+        assert_eq!(request.session_type, super::ClearKeySessionType::Temporary);
+        assert_eq!(request.kid_match, super::ClearKeyKidMatch::SameSet);
+        assert_eq!(request.kid_count, 2);
+        let body = String::from_utf8(super::base64_decode(&challenge).unwrap()).unwrap();
+        assert_eq!(
+            body,
+            r#"{"kids":["ASOrzUVnie8BI0VniavN7w","_ty6mHZUMhD-3LqYdlQyEA"],"type":"temporary"}"#
+        );
+    }
+
+    #[test]
+    fn a_challenge_needs_distinct_uuids() {
+        let one = "0123abcd-4567-89ef-0123-456789abcdef".to_owned();
+        assert_eq!(super::clear_key_challenge(Vec::new()), None);
+        assert_eq!(
+            super::clear_key_challenge(vec![one.clone(), one.to_uppercase()]),
+            None
+        );
+        assert_eq!(
+            super::clear_key_challenge(vec!["0123abcd456789ef0123456789abcdef".to_owned()]),
+            None
+        );
+        assert_eq!(super::clear_key_challenge(vec![one; 17]), None);
+    }
+
     use super::{BASE64, base64_decode, base64_encode};
 
     #[test]

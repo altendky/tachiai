@@ -329,6 +329,10 @@ functions! {
     live_gateway_feed_failure(request, failure, live);
     live_gateway_speed_add(speed, bytes, elapsed_ms, now_ms);
     live_gateway_peak_bit_rate(input);
+    // A live DASH manifest served as HLS (#1733).
+    dash_hls_plan(input);
+    dash_hls_multivariant(plan, addresses);
+    dash_hls_media_playlist(representation, playlist, base);
     quality_track_of_format(format);
     quality_codec_of_codecs(kind, codecs);
     quality_format_limits();

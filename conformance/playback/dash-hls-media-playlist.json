@@ -1,0 +1,269 @@
+{
+  "function": "dash_hls_media_playlist",
+  "description": "A representation's live media playlist the gateway serves for a live DASH plan (#1733), under the gateway's names, with what each name stands for.",
+  "cases": [
+    {
+      "name": "a picture's live playlist: its initialization, dates, exact durations and no end",
+      "input": {
+        "base": "http://127.0.0.1:49152/gateway-secret/",
+        "playlist": 1,
+        "representation": {
+          "bandwidth": 400000,
+          "channels": null,
+          "codecs": "avc1.64001f",
+          "frameRateMilli": 29970,
+          "height": 360,
+          "id": "v0",
+          "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
+          "kind": "video",
+          "language": null,
+          "segments": [
+            {
+              "duration": 180000,
+              "durationUs": 2000000,
+              "sequence": 1,
+              "startMs": 1765000012000,
+              "time": 158850001080000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001080000.m4s"
+            },
+            {
+              "duration": 180000,
+              "durationUs": 2000000,
+              "sequence": 2,
+              "startMs": 1765000014000,
+              "time": 158850001260000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001260000.m4s"
+            },
+            {
+              "duration": 180000,
+              "durationUs": 2000000,
+              "sequence": 3,
+              "startMs": 1765000016000,
+              "time": 158850001440000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001440000.m4s"
+            },
+            {
+              "duration": 180000,
+              "durationUs": 2000000,
+              "sequence": 4,
+              "startMs": 1765000018000,
+              "time": 158850001620000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001620000.m4s"
+            }
+          ],
+          "targetDurationS": 2,
+          "timescale": 90000,
+          "width": 640
+        }
+      },
+      "expected": {
+        "segments": [
+          {
+            "name": "i1-55dfa6dc2bef2df1.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4"
+          },
+          {
+            "name": "s1-1.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001080000.m4s"
+          },
+          {
+            "name": "s1-2.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001260000.m4s"
+          },
+          {
+            "name": "s1-3.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001440000.m4s"
+          },
+          {
+            "name": "s1-4.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001620000.m4s"
+          }
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:1\n#EXT-X-MAP:URI=\"http://127.0.0.1:49152/gateway-secret/i1-55dfa6dc2bef2df1.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:52.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-1.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:54.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-2.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:56.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-3.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:58.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-4.mp4\n"
+      }
+    },
+    {
+      "name": "a sound's refreshed playlist keeps the numbers of its timeline",
+      "input": {
+        "base": "http://127.0.0.1:49152/gateway-secret/",
+        "playlist": 6,
+        "representation": {
+          "bandwidth": 64000,
+          "channels": 2,
+          "codecs": "mp4a.40.2",
+          "frameRateMilli": null,
+          "height": null,
+          "id": "a0",
+          "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
+          "kind": "audio",
+          "language": "ja",
+          "segments": [
+            {
+              "duration": 96256,
+              "durationUs": 2005333,
+              "sequence": 3,
+              "startMs": 1765000016010,
+              "time": 84720000768512,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000768512.m4s"
+            },
+            {
+              "duration": 95232,
+              "durationUs": 1984000,
+              "sequence": 4,
+              "startMs": 1765000018016,
+              "time": 84720000864768,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000864768.m4s"
+            },
+            {
+              "duration": 96256,
+              "durationUs": 2005333,
+              "sequence": 5,
+              "startMs": 1765000020000,
+              "time": 84720000960000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000960000.m4s"
+            },
+            {
+              "duration": 96256,
+              "durationUs": 2005333,
+              "sequence": 6,
+              "startMs": 1765000022005,
+              "time": 84720001056256,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720001056256.m4s"
+            },
+            {
+              "duration": 96256,
+              "durationUs": 2005333,
+              "sequence": 7,
+              "startMs": 1765000024010,
+              "time": 84720001152512,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720001152512.m4s"
+            },
+            {
+              "duration": 95232,
+              "durationUs": 1984000,
+              "sequence": 8,
+              "startMs": 1765000026016,
+              "time": 84720001248768,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720001248768.m4s"
+            }
+          ],
+          "targetDurationS": 2,
+          "timescale": 48000,
+          "width": null
+        }
+      },
+      "expected": {
+        "segments": [
+          {
+            "name": "i6-c964fb67f3dfaff0.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4"
+          },
+          {
+            "name": "s6-3.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000768512.m4s"
+          },
+          {
+            "name": "s6-4.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000864768.m4s"
+          },
+          {
+            "name": "s6-5.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000960000.m4s"
+          },
+          {
+            "name": "s6-6.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720001056256.m4s"
+          },
+          {
+            "name": "s6-7.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720001152512.m4s"
+          },
+          {
+            "name": "s6-8.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720001248768.m4s"
+          }
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:3\n#EXT-X-MAP:URI=\"http://127.0.0.1:49152/gateway-secret/i6-c964fb67f3dfaff0.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:56.010Z\n#EXTINF:2.005333,\nhttp://127.0.0.1:49152/gateway-secret/s6-3.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:58.016Z\n#EXTINF:1.984,\nhttp://127.0.0.1:49152/gateway-secret/s6-4.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:47:00.000Z\n#EXTINF:2.005333,\nhttp://127.0.0.1:49152/gateway-secret/s6-5.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:47:02.005Z\n#EXTINF:2.005333,\nhttp://127.0.0.1:49152/gateway-secret/s6-6.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:47:04.010Z\n#EXTINF:2.005333,\nhttp://127.0.0.1:49152/gateway-secret/s6-7.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:47:06.016Z\n#EXTINF:1.984,\nhttp://127.0.0.1:49152/gateway-secret/s6-8.mp4\n"
+      }
+    },
+    {
+      "name": "a base that cannot be written",
+      "input": {
+        "base": "http://127.0.0.1:49152/gateway-secret/\"x/",
+        "playlist": 1,
+        "representation": {
+          "bandwidth": 400000,
+          "channels": null,
+          "codecs": "avc1.64001f",
+          "frameRateMilli": 29970,
+          "height": 360,
+          "id": "v0",
+          "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
+          "kind": "video",
+          "language": null,
+          "segments": [
+            {
+              "duration": 180000,
+              "durationUs": 2000000,
+              "sequence": 1,
+              "startMs": 1765000012000,
+              "time": 158850001080000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001080000.m4s"
+            },
+            {
+              "duration": 180000,
+              "durationUs": 2000000,
+              "sequence": 2,
+              "startMs": 1765000014000,
+              "time": 158850001260000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001260000.m4s"
+            },
+            {
+              "duration": 180000,
+              "durationUs": 2000000,
+              "sequence": 3,
+              "startMs": 1765000016000,
+              "time": 158850001440000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001440000.m4s"
+            },
+            {
+              "duration": 180000,
+              "durationUs": 2000000,
+              "sequence": 4,
+              "startMs": 1765000018000,
+              "time": 158850001620000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001620000.m4s"
+            }
+          ],
+          "targetDurationS": 2,
+          "timescale": 90000,
+          "width": 640
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "no segments",
+      "input": {
+        "base": "http://127.0.0.1:49152/gateway-secret/",
+        "playlist": 1,
+        "representation": {
+          "bandwidth": 400000,
+          "channels": null,
+          "codecs": "avc1.64001f",
+          "frameRateMilli": 29970,
+          "height": 360,
+          "id": "v0",
+          "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
+          "kind": "video",
+          "language": null,
+          "segments": [],
+          "targetDurationS": 2,
+          "timescale": 90000,
+          "width": 640
+        }
+      },
+      "expected": null
+    }
+  ]
+}

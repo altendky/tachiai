@@ -1,9 +1,10 @@
 //! Native playback observations (#1380), the Clear Key licence exchange's
 //! request and response shapes (#1373), a live feed's rewind recording
-//! (#1375), its index and an HLS playlist's admission (#1497) and a native
-//! player's fixed tuning.
+//! (#1375), its index and an HLS playlist's admission (#1497), a live DASH
+//! manifest served as HLS (#1733) and a native player's fixed tuning.
 
 mod clear_key;
+mod dash_hls;
 mod dash_retention;
 mod hls_admission;
 mod hls_gateway;
@@ -16,6 +17,7 @@ mod liveness;
 mod tuning;
 
 pub use clear_key::*;
+pub use dash_hls::*;
 pub use dash_retention::*;
 pub use hls_admission::*;
 pub use hls_gateway::*;

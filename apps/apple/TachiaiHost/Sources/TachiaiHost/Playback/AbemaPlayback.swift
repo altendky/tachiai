@@ -46,10 +46,16 @@ public actor AbemaPlayback {
                 guard let proxies = try? path.proxies() else { throw ProviderRoutes.refusal(.abema, nil) }
                 let gateway = LiveGateway(
                     media.address, kind: .replay, keys: .aes128, configure: { $0.proxyConfigurations = proxies }, reads: Self.reads
-                ) { url, _ in abemaHlsRequestVerdict(url: url.absoluteString, playlist: playlist) == .allowed }
+                ) { Self.allows($0, $1, of: playlist) }
                 guard let local = try? await gateway.start() else { throw FeedRefusal(.playerFailed) }
                 return FeedMedia(address: local, kind: .replay, gateway: gateway)
             })
+    }
+
+    /// Whether the gateway may ask for `address`, for an episode with this
+    /// playlist.
+    static func allows(_ address: URL, _ request: GatewayRequest, of playlist: String) -> Bool {
+        abemaHlsRequestVerdict(url: address.absoluteString, playlist: playlist, key: request == .key) == .allowed
     }
 
     /// Told each playlist the provider sends. Only a Debug build looks at one

@@ -269,6 +269,13 @@ final class AbemaEpisodesTests: XCTestCase {
     }
     #endif
 
+    func testOnlyAKeyIsAskedForAtTheLicenseServer() throws {
+        let playlist = "https://vod-abematv.akamaized.net/program/\(Self.episode)/playlist.m3u8?t=TOKEN"
+        let license = try XCTUnwrap(URL(string: "https://license.p-c3-e.abema-tv.com/fixture/key"))
+        XCTAssertTrue(AbemaPlayback.allows(license, .key, of: playlist))
+        for request in [GatewayRequest.playlist, .segment] { XCTAssertFalse(AbemaPlayback.allows(license, request, of: playlist)) }
+    }
+
     /// The phone's own network does not stand in for a route that is gone.
     func testAnEpisodeWithoutItsProvidersRouteIsRefused() async throws {
         defer { try? FileManager.default.removeItem(at: directory) }

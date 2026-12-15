@@ -37,6 +37,8 @@ const MAX_PAIRS: usize = 64;
 /// The longest slot media token, in UTF-16 units once decoded.
 const MAX_SLOT_TOKEN: usize = 2048;
 const LICENSE_PREFIX: &str = "https://license.p-c3-e.abema-tv.com/abematv-dash";
+/// The same server, which the playlists of an episode name for their key.
+const LICENSE_HOST: &str = "license.p-c3-e.abema-tv.com";
 const LICENSE_KEYS: [&str; 6] = ["t", "ct", "cid", "tt", "tk", "dt"];
 /// The only device type a license request may name (Android's runtime).
 const LICENSE_DEVICE: &str = "web_android";
@@ -136,6 +138,15 @@ fn plain_path(path: &str) -> bool {
 
 /// The common media URL form, on a CDN family host.
 fn media_url(text: &str, max: usize) -> Result<MediaUrl<'_>, AbemaMediaUrlVerdict> {
+    media_url_on(text, max, cdn_host)
+}
+
+/// The same form, on a host that `allowed` takes.
+fn media_url_on(
+    text: &str,
+    max: usize,
+    allowed: fn(&str) -> bool,
+) -> Result<MediaUrl<'_>, AbemaMediaUrlVerdict> {
     use AbemaMediaUrlVerdict::*;
     if text.len() > max {
         return Err(Size);
@@ -147,7 +158,7 @@ fn media_url(text: &str, max: usize) -> Result<MediaUrl<'_>, AbemaMediaUrlVerdic
         Some((user, host)) => (Some(user), host),
         None => (None, authority),
     };
-    if !cdn_host(host) {
+    if !allowed(host) {
         return Err(Authority);
     }
     if user.is_some() {
@@ -648,13 +659,17 @@ pub fn abema_declared_media_verdict(url: String, manifest: String) -> AbemaMedia
 /// playlist, an initialization, a segment or the segments' key. The common
 /// form on the selected playlist's own CDN host, as
 /// [`abema_declared_media_verdict`], but a query is kept: an HLS address may
-/// carry the stream's token. `Source` when the selected playlist itself is
-/// not a media URL.
+/// carry the stream's token. A request for the `key` may also go to ABEMA's
+/// license server, within a license URL's length (#1729); nothing
+/// else may. `Source` when the selected playlist itself is not a media URL.
 #[export]
-pub fn abema_hls_request_verdict(url: String, playlist: String) -> AbemaMediaUrlVerdict {
+pub fn abema_hls_request_verdict(url: String, playlist: String, key: bool) -> AbemaMediaUrlVerdict {
     let Ok(source) = media_url(&playlist, MAX_MEDIA_URL) else {
         return AbemaMediaUrlVerdict::Source;
     };
+    if key && media_url_on(&url, MAX_LICENSE_URL, |host| host == LICENSE_HOST).is_ok() {
+        return AbemaMediaUrlVerdict::Allowed;
+    }
     match media_url(&url, MAX_MEDIA_URL) {
         Err(verdict) => verdict,
         Ok(file) if file.host != source.host => AbemaMediaUrlVerdict::Authority,

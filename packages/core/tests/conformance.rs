@@ -886,7 +886,7 @@ functions! {
     abema_timeline_sheet_url(prefix, index);
     abema_timeline_sprite_allowed(prefix, url);
     abema_declared_media_verdict(url, manifest);
-    abema_hls_request_verdict(url, playlist);
+    abema_hls_request_verdict(url, playlist, key);
     abema_license_allowed(url, method, binding, media_token);
     abema_license_request_admissible(url, method);
     abema_media_source_verdict(url, source, media_token);

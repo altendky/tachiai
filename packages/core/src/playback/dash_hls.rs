@@ -93,12 +93,9 @@ pub struct DashHlsTrack {
     pub frame_rate_milli: Option<i32>,
     pub channels: Option<i32>,
     pub language: Option<String>,
-    /// The newest segment's period's start on the wall clock.
-    pub period_ms: i64,
-    /// The newest segment's start and duration, in its representation's
-    /// timescale, and its end on the wall clock.
-    pub time: i64,
-    pub duration: i64,
+    /// The newest segment's start and end on the wall clock, by which it is
+    /// known in the next refresh.
+    pub start_ms: i64,
     pub end_ms: i64,
     /// The newest segment's media and discontinuity sequence numbers.
     pub sequence: i64,
@@ -210,6 +207,10 @@ pub struct DashHlsPlan {
     pub live_edge_ms: i64,
     /// Breaks between consecutive timeline entries, in all representations.
     pub gaps: i32,
+    /// The manifest's periods, and the position of the newest segment's,
+    /// for diagnostics.
+    pub periods: i32,
+    pub newest_period: i32,
 }
 
 /// Why a manifest is not served. Nothing from the manifest is in it.
@@ -1133,38 +1134,11 @@ fn matching<'a>(spec: &Spec, reads: &'a [Read]) -> Option<&'a Read> {
     }
 }
 
-/// Each period's discontinuity sequence number: the first plan's first
-/// period is 0 and each period after it one more. A later plan numbers its
-/// periods from the one the first playlist's newest segment was in, or
-/// after it when the window moved past it.
-fn discontinuities(periods: &[Period], newest: Option<&DashHlsTrack>) -> Result<Vec<i64>, Stop> {
-    let first = match newest {
-        None => 0,
-        Some(track) => match periods
-            .iter()
-            .position(|period| period.start_ms == track.period_ms)
-        {
-            Some(at) => track.discontinuity.saturating_sub(at as i64),
-            None if periods[0].start_ms > track.period_ms => track.discontinuity.saturating_add(1),
-            None if periods[periods.len() - 1].start_ms < track.period_ms => {
-                return Err(stop(Refusal::Stale, Rule::Stale));
-            }
-            None => return Err(stop(Refusal::Timeline, Rule::Rewritten)),
-        },
-    };
-    if first < 0 {
-        return Err(stop(Refusal::Timeline, Rule::Rewritten));
-    }
-    Ok((0..periods.len())
-        .map(|at| first.saturating_add(at as i64))
-        .collect())
-}
-
 /// One segment of a playlist, in its period.
 struct Timed<'a> {
     read: &'a Read,
-    period_ms: i64,
-    discontinuity: i64,
+    /// Its period's position in the manifest.
+    period: usize,
     /// Its `$Number$`.
     number: i64,
     time: i64,
@@ -1173,18 +1147,11 @@ struct Timed<'a> {
     end_ms: i64,
 }
 
-/// One playlist's segments through the periods, numbered and timed.
-fn plan_track(
-    spec: &Spec,
-    previous: Option<&DashHlsTrack>,
-    periods: &[Period],
-    discontinuities: &[i64],
-    time_shift_buffer_depth_ms: Option<i64>,
-    input: &DashHlsInput,
-    counted: &mut Counted,
-) -> Result<(DashHlsRepresentation, DashHlsTrack), Stop> {
+/// A playlist's segments through the periods, each period's in the matching
+/// representation, ending where the next period starts.
+fn segments_of<'a>(spec: &Spec, periods: &'a [Period]) -> Result<Vec<Timed<'a>>, Stop> {
     let mut segments: Vec<Timed> = Vec::new();
-    for (period, discontinuity) in periods.iter().zip(discontinuities.iter().copied()) {
+    for (at, period) in periods.iter().enumerate() {
         let read =
             matching(spec, &period.reads).ok_or(stop(Refusal::Unsupported, Rule::Unmatched))?;
         let wall_ms = |time: i64| {
@@ -1195,7 +1162,7 @@ fn plan_track(
             ))
         };
         let before = segments.len();
-        for (at, (time, duration)) in read.segments.iter().copied().enumerate() {
+        for (index, (time, duration)) in read.segments.iter().copied().enumerate() {
             let start_ms = wall_ms(time);
             // What starts at the next period's start is that period's.
             if period.end_ms.is_some_and(|end| start_ms >= end) {
@@ -1203,9 +1170,8 @@ fn plan_track(
             }
             segments.push(Timed {
                 read,
-                period_ms: period.start_ms,
-                discontinuity,
-                number: read.start_number.saturating_add(at as i64),
+                period: at,
+                number: read.start_number.saturating_add(index as i64),
                 time,
                 duration,
                 start_ms,
@@ -1216,17 +1182,84 @@ fn plan_track(
             return Err(stop(Refusal::Timeline, Rule::TimelineEmpty));
         }
     }
+    Ok(segments)
+}
+
+/// Where a plan's newest segment, starting at `start_ms` on the wall clock,
+/// is among a playlist's segments now.
+enum Found {
+    /// The segment starting within half its duration of it.
+    At(usize),
+    /// Before them all: the window moved past it.
+    Passed,
+    /// After them all: the manifest is older than the plan.
+    Stale,
+}
+
+/// Segments are known by their start on the wall clock, not by their period
+/// or their time in it, which a provider may write anew for the same media
+/// (a period's start moved, its timeline rebased). Between two segments it is
+/// a timeline rewritten.
+fn find(segments: &[Timed], start_ms: i64) -> Result<Found, Stop> {
+    let near = |segment: &Timed| {
+        i128::from(segment.start_ms.abs_diff(start_ms)) * 2
+            < i128::from(segment.end_ms.saturating_sub(segment.start_ms).max(1))
+    };
+    if let Some(at) = segments.iter().position(near) {
+        return Ok(Found::At(at));
+    }
+    if start_ms < segments[0].start_ms {
+        return Ok(Found::Passed);
+    }
+    if start_ms > segments[segments.len() - 1].start_ms {
+        return Ok(Found::Stale);
+    }
+    Err(stop(Refusal::Timeline, Rule::Rewritten))
+}
+
+/// Each period's discontinuity sequence number: the first plan's first
+/// period is 0 and each period after it one more. A later plan numbers its
+/// periods from the one that holds the first playlist's newest segment, or
+/// that comes after it when the window moved past it.
+fn discontinuities(
+    periods: &[Period],
+    first: &[Timed],
+    newest: Option<&DashHlsTrack>,
+) -> Result<Vec<i64>, Stop> {
+    let base = match newest {
+        None => 0,
+        Some(track) => match find(first, track.start_ms)? {
+            Found::At(at) => track.discontinuity - first[at].period as i64,
+            Found::Passed => {
+                let period = first[0].period;
+                let after = periods[period].start_ms > track.start_ms;
+                track.discontinuity + i64::from(after) - period as i64
+            }
+            Found::Stale => return Err(stop(Refusal::Stale, Rule::Stale)),
+        },
+    };
+    Ok((0..periods.len())
+        .map(|at| base.saturating_add(at as i64))
+        .collect())
+}
+
+/// One playlist's segments through the periods, numbered and timed.
+fn plan_track(
+    spec: &Spec,
+    previous: Option<&DashHlsTrack>,
+    segments: &[Timed],
+    discontinuities: &[i64],
+    time_shift_buffer_depth_ms: Option<i64>,
+    input: &DashHlsInput,
+    counted: &mut Counted,
+) -> Result<(DashHlsRepresentation, DashHlsTrack), Stop> {
     let last = segments.len() - 1;
-    let key = |segment: &Timed| (segment.period_ms, segment.time);
     let first_sequence = match previous {
         None => segments[0].number,
-        Some(track) => {
-            let known = (track.period_ms, track.time);
-            if let Some(at) = segments.iter().position(|segment| key(segment) == known) {
-                track.sequence - at as i64
-            } else if known > key(&segments[last]) {
-                return Err(stop(Refusal::Stale, Rule::Stale));
-            } else if known < key(&segments[0]) {
+        Some(track) => match find(segments, track.start_ms)? {
+            Found::At(at) => track.sequence - at as i64,
+            Found::Stale => return Err(stop(Refusal::Stale, Rule::Stale)),
+            Found::Passed => {
                 // The window moved past the newest planned segment: count
                 // the segments missed by their average duration.
                 let gap = segments[0].start_ms.saturating_sub(track.end_ms);
@@ -1237,11 +1270,8 @@ fn plan_track(
                 let average = (total / segments.len() as i128).max(1);
                 let missed = ((i128::from(gap.max(0)) + average / 2) / average) as i64;
                 track.sequence.saturating_add(1).saturating_add(missed)
-            } else {
-                // The provider rewrote segments already planned.
-                return Err(stop(Refusal::Timeline, Rule::Rewritten));
             }
-        }
+        },
     };
     let newest_sequence = first_sequence.saturating_add(last as i64);
     if previous.is_some_and(|track| newest_sequence < track.sequence) {
@@ -1253,7 +1283,8 @@ fn plan_track(
     let mut listed = Vec::new();
     for (at, segment) in segments.iter().enumerate() {
         let sequence = first_sequence.saturating_add(at as i64);
-        if sequence < 0 || segment.end_ms < oldest_end_ms {
+        let discontinuity = discontinuities[segment.period];
+        if sequence < 0 || discontinuity < 0 || segment.end_ms < oldest_end_ms {
             continue;
         }
         let read = segment.read;
@@ -1276,7 +1307,7 @@ fn plan_track(
             start_ms: segment.start_ms,
             duration_us: scale(segment.duration, 1_000_000, read.timescale),
             init_url: read.init_url.clone(),
-            discontinuity: segment.discontinuity,
+            discontinuity,
         });
     }
     if listed.is_empty() {
@@ -1299,12 +1330,10 @@ fn plan_track(
         frame_rate_milli: described.frame_rate_milli,
         channels: described.channels,
         language: described.language.clone(),
-        period_ms: newest.period_ms,
-        time: newest.time,
-        duration: newest.duration,
+        start_ms: newest.start_ms,
         end_ms: newest.end_ms,
         sequence: newest_sequence,
-        discontinuity: newest.discontinuity,
+        discontinuity: discontinuities[newest.period],
         target_duration_s,
     };
     Ok((
@@ -1484,7 +1513,6 @@ fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Stop> {
         });
     }
     let previous = &input.state.tracks;
-    let discontinuities = discontinuities(&periods, previous.first())?;
     let specs: Vec<Spec> = if previous.is_empty() {
         let richest = periods
             .iter()
@@ -1501,13 +1529,18 @@ fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Stop> {
     } else {
         previous.iter().map(Spec::of).collect()
     };
+    let timed = specs
+        .iter()
+        .map(|spec| segments_of(spec, &periods))
+        .collect::<Result<Vec<_>, _>>()?;
+    let discontinuities = discontinuities(&periods, &timed[0], previous.first())?;
     let mut planned = Vec::with_capacity(specs.len());
     let mut tracks = Vec::with_capacity(specs.len());
-    for (at, spec) in specs.iter().enumerate() {
+    for (at, (spec, segments)) in specs.iter().zip(&timed).enumerate() {
         let (representation, track) = plan_track(
             spec,
             previous.get(at),
-            &periods,
+            segments,
             &discontinuities,
             time_shift_buffer_depth_ms,
             input,
@@ -1540,6 +1573,13 @@ fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Stop> {
         refresh_after_ms,
         live_edge_ms,
         gaps: counted.gaps,
+        periods: periods.len() as i32,
+        newest_period: timed
+            .iter()
+            .filter_map(|segments| segments.last())
+            .map(|segment| segment.period as i32)
+            .max()
+            .unwrap_or(0),
     })
 }
 
@@ -2664,6 +2704,63 @@ mod tests {
             ))),
             DashHlsRefusal::Stale
         );
+    }
+
+    /// A provider may write a period anew for the same media: its start
+    /// moved earlier, its segments where they were on the wall clock. The
+    /// segments are known by their wall clock, so each keeps its numbers;
+    /// known by their period's start, every refresh after it was older than
+    /// the plan and the playlists stopped growing without a failure.
+    #[test]
+    fn a_period_written_anew_keeps_its_numbers() {
+        let now = FETCHED / 1000;
+        let one = planned(dash_hls_plan(input_at(
+            periods(&[
+                period("p0", now - 60, 15, Some(KID)),
+                period("p1", now - 28, 10, None),
+            ]),
+            DashHlsState::default(),
+            FETCHED - 8_000,
+        )));
+        let two = planned(dash_hls_plan(input_at(
+            periods(&[
+                period("p0", now - 60, 15, Some(KID)),
+                Spec {
+                    first: now - 28,
+                    ..period("p1", now - 30, 14, None)
+                },
+            ]),
+            one.state.clone(),
+            FETCHED,
+        )));
+        for id in ["v0", "v3", "a1"] {
+            let before = discontinuities(&one, id);
+            let after = discontinuities(&two, id);
+            for numbered in &after {
+                if let Some(known) = before.iter().find(|known| known.0 == numbered.0) {
+                    assert_eq!(known, numbered, "{id}");
+                }
+            }
+            assert_eq!(
+                after.last().unwrap().0,
+                before.last().unwrap().0 + 4,
+                "{id}"
+            );
+            assert_eq!(after.last().unwrap().1, 1, "{id}");
+        }
+        // Its new segments are listed: the playlist grows.
+        let media = |plan: &DashHlsPlan| {
+            dash_hls_media_playlist(
+                plan.representations[1].clone(),
+                2,
+                "http://127.0.0.1:1/s/".to_owned(),
+            )
+            .unwrap()
+            .text
+        };
+        let newest = |plan: &DashHlsPlan| plan.representations[1].segments.last().unwrap().sequence;
+        assert!(media(&two).ends_with(&format!("/s/s2-{}.mp4\n", newest(&two))));
+        assert_eq!(newest(&two), newest(&one) + 4);
     }
 
     /// A later period protected with another key: ABEMA's refresh rule

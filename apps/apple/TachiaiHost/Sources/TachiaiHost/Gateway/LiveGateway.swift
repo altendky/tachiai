@@ -81,6 +81,12 @@ public final class LiveGateway: @unchecked Sendable {
         var waiters: [URL: [(Initialization) -> Void]] = [:]
         /// Each listed segment's initialization.
         var initializationOf: [URL: URL] = [:]
+        /// Each listed initialization's discontinuity, for the notes.
+        var discontinuityOf: [URL: Int64] = [:]
+        /// What the notes last told of the plans, and the refreshes in a row
+        /// that were stale.
+        var told = ""
+        var stale = 0
         var failedRefreshes: Int32 = 0
         var refresh: DispatchWorkItem?
 
@@ -115,8 +121,11 @@ public final class LiveGateway: @unchecked Sendable {
     private let keys: HlsKeys
     /// Told each playlist and its address before anything it names is asked for.
     private let reads: @Sendable (URL, String) -> Void
-    /// Told, as names, why a DASH stream's feed failed.
+    /// Told, as names, counts and statuses, why a DASH stream's feed failed
+    /// and how it is served. Only a Debug build writes them.
     private let notes: @Sendable (String) -> Void
+    /// How often each counted note was told.
+    private var counted: [String: Int] = [:]
     /// The wall clock a DASH manifest's times are read by.
     private let wallMs: @Sendable () -> Int64
     /// A live DASH stream served as HLS, or nil for an HLS stream.
@@ -297,6 +306,15 @@ public final class LiveGateway: @unchecked Sendable {
                         peak: peak))
                 answer.resume(returning: peak.map { Double($0.bitsPerSecond) } ?? 0)
             }
+        }
+    }
+
+    /// Notes what the player reported of a DASH stream: names, codes and
+    /// counts only, never an address. Only a Debug build writes them.
+    func notePlayer(_ event: String, _ detail: String) {
+        queue.async { [self] in
+            guard dash != nil, !stopped else { return }
+            noteCounted(event, detail)
         }
     }
 
@@ -485,6 +503,7 @@ public final class LiveGateway: @unchecked Sendable {
         if let wait = liveGatewayRetryMs(
             request: load.playlist == nil ? .media : .manifest, failure: failure, failedAttempts: attempts)
         {
+            if dash != nil { noteCounted("RETRY", "\(Self.kind(load.name)) \(failure)") }
             troubles[load.address] = Trouble(attempts: attempts, until: .now() + .milliseconds(Int(wait)))
             return request(load)
         }
@@ -495,6 +514,7 @@ public final class LiveGateway: @unchecked Sendable {
         if load.playlist != nil || listed.values.contains(where: { $0.provided.contains(key) }) {
             end(liveGatewayFeedFailure(request: load.request, failure: failure, live: live), refusing: load.answers, status)
         } else {
+            if dash != nil { noteCounted("ANSWER_FAILED", "\(Self.kind(load.name)) \(status)") }
             load.answers.forEach { $0.fail(status) }
         }
     }
@@ -582,6 +602,40 @@ public final class LiveGateway: @unchecked Sendable {
 
     private func note(_ event: String, _ name: String? = nil) { notes(event + (name.map { " \($0)" } ?? "")) }
 
+    /// Notes `event` the 1st, 2nd, 4th, 8th… time, with how often.
+    private func noteCounted(_ event: String, _ detail: String) {
+        let key = event + " " + detail
+        let count = (counted[key] ?? 0) + 1
+        counted[key] = count
+        if count & (count - 1) == 0 { note(event, "\(detail) n=\(count)") }
+    }
+
+    /// What a name the player asks for is, for the notes.
+    private static func kind(_ name: String) -> String {
+        name.hasSuffix(".m3u8") ? "playlist" : name.hasPrefix("i") ? "init" : "segment"
+    }
+
+    /// Notes a plan when its periods, discontinuities or target durations
+    /// change, or after stale refreshes: for each playlist its segments, its
+    /// first media sequence, its first and last discontinuity and its target
+    /// duration. Counts only.
+    private func note(_ plan: DashHlsPlan, of dash: DashServing) {
+        let lists = plan.representations.map { representation in
+            let segments = representation.segments
+            let shape = "/\(segments.first?.discontinuity ?? -1)-\(segments.last?.discontinuity ?? -1)"
+                + "t\(representation.targetDurationS)"
+            return (shape, (representation.kind == .video ? "v" : "a") + "\(segments.count)@\(segments.first?.sequence ?? -1)" + shape)
+        }
+        let shape = "\(plan.periods) \(plan.newestPeriod) " + lists.map { $0.0 }.joined(separator: ",")
+        let stale = dash.stale
+        dash.stale = 0
+        guard shape != dash.told || stale > 0 else { return }
+        dash.told = shape
+        note(
+            "PLAN",
+            "periods=\(plan.periods) newest=\(plan.newestPeriod) after_stale=\(stale) lists=\(lists.map { $0.1 }.joined(separator: ","))")
+    }
+
     /// The playlist number `name` stands for: the multivariant playlist's, or
     /// a representation's once the first plan named it.
     private func number(_ name: String, of dash: DashServing) -> Int? {
@@ -596,7 +650,10 @@ public final class LiveGateway: @unchecked Sendable {
             guard dash.plan != nil else { return dash.waiting.append((number, answer)) }
             return serve(dash, playlist: number, answer)
         }
-        guard let address = listed.values.lazy.compactMap({ $0.names[name]?.address }).first else { return answer.refuse(404) }
+        guard let address = listed.values.lazy.compactMap({ $0.names[name]?.address }).first else {
+            noteCounted("UNLISTED", "\(Self.kind(name)) 404")
+            return answer.refuse(404)
+        }
         if let held = dash.initializations[address] { return answer.whole(Self.type(name), held.body) }
         load(address, playlist: nil, name: name, for: answer)
     }
@@ -628,10 +685,14 @@ public final class LiveGateway: @unchecked Sendable {
             else { continue }
             dash.initializationOf[address] = its
         }
+        for segment in representation.segments {
+            if let address = URL(string: segment.initUrl) { dash.discontinuityOf[address] = segment.discontinuity }
+        }
         let listedAddresses = Set(listed.values.flatMap { $0.names.values.map(\.address) })
         dash.initializationOf = dash.initializationOf.filter { listedAddresses.contains($0.key) }
         // Periods come and go: an initialization no longer listed is dropped.
         dash.initializations = dash.initializations.filter { listedAddresses.contains($0.key) }
+        dash.discontinuityOf = dash.discontinuityOf.filter { listedAddresses.contains($0.key) }
         if picture { lock.withLock { timeline = media.timeline } }
         answer.whole(Self.playlistType, Data(media.text.utf8))
     }
@@ -698,6 +759,7 @@ public final class LiveGateway: @unchecked Sendable {
         case .planned(let plan):
             dash.plan = plan
             dash.state = plan.state
+            note(plan, of: dash)
             guard choice[0] != nil || offer(plan, of: dash) else {
                 note("PLAN_UNSERVED")
                 return end(liveGatewayFeedFailure(request: .playlist, failure: .unsupported, live: true))
@@ -712,6 +774,8 @@ public final class LiveGateway: @unchecked Sendable {
                 return end(liveGatewayFeedFailure(request: .playlist, failure: failure, live: true))
             }
             // A stale manifest: the last plan is served on.
+            dash.stale += 1
+            noteCounted("PLAN_STALE", "\(rule)")
             refresh(after: dash.plan?.refreshAfterMs ?? 1000, of: dash)
         }
     }
@@ -729,11 +793,15 @@ public final class LiveGateway: @unchecked Sendable {
                 return end(liveGatewayFeedFailure(request: .segment, failure: refused.failure, live: true), refusing: answers, 502)
             }
             dash.initializations[load.address] = initialization
+            note("INIT", "\(initialization.keyId == nil ? "clear" : "licensed") d=\(dash.discontinuityOf[load.address] ?? -1)")
             answers.forEach { $0.whole(type, initialization.body) }
             for waiter in dash.waiters.removeValue(forKey: load.address) ?? [] { waiter(initialization) }
             return
         }
-        guard let address = dash.initializationOf[load.address] else { return answers.forEach { $0.fail(404) } }
+        guard let address = dash.initializationOf[load.address] else {
+            noteCounted("UNMAPPED", "segment 404")
+            return answers.forEach { $0.fail(404) }
+        }
         let body = load.body
         withInitialization(address, of: dash) { [weak self] initialization in
             guard let self, !stopped else { return }

@@ -54,6 +54,8 @@ final class DashGatewayTests: XCTestCase {
         private var lines: [String] = []
         @Sendable func add(_ line: String) { lock.withLock { lines.append(line) } }
         var all: [String] { lock.withLock { lines } }
+        /// Without the notes of how the stream is served.
+        var failures: [String] { all.filter { !$0.hasPrefix("PLAN ") && !$0.hasPrefix("INIT ") } }
     }
 
     /// The wall clock of the manifest's times, which a test moves on.
@@ -133,7 +135,12 @@ final class DashGatewayTests: XCTestCase {
         XCTAssertEqual(segment.status, 200)
         XCTAssertEqual(segment.body, DashFixture.clearSegment)
         XCTAssertNil(gateway.failure)
-        XCTAssertTrue(notes.all.isEmpty, "\(notes.all)")
+        XCTAssertTrue(notes.failures.isEmpty, "\(notes.all)")
+        // Debug notes tell how it is served, as counts and names only.
+        try await eventually("the notes", within: 5) { notes.all.contains("INIT licensed d=0") }
+        let plan = try XCTUnwrap(notes.all.first)
+        XCTAssertTrue(plan.hasPrefix("PLAN periods=1 newest=0 after_stale=0 lists=v"), plan)
+        XCTAssertEqual(plan.components(separatedBy: "/0-0t2").count, 5, plan)
     }
 
     /// A segment asked for before its initialization waits for it.
@@ -176,7 +183,10 @@ final class DashGatewayTests: XCTestCase {
         XCTAssertEqual(initialization.body, DashFixture.clearInitialization)
         XCTAssertEqual(CDN.asked.filter { $0.hasSuffix("/init.mp4") }.count, 2)
         XCTAssertNil(gateway.failure)
-        XCTAssertTrue(notes.all.isEmpty, "\(notes.all)")
+        XCTAssertTrue(notes.failures.isEmpty, "\(notes.all)")
+        XCTAssertEqual(notes.all.first?.hasPrefix("PLAN periods=2 newest=1 after_stale=0 lists=v"), true, "\(notes.all)")
+        XCTAssertTrue(notes.all.contains("INIT licensed d=0"), "\(notes.all)")
+        XCTAssertTrue(notes.all.contains("INIT clear d=1"), "\(notes.all)")
     }
 
     func testTheManifestIsReadAgainAndItsNewSegmentsListed() async throws {
@@ -211,7 +221,7 @@ final class DashGatewayTests: XCTestCase {
         CDN.change { $0.manifest = DashFixture.document(first: Self.nowS - 14, count: 10, keyId: DashFixture.otherKeyId) }
         try await eventually("the end of the feed", within: 5) { gateway.failure != nil }
         XCTAssertEqual(gateway.failure?.reason, .unsupportedMedia)
-        XCTAssertEqual(notes.all, ["MANIFEST_REFUSED"])
+        XCTAssertEqual(notes.failures, ["MANIFEST_REFUSED"])
     }
 
     func testAnInitializationOfAKeyNotLicensedEndsTheFeed() async throws {
@@ -224,7 +234,7 @@ final class DashGatewayTests: XCTestCase {
         XCTAssertNotEqual(initialization?.status, 200)
         XCTAssertTrue(initialization?.body.isEmpty ?? true)
         XCTAssertEqual(gateway.failure?.reason, .unsupportedMedia)
-        XCTAssertEqual(notes.all, ["INIT_REFUSED encrypted"])
+        XCTAssertEqual(notes.failures, ["INIT_REFUSED encrypted"])
     }
 
     func testASegmentThatCannotBeDecryptedEndsTheFeed() async throws {
@@ -236,7 +246,7 @@ final class DashGatewayTests: XCTestCase {
         let segment = try? await get(listed[2])
         XCTAssertNotEqual(segment?.status, 200)
         XCTAssertEqual(gateway.failure?.reason, .unsupportedMedia)
-        XCTAssertEqual(notes.all, ["SEGMENT_REFUSED unsupported"])
+        XCTAssertEqual(notes.failures, ["SEGMENT_REFUSED unsupported"])
     }
 
     func testARefusedManifestEndsTheFeed() async throws {
@@ -260,7 +270,7 @@ final class DashGatewayTests: XCTestCase {
         _ = try? await get(entry)
         try await eventually("the end of the feed", within: 5) { gateway.failure != nil }
         XCTAssertEqual(gateway.failure?.reason, .mediaBlocked)
-        XCTAssertEqual(notes.all, ["PLAN_REFUSED notAdmitted notAdmitted"])
+        XCTAssertEqual(notes.failures, ["PLAN_REFUSED notAdmitted notAdmitted"])
     }
 
     func testTheKeyIsNeverWritten() async throws {

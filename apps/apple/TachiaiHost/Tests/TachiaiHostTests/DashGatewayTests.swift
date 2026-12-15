@@ -19,6 +19,7 @@ final class DashGatewayTests: XCTestCase {
             var manifest = ""
             var manifestStatus = 200
             var segment = DashFixture.segment
+            var segmentStatus = 200
             var asked: [String] = []
         }
 
@@ -38,7 +39,7 @@ final class DashGatewayTests: XCTestCase {
                     return (200, url.path.hasSuffix("/init.mp4") ? DashFixture.clearInitialization : DashFixture.clearPeriodSegment)
                 }
                 if url.path.hasSuffix("/init.mp4") { return (200, DashFixture.initialization) }
-                return (200, Self.state.segment)
+                return (Self.state.segmentStatus, Self.state.segment)
             }
             let answer = HTTPURLResponse(
                 url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Length": String(body.count)])!
@@ -139,7 +140,7 @@ final class DashGatewayTests: XCTestCase {
         // Debug notes tell how it is served, as counts and names only.
         try await eventually("the notes", within: 5) { notes.all.contains("INIT licensed d=0") }
         let plan = try XCTUnwrap(notes.all.first)
-        XCTAssertTrue(plan.hasPrefix("PLAN periods=1 newest=0 after_stale=0 lists=v"), plan)
+        XCTAssertTrue(plan.hasPrefix("PLAN periods=1 newest=0 after_stale=0 buffered=0 oldest_s="), plan)
         XCTAssertEqual(plan.components(separatedBy: "/0-0t2").count, 5, plan)
     }
 
@@ -184,7 +185,7 @@ final class DashGatewayTests: XCTestCase {
         XCTAssertEqual(CDN.asked.filter { $0.hasSuffix("/init.mp4") }.count, 2)
         XCTAssertNil(gateway.failure)
         XCTAssertTrue(notes.failures.isEmpty, "\(notes.all)")
-        XCTAssertEqual(notes.all.first?.hasPrefix("PLAN periods=2 newest=1 after_stale=0 lists=v"), true, "\(notes.all)")
+        XCTAssertEqual(notes.all.first?.hasPrefix("PLAN periods=2 newest=1 after_stale=0 buffered=0 oldest_s="), true, "\(notes.all)")
         XCTAssertTrue(notes.all.contains("INIT licensed d=0"), "\(notes.all)")
         XCTAssertTrue(notes.all.contains("INIT clear d=1"), "\(notes.all)")
     }
@@ -211,6 +212,40 @@ final class DashGatewayTests: XCTestCase {
         let first = try XCTUnwrap(sequence(before))
         XCTAssertEqual(sequence(after), first + 3)
         XCTAssertNil(gateway.failure)
+    }
+
+    /// The rewind buffer (#1745): what the player played stays listed, with
+    /// its numbers, after the manifest dropped it, and is served from memory,
+    /// decrypted as it is asked for.
+    func testWhatLeftTheManifestIsServedFromTheRewindBuffer() async throws {
+        try await start()
+        let multivariant = try await text(entry)
+        let picture = try XCTUnwrap(addresses(multivariant).last)
+        let before = try await text(picture)
+        let played = addresses(before).filter { $0.lastPathComponent.hasPrefix("s") }
+        XCTAssertEqual(played.count, 10)
+        for segment in played { _ = try await get(segment) }
+        wall.advance(20)
+        CDN.change { $0.manifest = DashFixture.document(first: Self.nowS, count: 10) }
+        let segments = { (text: String) in self.addresses(text).filter { $0.lastPathComponent.hasPrefix("s") } }
+        var after = before
+        let end = Date().addingTimeInterval(5)
+        while segments(after).count != 20, Date() < end {
+            try await Task.sleep(for: .milliseconds(20))
+            after = try await text(picture)
+        }
+        XCTAssertEqual(Array(segments(after).prefix(10)), played, after)
+        let sequence = { (text: String) in
+            text.split(separator: "\n").first { $0.hasPrefix("#EXT-X-MEDIA-SEQUENCE:") }.flatMap { Int($0.dropFirst(22)) }
+        }
+        XCTAssertEqual(sequence(after), sequence(before))
+        // The provider no longer has it; the buffer does.
+        CDN.change { $0.segmentStatus = 404 }
+        let oldest = try await get(played[0])
+        XCTAssertEqual(oldest.status, 200)
+        XCTAssertEqual(oldest.body, DashFixture.clearSegment)
+        XCTAssertNil(gateway.failure)
+        XCTAssertGreaterThan(gateway.heldBytes, 0)
     }
 
     /// One licence covers the stream: another key ID is not played.

@@ -173,7 +173,7 @@ private struct AbemaChannelPreparation: Sendable {
         let planned = dashHlsPlan(
             input: DashHlsInput(
                 document: document, manifestUrl: manifest, fetchedAtMs: page.clock.wallMs(), admission: .abema,
-                state: DashHlsState(tracks: [])))
+                state: DashHlsState(tracks: []), cached: []))
         if case .refused(let refusal, let rule) = planned { throw refused("PLAN_REFUSED", .unsupportedMedia, name: "\(refusal) \(rule)") }
         return initialization.kids
     }

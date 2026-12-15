@@ -49,8 +49,9 @@ recorder is format specific: ABEMA's DASH manifest normalizer keeps retained
 timeline entries, and Twitch's HLS playlist recorder keeps retained segments in
 the live media playlist. The 6:00 delay limit, its refusal message and resuming a feed
 paused past its oldest recorded point are the common UX the user approved on
-2026-11-25. The iPhone/iPad app has the same buffer for Twitch, with the same
-limits ([below](#other-implementations)); none is established for the web viewer.
+2026-11-25. The iPhone/iPad app has the same buffer for Twitch and ABEMA, with
+the same limits ([below](#other-implementations)); none is established for the
+web viewer.
 Building a delay longer than the recorded history (#618, user 2026-11-25) is
 Android-only as well: the held Media3 player first seeks back into its
 recorded history, then is paused while the other plays. The countdown comes
@@ -533,10 +534,19 @@ frame rate, since AVPlayer drops a variant whose segments exceed its
 AVPlayer may still stop asking for media and wait without failing; where
 Media3 fails, the gateway ends a live channel whose player waits and has asked
 for nothing for three target durations while newer segments were listed, as
-`LivePositionFailed`, which a live feed retries (`live_gateway_stalled`). The gateway records none of a live channel, so
-the iPhone has no rewind buffer for ABEMA yet: AVPlayer rewinds only within
-the window ABEMA's manifest lists, and the 6:00 building delay
-([above](#android-phone-and-tv)) is not established for it.
+`LivePositionFailed`, which a live feed retries (`live_gateway_stalled`). A
+live channel has the same rewind buffer as Twitch
+([#1745](https://github.com/altendky/tachiai/issues/1745)): the plan declares
+each window's segments and initializations to `LiveCacheIndex`, which records
+them as for Android, and what left ABEMA's manifest stays listed while the
+buffer holds it, with its numbers, discontinuities and initializations, ad
+periods ABEMA dropped among them. Where Android's manifest keeps each
+representation's own entries, a quality the buffer did not record lists the
+recorded quality's segments, after that quality's initialization and without
+a discontinuity, as Twitch's lists another quality's under its own names.
+Segments are kept as ABEMA sent them and decrypted as AVPlayer asks for them.
+The 6:00 building delay ([above](#android-phone-and-tv)) is not established
+for it, as for Twitch.
 
 It keeps Android's three [journals](failure-diagnostics.md) with the core's
 records, text and limits, in app-private storage that is not backed up, and

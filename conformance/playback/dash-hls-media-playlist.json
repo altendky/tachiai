@@ -19,32 +19,40 @@
           "language": null,
           "segments": [
             {
+              "discontinuity": 0,
               "duration": 180000,
               "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
               "sequence": 1,
               "startMs": 1765000012000,
               "time": 158850001080000,
               "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001080000.m4s"
             },
             {
+              "discontinuity": 0,
               "duration": 180000,
               "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
               "sequence": 2,
               "startMs": 1765000014000,
               "time": 158850001260000,
               "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001260000.m4s"
             },
             {
+              "discontinuity": 0,
               "duration": 180000,
               "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
               "sequence": 3,
               "startMs": 1765000016000,
               "time": 158850001440000,
               "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001440000.m4s"
             },
             {
+              "discontinuity": 0,
               "duration": 180000,
               "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
               "sequence": 4,
               "startMs": 1765000018000,
               "time": 158850001620000,
@@ -57,6 +65,13 @@
         }
       },
       "expected": {
+        "initializations": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
         "segments": [
           {
             "name": "i1-55dfa6dc2bef2df1.mp4",
@@ -125,48 +140,60 @@
           "language": "ja",
           "segments": [
             {
+              "discontinuity": 0,
               "duration": 96256,
               "durationUs": 2005333,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
               "sequence": 3,
               "startMs": 1765000016010,
               "time": 84720000768512,
               "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000768512.m4s"
             },
             {
+              "discontinuity": 0,
               "duration": 95232,
               "durationUs": 1984000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
               "sequence": 4,
               "startMs": 1765000018016,
               "time": 84720000864768,
               "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000864768.m4s"
             },
             {
+              "discontinuity": 0,
               "duration": 96256,
               "durationUs": 2005333,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
               "sequence": 5,
               "startMs": 1765000020000,
               "time": 84720000960000,
               "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000960000.m4s"
             },
             {
+              "discontinuity": 0,
               "duration": 96256,
               "durationUs": 2005333,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
               "sequence": 6,
               "startMs": 1765000022005,
               "time": 84720001056256,
               "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720001056256.m4s"
             },
             {
+              "discontinuity": 0,
               "duration": 96256,
               "durationUs": 2005333,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
               "sequence": 7,
               "startMs": 1765000024010,
               "time": 84720001152512,
               "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720001152512.m4s"
             },
             {
+              "discontinuity": 0,
               "duration": 95232,
               "durationUs": 1984000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
               "sequence": 8,
               "startMs": 1765000026016,
               "time": 84720001248768,
@@ -179,6 +206,15 @@
         }
       },
       "expected": {
+        "initializations": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
         "segments": [
           {
             "name": "i6-c964fb67f3dfaff0.mp4",
@@ -267,32 +303,40 @@
           "language": null,
           "segments": [
             {
+              "discontinuity": 0,
               "duration": 180000,
               "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
               "sequence": 1,
               "startMs": 1765000012000,
               "time": 158850001080000,
               "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001080000.m4s"
             },
             {
+              "discontinuity": 0,
               "duration": 180000,
               "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
               "sequence": 2,
               "startMs": 1765000014000,
               "time": 158850001260000,
               "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001260000.m4s"
             },
             {
+              "discontinuity": 0,
               "duration": 180000,
               "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
               "sequence": 3,
               "startMs": 1765000016000,
               "time": 158850001440000,
               "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001440000.m4s"
             },
             {
+              "discontinuity": 0,
               "duration": 180000,
               "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
               "sequence": 4,
               "startMs": 1765000018000,
               "time": 158850001620000,
@@ -328,6 +372,621 @@
         }
       },
       "expected": null
+    },
+    {
+      "name": "a picture's playlist through two periods: a discontinuity and each period's initialization",
+      "input": {
+        "base": "http://127.0.0.1:49152/gateway-secret/",
+        "playlist": 2,
+        "representation": {
+          "bandwidth": 1500000,
+          "channels": null,
+          "codecs": "avc1.64001f",
+          "frameRateMilli": null,
+          "height": 720,
+          "id": "v1",
+          "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/init.mp4",
+          "kind": "video",
+          "language": null,
+          "segments": [
+            {
+              "discontinuity": 0,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/init.mp4",
+              "sequence": 5,
+              "startMs": 1764999988000,
+              "time": 720000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/720000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/init.mp4",
+              "sequence": 6,
+              "startMs": 1764999990000,
+              "time": 900000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/900000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/init.mp4",
+              "sequence": 7,
+              "startMs": 1764999992000,
+              "time": 1080000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/1080000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/init.mp4",
+              "sequence": 8,
+              "startMs": 1764999994000,
+              "time": 1260000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/1260000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/init.mp4",
+              "sequence": 9,
+              "startMs": 1764999996000,
+              "time": 1440000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/1440000.m4s"
+            },
+            {
+              "discontinuity": 0,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/init.mp4",
+              "sequence": 10,
+              "startMs": 1764999998000,
+              "time": 1620000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/1620000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/init.mp4",
+              "sequence": 11,
+              "startMs": 1765000000000,
+              "time": 0,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/0.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/init.mp4",
+              "sequence": 12,
+              "startMs": 1765000002000,
+              "time": 180000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/180000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/init.mp4",
+              "sequence": 13,
+              "startMs": 1765000004000,
+              "time": 360000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/360000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/init.mp4",
+              "sequence": 14,
+              "startMs": 1765000006000,
+              "time": 540000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/540000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/init.mp4",
+              "sequence": 15,
+              "startMs": 1765000008000,
+              "time": 720000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/720000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/init.mp4",
+              "sequence": 16,
+              "startMs": 1765000010000,
+              "time": 900000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/900000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/init.mp4",
+              "sequence": 17,
+              "startMs": 1765000012000,
+              "time": 1080000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/1080000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/init.mp4",
+              "sequence": 18,
+              "startMs": 1765000014000,
+              "time": 1260000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/1260000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/init.mp4",
+              "sequence": 19,
+              "startMs": 1765000016000,
+              "time": 1440000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/1440000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 180000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/init.mp4",
+              "sequence": 20,
+              "startMs": 1765000018000,
+              "time": 1620000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/1620000.m4s"
+            }
+          ],
+          "targetDurationS": 2,
+          "timescale": 90000,
+          "width": 1280
+        }
+      },
+      "expected": {
+        "initializations": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7
+        ],
+        "segments": [
+          {
+            "name": "i2-4062f1adbc5b7d41.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/init.mp4"
+          },
+          {
+            "name": "s2-5.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/720000.m4s"
+          },
+          {
+            "name": "s2-6.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/900000.m4s"
+          },
+          {
+            "name": "s2-7.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/1080000.m4s"
+          },
+          {
+            "name": "s2-8.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/1260000.m4s"
+          },
+          {
+            "name": "s2-9.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/1440000.m4s"
+          },
+          {
+            "name": "s2-10.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p0/v1/1620000.m4s"
+          },
+          {
+            "name": "i2-be515ce5f466d576.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/init.mp4"
+          },
+          {
+            "name": "s2-11.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/0.m4s"
+          },
+          {
+            "name": "s2-12.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/180000.m4s"
+          },
+          {
+            "name": "s2-13.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/360000.m4s"
+          },
+          {
+            "name": "s2-14.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/540000.m4s"
+          },
+          {
+            "name": "s2-15.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/720000.m4s"
+          },
+          {
+            "name": "s2-16.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/900000.m4s"
+          },
+          {
+            "name": "s2-17.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/1080000.m4s"
+          },
+          {
+            "name": "s2-18.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/1260000.m4s"
+          },
+          {
+            "name": "s2-19.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/1440000.m4s"
+          },
+          {
+            "name": "s2-20.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/v1/1620000.m4s"
+          }
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:5\n#EXT-X-MAP:URI=\"http://127.0.0.1:49152/gateway-secret/i2-4062f1adbc5b7d41.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:28.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-5.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:30.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-6.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:32.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-7.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:34.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-8.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:36.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-9.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:38.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-10.mp4\n#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"http://127.0.0.1:49152/gateway-secret/i2-be515ce5f466d576.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:40.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-11.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:42.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-12.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:44.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-13.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:46.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-14.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:48.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-15.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:50.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-16.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:52.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-17.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:54.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-18.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:56.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-19.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:58.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s2-20.mp4\n",
+        "timeline": [
+          {
+            "discontinuity": 1,
+            "durationMs": 2000,
+            "sequence": 13,
+            "startTimeMs": 1765000004000
+          },
+          {
+            "discontinuity": 1,
+            "durationMs": 2000,
+            "sequence": 14,
+            "startTimeMs": 1765000006000
+          },
+          {
+            "discontinuity": 1,
+            "durationMs": 2000,
+            "sequence": 15,
+            "startTimeMs": 1765000008000
+          },
+          {
+            "discontinuity": 1,
+            "durationMs": 2000,
+            "sequence": 16,
+            "startTimeMs": 1765000010000
+          },
+          {
+            "discontinuity": 1,
+            "durationMs": 2000,
+            "sequence": 17,
+            "startTimeMs": 1765000012000
+          },
+          {
+            "discontinuity": 1,
+            "durationMs": 2000,
+            "sequence": 18,
+            "startTimeMs": 1765000014000
+          },
+          {
+            "discontinuity": 1,
+            "durationMs": 2000,
+            "sequence": 19,
+            "startTimeMs": 1765000016000
+          },
+          {
+            "discontinuity": 1,
+            "durationMs": 2000,
+            "sequence": 20,
+            "startTimeMs": 1765000018000
+          }
+        ]
+      }
+    },
+    {
+      "name": "after a period left the window: the discontinuities it took, stated",
+      "input": {
+        "base": "http://127.0.0.1:49152/gateway-secret/",
+        "playlist": 3,
+        "representation": {
+          "bandwidth": 128000,
+          "channels": null,
+          "codecs": "mp4a.40.2",
+          "frameRateMilli": null,
+          "height": null,
+          "id": "a0",
+          "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/init.mp4",
+          "kind": "audio",
+          "language": "ja",
+          "segments": [
+            {
+              "discontinuity": 1,
+              "duration": 96000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/init.mp4",
+              "sequence": 13,
+              "startMs": 1764999994000,
+              "time": 192000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/192000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 96000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/init.mp4",
+              "sequence": 14,
+              "startMs": 1764999996000,
+              "time": 288000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/288000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 96000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/init.mp4",
+              "sequence": 15,
+              "startMs": 1764999998000,
+              "time": 384000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/384000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 96000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/init.mp4",
+              "sequence": 16,
+              "startMs": 1765000000000,
+              "time": 480000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/480000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 96000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/init.mp4",
+              "sequence": 17,
+              "startMs": 1765000002000,
+              "time": 576000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/576000.m4s"
+            },
+            {
+              "discontinuity": 1,
+              "duration": 96000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/init.mp4",
+              "sequence": 18,
+              "startMs": 1765000004000,
+              "time": 672000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/672000.m4s"
+            },
+            {
+              "discontinuity": 2,
+              "duration": 96000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/init.mp4",
+              "sequence": 19,
+              "startMs": 1765000006000,
+              "time": 0,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/0.m4s"
+            },
+            {
+              "discontinuity": 2,
+              "duration": 96000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/init.mp4",
+              "sequence": 20,
+              "startMs": 1765000008000,
+              "time": 96000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/96000.m4s"
+            },
+            {
+              "discontinuity": 2,
+              "duration": 96000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/init.mp4",
+              "sequence": 21,
+              "startMs": 1765000010000,
+              "time": 192000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/192000.m4s"
+            },
+            {
+              "discontinuity": 2,
+              "duration": 96000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/init.mp4",
+              "sequence": 22,
+              "startMs": 1765000012000,
+              "time": 288000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/288000.m4s"
+            },
+            {
+              "discontinuity": 2,
+              "duration": 96000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/init.mp4",
+              "sequence": 23,
+              "startMs": 1765000014000,
+              "time": 384000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/384000.m4s"
+            },
+            {
+              "discontinuity": 2,
+              "duration": 96000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/init.mp4",
+              "sequence": 24,
+              "startMs": 1765000016000,
+              "time": 480000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/480000.m4s"
+            },
+            {
+              "discontinuity": 2,
+              "duration": 96000,
+              "durationUs": 2000000,
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/init.mp4",
+              "sequence": 25,
+              "startMs": 1765000018000,
+              "time": 576000,
+              "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/576000.m4s"
+            }
+          ],
+          "targetDurationS": 2,
+          "timescale": 48000,
+          "width": null
+        }
+      },
+      "expected": {
+        "initializations": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7
+        ],
+        "segments": [
+          {
+            "name": "i3-4dc82515d503c27d.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/init.mp4"
+          },
+          {
+            "name": "s3-13.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/192000.m4s"
+          },
+          {
+            "name": "s3-14.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/288000.m4s"
+          },
+          {
+            "name": "s3-15.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/384000.m4s"
+          },
+          {
+            "name": "s3-16.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/480000.m4s"
+          },
+          {
+            "name": "s3-17.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/576000.m4s"
+          },
+          {
+            "name": "s3-18.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p1/ca/672000.m4s"
+          },
+          {
+            "name": "i3-ad69e2c814f9f48f.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/init.mp4"
+          },
+          {
+            "name": "s3-19.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/0.m4s"
+          },
+          {
+            "name": "s3-20.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/96000.m4s"
+          },
+          {
+            "name": "s3-21.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/192000.m4s"
+          },
+          {
+            "name": "s3-22.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/288000.m4s"
+          },
+          {
+            "name": "s3-23.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/384000.m4s"
+          },
+          {
+            "name": "s3-24.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/480000.m4s"
+          },
+          {
+            "name": "s3-25.mp4",
+            "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/p2/a0/576000.m4s"
+          }
+        ],
+        "text": "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:13\n#EXT-X-DISCONTINUITY-SEQUENCE:1\n#EXT-X-MAP:URI=\"http://127.0.0.1:49152/gateway-secret/i3-4dc82515d503c27d.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:34.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s3-13.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:36.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s3-14.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:38.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s3-15.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:40.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s3-16.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:42.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s3-17.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:44.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s3-18.mp4\n#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"http://127.0.0.1:49152/gateway-secret/i3-ad69e2c814f9f48f.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:46.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s3-19.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:48.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s3-20.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:50.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s3-21.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:52.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s3-22.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:54.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s3-23.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:56.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s3-24.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:58.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s3-25.mp4\n",
+        "timeline": [
+          {
+            "discontinuity": 1,
+            "durationMs": 2000,
+            "sequence": 18,
+            "startTimeMs": 1765000004000
+          },
+          {
+            "discontinuity": 2,
+            "durationMs": 2000,
+            "sequence": 19,
+            "startTimeMs": 1765000006000
+          },
+          {
+            "discontinuity": 2,
+            "durationMs": 2000,
+            "sequence": 20,
+            "startTimeMs": 1765000008000
+          },
+          {
+            "discontinuity": 2,
+            "durationMs": 2000,
+            "sequence": 21,
+            "startTimeMs": 1765000010000
+          },
+          {
+            "discontinuity": 2,
+            "durationMs": 2000,
+            "sequence": 22,
+            "startTimeMs": 1765000012000
+          },
+          {
+            "discontinuity": 2,
+            "durationMs": 2000,
+            "sequence": 23,
+            "startTimeMs": 1765000014000
+          },
+          {
+            "discontinuity": 2,
+            "durationMs": 2000,
+            "sequence": 24,
+            "startTimeMs": 1765000016000
+          },
+          {
+            "discontinuity": 2,
+            "durationMs": 2000,
+            "sequence": 25,
+            "startTimeMs": 1765000018000
+          }
+        ]
+      }
     }
   ]
 }

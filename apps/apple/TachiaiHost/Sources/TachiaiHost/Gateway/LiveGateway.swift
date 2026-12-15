@@ -22,7 +22,9 @@ import TachiaiCore
 /// A live DASH stream (`DashFeed`, #1733) is served as HLS: the core plans
 /// each refresh of its manifest and writes the playlists, and its `cenc`
 /// segments are decrypted in memory with the feed's key before the player gets
-/// them. The key and the clear media are never kept beyond that or written.
+/// them; a clear period's pass as they are (#1743), as the core tells by each
+/// period's initialization. The key and the clear media are never kept beyond
+/// that or written.
 public final class LiveGateway: @unchecked Sendable {
     /// One request to the provider for what the player waits for. Used on
     /// `queue`.
@@ -612,17 +614,24 @@ public final class LiveGateway: @unchecked Sendable {
         let served = picture ? chosen.flatMap { dash.ids[$0] == nil ? nil : $0 } ?? number : number
         guard let representation = plan.representations.first(where: { $0.id == dash.ids[served] }),
             let media = dashHlsMediaPlaylist(representation: representation, playlist: Int32(served), base: base),
-            let initialization = media.segments.first.flatMap({ URL(string: $0.uri) })
+            media.initializations.count == media.segments.count
         else {
             note("PLAYLIST_UNSERVED")
             return end(liveGatewayFeedFailure(request: .playlist, failure: .unsupported, live: true), refusing: [answer], 403)
         }
         list(media.segments, number: number, provided: media.segments.map(\.uri), producing: 0)
-        for segment in media.segments.dropFirst() {
-            if let address = URL(string: segment.uri) { dash.initializationOf[address] = initialization }
+        // Each segment is served as its own period's initialization says.
+        for (at, segment) in media.segments.enumerated() {
+            let initialization = Int(media.initializations[at])
+            guard initialization != at, media.segments.indices.contains(initialization),
+                let address = URL(string: segment.uri), let its = URL(string: media.segments[initialization].uri)
+            else { continue }
+            dash.initializationOf[address] = its
         }
         let listedAddresses = Set(listed.values.flatMap { $0.names.values.map(\.address) })
         dash.initializationOf = dash.initializationOf.filter { listedAddresses.contains($0.key) }
+        // Periods come and go: an initialization no longer listed is dropped.
+        dash.initializations = dash.initializations.filter { listedAddresses.contains($0.key) }
         if picture { lock.withLock { timeline = media.timeline } }
         answer.whole(Self.playlistType, Data(media.text.utf8))
     }

@@ -10,14 +10,24 @@
 //! The manifest is bounded as every player bounds it
 //! ([`dash_manifest_limits`], [`dash_admission_limits`]), and each file it
 //! declares must be one the feed's provider admits ([`DashHlsAdmission`]).
-//! What this reading does not know is refused rather than guessed: more than
-//! one period, segment lists and indexes, a template without a timeline,
-//! `$Number$` beside `$Time$`.
+//! What this reading does not know is refused rather than guessed: segment
+//! lists and indexes, a template without a timeline, `$Number$` beside
+//! `$Time$`.
+//!
+//! A manifest may have several periods (#1743), as ABEMA's live channels do
+//! where a programme gives way to a clear interval and back. The playlists
+//! the player is given are fixed by the first plan, one for each
+//! representation of its richest period; each goes on through every period
+//! with the matching representation of that period, a discontinuity and the
+//! period's own initialization at each period's start. Whether a period's
+//! segments are decrypted is told by its initialization
+//! ([`super::dash_hls_init_key`]), as the player itself would tell it.
 //!
 //! A segment keeps its media sequence number for as long as it is listed,
 //! since AVPlayer refuses a playlist in which a number changes its segment
-//! (#1624). The numbers follow the segments' start times through the plan's
-//! state ([`DashHlsState`]): the host passes each plan's state into the next.
+//! (#1624), and its discontinuity sequence number likewise. The numbers
+//! follow the segments' periods and start times through the plan's state
+//! ([`DashHlsState`]): the host passes each plan's state into the next.
 //!
 //! Addresses are the provider's: never log them.
 
@@ -65,25 +75,41 @@ pub enum DashHlsAdmission {
     Abema,
 }
 
-/// Where one representation's numbering stands after a plan: its newest
-/// segment and the target duration its playlist has stated.
+/// One of the player's playlists after a plan: the representation the first
+/// plan offered it as, where its numbering stands (its newest segment) and
+/// the target duration its playlist has stated.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DashHlsTrack {
-    /// The representation's id.
+    /// The representation's id in the period the first plan read it from.
     pub id: String,
-    /// The newest segment's start and duration, in the representation's
-    /// timescale.
+    /// What the first plan offered, which a later period's representations
+    /// are matched against.
+    pub kind: DashHlsKind,
+    pub codecs: String,
+    pub bandwidth: i64,
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+    pub frame_rate_milli: Option<i32>,
+    pub channels: Option<i32>,
+    pub language: Option<String>,
+    /// The newest segment's period's start on the wall clock.
+    pub period_ms: i64,
+    /// The newest segment's start and duration, in its representation's
+    /// timescale, and its end on the wall clock.
     pub time: i64,
     pub duration: i64,
-    /// The newest segment's media sequence number.
+    pub end_ms: i64,
+    /// The newest segment's media and discontinuity sequence numbers.
     pub sequence: i64,
+    pub discontinuity: i64,
     /// The target duration stated so far, in seconds; it never falls.
     pub target_duration_s: i32,
 }
 
-/// What one feed's plans remember between refreshes. Start with the empty
-/// state and pass each plan's state into the next.
+/// What one feed's plans remember between refreshes: the player's playlists,
+/// video first. Start with the empty state and pass each plan's state into
+/// the next.
 #[export]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct DashHlsState {
@@ -128,9 +154,16 @@ pub struct DashHlsSegment {
     /// Its start on the wall clock: the program date-time.
     pub start_ms: i64,
     pub duration_us: i64,
+    /// The absolute, admitted URL of its period's initialization, which
+    /// tells how it is served ([`super::dash_hls_init_key`]). Never log it.
+    pub init_url: String,
+    /// Its discontinuity sequence number: one more for each period begun
+    /// since the first plan's first. It does not change while it is listed.
+    pub discontinuity: i64,
 }
 
-/// One representation the player may be given.
+/// One playlist the player may be given: a representation as the first
+/// plan offered it, and its segments in every period.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DashHlsRepresentation {
@@ -146,10 +179,12 @@ pub struct DashHlsRepresentation {
     pub channels: Option<i32>,
     /// A language tag, when it has the shape of one.
     pub language: Option<String>,
+    /// The timescale and the absolute, admitted URL of the initialization
+    /// of its newest segment's representation. Never log the URL.
     pub timescale: i64,
-    /// The absolute, admitted URL of its initialization. Never log it.
     pub init_url: String,
-    /// Its segments in the window, oldest first; at least one.
+    /// Its segments in the window, oldest first, through the periods; at
+    /// least one.
     pub segments: Vec<DashHlsSegment>,
     pub target_duration_s: i32,
 }
@@ -160,8 +195,8 @@ pub struct DashHlsRepresentation {
 pub struct DashHlsPlan {
     /// The state to pass with the next refresh.
     pub state: DashHlsState,
-    /// Video first, then sound, each in the manifest's order; at least one
-    /// video.
+    /// The playlists of the state, in its order: video first, then sound,
+    /// each in the manifest's order; at least one video.
     pub representations: Vec<DashHlsRepresentation>,
     pub availability_start_ms: i64,
     pub time_shift_buffer_depth_ms: Option<i64>,
@@ -190,11 +225,13 @@ pub enum DashHlsRefusal {
     Malformed,
     /// Not a live (dynamic) manifest.
     Static,
-    /// Not exactly one period.
+    /// No period, more than a manifest may have, or periods whose starts
+    /// cannot be told or do not follow each other.
     Periods,
     /// A feature this reading does not serve: segment lists or indexes, a
     /// template without a timeline or an initialization, another location,
-    /// a format other than fragmented MP4, no codecs, or no video.
+    /// a format other than fragmented MP4, no codecs, no video, or a period
+    /// without a representation for one of the playlists.
     Unsupported,
     /// A template's identifiers: unknown, unterminated, `$Number$` beside
     /// `$Time$`, neither, or either in an initialization.
@@ -238,6 +275,11 @@ pub enum DashHlsRule {
     BaseUrl,
     /// The number of periods.
     Periods,
+    /// A period's start: neither written nor following from the period
+    /// before, or not after that period's.
+    PeriodStart,
+    /// A period without a representation of a playlist's kind.
+    Unmatched,
     /// Two `SegmentTemplate`s or `SegmentTimeline`s where one may be.
     Repeated,
     /// A `SegmentList` or `SegmentBase`.
@@ -296,7 +338,7 @@ pub enum DashHlsRule {
     NotAdmitted,
     /// Older than the last plan.
     Stale,
-    /// Segments already planned, written again with other times.
+    /// Segments or periods already planned, written again with other times.
     Rewritten,
     /// No segment in the window.
     Window,
@@ -321,9 +363,13 @@ pub enum DashHlsPlanOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DashHlsMediaPlaylist {
     pub text: String,
-    /// The initialization, then each listed segment: the gateway's name and
+    /// Each initialization and listed segment in the playlist's order, each
+    /// initialization before its period's segments: the gateway's name and
     /// the provider's URL, as [`super::live_gateway_listing`] names them.
     pub segments: Vec<LiveGatewaySegment>,
+    /// For each of `segments`, the position in `segments` of the
+    /// initialization it is served with; an initialization's own.
+    pub initializations: Vec<i32>,
     /// The newest listed segments, which tell whether a marked live timeline
     /// goes on, read from `text` as [`super::live_gateway_listing`] reads a
     /// picture's playlist. Never log them.
@@ -743,6 +789,7 @@ fn whole_seconds(duration_us: i64) -> i32 {
 }
 
 /// What one representation is, from its own attributes or its set's.
+#[derive(Clone)]
 struct Described {
     kind: DashHlsKind,
     codecs: String,
@@ -902,14 +949,6 @@ fn admitted(admission: DashHlsAdmission, url: &str, manifest: &str) -> bool {
     }
 }
 
-/// The period's timing, shared by its representations.
-struct Clock {
-    /// The period's start on the wall clock.
-    period_ms: i64,
-    fetched_at_ms: i64,
-    time_shift_buffer_depth_ms: Option<i64>,
-}
-
 /// Everything about one representation the plan needs besides its timing.
 struct Source<'a> {
     id: &'a str,
@@ -924,14 +963,54 @@ struct Counted {
     gaps: i32,
 }
 
-/// One representation's segments, numbered and timed.
-fn plan_representation(
+impl Counted {
+    /// A declared file's absolute URL, counted and admitted.
+    fn url(&mut self, base: &str, reference: &str, input: &DashHlsInput) -> Result<String, Stop> {
+        let url = resolve_reference(base, reference).ok_or(stop(Refusal::Malformed, Rule::Url))?;
+        self.url_chars = self.url_chars.saturating_add(url.len() as i64);
+        if self.url_chars > i64::from(dash_admission_limits().url_chars) {
+            return Err(stop(Refusal::Limit, Rule::UrlChars));
+        }
+        if !admitted(input.admission, &url, &input.manifest_url) {
+            return Err(stop(Refusal::NotAdmitted, Rule::NotAdmitted));
+        }
+        Ok(url)
+    }
+}
+
+/// One representation of one period, read: its template's numbers, its
+/// timeline's segments and its initialization.
+struct Read {
+    id: String,
+    described: Described,
+    timescale: i64,
+    start_number: i64,
+    offset: i64,
+    media: String,
+    base: String,
+    init_url: String,
+    /// Each segment's start and duration, in the timescale.
+    segments: Vec<(i64, i64)>,
+}
+
+/// One period: its start on the wall clock, its end (the next period's
+/// start, if there is one) and its representations, video first.
+struct Period {
+    start_ms: i64,
+    end_ms: Option<i64>,
+    reads: Vec<Read>,
+}
+
+/// One representation of a period, its timeline expanded and its
+/// initialization admitted. A last entry repeated without end runs to the
+/// fetch, or to the period's end before it.
+fn read_representation(
     tree: &Tree,
     source: Source,
-    clock: &Clock,
+    period: (i64, Option<i64>),
     input: &DashHlsInput,
     counted: &mut Counted,
-) -> Result<(DashHlsRepresentation, DashHlsTrack), Stop> {
+) -> Result<Read, Stop> {
     let template = &source.template;
     let (Some(media), Some(initialization), Some(timeline)) = (
         template.media.as_deref(),
@@ -940,13 +1019,9 @@ fn plan_representation(
     ) else {
         return Err(stop(Refusal::Unsupported, Rule::TemplateMissing));
     };
-    let media = template_pieces(media)?;
+    let media_pieces = template_pieces(media)?;
     let initialization = template_pieces(initialization)?;
-    let (numbered, timed) = (
-        uses(&media, Identifier::Number),
-        uses(&media, Identifier::Time),
-    );
-    if numbered == timed
+    if uses(&media_pieces, Identifier::Number) == uses(&media_pieces, Identifier::Time)
         || uses(&initialization, Identifier::Number)
         || uses(&initialization, Identifier::Time)
     {
@@ -978,48 +1053,193 @@ fn plan_representation(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let (start_ms, end_ms) = period;
     // The wall clock in the timescale, as the timeline counts it.
-    let wall =
-        |ms: i64| scale(ms.saturating_sub(clock.period_ms), timescale, 1000).saturating_add(offset);
-    let start_ms = |time: i64| {
-        clock
-            .period_ms
-            .saturating_add(scale(time - offset, 1000, timescale))
-    };
-    let expanded = expand_timeline(&entries, wall(clock.fetched_at_ms), &mut counted.files)?;
+    let now_ms = end_ms.map_or(input.fetched_at_ms, |end| end.min(input.fetched_at_ms));
+    let now = scale(now_ms.saturating_sub(start_ms), timescale, 1000).saturating_add(offset);
+    let expanded = expand_timeline(&entries, now, &mut counted.files)?;
     // The initialization is a file of the manifest too.
     counted.files =
         dash_timeline_element(counted.files, 1).ok_or(stop(Refusal::Limit, Rule::Files))?;
     counted.gaps = counted.gaps.saturating_add(expanded.gaps);
-    let segments = expanded.segments;
-    let previous = input
-        .state
-        .tracks
-        .iter()
-        .find(|track| track.id == source.id);
+    let values = Values {
+        id: source.id,
+        bandwidth: source.described.bandwidth,
+        number: start_number,
+        time: 0,
+    };
+    let init_url = counted.url(&source.base, &expand(&initialization, &values), input)?;
+    Ok(Read {
+        id: source.id.to_owned(),
+        described: source.described,
+        timescale,
+        start_number,
+        offset,
+        media: media.to_owned(),
+        base: source.base,
+        init_url,
+        segments: expanded.segments,
+    })
+}
+
+/// A playlist: the id and the description it was first offered with.
+struct Spec {
+    id: String,
+    described: Described,
+}
+
+impl Spec {
+    fn of(track: &DashHlsTrack) -> Self {
+        Self {
+            id: track.id.clone(),
+            described: Described {
+                kind: track.kind,
+                codecs: track.codecs.clone(),
+                bandwidth: track.bandwidth,
+                width: track.width,
+                height: track.height,
+                frame_rate_milli: track.frame_rate_milli,
+                channels: track.channels,
+                language: track.language.clone(),
+            },
+        }
+    }
+}
+
+/// The representation of a period a playlist goes on with: the one of its id
+/// and kind; else, for video, the nearest in height, then in bandwidth, and
+/// for sound the nearest in bandwidth of its language, or of any language
+/// when the period has none of it. The first of equals.
+fn matching<'a>(spec: &Spec, reads: &'a [Read]) -> Option<&'a Read> {
+    let kind = spec.described.kind;
+    let of_kind = || reads.iter().filter(move |read| read.described.kind == kind);
+    if let Some(same) = of_kind().find(|read| read.id == spec.id) {
+        return Some(same);
+    }
+    let bandwidth = |read: &Read| read.described.bandwidth.abs_diff(spec.described.bandwidth);
+    match kind {
+        DashHlsKind::Video => of_kind().min_by_key(|read| {
+            let height = match (spec.described.height, read.described.height) {
+                (Some(wanted), Some(height)) => wanted.abs_diff(height),
+                (None, None) => 0,
+                _ => u32::MAX,
+            };
+            (height, bandwidth(read))
+        }),
+        DashHlsKind::Audio => of_kind()
+            .filter(|read| read.described.language == spec.described.language)
+            .min_by_key(|read| bandwidth(read))
+            .or_else(|| of_kind().min_by_key(|read| bandwidth(read))),
+    }
+}
+
+/// Each period's discontinuity sequence number: the first plan's first
+/// period is 0 and each period after it one more. A later plan numbers its
+/// periods from the one the first playlist's newest segment was in, or
+/// after it when the window moved past it.
+fn discontinuities(periods: &[Period], newest: Option<&DashHlsTrack>) -> Result<Vec<i64>, Stop> {
+    let first = match newest {
+        None => 0,
+        Some(track) => match periods
+            .iter()
+            .position(|period| period.start_ms == track.period_ms)
+        {
+            Some(at) => track.discontinuity.saturating_sub(at as i64),
+            None if periods[0].start_ms > track.period_ms => track.discontinuity.saturating_add(1),
+            None if periods[periods.len() - 1].start_ms < track.period_ms => {
+                return Err(stop(Refusal::Stale, Rule::Stale));
+            }
+            None => return Err(stop(Refusal::Timeline, Rule::Rewritten)),
+        },
+    };
+    if first < 0 {
+        return Err(stop(Refusal::Timeline, Rule::Rewritten));
+    }
+    Ok((0..periods.len())
+        .map(|at| first.saturating_add(at as i64))
+        .collect())
+}
+
+/// One segment of a playlist, in its period.
+struct Timed<'a> {
+    read: &'a Read,
+    period_ms: i64,
+    discontinuity: i64,
+    /// Its `$Number$`.
+    number: i64,
+    time: i64,
+    duration: i64,
+    start_ms: i64,
+    end_ms: i64,
+}
+
+/// One playlist's segments through the periods, numbered and timed.
+fn plan_track(
+    spec: &Spec,
+    previous: Option<&DashHlsTrack>,
+    periods: &[Period],
+    discontinuities: &[i64],
+    time_shift_buffer_depth_ms: Option<i64>,
+    input: &DashHlsInput,
+    counted: &mut Counted,
+) -> Result<(DashHlsRepresentation, DashHlsTrack), Stop> {
+    let mut segments: Vec<Timed> = Vec::new();
+    for (period, discontinuity) in periods.iter().zip(discontinuities.iter().copied()) {
+        let read =
+            matching(spec, &period.reads).ok_or(stop(Refusal::Unsupported, Rule::Unmatched))?;
+        let wall_ms = |time: i64| {
+            period.start_ms.saturating_add(scale(
+                time.saturating_sub(read.offset),
+                1000,
+                read.timescale,
+            ))
+        };
+        let before = segments.len();
+        for (at, (time, duration)) in read.segments.iter().copied().enumerate() {
+            let start_ms = wall_ms(time);
+            // What starts at the next period's start is that period's.
+            if period.end_ms.is_some_and(|end| start_ms >= end) {
+                break;
+            }
+            segments.push(Timed {
+                read,
+                period_ms: period.start_ms,
+                discontinuity,
+                number: read.start_number.saturating_add(at as i64),
+                time,
+                duration,
+                start_ms,
+                end_ms: wall_ms(time.saturating_add(duration)),
+            });
+        }
+        if segments.len() == before {
+            return Err(stop(Refusal::Timeline, Rule::TimelineEmpty));
+        }
+    }
     let last = segments.len() - 1;
-    let first_sequence = if numbered {
-        start_number
-    } else {
-        match previous {
-            None => start_number,
-            Some(track) => {
-                if let Some(at) = segments.iter().position(|(time, _)| *time == track.time) {
-                    track.sequence - at as i64
-                } else if track.time > segments[last].0 {
-                    return Err(stop(Refusal::Stale, Rule::Stale));
-                } else if track.time < segments[0].0 {
-                    // The window moved past the newest planned segment: count
-                    // the segments missed by their average duration.
-                    let gap = segments[0].0 - track.time.saturating_add(track.duration);
-                    let total: i128 = segments.iter().map(|(_, d)| i128::from(*d)).sum();
-                    let average = (total / segments.len() as i128).max(1);
-                    let missed = ((i128::from(gap.max(0)) + average / 2) / average) as i64;
-                    track.sequence.saturating_add(1).saturating_add(missed)
-                } else {
-                    // The provider rewrote segments already planned.
-                    return Err(stop(Refusal::Timeline, Rule::Rewritten));
-                }
+    let key = |segment: &Timed| (segment.period_ms, segment.time);
+    let first_sequence = match previous {
+        None => segments[0].number,
+        Some(track) => {
+            let known = (track.period_ms, track.time);
+            if let Some(at) = segments.iter().position(|segment| key(segment) == known) {
+                track.sequence - at as i64
+            } else if known > key(&segments[last]) {
+                return Err(stop(Refusal::Stale, Rule::Stale));
+            } else if known < key(&segments[0]) {
+                // The window moved past the newest planned segment: count
+                // the segments missed by their average duration.
+                let gap = segments[0].start_ms.saturating_sub(track.end_ms);
+                let total: i128 = segments
+                    .iter()
+                    .map(|segment| i128::from(segment.end_ms.saturating_sub(segment.start_ms)))
+                    .sum();
+                let average = (total / segments.len() as i128).max(1);
+                let missed = ((i128::from(gap.max(0)) + average / 2) / average) as i64;
+                track.sequence.saturating_add(1).saturating_add(missed)
+            } else {
+                // The provider rewrote segments already planned.
+                return Err(stop(Refusal::Timeline, Rule::Rewritten));
             }
         }
     };
@@ -1027,44 +1247,36 @@ fn plan_representation(
     if previous.is_some_and(|track| newest_sequence < track.sequence) {
         return Err(stop(Refusal::Stale, Rule::Stale));
     }
-    let (newest_time, newest_duration) = segments[last];
-    let newest_end_ms = start_ms(newest_time.saturating_add(newest_duration));
-    let oldest_end_ms = clock
-        .time_shift_buffer_depth_ms
-        .map_or(i64::MIN, |depth| newest_end_ms.saturating_sub(depth));
-    let values = |number: i64, time: i64| Values {
-        id: source.id,
-        bandwidth: source.described.bandwidth,
-        number,
-        time,
-    };
-    let mut url_of = |pieces: &[Piece], number: i64, time: i64| -> Result<String, Stop> {
-        let url = resolve_reference(&source.base, &expand(pieces, &values(number, time)))
-            .ok_or(stop(Refusal::Malformed, Rule::Url))?;
-        counted.url_chars = counted.url_chars.saturating_add(url.len() as i64);
-        if counted.url_chars > i64::from(dash_admission_limits().url_chars) {
-            return Err(stop(Refusal::Limit, Rule::UrlChars));
-        }
-        if !admitted(input.admission, &url, &input.manifest_url) {
-            return Err(stop(Refusal::NotAdmitted, Rule::NotAdmitted));
-        }
-        Ok(url)
-    };
-    let init_url = url_of(&initialization, start_number, 0)?;
+    let newest = &segments[last];
+    let oldest_end_ms =
+        time_shift_buffer_depth_ms.map_or(i64::MIN, |depth| newest.end_ms.saturating_sub(depth));
     let mut listed = Vec::new();
-    for (at, (time, duration)) in segments.iter().copied().enumerate() {
+    for (at, segment) in segments.iter().enumerate() {
         let sequence = first_sequence.saturating_add(at as i64);
-        let segment_start_ms = start_ms(time);
-        if sequence < 0 || start_ms(time.saturating_add(duration)) < oldest_end_ms {
+        if sequence < 0 || segment.end_ms < oldest_end_ms {
             continue;
         }
+        let read = segment.read;
+        let values = Values {
+            id: &read.id,
+            bandwidth: read.described.bandwidth,
+            number: segment.number,
+            time: segment.time,
+        };
+        let url = counted.url(
+            &read.base,
+            &expand(&template_pieces(&read.media)?, &values),
+            input,
+        )?;
         listed.push(DashHlsSegment {
-            url: url_of(&media, start_number.saturating_add(at as i64), time)?,
-            time,
-            duration,
+            url,
+            time: segment.time,
+            duration: segment.duration,
             sequence,
-            start_ms: segment_start_ms,
-            duration_us: scale(duration, 1_000_000, timescale),
+            start_ms: segment.start_ms,
+            duration_us: scale(segment.duration, 1_000_000, read.timescale),
+            init_url: read.init_url.clone(),
+            discontinuity: segment.discontinuity,
         });
     }
     if listed.is_empty() {
@@ -1076,17 +1288,28 @@ fn plan_representation(
         .chain(previous.map(|track| track.target_duration_s))
         .max()
         .unwrap_or(1);
-    let described = source.described;
+    let described = spec.described.clone();
     let track = DashHlsTrack {
-        id: source.id.to_owned(),
-        time: newest_time,
-        duration: newest_duration,
+        id: spec.id.clone(),
+        kind: described.kind,
+        codecs: described.codecs.clone(),
+        bandwidth: described.bandwidth,
+        width: described.width,
+        height: described.height,
+        frame_rate_milli: described.frame_rate_milli,
+        channels: described.channels,
+        language: described.language.clone(),
+        period_ms: newest.period_ms,
+        time: newest.time,
+        duration: newest.duration,
+        end_ms: newest.end_ms,
         sequence: newest_sequence,
+        discontinuity: newest.discontinuity,
         target_duration_s,
     };
     Ok((
         DashHlsRepresentation {
-            id: source.id.to_owned(),
+            id: spec.id.clone(),
             kind: described.kind,
             codecs: described.codecs,
             bandwidth: described.bandwidth,
@@ -1095,8 +1318,8 @@ fn plan_representation(
             frame_rate_milli: described.frame_rate_milli,
             channels: described.channels,
             language: described.language,
-            timescale,
-            init_url,
+            timescale: newest.read.timescale,
+            init_url: newest.read.init_url.clone(),
             segments: listed,
             target_duration_s,
         },
@@ -1105,24 +1328,34 @@ fn plan_representation(
 }
 
 /// Read one refresh of a live DASH manifest into what the gateway serves:
-/// each video and sound representation with its initialization and the
-/// segments in its window, resolved from its segment template and timeline
-/// (`$RepresentationID$`, `$Number$`, `$Bandwidth$`, `$Time$`, with widths)
-/// against the manifest's base URLs, timed on the wall clock from the
-/// availability start, the period's start, the presentation time offset and
-/// the timescale. A window (`timeShiftBufferDepth`) reaches back from the
-/// newest segment's end, so the device's clock moves nothing but a last
-/// entry repeated to now. Other content (subtitles, thumbnails) and adaptation
-/// sets or representations with an essential property are left out.
+/// each video and sound playlist with the segments in its window, resolved
+/// from each period's segment templates and timelines (`$RepresentationID$`,
+/// `$Number$`, `$Bandwidth$`, `$Time$`, with widths) against the manifest's
+/// base URLs, each with its period's initialization, timed on the wall clock
+/// from the availability start, the period's start, the presentation time
+/// offset and the timescale. A window (`timeShiftBufferDepth`) reaches back
+/// from the newest segment's end, so the device's clock moves nothing but a
+/// last entry repeated to now. Other content (subtitles, thumbnails) and
+/// adaptation sets or representations with an essential property are left
+/// out.
 ///
-/// A segment's media sequence number is its `$Number$` when the template
-/// numbers its segments. Otherwise it follows the start times: the first
-/// plan numbers the timeline's first segment by the template's start number,
-/// and later ones number from the segment that started at the last plan's
-/// newest, so that no segment's number changes while it is listed. A window
-/// that moved past that segment goes on after it by the segments' average
-/// duration. A manifest whose newest segment is older than the last plan's is
-/// [`DashHlsRefusal::Stale`]: keep serving the last plan.
+/// The first plan offers a playlist for each representation of the period
+/// with the most (the newest of equals). Each goes on in every period with
+/// the matching representation: the one of its id, else the nearest picture
+/// in height and then bandwidth, or the nearest sound in bandwidth of its
+/// language (of any, when the period has none of it). A period's segments
+/// end where the next period starts, and each period begins a discontinuity.
+/// A period without a representation of a playlist's kind is refused.
+///
+/// A segment's media sequence number follows the segments: the first plan
+/// numbers its first by its `$Number$` (the template's start number when it
+/// numbers by time), and later ones number from the segment that was the
+/// last plan's newest, by its period and start time, so that no segment's
+/// number changes while it is listed. A window that moved past that segment
+/// goes on after it by the segments' average duration. Discontinuities are
+/// numbered by the periods likewise. A manifest whose newest segment is
+/// older than the last plan's is [`DashHlsRefusal::Stale`]: keep serving the
+/// last plan.
 #[export]
 pub fn dash_hls_plan(input: DashHlsInput) -> DashHlsPlanOutcome {
     match plan(&input) {
@@ -1157,75 +1390,129 @@ fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Stop> {
     }
     let mut base_urls = 0;
     let mpd_base = base(&tree, 0, &input.manifest_url, &mut base_urls)?;
-    let periods: Vec<usize> = tree.children(0, "Period").collect();
-    let [period] = periods[..] else {
+    let nodes: Vec<usize> = tree.children(0, "Period").collect();
+    let count = nodes.len() as i64;
+    if !dash_manifest_shape_allowed(count, 0) {
         return Err(stop(Refusal::Periods, Rule::Periods));
-    };
-    let period_start_ms = duration_ms(tree.node(period).get("start"))?.unwrap_or(0);
-    let clock = Clock {
-        period_ms: availability_start_ms.saturating_add(period_start_ms),
-        fetched_at_ms: input.fetched_at_ms,
-        time_shift_buffer_depth_ms,
-    };
-    let period_base = base(&tree, period, &mpd_base, &mut base_urls)?;
-    let period_template = Template::at(&tree, period, &Template::default())?;
-    let mut sources = Vec::new();
-    let mut representations = 0;
-    let mut ids = BTreeSet::new();
-    for set in tree.children(period, "AdaptationSet") {
-        let set_base = base(&tree, set, &period_base, &mut base_urls)?;
-        let set_template = Template::at(&tree, set, &period_template)?;
-        let set_essential = tree.children(set, "EssentialProperty").next().is_some();
-        for representation in tree.children(set, "Representation") {
-            representations += 1;
-            if !dash_manifest_shape_allowed(1, representations) {
-                return Err(stop(Refusal::Limit, Rule::Representations));
-            }
-            let id = tree
-                .node(representation)
-                .get("id")
-                .filter(|id| (1..=MAX_ID).contains(&id.len()))
-                .ok_or(stop(Refusal::Malformed, Rule::RepresentationId))?;
-            if !ids.insert(id) {
-                return Err(stop(Refusal::Malformed, Rule::RepeatedId));
-            }
-            let representation_base = base(&tree, representation, &set_base, &mut base_urls)?;
-            let template = Template::at(&tree, representation, &set_template)?;
-            let essential = tree
-                .children(representation, "EssentialProperty")
-                .next()
-                .is_some();
-            if set_essential || essential {
-                continue;
-            }
-            let Some(kind) = kind_of(&tree, set, representation)? else {
-                continue;
-            };
-            sources.push(Source {
-                id,
-                described: describe(&tree, set, representation, kind)?,
-                template,
-                base: representation_base,
-            });
+    }
+    // Each period's start after the availability start: written, or the
+    // period before's start and duration.
+    let mut starts: Vec<i64> = Vec::with_capacity(nodes.len());
+    for (at, node) in nodes.iter().enumerate() {
+        let start = match (duration_ms(tree.node(*node).get("start"))?, at) {
+            (Some(start), _) => start,
+            (None, 0) => 0,
+            (None, _) => duration_ms(tree.node(nodes[at - 1]).get("duration"))?
+                .map(|duration| starts[at - 1].saturating_add(duration))
+                .ok_or(stop(Refusal::Periods, Rule::PeriodStart))?,
+        };
+        if starts.last().is_some_and(|before| start <= *before) {
+            return Err(stop(Refusal::Periods, Rule::PeriodStart));
         }
+        starts.push(start);
     }
-    if !sources
-        .iter()
-        .any(|source| source.described.kind == DashHlsKind::Video)
-    {
-        return Err(stop(Refusal::Unsupported, Rule::NoVideo));
-    }
-    sources.sort_by_key(|source| source.described.kind == DashHlsKind::Audio);
     let mut counted = Counted {
         files: 0,
         url_chars: 0,
         gaps: 0,
     };
-    let mut planned = Vec::with_capacity(sources.len());
-    let mut tracks = Vec::with_capacity(sources.len());
-    for source in sources {
-        let (representation, track) =
-            plan_representation(&tree, source, &clock, input, &mut counted)?;
+    let mut representations = 0;
+    let mut periods = Vec::with_capacity(nodes.len());
+    for (at, period) in nodes.iter().copied().enumerate() {
+        let start_ms = availability_start_ms.saturating_add(starts[at]);
+        let end_ms = starts
+            .get(at + 1)
+            .map(|next| availability_start_ms.saturating_add(*next));
+        let period_base = base(&tree, period, &mpd_base, &mut base_urls)?;
+        let period_template = Template::at(&tree, period, &Template::default())?;
+        let mut sources = Vec::new();
+        let mut ids = BTreeSet::new();
+        for set in tree.children(period, "AdaptationSet") {
+            let set_base = base(&tree, set, &period_base, &mut base_urls)?;
+            let set_template = Template::at(&tree, set, &period_template)?;
+            let set_essential = tree.children(set, "EssentialProperty").next().is_some();
+            for representation in tree.children(set, "Representation") {
+                representations += 1;
+                if !dash_manifest_shape_allowed(count, representations) {
+                    return Err(stop(Refusal::Limit, Rule::Representations));
+                }
+                let id = tree
+                    .node(representation)
+                    .get("id")
+                    .filter(|id| (1..=MAX_ID).contains(&id.len()))
+                    .ok_or(stop(Refusal::Malformed, Rule::RepresentationId))?;
+                if !ids.insert(id) {
+                    return Err(stop(Refusal::Malformed, Rule::RepeatedId));
+                }
+                let representation_base = base(&tree, representation, &set_base, &mut base_urls)?;
+                let template = Template::at(&tree, representation, &set_template)?;
+                let essential = tree
+                    .children(representation, "EssentialProperty")
+                    .next()
+                    .is_some();
+                if set_essential || essential {
+                    continue;
+                }
+                let Some(kind) = kind_of(&tree, set, representation)? else {
+                    continue;
+                };
+                sources.push(Source {
+                    id,
+                    described: describe(&tree, set, representation, kind)?,
+                    template,
+                    base: representation_base,
+                });
+            }
+        }
+        if !sources
+            .iter()
+            .any(|source| source.described.kind == DashHlsKind::Video)
+        {
+            return Err(stop(Refusal::Unsupported, Rule::NoVideo));
+        }
+        sources.sort_by_key(|source| source.described.kind == DashHlsKind::Audio);
+        let reads = sources
+            .into_iter()
+            .map(|source| {
+                read_representation(&tree, source, (start_ms, end_ms), input, &mut counted)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        periods.push(Period {
+            start_ms,
+            end_ms,
+            reads,
+        });
+    }
+    let previous = &input.state.tracks;
+    let discontinuities = discontinuities(&periods, previous.first())?;
+    let specs: Vec<Spec> = if previous.is_empty() {
+        let richest = periods
+            .iter()
+            .max_by_key(|period| period.reads.len())
+            .expect("at least one period");
+        richest
+            .reads
+            .iter()
+            .map(|read| Spec {
+                id: read.id.clone(),
+                described: read.described.clone(),
+            })
+            .collect()
+    } else {
+        previous.iter().map(Spec::of).collect()
+    };
+    let mut planned = Vec::with_capacity(specs.len());
+    let mut tracks = Vec::with_capacity(specs.len());
+    for (at, spec) in specs.iter().enumerate() {
+        let (representation, track) = plan_track(
+            spec,
+            previous.get(at),
+            &periods,
+            &discontinuities,
+            time_shift_buffer_depth_ms,
+            input,
+            &mut counted,
+        )?;
         planned.push(representation);
         tracks.push(track);
     }
@@ -1371,65 +1658,99 @@ pub fn dash_hls_multivariant(plan: DashHlsPlan, addresses: Vec<String>) -> Optio
 }
 
 /// One representation's live media playlist, under the gateway's names:
-/// `base` and `i{playlist}-….mp4` for its initialization,
+/// `base` and `i{playlist}-….mp4` for each initialization,
 /// `s{playlist}-{sequence}.mp4` for each segment, as
 /// [`super::live_gateway_listing`] names fragmented MP4. Each segment has its
-/// program date-time and duration; the media sequence is the first listed
-/// segment's, the target duration the plan's, and a live playlist has no end.
-/// The newest segments are kept that fit the player's playlist limit
-/// ([`native_player_tuning`]). None without a segment, or when `base` is not
-/// usable in an address ([`hls_replace_references`]).
+/// program date-time and duration; the media and discontinuity sequences are
+/// the first listed segment's (the latter written when it is not 0), the
+/// target duration the plan's, and a live playlist has no end. Where a
+/// segment's discontinuity differs from the one before it, a period begins:
+/// a discontinuity and its initialization. The newest segments are kept that
+/// fit the player's playlist limit ([`native_player_tuning`]). None without a
+/// segment, or when `base` is not usable in an address
+/// ([`hls_replace_references`]).
 #[export]
 pub fn dash_hls_media_playlist(
     representation: DashHlsRepresentation,
     playlist: i32,
     base: String,
 ) -> Option<DashHlsMediaPlaylist> {
-    let init = format!("i{playlist}-{:x}.mp4", fnv1a(&representation.init_url));
+    let init = |segment: &DashHlsSegment| format!("i{playlist}-{:x}.mp4", fnv1a(&segment.init_url));
     let target_duration_s = representation
         .segments
         .iter()
         .map(|segment| whole_seconds(segment.duration_us))
         .chain([representation.target_duration_s])
         .max()?;
-    let head = |sequence: i64| {
-        format!(
+    let head = |sequence: i64, discontinuity: i64, init: &str| {
+        let mut head = format!(
             "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:{target_duration_s}\n\
-             #EXT-X-MEDIA-SEQUENCE:{sequence}\n#EXT-X-MAP:URI=\"{base}{init}\"\n"
-        )
+             #EXT-X-MEDIA-SEQUENCE:{sequence}\n"
+        );
+        if discontinuity != 0 {
+            head.push_str(&format!("#EXT-X-DISCONTINUITY-SEQUENCE:{discontinuity}\n"));
+        }
+        head.push_str(&format!("#EXT-X-MAP:URI=\"{base}{init}\"\n"));
+        head
     };
+    let period = |init: &str| format!("#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"{base}{init}\"\n");
+    let widest = format!("i{playlist}-{:x}.mp4", u64::MAX);
     let room = (native_player_tuning().playlist_max_chars as usize)
-        .checked_sub(head(i64::MAX).encode_utf16().count())?;
+        .checked_sub(head(i64::MAX, i64::MAX, &widest).encode_utf16().count())?;
+    let segments = &representation.segments;
     let mut used = 0;
     let mut kept = Vec::new();
-    for segment in representation.segments.iter().rev() {
+    for (at, segment) in segments.iter().enumerate().rev() {
         let name = format!("s{playlist}-{}.mp4", segment.sequence);
         let chunk = format!(
             "#EXT-X-PROGRAM-DATE-TIME:{}\n#EXTINF:{},\n{base}{name}\n",
             epoch_ms_rfc3339(segment.start_ms),
             seconds_text(segment.duration_us)
         );
-        used += chunk.encode_utf16().count();
+        // A period's start, unless it is the first kept, which the head
+        // begins.
+        let begins = at > 0 && segments[at - 1].discontinuity != segment.discontinuity;
+        let cost = chunk.encode_utf16().count()
+            + if begins {
+                period(&init(segment)).encode_utf16().count()
+            } else {
+                0
+            };
+        used += cost;
         if used > room {
             break;
         }
         kept.push((name, chunk, segment));
     }
     kept.reverse();
-    let first = kept.first()?.2.sequence;
-    let mut text = head(first);
-    let mut segments = vec![LiveGatewaySegment {
-        name: init,
-        uri: representation.init_url.clone(),
+    let first = kept.first()?.2;
+    let mut text = head(first.sequence, first.discontinuity, &init(first));
+    let mut listed = vec![LiveGatewaySegment {
+        name: init(first),
+        uri: first.init_url.clone(),
     }];
+    let mut initializations = vec![0];
+    let mut current = 0;
+    let mut discontinuity = first.discontinuity;
     for (name, chunk, segment) in kept {
+        if segment.discontinuity != discontinuity {
+            discontinuity = segment.discontinuity;
+            text.push_str(&period(&init(segment)));
+            current = listed.len();
+            listed.push(LiveGatewaySegment {
+                name: init(segment),
+                uri: segment.init_url.clone(),
+            });
+            initializations.push(current as i32);
+        }
         text.push_str(&chunk);
-        segments.push(LiveGatewaySegment {
+        listed.push(LiveGatewaySegment {
             name,
             uri: segment.url.clone(),
         });
+        initializations.push(current as i32);
     }
-    let addresses = segments
+    let addresses = listed
         .iter()
         .map(|segment| format!("{base}{}", segment.name))
         .collect();
@@ -1437,7 +1758,8 @@ pub fn dash_hls_media_playlist(
     Some(DashHlsMediaPlaylist {
         timeline: timeline(&text),
         text,
-        segments,
+        segments: listed,
+        initializations,
     })
 }
 
@@ -2020,6 +2342,12 @@ mod tests {
                 sequence: at,
                 start_ms: 1_765_000_000_000 + at * 2000,
                 duration_us: 2_000_000,
+                // A period of 50 segments, each with its initialization.
+                init_url: format!(
+                    "https://ds-linear-abematv.akamaized.net/x/{}/init.mp4",
+                    at / 50
+                ),
+                discontinuity: at / 50,
             })
             .collect();
         let representation = DashHlsRepresentation {
@@ -2044,6 +2372,371 @@ mod tests {
         );
         assert_eq!(media.segments.last().unwrap().name, "s3-19999.mp4");
         assert!(media.segments.len() < 20_000);
+        // Each kept period begins with its initialization.
+        assert_eq!(media.initializations.len(), media.segments.len());
+        let first = media.segments.len() - 51;
+        assert!(media.segments[first].name.starts_with("i3-"));
+        assert_eq!(media.initializations[first + 1], first as i32);
+    }
+
+    const KID: &str = "00112233-4455-6677-8899-aabbccddeeff";
+    const OTHER_KID: &str = "fedcba98-7654-3210-fedc-ba9876543210";
+    const PICTURES: &[(&str, i64, i32)] = &[
+        ("v0", 400_000, 360),
+        ("v1", 900_000, 540),
+        ("v2", 1_500_000, 720),
+        ("v3", 3_000_000, 1080),
+    ];
+    const SOUNDS: &[(&str, i64)] = &[("a0", 64_000), ("a1", 128_000)];
+
+    /// One period of a manifest: its start and its segments' first start,
+    /// seconds since the epoch, `count` segments of 2 s, under `path`,
+    /// protected with a key ID or clear.
+    struct Spec<'a> {
+        id: &'a str,
+        start: i64,
+        first: i64,
+        count: i64,
+        key_id: Option<&'a str>,
+        pictures: &'a [(&'a str, i64, i32)],
+        sounds: &'a [(&'a str, i64)],
+    }
+
+    impl Spec<'_> {
+        fn written(&self) -> String {
+            let protection = self.key_id.map_or(String::new(), |kid| {
+                format!(
+                    "<ContentProtection schemeIdUri=\"urn:mpeg:dash:mp4protection:2011\" value=\"cenc\" cenc:default_KID=\"{kid}\"/>"
+                )
+            });
+            let template = |timescale: i64| {
+                format!(
+                    "<SegmentTemplate timescale=\"{timescale}\" initialization=\"{id}/$RepresentationID$/init.mp4\" \
+                     media=\"{id}/$RepresentationID$/$Time$.m4s\"><SegmentTimeline><S t=\"{}\" d=\"{}\" r=\"{}\"/>\
+                     </SegmentTimeline></SegmentTemplate>",
+                    (self.first - self.start) * timescale,
+                    2 * timescale,
+                    self.count - 1,
+                    id = self.id
+                )
+            };
+            let pictures: String = self
+                .pictures
+                .iter()
+                .map(|(id, bandwidth, height)| {
+                    format!(
+                        "<Representation id=\"{id}\" bandwidth=\"{bandwidth}\" width=\"{}\" height=\"{height}\" codecs=\"avc1.64001f\"/>",
+                        height * 16 / 9
+                    )
+                })
+                .collect();
+            let sounds: String = self
+                .sounds
+                .iter()
+                .map(|(id, bandwidth)| {
+                    format!("<Representation id=\"{id}\" bandwidth=\"{bandwidth}\" audioSamplingRate=\"48000\"/>")
+                })
+                .collect();
+            format!(
+                "<Period id=\"{}\" start=\"PT{}S\">\
+                 <AdaptationSet contentType=\"video\" mimeType=\"video/mp4\">{protection}{}{pictures}</AdaptationSet>\
+                 <AdaptationSet contentType=\"audio\" mimeType=\"audio/mp4\" lang=\"ja\" codecs=\"mp4a.40.2\">\
+                 {protection}{}{sounds}</AdaptationSet></Period>",
+                self.id,
+                self.start,
+                template(90_000),
+                template(48_000)
+            )
+        }
+    }
+
+    fn period<'a>(id: &'a str, start: i64, count: i64, key_id: Option<&'a str>) -> Spec<'a> {
+        Spec {
+            id,
+            start,
+            first: start,
+            count,
+            key_id,
+            pictures: PICTURES,
+            sounds: SOUNDS,
+        }
+    }
+
+    fn periods(periods: &[Spec]) -> String {
+        let written: String = periods.iter().map(Spec::written).collect();
+        format!(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
+             <MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" xmlns:cenc=\"urn:mpeg:cenc:2013\" \
+             type=\"dynamic\" availabilityStartTime=\"1970-01-01T00:00:00Z\" minimumUpdatePeriod=\"PT2S\" \
+             timeShiftBufferDepth=\"PT30S\" suggestedPresentationDelay=\"PT6S\" minBufferTime=\"PT2S\">\
+             {written}</MPD>\n"
+        )
+    }
+
+    fn input_at(document: String, state: DashHlsState, fetched_at_ms: i64) -> DashHlsInput {
+        DashHlsInput {
+            fetched_at_ms,
+            ..input(document, state)
+        }
+    }
+
+    fn discontinuities(plan: &DashHlsPlan, id: &str) -> Vec<(i64, i64)> {
+        plan.representations
+            .iter()
+            .find(|representation| representation.id == id)
+            .unwrap()
+            .segments
+            .iter()
+            .map(|segment| (segment.sequence, segment.discontinuity))
+            .collect()
+    }
+
+    /// ABEMA's programme continued in a second protected period: each
+    /// playlist goes on into it, with a discontinuity and its initialization.
+    #[test]
+    fn two_protected_periods_are_one_playlist_each() {
+        let now = FETCHED / 1000;
+        let plan = planned(dash_hls_plan(input(
+            periods(&[
+                period("p0", now - 40, 10, Some(KID)),
+                period("p1", now - 20, 10, Some(KID)),
+            ]),
+            DashHlsState::default(),
+        )));
+        let ids: Vec<&str> = plan.representations.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["v0", "v1", "v2", "v3", "a0", "a1"]);
+        let v2 = &plan.representations[2];
+        // 30 s behind the newest end: six of the first period, ten of the
+        // second, numbered on through both.
+        assert_eq!(v2.segments.len(), 16);
+        let numbered: Vec<i64> = v2.segments.iter().map(|segment| segment.sequence).collect();
+        assert_eq!(numbered, (5..21).collect::<Vec<_>>());
+        assert_eq!(
+            v2.segments
+                .iter()
+                .map(|segment| segment.discontinuity)
+                .collect::<Vec<_>>(),
+            [[0; 6].as_slice(), &[1; 10]].concat()
+        );
+        assert!(v2.segments[5].url.ends_with("/p0/v2/1620000.m4s"));
+        assert!(v2.segments[5].init_url.ends_with("/p0/v2/init.mp4"));
+        assert_eq!(v2.segments[6].start_ms, (now - 20) * 1000);
+        assert!(v2.segments[6].url.ends_with("/p1/v2/0.m4s"));
+        assert!(v2.segments[6].init_url.ends_with("/p1/v2/init.mp4"));
+        assert!(v2.init_url.ends_with("/p1/v2/init.mp4"));
+        assert_eq!(plan.live_edge_ms, FETCHED);
+        let media =
+            dash_hls_media_playlist(v2.clone(), 3, "http://127.0.0.1:1/s/".to_owned()).unwrap();
+        assert!(!media.text.contains("#EXT-X-DISCONTINUITY-SEQUENCE"));
+        assert_eq!(media.text.matches("#EXT-X-DISCONTINUITY\n").count(), 1);
+        assert_eq!(media.text.matches("#EXT-X-MAP:").count(), 2);
+        assert!(media.text.contains(&format!(
+            "/s/s3-10.mp4\n#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"http://127.0.0.1:1/s/i3-{:x}.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:",
+            fnv1a(&v2.segments[6].init_url)
+        )));
+        // Each segment is served with its period's initialization.
+        assert_eq!(media.segments.len(), 18);
+        assert_eq!(media.segments[7].uri, v2.segments[6].init_url);
+        let mut expected = vec![0; 7];
+        expected.extend([7; 11]);
+        assert_eq!(media.initializations, expected);
+        assert_eq!(media.timeline.last().unwrap().discontinuity, 1);
+        let LiveGatewayPlaylist::Segments { references, .. } =
+            live_gateway_playlist(media.text.clone(), HlsKeys::Refused)
+        else {
+            panic!("not segments");
+        };
+        assert_eq!(references.len(), 18);
+    }
+
+    /// A clear interval with fewer representations: each playlist goes on
+    /// with the nearest of its kind, its segments passing as they are.
+    #[test]
+    fn a_clear_period_with_fewer_representations_continues_each_playlist() {
+        let now = FETCHED / 1000;
+        let clear = Spec {
+            pictures: &[("c0", 500_000, 360), ("c1", 2_000_000, 720)],
+            sounds: &[("ca", 96_000)],
+            ..period("p1", now - 10, 5, None)
+        };
+        let plan = planned(dash_hls_plan(input(
+            periods(&[period("p0", now - 40, 15, Some(KID)), clear]),
+            DashHlsState::default(),
+        )));
+        let ids: Vec<&str> = plan.representations.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["v0", "v1", "v2", "v3", "a0", "a1"]);
+        let newest = |id: &str| {
+            let representation = plan.representations.iter().find(|r| r.id == id).unwrap();
+            let url = &representation.segments.last().unwrap().url;
+            url.rsplit('/').nth(1).unwrap().to_owned()
+        };
+        // 540 lines is as near 360 as 720: the nearer bandwidth decides.
+        assert_eq!(
+            ["v0", "v1", "v2", "v3", "a0", "a1"].map(newest),
+            ["c0", "c0", "c1", "c1", "ca", "ca"]
+        );
+        // The offered description stays the first plan's.
+        let v3 = &plan.representations[3];
+        assert_eq!((v3.height, v3.bandwidth), (Some(1080), 3_000_000));
+        assert_eq!(v3.segments.len(), 16);
+        assert_eq!(v3.segments.last().unwrap().discontinuity, 1);
+    }
+
+    /// ABEMA NEWS: protected, then a clear interval beside it, then the
+    /// protection again once the first period has left the window. Each
+    /// segment keeps its media and discontinuity sequence numbers, and the
+    /// playlist states the discontinuities that left it.
+    #[test]
+    fn periods_come_and_go_across_refreshes() {
+        let now = FETCHED / 1000;
+        let one = planned(dash_hls_plan(input_at(
+            periods(&[period("p0", now - 60, 10, Some(KID))]),
+            DashHlsState::default(),
+            FETCHED - 40_000,
+        )));
+        let two = planned(dash_hls_plan(input_at(
+            periods(&[
+                Spec {
+                    first: now - 50,
+                    ..period("p0", now - 60, 10, Some(KID))
+                },
+                period("p1", now - 30, 4, None),
+            ]),
+            one.state.clone(),
+            FETCHED - 22_000,
+        )));
+        let three = planned(dash_hls_plan(input_at(
+            periods(&[
+                Spec {
+                    first: now - 26,
+                    ..period("p1", now - 30, 8, None)
+                },
+                period("p2", now - 14, 7, Some(KID)),
+            ]),
+            two.state.clone(),
+            FETCHED,
+        )));
+        for id in ["v1", "a0"] {
+            for (earlier, later) in [(&one, &two), (&two, &three)] {
+                let before = discontinuities(earlier, id);
+                for numbered in discontinuities(later, id) {
+                    if let Some(known) = before.iter().find(|known| known.0 == numbered.0) {
+                        assert_eq!(*known, numbered, "{id}");
+                    }
+                }
+            }
+        }
+        let v1 = discontinuities(&three, "v1");
+        assert_eq!(v1.first(), Some(&(18, 1)));
+        assert_eq!(v1.last(), Some(&(30, 2)));
+        assert_eq!(three.state.tracks[0].discontinuity, 2);
+        let media = dash_hls_media_playlist(
+            three.representations[1].clone(),
+            2,
+            "http://127.0.0.1:1/s/".to_owned(),
+        )
+        .unwrap();
+        assert!(
+            media
+                .text
+                .contains("#EXT-X-MEDIA-SEQUENCE:18\n#EXT-X-DISCONTINUITY-SEQUENCE:1\n#EXT-X-MAP:")
+        );
+        assert_eq!(media.text.matches("#EXT-X-DISCONTINUITY\n").count(), 1);
+        assert_eq!(media.timeline.last().unwrap().discontinuity, 2);
+        // The same manifest again changes nothing; an older one is stale.
+        let again = planned(dash_hls_plan(input_at(
+            periods(&[
+                Spec {
+                    first: now - 26,
+                    ..period("p1", now - 30, 8, None)
+                },
+                period("p2", now - 14, 7, Some(KID)),
+            ]),
+            three.state.clone(),
+            FETCHED,
+        )));
+        assert_eq!(again, three);
+        assert_eq!(
+            refused(dash_hls_plan(input_at(
+                periods(&[period("p0", now - 60, 10, Some(KID))]),
+                three.state,
+                FETCHED,
+            ))),
+            DashHlsRefusal::Stale
+        );
+    }
+
+    /// A later period protected with another key: ABEMA's refresh rule
+    /// refuses the manifest before it is planned, as on Android, and an
+    /// initialization of that key is not decrypted.
+    #[test]
+    fn another_key_in_a_later_period_is_refused() {
+        use crate::{abema_manifest_transition, abema_manifest_transitions};
+        let now = FETCHED / 1000;
+        let transitions = abema_manifest_transitions(vec![KID.to_owned()]).unwrap();
+        let start = abema_manifest_transition(
+            transitions,
+            periods(&[period("p0", now - 40, 10, Some(KID))]),
+        );
+        assert!(start.accepted);
+        let accepts = |document: String| {
+            abema_manifest_transition(start.transitions.clone(), document).accepted
+        };
+        assert!(accepts(periods(&[
+            period("p0", now - 40, 10, Some(KID)),
+            period("p1", now - 20, 10, Some(KID)),
+        ])));
+        assert!(accepts(periods(&[
+            period("p0", now - 40, 10, Some(KID)),
+            period("p1", now - 20, 10, None),
+        ])));
+        assert!(accepts(periods(&[
+            period("p0", now - 40, 10, None),
+            period("p1", now - 20, 10, None),
+        ])));
+        assert!(!accepts(periods(&[
+            period("p0", now - 40, 10, Some(KID)),
+            period("p1", now - 20, 10, Some(OTHER_KID)),
+        ])));
+        assert!(!accepts(periods(&[
+            period("p0", now - 40, 10, None),
+            period("p1", now - 20, 10, Some(OTHER_KID)),
+        ])));
+    }
+
+    #[test]
+    fn periods_that_cannot_be_served_are_refused() {
+        let now = FETCHED / 1000;
+        let rule = |document: String| match dash_hls_plan(input(document, DashHlsState::default()))
+        {
+            DashHlsPlanOutcome::Refused { refusal, rule } => (refusal, rule),
+            DashHlsPlanOutcome::Planned { .. } => panic!("planned"),
+        };
+        assert_eq!(
+            rule(periods(&[
+                period("p0", now - 20, 10, Some(KID)),
+                period("p1", now - 40, 10, Some(KID)),
+            ])),
+            (DashHlsRefusal::Periods, DashHlsRule::PeriodStart)
+        );
+        let many: Vec<Spec> = (0..=dash_manifest_limits().periods as i64)
+            .map(|at| period("p", now - 40 + at, 1, Some(KID)))
+            .collect();
+        assert_eq!(
+            rule(periods(&many)),
+            (DashHlsRefusal::Periods, DashHlsRule::Periods)
+        );
+        // A period without sound for the sound's playlists.
+        assert_eq!(
+            rule(periods(&[
+                period("p0", now - 40, 10, Some(KID)),
+                Spec {
+                    sounds: &[],
+                    ..period("p1", now - 20, 10, None)
+                },
+            ])),
+            (DashHlsRefusal::Unsupported, DashHlsRule::Unmatched)
+        );
     }
 
     #[test]

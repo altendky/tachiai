@@ -34,6 +34,9 @@ final class DashGatewayTests: XCTestCase {
             let (status, body): (Int, Data) = Self.lock.withLock {
                 Self.state.asked.append(url.path)
                 if url.path.hasSuffix(".mpd") { return (Self.state.manifestStatus, Data(Self.state.manifest.utf8)) }
+                if url.path.contains("/clear/") {
+                    return (200, url.path.hasSuffix("/init.mp4") ? DashFixture.clearInitialization : DashFixture.clearPeriodSegment)
+                }
                 if url.path.hasSuffix("/init.mp4") { return (200, DashFixture.initialization) }
                 return (200, Self.state.segment)
             }
@@ -145,6 +148,35 @@ final class DashGatewayTests: XCTestCase {
         let initialization = try await get(listed[0])
         XCTAssertEqual(initialization.body, DashFixture.clearInitialization)
         XCTAssertEqual(CDN.asked.filter { $0.hasSuffix("/init.mp4") }.count, 1)
+    }
+
+    /// A clear period after the protected one (#1743): after a discontinuity,
+    /// its initialization and segments pass to the player as they are.
+    func testAClearPeriodPassesAsItIs() async throws {
+        CDN.change { $0.manifest = DashFixture.document(first: Self.nowS - 40, count: 10, clearCount: 10) }
+        try await start()
+        let multivariant = try await text(entry)
+        XCTAssertEqual(multivariant.components(separatedBy: "#EXT-X-STREAM-INF:").count, 3, multivariant)
+        let picture = try XCTUnwrap(addresses(multivariant).last)
+        let playlist = try await text(picture)
+        XCTAssertEqual(playlist.components(separatedBy: "#EXT-X-DISCONTINUITY\n").count, 2, playlist)
+        XCTAssertFalse(playlist.contains(DashFixture.host))
+        // Six protected segments in the window, then the clear period's ten,
+        // each period after its initialization.
+        let listed = addresses(playlist)
+        XCTAssertEqual(listed.count, 18)
+        let protected = try await get(listed[3])
+        XCTAssertEqual(protected.body, DashFixture.clearSegment)
+        let clear = try await get(listed[9])
+        XCTAssertEqual(clear.status, 200)
+        XCTAssertEqual(clear.body, DashFixture.clearPeriodSegment)
+        let clearInitialization = try await get(listed[7])
+        XCTAssertEqual(clearInitialization.body, DashFixture.clearInitialization)
+        let initialization = try await get(listed[0])
+        XCTAssertEqual(initialization.body, DashFixture.clearInitialization)
+        XCTAssertEqual(CDN.asked.filter { $0.hasSuffix("/init.mp4") }.count, 2)
+        XCTAssertNil(gateway.failure)
+        XCTAssertTrue(notes.all.isEmpty, "\(notes.all)")
     }
 
     func testTheManifestIsReadAgainAndItsNewSegmentsListed() async throws {

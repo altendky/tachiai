@@ -17,10 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 APPLE = ROOT / "apps/apple"
 PROJECT = APPLE / "Tachiai.xcodeproj/project.pbxproj"
 HOST = APPLE / "TachiaiHost/Sources/TachiaiHost"
-# The core's functions that name them, what logs them and the lines' names;
-# and the channel probe of #1733, which names a channel's stream.
+# The core's functions that name them, what logs them and the lines' names.
 MARKS = re.compile(
-    r"(?i)hls_?key_?hosts|hls_?unused_?tags|AbemaPlaylistNotes|KEY_HOST|TAG_LEFT_OUT|TAG_REFUSED|AbemaChannelProbe|CHANNEL_PROBE")
+    r"(?i)hls_?key_?hosts|hls_?unused_?tags|AbemaPlaylistNotes|KEY_HOST|TAG_LEFT_OUT|TAG_REFUSED|LIVE_GATEWAY")
 SOURCES = {".swift", ".kt", ".kts", ".java", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".go", ".rs", ".html"}
 SKIPPED = {"build", ".build", "node_modules", "dist", "dist-electron", "target", ".gradle"}
 
@@ -97,8 +96,7 @@ class Isolation(unittest.TestCase):
             str(path.relative_to(HOST)) if path.is_relative_to(HOST) else str(path)
             for path in swift() if marked(compiled(path.read_text(), {"DEBUG"}))
         }
-        self.assertEqual(
-            found, {"Abema/AbemaPlaylistNotes.swift", "Abema/AbemaChannelProbe.swift", "Playback/AbemaPlayback.swift"})
+        self.assertEqual(found, {"Abema/AbemaPlaylistNotes.swift", "Playback/AbemaPlayback.swift"})
 
     def test_release_does_not_define_debug(self):
         """Neither the project nor a package turns DEBUG on for every build."""

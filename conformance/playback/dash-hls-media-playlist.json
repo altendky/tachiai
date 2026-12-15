@@ -79,7 +79,33 @@
             "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001620000.m4s"
           }
         ],
-        "text": "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:1\n#EXT-X-MAP:URI=\"http://127.0.0.1:49152/gateway-secret/i1-55dfa6dc2bef2df1.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:52.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-1.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:54.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-2.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:56.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-3.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:58.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-4.mp4\n"
+        "text": "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:1\n#EXT-X-MAP:URI=\"http://127.0.0.1:49152/gateway-secret/i1-55dfa6dc2bef2df1.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:52.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-1.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:54.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-2.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:56.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-3.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:58.000Z\n#EXTINF:2.000,\nhttp://127.0.0.1:49152/gateway-secret/s1-4.mp4\n",
+        "timeline": [
+          {
+            "discontinuity": 0,
+            "durationMs": 2000,
+            "sequence": 1,
+            "startTimeMs": 1765000012000
+          },
+          {
+            "discontinuity": 0,
+            "durationMs": 2000,
+            "sequence": 2,
+            "startTimeMs": 1765000014000
+          },
+          {
+            "discontinuity": 0,
+            "durationMs": 2000,
+            "sequence": 3,
+            "startTimeMs": 1765000016000
+          },
+          {
+            "discontinuity": 0,
+            "durationMs": 2000,
+            "sequence": 4,
+            "startTimeMs": 1765000018000
+          }
+        ]
       }
     },
     {
@@ -183,7 +209,45 @@
             "uri": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720001248768.m4s"
           }
         ],
-        "text": "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:3\n#EXT-X-MAP:URI=\"http://127.0.0.1:49152/gateway-secret/i6-c964fb67f3dfaff0.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:56.010Z\n#EXTINF:2.005333,\nhttp://127.0.0.1:49152/gateway-secret/s6-3.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:58.016Z\n#EXTINF:1.984,\nhttp://127.0.0.1:49152/gateway-secret/s6-4.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:47:00.000Z\n#EXTINF:2.005333,\nhttp://127.0.0.1:49152/gateway-secret/s6-5.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:47:02.005Z\n#EXTINF:2.005333,\nhttp://127.0.0.1:49152/gateway-secret/s6-6.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:47:04.010Z\n#EXTINF:2.005333,\nhttp://127.0.0.1:49152/gateway-secret/s6-7.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:47:06.016Z\n#EXTINF:1.984,\nhttp://127.0.0.1:49152/gateway-secret/s6-8.mp4\n"
+        "text": "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:3\n#EXT-X-MAP:URI=\"http://127.0.0.1:49152/gateway-secret/i6-c964fb67f3dfaff0.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:56.010Z\n#EXTINF:2.005333,\nhttp://127.0.0.1:49152/gateway-secret/s6-3.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:46:58.016Z\n#EXTINF:1.984,\nhttp://127.0.0.1:49152/gateway-secret/s6-4.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:47:00.000Z\n#EXTINF:2.005333,\nhttp://127.0.0.1:49152/gateway-secret/s6-5.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:47:02.005Z\n#EXTINF:2.005333,\nhttp://127.0.0.1:49152/gateway-secret/s6-6.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:47:04.010Z\n#EXTINF:2.005333,\nhttp://127.0.0.1:49152/gateway-secret/s6-7.mp4\n#EXT-X-PROGRAM-DATE-TIME:2025-12-06T05:47:06.016Z\n#EXTINF:1.984,\nhttp://127.0.0.1:49152/gateway-secret/s6-8.mp4\n",
+        "timeline": [
+          {
+            "discontinuity": 0,
+            "durationMs": 2005,
+            "sequence": 3,
+            "startTimeMs": 1765000016010
+          },
+          {
+            "discontinuity": 0,
+            "durationMs": 1984,
+            "sequence": 4,
+            "startTimeMs": 1765000018015
+          },
+          {
+            "discontinuity": 0,
+            "durationMs": 2005,
+            "sequence": 5,
+            "startTimeMs": 1765000019999
+          },
+          {
+            "discontinuity": 0,
+            "durationMs": 2005,
+            "sequence": 6,
+            "startTimeMs": 1765000022004
+          },
+          {
+            "discontinuity": 0,
+            "durationMs": 2005,
+            "sequence": 7,
+            "startTimeMs": 1765000024009
+          },
+          {
+            "discontinuity": 0,
+            "durationMs": 1984,
+            "sequence": 8,
+            "startTimeMs": 1765000026015
+          }
+        ]
       }
     },
     {

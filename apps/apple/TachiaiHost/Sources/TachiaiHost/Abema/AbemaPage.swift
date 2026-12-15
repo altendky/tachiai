@@ -8,18 +8,7 @@ public protocol AbemaPage: Sendable {
     func call(_ step: AbemaPageStep) async throws(AbemaPageEnded) -> String?
     /// Ends the page and every request it has under way.
     func close() async
-    #if DEBUG
-    /// For the channel probe of #1733: whether the page is a secure context
-    /// with WebCrypto and WebAssembly, as names; nil when unknown.
-    func environment() async -> String?
-    #endif
 }
-
-#if DEBUG
-extension AbemaPage {
-    public func environment() async -> String? { nil }
-}
-#endif
 
 /// The page was closed, or the system ended it. It answers nothing more.
 public struct AbemaPageEnded: Error {
@@ -66,15 +55,14 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
     case metadata
     /// What the core refused, in the page's own words.
     case refuse(phase: String?, failure: String)
-    #if DEBUG
-    /// A live channel's steps, for the Debug probe of #1733 only.
+    /// A live channel's steps (#1733): its list, ABEMA's selector, the
+    /// license's address, and the Clear Key exchange through ABEMA's helper.
     case channels(url: String, maximum: Int)
     case channelSource(String)
     case license(String)
     case ready
     case begin(String)
     case take
-    #endif
 
     public var function: String {
         switch self {
@@ -96,14 +84,12 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .programSource: "programSource"
         case .metadata: "metadata"
         case .refuse: "refuse"
-        #if DEBUG
         case .channels: "channels"
         case .channelSource: "channelSource"
         case .license: "license"
         case .ready: "ready"
         case .begin: "begin"
         case .take: "take"
-        #endif
         }
     }
 
@@ -120,11 +106,9 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .programSource(let handle, let arin, let expiresAtMs, let timeline, let gateway):
             [handle, arin, expiresAtMs, timeline.map { $0 as any Sendable } ?? NSNull(), gateway]
         case .refuse(let phase, let failure): [phase.map { $0 as any Sendable } ?? NSNull(), failure]
-        #if DEBUG
         case .channels(let url, let maximum): [url, maximum]
         case .channelSource(let text), .license(let text), .begin(let text): [text]
         case .ready, .take: []
-        #endif
         }
     }
 }

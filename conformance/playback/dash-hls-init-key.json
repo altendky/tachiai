@@ -1,0 +1,90 @@
+{
+  "function": "dash_hls_init_key",
+  "description": "Which licensed key decrypts an initialization's segments in a live DASH feed served as HLS (#1733): made-up key IDs.",
+  "cases": [
+    {
+      "name": "no protected track is clear",
+      "input": {
+        "tracks": [],
+        "licensed": [
+          "01234567-89ab-cdef-0123-456789abcdef"
+        ]
+      },
+      "expected": {
+        "kind": "clear"
+      }
+    },
+    {
+      "name": "a track of the licensed key",
+      "input": {
+        "tracks": [
+          {
+            "trackId": 1,
+            "keyId": "01234567-89AB-CDEF-0123-456789ABCDEF",
+            "ivSize": 8,
+            "defaultSampleSize": 0
+          }
+        ],
+        "licensed": [
+          "fedcba98-7654-3210-fedc-ba9876543210",
+          "01234567-89ab-cdef-0123-456789abcdef"
+        ]
+      },
+      "expected": {
+        "kind": "licensed",
+        "keyId": "01234567-89ab-cdef-0123-456789abcdef"
+      }
+    },
+    {
+      "name": "a key the licence does not hold, as after a rotation",
+      "input": {
+        "tracks": [
+          {
+            "trackId": 1,
+            "keyId": "fedcba98-7654-3210-fedc-ba9876543210",
+            "ivSize": 8,
+            "defaultSampleSize": 0
+          }
+        ],
+        "licensed": [
+          "01234567-89ab-cdef-0123-456789abcdef"
+        ]
+      },
+      "expected": {
+        "kind": "refused",
+        "failure": {
+          "kind": "encrypted"
+        }
+      }
+    },
+    {
+      "name": "tracks of two keys",
+      "input": {
+        "tracks": [
+          {
+            "trackId": 1,
+            "keyId": "01234567-89ab-cdef-0123-456789abcdef",
+            "ivSize": 8,
+            "defaultSampleSize": 0
+          },
+          {
+            "trackId": 2,
+            "keyId": "fedcba98-7654-3210-fedc-ba9876543210",
+            "ivSize": 8,
+            "defaultSampleSize": 0
+          }
+        ],
+        "licensed": [
+          "01234567-89ab-cdef-0123-456789abcdef",
+          "fedcba98-7654-3210-fedc-ba9876543210"
+        ]
+      },
+      "expected": {
+        "kind": "refused",
+        "failure": {
+          "kind": "encrypted"
+        }
+      }
+    }
+  ]
+}

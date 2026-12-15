@@ -7,7 +7,7 @@ UX and iOS's own controls
 ([UX-030](../../docs/src/project/ux-variations.md)). So far it has the streams
 screen, the Routes page, the Providers page, a Twitch and an ABEMA provider's
 page, the viewer and the Open-source licenses pages. Of ABEMA's streams, episodes
-can be watched; channels and broadcasts can only be found and added. The Apple TV
+and live channels can be watched; broadcasts can only be found and added. The Apple TV
 app has no product screens: its single screen is a build and loading check, not
 the common Tachiai UX.
 
@@ -130,6 +130,7 @@ Android app's assets.
 | `AbemaGuests`, `AbemaRun` | One read: a page, its guest, and the core's requests and answers. The page ends with the read |
 | `AbemaBundles` | ABEMA's public code, kept in the caches and used only when its SHA-256 is the one the core knows |
 | `AbemaEpisodes` | Prepares an episode for playback, in a page of its own with Android's `native-bootstrap.js` |
+| `AbemaLiveChannels` | Prepares a live channel the same way: its DASH manifest and, from ABEMA's own licence helper, its key, kept in memory |
 | `AbemaWebPage` (`Phone/`) | The page: a `WKWebView` that shows and keeps nothing, loads no script and starts its own once its policy applies |
 
 A finished broadcast's length is read once and saved with its stream, as on
@@ -182,7 +183,7 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | --- | --- |
 | `FeedPlayer`, `FeedSession` | One feed's player, and the feed from its source to its player. Readings may arrive later than they are asked for, so a web view can be a player too. `AVFeedPlayer` is AVPlayer's |
 | `TwitchPlayback` | Resolves a chosen Twitch stream to its media address |
-| `AbemaPlayback` | Prepares a chosen ABEMA episode and gives its gateway, and says whether it is still free |
+| `AbemaPlayback` | Prepares a chosen ABEMA episode or live channel and gives its gateway, and says whether an episode is still free |
 | `LiveGateway` | In `Gateway/`: the server inside the app that AVPlayer plays a feed from (see below) |
 | `Watch` | The feeds from Watch until playback stops |
 | `FeedTransport` | Plays, pauses and moves the prepared feeds: skips, Live, Start over, Back to live and Timing's adjustments |
@@ -214,6 +215,18 @@ through memory (`HlsKeys`). ABEMA's own code chooses an episode's stream, only
 among those AVPlayer plays; any other choice ends the preparation. Its playlists
 and segments must all be on the host of the chosen playlist, and its keys there
 or on ABEMA's license server (`abema_hls_request_verdict`).
+
+An ABEMA live channel is DASH with Clear Key, which AVPlayer does not play
+([#1733](https://github.com/altendky/tachiai/issues/1733)). ABEMA's own code
+chooses the channel's stream and its own licence helper gives the key, which
+stays in memory with the feed (`DashFeed`). The gateway reads the manifest on
+ABEMA's route when the core's plan says, serves it as HLS from the core's
+playlists, and decrypts each initialization and segment in memory before
+AVPlayer gets it, within
+[these limits](../../docs/src/project/security-and-privacy.md#abema-live-channels-on-iphone--2026-12-15).
+It asks only for the manifest's own address and the files it declares on that
+host (`abema_declared_media_verdict`). A refresh that names another key ends
+the feed. None of a live channel is kept for rewinding.
 
 The marks of a saved offset keep what tells whether a later viewer plays the same
 media, as on Android: a replay's length, or the newest segments of a live
@@ -307,6 +320,19 @@ TachiaiCachedAbema TAG_REFUSED EXT-X-BYTERANGE
 `KEY_HOST_UNNAMED` is a key without a web server that may be named, and `OTHER`
 a tag whose name does not look like one. Each line is written once each time an
 episode's feed starts.
+
+When a live channel's gateway ends its feed, a Debug build writes why, as
+names and at most an HTTP status:
+
+```text
+TachiaiCachedAbema LIVE_GATEWAY MANIFEST_REFUSED
+TachiaiCachedAbema LIVE_GATEWAY PLAN_REFUSED notAdmitted
+TachiaiCachedAbema LIVE_GATEWAY INIT_REFUSED encrypted
+TachiaiCachedAbema LIVE_GATEWAY MANIFEST_FAILED answered(httpStatus: 403)
+```
+
+A channel whose preparation fails writes the page's phase line, as an episode's
+does, with `kind=LIVE`.
 
 This keeps the lines of the category `abema` and nothing else of the phone's
 log. The phone must be paired and attached over USB; no tunnel is needed for the

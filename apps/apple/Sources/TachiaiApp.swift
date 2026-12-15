@@ -1,8 +1,5 @@
 import SwiftUI
 import TachiaiCore
-#if os(iOS) && DEBUG
-import TachiaiHost
-#endif
 
 // The core's bindings declare their own Text. In this module a plain Text is
 // SwiftUI's; the core's is TachiaiCore.Text.
@@ -12,11 +9,6 @@ typealias Text = SwiftUI.Text
 struct TachiaiApp: App {
     #if os(iOS)
     @UIApplicationDelegateAdaptor private var delegate: PhoneDelegate
-    #endif
-
-    #if os(iOS) && DEBUG
-    /// A Debug build lets an ABEMA channel start, only to run its probe (#1733).
-    init() { PickerState.probesChannels = true }
     #endif
 
     var body: some Scene {

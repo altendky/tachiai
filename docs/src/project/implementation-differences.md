@@ -377,7 +377,7 @@ a listing opened from another is one more page of the system's navigation, so
 that its Back and edge swipe return to the list first, as Android's Back does.
 Its menu has no Screen sharing or Developer tools, because those pages do not
 exist there yet. ABEMA's page has no account, so it lists what a guest finds, and
-of its streams only episodes can be watched, not channels or broadcasts. A provider's page has no text
+of its streams episodes and live channels can be watched, not broadcasts. A provider's page has no text
 settings, because nothing there translates or reads text yet. Its viewer has
 no frame text or Setup pages. These are temporary gaps of
 an unfinished app
@@ -504,6 +504,26 @@ and any other choice ends the preparation. The page never asks for a license:
 AVPlayer asks for the key the playlist names, through the gateway, which
 admits every address of an episode on its playlist's own host, and a key also
 on ABEMA's license server (`abema_hls_request_verdict`).
+
+A live channel is prepared with the same page script's channel steps, as
+Android's do: ABEMA's selector is asked for DASH, and ABEMA's own helper
+answers the standard Clear Key request with `ct=channel`
+([#1733](https://github.com/altendky/tachiai/issues/1733)). AVPlayer plays
+neither DASH nor Clear Key, so where Android's Media3 plays the manifest and
+decrypts with the licence itself, the iPhone keeps the key in memory and its
+gateway serves the stream as HLS: the core plans each manifest refresh
+(`dash_hls_plan`) and writes the playlists (`dash_hls_multivariant`,
+`dash_hls_media_playlist`), and the gateway decrypts each segment in memory
+(`cenc_media_segment_decrypt`) before AVPlayer reads it
+([security](security-and-privacy.md#abema-live-channels-on-iphone--2026-12-15)).
+Sound representations of one language are bitrate tiers there: only the
+highest is offered, so the player shows no language choice between them,
+where Media3 adapts among them. A refresh that keeps the key IDs plays on and
+one that names another ends the feed, by Android's rule
+(`abema_manifest_transition`). The gateway records none of a live channel, so
+the iPhone has no rewind buffer for ABEMA yet: AVPlayer rewinds only within
+the window ABEMA's manifest lists, and the 6:00 building delay
+([above](#android-phone-and-tv)) is not established for it.
 
 It keeps Android's three [journals](failure-diagnostics.md) with the core's
 records, text and limits, in app-private storage that is not backed up, and

@@ -23,10 +23,6 @@ struct AbemaEpisodes: Sendable {
     let pages: any AbemaPages
     let clock: AccountClock
     var log: @Sendable (String) -> Void = AbemaLog.write
-    #if DEBUG
-    /// For the channel probe of #1733 only.
-    var connection: (any AbemaConnecting)?
-    #endif
 
     /// Every request goes on `path`.
     func source(_ episode: String, through path: RoutePath) async throws(FeedRefusal) -> AbemaEpisodeSource {
@@ -90,14 +86,6 @@ private struct AbemaPreparation: Sendable {
         let advertised: String
         let manifestQuery: [Pair]
         let stream: Stream
-    }
-
-    private struct Metadata: Decodable {
-        let phase: String
-        let modules: Int64?
-        let lastModule: Int64?
-        let http: Int32
-        let failure: String
     }
 
     let page: AbemaPageReader
@@ -167,23 +155,41 @@ private struct AbemaPreparation: Sendable {
         return url
     }
 
-    /// Why the preparation ended, as the core reads the page's report. The
-    /// page is first told what the core refused, as on Android.
+    /// Why the preparation ended.
     func refusal(_ error: any Error) async -> FeedRefusal {
+        await page.refusal(error, kind: "REPLAY", log: log)
+    }
+}
+
+extension AbemaPageReader {
+    private struct Metadata: Decodable {
+        let phase: String
+        let modules: Int64?
+        let lastModule: Int64?
+        let http: Int32
+        let failure: String
+    }
+
+    /// Why a preparation of this `kind` (`REPLAY`, `LIVE`) ended, as the core
+    /// reads the page's report; `fallback` when the report gives no reason.
+    /// The page is first told what the core refused, as on Android.
+    func refusal(
+        _ error: any Error, kind: String, fallback: FeedFailureReason = .preparationFailed, log: @Sendable (String) -> Void
+    ) async -> FeedRefusal {
         if let read = error as? AbemaBootstrapReadError {
             let refused = abemaBootstrapPhaseRefusal(error: read, diagnostic: false)
-            _ = try? await page.call(.refuse(phase: refused.phase, failure: refused.failure))
+            _ = try? await call(.refuse(phase: refused.phase, failure: refused.failure))
         }
-        let metadata: Metadata? = try? await page.answer(.metadata)
+        let metadata: Metadata? = try? await answer(.metadata)
         var input =
             metadata.map {
                 abemaHelperFailureInput(phase: $0.phase, httpStatus: $0.http, failure: $0.failure, startAtEpochSeconds: nil)
             }
             ?? AbemaBootstrapFailureInput(timedOut: false, cancelled: false, request: nil, refusal: nil, scheduledStartEpochMs: nil)
-        if error is AbemaPageReader.Late { input.timedOut = true }
-        var refusal = abemaBootstrapFeedFailure(input: input).map { FeedRefusal($0) } ?? FeedRefusal(.preparationFailed)
+        if error is Late { input.timedOut = true }
+        var refusal = abemaBootstrapFeedFailure(input: input).map { FeedRefusal($0) } ?? FeedRefusal(fallback)
         guard !Task.isCancelled else { return refusal }
-        if let metadata { log(Self.line(metadata)) }
+        if let metadata { log(Self.line(metadata, kind: kind)) }
         // A phase alone is for the device's log, as on Android.
         let failure = metadata?.failure ?? "NONE"
         if failure != "NONE" || input.timedOut {
@@ -193,14 +199,14 @@ private struct AbemaPreparation: Sendable {
     }
 
     /// Where the preparation stood, with its last request's HTTP status.
-    private static func line(_ metadata: Metadata) -> String {
+    private static func line(_ metadata: Metadata, kind: String) -> String {
         func number(_ key: DiagnosticKey, _ value: Int64?) -> [DiagnosticField] {
             value.map { [DiagnosticField(key: key, value: .number(value: $0))] } ?? []
         }
         return diagnosticLine(
             tag: .abemaPlayback,
             fields: [
-                DiagnosticField(key: .kind, value: .name(value: "REPLAY")),
+                DiagnosticField(key: .kind, value: .name(value: kind)),
                 DiagnosticField(key: .phase, value: .name(value: metadata.phase)),
             ] + number(.modules, metadata.modules) + number(.lastModule, metadata.lastModule)
                 + number(.http, Int64(metadata.http)) + [DiagnosticField(key: .failure, value: .name(value: metadata.failure))])

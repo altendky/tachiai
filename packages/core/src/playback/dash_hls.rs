@@ -24,7 +24,7 @@
 use std::collections::BTreeSet;
 
 use super::hls_gateway::hls_replace_references;
-use super::live_gateway::{LiveGatewaySegment, fnv1a};
+use super::live_gateway::{LiveGatewaySegment, fnv1a, timeline};
 use super::tuning::{native_player_tuning, quality_format_limits};
 use crate::export;
 use crate::feed::{
@@ -34,6 +34,7 @@ use crate::feed::{
 };
 use crate::provider::time::{epoch_ms_rfc3339, rfc3339_epoch_ms};
 use crate::provider::xml::{XmlEvent, XmlStop, read_xml};
+use crate::timing::HlsTimelineSample;
 use crate::{AbemaMediaUrlVerdict, abema_declared_media_verdict};
 
 const MPD_NAMESPACE: &str = "urn:mpeg:dash:schema:mpd:2011";
@@ -218,12 +219,16 @@ pub enum DashHlsPlanOutcome {
 /// One representation's media playlist for the player, with what each of
 /// its names stands for.
 #[export]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DashHlsMediaPlaylist {
     pub text: String,
     /// The initialization, then each listed segment: the gateway's name and
     /// the provider's URL, as [`super::live_gateway_listing`] names them.
     pub segments: Vec<LiveGatewaySegment>,
+    /// The newest listed segments, which tell whether a marked live timeline
+    /// goes on, read from `text` as [`super::live_gateway_listing`] reads a
+    /// picture's playlist. Never log them.
+    pub timeline: Vec<HlsTimelineSample>,
 }
 
 use DashHlsRefusal as Refusal;
@@ -1101,11 +1106,15 @@ fn seconds_text(us: i64) -> String {
 }
 
 /// The multivariant playlist of a plan: a variant for each video
-/// representation, with every sound representation as an alternative in one
-/// group, the first the default. `addresses` are the gateway's addresses of
-/// the representations' media playlists, in the plan's order. A variant's
-/// bandwidth adds the largest sound's, and its codecs each sound's. None
-/// unless there is one usable address for each representation
+/// representation, with the sound as alternatives in one group, the first
+/// the default. Sound representations of one language (or of none) are
+/// bitrate tiers of one sound, as a DASH player adapts between them, not
+/// choices for the viewer: only the one of the highest bandwidth is offered
+/// (the first of equals), so the player keeps one sound throughout.
+/// `addresses` are the gateway's addresses of the representations' media
+/// playlists, in the plan's order; those of the other tiers are left out. A
+/// variant's bandwidth adds the largest sound's, and its codecs each sound's.
+/// None unless there is one usable address for each representation
 /// ([`hls_replace_references`]) and a video representation.
 #[export]
 pub fn dash_hls_multivariant(plan: DashHlsPlan, addresses: Vec<String>) -> Option<String> {
@@ -1113,9 +1122,20 @@ pub fn dash_hls_multivariant(plan: DashHlsPlan, addresses: Vec<String>) -> Optio
     if addresses.len() != representations.len() {
         return None;
     }
-    let audio: Vec<usize> = (0..representations.len())
-        .filter(|at| representations[*at].kind == DashHlsKind::Audio)
-        .collect();
+    let mut audio: Vec<usize> = Vec::new();
+    for at in
+        (0..representations.len()).filter(|at| representations[*at].kind == DashHlsKind::Audio)
+    {
+        let sound = &representations[at];
+        match audio
+            .iter_mut()
+            .find(|kept| representations[**kept].language == sound.language)
+        {
+            Some(kept) if representations[*kept].bandwidth < sound.bandwidth => *kept = at,
+            Some(_) => {}
+            None => audio.push(at),
+        }
+    }
     let video: Vec<usize> = (0..representations.len())
         .filter(|at| representations[*at].kind == DashHlsKind::Video)
         .collect();
@@ -1255,7 +1275,11 @@ pub fn dash_hls_media_playlist(
         .map(|segment| format!("{base}{}", segment.name))
         .collect();
     let text = hls_replace_references(text, addresses)?;
-    Some(DashHlsMediaPlaylist { text, segments })
+    Some(DashHlsMediaPlaylist {
+        timeline: timeline(&text),
+        text,
+        segments,
+    })
 }
 
 #[cfg(test)]
@@ -1685,9 +1709,11 @@ mod tests {
         assert!(multivariant.contains(
             "#EXT-X-STREAM-INF:BANDWIDTH=3192000,CODECS=\"avc1.64001f,mp4a.40.2\",RESOLUTION=1920x1080,FRAME-RATE=29.970,AUDIO=\"audio\"\n"
         ));
+        // The three sounds are tiers of one: only the best is offered.
         assert!(multivariant.contains(
-            "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"ja\",LANGUAGE=\"ja\",DEFAULT=YES,AUTOSELECT=YES,CHANNELS=\"2\",URI="
+            "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"ja\",LANGUAGE=\"ja\",DEFAULT=YES,AUTOSELECT=YES,CHANNELS=\"2\",URI=\"http://127.0.0.1:8080/secret/p8.m3u8\"\n"
         ));
+        assert_eq!(multivariant.matches("#EXT-X-MEDIA:").count(), 1);
         let LiveGatewayPlaylist::Renditions {
             text,
             references,
@@ -1698,13 +1724,13 @@ mod tests {
             panic!("not renditions");
         };
         assert_eq!(text, multivariant);
-        assert_eq!(references.len(), 8);
+        assert_eq!(references.len(), 6);
         assert_eq!(
             roles
                 .iter()
                 .filter(|role| **role == LiveGatewayRole::Alternate)
                 .count(),
-            3
+            1
         );
         let media =
             dash_hls_media_playlist(plan.representations[0].clone(), 1, base.to_owned()).unwrap();
@@ -1714,6 +1740,13 @@ mod tests {
         assert!(!media.text.contains("ENDLIST"));
         assert_eq!(media.segments.len(), 11);
         assert_eq!(media.segments[1].name, "s1-1.mp4");
+        // Timed by its dates, as a picture's playlist is read.
+        let newest = media.timeline.last().unwrap();
+        assert_eq!(
+            (newest.sequence, newest.start_time_ms, newest.duration_ms),
+            (10, (first + 18) * 1000, 2000)
+        );
+        assert_eq!(media.timeline.len(), 8);
         let LiveGatewayPlaylist::Segments {
             text,
             references,

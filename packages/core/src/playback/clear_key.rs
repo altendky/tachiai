@@ -7,7 +7,8 @@
 //! a fresh native CDM. These rules read the challenge and the helper's answer
 //! in memory only. Nothing here keeps, logs or returns anything but closed
 //! metadata, except [`reveal_clear_key_license`], whose answer is the key
-//! material the same CDM receives.
+//! material the same CDM receives, and [`clear_key_license_key`], one key of
+//! it for a host that decrypts in memory itself (#1733).
 
 use crate::export;
 
@@ -408,6 +409,69 @@ pub fn reveal_clear_key_license(answer: String, request: String) -> Option<Strin
         .join(",");
     let licence = format!(r#"{{"keys":[{listed}],"type":"temporary"}}"#);
     (licence.len() <= MAX_RESPONSE).then_some(licence)
+}
+
+/// Why [`clear_key_license_key`] gives no key. Neither variant carries a
+/// value of its input.
+#[export(error)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ClearKeyKeyError {
+    /// The licence is not one [`reveal_clear_key_license`] writes, or the key
+    /// ID is not a UUID.
+    Malformed,
+    /// The licence has no key for the key ID.
+    NotLicensed,
+}
+
+/// The 16-byte key a licence from [`reveal_clear_key_license`] holds for a
+/// key ID (a `cenc:default_KID` UUID, either case), for a host whose player
+/// has no Clear Key CDM and that decrypts the media in memory itself
+/// (#1733). The key is for playback only: never log, keep or send it.
+#[export]
+pub fn clear_key_license_key(
+    licence: String,
+    kid_uuid: String,
+) -> Result<Vec<u8>, ClearKeyKeyError> {
+    let malformed = ClearKeyKeyError::Malformed;
+    let kid = uuid_kid(&kid_uuid).ok_or(malformed)?;
+    if licence.len() > MAX_RESPONSE {
+        return Err(malformed);
+    }
+    let value: serde_json::Value = serde_json::from_str(&licence).map_err(|_| malformed)?;
+    let keys = value
+        .as_object()
+        .and_then(|licence| licence.get("keys"))
+        .and_then(serde_json::Value::as_array)
+        .filter(|keys| (1..=MAX_KIDS).contains(&keys.len()))
+        .ok_or(malformed)?;
+    let keys = keys
+        .iter()
+        .map(answer_key)
+        .collect::<Option<Vec<_>>>()
+        .ok_or(malformed)?;
+    let (_, key) = keys
+        .iter()
+        .find(|(listed, _)| *listed == kid)
+        .ok_or(ClearKeyKeyError::NotLicensed)?;
+    key_bytes(key).ok_or(malformed)
+}
+
+/// An unpadded base64url key of 22 digits as its 16 bytes; the last digit's
+/// low bits, beyond the key, are not read.
+fn key_bytes(text: &str) -> Option<Vec<u8>> {
+    let mut bits = 0u32;
+    let mut held = 0;
+    let mut out = Vec::with_capacity(16);
+    for byte in text.bytes() {
+        bits = bits << 6 | base64_digit(byte, BASE64_URL)?;
+        held += 6;
+        if held >= 8 {
+            held -= 8;
+            out.push(u8::try_from(bits >> held).ok()?);
+            bits &= (1 << held) - 1;
+        }
+    }
+    (out.len() == 16).then_some(out)
 }
 
 #[cfg(test)]

@@ -299,6 +299,65 @@ What is retained:
   not stored, cached, counted or logged, and nothing is derived from it. Every
   other scheme, FairPlay among them, ends the feed.
 
+  ABEMA's live channels are DASH with `cenc` Clear Key protection, which
+  AVPlayer plays neither of. The gateway serves them as HLS and decrypts their
+  segments in memory ([#1733](https://github.com/altendky/tachiai/issues/1733));
+  see [ABEMA live channels on iPhone](#abema-live-channels-on-iphone--2026-12-15).
+  None of a live channel is recorded for rewinding.
+
+## ABEMA live channels on iPhone — 2026-12-15
+
+On 2026-12-15 the user approved how the iPhone app plays ABEMA's live channels
+([#1733](https://github.com/altendky/tachiai/issues/1733)), as Android does:
+ABEMA's own unchanged selector and license code run in the app's ABEMA page,
+and the app decrypts the stream in memory only, so that AVPlayer can play it.
+
+- **Preparation.** A fresh guest's page, with the verified runtime-only public
+  bundles and `native-bootstrap.js` from Android, asks ABEMA's selector for the
+  channel's DASH stream. The core admits the chosen manifest
+  (`abema_bootstrap_channel_source`) and reads its key IDs
+  (`abema_request_initialization`). The app builds the standard Clear Key
+  request for them (`clear_key_challenge`), and ABEMA's own helper sends it
+  with `ct=channel` to the license URL the core writes
+  (`abema_license_url`), within the page's own policy. The core normalizes the
+  answer (`reveal_clear_key_license`) and takes the 16-byte key of each key ID
+  from it (`clear_key_license_key`). The page then closes. The app copies no
+  helper algorithm and asks for no other licence.
+- **Decryption.** The in-app gateway
+  ([above](#live-rewind-buffer--2026-11-21)) reads the manifest on ABEMA's
+  route, through the route's proxies, and refreshes it when the core's plan says
+  (`dash_hls_plan`). Each refresh must keep the licensed key IDs
+  (`abema_manifest_transition`, Android's `AbemaManifestTransitionPolicy`). The
+  core writes the HLS playlists the player gets (`dash_hls_multivariant`,
+  `dash_hls_media_playlist`). Initializations and segments are asked for only
+  as the manifest declares them on its own host (`abema_declared_media_verdict`).
+  Each initialization's protection is removed in memory (`cenc_init_segment_clear`)
+  and each media segment is decrypted in memory (`cenc_media_segment_decrypt`)
+  before it is handed to AVPlayer on 127.0.0.1.
+- **One licence a stream.** A stream has one key ID, licensed once. A refresh
+  that names another key ID, or an initialization whose key is not licensed,
+  ends the feed with the existing failure the core gives it
+  (`dash_hls_init_key`, `live_gateway_feed_failure`), as on Android. There is
+  no renewal and no second licence request.
+
+Limits:
+
+- The key, the licence and the decrypted media are kept in memory only while
+  the feed plays and are dropped when its gateway closes. They are never
+  written to disk, cached between feeds, logged, counted, exported, shared or
+  sent anywhere, and nothing is derived from the key. No decrypted segment is
+  kept for rewinding.
+- Only ABEMA's live channels. Episodes keep their AES-128 HLS above; broadcast
+  slots do not play yet. Every other protection scheme, FairPlay among them,
+  ends the feed.
+- The Debug build may write why a channel's gateway ended its feed, in the
+  log category `abema` as `TachiaiCachedAbema LIVE_GATEWAY` with a closed event
+  (`MANIFEST_REFUSED`, `MANIFEST_FAILED`, `PLAN_REFUSED`, `PLAN_UNSERVED`,
+  `PLAYLIST_UNSERVED`, `INIT_REFUSED`, `SEGMENT_REFUSED`) and the core's
+  failure name, at most with an HTTP status. Never an address, key ID, key,
+  token or media. A Release build does not write them, which
+  `scripts/tests/ios-release-isolation.test.py` checks.
+
 ## Failure journal writer — #757
 
 Failure reports now reach the failure journal through one writer per process

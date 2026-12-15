@@ -502,8 +502,8 @@ DASH, so the app names the replay streams it plays when it starts the script
 that out and plays DASH with Clear Key. ABEMA's own code chooses among those,
 and any other choice ends the preparation. The page never asks for a license:
 AVPlayer asks for the key the playlist names, through the gateway, which
-admits every address of an episode on its playlist's own host
-(`abema_hls_request_verdict`).
+admits every address of an episode on its playlist's own host, and a key also
+on ABEMA's license server (`abema_hls_request_verdict`).
 
 It keeps Android's three [journals](failure-diagnostics.md) with the core's
 records, text and limits, in app-private storage that is not backed up, and

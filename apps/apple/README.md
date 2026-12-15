@@ -211,9 +211,9 @@ key are refused.
 
 An ABEMA episode is played through a gateway too. Its AES-128 keys only pass
 through memory (`HlsKeys`). ABEMA's own code chooses an episode's stream, only
-among those AVPlayer plays; any other choice ends the preparation. Its playlists,
-segments and keys must all be on the host of the chosen playlist
-(`abema_hls_request_verdict`).
+among those AVPlayer plays; any other choice ends the preparation. Its playlists
+and segments must all be on the host of the chosen playlist, and its keys there
+or on ABEMA's license server (`abema_hls_request_verdict`).
 
 The marks of a saved offset keep what tells whether a later viewer plays the same
 media, as on Android: a replay's length, or the newest segments of a live

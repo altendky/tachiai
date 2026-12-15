@@ -228,7 +228,7 @@ final class DashGatewayTests: XCTestCase {
         _ = try? await get(entry)
         try await eventually("the end of the feed", within: 5) { gateway.failure != nil }
         XCTAssertEqual(gateway.failure?.reason, .mediaBlocked)
-        XCTAssertEqual(notes.all, ["PLAN_REFUSED notAdmitted"])
+        XCTAssertEqual(notes.all, ["PLAN_REFUSED notAdmitted notAdmitted"])
     }
 
     func testTheKeyIsNeverWritten() async throws {

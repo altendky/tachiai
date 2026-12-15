@@ -321,12 +321,19 @@ TachiaiCachedAbema TAG_REFUSED EXT-X-BYTERANGE
 a tag whose name does not look like one. Each line is written once each time an
 episode's feed starts.
 
-When a live channel's gateway ends its feed, a Debug build writes why, as
-names and at most an HTTP status:
+When a live channel's preparation (`LIVE_SOURCE`), playback (`LIVE_PLAYBACK`)
+or gateway (`LIVE_GATEWAY`) refuses it, a Debug build writes why, as names
+and at most an HTTP status. A refused plan names the core's refusal and the
+rule behind it (`DashHlsRule`):
 
 ```text
+TachiaiCachedAbema LIVE_SOURCE PLAN_REFUSED unsupported mimeType
+TachiaiCachedAbema LIVE_SOURCE INIT_REFUSED noDefaultId
+TachiaiCachedAbema LIVE_SOURCE MANIFEST_HTTP 403
+TachiaiCachedAbema LIVE_SOURCE LICENSE_ENDED failed
+TachiaiCachedAbema LIVE_PLAYBACK NO_REFRESHES
 TachiaiCachedAbema LIVE_GATEWAY MANIFEST_REFUSED
-TachiaiCachedAbema LIVE_GATEWAY PLAN_REFUSED notAdmitted
+TachiaiCachedAbema LIVE_GATEWAY PLAN_REFUSED notAdmitted notAdmitted
 TachiaiCachedAbema LIVE_GATEWAY INIT_REFUSED encrypted
 TachiaiCachedAbema LIVE_GATEWAY MANIFEST_FAILED answered(httpStatus: 403)
 ```

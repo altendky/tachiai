@@ -39,7 +39,13 @@ public actor AbemaPlayback {
     /// The preparation, the playlists, the segments and the key all use the
     /// provider's route until the feed is closed.
     public func media(for stream: ChosenStream) async throws(FeedRefusal) -> FeedMedia {
-        if case .abemaChannel = stream.feed.playback, let channels { return try await channel(stream, channels) }
+        if case .abemaChannel = stream.feed.playback {
+            guard let channels else {
+                Self.playbackNotes("NO_CHANNELS")
+                throw FeedRefusal(.unsupportedMedia)
+            }
+            return try await channel(stream, channels)
+        }
         // ABEMA's broadcasts do not play here yet (#1646).
         guard case .abemaEpisode = stream.feed.playback else { throw FeedRefusal(.unsupportedMedia) }
         let episode = stream.feed.resource.identity
@@ -73,23 +79,36 @@ public actor AbemaPlayback {
             stream.instance, service: .abema,
             prepare: { path async throws(FeedRefusal) in
                 let source = try await channels.source(channel, through: path)
-                guard let address = URL(string: source.manifest) else { throw FeedRefusal(.preparationFailed) }
+                guard let address = URL(string: source.manifest) else {
+                    Self.playbackNotes("NO_ADDRESS")
+                    throw FeedRefusal(.preparationFailed)
+                }
                 handoff.put(source)
                 return FeedMedia(address: address, kind: .live)
             },
             serve: { media, path async throws(FeedRefusal) in
-                guard let source = handoff.take() else { throw FeedRefusal(.preparationFailed) }
+                guard let source = handoff.take() else {
+                    Self.playbackNotes("NO_SOURCE")
+                    throw FeedRefusal(.preparationFailed)
+                }
                 // A closed route has no proxies; its feed is not served.
-                guard let proxies = try? path.proxies() else { throw ProviderRoutes.refusal(.abema, nil) }
+                guard let proxies = try? path.proxies() else {
+                    Self.playbackNotes("NO_PROXIES")
+                    throw ProviderRoutes.refusal(.abema, nil)
+                }
                 // The licence covers these key IDs: a refresh that names others
                 // is refused, as on Android.
-                guard let refreshes = AbemaManifestRefreshes(source.keyIds) else { throw FeedRefusal(.unsupportedMedia) }
+                guard let refreshes = AbemaManifestRefreshes(source.keyIds) else {
+                    Self.playbackNotes("NO_REFRESHES")
+                    throw FeedRefusal(.unsupportedMedia)
+                }
                 let manifest = source.manifest
                 let gateway = LiveGateway(
                     dash: DashFeed(manifest: media.address, admission: .abema, keys: source.keys, accepts: refreshes.accepts),
-                    configure: { $0.proxyConfigurations = proxies }, notes: Self.notes
+                    configure: { $0.proxyConfigurations = proxies }, notes: Self.gatewayNotes
                 ) { Self.allows($0, $1, ofManifest: manifest) }
                 guard let local = try? await gateway.start() else {
+                    Self.playbackNotes("NO_START")
                     gateway.close()
                     throw FeedRefusal(.playerFailed)
                 }
@@ -107,15 +126,38 @@ public actor AbemaPlayback {
         }
     }
 
-    /// Told why a channel's feed failed, as names. Only a Debug build writes
-    /// them (#1733).
-    private static var notes: @Sendable (String) -> Void {
+    /// Told, as names, why a live channel's gateway, preparation or playback
+    /// refused it: closed names and at most an HTTP status, never an address,
+    /// key ID, key, token or media. Only a Debug build writes them (#1733).
+    static var gatewayNotes: @Sendable (String) -> Void {
         #if DEBUG
-        return { AbemaLog.write(diagnosticEventLine(tag: .abemaPlayback, event: "LIVE_GATEWAY", fields: []) + " \($0)") }
+        return note("LIVE_GATEWAY")
         #else
         return { _ in }
         #endif
     }
+
+    static var sourceNotes: @Sendable (String) -> Void {
+        #if DEBUG
+        return note("LIVE_SOURCE")
+        #else
+        return { _ in }
+        #endif
+    }
+
+    private static var playbackNotes: @Sendable (String) -> Void {
+        #if DEBUG
+        return note("LIVE_PLAYBACK")
+        #else
+        return { _ in }
+        #endif
+    }
+
+    #if DEBUG
+    private static func note(_ event: String) -> @Sendable (String) -> Void {
+        { AbemaLog.write(diagnosticEventLine(tag: .abemaPlayback, event: event, fields: []) + " \($0)") }
+    }
+    #endif
 
     /// Whether the gateway may ask for `address`, for an episode with this
     /// playlist.

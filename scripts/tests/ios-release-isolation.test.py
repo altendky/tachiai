@@ -19,7 +19,7 @@ PROJECT = APPLE / "Tachiai.xcodeproj/project.pbxproj"
 HOST = APPLE / "TachiaiHost/Sources/TachiaiHost"
 # The core's functions that name them, what logs them and the lines' names.
 MARKS = re.compile(
-    r"(?i)hls_?key_?hosts|hls_?unused_?tags|AbemaPlaylistNotes|KEY_HOST|TAG_LEFT_OUT|TAG_REFUSED|LIVE_GATEWAY")
+    r"(?i)hls_?key_?hosts|hls_?unused_?tags|AbemaPlaylistNotes|KEY_HOST|TAG_LEFT_OUT|TAG_REFUSED|LIVE_GATEWAY|LIVE_SOURCE|LIVE_PLAYBACK")
 SOURCES = {".swift", ".kt", ".kts", ".java", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".go", ".rs", ".html"}
 SKIPPED = {"build", ".build", "node_modules", "dist", "dist-electron", "target", ".gradle"}
 

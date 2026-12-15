@@ -15,8 +15,14 @@ final class AbemaLiveChannelsTests: XCTestCase {
         + #""playback":{"dash":"https://\#(DashFixture.host)/channel/abema-news/1080/playlist.mpd"},"status":{"drm":false}}]}"#
     private static let nowS: Int64 = 1_800_000_000
 
+    /// What the preparation noted, as names.
+    private let notes = Lines()
+
     private func channels(_ page: FakeChannelPage, _ manifest: FakeManifest, clock: FakeClock = FakeClock()) -> AbemaLiveChannels {
-        AbemaLiveChannels(helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, connection: manifest, clock: clock.clock)
+        var channels = AbemaLiveChannels(
+            helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, connection: manifest, clock: clock.clock)
+        channels.notes = notes.add
+        return channels
     }
 
     private func refusal(_ page: FakeChannelPage, _ manifest: FakeManifest) async -> FeedFailure? {
@@ -39,6 +45,7 @@ final class AbemaLiveChannelsTests: XCTestCase {
         XCTAssertEqual(source.keys, [DashFixture.keyId: DashFixture.key])
         XCTAssertFalse("\(source)".contains(canaryToken))
         XCTAssertFalse("\(source)".contains("CANARY"))
+        XCTAssertTrue(notes.all.isEmpty, "\(notes.all)")
         let ended = await page.ended
         XCTAssertEqual(ended, 1)
         let asked = await manifest.asked
@@ -64,6 +71,8 @@ final class AbemaLiveChannelsTests: XCTestCase {
         let page = FakeChannelPage(list: Self.list, selected: Self.selected)
         let failure = await refusal(page, Self.manifest(keyId: nil))
         XCTAssertEqual(failure?.reason, .channelNotAiring)
+        XCTAssertEqual(notes.all.count, 1)
+        XCTAssertTrue(notes.all.first?.hasPrefix("INIT_REFUSED ") == true, notes.all.first ?? "")
         let asked = await page.asked
         XCTAssertFalse(asked.contains("begin"))
     }
@@ -73,6 +82,7 @@ final class AbemaLiveChannelsTests: XCTestCase {
         let failure = await refusal(page, FakeManifest("", status: 403))
         XCTAssertEqual(failure?.reason, .httpRejected)
         XCTAssertEqual(failure?.httpStatus, 403)
+        XCTAssertEqual(notes.all, ["MANIFEST_HTTP 403"])
     }
 
     /// The gateway could not serve it, so no key is asked for.
@@ -82,6 +92,8 @@ final class AbemaLiveChannelsTests: XCTestCase {
             of: "type=\"dynamic\"", with: "type=\"static\"")
         let failure = await refusal(page, FakeManifest(document))
         XCTAssertEqual(failure?.reason, .unsupportedMedia)
+        // The core names its rule, and nothing of the manifest.
+        XCTAssertEqual(notes.all, ["PLAN_REFUSED static type"])
         let asked = await page.asked
         XCTAssertFalse(asked.contains("begin"))
     }
@@ -96,6 +108,7 @@ final class AbemaLiveChannelsTests: XCTestCase {
             let manifest = Self.manifest()
             let failure = await refusal(page, manifest)
             XCTAssertEqual(failure?.reason, .preparationFailed)
+            XCTAssertEqual(notes.all.last, "SOURCE_REFUSED")
             let asked = await manifest.asked
             XCTAssertTrue(asked.isEmpty)
         }
@@ -124,6 +137,7 @@ final class AbemaLiveChannelsTests: XCTestCase {
         let page = FakeChannelPage(list: Self.list, selected: Self.selected, licence: .otherKey)
         let failure = await refusal(page, Self.manifest())
         XCTAssertEqual(failure?.reason, .licenseFailed)
+        XCTAssertEqual(notes.all, ["LICENSE_UNREAD"])
     }
 
     func testALicenceThatNeverComesEndsAtTheDeadline() async throws {

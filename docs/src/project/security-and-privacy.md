@@ -350,12 +350,13 @@ Limits:
 - Only ABEMA's live channels. Episodes keep their AES-128 HLS above; broadcast
   slots do not play yet. Every other protection scheme, FairPlay among them,
   ends the feed.
-- The Debug build may write why a channel's gateway ended its feed, in the
-  log category `abema` as `TachiaiCachedAbema LIVE_GATEWAY` with a closed event
-  (`MANIFEST_REFUSED`, `MANIFEST_FAILED`, `PLAN_REFUSED`, `PLAN_UNSERVED`,
-  `PLAYLIST_UNSERVED`, `INIT_REFUSED`, `SEGMENT_REFUSED`) and the core's
-  failure name, at most with an HTTP status. Never an address, key ID, key,
-  token or media. A Release build does not write them, which
+- The Debug build may write why a channel's preparation, playback or gateway
+  refused it, in the log category `abema`, as `TachiaiCachedAbema` with
+  `LIVE_SOURCE`, `LIVE_PLAYBACK` or `LIVE_GATEWAY`, a closed event (such as
+  `PLAN_REFUSED`, `INIT_REFUSED`, `MANIFEST_HTTP`, `LICENSE_UNREAD`) and the
+  core's closed names for it (such as a plan's refusal and its `DashHlsRule`),
+  at most with an HTTP status. Never an address, key ID, key, token or media.
+  A Release build does not write them, which
   `scripts/tests/ios-release-isolation.test.py` checks.
 
 ## Failure journal writer — #757

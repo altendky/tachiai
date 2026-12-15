@@ -697,9 +697,9 @@ public final class LiveGateway: @unchecked Sendable {
             dash.waiting = []
             for (number, answer) in waiting { serve(dash, playlist: number, answer) }
             refresh(after: plan.refreshAfterMs, of: dash)
-        case .refused(let refusal):
+        case .refused(let refusal, let rule):
             if let failure = dashHlsRefusalFailure(refusal: refusal) {
-                note("PLAN_REFUSED", "\(refusal)")
+                note("PLAN_REFUSED", "\(refusal) \(rule)")
                 return end(liveGatewayFeedFailure(request: .playlist, failure: failure, live: true))
             }
             // A stale manifest: the last plan is served on.

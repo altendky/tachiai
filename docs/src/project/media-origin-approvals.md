@@ -150,6 +150,16 @@ initializations and segments only without a query on that host
 route, with no redirect. No other host, path or method is admitted, and the
 gateway asks for no key: the key comes from the one licence the page received.
 
+Its broadcast slots ([#1747](https://github.com/altendky/tachiai/issues/1747))
+add no host: as the desktop's ([above](#desktop-guest-live-channels-and-broadcasts)),
+the page asks for the fixed public region page, the reviewed `/region` CDN
+check only when the region requires it, and the exact slot on
+`api.p-c3-e.abema-tv.com`, each admitted by the core
+(`abema_bootstrap_request_allowed`). A finished slot's catch-up MPD that ABEMA's
+selector chose, and the files it declares on its own host, are in the same
+`*-abematv.akamaized.net` family, and its licence goes to the same ClearKey
+endpoint with `ct=slot`. The gateway admits them as for a channel.
+
 ### Memory-only ABEMA device-authorization challenge
 
 The explicit guest diagnostic's device-authorization operation uses the existing

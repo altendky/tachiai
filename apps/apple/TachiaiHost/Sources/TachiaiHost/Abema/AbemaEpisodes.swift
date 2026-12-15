@@ -168,9 +168,11 @@ extension AbemaPageReader {
         let lastModule: Int64?
         let http: Int32
         let failure: String
+        /// A slot's start, in epoch seconds, when it has not begun (#1747).
+        let startAt: Int64?
     }
 
-    /// Why a preparation of this `kind` (`REPLAY`, `LIVE`) ended, as the core
+    /// Why a preparation of this `kind` (`REPLAY`, `LIVE`, `SLOT`) ended, as the core
     /// reads the page's report; `fallback` when the report gives no reason.
     /// The page is first told what the core refused, as on Android.
     func refusal(
@@ -183,7 +185,8 @@ extension AbemaPageReader {
         let metadata: Metadata? = try? await answer(.metadata)
         var input =
             metadata.map {
-                abemaHelperFailureInput(phase: $0.phase, httpStatus: $0.http, failure: $0.failure, startAtEpochSeconds: nil)
+                abemaHelperFailureInput(
+                    phase: $0.phase, httpStatus: $0.http, failure: $0.failure, startAtEpochSeconds: $0.startAt)
             }
             ?? AbemaBootstrapFailureInput(timedOut: false, cancelled: false, request: nil, refusal: nil, scheduledStartEpochMs: nil)
         if error is Late { input.timedOut = true }

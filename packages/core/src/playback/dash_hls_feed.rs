@@ -25,7 +25,7 @@ pub fn dash_hls_refusal_failure(refusal: DashHlsRefusal) -> Option<LiveGatewayFa
         R::NotAdmitted => Some(LiveGatewayFailure::NotAdmitted),
         R::Limit
         | R::Malformed
-        | R::Static
+        | R::UnknownType
         | R::Periods
         | R::Unsupported
         | R::Template

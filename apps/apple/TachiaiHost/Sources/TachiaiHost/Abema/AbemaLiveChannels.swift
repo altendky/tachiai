@@ -1,15 +1,29 @@
 import Foundation
 import TachiaiCore
 
-/// What a prepared live channel plays (#1733): its DASH manifest, whose
-/// address carries a signed token, and the keys of its one licence. They stay
-/// in memory: nothing of them is printed, logged, saved or sent anywhere.
+/// What a prepared live channel or broadcast slot plays (#1733, #1747): its
+/// DASH manifest, whose address carries a signed token, and the keys of its
+/// one licence. They stay in memory: nothing of them is printed, logged,
+/// saved or sent anywhere.
 struct AbemaChannelSource: Sendable, Redacted {
     let manifest: String
     /// The manifest's key IDs, lowercase UUIDs, which the licence covers.
     let keyIds: [String]
     /// The 16-byte key of each key ID.
     let keys: [String: Data]
+    /// A slot's catch-up, a whole broadcast played as a replay; nil for a
+    /// live channel, an airing slot's included.
+    var catchUp: AbemaCatchUp? = nil
+}
+
+/// A broadcast's catch-up (#1747): until when it is free, and where its seek
+/// previews are, if it names them.
+struct AbemaCatchUp: Sendable, Equatable {
+    let expiresAtMs: Int64
+    let timeline: String?
+    /// Its manifest is a whole presentation, played as a replay; else it
+    /// plays as live.
+    let ended: Bool
 }
 
 /// Prepares a live channel for AVPlayer as a guest, in a page of its own that
@@ -36,12 +50,36 @@ struct AbemaLiveChannels: Sendable {
     /// Every request goes on `path`.
     func source(_ channel: String, through path: RoutePath) async throws(FeedRefusal) -> AbemaChannelSource {
         let run = AbemaBootstrapRun(episodeId: nil, channelId: channel, slotIdentity: nil, modern: false, continuous: false)
-        // The policy is the core's for a valid channel only.
+        return try await prepare(run, channel: channel, slot: nil, through: path) { helper.channelStart(nonce: $0, channel: channel) }
+    }
+
+    /// A guest's broadcast slot, `channel/slot` (#1747), by the slot steps of
+    /// Android's driver: ABEMA's region checks and the slot's answer, which
+    /// the core reads. A slot still on air plays its live channel; a finished
+    /// one its catch-up, whose licence names the slot. A guest has neither
+    /// Premium nor Chase. Every request goes on `path`.
+    func source(slot identity: String, through path: RoutePath) async throws(FeedRefusal) -> AbemaChannelSource {
+        let parts = identity.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 2 else {
+            notes("NOT_SLOT")
+            throw FeedRefusal(.preparationFailed)
+        }
+        // Continuous, as Android's picker plays a slot: on air, its channel.
+        let run = AbemaBootstrapRun(episodeId: nil, channelId: nil, slotIdentity: identity, modern: false, continuous: true)
+        return try await prepare(run, channel: parts[0], slot: parts[1], through: path) {
+            helper.slotStart(nonce: $0, slot: identity)
+        }
+    }
+
+    private func prepare(
+        _ run: AbemaBootstrapRun, channel: String, slot: String?, through path: RoutePath, start: (String) -> String
+    ) async throws(FeedRefusal) -> AbemaChannelSource {
+        // The policy is the core's for a valid channel or slot only.
         guard let policy = abemaBootstrapCsp(run: run).flatMap({ abemaInjectedScriptsCsp(policy: $0) }),
             let guest = abemaRequestUrl(request: .guest),
             abemaBootstrapRequestAllowed(url: guest, mainFrame: false, method: "POST", run: run)
         else {
-            notes("NOT_CHANNEL")
+            notes(slot == nil ? "NOT_CHANNEL" : "NOT_SLOT")
             throw FeedRefusal(.preparationFailed)
         }
         let deadline = clock.monotonicMs() + abemaPreparationLimits().readinessMs
@@ -51,10 +89,10 @@ struct AbemaLiveChannels: Sendable {
                 AbemaPageContents(
                     address: abemaBootstrapPageUrl(), policy: policy,
                     scripts: helper.playbackScripts(try await code.code(through: path)),
-                    start: helper.channelStart(nonce: nonce, channel: channel), name: "__tachiaiNative_\(nonce)"),
+                    start: start(nonce), name: "__tachiaiNative_\(nonce)"),
                 through: path)
             let preparation = AbemaChannelPreparation(
-                page: AbemaPageReader(page: page, clock: clock, deadline: deadline), run: run, channel: channel,
+                page: AbemaPageReader(page: page, clock: clock, deadline: deadline), run: run, channel: channel, slot: slot,
                 connection: connection, path: path, log: log, notes: notes)
             let ended: Result<AbemaChannelSource, any Error>
             do {
@@ -90,9 +128,16 @@ private struct AbemaChannelPreparation: Sendable {
     /// The licence exchange did not give the key; the page may say why.
     struct LicenceFailed: Error {}
 
+    /// The slot has not begun; it begins at `startAt`, in epoch seconds.
+    struct NotStarted: Error {
+        let startAt: Int64
+    }
+
     let page: AbemaPageReader
     let run: AbemaBootstrapRun
     let channel: String
+    /// The broadcast slot of `channel` it prepares, if it is one.
+    let slot: String?
     let connection: any AbemaConnecting
     let path: RoutePath
     let log: @Sendable (String) -> Void
@@ -118,7 +163,12 @@ private struct AbemaChannelPreparation: Sendable {
                 abemaRequestUrl(request: .mediaToken(language: locale.language, timeZone: locale.timeZone)), .mediaToken
             ) { .token(url: $0, maximum: $1) })
         guard try await page.call(.mediaToken(token, version: abemaAppVersion())) == "ACCEPTED" else { throw AbemaPageReader.Stopped() }
+        if let slot { return try await slotSource(slot, token: token) }
+        return try await channelSource(token: token)
+    }
 
+    /// A live channel, or an airing slot's.
+    private func channelSource(token: String) async throws -> AbemaChannelSource {
         // ABEMA's selector chooses among the channel's playlists, as on Android.
         let list = try await text(abemaRequestUrl(request: .channels), .channels) { .channels(url: $0, maximum: $1) }
         let chosen = try abemaBootstrapChannel(bodyText: list, channelId: channel, configured: true, open: true)
@@ -129,7 +179,65 @@ private struct AbemaChannelPreparation: Sendable {
             notes("SOURCE_REFUSED")
             throw AbemaPageReader.Unusable()
         }
-        guard let license = abemaLicenseUrl(content: .channel(channelId: channel), mediaToken: token),
+        try await license(.channel(channelId: channel), token: token)
+        let read = try await keyIds(source.uri, channel: true)
+        return AbemaChannelSource(manifest: source.uri, keyIds: read.keyIds, keys: try await keys(read.keyIds))
+    }
+
+    /// A broadcast slot, after ABEMA's region checks, as the core reads its
+    /// answer for a guest (#1747).
+    private func slotSource(_ slot: String, token: String) async throws -> AbemaChannelSource {
+        try await region()
+        let answer = try await text(abemaRequestUrl(request: .slot(slotId: slot)), .slot) { .slot(url: $0, maximum: $1) }
+        let plan = try abemaBootstrapSlot(
+            bodyText: answer, channelId: channel, slotId: slot, continuous: run.continuous, account: nil, nowMs: page.clock.wallMs())
+        switch plan {
+        case .notStarted(let startMs):
+            throw NotStarted(startAt: startMs / 1000)
+        case .linear:
+            // A guest's page has no modern context.
+            guard try await page.call(.linear) == "LEGACY" else { throw AbemaPageReader.Stopped() }
+            return try await channelSource(token: token)
+        case .catchUp(let playlists, let expiresAtMs, let timeline):
+            guard
+                let raw = try await page.call(
+                    .slotSource(playlists: playlists, chase: false, expiresAtMs: expiresAtMs, timeline: timeline)),
+                let source = try? JSONDecoder().decode(Source.self, from: Data(raw.utf8)),
+                abemaBootstrapSlotSource(url: source.uri, slotId: slot, mediaToken: token)
+            else {
+                notes("SOURCE_REFUSED")
+                throw AbemaPageReader.Unusable()
+            }
+            try await license(.slot(slotId: slot), token: token)
+            let read = try await keyIds(source.uri, channel: false)
+            return AbemaChannelSource(
+                manifest: source.uri, keyIds: read.keyIds, keys: try await keys(read.keyIds),
+                catchUp: AbemaCatchUp(expiresAtMs: expiresAtMs, timeline: timeline, ended: read.ended))
+        case .chase:
+            // Only an account's Chase authority plays it.
+            notes("CHASE")
+            throw AbemaPageReader.Unusable()
+        }
+    }
+
+    /// The public region page, and its CDN check when it asks for one.
+    private func region() async throws {
+        let body = try await text(abemaRequestUrl(request: .regionPage), .regionPage) { .region(url: $0, maximum: $1) }
+        let region = try abemaBootstrapRegion(pageText: body)
+        guard region.status else { return }
+        guard abemaBootstrapRequestAllowed(url: region.cdnUrl, mainFrame: false, method: "GET", run: run) else {
+            throw AbemaPageReader.Unusable()
+        }
+        // Only its arrival counts: the page keeps none of it.
+        let maximum = Int(abemaResponseBytes(operation: .regionCheck) ?? 0)
+        guard try await page.text(.regionCheck(url: region.cdnUrl, maximum: maximum), maximum: 0) != nil else {
+            throw AbemaPageReader.Unusable()
+        }
+    }
+
+    /// The licence's address, which ABEMA's helper is given, for `content`.
+    private func license(_ content: AbemaLicenseContent, token: String) async throws {
+        guard let license = abemaLicenseUrl(content: content, mediaToken: token),
             abemaBootstrapRequestAllowed(url: license, mainFrame: false, method: "POST", run: run),
             let configured = try await page.call(.license(license)),
             (try? JSONDecoder().decode(Source.self, from: Data(configured.utf8)))?.uri == license,
@@ -138,14 +246,12 @@ private struct AbemaChannelPreparation: Sendable {
             notes("LICENSE_NOT_READY")
             throw AbemaPageReader.Unusable()
         }
-
-        let keyIds = try await keyIds(source.uri)
-        return AbemaChannelSource(manifest: source.uri, keyIds: keyIds, keys: try await keys(keyIds))
     }
 
     /// The key IDs of the chosen manifest, once it is one the gateway can
-    /// serve, as Android reads its first manifest.
-    private func keyIds(_ manifest: String) async throws -> [String] {
+    /// serve, as Android reads its first manifest, and whether it is a whole
+    /// presentation. A channel's is live.
+    private func keyIds(_ manifest: String, channel: Bool) async throws -> (keyIds: [String], ended: Bool) {
         let limits = abemaRequestLimits()
         let answer: AbemaPublicAnswer
         do {
@@ -166,8 +272,9 @@ private struct AbemaChannelPreparation: Sendable {
         guard let document = String(data: body, encoding: .utf8) else { throw refused("NOT_UTF8", .unsupportedMedia) }
         let initialization = abemaRequestInitialization(document: document)
         guard initialization.reason == .accepted else {
-            // Only an unprotected start is worded otherwise, as on Android.
-            let notAiring = abemaChannelNotAiring(document: document)
+            // Only a channel's unprotected start is worded otherwise, as on
+            // Android.
+            let notAiring = channel && abemaChannelNotAiring(document: document)
             throw refused("INIT_REFUSED", notAiring ? .channelNotAiring : .unsupportedMedia, name: "\(initialization.reason)")
         }
         let planned = dashHlsPlan(
@@ -175,7 +282,10 @@ private struct AbemaChannelPreparation: Sendable {
                 document: document, manifestUrl: manifest, fetchedAtMs: page.clock.wallMs(), admission: .abema,
                 state: DashHlsState(tracks: []), cached: []))
         if case .refused(let refusal, let rule) = planned { throw refused("PLAN_REFUSED", .unsupportedMedia, name: "\(refusal) \(rule)") }
-        return initialization.kids
+        guard case .planned(let plan) = planned, !(channel && plan.ended) else {
+            throw refused("PLAN_REFUSED", .unsupportedMedia, name: "ended")
+        }
+        return (initialization.kids, plan.ended)
     }
 
     /// The standard Clear Key request for the key IDs, which ABEMA's helper
@@ -233,6 +343,12 @@ private struct AbemaChannelPreparation: Sendable {
     /// reads in the page's report.
     func refusal(_ error: any Error) async -> FeedRefusal {
         if let refused = error as? FeedRefusal { return refused }
-        return await page.refusal(error, kind: "LIVE", fallback: error is LicenceFailed ? .licenseFailed : .preparationFailed, log: log)
+        // The page words a slot that has not begun with its start.
+        if let early = error as? NotStarted {
+            _ = try? await page.call(.refuse(phase: "SLOT_NOT_STARTED", failure: "UNKNOWN", startAt: early.startAt))
+        }
+        return await page.refusal(
+            error, kind: slot == nil ? "LIVE" : "SLOT", fallback: error is LicenceFailed ? .licenseFailed : .preparationFailed,
+            log: log)
     }
 }

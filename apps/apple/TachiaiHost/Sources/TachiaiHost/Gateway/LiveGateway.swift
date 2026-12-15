@@ -26,6 +26,8 @@ import TachiaiCore
 /// period's initialization. The key and the clear media are never kept beyond
 /// that or written. Its rewind buffer (#1745) holds segments as the provider
 /// sent them, encrypted, and decrypts them only as the player asks for them.
+/// A static DASH manifest (#1747), a broadcast's catch-up, is a replay: read
+/// once, served whole, with no rewind buffer.
 public final class LiveGateway: @unchecked Sendable {
     /// One request to the provider for what the player waits for. Used on
     /// `queue`.
@@ -209,18 +211,19 @@ public final class LiveGateway: @unchecked Sendable {
         }
     }
 
-    /// A gateway for a live DASH stream, served as HLS (#1733): `admit` allows
-    /// or refuses each address, which must be HTTPS besides; the manifest's
-    /// own address is asked for as a playlist. `configure` gives the session
-    /// of all its requests the feed's route. Its rewind buffer is a live
-    /// feed's (#1745). `notes` is told why the feed failed, as names.
+    /// A gateway for a DASH stream, served as HLS (#1733): `admit` allows or
+    /// refuses each address, which must be HTTPS besides; the manifest's own
+    /// address is asked for as a playlist. `configure` gives the session of
+    /// all its requests the feed's route. A live feed has a rewind buffer
+    /// (#1745); a replay, a static manifest's (#1747), none. `notes` is told
+    /// why the feed failed, as names.
     convenience init(
-        dash feed: DashFeed, configure: (URLSessionConfiguration) -> Void = { _ in },
+        dash feed: DashFeed, kind: FeedPlaybackKind = .live, configure: (URLSessionConfiguration) -> Void = { _ in },
         wallMs: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
         notes: @escaping @Sendable (String) -> Void = { _ in }, admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
     ) {
         self.init(
-            feed.manifest, maxBytes: Self.history(.live), live: true, configure: configure, wallMs: wallMs, notes: notes
+            feed.manifest, maxBytes: Self.history(kind), live: kind == .live, configure: configure, wallMs: wallMs, notes: notes
         ) {
             $0.scheme == "https" && admit($0, $1)
         }
@@ -327,7 +330,7 @@ public final class LiveGateway: @unchecked Sendable {
     /// up without failing ends the feed, as the core decides (#1743).
     func watch(_ control: AvPlayerControlStatus) {
         queue.async { [self] in
-            guard let dash, !stopped else { return }
+            guard let dash, live, !stopped else { return }
             let input = LiveGatewayStallInput(
                 control: control, nowMs: upstream.nowMs, mediaAskedMs: dash.mediaAskedMs, grewMs: dash.grewMs,
                 targetDurationS: dash.plan?.representations.map(\.targetDurationS).max() ?? 0)
@@ -716,10 +719,12 @@ public final class LiveGateway: @unchecked Sendable {
             media.initializations.count == media.segments.count
         else {
             note("PLAYLIST_UNSERVED")
-            return end(liveGatewayFeedFailure(request: .playlist, failure: .unsupported, live: true), refusing: [answer], 403)
+            return end(liveGatewayFeedFailure(request: .playlist, failure: .unsupported, live: live), refusing: [answer], 403)
         }
-        // What only the rewind buffer lists ends no feed when it is gone.
-        list(media.segments, number: number, provided: media.segments.map(\.uri).filter(dash.window.contains), producing: 0)
+        // What only the rewind buffer lists ends no feed when it is gone; all
+        // of a whole presentation is the provider's.
+        let provided = media.segments.map(\.uri).filter { plan.ended || dash.window.contains($0) }
+        list(media.segments, number: number, provided: provided, producing: 0)
         // Each segment is served as its own period's initialization says.
         for (at, segment) in media.segments.enumerated() {
             let initialization = Int(media.initializations[at])
@@ -781,7 +786,7 @@ public final class LiveGateway: @unchecked Sendable {
             dash.failedRefreshes += 1
             guard let wait = liveGatewayRetryMs(request: .manifest, failure: failure, failedAttempts: dash.failedRefreshes) else {
                 note("MANIFEST_FAILED", "\(failure)")
-                return end(liveGatewayFeedFailure(request: .playlist, failure: failure, live: true))
+                return end(liveGatewayFeedFailure(request: .playlist, failure: failure, live: live))
             }
             refresh(after: Int64(wait), of: dash)
         }
@@ -798,7 +803,7 @@ public final class LiveGateway: @unchecked Sendable {
     private func planned(_ document: String?, of dash: DashServing) {
         guard let document, dash.accepts(document) else {
             note("MANIFEST_REFUSED")
-            return end(liveGatewayFeedFailure(request: .playlist, failure: .unsupported, live: true))
+            return end(liveGatewayFeedFailure(request: .playlist, failure: .unsupported, live: live))
         }
         let input = DashHlsInput(
             document: document, manifestUrl: dash.manifest.absoluteString, fetchedAtMs: wallMs(), admission: dash.admission,
@@ -811,18 +816,19 @@ public final class LiveGateway: @unchecked Sendable {
             note(plan, of: dash)
             guard choice[0] != nil || offer(plan, of: dash) else {
                 note("PLAN_UNSERVED")
-                return end(liveGatewayFeedFailure(request: .playlist, failure: .unsupported, live: true))
+                return end(liveGatewayFeedFailure(request: .playlist, failure: .unsupported, live: live))
             }
             dash.window = Set(plan.declared.map(\.url))
             record(store.publish(plan.declared, windowMs: plan.windowMs))
             let waiting = dash.waiting
             dash.waiting = []
             for (number, answer) in waiting { serve(dash, playlist: number, answer) }
-            refresh(after: plan.refreshAfterMs, of: dash)
+            // A whole presentation is read once.
+            if !plan.ended { refresh(after: plan.refreshAfterMs, of: dash) }
         case .refused(let refusal, let rule):
             if let failure = dashHlsRefusalFailure(refusal: refusal) {
                 note("PLAN_REFUSED", "\(refusal) \(rule)")
-                return end(liveGatewayFeedFailure(request: .playlist, failure: failure, live: true))
+                return end(liveGatewayFeedFailure(request: .playlist, failure: failure, live: live))
             }
             // A stale manifest: the last plan is served on.
             dash.stale += 1
@@ -850,7 +856,7 @@ public final class LiveGateway: @unchecked Sendable {
             case .success(let clear): initialization = clear
             case .failure(let refused):
                 note("INIT_REFUSED", "\(refused.failure)")
-                return end(liveGatewayFeedFailure(request: .segment, failure: refused.failure, live: true), refusing: answers, 502)
+                return end(liveGatewayFeedFailure(request: .segment, failure: refused.failure, live: live), refusing: answers, 502)
             }
             dash.initializations[address] = initialization
             note("INIT", "\(initialization.keyId == nil ? "clear" : "licensed") d=\(dash.discontinuityOf[address] ?? -1)")
@@ -877,7 +883,7 @@ public final class LiveGateway: @unchecked Sendable {
                 answers.forEach { $0.whole(type, clear) }
             case .failure(let refused):
                 note("SEGMENT_REFUSED", "\(refused.failure)")
-                end(liveGatewayFeedFailure(request: .segment, failure: refused.failure, live: true), refusing: answers, 502)
+                end(liveGatewayFeedFailure(request: .segment, failure: refused.failure, live: live), refusing: answers, 502)
             }
         }
     }

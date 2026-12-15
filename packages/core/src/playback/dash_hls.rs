@@ -11,7 +11,7 @@
 //! ([`dash_manifest_limits`], [`dash_admission_limits`]), and each file it
 //! declares must be one the feed's provider admits ([`DashHlsAdmission`]).
 //! What this reading does not know is refused rather than guessed: segment
-//! lists and indexes, a template without a timeline, `$Number$` beside
+//! lists and indexes, a live template without a timeline, `$Number$` beside
 //! `$Time$`.
 //!
 //! A manifest may have several periods (#1743), as ABEMA's live channels do
@@ -35,6 +35,12 @@
 //! which decides what is recorded and kept, and a playlist keeps listing what
 //! left the manifest while the buffer holds it, with the numbers, dates,
 //! discontinuities and initializations it had.
+//!
+//! A static manifest (#1747), such as a broadcast's catch-up, is planned once
+//! as a whole: every segment of every period is listed from the
+//! presentation's start, the playlists end, and there is no refresh and no
+//! rewind buffer. Its segments may be counted by a timeline or, where its
+//! periods' lengths are known, by a template's `duration` and `$Number$`.
 //!
 //! Addresses are the provider's: never log them.
 
@@ -202,6 +208,8 @@ pub struct DashHlsRepresentation {
     pub segments: Vec<DashHlsSegment>,
     pub retained: i32,
     pub target_duration_s: i32,
+    /// A static manifest's: every segment is listed and the playlist ends.
+    pub ended: bool,
 }
 
 /// A file of a plan's window, as the rewind buffer's index takes it
@@ -256,6 +264,10 @@ pub struct DashHlsPlan {
     /// start.
     pub declared: Vec<DashHlsDeclared>,
     pub window_ms: i64,
+    /// A static manifest's whole presentation (#1747): its times run from
+    /// the presentation's start, not the wall clock; nothing is declared for
+    /// a rewind buffer, and it is not read again.
+    pub ended: bool,
 }
 
 /// Why a manifest is not served. Nothing from the manifest is in it.
@@ -269,15 +281,16 @@ pub enum DashHlsRefusal {
     Limit,
     /// Not well formed, or a value that cannot be read.
     Malformed,
-    /// Not a live (dynamic) manifest.
-    Static,
+    /// Of a type neither live (`dynamic`) nor whole (`static`).
+    UnknownType,
     /// No period, more than a manifest may have, or periods whose starts
     /// cannot be told or do not follow each other.
     Periods,
     /// A feature this reading does not serve: segment lists or indexes, a
-    /// template without a timeline or an initialization, another location,
-    /// a format other than fragmented MP4, no codecs, no video, or a period
-    /// without a representation for one of the playlists.
+    /// template without a timeline (or, in a static manifest, a duration) or
+    /// an initialization, another location, a format other than fragmented
+    /// MP4, no codecs, no video, a period without a representation for one
+    /// of the playlists, or a live manifest's refresh that turned static.
     Unsupported,
     /// A template's identifiers: unknown, unterminated, `$Number$` beside
     /// `$Time$`, neither, or either in an initialization.
@@ -308,7 +321,8 @@ pub enum DashHlsRule {
     Text,
     /// The root is not an `MPD`.
     Root,
-    /// The `MPD@type`.
+    /// The `MPD@type`: neither `dynamic` nor `static`, or `static` in a
+    /// refresh of a live manifest.
     Type,
     /// The `MPD@availabilityStartTime`.
     AvailabilityStart,
@@ -351,7 +365,8 @@ pub enum DashHlsRule {
     FrameRate,
     /// No video representation.
     NoVideo,
-    /// A template without media, an initialization or a timeline.
+    /// A template without media, an initialization or a timeline (or, in a
+    /// static manifest, a duration).
     TemplateMissing,
     /// An identifier of a template: unknown or unterminated.
     TemplateIdentifier,
@@ -370,6 +385,9 @@ pub enum DashHlsRule {
     TimelineDuration,
     /// An `S@r`: unreadable, or open before an entry without a start.
     TimelineRepeat,
+    /// A static manifest's period whose end cannot be told, where a
+    /// timeline repeats to it or a template's duration counts its segments.
+    PeriodEnd,
     /// A timeline with no segments.
     TimelineEmpty,
     /// More segments than a representation may list.
@@ -599,6 +617,8 @@ struct Template {
     timescale: Option<String>,
     start_number: Option<String>,
     presentation_time_offset: Option<String>,
+    /// Each segment's duration, where no timeline counts them.
+    duration: Option<String>,
     timeline: Option<usize>,
 }
 
@@ -636,6 +656,7 @@ impl Template {
             "presentationTimeOffset",
             &mut template.presentation_time_offset,
         );
+        own("duration", &mut template.duration);
         if let Some(timeline) = tree.child(element, "SegmentTimeline")? {
             template.timeline = Some(timeline);
         }
@@ -762,8 +783,9 @@ struct Entry {
 
 /// A timeline's entries expanded to segments, each counted against the
 /// manifest's files. A negative repeat runs to the next entry's start or,
-/// for the last, to `now` (the fetch, in the timescale), in whole segments.
-fn expand_timeline(entries: &[Entry], now: i64, files: &mut i64) -> Result<Expanded, Stop> {
+/// for the last, to `now` (the fetch or the period's end, in the
+/// timescale), in whole segments; without one it is refused.
+fn expand_timeline(entries: &[Entry], now: Option<i64>, files: &mut i64) -> Result<Expanded, Stop> {
     let most = dash_admission_limits().segments as usize;
     let mut segments: Vec<(i64, i64)> = Vec::new();
     let mut gaps = 0;
@@ -793,7 +815,7 @@ fn expand_timeline(entries: &[Entry], now: i64, files: &mut i64) -> Result<Expan
                 let end = match entries.get(at + 1) {
                     Some(Entry { t: Some(t), .. }) => *t,
                     Some(_) => return Err(stop(Refusal::Timeline, Rule::TimelineRepeat)),
-                    None => now,
+                    None => now.ok_or(stop(Refusal::Periods, Rule::PeriodEnd))?,
                 };
                 // Whole segments only: one cut short by the next entry would
                 // overlap it, and one after now has not ended.
@@ -1049,27 +1071,34 @@ struct Period {
 
 /// One representation of a period, its timeline expanded and its
 /// initialization admitted. A last entry repeated without end runs to the
-/// fetch, or to the period's end before it.
+/// fetch, or to the period's end before it; in a static manifest
+/// (`ended`), to the period's end. A static manifest's template may count
+/// its segments by their duration instead, through the period.
 fn read_representation(
     tree: &Tree,
     source: Source,
     period: (i64, Option<i64>),
+    ended: bool,
     input: &DashHlsInput,
     counted: &mut Counted,
 ) -> Result<Read, Stop> {
-    let template = &source.template;
-    let (Some(media), Some(initialization), Some(timeline)) = (
+    let template = &source.template.clone();
+    let (Some(media), Some(initialization)) = (
         template.media.as_deref(),
         template.initialization.as_deref(),
-        template.timeline,
     ) else {
         return Err(stop(Refusal::Unsupported, Rule::TemplateMissing));
     };
+    let timeline = template.timeline;
+    if timeline.is_none() && !(ended && template.duration.is_some()) {
+        return Err(stop(Refusal::Unsupported, Rule::TemplateMissing));
+    }
     let media_pieces = template_pieces(media)?;
     let initialization = template_pieces(initialization)?;
     if uses(&media_pieces, Identifier::Number) == uses(&media_pieces, Identifier::Time)
         || uses(&initialization, Identifier::Number)
         || uses(&initialization, Identifier::Time)
+        || (timeline.is_none() && !uses(&media_pieces, Identifier::Number))
     {
         return Err(stop(Refusal::Template, Rule::TemplateTerms));
     }
@@ -1081,6 +1110,25 @@ fn read_representation(
     if timescale <= 0 || start_number < 0 || offset < 0 {
         return Err(stop(Refusal::Malformed, Rule::TemplateNumbers));
     }
+    let (start_ms, end_ms) = period;
+    // The period's end in the timescale, as the timeline counts it.
+    let at = |ms: i64| scale(ms.saturating_sub(start_ms), timescale, 1000).saturating_add(offset);
+    let Some(timeline) = timeline else {
+        let duration = number(template.duration.as_ref())?
+            .filter(|duration| *duration > 0)
+            .ok_or(stop(Refusal::Malformed, Rule::TemplateNumbers))?;
+        let end = end_ms.ok_or(stop(Refusal::Periods, Rule::PeriodEnd))?;
+        let expanded = count_segments(offset, at(end), duration, &mut counted.files)?;
+        return finish_read(
+            source,
+            input,
+            counted,
+            expanded,
+            initialization,
+            (timescale, start_number, offset),
+            media,
+        );
+    };
     let entries = tree
         .children(timeline, "S")
         .map(|at| {
@@ -1099,11 +1147,61 @@ fn read_representation(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let (start_ms, end_ms) = period;
-    // The wall clock in the timescale, as the timeline counts it.
-    let now_ms = end_ms.map_or(input.fetched_at_ms, |end| end.min(input.fetched_at_ms));
-    let now = scale(now_ms.saturating_sub(start_ms), timescale, 1000).saturating_add(offset);
+    // The wall clock in the timescale, as the timeline counts it, or the
+    // static period's end.
+    let now = if ended {
+        end_ms.map(at)
+    } else {
+        Some(at(end_ms.map_or(input.fetched_at_ms, |end| {
+            end.min(input.fetched_at_ms)
+        })))
+    };
     let expanded = expand_timeline(&entries, now, &mut counted.files)?;
+    finish_read(
+        source,
+        input,
+        counted,
+        expanded,
+        initialization,
+        (timescale, start_number, offset),
+        media,
+    )
+}
+
+/// A static template's segments by their `duration`, from `offset` to `end`
+/// in the timescale, the last cut short at the end; each counted against the
+/// manifest's files.
+fn count_segments(offset: i64, end: i64, duration: i64, files: &mut i64) -> Result<Expanded, Stop> {
+    let most = dash_admission_limits().segments as usize;
+    let mut segments = Vec::new();
+    let mut time = offset;
+    while time < end {
+        *files =
+            dash_timeline_element(*files, duration).ok_or(stop(Refusal::Limit, Rule::Files))?;
+        if segments.len() >= most {
+            return Err(stop(Refusal::Limit, Rule::Segments));
+        }
+        let length = duration.min(end - time);
+        segments.push((time, length));
+        time = time.saturating_add(length);
+    }
+    if segments.is_empty() {
+        return Err(stop(Refusal::Timeline, Rule::TimelineEmpty));
+    }
+    Ok(Expanded { segments, gaps: 0 })
+}
+
+/// A representation's segments counted: its initialization admitted, and
+/// what the plan needs of it.
+fn finish_read(
+    source: Source,
+    input: &DashHlsInput,
+    counted: &mut Counted,
+    expanded: Expanded,
+    initialization: Vec<Piece>,
+    (timescale, start_number, offset): (i64, i64, i64),
+    media: &str,
+) -> Result<Read, Stop> {
     // The initialization is a file of the manifest too.
     counted.files =
         dash_timeline_element(counted.files, 1).ok_or(stop(Refusal::Limit, Rule::Files))?;
@@ -1294,6 +1392,8 @@ struct Through<'a> {
     /// Each period's discontinuity sequence number.
     discontinuities: &'a [i64],
     time_shift_buffer_depth_ms: Option<i64>,
+    /// A static manifest's: nothing is declared for a rewind buffer.
+    ended: bool,
 }
 
 /// One playlist's segments through the periods, numbered and timed, and the
@@ -1310,6 +1410,7 @@ fn plan_track(
         periods,
         discontinuities,
         time_shift_buffer_depth_ms,
+        ended,
     } = *through;
     let last = segments.len() - 1;
     let first_sequence = match previous {
@@ -1379,9 +1480,10 @@ fn plan_track(
                 end_ms,
                 initialization,
             };
-        if !declared
-            .iter()
-            .any(|known: &DashHlsDeclared| known.initialization && known.url == read.init_url)
+        if !ended
+            && !declared
+                .iter()
+                .any(|known: &DashHlsDeclared| known.initialization && known.url == read.init_url)
         {
             declared.push(declare(
                 &read.init_url,
@@ -1390,7 +1492,9 @@ fn plan_track(
                 true,
             ));
         }
-        declared.push(declare(&url, segment.start_ms, segment.end_ms, false));
+        if !ended {
+            declared.push(declare(&url, segment.start_ms, segment.end_ms, false));
+        }
         listed.push(DashHlsSegment {
             url,
             time: segment.time,
@@ -1446,6 +1550,7 @@ fn plan_track(
             segments: listed,
             retained: 0,
             target_duration_s,
+            ended,
         },
         track,
         declared,
@@ -1536,6 +1641,16 @@ fn retained(
 /// numbered by the periods likewise. A manifest whose newest segment is
 /// older than the last plan's is [`DashHlsRefusal::Stale`]: keep serving the
 /// last plan.
+///
+/// A static manifest (`type="static"`, or no type) is a whole presentation
+/// (#1747), planned once from empty state (a refresh that turned static is
+/// unsupported): its times run from the
+/// presentation's start, every segment is listed, and each period ends at
+/// the next one's start or, for the last, at its own `duration` or the
+/// `mediaPresentationDuration`. A template there may count segments by its
+/// `duration` with `$Number$` instead of a timeline, the last segment cut
+/// short at its period's end. A period whose end such a count or an open
+/// repeat needs, but cannot be told, is refused ([`DashHlsRule::PeriodEnd`]).
 #[export]
 pub fn dash_hls_plan(input: DashHlsInput) -> DashHlsPlanOutcome {
     match plan(&input) {
@@ -1552,14 +1667,36 @@ fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Stop> {
     if !root.dash || root.local != "MPD" {
         return Err(stop(Refusal::Malformed, Rule::Root));
     }
-    if root.get("type") != Some("dynamic") {
-        return Err(stop(Refusal::Static, Rule::Type));
+    // A manifest is static unless it says otherwise.
+    let ended = match root.get("type") {
+        Some("dynamic") => false,
+        None | Some("static") => true,
+        Some(_) => return Err(stop(Refusal::UnknownType, Rule::Type)),
+    };
+    // A whole presentation is planned once: a live feed's refresh that
+    // turned static is not served on.
+    if ended && !input.state.tracks.is_empty() {
+        return Err(stop(Refusal::Unsupported, Rule::Type));
     }
-    let availability_start_ms = root
-        .get("availabilityStartTime")
-        .and_then(date_time_ms)
-        .ok_or(stop(Refusal::Malformed, Rule::AvailabilityStart))?;
-    let time_shift_buffer_depth_ms = duration_ms(root.get("timeShiftBufferDepth"))?;
+    // A static presentation's times run from its start.
+    let availability_start_ms = if ended {
+        0
+    } else {
+        root.get("availabilityStartTime")
+            .and_then(date_time_ms)
+            .ok_or(stop(Refusal::Malformed, Rule::AvailabilityStart))?
+    };
+    let presentation_ms = if ended {
+        duration_ms(root.get("mediaPresentationDuration"))?
+    } else {
+        None
+    };
+    // A whole presentation is listed whole.
+    let time_shift_buffer_depth_ms = if ended {
+        None
+    } else {
+        duration_ms(root.get("timeShiftBufferDepth"))?
+    };
     let minimum_update_period_ms = duration_ms(root.get("minimumUpdatePeriod"))?;
     let suggested_presentation_delay_ms = duration_ms(root.get("suggestedPresentationDelay"))?;
     for location in tree.children(0, "Location") {
@@ -1600,9 +1737,21 @@ fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Stop> {
     let mut periods = Vec::with_capacity(nodes.len());
     for (at, period) in nodes.iter().copied().enumerate() {
         let start_ms = availability_start_ms.saturating_add(starts[at]);
-        let end_ms = starts
-            .get(at + 1)
-            .map(|next| availability_start_ms.saturating_add(*next));
+        // A static presentation's last period ends with its own duration or
+        // the presentation's.
+        let last_end = || {
+            Ok::<_, Stop>(
+                duration_ms(tree.node(period).get("duration"))?
+                    .map(|duration| starts[at].saturating_add(duration))
+                    .or(presentation_ms),
+            )
+        };
+        let end_ms = match starts.get(at + 1) {
+            Some(next) => Some(*next),
+            None if ended => last_end()?,
+            None => None,
+        }
+        .map(|end| availability_start_ms.saturating_add(end));
         let period_base = base(&tree, period, &mpd_base, &mut base_urls)?;
         let period_template = Template::at(&tree, period, &Template::default())?;
         let mut sources = Vec::new();
@@ -1654,7 +1803,14 @@ fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Stop> {
         let reads = sources
             .into_iter()
             .map(|source| {
-                read_representation(&tree, source, (start_ms, end_ms), input, &mut counted)
+                read_representation(
+                    &tree,
+                    source,
+                    (start_ms, end_ms),
+                    ended,
+                    input,
+                    &mut counted,
+                )
             })
             .collect::<Result<Vec<_>, _>>()?;
         periods.push(Period {
@@ -1692,6 +1848,7 @@ fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Stop> {
         periods: &periods,
         discontinuities: &discontinuities,
         time_shift_buffer_depth_ms,
+        ended,
     };
     for (at, (spec, segments)) in specs.iter().zip(&timed).enumerate() {
         let (representation, track, files) = plan_track(
@@ -1739,7 +1896,10 @@ fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Stop> {
             representation.retained = kept.len() as i32;
             representation.segments.splice(0..0, kept);
         }
-        track.listed = representation.segments.clone();
+        // A whole presentation is not planned again.
+        if !ended {
+            track.listed = representation.segments.clone();
+        }
     }
     let live_edge_ms = planned
         .iter()
@@ -1774,6 +1934,7 @@ fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Stop> {
             .unwrap_or(0),
         declared,
         window_ms,
+        ended,
     })
 }
 
@@ -1988,7 +2149,9 @@ fn offered_sounds(representations: &[DashHlsRepresentation]) -> Vec<usize> {
 /// differs, it is one of another representation of the same period, from the
 /// rewind buffer (#1745): its initialization follows, as when the player
 /// switches variants, and no discontinuity. The newest segments are kept that
-/// fit the player's playlist limit ([`native_player_tuning`]). None without a
+/// fit the player's playlist limit ([`native_player_tuning`]). A static
+/// manifest's playlist (#1747) is a whole presentation: `VOD`, every segment
+/// (as many as the plan admitted) without dates, and its end. None without a
 /// segment, or when `base` is not usable in an address
 /// ([`hls_replace_references`]).
 #[export]
@@ -2004,11 +2167,15 @@ pub fn dash_hls_media_playlist(
         .map(|segment| whole_seconds(segment.duration_us))
         .chain([representation.target_duration_s])
         .max()?;
+    let ended = representation.ended;
     let head = |sequence: i64, discontinuity: i64, init: &str| {
         let mut head = format!(
             "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:{target_duration_s}\n\
              #EXT-X-MEDIA-SEQUENCE:{sequence}\n"
         );
+        if ended {
+            head.push_str("#EXT-X-PLAYLIST-TYPE:VOD\n");
+        }
         if discontinuity != 0 {
             head.push_str(&format!("#EXT-X-DISCONTINUITY-SEQUENCE:{discontinuity}\n"));
         }
@@ -2025,9 +2192,17 @@ pub fn dash_hls_media_playlist(
     let mut kept = Vec::new();
     for (at, segment) in segments.iter().enumerate().rev() {
         let name = format!("s{playlist}-{}.mp4", segment.sequence);
+        // A whole presentation's times are not dates.
+        let date = if ended {
+            String::new()
+        } else {
+            format!(
+                "#EXT-X-PROGRAM-DATE-TIME:{}\n",
+                epoch_ms_rfc3339(segment.start_ms)
+            )
+        };
         let chunk = format!(
-            "#EXT-X-PROGRAM-DATE-TIME:{}\n#EXTINF:{},\n{base}{name}\n",
-            epoch_ms_rfc3339(segment.start_ms),
+            "{date}#EXTINF:{},\n{base}{name}\n",
             seconds_text(segment.duration_us)
         );
         // A period's start or another initialization, unless it is the
@@ -2044,7 +2219,7 @@ pub fn dash_hls_media_playlist(
                 _ => 0,
             };
         used += cost;
-        if used > room {
+        if used > room && !ended {
             break;
         }
         kept.push((name, chunk, segment));
@@ -2082,6 +2257,9 @@ pub fn dash_hls_media_playlist(
             uri: segment.url.clone(),
         });
         initializations.push(current as i32);
+    }
+    if ended {
+        text.push_str("#EXT-X-ENDLIST\n");
     }
     let addresses = listed
         .iter()
@@ -2396,7 +2574,7 @@ mod tests {
             DashHlsPlanOutcome::Refused { rule, .. } => rule,
             DashHlsPlanOutcome::Planned { .. } => panic!("planned"),
         };
-        assert_eq!(rule(good.replace("dynamic", "static")), DashHlsRule::Type);
+        assert_eq!(rule(good.replace("dynamic", "event")), DashHlsRule::Type);
         assert_eq!(
             rule(good.replace("video/mp4", "video/webm")),
             DashHlsRule::MimeType
@@ -2476,8 +2654,8 @@ mod tests {
         let refuse =
             |document: String| refused(dash_hls_plan(input(document, DashHlsState::default())));
         assert_eq!(
-            refuse(good.replace("dynamic", "static")),
-            DashHlsRefusal::Static
+            refuse(good.replace("dynamic", "event")),
+            DashHlsRefusal::UnknownType
         );
         assert_eq!(
             refuse(good.replace("</Period>", "</Period><Period id=\"p1\"/>")),
@@ -2710,6 +2888,7 @@ mod tests {
             segments,
             retained: 0,
             target_duration_s: 2,
+            ended: false,
         };
         let media =
             dash_hls_media_playlist(representation, 3, "http://127.0.0.1:1/s/".to_owned()).unwrap();
@@ -2945,6 +3124,152 @@ mod tests {
         assert_eq!(picture(&gap, "v3").retained, 7);
         // Without a buffer, the manifest's window.
         assert_eq!(picture(&later(Vec::new()), "v3").retained, 0);
+    }
+
+    /// A broadcast's catch-up (#1747): a static manifest is planned once as
+    /// a whole presentation from its start, every segment listed and none
+    /// declared for a rewind buffer. A period whose template counts its
+    /// segments by their duration ends at the presentation's end, the last
+    /// cut short. Its playlists are VOD, without dates, and end.
+    #[test]
+    fn a_static_manifest_is_one_whole_presentation() {
+        let rule = |document: String| match dash_hls_plan(input(document, DashHlsState::default()))
+        {
+            DashHlsPlanOutcome::Refused { rule, .. } => rule,
+            DashHlsPlanOutcome::Planned { .. } => panic!("planned"),
+        };
+        let whole = |written: String, duration: Option<&str>| {
+            let duration = duration.map_or(String::new(), |duration| {
+                format!(" mediaPresentationDuration=\"{duration}\"")
+            });
+            format!(
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
+                 <MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" xmlns:cenc=\"urn:mpeg:cenc:2013\" \
+                 type=\"static\"{duration} minBufferTime=\"PT2S\">{written}</MPD>\n"
+            )
+        };
+        // Clear, its segments counted: 4 s of pictures, 4 s of sound.
+        let counted = period("p1", 20, 1, None)
+            .written()
+            .replace(
+                "<SegmentTimeline><S t=\"0\" d=\"180000\" r=\"0\"/></SegmentTimeline>",
+                "",
+            )
+            .replace(
+                "<SegmentTimeline><S t=\"0\" d=\"96000\" r=\"0\"/></SegmentTimeline>",
+                "",
+            )
+            .replace(
+                "timescale=\"90000\"",
+                "timescale=\"90000\" duration=\"360000\"",
+            )
+            .replace(
+                "timescale=\"48000\"",
+                "timescale=\"48000\" duration=\"192000\"",
+            )
+            .replace("$Time$", "$Number$");
+        let document = whole(
+            period("p0", 0, 10, Some(KID)).written() + &counted,
+            Some("PT31S"),
+        );
+        let plan = planned(dash_hls_plan(input(
+            document.clone(),
+            DashHlsState::default(),
+        )));
+        assert!(plan.ended);
+        assert!(plan.declared.is_empty());
+        assert_eq!(plan.window_ms, 0);
+        assert!(
+            plan.state
+                .tracks
+                .iter()
+                .all(|track| track.listed.is_empty())
+        );
+        assert_eq!(plan.live_edge_ms, 31_000);
+        let v0 = &plan.representations[0];
+        assert!(v0.ended);
+        let shape: Vec<(i64, i64, i64, i64)> = v0
+            .segments
+            .iter()
+            .map(|segment| {
+                (
+                    segment.sequence,
+                    segment.discontinuity,
+                    segment.start_ms,
+                    segment.duration_us / 1000,
+                )
+            })
+            .collect();
+        let mut expected: Vec<(i64, i64, i64, i64)> =
+            (0..10).map(|at| (1 + at, 0, 2000 * at, 2000)).collect();
+        expected.extend([
+            (11, 1, 20_000, 4000),
+            (12, 1, 24_000, 4000),
+            (13, 1, 28_000, 3000),
+        ]);
+        assert_eq!(shape, expected);
+        assert!(v0.segments[10].url.ends_with("/p1/v0/1.m4s"));
+        assert!(v0.segments[12].url.ends_with("/p1/v0/3.m4s"));
+        let media =
+            dash_hls_media_playlist(v0.clone(), 1, "http://127.0.0.1:1/s/".to_owned()).unwrap();
+        assert!(
+            media.text.contains("#EXT-X-PLAYLIST-TYPE:VOD\n"),
+            "{}",
+            media.text
+        );
+        assert!(media.text.ends_with("#EXT-X-ENDLIST\n"), "{}", media.text);
+        assert!(!media.text.contains("PROGRAM-DATE-TIME"));
+        assert_eq!(media.text.matches("#EXT-X-DISCONTINUITY\n").count(), 1);
+        assert_eq!(media.segments.len(), 13 + 2);
+        assert!(media.timeline.is_empty());
+
+        // Without the presentation's length, a count has no end.
+        assert_eq!(
+            rule(whole(
+                period("p0", 0, 10, Some(KID)).written() + &counted,
+                None
+            )),
+            DashHlsRule::PeriodEnd
+        );
+        // Nor has an open repeat; the period's own duration is one.
+        let open = period("p0", 0, 10, Some(KID))
+            .written()
+            .replace("r=\"9\"", "r=\"-1\"");
+        assert_eq!(rule(whole(open.clone(), None)), DashHlsRule::PeriodEnd);
+        let lasting = planned(dash_hls_plan(input(
+            whole(
+                open.replace("start=\"PT0S\"", "start=\"PT0S\" duration=\"PT8S\""),
+                None,
+            ),
+            DashHlsState::default(),
+        )));
+        assert_eq!(lasting.representations[0].segments.len(), 4);
+        // A count needs `$Number$`, and a live manifest a timeline.
+        assert_eq!(
+            rule(whole(counted.replace("$Number$", "$Time$"), Some("PT11S"))),
+            DashHlsRule::TemplateTerms
+        );
+        assert_eq!(
+            rule(periods(&[]).replace("</MPD>", &format!("{counted}</MPD>"))),
+            DashHlsRule::TemplateMissing
+        );
+        // A live feed's refresh that turned static is not served on.
+        let live = planned(dash_hls_plan(input(
+            periods(&[period("p0", FETCHED / 1000 - 20, 10, Some(KID))]),
+            DashHlsState::default(),
+        )));
+        assert_eq!(
+            refused(dash_hls_plan(input(document.clone(), live.state))),
+            DashHlsRefusal::Unsupported
+        );
+        // No type is static.
+        assert!(
+            planned(dash_hls_plan(input(
+                document.replace(" type=\"static\"", ""),
+                DashHlsState::default()
+            )))
+            .ended
+        );
     }
 
     /// ABEMA's programme continued in a second protected period: each

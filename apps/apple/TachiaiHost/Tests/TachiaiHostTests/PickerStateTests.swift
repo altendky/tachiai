@@ -140,8 +140,7 @@ final class PickerStateTests: XCTestCase {
         XCTAssertTrue(next.state.watch)
     }
 
-    /// ABEMA's episodes and live channels play (#1733); its broadcasts do not
-    /// yet.
+    /// ABEMA's episodes, live channels (#1733) and broadcasts (#1747) play.
     func testAnAbemaEpisodeIsWatchedBesideATwitchStream() async throws {
         let abema = providerRegistryUncommittedDefault().instances[0]
         func add(_ kind: String, _ identity: String, _ intent: String, _ title: String) async throws {
@@ -166,8 +165,9 @@ final class PickerStateTests: XCTestCase {
         XCTAssertEqual(picker.state.chosen?.a?.feed.playback, .abemaChannel)
         XCTAssertEqual(picker.state.chosen?.a?.feed.kind, .live)
         picker.assign(row("Broadcast"), to: .a, checked: true)
-        XCTAssertFalse(picker.state.watch)
-        XCTAssertEqual(picker.state.status, [pickerSelectionFailureText(failure: .unsupported).render()])
+        XCTAssertTrue(picker.state.watch)
+        XCTAssertEqual(picker.state.chosen?.a?.feed.playback, .abemaSlot)
+        XCTAssertEqual(picker.state.chosen?.a?.feed.kind, .replay)
         await picker.settled()
     }
 

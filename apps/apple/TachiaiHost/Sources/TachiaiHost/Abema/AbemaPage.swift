@@ -53,8 +53,9 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
     case program(url: String, maximum: Int)
     case programSource(Int, arin: String, expiresAtMs: Int64, timeline: String?, gateway: String)
     case metadata
-    /// What the core refused, in the page's own words.
-    case refuse(phase: String?, failure: String)
+    /// What the core refused, in the page's own words, with a broadcast's
+    /// start when it has not begun.
+    case refuse(phase: String?, failure: String, startAt: Int64? = nil)
     /// A live channel's steps (#1733): its list, ABEMA's selector, the
     /// license's address, and the Clear Key exchange through ABEMA's helper.
     case channels(url: String, maximum: Int)
@@ -63,6 +64,14 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
     case ready
     case begin(String)
     case take
+    /// A broadcast slot's steps (#1747): the public region page and its CDN
+    /// check, the slot, and either its live channel or its catch-up's
+    /// playlists for ABEMA's selector.
+    case region(url: String, maximum: Int)
+    case regionCheck(url: String, maximum: Int)
+    case slot(url: String, maximum: Int)
+    case linear
+    case slotSource(playlists: String, chase: Bool, expiresAtMs: Int64, timeline: String?)
 
     public var function: String {
         switch self {
@@ -90,6 +99,11 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .ready: "ready"
         case .begin: "begin"
         case .take: "take"
+        case .region: "region"
+        case .regionCheck: "regionCheck"
+        case .slot: "slot"
+        case .linear: "linear"
+        case .slotSource: "slotSource"
         }
     }
 
@@ -105,10 +119,15 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .mediaToken(let token, let version): [token, version]
         case .programSource(let handle, let arin, let expiresAtMs, let timeline, let gateway):
             [handle, arin, expiresAtMs, timeline.map { $0 as any Sendable } ?? NSNull(), gateway]
-        case .refuse(let phase, let failure): [phase.map { $0 as any Sendable } ?? NSNull(), failure]
+        // The page tells a start from none by its absence.
+        case .refuse(let phase, let failure, let startAt):
+            [phase.map { $0 as any Sendable } ?? NSNull(), failure] + (startAt.map { [$0] } ?? [])
         case .channels(let url, let maximum): [url, maximum]
         case .channelSource(let text), .license(let text), .begin(let text): [text]
-        case .ready, .take: []
+        case .ready, .take, .linear: []
+        case .region(let url, let maximum), .regionCheck(let url, let maximum), .slot(let url, let maximum): [url, maximum]
+        case .slotSource(let playlists, let chase, let expiresAtMs, let timeline):
+            [playlists, chase, expiresAtMs, timeline.map { $0 as any Sendable } ?? NSNull()]
         }
     }
 }

@@ -1,11 +1,11 @@
 import Foundation
 import TachiaiCore
 
-/// Prepares a chosen ABEMA episode or live channel's media (Android's
-/// `CachedPrototypeAbemaSession`) and serves it to AVPlayer through the app's
-/// own gateway. The playlists, the segments and their key are in memory only
-/// while the player reads them. A channel's DASH stream is served as HLS and
-/// decrypted in memory (#1733).
+/// Prepares a chosen ABEMA episode, live channel or broadcast slot's media
+/// (Android's `CachedPrototypeAbemaSession`) and serves it to AVPlayer through
+/// the app's own gateway. The playlists, the segments and their key are in
+/// memory only while the player reads them. A channel's or a slot's DASH
+/// stream is served as HLS and decrypted in memory (#1733, #1747).
 public actor AbemaPlayback {
     /// Nothing of the episode's address.
     private struct Prepared {
@@ -26,7 +26,7 @@ public actor AbemaPlayback {
     private let channels: AbemaLiveChannels?
     private let routes: ProviderRoutes
     private let clock: AccountClock
-    /// The newest preparation of each episode.
+    /// The newest preparation of each episode, and of each slot's catch-up.
     private var prepared: [String: Prepared] = [:]
 
     init(episodes: AbemaEpisodes, channels: AbemaLiveChannels? = nil, routes: ProviderRoutes, clock: AccountClock) {
@@ -39,15 +39,16 @@ public actor AbemaPlayback {
     /// The preparation, the playlists, the segments and the key all use the
     /// provider's route until the feed is closed.
     public func media(for stream: ChosenStream) async throws(FeedRefusal) -> FeedMedia {
-        if case .abemaChannel = stream.feed.playback {
+        switch stream.feed.playback {
+        case .abemaChannel, .abemaSlot:
             guard let channels else {
                 Self.playbackNotes("NO_CHANNELS")
                 throw FeedRefusal(.unsupportedMedia)
             }
             return try await channel(stream, channels)
+        case .abemaEpisode: break
+        default: throw FeedRefusal(.unsupportedMedia)
         }
-        // ABEMA's broadcasts do not play here yet (#1646).
-        guard case .abemaEpisode = stream.feed.playback else { throw FeedRefusal(.unsupportedMedia) }
         let episode = stream.feed.resource.identity
         return try await routes.playback(
             stream.instance, service: .abema,
@@ -70,21 +71,33 @@ public actor AbemaPlayback {
             })
     }
 
-    /// A live channel (#1733): ABEMA's DASH stream, which the gateway serves
-    /// as HLS, decrypting its segments in memory with the channel's key.
+    /// A live channel (#1733) or a broadcast slot (#1747): ABEMA's DASH
+    /// stream, which the gateway serves as HLS, decrypting its segments in
+    /// memory with the stream's key. A slot on air plays its live channel; a
+    /// finished one's catch-up plays as a replay while its window is open.
     private func channel(_ stream: ChosenStream, _ channels: AbemaLiveChannels) async throws(FeedRefusal) -> FeedMedia {
-        let channel = stream.feed.resource.identity
+        let identity = stream.feed.resource.identity
+        let slot = stream.feed.playback == .abemaSlot
         let handoff = Handoff<AbemaChannelSource>()
         return try await routes.playback(
             stream.instance, service: .abema,
             prepare: { path async throws(FeedRefusal) in
-                let source = try await channels.source(channel, through: path)
+                let atMs = clock.wallMs()
+                let source: AbemaChannelSource
+                if slot {
+                    source = try await channels.source(slot: identity, through: path)
+                } else {
+                    source = try await channels.source(identity, through: path)
+                }
                 guard let address = URL(string: source.manifest) else {
                     Self.playbackNotes("NO_ADDRESS")
                     throw FeedRefusal(.preparationFailed)
                 }
+                await remember(
+                    identity,
+                    source.catchUp.map { Prepared(atMs: atMs, expiresAtMs: $0.expiresAtMs, timeline: $0.timeline) })
                 handoff.put(source)
-                return FeedMedia(address: address, kind: .live)
+                return FeedMedia(address: address, kind: source.catchUp?.ended == true ? .replay : .live)
             },
             serve: { media, path async throws(FeedRefusal) in
                 guard let source = handoff.take() else {
@@ -105,19 +118,19 @@ public actor AbemaPlayback {
                 let manifest = source.manifest
                 let gateway = LiveGateway(
                     dash: DashFeed(manifest: media.address, admission: .abema, keys: source.keys, accepts: refreshes.accepts),
-                    configure: { $0.proxyConfigurations = proxies }, notes: Self.gatewayNotes
+                    kind: media.kind, configure: { $0.proxyConfigurations = proxies }, notes: Self.gatewayNotes
                 ) { Self.allows($0, $1, ofManifest: manifest) }
                 guard let local = try? await gateway.start() else {
                     Self.playbackNotes("NO_START")
                     gateway.close()
                     throw FeedRefusal(.playerFailed)
                 }
-                return FeedMedia(address: local, kind: .live, gateway: gateway)
+                return FeedMedia(address: local, kind: media.kind, gateway: gateway)
             })
     }
 
-    /// Whether a channel's gateway may ask for `address`: the manifest itself,
-    /// and the files it declares (#1733).
+    /// Whether a channel's or a slot's gateway may ask for `address`: the
+    /// manifest itself, and the files it declares (#1733, #1747).
     static func allows(_ address: URL, _ request: GatewayRequest, ofManifest manifest: String) -> Bool {
         switch request {
         case .playlist: address.absoluteString == manifest
@@ -175,18 +188,24 @@ public actor AbemaPlayback {
         #endif
     }
 
-    private func remember(_ episode: String, _ preparation: Prepared) { prepared[episode] = preparation }
+    private func remember(_ episode: String, _ preparation: Prepared?) { prepared[episode] = preparation }
 
-    /// Whether the episode is still free, asked again while it plays. A live
-    /// channel has no free window.
+    /// Whether the episode or a slot's catch-up is still free, asked again
+    /// while it plays. A live channel, and a slot playing its, has no free
+    /// window.
     public func available(_ stream: ChosenStream) -> Bool {
-        if case .abemaChannel = stream.feed.playback { return channels != nil }
+        switch stream.feed.playback {
+        case .abemaChannel: return channels != nil
+        case .abemaSlot where prepared[stream.feed.resource.identity] == nil: return channels != nil
+        default: break
+        }
         guard let prepared = prepared[stream.feed.resource.identity] else { return false }
         return abemaFreeWindowOpen(
             expiresAtMs: prepared.expiresAtMs, preparedAtMs: prepared.atMs, nowMs: clock.wallMs())
     }
 
-    /// Where the episode's pictures are, once it is prepared.
+    /// Where the episode's or the catch-up's pictures are, once it is
+    /// prepared.
     func timeline(_ episode: String) -> String? { prepared[episode]?.timeline }
 }
 
@@ -211,16 +230,16 @@ final class AbemaManifestRefreshes: @unchecked Sendable {
     }
 }
 
-/// An ABEMA episode's seek previews (Android's `AbemaTimelineThumbnails.kt`).
-/// Their addresses and layout are the core's.
+/// An ABEMA episode's or broadcast's seek previews (Android's
+/// `AbemaTimelineThumbnails.kt`). Their addresses and layout are the core's.
 public struct AbemaScrubPreviews: ScrubPreviewSource {
     private let episode: String
     private let playback: AbemaPlayback
     private let files: any PublicFiles
 
-    /// Nil for a stream that is not an ABEMA episode.
+    /// Nil for a stream that is not an ABEMA episode or broadcast.
     public init?(_ stream: ChosenStream, playback: AbemaPlayback, files: any PublicFiles) {
-        guard case .abemaEpisode = stream.feed.playback else { return nil }
+        guard stream.feed.playback == .abemaEpisode || stream.feed.playback == .abemaSlot else { return nil }
         episode = stream.feed.resource.identity
         self.playback = playback
         self.files = files

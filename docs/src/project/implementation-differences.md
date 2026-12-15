@@ -548,6 +548,23 @@ Segments are kept as ABEMA sent them and decrypted as AVPlayer asks for them.
 The 6:00 building delay ([above](#android-phone-and-tv)) is not established
 for it, as for Twitch.
 
+A broadcast slot is prepared with the same page script's slot steps, as
+Android's are ([#1747](https://github.com/altendky/tachiai/issues/1747)):
+ABEMA's region page and its CDN check, then the slot, which the core reads for
+a guest (`abema_bootstrap_slot`). A slot that has not begun is refused with its
+start, and one on air plays its live channel, as above. A finished slot's
+catch-up is chosen by ABEMA's selector (`abema_bootstrap_slot_source`) and its
+key comes from ABEMA's helper with `ct=slot`, and the gateway serves it as for
+a channel. Its manifest is expected to be a whole presentation (`static`),
+which Media3 plays as a replay of known length: the core plans it once,
+counting a template without a timeline by its duration, and writes a playlist
+of the whole broadcast with `EXT-X-PLAYLIST-TYPE:VOD` and `EXT-X-ENDLIST`,
+without dates. The gateway reads it once and keeps no rewind buffer for it;
+AVPlayer seeks across it, and the feed's position and length come from
+AVPlayer's clocks (`av_player_sample`). A catch-up that is still a live
+manifest plays as live. Its seek previews are the slot's timeline pictures,
+as Android's.
+
 It keeps Android's three [journals](failure-diagnostics.md) with the core's
 records, text and limits, in app-private storage that is not backed up, and
 shows them nowhere, as Android does

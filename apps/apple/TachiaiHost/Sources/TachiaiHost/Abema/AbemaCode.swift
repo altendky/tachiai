@@ -54,6 +54,14 @@ public struct AbemaHelper: Sendable {
             + "false, false, false);"
     }
 
+    /// Android's start line for a guest's broadcast slot, `channel/slot`
+    /// (#1747): a replay whose slot, while it airs, plays its live channel
+    /// (continuous), without an account. The page then signs its guest in.
+    func slotStart(nonce: String, slot: String) -> String {
+        "window.__tachiaiStartNativeBootstrap('\(nonce)', true, undefined, undefined, '\(slot)', undefined, false, false, "
+            + "true, false, false);"
+    }
+
     private static func filled(_ script: String, _ values: [String: String]) -> String {
         values.reduce(script) { $0.replacingOccurrences(of: $1.key, with: $1.value) }
     }

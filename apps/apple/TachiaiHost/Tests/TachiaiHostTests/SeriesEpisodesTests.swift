@@ -183,8 +183,9 @@ final class SeriesEpisodesTests: XCTestCase {
         XCTAssertEqual(shown.rows.map(\.title), ["Broadcast"])
         let length = catalogDurationText(duration: catalogDuration(seconds: 7083)!).render()
         await eventually { self.shown.rows.first?.duration == length }
+        // It plays (#1747).
         picker.assign(row("Broadcast"), of: series, to: .a, checked: true)
-        XCTAssertFalse(picker.state.watch)
-        XCTAssertEqual(picker.state.status, [pickerSelectionFailureText(failure: .unsupported).render()])
+        XCTAssertTrue(picker.state.watch)
+        XCTAssertEqual(picker.state.chosen?.a?.feed.playback, .abemaSlot)
     }
 }

@@ -37,9 +37,9 @@
       }
     },
     {
-      "name": "a refusal: static",
+      "name": "a refusal: unknown type",
       "input": {
-        "refusal": "static"
+        "refusal": "unknownType"
       },
       "expected": {
         "kind": "unsupported"

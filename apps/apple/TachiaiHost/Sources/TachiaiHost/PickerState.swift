@@ -4,6 +4,14 @@ import TachiaiCore
 /// What the streams screen (Android's `PrototypeSourcePicker`) shows, worked
 /// out by the shared core and model.
 public struct PickerState: Equatable, Sendable {
+    #if DEBUG
+    /// The Debug app turns it on to run the channel probe of #1733; tests
+    /// leave it off.
+    nonisolated(unsafe) public static var probesChannels = false
+    #else
+    static let probesChannels = false
+    #endif
+
     /// One feed's indicator beside a provider's name, or its checkbox beside
     /// a stream.
     public struct Feed: Equatable, Sendable, Identifiable {
@@ -91,7 +99,9 @@ public struct PickerState: Equatable, Sendable {
                 }
             },
             // ABEMA's channels and broadcasts do not play here yet (#1646).
-            capabilities: PickerCapabilities(collectionEpisodes: true, abemaEpisodes: true, abemaChannels: false, abemaSlots: false))
+            // A Debug build lets a channel start, to run its probe (#1733).
+            capabilities: PickerCapabilities(
+                collectionEpisodes: true, abemaEpisodes: true, abemaChannels: Self.probesChannels, abemaSlots: false))
         let failure: PickerSelectionFailure?
         switch selection {
         case .failed(let reason): (failure, chosen) = (reason, nil)

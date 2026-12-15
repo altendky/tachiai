@@ -23,6 +23,10 @@ struct AbemaEpisodes: Sendable {
     let pages: any AbemaPages
     let clock: AccountClock
     var log: @Sendable (String) -> Void = AbemaLog.write
+    #if DEBUG
+    /// For the channel probe of #1733 only.
+    var connection: (any AbemaConnecting)?
+    #endif
 
     /// Every request goes on `path`.
     func source(_ episode: String, through path: RoutePath) async throws(FeedRefusal) -> AbemaEpisodeSource {

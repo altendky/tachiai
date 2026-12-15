@@ -55,6 +55,15 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
     case metadata
     /// What the core refused, in the page's own words.
     case refuse(phase: String?, failure: String)
+    #if DEBUG
+    /// A live channel's steps, for the Debug probe of #1733 only.
+    case channels(url: String, maximum: Int)
+    case channelSource(String)
+    case license(String)
+    case ready
+    case begin(String)
+    case take
+    #endif
 
     public var function: String {
         switch self {
@@ -76,6 +85,14 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .programSource: "programSource"
         case .metadata: "metadata"
         case .refuse: "refuse"
+        #if DEBUG
+        case .channels: "channels"
+        case .channelSource: "channelSource"
+        case .license: "license"
+        case .ready: "ready"
+        case .begin: "begin"
+        case .take: "take"
+        #endif
         }
     }
 
@@ -92,6 +109,11 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .programSource(let handle, let arin, let expiresAtMs, let timeline, let gateway):
             [handle, arin, expiresAtMs, timeline.map { $0 as any Sendable } ?? NSNull(), gateway]
         case .refuse(let phase, let failure): [phase.map { $0 as any Sendable } ?? NSNull(), failure]
+        #if DEBUG
+        case .channels(let url, let maximum): [url, maximum]
+        case .channelSource(let text), .license(let text), .begin(let text): [text]
+        case .ready, .take: []
+        #endif
         }
     }
 }

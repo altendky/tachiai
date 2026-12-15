@@ -28,6 +28,19 @@ public actor AbemaPlayback {
     /// The preparation, the playlists, the segments and the key all use the
     /// provider's route until the feed is closed.
     public func media(for stream: ChosenStream) async throws(FeedRefusal) -> FeedMedia {
+        #if DEBUG
+        // Only finds out what ABEMA offers for the channel (#1733).
+        if PickerState.probesChannels, case .abemaChannel = stream.feed.playback, let probe = AbemaChannelProbe(episodes) {
+            let channel = stream.feed.resource.identity
+            return try await routes.playback(
+                stream.instance, service: .abema,
+                prepare: { path async throws(FeedRefusal) in
+                    await probe.run(channel, through: path)
+                    throw FeedRefusal(.unsupportedMedia)
+                },
+                serve: { _, _ async throws(FeedRefusal) in throw FeedRefusal(.unsupportedMedia) })
+        }
+        #endif
         // ABEMA's channels and broadcasts do not play here yet (#1646).
         guard case .abemaEpisode = stream.feed.playback else { throw FeedRefusal(.unsupportedMedia) }
         let episode = stream.feed.resource.identity

@@ -1,0 +1,42 @@
+# Spike for #1751: Bergamot (Japanese -> English) and PaddleOCR through ONNX
+# Runtime, called from Rust on the Linux host. Not part of the app, the core
+# or the root workspace; see README.md.
+[package]
+name = "translate-spike"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Its own workspace, so the root workspace and its lints (no unsafe code) do
+# not apply: the Bergamot calls go through a C shim.
+[workspace]
+
+[features]
+# No default: the two cannot be linked into one binary (see README.md).
+default = []
+bergamot = ["dep:cc"]
+ocr = ["dep:ort", "dep:ndarray", "dep:image", "dep:imageproc"]
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ort = { version = "=2.0.0-rc.15", optional = true }
+ndarray = { version = "0.17", optional = true }
+image = { version = "0.25", optional = true, default-features = false, features = ["png", "jpeg"] }
+imageproc = { version = "0.27", optional = true, default-features = false }
+
+[build-dependencies]
+cc = { version = "1", optional = true }
+
+[profile.release]
+debug = false
+
+[[bin]]
+name = "translate"
+required-features = ["bergamot"]
+
+[[bin]]
+name = "ocr"
+required-features = ["ocr"]

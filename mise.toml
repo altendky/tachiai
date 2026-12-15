@@ -12,6 +12,10 @@ uv = "0.13.15"
 "pipx:pre-commit" = "4.7.0"
 "cargo:mdbook" = "0.5.4"
 "cargo:wasm-bindgen-cli" = "0.2.130"
+# CMake and Ninja build Bergamot's C++ sources for the translation spike in
+# tools/translate-spike (#1751).
+cmake = "4.5.1"
+ninja = "1.13.2"
 # Virtual X display for local Electron and headed browser tests (Linux only).
 "conda:xorg-xvfb-server" = { version = "21.1.26", os = ["linux"] }
 # The desktop rpm and its package repository (#873): rpmbuild and rpmsign,

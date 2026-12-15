@@ -256,14 +256,28 @@ final class AbemaLiveChannelsTests: XCTestCase {
         XCTAssertTrue(asked.isEmpty)
     }
 
-    /// A guest has no Premium: the core's refusal is the page's.
+    /// A guest has no Premium: the core's refusal is the page's, and the
+    /// page's report is the feed's failure as Android's
+    /// (`abema_bootstrap_feed_failure`): unsupported media, after the slot's
+    /// answered request.
     func testAPremiumSlotIsRefused() async throws {
         let page = slotPage(Self.slotBody(start: -7200, end: -3600, free: false))
         let manifest = FakeManifest(Self.whole)
-        let failure = await slotRefusal(page, manifest)
-        XCTAssertNotNil(failure)
+        let lines = Lines()
+        var preparing = channels(page, manifest)
+        preparing.log = lines.add
+        do {
+            _ = try await preparing.source(slot: Self.slot, through: .system)
+            XCTFail("it was prepared")
+        } catch {
+            XCTAssertEqual(error.failure.reason, .unsupportedMedia)
+            XCTAssertEqual(error.category, failureJournalAbemaHelperCategory(failure: "UNKNOWN"))
+        }
         let refused = await page.refused
-        XCTAssertNotNil(refused)
+        XCTAssertEqual(refused?.phase, "SLOT_FREE")
+        XCTAssertNil(refused?.startAt)
+        XCTAssertEqual(lines.all.count, 1)
+        XCTAssertTrue(lines.all.first?.contains("SLOT_FREE") == true, lines.all.first ?? "")
         let asked = await manifest.asked
         XCTAssertTrue(asked.isEmpty)
     }
@@ -415,6 +429,7 @@ private actor FakeChannelPage: AbemaPages, AbemaPage {
     private(set) var ended = 0
     private(set) var license: String?
     private(set) var refused: (phase: String?, startAt: Int64?)?
+    private var refusedFailure = "NONE"
 
     init(list: String, selected: String, licence: Licence = .key, slot: (String, String, String)? = nil) {
         self.list = list
@@ -453,8 +468,9 @@ private actor FakeChannelPage: AbemaPages, AbemaPage {
             guard next == "slotChoice", !chase, let slot else { return nil }
             next = "license"
             return #"{"uri":"\#(slot.selected)"}"#
-        case .refuse(let phase, _, let startAt):
+        case .refuse(let phase, let failure, let startAt):
             refused = (phase, startAt)
+            refusedFailure = failure
             return "REFUSED"
         case .channels: return take("channels", list, then: "channelSource")
         case .channelSource:
@@ -477,8 +493,11 @@ private actor FakeChannelPage: AbemaPages, AbemaPage {
             return #"{"state":"DONE","length":\#(text.utf16.count)}"#
         case .body(let handle, let from): return replies[handle - 1].map { String($0.utf16.dropFirst(from))! }
         case .metadata:
-            if let refused, refused.phase == "SLOT_NOT_STARTED", let startAt = refused.startAt {
-                return #"{"phase":"SLOT_NOT_STARTED","modules":1,"lastModule":1,"http":0,"failure":"UNKNOWN","startAt":\#(startAt)}"#
+            // As the page reports a refusal: its phase and word after the
+            // slot's answered request, and a start only when it has not begun.
+            if let refused, let named = refused.phase {
+                let start = refused.startAt.map { #","startAt":\#($0)"# } ?? ""
+                return #"{"phase":"\#(named)","modules":1,"lastModule":1,"http":200,"failure":"\#(refusedFailure)"\#(start)}"#
             }
             let reported = if case .failed(let phase) = licence { phase } else { phase }
             return #"{"phase":"\#(reported)","modules":1,"lastModule":1,"http":0,"failure":"NONE"}"#

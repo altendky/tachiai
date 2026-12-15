@@ -386,6 +386,33 @@
       }
     },
     {
+      "name": "a slot without Free catch-up for a guest, after the slot's answer",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": {
+            "kind": "answered",
+            "httpStatus": 200
+          },
+          "refusal": {
+            "kind": "phase",
+            "phase": "SLOT_FREE"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "unsupportedMedia",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
       "name": "a slot region phase",
       "input": {
         "input": {

@@ -1209,7 +1209,7 @@ those tests assert:
 | Area | Exports | Android adapter |
 | --- | --- | --- |
 | Neutral input | `TimingSample` (ready, play requested, playing, a `PlaybackSpeed` category, live/dynamic window, clocks), `FeedSample`, `FeedSide`, `SeekOutcome` | `TimingCore.kt` maps `NativeTimingSnapshot` (Media3 state 3 is `ready`) |
-| AVPlayer's clocks (#1606) | `av_player_sample` (`AvPlayerReading` to `TimingSample`), not yet observed on a device: see [AVPlayer](#avplayer) | none; `AVFeedPlayer.swift` on the iPhone |
+| AVPlayer's clocks (#1606, #1731) | `av_player_sample` (`AvPlayerReading` to `TimingSample`) and `av_player_live_edge` (carried between readings), not yet observed on a device: see [AVPlayer](#avplayer) | none; `AVFeedPlayer.swift` on the iPhone |
 | Live windows and the 6:00 limit (#618, #895) | `live_rewind_span_ms`, `behind_live_ms`, `live_delay_ms`, `live_delay_room_ms`, `live_delay_exceeded`, `configured_live_start_ms`, `stale_live_resume`, `oldest_resume_plan`, `oldest_resume_notice`, `outside_live_window`, `play_plan` (#1377) | `NativeLiveRewind.kt` |
 | Play (#1558) | `play_next` | `NativePlay.kt`, `NativeMixedPair.play`, `PrototypePlaybackController.play` |
 | Advance (#660, #707) | `relative_nudge_plan`, `nudge_delay_limited`, `live_forward_room_ms`, `live_forward_exceeded`, `full_step_available` (#1377) | `NativeRelativeNudge.kt`, `NativeMixedPair.shift` |
@@ -2557,9 +2557,16 @@ and rates:
   segment and ends `configuredTimeOffsetFromLive` before the newest one's end,
   where an item starts. AVPlayer raises an offset below its recommended one to
   that, and gives no seekable range while the playlist is shorter than the
-  offset. The range grows only when the playlist is read again, so a playing
-  feed passes its end by up to a segment. Such a playhead is at live, and the
-  window then reaches it
+  offset. The range grows only when the playlist is read again, a segment at a
+  time, while the footage goes on with the clock. So the live point moves on
+  with the device's clock, as Media3's does
+  ([#1731](https://github.com/altendky/tachiai/issues/1731)): the host carries
+  `av_player_live_edge`, how far the range's end was at most ahead of the
+  clock, from one reading of an item to the next. A playing feed then stays the
+  same distance behind live, instead of passing the range's end and falling
+  back when the playlist is read again. The live point goes at most 15 s past
+  the end, for a playlist that stops growing. A playhead past it is at live,
+  and the window then reaches it
   ([#1623](https://github.com/altendky/tachiai/issues/1623)).
 - A paused player's rate is 0, so its speed is the default rate it will play
   at. AVPlayer reports no advertisement stitched into a playlist.

@@ -141,7 +141,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -906,7 +907,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -952,7 +954,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -994,7 +997,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -1036,7 +1040,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -1073,7 +1078,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {

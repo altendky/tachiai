@@ -39,6 +39,8 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
     /// While the address is opened again: what the player said before, with what
     /// was asked of it since.
     private var held: AvPlayerReading?
+    /// How far the item's live point runs ahead of the clock (#1731).
+    private var liveEdge: AvPlayerLiveEdge?
     private var reopening: Task<Void, Never>?
     /// Counts the quality requests.
     private var requests = 0
@@ -172,13 +174,16 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
         case .waitingToPlayAtSpecifiedRate: .waitingToPlay
         @unknown default: .waitingToPlay
         }
-        return AvPlayerReading(
+        var reading = AvPlayerReading(
             status: status, control: control, currentTimeS: item.currentTime().seconds, durationS: item.duration.seconds,
             seekable: ranges(item.seekableTimeRanges), loaded: ranges(item.loadedTimeRanges),
             currentDateMs: item.currentDate().map { Int64($0.timeIntervalSince1970 * 1000) },
             nowWallMs: Int64(Date().timeIntervalSince1970 * 1000), likelyToKeepUp: item.isPlaybackLikelyToKeepUp,
             bufferFull: item.isPlaybackBufferFull, rate: Double(player.rate), defaultRate: Double(player.defaultRate),
-            seeking: seeks > 0, ended: ended)
+            seeking: seeks > 0, ended: ended, liveEdge: liveEdge)
+        liveEdge = avPlayerLiveEdge(reading: reading)
+        reading.liveEdge = liveEdge
+        return reading
     }
 
     // MARK: Quality
@@ -235,6 +240,8 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
         loadingFormats?.cancel()
         (loadingVariants, loadingFormats, variants, formats) = (nil, nil, [], ([], []))
         item = Self.item(address, kind)
+        // The new item's timeline is its own.
+        liveEdge = nil
         observe()
         player.replaceCurrentItem(with: item)
         reopening?.cancel()

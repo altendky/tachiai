@@ -629,6 +629,7 @@ functions! {
     // Timing (#991 phase 3).
     behind_live_ms(live_offset_ms, duration_ms, position_ms);
     av_player_sample(reading);
+    av_player_live_edge(reading);
     behind_live_point_ms(sample);
     behind_live_position(behind_ms);
     buffered_continuation_clock(original, held);

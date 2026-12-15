@@ -29,9 +29,16 @@
 //! follow the segments' periods and start times through the plan's state
 //! ([`DashHlsState`]): the host passes each plan's state into the next.
 //!
+//! The host's rewind buffer (#1745) keeps segments after they leave the
+//! manifest, as Android's does: each plan declares the files of its window
+//! ([`DashHlsDeclared`]) for the buffer's index ([`super::LiveCacheIndex`]),
+//! which decides what is recorded and kept, and a playlist keeps listing what
+//! left the manifest while the buffer holds it, with the numbers, dates,
+//! discontinuities and initializations it had.
+//!
 //! Addresses are the provider's: never log them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use super::hls_gateway::hls_replace_references;
 use super::live_gateway::{LiveGatewaySegment, fnv1a, timeline};
@@ -102,6 +109,9 @@ pub struct DashHlsTrack {
     pub discontinuity: i64,
     /// The target duration stated so far, in seconds; it never falls.
     pub target_duration_s: i32,
+    /// The segments its playlist listed, oldest first, which stay listed
+    /// while the rewind buffer holds them (#1745).
+    pub listed: Vec<DashHlsSegment>,
 }
 
 /// What one feed's plans remember between refreshes: the player's playlists,
@@ -126,6 +136,9 @@ pub struct DashHlsInput {
     pub admission: DashHlsAdmission,
     /// The last plan's state; the empty state for the first.
     pub state: DashHlsState,
+    /// The URLs of the segments the rewind buffer holds (#1745); none without
+    /// one. Never log them.
+    pub cached: Vec<String>,
 }
 
 /// What a representation carries.
@@ -184,9 +197,33 @@ pub struct DashHlsRepresentation {
     pub timescale: i64,
     pub init_url: String,
     /// Its segments in the window, oldest first, through the periods; at
-    /// least one.
+    /// least one. The first `retained` are no longer in the manifest, but in
+    /// the rewind buffer.
     pub segments: Vec<DashHlsSegment>,
+    pub retained: i32,
     pub target_duration_s: i32,
+}
+
+/// A file of a plan's window, as the rewind buffer's index takes it
+/// ([`super::LiveDeclaredSegment`], without the host's id): a period by its
+/// discontinuity, the pictures and the sounds each one adaptation set, of
+/// Media3's track types, a representation by its own id in its period, and
+/// the times on the wall clock.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DashHlsDeclared {
+    /// The absolute, admitted URL. Never log it.
+    pub url: String,
+    pub period_key: String,
+    pub adaptation_index: i32,
+    pub track: i32,
+    pub representation_id: String,
+    pub bandwidth: i32,
+    /// Its start within its period.
+    pub start_us: i64,
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub initialization: bool,
 }
 
 /// What one refresh of a live manifest offers.
@@ -214,6 +251,11 @@ pub struct DashHlsPlan {
     /// for diagnostics.
     pub periods: i32,
     pub newest_period: i32,
+    /// The files of the window, each once, for the rewind buffer (#1745),
+    /// and the window's length: its newest segment's end less its oldest's
+    /// start.
+    pub declared: Vec<DashHlsDeclared>,
+    pub window_ms: i64,
 }
 
 /// Why a manifest is not served. Nothing from the manifest is in it.
@@ -1246,16 +1288,29 @@ fn discontinuities(
         .collect())
 }
 
-/// One playlist's segments through the periods, numbered and timed.
+/// The manifest's periods as every playlist goes through them.
+struct Through<'a> {
+    periods: &'a [Period],
+    /// Each period's discontinuity sequence number.
+    discontinuities: &'a [i64],
+    time_shift_buffer_depth_ms: Option<i64>,
+}
+
+/// One playlist's segments through the periods, numbered and timed, and the
+/// files of its window for the rewind buffer.
 fn plan_track(
     spec: &Spec,
     previous: Option<&DashHlsTrack>,
     segments: &[Timed],
-    discontinuities: &[i64],
-    time_shift_buffer_depth_ms: Option<i64>,
+    through: &Through,
     input: &DashHlsInput,
     counted: &mut Counted,
-) -> Result<(DashHlsRepresentation, DashHlsTrack), Stop> {
+) -> Result<(DashHlsRepresentation, DashHlsTrack, Vec<DashHlsDeclared>), Stop> {
+    let Through {
+        periods,
+        discontinuities,
+        time_shift_buffer_depth_ms,
+    } = *through;
     let last = segments.len() - 1;
     let first_sequence = match previous {
         None => segments[0].number,
@@ -1284,6 +1339,7 @@ fn plan_track(
     let oldest_end_ms =
         time_shift_buffer_depth_ms.map_or(i64::MIN, |depth| newest.end_ms.saturating_sub(depth));
     let mut listed = Vec::new();
+    let mut declared = Vec::new();
     let mut peak_bandwidth = spec.described.bandwidth;
     for (at, segment) in segments.iter().enumerate() {
         let sequence = first_sequence.saturating_add(at as i64);
@@ -1304,6 +1360,37 @@ fn plan_track(
             &expand(&template_pieces(&read.media)?, &values),
             input,
         )?;
+        let period_start_ms = periods[segment.period].start_ms;
+        let declare =
+            |url: &str, start_ms: i64, end_ms: i64, initialization: bool| DashHlsDeclared {
+                url: url.to_owned(),
+                period_key: format!("d{discontinuity}"),
+                adaptation_index: i32::from(read.described.kind == DashHlsKind::Audio),
+                track: match read.described.kind {
+                    DashHlsKind::Video => TRACK_VIDEO,
+                    DashHlsKind::Audio => TRACK_AUDIO,
+                },
+                representation_id: read.id.clone(),
+                bandwidth: i32::try_from(read.described.bandwidth).unwrap_or(i32::MAX),
+                start_us: start_ms
+                    .saturating_sub(period_start_ms)
+                    .saturating_mul(1000),
+                start_ms,
+                end_ms,
+                initialization,
+            };
+        if !declared
+            .iter()
+            .any(|known: &DashHlsDeclared| known.initialization && known.url == read.init_url)
+        {
+            declared.push(declare(
+                &read.init_url,
+                period_start_ms,
+                period_start_ms,
+                true,
+            ));
+        }
+        declared.push(declare(&url, segment.start_ms, segment.end_ms, false));
         listed.push(DashHlsSegment {
             url,
             time: segment.time,
@@ -1340,6 +1427,7 @@ fn plan_track(
         sequence: newest_sequence,
         discontinuity: discontinuities[newest.period],
         target_duration_s,
+        listed: Vec::new(),
     };
     Ok((
         DashHlsRepresentation {
@@ -1356,10 +1444,67 @@ fn plan_track(
             timescale: newest.read.timescale,
             init_url: newest.read.init_url.clone(),
             segments: listed,
+            retained: 0,
             target_duration_s,
         },
         track,
+        declared,
     ))
+}
+
+/// Media3's track types, by which the rewind buffer's index tells pictures
+/// from sounds.
+const TRACK_VIDEO: i32 = 2;
+const TRACK_AUDIO: i32 = 1;
+/// Segments a playlist lists from the rewind buffer at most, as the HLS
+/// recorder prepends at most.
+const MAX_RETAINED: usize = 1024;
+
+/// What a playlist keeps listing of what left the manifest (#1745): of the
+/// segments it listed before `first_sequence`, the newest run, in order and
+/// without a gap up to it, whose bodies the rewind buffer holds. Where it
+/// holds none of a segment's own, another representation's of the same kind
+/// starting within half a segment stands in, with its initialization: the
+/// buffer records one representation, as the player plays one (#711).
+fn retained(
+    listed: &[DashHlsSegment],
+    first_sequence: i64,
+    held: &BTreeMap<i64, Vec<&DashHlsSegment>>,
+    cached: &HashSet<&str>,
+) -> Vec<DashHlsSegment> {
+    let mut kept = Vec::new();
+    let mut expected = first_sequence.saturating_sub(1);
+    for segment in listed
+        .iter()
+        .rev()
+        .filter(|segment| segment.sequence < first_sequence)
+    {
+        if segment.sequence != expected || kept.len() == MAX_RETAINED {
+            break;
+        }
+        let half_ms = (segment.duration_us / 2000).max(1);
+        let stand_in = || {
+            held.range(segment.start_ms - half_ms + 1..segment.start_ms + half_ms)
+                .flat_map(|(_, segments)| segments.iter().copied())
+                .next()
+        };
+        let source = if cached.contains(segment.url.as_str()) {
+            segment
+        } else if let Some(other) = stand_in() {
+            other
+        } else {
+            break;
+        };
+        kept.push(DashHlsSegment {
+            url: source.url.clone(),
+            time: source.time,
+            init_url: source.init_url.clone(),
+            ..segment.clone()
+        });
+        expected = expected.saturating_sub(1);
+    }
+    kept.reverse();
+    kept
 }
 
 /// Read one refresh of a live DASH manifest into what the gateway serves:
@@ -1542,18 +1687,59 @@ fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Stop> {
     let discontinuities = discontinuities(&periods, &timed[0], previous.first())?;
     let mut planned = Vec::with_capacity(specs.len());
     let mut tracks = Vec::with_capacity(specs.len());
+    let mut declared: Vec<DashHlsDeclared> = Vec::new();
+    let through = Through {
+        periods: &periods,
+        discontinuities: &discontinuities,
+        time_shift_buffer_depth_ms,
+    };
     for (at, (spec, segments)) in specs.iter().zip(&timed).enumerate() {
-        let (representation, track) = plan_track(
+        let (representation, track, files) = plan_track(
             spec,
             previous.get(at),
             segments,
-            &discontinuities,
-            time_shift_buffer_depth_ms,
+            &through,
             input,
             &mut counted,
         )?;
         planned.push(representation);
         tracks.push(track);
+        for file in files {
+            if !declared.iter().any(|known| known.url == file.url) {
+                declared.push(file);
+            }
+        }
+    }
+    let window = declared.iter().filter(|file| !file.initialization);
+    let window_ms = window
+        .clone()
+        .map(|file| file.end_ms)
+        .max()
+        .zip(window.map(|file| file.start_ms).min())
+        .map_or(0, |(newest, oldest)| newest.saturating_sub(oldest).max(0));
+    // What left the manifest stays listed while the rewind buffer holds it.
+    let cached: HashSet<&str> = input.cached.iter().map(String::as_str).collect();
+    for (representation, track) in planned.iter_mut().zip(&mut tracks) {
+        let mut held: BTreeMap<i64, Vec<&DashHlsSegment>> = BTreeMap::new();
+        for segment in previous
+            .iter()
+            .filter(|before| before.kind == representation.kind)
+            .flat_map(|before| &before.listed)
+            .filter(|segment| cached.contains(segment.url.as_str()))
+        {
+            held.entry(segment.start_ms).or_default().push(segment);
+        }
+        if let Some(before) = previous.iter().find(|before| before.id == track.id) {
+            let kept = retained(
+                &before.listed,
+                representation.segments[0].sequence,
+                &held,
+                &cached,
+            );
+            representation.retained = kept.len() as i32;
+            representation.segments.splice(0..0, kept);
+        }
+        track.listed = representation.segments.clone();
     }
     let live_edge_ms = planned
         .iter()
@@ -1586,6 +1772,8 @@ fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Stop> {
             .map(|segment| segment.period as i32)
             .max()
             .unwrap_or(0),
+        declared,
+        window_ms,
     })
 }
 
@@ -1796,7 +1984,10 @@ fn offered_sounds(representations: &[DashHlsRepresentation]) -> Vec<usize> {
 /// the first listed segment's (the latter written when it is not 0), the
 /// target duration the plan's, and a live playlist has no end. Where a
 /// segment's discontinuity differs from the one before it, a period begins:
-/// a discontinuity and its initialization. The newest segments are kept that
+/// a discontinuity and its initialization. Where only its initialization
+/// differs, it is one of another representation of the same period, from the
+/// rewind buffer (#1745): its initialization follows, as when the player
+/// switches variants, and no discontinuity. The newest segments are kept that
 /// fit the player's playlist limit ([`native_player_tuning`]). None without a
 /// segment, or when `base` is not usable in an address
 /// ([`hls_replace_references`]).
@@ -1825,6 +2016,7 @@ pub fn dash_hls_media_playlist(
         head
     };
     let period = |init: &str| format!("#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"{base}{init}\"\n");
+    let map = |init: &str| format!("#EXT-X-MAP:URI=\"{base}{init}\"\n");
     let widest = format!("i{playlist}-{:x}.mp4", u64::MAX);
     let room = (native_player_tuning().playlist_max_chars as usize)
         .checked_sub(head(i64::MAX, i64::MAX, &widest).encode_utf16().count())?;
@@ -1838,14 +2030,18 @@ pub fn dash_hls_media_playlist(
             epoch_ms_rfc3339(segment.start_ms),
             seconds_text(segment.duration_us)
         );
-        // A period's start, unless it is the first kept, which the head
-        // begins.
-        let begins = at > 0 && segments[at - 1].discontinuity != segment.discontinuity;
+        // A period's start or another initialization, unless it is the
+        // first kept, which the head begins.
+        let before = at.checked_sub(1).map(|before| &segments[before]);
         let cost = chunk.encode_utf16().count()
-            + if begins {
-                period(&init(segment)).encode_utf16().count()
-            } else {
-                0
+            + match before {
+                Some(before) if before.discontinuity != segment.discontinuity => {
+                    period(&init(segment)).encode_utf16().count()
+                }
+                Some(before) if before.init_url != segment.init_url => {
+                    map(&init(segment)).encode_utf16().count()
+                }
+                _ => 0,
             };
         used += cost;
         if used > room {
@@ -1863,10 +2059,16 @@ pub fn dash_hls_media_playlist(
     let mut initializations = vec![0];
     let mut current = 0;
     let mut discontinuity = first.discontinuity;
+    let mut initialization = &first.init_url;
     for (name, chunk, segment) in kept {
-        if segment.discontinuity != discontinuity {
+        if segment.discontinuity != discontinuity || segment.init_url != *initialization {
+            text.push_str(&if segment.discontinuity == discontinuity {
+                map(&init(segment))
+            } else {
+                period(&init(segment))
+            });
             discontinuity = segment.discontinuity;
-            text.push_str(&period(&init(segment)));
+            initialization = &segment.init_url;
             current = listed.len();
             listed.push(LiveGatewaySegment {
                 name: init(segment),
@@ -1987,6 +2189,7 @@ mod tests {
             fetched_at_ms: FETCHED,
             admission: DashHlsAdmission::Abema,
             state,
+            cached: Vec::new(),
         }
     }
 
@@ -2505,6 +2708,7 @@ mod tests {
             timescale: 1,
             init_url: "https://ds-linear-abematv.akamaized.net/x/init.mp4".to_owned(),
             segments,
+            retained: 0,
             target_duration_s: 2,
         };
         let media =
@@ -2631,6 +2835,116 @@ mod tests {
             .iter()
             .map(|segment| (segment.sequence, segment.discontinuity))
             .collect()
+    }
+
+    /// The rewind buffer (#1745): what left the manifest stays listed while
+    /// the buffer holds it, with its numbers, dates and discontinuities,
+    /// including an advertisement period the manifest dropped. Where the
+    /// buffer holds another representation's segment, that one stands in
+    /// with its initialization, without a discontinuity; a segment it does
+    /// not hold ends what is kept.
+    #[test]
+    fn what_left_the_manifest_stays_listed_while_buffered() {
+        let now = FETCHED / 1000;
+        let advertisement = Spec {
+            pictures: &[("c0", 2_000_000, 1080)],
+            ..period("ad", now - 20, 5, None)
+        };
+        let one = planned(dash_hls_plan(input(
+            periods(&[
+                period("p0", now - 40, 10, Some(KID)),
+                advertisement,
+                period("p1", now - 10, 5, Some(KID)),
+            ]),
+            DashHlsState::default(),
+        )));
+        // The window's files, each once: an initialization for each period's
+        // representation, and each segment.
+        let inits: Vec<_> = one
+            .declared
+            .iter()
+            .filter(|file| file.initialization)
+            .collect();
+        assert_eq!(inits.len(), 6 + 3 + 6);
+        let urls: BTreeSet<&str> = one.declared.iter().map(|file| file.url.as_str()).collect();
+        assert_eq!(urls.len(), one.declared.len());
+        assert!(one.declared.iter().all(|file| {
+            (file.track == TRACK_VIDEO) == (file.adaptation_index == 0)
+                && ["d0", "d1", "d2"].contains(&file.period_key.as_str())
+        }));
+        assert_eq!(one.window_ms, 32_000);
+        let picture = |plan: &DashHlsPlan, id: &str| {
+            plan.representations
+                .iter()
+                .find(|representation| representation.id == id)
+                .unwrap()
+                .clone()
+        };
+        // The buffer recorded the largest picture, as the player played it.
+        let recorded: Vec<String> = picture(&one, "v3")
+            .segments
+            .iter()
+            .map(|segment| segment.url.clone())
+            .collect();
+        let later = |cached: Vec<String>| {
+            planned(dash_hls_plan(DashHlsInput {
+                cached,
+                ..input_at(
+                    periods(&[period("p1", now - 10, 20, Some(KID))]),
+                    one.state.clone(),
+                    FETCHED + 30_000,
+                )
+            }))
+        };
+        let two = later(recorded.clone());
+        let largest = picture(&two, "v3");
+        assert_eq!(largest.retained, 15);
+        assert_eq!(largest.segments.len(), 31);
+        assert_eq!(&largest.segments[..16], &picture(&one, "v3").segments[..16]);
+        assert!(
+            largest
+                .segments
+                .windows(2)
+                .all(|pair| pair[1].sequence == pair[0].sequence + 1)
+        );
+        let discontinuities: Vec<i64> = largest.segments.iter().map(|s| s.discontinuity).collect();
+        assert_eq!(
+            &discontinuities[..16],
+            &[0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2]
+        );
+        assert!(
+            discontinuities[16..]
+                .iter()
+                .all(|discontinuity| *discontinuity == 2)
+        );
+        assert_eq!(two.state.tracks[3].listed, largest.segments);
+        // The smallest picture: the largest's segments stand in.
+        let smallest = picture(&two, "v0");
+        assert_eq!(smallest.retained, 15);
+        assert_eq!(smallest.segments[..15], largest.segments[..15]);
+        assert!(smallest.segments[15].url.contains("/v0/"));
+        let media = dash_hls_media_playlist(smallest, 1, "http://127.0.0.1:1/s/".to_owned())
+            .unwrap()
+            .text;
+        assert!(!media.contains("DISCONTINUITY-SEQUENCE"));
+        assert_eq!(media.matches("#EXT-X-DISCONTINUITY\n").count(), 2);
+        // Its own, the advertisement's, the largest's of the period and its own
+        // again.
+        assert_eq!(media.matches("#EXT-X-MAP:").count(), 4);
+        // The sound was not recorded: its window only.
+        assert_eq!(picture(&two, "a1").retained, 0);
+        // A segment the buffer does not hold ends what is kept.
+        let missing = &picture(&one, "v3").segments[7].url;
+        let gap = later(
+            recorded
+                .iter()
+                .filter(|url| *url != missing)
+                .cloned()
+                .collect(),
+        );
+        assert_eq!(picture(&gap, "v3").retained, 7);
+        // Without a buffer, the manifest's window.
+        assert_eq!(picture(&later(Vec::new()), "v3").retained, 0);
     }
 
     /// ABEMA's programme continued in a second protected period: each

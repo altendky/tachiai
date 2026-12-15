@@ -13,6 +13,7 @@
         ],
         "plan": {
           "availabilityStartMs": 0,
+          "declared": [],
           "gaps": 0,
           "liveEdgeMs": 1765000020000,
           "minimumUpdatePeriodMs": 2000,
@@ -31,6 +32,7 @@
               "kind": "video",
               "language": null,
               "peakBandwidth": 400000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -68,6 +70,7 @@
               "kind": "video",
               "language": null,
               "peakBandwidth": 3000000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -105,6 +108,7 @@
               "kind": "audio",
               "language": null,
               "peakBandwidth": 64000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -142,6 +146,7 @@
               "kind": "audio",
               "language": null,
               "peakBandwidth": 128000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -182,6 +187,7 @@
                 "id": "v0",
                 "kind": "video",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018000,
                 "targetDurationS": 2,
@@ -198,6 +204,7 @@
                 "id": "v1",
                 "kind": "video",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018000,
                 "targetDurationS": 2,
@@ -214,6 +221,7 @@
                 "id": "a0",
                 "kind": "audio",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018005,
                 "targetDurationS": 2,
@@ -230,6 +238,7 @@
                 "id": "a1",
                 "kind": "audio",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018005,
                 "targetDurationS": 2,
@@ -238,7 +247,8 @@
             ]
           },
           "suggestedPresentationDelayMs": 6000,
-          "timeShiftBufferDepthMs": 30000
+          "timeShiftBufferDepthMs": 30000,
+          "windowMs": 0
         }
       },
       "expected": "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"audio\",DEFAULT=YES,AUTOSELECT=YES,CHANNELS=\"2\",URI=\"http://127.0.0.1:49152/gateway-secret/p4.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1056000,AVERAGE-BANDWIDTH=528000,CODECS=\"avc1.64001f,mp4a.40.2\",RESOLUTION=640x360,AUDIO=\"audio\"\nhttp://127.0.0.1:49152/gateway-secret/p1.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=6256000,AVERAGE-BANDWIDTH=3128000,CODECS=\"avc1.64001f,mp4a.40.2\",RESOLUTION=1920x1080,AUDIO=\"audio\"\nhttp://127.0.0.1:49152/gateway-secret/p2.m3u8\n"
@@ -255,6 +265,7 @@
         ],
         "plan": {
           "availabilityStartMs": 0,
+          "declared": [],
           "gaps": 0,
           "liveEdgeMs": 1765000020000,
           "minimumUpdatePeriodMs": 2000,
@@ -273,6 +284,7 @@
               "kind": "video",
               "language": null,
               "peakBandwidth": 400000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -310,6 +322,7 @@
               "kind": "video",
               "language": null,
               "peakBandwidth": 3000000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -347,6 +360,7 @@
               "kind": "audio",
               "language": "ja",
               "peakBandwidth": 64000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -384,6 +398,7 @@
               "kind": "audio",
               "language": "ja",
               "peakBandwidth": 128000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -421,6 +436,7 @@
               "kind": "audio",
               "language": "en",
               "peakBandwidth": 96000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -461,6 +477,7 @@
                 "id": "v0",
                 "kind": "video",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018000,
                 "targetDurationS": 2,
@@ -477,6 +494,7 @@
                 "id": "v1",
                 "kind": "video",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018000,
                 "targetDurationS": 2,
@@ -493,6 +511,7 @@
                 "id": "a0",
                 "kind": "audio",
                 "language": "ja",
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018005,
                 "targetDurationS": 2,
@@ -509,6 +528,7 @@
                 "id": "a1",
                 "kind": "audio",
                 "language": "ja",
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018005,
                 "targetDurationS": 2,
@@ -517,7 +537,8 @@
             ]
           },
           "suggestedPresentationDelayMs": 6000,
-          "timeShiftBufferDepthMs": 30000
+          "timeShiftBufferDepthMs": 30000,
+          "windowMs": 0
         }
       },
       "expected": "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"ja\",LANGUAGE=\"ja\",DEFAULT=YES,AUTOSELECT=YES,CHANNELS=\"2\",URI=\"http://127.0.0.1:49152/gateway-secret/p4.m3u8\"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"en\",LANGUAGE=\"en\",DEFAULT=NO,AUTOSELECT=YES,CHANNELS=\"2\",URI=\"http://127.0.0.1:49152/gateway-secret/p5.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1056000,AVERAGE-BANDWIDTH=528000,CODECS=\"avc1.64001f,mp4a.40.2\",RESOLUTION=640x360,AUDIO=\"audio\"\nhttp://127.0.0.1:49152/gateway-secret/p1.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=6256000,AVERAGE-BANDWIDTH=3128000,CODECS=\"avc1.64001f,mp4a.40.2\",RESOLUTION=1920x1080,AUDIO=\"audio\"\nhttp://127.0.0.1:49152/gateway-secret/p2.m3u8\n"
@@ -532,6 +553,7 @@
         ],
         "plan": {
           "availabilityStartMs": 0,
+          "declared": [],
           "gaps": 0,
           "liveEdgeMs": 1765000020000,
           "minimumUpdatePeriodMs": 2000,
@@ -550,6 +572,7 @@
               "kind": "video",
               "language": null,
               "peakBandwidth": 400000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -587,6 +610,7 @@
               "kind": "video",
               "language": null,
               "peakBandwidth": 3000000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -624,6 +648,7 @@
               "kind": "audio",
               "language": null,
               "peakBandwidth": 64000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -661,6 +686,7 @@
               "kind": "audio",
               "language": null,
               "peakBandwidth": 128000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -701,6 +727,7 @@
                 "id": "v0",
                 "kind": "video",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018000,
                 "targetDurationS": 2,
@@ -717,6 +744,7 @@
                 "id": "v1",
                 "kind": "video",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018000,
                 "targetDurationS": 2,
@@ -733,6 +761,7 @@
                 "id": "a0",
                 "kind": "audio",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018005,
                 "targetDurationS": 2,
@@ -749,6 +778,7 @@
                 "id": "a1",
                 "kind": "audio",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018005,
                 "targetDurationS": 2,
@@ -757,7 +787,8 @@
             ]
           },
           "suggestedPresentationDelayMs": 6000,
-          "timeShiftBufferDepthMs": 30000
+          "timeShiftBufferDepthMs": 30000,
+          "windowMs": 0
         }
       },
       "expected": null
@@ -773,6 +804,7 @@
         ],
         "plan": {
           "availabilityStartMs": 0,
+          "declared": [],
           "gaps": 0,
           "liveEdgeMs": 1765000020000,
           "minimumUpdatePeriodMs": 2000,
@@ -791,6 +823,7 @@
               "kind": "video",
               "language": null,
               "peakBandwidth": 400000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -828,6 +861,7 @@
               "kind": "video",
               "language": null,
               "peakBandwidth": 3000000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -865,6 +899,7 @@
               "kind": "audio",
               "language": null,
               "peakBandwidth": 64000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -902,6 +937,7 @@
               "kind": "audio",
               "language": null,
               "peakBandwidth": 128000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -942,6 +978,7 @@
                 "id": "v0",
                 "kind": "video",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018000,
                 "targetDurationS": 2,
@@ -958,6 +995,7 @@
                 "id": "v1",
                 "kind": "video",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018000,
                 "targetDurationS": 2,
@@ -974,6 +1012,7 @@
                 "id": "a0",
                 "kind": "audio",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018005,
                 "targetDurationS": 2,
@@ -990,6 +1029,7 @@
                 "id": "a1",
                 "kind": "audio",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018005,
                 "targetDurationS": 2,
@@ -998,7 +1038,8 @@
             ]
           },
           "suggestedPresentationDelayMs": 6000,
-          "timeShiftBufferDepthMs": 30000
+          "timeShiftBufferDepthMs": 30000,
+          "windowMs": 0
         }
       },
       "expected": null
@@ -1014,6 +1055,7 @@
         ],
         "plan": {
           "availabilityStartMs": 0,
+          "declared": [],
           "gaps": 0,
           "liveEdgeMs": 1765000020000,
           "minimumUpdatePeriodMs": 2000,
@@ -1032,6 +1074,7 @@
               "kind": "video",
               "language": null,
               "peakBandwidth": 6000000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -1069,6 +1112,7 @@
               "kind": "video",
               "language": null,
               "peakBandwidth": 3000000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -1106,6 +1150,7 @@
               "kind": "audio",
               "language": null,
               "peakBandwidth": 64000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -1143,6 +1188,7 @@
               "kind": "audio",
               "language": null,
               "peakBandwidth": 128000,
+              "retained": 0,
               "segments": [
                 {
                   "discontinuity": 0,
@@ -1183,6 +1229,7 @@
                 "id": "v0",
                 "kind": "video",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018000,
                 "targetDurationS": 2,
@@ -1199,6 +1246,7 @@
                 "id": "v1",
                 "kind": "video",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018000,
                 "targetDurationS": 2,
@@ -1215,6 +1263,7 @@
                 "id": "a0",
                 "kind": "audio",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018005,
                 "targetDurationS": 2,
@@ -1231,6 +1280,7 @@
                 "id": "a1",
                 "kind": "audio",
                 "language": null,
+                "listed": [],
                 "sequence": 2,
                 "startMs": 1765000018005,
                 "targetDurationS": 2,
@@ -1239,7 +1289,8 @@
             ]
           },
           "suggestedPresentationDelayMs": 6000,
-          "timeShiftBufferDepthMs": 30000
+          "timeShiftBufferDepthMs": 30000,
+          "windowMs": 0
         }
       },
       "expected": "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"audio\",DEFAULT=YES,AUTOSELECT=YES,CHANNELS=\"2\",URI=\"http://127.0.0.1:49152/gateway-secret/p4.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=12256000,AVERAGE-BANDWIDTH=528000,CODECS=\"avc1.64001f,mp4a.40.2\",RESOLUTION=640x360,AUDIO=\"audio\"\nhttp://127.0.0.1:49152/gateway-secret/p1.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=6256000,AVERAGE-BANDWIDTH=3128000,CODECS=\"avc1.64001f,mp4a.40.2\",RESOLUTION=1920x1080,AUDIO=\"audio\"\nhttp://127.0.0.1:49152/gateway-secret/p2.m3u8\n"

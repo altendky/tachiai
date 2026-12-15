@@ -274,8 +274,9 @@ What is retained:
   refreshes, and reads from the buffer are not counted as network bandwidth, so
   adaptive selection is not pushed toward an unrecorded rendition. Playlists of
   any other shape are left unchanged.
-- **iPhone and iPad.** The buffer of a live Twitch feed is in the app's own
-  memory, with the same limits or a quarter of the memory iOS still grants the
+- **iPhone and iPad.** The buffer of a live Twitch feed, and since
+  [#1745](https://github.com/altendky/tachiai/issues/1745) of a live ABEMA
+  channel, is in the app's own memory, with the same limits or a quarter of the memory iOS still grants the
   app, if that is less. AVPlayer reads it from a server inside the app
   ([#1630](https://github.com/altendky/tachiai/issues/1630)) that listens on
   127.0.0.1 only and answers only requests under a random 256-bit path, which it
@@ -349,7 +350,11 @@ Limits:
   the feed plays and are dropped when its gateway closes. They are never
   written to disk, cached between feeds, logged, counted, exported, shared or
   sent anywhere, and nothing is derived from the key. No decrypted segment is
-  kept for rewinding.
+  kept for rewinding: the rewind buffer
+  ([#1745](https://github.com/altendky/tachiai/issues/1745), its limits
+  [above](#live-rewind-buffer--2026-11-21)) keeps segments and initializations
+  as ABEMA sent them, encrypted, and each is decrypted again in memory when
+  AVPlayer asks for it.
 - Only ABEMA's live channels. Episodes keep their AES-128 HLS above; broadcast
   slots do not play yet. Every other protection scheme, FairPlay among them,
   ends the feed.

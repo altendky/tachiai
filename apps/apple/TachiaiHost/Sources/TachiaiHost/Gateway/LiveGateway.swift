@@ -24,7 +24,8 @@ import TachiaiCore
 /// segments are decrypted in memory with the feed's key before the player gets
 /// them; a clear period's pass as they are (#1743), as the core tells by each
 /// period's initialization. The key and the clear media are never kept beyond
-/// that or written.
+/// that or written. Its rewind buffer (#1745) holds segments as the provider
+/// sent them, encrypted, and decrypts them only as the player asks for them.
 public final class LiveGateway: @unchecked Sendable {
     /// One request to the provider for what the player waits for. Used on
     /// `queue`.
@@ -96,6 +97,9 @@ public final class LiveGateway: @unchecked Sendable {
         /// newer segments, on the upstream's clock (#1743).
         var mediaAskedMs: Int64?
         var grewMs: Int64?
+        /// The files of the newest plan's window: the provider's own, unlike
+        /// what only the rewind buffer still lists.
+        var window: Set<String> = []
         var failedRefreshes: Int32 = 0
         var refresh: DispatchWorkItem?
 
@@ -208,15 +212,16 @@ public final class LiveGateway: @unchecked Sendable {
     /// A gateway for a live DASH stream, served as HLS (#1733): `admit` allows
     /// or refuses each address, which must be HTTPS besides; the manifest's
     /// own address is asked for as a playlist. `configure` gives the session
-    /// of all its requests the feed's route. Nothing of it is recorded for
-    /// rewinding: AVPlayer rewinds within the provider's window. `notes` is
-    /// told why the feed failed, as names.
+    /// of all its requests the feed's route. Its rewind buffer is a live
+    /// feed's (#1745). `notes` is told why the feed failed, as names.
     convenience init(
         dash feed: DashFeed, configure: (URLSessionConfiguration) -> Void = { _ in },
         wallMs: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
         notes: @escaping @Sendable (String) -> Void = { _ in }, admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
     ) {
-        self.init(feed.manifest, maxBytes: 0, live: true, configure: configure, wallMs: wallMs, notes: notes) {
+        self.init(
+            feed.manifest, maxBytes: Self.history(.live), live: true, configure: configure, wallMs: wallMs, notes: notes
+        ) {
             $0.scheme == "https" && admit($0, $1)
         }
         dash = DashServing(feed)
@@ -650,14 +655,19 @@ public final class LiveGateway: @unchecked Sendable {
                 + "t\(representation.targetDurationS)"
             return (shape, (representation.kind == .video ? "v" : "a") + "\(segments.count)@\(segments.first?.sequence ?? -1)" + shape)
         }
-        let shape = "\(plan.periods) \(plan.newestPeriod) " + lists.map { $0.0 }.joined(separator: ",")
+        // The rewind buffer's reach, told again as it grows by a minute.
+        let picture = plan.representations.first
+        let buffered = picture?.retained ?? 0
+        let oldestS = (plan.liveEdgeMs - (picture?.segments.first?.startMs ?? plan.liveEdgeMs)) / 1000
+        let shape = "\(plan.periods) \(plan.newestPeriod) " + lists.map { $0.0 }.joined(separator: ",") + " \(oldestS / 60)"
         let stale = dash.stale
         dash.stale = 0
         guard shape != dash.told || stale > 0 else { return }
         dash.told = shape
         note(
             "PLAN",
-            "periods=\(plan.periods) newest=\(plan.newestPeriod) after_stale=\(stale) lists=\(lists.map { $0.1 }.joined(separator: ","))")
+            "periods=\(plan.periods) newest=\(plan.newestPeriod) after_stale=\(stale) buffered=\(buffered) "
+                + "oldest_s=\(oldestS) held_mb=\(store.heldBytes >> 20) lists=\(lists.map { $0.1 }.joined(separator: ","))")
     }
 
     /// The playlist number `name` stands for: the multivariant playlist's, or
@@ -680,6 +690,13 @@ public final class LiveGateway: @unchecked Sendable {
         }
         dash.mediaAskedMs = upstream.nowMs
         if let held = dash.initializations[address] { return answer.whole(Self.type(name), held.body) }
+        let key = address.absoluteString
+        // From the rewind buffer, served as from the provider (#1745).
+        if let body = store.body(key) {
+            memoryReadMs = upstream.nowMs
+            return deliver(address, name: name, body: body, answers: [answer], of: dash)
+        }
+        store.asked(key)
         load(address, playlist: nil, name: name, for: answer)
     }
 
@@ -701,7 +718,8 @@ public final class LiveGateway: @unchecked Sendable {
             note("PLAYLIST_UNSERVED")
             return end(liveGatewayFeedFailure(request: .playlist, failure: .unsupported, live: true), refusing: [answer], 403)
         }
-        list(media.segments, number: number, provided: media.segments.map(\.uri), producing: 0)
+        // What only the rewind buffer lists ends no feed when it is gone.
+        list(media.segments, number: number, provided: media.segments.map(\.uri).filter(dash.window.contains), producing: 0)
         // Each segment is served as its own period's initialization says.
         for (at, segment) in media.segments.enumerated() {
             let initialization = Int(media.initializations[at])
@@ -784,7 +802,7 @@ public final class LiveGateway: @unchecked Sendable {
         }
         let input = DashHlsInput(
             document: document, manifestUrl: dash.manifest.absoluteString, fetchedAtMs: wallMs(), admission: dash.admission,
-            state: dash.state)
+            state: dash.state, cached: store.cached)
         switch dashHlsPlan(input: input) {
         case .planned(let plan):
             if plan.liveEdgeMs > dash.plan?.liveEdgeMs ?? .min { dash.grewMs = upstream.nowMs }
@@ -795,6 +813,8 @@ public final class LiveGateway: @unchecked Sendable {
                 note("PLAN_UNSERVED")
                 return end(liveGatewayFeedFailure(request: .playlist, failure: .unsupported, live: true))
             }
+            dash.window = Set(plan.declared.map(\.url))
+            record(store.publish(plan.declared, windowMs: plan.windowMs))
             let waiting = dash.waiting
             dash.waiting = []
             for (number, answer) in waiting { serve(dash, playlist: number, answer) }
@@ -811,34 +831,42 @@ public final class LiveGateway: @unchecked Sendable {
         }
     }
 
-    /// An initialization or a segment arrived: it is served once it is clear.
+    /// An initialization or a segment arrived: the rewind buffer may keep it
+    /// as it came, and it is served once it is clear.
     private func loaded(_ load: Load, of dash: DashServing) {
-        let answers = load.answers
-        let type = Self.type(load.name)
-        if load.name.hasPrefix("i") {
+        record(store.put(load.address.absoluteString, load.body))
+        deliver(load.address, name: load.name, body: load.body, answers: load.answers, of: dash)
+    }
+
+    /// Serves an initialization or a segment, from the provider or the rewind
+    /// buffer, once it is clear.
+    private func deliver(
+        _ address: URL, name: String, body: Data, answers: [LoopbackServer.Answer], of dash: DashServing
+    ) {
+        let type = Self.type(name)
+        if name.hasPrefix("i") {
             let initialization: Initialization
-            switch clear(load.body, of: dash) {
+            switch clear(body, of: dash) {
             case .success(let clear): initialization = clear
             case .failure(let refused):
                 note("INIT_REFUSED", "\(refused.failure)")
                 return end(liveGatewayFeedFailure(request: .segment, failure: refused.failure, live: true), refusing: answers, 502)
             }
-            dash.initializations[load.address] = initialization
-            note("INIT", "\(initialization.keyId == nil ? "clear" : "licensed") d=\(dash.discontinuityOf[load.address] ?? -1)")
+            dash.initializations[address] = initialization
+            note("INIT", "\(initialization.keyId == nil ? "clear" : "licensed") d=\(dash.discontinuityOf[address] ?? -1)")
             answers.forEach { $0.whole(type, initialization.body) }
-            for waiter in dash.waiters.removeValue(forKey: load.address) ?? [] { waiter(initialization) }
+            for waiter in dash.waiters.removeValue(forKey: address) ?? [] { waiter(initialization) }
             return
         }
-        guard let address = dash.initializationOf[load.address] else {
+        guard let initializationAddress = dash.initializationOf[address] else {
             noteCounted("UNMAPPED", "segment 404")
             return answers.forEach { $0.fail(404) }
         }
-        let body = load.body
-        withInitialization(address, of: dash) { [weak self] initialization in
+        withInitialization(initializationAddress, of: dash) { [weak self] initialization in
             guard let self, !stopped else { return }
             switch decrypt(body, initialization, of: dash) {
             case .success(let clear):
-                if let segment = dash.segmentOf[load.address], let declared = dash.declared[segment.number],
+                if let segment = dash.segmentOf[address], let declared = dash.declared[segment.number],
                     let over = dashHlsOverBandwidth(
                         bytes: Int64(clear.count), durationUs: segment.durationUs, declared: declared)
                 {
@@ -855,10 +883,14 @@ public final class LiveGateway: @unchecked Sendable {
     }
 
     /// Gives `then` the initialization at `address` once the gateway holds it,
-    /// asking the provider for it if the player has not.
+    /// from the rewind buffer or asking the provider for it if the player has
+    /// not.
     private func withInitialization(_ address: URL, of dash: DashServing, then: @escaping (Initialization) -> Void) {
         if let held = dash.initializations[address] { return then(held) }
         dash.waiters[address, default: []].append(then)
+        if let body = store.stored(address.absoluteString) {
+            return deliver(address, name: "i.mp4", body: body, answers: [], of: dash)
+        }
         guard loads[Load.key(address, nil)] == nil else { return }
         let load = Load(address, playlist: nil, name: "i.mp4", for: nil)
         loads[load.key] = load

@@ -83,6 +83,19 @@ private final class AbemaWebPage: NSObject, AbemaPage {
 
     func close() async { end() }
 
+    #if DEBUG
+    func environment() async -> String? {
+        guard let web, started else { return nil }
+        let answer = try? await web.callAsyncJavaScript(
+            """
+            return [window.isSecureContext ? 'SECURE' : 'INSECURE',
+              typeof crypto === 'object' && typeof crypto.subtle === 'object' ? 'SUBTLE' : 'NO_SUBTLE',
+              typeof WebAssembly === 'object' ? 'WASM' : 'NO_WASM'].join(',');
+            """, arguments: [:], in: nil, contentWorld: .page)
+        return answer as? String
+    }
+    #endif
+
     /// Ends the page's requests and its scripts with it.
     private func end() {
         guard let web else { return }

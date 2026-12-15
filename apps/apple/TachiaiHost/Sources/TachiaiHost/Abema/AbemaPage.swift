@@ -8,7 +8,18 @@ public protocol AbemaPage: Sendable {
     func call(_ step: AbemaPageStep) async throws(AbemaPageEnded) -> String?
     /// Ends the page and every request it has under way.
     func close() async
+    #if DEBUG
+    /// For the channel probe of #1733: whether the page is a secure context
+    /// with WebCrypto and WebAssembly, as names; nil when unknown.
+    func environment() async -> String?
+    #endif
 }
+
+#if DEBUG
+extension AbemaPage {
+    public func environment() async -> String? { nil }
+}
+#endif
 
 /// The page was closed, or the system ended it. It answers nothing more.
 public struct AbemaPageEnded: Error {

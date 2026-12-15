@@ -97,6 +97,7 @@ struct AbemaChannelProbe: Sendable {
             try await page.wait(Int64(abemaPreparationLimits().helperPollMs))
         }
         note("GUEST_OK")
+        note("PAGE_ENVIRONMENT", await page.page.environment().map { $0.split(separator: ",").map { Self.name(String($0)) }.joined(separator: ",") } ?? "UNKNOWN")
         guard let locale: Locale = try await page.answer(.locale) else { throw Stop(stage: "LOCALE") }
         let token = try revealAbemaBootstrapMediaToken(
             bodyText: try await text(
@@ -123,8 +124,15 @@ struct AbemaChannelProbe: Sendable {
             let source = try? JSONDecoder().decode(Source.self, from: Data(raw.utf8))
         else { throw Stop(stage: "SELECTOR") }
         let base = source.uri.split(separator: "?", maxSplits: 1).first.map(String.init) ?? ""
-        let picked = offered.first { $0.base == base }?.name ?? "UNLISTED"
-        note("SELECTED", picked)
+        let picked = Self.matches(source.uri, offered)
+        note("SELECTED", picked.isEmpty ? "UNLISTED" : picked.joined(separator: ","))
+        // Which offered playlists share the chosen one's file, whatever their query.
+        let sameFile = offered.filter { $0.address.split(separator: "?", maxSplits: 1).first.map(String.init) == base }
+        note("SELECTED_SAME_FILE", sameFile.isEmpty ? "NONE" : sameFile.map(\.name).sorted().joined(separator: ","))
+        let dashFile = offered.first { $0.name == "dash" }?.address.split(separator: "?", maxSplits: 1).first.map(String.init)
+        note("SELECTED_IS_PLAIN_DASH_FILE", dashFile == base ? "YES" : "NO")
+        let enc = URLComponents(string: source.uri)?.queryItems?.first { $0.name == "enc" }?.value
+        note("SELECTED_ENC", enc == nil ? "NONE" : enc == "clear" ? "CLEAR" : "OTHER")
         note("SELECTED_FORMAT", base.hasSuffix(".mpd") ? "MPD" : base.hasSuffix(".m3u8") ? "M3U8" : "OTHER")
         note("SELECTED_DT", Self.deviceClass(source.uri))
         let admitted = abemaBootstrapChannelSource(
@@ -158,17 +166,45 @@ struct AbemaChannelProbe: Sendable {
         let challenge = Data(
             #"{"kids":[\#(manifest.kids.map { "\"\($0)\"" }.joined(separator: ",")),"type":"temporary"}"#.utf8)
             .base64EncodedString()
+        let request = clearKeyRequest(body: challenge, expectedKids: manifest.uuids)
+        note("KEY_REQUEST", "\(request.shape),\(request.sessionType),\(request.kidMatch),kids=\(request.kidCount)")
+        let began = clock.monotonicMs()
         guard try await page.call(.begin(challenge)) == "WORKING" else { throw Stop(stage: "KEY_BEGIN") }
         while true {
             let status = try await page.call(.status)
             if status == "RESPONSE" { break }
-            guard status == "WORKING" else { return note("KEY_FAILED", Self.name(status ?? "NONE")) }
+            guard status == "WORKING" else {
+                note("KEY_FAILED", Self.name(status ?? "NONE"))
+                note("KEY_MS", String(clock.monotonicMs() - began))
+                // The page's own account of the license step: its phase, the
+                // license answer's HTTP status and its failure category.
+                if let metadata: Metadata = try? await page.answer(.metadata) {
+                    note("KEY_PAGE_PHASE", Self.name(metadata.phase))
+                    note("KEY_PAGE_HTTP", String(metadata.http))
+                    note("KEY_PAGE_FAILURE", Self.name(metadata.failure))
+                } else {
+                    note("KEY_PAGE_METADATA", "NONE")
+                }
+                return
+            }
             try await page.wait(100)
         }
+        note("KEY_MS", String(clock.monotonicMs() - began))
         guard let taken = try await page.call(.take) else { return note("KEY_FAILED", "TAKE") }
         // Checked, then dropped: nothing of it is kept or written.
         let keys = revealClearKeyLicense(answer: taken, request: challenge)
         note(keys == nil ? "KEY_FAILED" : "KEY_OK", "kids=\(manifest.kids.count)")
+        if keys == nil { note("KEY_ANSWER", Self.answerShape(taken)) }
+    }
+
+    /// The shape of a normalized answer the core refused, as names: its
+    /// fields and how many keys it has.
+    private static func answerShape(_ taken: String) -> String {
+        guard let data = Data(base64Encoded: taken),
+            let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return "NOT_JSON_OBJECT" }
+        let keys = (value["keys"] as? [Any])?.count ?? -1
+        return "fields=" + value.keys.sorted().map { name($0) }.joined(separator: "+") + ",keys=\(keys)"
     }
 
     private func text(
@@ -183,17 +219,30 @@ struct AbemaChannelProbe: Sendable {
         return answer.text
     }
 
+    /// The offered playlists the selector's choice is: the same address with
+    /// the playlist's own query kept, beside the parameters the selector sets.
+    private static func matches(_ uri: String, _ offered: [(name: String, address: String)]) -> [String] {
+        let set: Set<String> = ["t", "enc", "dt", "ccf", "dtid", "ut", "sw"]
+        guard let chosen = URLComponents(string: uri) else { return [] }
+        let chosenItems = Set((chosen.queryItems ?? []).filter { !set.contains($0.name) }.map { "\($0.name)=\($0.value ?? "")" })
+        return offered.compactMap { name, address in
+            guard let own = URLComponents(string: address), own.scheme == chosen.scheme, own.host == chosen.host,
+                own.path == chosen.path
+            else { return nil }
+            let ownItems = Set((own.queryItems ?? []).filter { !set.contains($0.name) }.map { "\($0.name)=\($0.value ?? "")" })
+            return ownItems == chosenItems ? name : nil
+        }.sorted()
+    }
+
     /// The channel's offered playlists, by the names of their fields.
-    private static func playlists(_ channel: String) -> [(name: String, base: String)] {
+    private static func playlists(_ channel: String) -> [(name: String, address: String)] {
         guard let value = try? JSONSerialization.jsonObject(with: Data(channel.utf8)) as? [String: Any],
             let playback = value["playback"] as? [String: Any]
         else { return [] }
-        func walk(_ object: [String: Any], _ prefix: String) -> [(name: String, base: String)] {
-            object.flatMap { key, value -> [(name: String, base: String)] in
+        func walk(_ object: [String: Any], _ prefix: String) -> [(name: String, address: String)] {
+            object.flatMap { key, value -> [(name: String, address: String)] in
                 let label = prefix + Self.name(key)
-                if let text = value as? String, text.hasPrefix("https://") {
-                    return [(label, text.split(separator: "?", maxSplits: 1).first.map(String.init) ?? "")]
-                }
+                if let text = value as? String, text.hasPrefix("https://") { return [(label, text)] }
                 if let nested = value as? [String: Any], prefix.isEmpty { return walk(nested, label + ".") }
                 return []
             }
@@ -234,6 +283,8 @@ struct AbemaChannelProbe: Sendable {
 private struct AbemaManifestNames {
     private(set) var lines: [(String, String)] = []
     private(set) var kids: [String] = []
+    /// The same key IDs as the manifest writes them.
+    private(set) var uuids: [String] = []
     private var type = "ABSENT"
     private var periods = 0
     private var kind: String?
@@ -303,7 +354,10 @@ private struct AbemaManifestNames {
             } else {
                 systems.insert(Self.system(scheme))
             }
-            if let kid = attributes["cenc:default_KID"].flatMap(Self.kid), !kids.contains(kid) { kids.append(kid) }
+            if let uuid = attributes["cenc:default_KID"], let kid = Self.kid(uuid), !kids.contains(kid) {
+                kids.append(kid)
+                uuids.append(uuid)
+            }
         case "SegmentTemplate":
             let media = attributes["media"] ?? ""
             addressing.insert(media.contains("$Number") ? "TEMPLATE_NUMBER" : media.contains("$Time") ? "TEMPLATE_TIME" : "TEMPLATE")

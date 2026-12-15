@@ -520,7 +520,20 @@ Sound representations of one language are bitrate tiers there: only the
 highest is offered, so the player shows no language choice between them,
 where Media3 adapts among them. A refresh that keeps the key IDs plays on and
 one that names another ends the feed, by Android's rule
-(`abema_manifest_transition`). The gateway records none of a live channel, so
+(`abema_manifest_transition`), which also admits a clear period after the
+protected start. Where Media3 plays each period in turn, the gateway's
+playlists are fixed when the channel starts and go on through the periods
+([#1743](https://github.com/altendky/tachiai/issues/1743)): each with the
+period's nearest representation, after an HLS discontinuity and the period's
+initialization, and a clear period's segments pass as they are. Each variant
+declares twice the highest bandwidth it was served from as its `BANDWIDTH`,
+its own as `AVERAGE-BANDWIDTH` (which names its quality, as before) and no
+frame rate, since AVPlayer drops a variant whose segments exceed its
+`BANDWIDTH` and a later period may differ (`dash_hls_variant_bandwidths`).
+AVPlayer may still stop asking for media and wait without failing; where
+Media3 fails, the gateway ends a live channel whose player waits and has asked
+for nothing for three target durations while newer segments were listed, as
+`LivePositionFailed`, which a live feed retries (`live_gateway_stalled`). The gateway records none of a live channel, so
 the iPhone has no rewind buffer for ABEMA yet: AVPlayer rewinds only within
 the window ABEMA's manifest lists, and the 6:00 building delay
 ([above](#android-phone-and-tv)) is not established for it.

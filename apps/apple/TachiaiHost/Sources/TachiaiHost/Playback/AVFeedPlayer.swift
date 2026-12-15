@@ -101,6 +101,29 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
                 }
             },
         ]
+        #if DEBUG
+        // What AVPlayer reports of a gateway's DASH stream, for its Debug
+        // notes: an error's domain and code and the stalls, never its address.
+        if gateway != nil {
+            notifications += [
+                center.addObserver(forName: AVPlayerItem.newErrorLogEntryNotification, object: item, queue: .main) {
+                    [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, let event = self.item.errorLog()?.events.last else { return }
+                        self.gateway?.notePlayer("PLAYER_ERROR", "\(event.errorDomain) \(event.errorStatusCode)")
+                    }
+                },
+                center.addObserver(forName: AVPlayerItem.playbackStalledNotification, object: item, queue: .main) {
+                    [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        let stalls = self.item.accessLog()?.events.reduce(0) { $0 + $1.numberOfStalls } ?? -1
+                        self.gateway?.notePlayer("PLAYER_STALLED", "stalls=\(stalls)")
+                    }
+                },
+            ]
+        }
+        #endif
     }
 
     public var failure: FeedFailure? {
@@ -480,7 +503,10 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
                         liveOffsetMs: sample?.liveOffsetMs, durationMs: sample?.durationMs, positionMs: sample?.positionMs))
                 guard usable else { return }
                 if item.preferredPeakBitRate != peak { item.preferredPeakBitRate = peak }
-                if kind == .live { resumeWhenStale() }
+                if kind == .live {
+                    gateway.watch(raw.control)
+                    resumeWhenStale()
+                }
             }
         }
     }

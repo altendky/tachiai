@@ -1,0 +1,782 @@
+{
+  "function": "dash_hls_variant_bandwidths",
+  "description": "The bandwidths each representation's variant declares, in the plan's order, none for sound (#1743): BANDWIDTH twice the highest bandwidth its playlist was served from with the largest offered sound's, AVERAGE-BANDWIDTH its own with that sound's.",
+  "cases": [
+    {
+      "name": "two pictures and two sound tiers without a language: only the better is offered",
+      "input": {
+        "plan": {
+          "availabilityStartMs": 0,
+          "gaps": 0,
+          "liveEdgeMs": 1765000020000,
+          "minimumUpdatePeriodMs": 2000,
+          "newestPeriod": 0,
+          "periods": 1,
+          "refreshAfterMs": 2000,
+          "representations": [
+            {
+              "bandwidth": 400000,
+              "channels": null,
+              "codecs": "avc1.64001f",
+              "frameRateMilli": 29970,
+              "height": 360,
+              "id": "v0",
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
+              "kind": "video",
+              "language": null,
+              "peakBandwidth": 400000,
+              "segments": [
+                {
+                  "discontinuity": 0,
+                  "duration": 180000,
+                  "durationUs": 2000000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
+                  "sequence": 1,
+                  "startMs": 1765000016000,
+                  "time": 158850001440000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001440000.m4s"
+                },
+                {
+                  "discontinuity": 0,
+                  "duration": 180000,
+                  "durationUs": 2000000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
+                  "sequence": 2,
+                  "startMs": 1765000018000,
+                  "time": 158850001620000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001620000.m4s"
+                }
+              ],
+              "targetDurationS": 2,
+              "timescale": 90000,
+              "width": 640
+            },
+            {
+              "bandwidth": 3000000,
+              "channels": null,
+              "codecs": "avc1.64001f",
+              "frameRateMilli": 29970,
+              "height": 1080,
+              "id": "v1",
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/init.mp4",
+              "kind": "video",
+              "language": null,
+              "peakBandwidth": 3000000,
+              "segments": [
+                {
+                  "discontinuity": 0,
+                  "duration": 180000,
+                  "durationUs": 2000000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/init.mp4",
+                  "sequence": 1,
+                  "startMs": 1765000016000,
+                  "time": 158850001440000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/158850001440000.m4s"
+                },
+                {
+                  "discontinuity": 0,
+                  "duration": 180000,
+                  "durationUs": 2000000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/init.mp4",
+                  "sequence": 2,
+                  "startMs": 1765000018000,
+                  "time": 158850001620000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/158850001620000.m4s"
+                }
+              ],
+              "targetDurationS": 2,
+              "timescale": 90000,
+              "width": 1920
+            },
+            {
+              "bandwidth": 64000,
+              "channels": 2,
+              "codecs": "mp4a.40.2",
+              "frameRateMilli": null,
+              "height": null,
+              "id": "a0",
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
+              "kind": "audio",
+              "language": null,
+              "peakBandwidth": 64000,
+              "segments": [
+                {
+                  "discontinuity": 0,
+                  "duration": 96256,
+                  "durationUs": 2005333,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
+                  "sequence": 1,
+                  "startMs": 1765000016000,
+                  "time": 84720000768000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000768000.m4s"
+                },
+                {
+                  "discontinuity": 0,
+                  "duration": 95232,
+                  "durationUs": 1984000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
+                  "sequence": 2,
+                  "startMs": 1765000018005,
+                  "time": 84720000864256,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000864256.m4s"
+                }
+              ],
+              "targetDurationS": 2,
+              "timescale": 48000,
+              "width": null
+            },
+            {
+              "bandwidth": 128000,
+              "channels": 2,
+              "codecs": "mp4a.40.2",
+              "frameRateMilli": null,
+              "height": null,
+              "id": "a1",
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/init.mp4",
+              "kind": "audio",
+              "language": null,
+              "peakBandwidth": 128000,
+              "segments": [
+                {
+                  "discontinuity": 0,
+                  "duration": 96256,
+                  "durationUs": 2005333,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/init.mp4",
+                  "sequence": 1,
+                  "startMs": 1765000016000,
+                  "time": 84720000768000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/84720000768000.m4s"
+                },
+                {
+                  "discontinuity": 0,
+                  "duration": 95232,
+                  "durationUs": 1984000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/init.mp4",
+                  "sequence": 2,
+                  "startMs": 1765000018005,
+                  "time": 84720000864256,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/84720000864256.m4s"
+                }
+              ],
+              "targetDurationS": 2,
+              "timescale": 48000,
+              "width": null
+            }
+          ],
+          "state": {
+            "tracks": [
+              {
+                "bandwidth": 400000,
+                "channels": null,
+                "codecs": "avc1.64001f",
+                "discontinuity": 0,
+                "endMs": 1765000020000,
+                "frameRateMilli": 29970,
+                "height": 360,
+                "id": "v0",
+                "kind": "video",
+                "language": null,
+                "sequence": 2,
+                "startMs": 1765000018000,
+                "targetDurationS": 2,
+                "width": 640
+              },
+              {
+                "bandwidth": 3000000,
+                "channels": null,
+                "codecs": "avc1.64001f",
+                "discontinuity": 0,
+                "endMs": 1765000020000,
+                "frameRateMilli": 29970,
+                "height": 1080,
+                "id": "v1",
+                "kind": "video",
+                "language": null,
+                "sequence": 2,
+                "startMs": 1765000018000,
+                "targetDurationS": 2,
+                "width": 1920
+              },
+              {
+                "bandwidth": 64000,
+                "channels": 2,
+                "codecs": "mp4a.40.2",
+                "discontinuity": 0,
+                "endMs": 1765000019989,
+                "frameRateMilli": null,
+                "height": null,
+                "id": "a0",
+                "kind": "audio",
+                "language": null,
+                "sequence": 2,
+                "startMs": 1765000018005,
+                "targetDurationS": 2,
+                "width": null
+              },
+              {
+                "bandwidth": 128000,
+                "channels": 2,
+                "codecs": "mp4a.40.2",
+                "discontinuity": 0,
+                "endMs": 1765000019989,
+                "frameRateMilli": null,
+                "height": null,
+                "id": "a1",
+                "kind": "audio",
+                "language": null,
+                "sequence": 2,
+                "startMs": 1765000018005,
+                "targetDurationS": 2,
+                "width": null
+              }
+            ]
+          },
+          "suggestedPresentationDelayMs": 6000,
+          "timeShiftBufferDepthMs": 30000
+        }
+      },
+      "expected": [
+        {
+          "averageBandwidth": 528000,
+          "bandwidth": 1056000
+        },
+        {
+          "averageBandwidth": 3128000,
+          "bandwidth": 6256000
+        },
+        null,
+        null
+      ]
+    },
+    {
+      "name": "tiers of one language and another language: one sound for each",
+      "input": {
+        "plan": {
+          "availabilityStartMs": 0,
+          "gaps": 0,
+          "liveEdgeMs": 1765000020000,
+          "minimumUpdatePeriodMs": 2000,
+          "newestPeriod": 0,
+          "periods": 1,
+          "refreshAfterMs": 2000,
+          "representations": [
+            {
+              "bandwidth": 400000,
+              "channels": null,
+              "codecs": "avc1.64001f",
+              "frameRateMilli": 29970,
+              "height": 360,
+              "id": "v0",
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
+              "kind": "video",
+              "language": null,
+              "peakBandwidth": 400000,
+              "segments": [
+                {
+                  "discontinuity": 0,
+                  "duration": 180000,
+                  "durationUs": 2000000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
+                  "sequence": 1,
+                  "startMs": 1765000016000,
+                  "time": 158850001440000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001440000.m4s"
+                },
+                {
+                  "discontinuity": 0,
+                  "duration": 180000,
+                  "durationUs": 2000000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
+                  "sequence": 2,
+                  "startMs": 1765000018000,
+                  "time": 158850001620000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001620000.m4s"
+                }
+              ],
+              "targetDurationS": 2,
+              "timescale": 90000,
+              "width": 640
+            },
+            {
+              "bandwidth": 3000000,
+              "channels": null,
+              "codecs": "avc1.64001f",
+              "frameRateMilli": 29970,
+              "height": 1080,
+              "id": "v1",
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/init.mp4",
+              "kind": "video",
+              "language": null,
+              "peakBandwidth": 3000000,
+              "segments": [
+                {
+                  "discontinuity": 0,
+                  "duration": 180000,
+                  "durationUs": 2000000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/init.mp4",
+                  "sequence": 1,
+                  "startMs": 1765000016000,
+                  "time": 158850001440000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/158850001440000.m4s"
+                },
+                {
+                  "discontinuity": 0,
+                  "duration": 180000,
+                  "durationUs": 2000000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/init.mp4",
+                  "sequence": 2,
+                  "startMs": 1765000018000,
+                  "time": 158850001620000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/158850001620000.m4s"
+                }
+              ],
+              "targetDurationS": 2,
+              "timescale": 90000,
+              "width": 1920
+            },
+            {
+              "bandwidth": 64000,
+              "channels": 2,
+              "codecs": "mp4a.40.2",
+              "frameRateMilli": null,
+              "height": null,
+              "id": "a0",
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
+              "kind": "audio",
+              "language": "ja",
+              "peakBandwidth": 64000,
+              "segments": [
+                {
+                  "discontinuity": 0,
+                  "duration": 96256,
+                  "durationUs": 2005333,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
+                  "sequence": 1,
+                  "startMs": 1765000016000,
+                  "time": 84720000768000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000768000.m4s"
+                },
+                {
+                  "discontinuity": 0,
+                  "duration": 95232,
+                  "durationUs": 1984000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
+                  "sequence": 2,
+                  "startMs": 1765000018005,
+                  "time": 84720000864256,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000864256.m4s"
+                }
+              ],
+              "targetDurationS": 2,
+              "timescale": 48000,
+              "width": null
+            },
+            {
+              "bandwidth": 128000,
+              "channels": 2,
+              "codecs": "mp4a.40.2",
+              "frameRateMilli": null,
+              "height": null,
+              "id": "a1",
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/init.mp4",
+              "kind": "audio",
+              "language": "ja",
+              "peakBandwidth": 128000,
+              "segments": [
+                {
+                  "discontinuity": 0,
+                  "duration": 96256,
+                  "durationUs": 2005333,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/init.mp4",
+                  "sequence": 1,
+                  "startMs": 1765000016000,
+                  "time": 84720000768000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/84720000768000.m4s"
+                },
+                {
+                  "discontinuity": 0,
+                  "duration": 95232,
+                  "durationUs": 1984000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/init.mp4",
+                  "sequence": 2,
+                  "startMs": 1765000018005,
+                  "time": 84720000864256,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/84720000864256.m4s"
+                }
+              ],
+              "targetDurationS": 2,
+              "timescale": 48000,
+              "width": null
+            },
+            {
+              "bandwidth": 96000,
+              "channels": 2,
+              "codecs": "mp4a.40.2",
+              "frameRateMilli": null,
+              "height": null,
+              "id": "a2",
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a2/init.mp4",
+              "kind": "audio",
+              "language": "en",
+              "peakBandwidth": 96000,
+              "segments": [
+                {
+                  "discontinuity": 0,
+                  "duration": 96256,
+                  "durationUs": 2005333,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a2/init.mp4",
+                  "sequence": 1,
+                  "startMs": 1765000016000,
+                  "time": 84720000768000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a2/84720000768000.m4s"
+                },
+                {
+                  "discontinuity": 0,
+                  "duration": 95232,
+                  "durationUs": 1984000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a2/init.mp4",
+                  "sequence": 2,
+                  "startMs": 1765000018005,
+                  "time": 84720000864256,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a2/84720000864256.m4s"
+                }
+              ],
+              "targetDurationS": 2,
+              "timescale": 48000,
+              "width": null
+            }
+          ],
+          "state": {
+            "tracks": [
+              {
+                "bandwidth": 400000,
+                "channels": null,
+                "codecs": "avc1.64001f",
+                "discontinuity": 0,
+                "endMs": 1765000020000,
+                "frameRateMilli": 29970,
+                "height": 360,
+                "id": "v0",
+                "kind": "video",
+                "language": null,
+                "sequence": 2,
+                "startMs": 1765000018000,
+                "targetDurationS": 2,
+                "width": 640
+              },
+              {
+                "bandwidth": 3000000,
+                "channels": null,
+                "codecs": "avc1.64001f",
+                "discontinuity": 0,
+                "endMs": 1765000020000,
+                "frameRateMilli": 29970,
+                "height": 1080,
+                "id": "v1",
+                "kind": "video",
+                "language": null,
+                "sequence": 2,
+                "startMs": 1765000018000,
+                "targetDurationS": 2,
+                "width": 1920
+              },
+              {
+                "bandwidth": 64000,
+                "channels": 2,
+                "codecs": "mp4a.40.2",
+                "discontinuity": 0,
+                "endMs": 1765000019989,
+                "frameRateMilli": null,
+                "height": null,
+                "id": "a0",
+                "kind": "audio",
+                "language": "ja",
+                "sequence": 2,
+                "startMs": 1765000018005,
+                "targetDurationS": 2,
+                "width": null
+              },
+              {
+                "bandwidth": 128000,
+                "channels": 2,
+                "codecs": "mp4a.40.2",
+                "discontinuity": 0,
+                "endMs": 1765000019989,
+                "frameRateMilli": null,
+                "height": null,
+                "id": "a1",
+                "kind": "audio",
+                "language": "ja",
+                "sequence": 2,
+                "startMs": 1765000018005,
+                "targetDurationS": 2,
+                "width": null
+              }
+            ]
+          },
+          "suggestedPresentationDelayMs": 6000,
+          "timeShiftBufferDepthMs": 30000
+        }
+      },
+      "expected": [
+        {
+          "averageBandwidth": 528000,
+          "bandwidth": 1056000
+        },
+        {
+          "averageBandwidth": 3128000,
+          "bandwidth": 6256000
+        },
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "name": "a picture's playlist that a later period served at more: room for twice that, its own on average, no frame rate (#1743)",
+      "input": {
+        "plan": {
+          "availabilityStartMs": 0,
+          "gaps": 0,
+          "liveEdgeMs": 1765000020000,
+          "minimumUpdatePeriodMs": 2000,
+          "newestPeriod": 0,
+          "periods": 1,
+          "refreshAfterMs": 2000,
+          "representations": [
+            {
+              "bandwidth": 400000,
+              "channels": null,
+              "codecs": "avc1.64001f",
+              "frameRateMilli": 29970,
+              "height": 360,
+              "id": "v0",
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
+              "kind": "video",
+              "language": null,
+              "peakBandwidth": 6000000,
+              "segments": [
+                {
+                  "discontinuity": 0,
+                  "duration": 180000,
+                  "durationUs": 2000000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
+                  "sequence": 1,
+                  "startMs": 1765000016000,
+                  "time": 158850001440000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001440000.m4s"
+                },
+                {
+                  "discontinuity": 0,
+                  "duration": 180000,
+                  "durationUs": 2000000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/init.mp4",
+                  "sequence": 2,
+                  "startMs": 1765000018000,
+                  "time": 158850001620000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v0/158850001620000.m4s"
+                }
+              ],
+              "targetDurationS": 2,
+              "timescale": 90000,
+              "width": 640
+            },
+            {
+              "bandwidth": 3000000,
+              "channels": null,
+              "codecs": "avc1.64001f",
+              "frameRateMilli": 29970,
+              "height": 1080,
+              "id": "v1",
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/init.mp4",
+              "kind": "video",
+              "language": null,
+              "peakBandwidth": 3000000,
+              "segments": [
+                {
+                  "discontinuity": 0,
+                  "duration": 180000,
+                  "durationUs": 2000000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/init.mp4",
+                  "sequence": 1,
+                  "startMs": 1765000016000,
+                  "time": 158850001440000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/158850001440000.m4s"
+                },
+                {
+                  "discontinuity": 0,
+                  "duration": 180000,
+                  "durationUs": 2000000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/init.mp4",
+                  "sequence": 2,
+                  "startMs": 1765000018000,
+                  "time": 158850001620000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/v1/158850001620000.m4s"
+                }
+              ],
+              "targetDurationS": 2,
+              "timescale": 90000,
+              "width": 1920
+            },
+            {
+              "bandwidth": 64000,
+              "channels": 2,
+              "codecs": "mp4a.40.2",
+              "frameRateMilli": null,
+              "height": null,
+              "id": "a0",
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
+              "kind": "audio",
+              "language": null,
+              "peakBandwidth": 64000,
+              "segments": [
+                {
+                  "discontinuity": 0,
+                  "duration": 96256,
+                  "durationUs": 2005333,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
+                  "sequence": 1,
+                  "startMs": 1765000016000,
+                  "time": 84720000768000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000768000.m4s"
+                },
+                {
+                  "discontinuity": 0,
+                  "duration": 95232,
+                  "durationUs": 1984000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/init.mp4",
+                  "sequence": 2,
+                  "startMs": 1765000018005,
+                  "time": 84720000864256,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a0/84720000864256.m4s"
+                }
+              ],
+              "targetDurationS": 2,
+              "timescale": 48000,
+              "width": null
+            },
+            {
+              "bandwidth": 128000,
+              "channels": 2,
+              "codecs": "mp4a.40.2",
+              "frameRateMilli": null,
+              "height": null,
+              "id": "a1",
+              "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/init.mp4",
+              "kind": "audio",
+              "language": null,
+              "peakBandwidth": 128000,
+              "segments": [
+                {
+                  "discontinuity": 0,
+                  "duration": 96256,
+                  "durationUs": 2005333,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/init.mp4",
+                  "sequence": 1,
+                  "startMs": 1765000016000,
+                  "time": 84720000768000,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/84720000768000.m4s"
+                },
+                {
+                  "discontinuity": 0,
+                  "duration": 95232,
+                  "durationUs": 1984000,
+                  "initUrl": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/init.mp4",
+                  "sequence": 2,
+                  "startMs": 1765000018005,
+                  "time": 84720000864256,
+                  "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/1080/a1/84720000864256.m4s"
+                }
+              ],
+              "targetDurationS": 2,
+              "timescale": 48000,
+              "width": null
+            }
+          ],
+          "state": {
+            "tracks": [
+              {
+                "bandwidth": 400000,
+                "channels": null,
+                "codecs": "avc1.64001f",
+                "discontinuity": 0,
+                "endMs": 1765000020000,
+                "frameRateMilli": 29970,
+                "height": 360,
+                "id": "v0",
+                "kind": "video",
+                "language": null,
+                "sequence": 2,
+                "startMs": 1765000018000,
+                "targetDurationS": 2,
+                "width": 640
+              },
+              {
+                "bandwidth": 3000000,
+                "channels": null,
+                "codecs": "avc1.64001f",
+                "discontinuity": 0,
+                "endMs": 1765000020000,
+                "frameRateMilli": 29970,
+                "height": 1080,
+                "id": "v1",
+                "kind": "video",
+                "language": null,
+                "sequence": 2,
+                "startMs": 1765000018000,
+                "targetDurationS": 2,
+                "width": 1920
+              },
+              {
+                "bandwidth": 64000,
+                "channels": 2,
+                "codecs": "mp4a.40.2",
+                "discontinuity": 0,
+                "endMs": 1765000019989,
+                "frameRateMilli": null,
+                "height": null,
+                "id": "a0",
+                "kind": "audio",
+                "language": null,
+                "sequence": 2,
+                "startMs": 1765000018005,
+                "targetDurationS": 2,
+                "width": null
+              },
+              {
+                "bandwidth": 128000,
+                "channels": 2,
+                "codecs": "mp4a.40.2",
+                "discontinuity": 0,
+                "endMs": 1765000019989,
+                "frameRateMilli": null,
+                "height": null,
+                "id": "a1",
+                "kind": "audio",
+                "language": null,
+                "sequence": 2,
+                "startMs": 1765000018005,
+                "targetDurationS": 2,
+                "width": null
+              }
+            ]
+          },
+          "suggestedPresentationDelayMs": 6000,
+          "timeShiftBufferDepthMs": 30000
+        }
+      },
+      "expected": [
+        {
+          "averageBandwidth": 528000,
+          "bandwidth": 12256000
+        },
+        {
+          "averageBandwidth": 3128000,
+          "bandwidth": 6256000
+        },
+        null,
+        null
+      ]
+    }
+  ]
+}

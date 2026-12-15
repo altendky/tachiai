@@ -326,14 +326,17 @@ and the app decrypts the stream in memory only, so that AVPlayer can play it.
 - **Decryption.** The in-app gateway
   ([above](#live-rewind-buffer--2026-11-21)) reads the manifest on ABEMA's
   route, through the route's proxies, and refreshes it when the core's plan says
-  (`dash_hls_plan`). Each refresh must keep the licensed key IDs
+  (`dash_hls_plan`). Each refresh must keep the licensed key IDs, or declare
+  no protection after a protected start
   (`abema_manifest_transition`, Android's `AbemaManifestTransitionPolicy`). The
   core writes the HLS playlists the player gets (`dash_hls_multivariant`,
   `dash_hls_media_playlist`). Initializations and segments are asked for only
   as the manifest declares them on its own host (`abema_declared_media_verdict`).
   Each initialization's protection is removed in memory (`cenc_init_segment_clear`)
   and each media segment is decrypted in memory (`cenc_media_segment_decrypt`)
-  before it is handed to AVPlayer on 127.0.0.1.
+  before it is handed to AVPlayer on 127.0.0.1. A clear period's
+  initialization has no protected track, and its segments pass as they are
+  ([#1743](https://github.com/altendky/tachiai/issues/1743)).
 - **One licence a stream.** A stream has one key ID, licensed once. A refresh
   that names another key ID, or an initialization whose key is not licensed,
   ends the feed with the existing failure the core gives it

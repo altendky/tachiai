@@ -84,6 +84,27 @@ enum DashFixture {
             + #"</AdaptationSet></Period></MPD>"#
     }
 
+    /// The media of a clear period's segment, which is served as it is.
+    static let clearPeriodSegment = Data("a clear period's segment".utf8)
+
+    /// The same channel, then a clear period (#1743): `count` protected
+    /// segments of 2 s from `first` seconds since the epoch, then `clearCount`
+    /// segments under `clear/` that declare no protection.
+    static func document(first: Int64, count: Int, clearCount: Int) -> String {
+        let start = first + Int64(2 * count)
+        let clear = document(first: start, count: clearCount, keyId: nil)
+        guard let from = clear.range(of: "<Period "), let to = clear.range(of: "</Period>") else { return clear }
+        var period = String(clear[from.lowerBound..<to.upperBound])
+        period = period.replacingOccurrences(of: #"<Period id="p0" start="PT0S">"#, with: #"<Period id="p1" start="PT\#(start)S">"#)
+        for timescale in [Int64(90000), 48000] {
+            period = period.replacingOccurrences(
+                of: #"<SegmentTemplate timescale="\#(timescale)""#,
+                with: #"<SegmentTemplate timescale="\#(timescale)" presentationTimeOffset="\#(start * timescale)""#)
+        }
+        period = period.replacingOccurrences(of: "\"$RepresentationID$/", with: "\"clear/$RepresentationID$/")
+        return document(first: first, count: count).replacingOccurrences(of: "</MPD>", with: period + "</MPD>")
+    }
+
     static func bytes(_ parts: String...) -> Data {
         let hex = Array(parts.joined().utf8)
         return Data(stride(from: 0, to: hex.count, by: 2).map { UInt8(String(decoding: hex[$0..<$0 + 2], as: UTF8.self), radix: 16)! })

@@ -1,0 +1,16 @@
+{
+  "function": "abema_start_prepared_note",
+  "description": "An ABEMA channel's or slot's whole preparation, before its feed is served, as the iPhone's Debug build notes it (#1749): PREPARED and its milliseconds, a negative time written 0.",
+  "cases": [
+    {
+      "name": "the preparation",
+      "input": {"elapsedMs": 13021},
+      "expected": "PREPARED ms=13021"
+    },
+    {
+      "name": "a negative time is 0",
+      "input": {"elapsedMs": -1},
+      "expected": "PREPARED ms=0"
+    }
+  ]
+}

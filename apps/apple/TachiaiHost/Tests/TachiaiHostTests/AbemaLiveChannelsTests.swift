@@ -16,13 +16,16 @@ final class AbemaLiveChannelsTests: XCTestCase {
         + #""playback":{"dash":"https://\#(DashFixture.host)/channel/abema-news/1080/playlist.mpd"},"status":{"drm":false}}]}"#
     private static let nowS: Int64 = 1_800_000_000
 
-    /// What the preparation noted, as names.
+    /// What the preparation noted, as names, and how long its steps took.
     private let notes = Lines()
+    private let steps = Lines()
 
     private func channels(_ page: FakeChannelPage, _ manifest: FakeManifest, clock: FakeClock = FakeClock()) -> AbemaLiveChannels {
         var channels = AbemaLiveChannels(
             helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, connection: manifest, clock: clock.clock)
         channels.notes = notes.add
+        channels.steps = { [steps] in steps.add(abemaStartStepNote(step: $0, elapsedMs: $1)) }
+        channels.requests = { [steps] in steps.add(abemaStartRequestNote(step: $0, timing: $1)) }
         return channels
     }
 
@@ -55,6 +58,24 @@ final class AbemaLiveChannelsTests: XCTestCase {
         let license = await page.license
         XCTAssertEqual(license, abemaLicenseUrl(content: .channel(channelId: Self.channel), mediaToken: canaryToken))
         XCTAssertTrue(license?.contains("ct=channel") == true)
+    }
+
+    /// Each step is timed in its order (#1749), and the manifest the
+    /// preparation read is handed on, so that the gateway does not read it
+    /// again.
+    func testAChannelsStepsAreTimedAndItsManifestIsHandedOn() async throws {
+        let page = FakeChannelPage(list: Self.list, selected: Self.selected)
+        let timing = AbemaRequestTiming(dnsMs: nil, connectMs: 412, tlsMs: 388, reused: false)
+        let document = DashFixture.document(first: Self.nowS - 20, count: 10)
+        let source = try await channels(page, FakeManifest(document, timing: timing)).source(Self.channel, through: .system)
+        XCTAssertEqual(source.first?.document, document)
+        XCTAssertEqual(
+            steps.all.map { $0.split(separator: " ").prefix(2).joined(separator: " ") },
+            ["STEP BUNDLES", "STEP PAGE", "STEP GUEST", "STEP MEDIA_TOKEN", "STEP CHANNELS", "STEP SOURCE",
+             "REQUEST MANIFEST", "STEP MANIFEST", "STEP KEYS", "STEP CLOSE"])
+        XCTAssertTrue(steps.all.contains("REQUEST MANIFEST connect_ms=412 tls_ms=388 reused=0"), "\(steps.all)")
+        XCTAssertFalse(steps.all.joined().contains(canaryToken))
+        XCTAssertTrue(notes.all.isEmpty, "\(notes.all)")
     }
 
     /// The page starts as Android's does for a configured channel, which asks
@@ -230,6 +251,16 @@ final class AbemaLiveChannelsTests: XCTestCase {
             start ?? "")
     }
 
+    /// A slot's steps are its region checks and its answer before its source.
+    func testASlotsStepsAreTimed() async throws {
+        let page = slotPage(Self.slotBody(start: -7200, end: -3600))
+        let source = try await channels(page, FakeManifest(Self.whole)).source(slot: Self.slot, through: .system)
+        XCTAssertEqual(source.first?.document, Self.whole)
+        XCTAssertEqual(
+            steps.all.map { $0.split(separator: " ")[1] },
+            ["BUNDLES", "PAGE", "GUEST", "MEDIA_TOKEN", "REGION_PAGE", "REGION_CHECK", "SLOT", "SOURCE", "MANIFEST", "KEYS", "CLOSE"])
+    }
+
     /// A broadcast on air plays its live channel, as on Android.
     func testAnAiringSlotPlaysItsChannel() async throws {
         let page = slotPage(Self.slotBody(start: -60, end: 3600))
@@ -389,18 +420,20 @@ private final class Lines: @unchecked Sendable {
 private actor FakeManifest: AbemaConnecting {
     private let document: String
     private let status: Int32
+    private let timing: AbemaRequestTiming?
     private(set) var asked: [String] = []
 
-    init(_ document: String, status: Int32 = 200) {
+    init(_ document: String, status: Int32 = 200, timing: AbemaRequestTiming? = nil) {
         self.document = document
         self.status = status
+        self.timing = timing
     }
 
     func get(_ request: AbemaPublicRequest, through path: RoutePath) async throws -> AbemaPublicAnswer {
         asked.append(request.url)
         return AbemaPublicAnswer(
             status: status, contentType: "application/dash+xml", contentLength: nil, contentEncoding: nil, retryAfter: nil,
-            body: Data(document.utf8))
+            body: Data(document.utf8), timing: timing)
     }
 }
 

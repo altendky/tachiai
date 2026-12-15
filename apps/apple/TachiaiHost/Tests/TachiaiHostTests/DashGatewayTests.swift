@@ -84,11 +84,16 @@ final class DashGatewayTests: XCTestCase {
 
     override func tearDown() async throws { gateway?.close() }
 
-    private func start(keys: [String: Data] = [DashFixture.keyId: DashFixture.key], kind: FeedPlaybackKind = .live) async throws {
+    private func start(
+        keys: [String: Data] = [DashFixture.keyId: DashFixture.key], kind: FeedPlaybackKind = .live,
+        first: (document: String, fetchedAtMs: Int64)? = nil
+    ) async throws {
         let manifest = DashFixture.manifest
         let refreshes = try XCTUnwrap(AbemaManifestRefreshes([DashFixture.keyId]))
         gateway = LiveGateway(
-            dash: DashFeed(manifest: try XCTUnwrap(URL(string: manifest)), admission: .abema, keys: keys, accepts: refreshes.accepts),
+            dash: DashFeed(
+                manifest: try XCTUnwrap(URL(string: manifest)), admission: .abema, keys: keys, accepts: refreshes.accepts,
+                first: first),
             kind: kind, configure: { $0.protocolClasses = [CDN.self] }, wallMs: { [wall] in wall.ms }, notes: notes.add
         ) { AbemaPlayback.allows($0, $1, ofManifest: manifest) }
         entry = try await gateway.start()
@@ -211,6 +216,19 @@ final class DashGatewayTests: XCTestCase {
         }
         let first = try XCTUnwrap(sequence(before))
         XCTAssertEqual(sequence(after), first + 3)
+        XCTAssertNil(gateway.failure)
+    }
+
+    /// The manifest its owner already read is planned first, not asked for
+    /// again (#1749); a live one is read again on the plan's schedule.
+    func testAManifestAlreadyReadIsNotAskedForAgain() async throws {
+        try await start(first: (DashFixture.document(first: Self.nowS - 20, count: 10), wall.ms))
+        XCTAssertTrue(CDN.asked.isEmpty, "\(CDN.asked)")
+        let multivariant = try await text(entry)
+        let picture = try XCTUnwrap(addresses(multivariant).last)
+        let playlist = try await text(picture)
+        XCTAssertEqual(addresses(playlist).count, 11)
+        try await eventually("a refresh", within: 5) { CDN.asked.contains { $0.hasSuffix(".mpd") } }
         XCTAssertNil(gateway.failure)
     }
 

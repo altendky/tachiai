@@ -517,6 +517,10 @@ gateway serves the stream as HLS: the core plans each manifest refresh
 `dash_hls_media_playlist`), and the gateway decrypts each segment in memory
 (`cenc_media_segment_decrypt`) before AVPlayer reads it
 ([security](security-and-privacy.md#abema-live-channels-on-iphone--2026-12-15)).
+The gateway plans first the manifest that the preparation read, so ABEMA is
+asked for it once, as Android's player asks; the preparation's own requests
+share their connections for that start
+([#1749](https://github.com/altendky/tachiai/issues/1749)).
 Sound representations of one language are bitrate tiers there: only the
 highest is offered, so the player shows no language choice between them,
 where Media3 adapts among them. A refresh that keeps the key IDs plays on and

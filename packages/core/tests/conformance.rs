@@ -1017,6 +1017,9 @@ functions! {
     abema_app_version();
     abema_sample_ids();
     abema_preparation_limits();
+    abema_start_step_note(step, elapsed_ms);
+    abema_start_prepared_note(elapsed_ms);
+    abema_start_request_note(step, timing);
     abema_identity_valid(kind, id);
     abema_title_valid(text, kind);
     abema_bootstrap_csp(run);

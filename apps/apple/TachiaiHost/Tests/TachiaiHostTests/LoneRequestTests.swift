@@ -31,6 +31,26 @@ final class LoneRequestTests: XCTestCase {
         }
     }
 
+    /// The requests of one start share their connections (#1749), and none
+    /// is sent once it ended.
+    func testAPathThatSharesItsConnectionsUsesOne() async throws {
+        let path = RoutePath.system.sharingConnections()
+        let request = URLRequest(url: url.appending(path: "200"))
+        for _ in 1...3 {
+            let answer = try await sendOnce(
+                request, through: path, timeoutMs: 5000, budgetMs: 5000, answerBytes: 100, reads: { _ in true })
+            XCTAssertEqual(answer.response.statusCode, 200)
+            XCTAssertEqual(answer.body, Data("answer".utf8))
+        }
+        XCTAssertEqual(server.connections, 1)
+        path.connections?.end()
+        do {
+            _ = try await sendOnce(request, through: path, timeoutMs: 5000, budgetMs: 5000, answerBytes: 100, reads: { _ in true })
+            XCTFail("It was sent")
+        } catch { XCTAssertEqual((error as? URLError)?.code, .cancelled) }
+        XCTAssertEqual(server.connections, 1)
+    }
+
     func testOnlyWantedBodiesAreReadAndRedirectsAreNoAnswer() async {
         let unread = await send("500") { $0 == 200 }
         XCTAssertEqual(unread?.status, 500)

@@ -3,8 +3,9 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""The playlist names that the iPhone's Debug build logs for ABEMA (#1710) are
-in no Release build, for no other provider and in no other app.
+"""The playlist names that the iPhone's Debug build logs for ABEMA (#1710), and
+its timing of a channel's start (#1749), are in no Release build, for no other
+provider and in no other app.
 
 Reads the Swift sources as a Release build compiles them: without what stands
 in `#if DEBUG`."""
@@ -19,7 +20,8 @@ PROJECT = APPLE / "Tachiai.xcodeproj/project.pbxproj"
 HOST = APPLE / "TachiaiHost/Sources/TachiaiHost"
 # The core's functions that name them, what logs them and the lines' names.
 MARKS = re.compile(
-    r"(?i)hls_?key_?hosts|hls_?unused_?tags|AbemaPlaylistNotes|KEY_HOST|TAG_LEFT_OUT|TAG_REFUSED|LIVE_GATEWAY|LIVE_SOURCE|LIVE_PLAYBACK")
+    r"(?i)hls_?key_?hosts|hls_?unused_?tags|AbemaPlaylistNotes|KEY_HOST|TAG_LEFT_OUT|TAG_REFUSED|LIVE_GATEWAY|LIVE_SOURCE|LIVE_PLAYBACK"
+    r"|abema_?start_?(?:step|prepared|request)_?note")
 SOURCES = {".swift", ".kt", ".kts", ".java", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".go", ".rs", ".html"}
 SKIPPED = {"build", ".build", "node_modules", "dist", "dist-electron", "target", ".gradle"}
 

@@ -53,6 +53,9 @@ public actor AbemaPlayback {
         return try await routes.playback(
             stream.instance, service: .abema,
             prepare: { path async throws(FeedRefusal) in
+                // The preparation's own requests share their connections (#1749).
+                let path = path.sharingConnections()
+                defer { path.connections?.end() }
                 let atMs = clock.wallMs()
                 let source = try await episodes.source(episode, through: path)
                 guard let address = URL(string: source.address) else { throw FeedRefusal(.preparationFailed) }
@@ -79,9 +82,15 @@ public actor AbemaPlayback {
         let identity = stream.feed.resource.identity
         let slot = stream.feed.playback == .abemaSlot
         let handoff = Handoff<AbemaChannelSource>()
+        #if DEBUG
+        let began = clock.monotonicMs()
+        #endif
         return try await routes.playback(
             stream.instance, service: .abema,
             prepare: { path async throws(FeedRefusal) in
+                // The preparation's own requests share their connections (#1749).
+                let path = path.sharingConnections()
+                defer { path.connections?.end() }
                 let atMs = clock.wallMs()
                 let source: AbemaChannelSource
                 if slot {
@@ -100,6 +109,9 @@ public actor AbemaPlayback {
                 return FeedMedia(address: address, kind: source.catchUp?.ended == true ? .replay : .live)
             },
             serve: { media, path async throws(FeedRefusal) in
+                #if DEBUG
+                Self.sourceNotes(abemaStartPreparedNote(elapsedMs: clock.monotonicMs() - began))
+                #endif
                 guard let source = handoff.take() else {
                     Self.playbackNotes("NO_SOURCE")
                     throw FeedRefusal(.preparationFailed)
@@ -117,7 +129,9 @@ public actor AbemaPlayback {
                 }
                 let manifest = source.manifest
                 let gateway = LiveGateway(
-                    dash: DashFeed(manifest: media.address, admission: .abema, keys: source.keys, accepts: refreshes.accepts),
+                    dash: DashFeed(
+                        manifest: media.address, admission: .abema, keys: source.keys, accepts: refreshes.accepts,
+                        first: source.first),
                     kind: media.kind, configure: { $0.proxyConfigurations = proxies }, notes: Self.gatewayNotes
                 ) { Self.allows($0, $1, ofManifest: manifest) }
                 guard let local = try? await gateway.start() else {
@@ -155,6 +169,27 @@ public actor AbemaPlayback {
         return note("LIVE_SOURCE")
         #else
         return { _ in }
+        #endif
+    }
+
+    /// Told how long each step of a channel's or a slot's preparation took,
+    /// and how its own requests got their connections, as the core names
+    /// them (#1749): names and milliseconds only.
+    static var stepNotes: @Sendable (AbemaStartStep, Int64) -> Void {
+        #if DEBUG
+        let note = sourceNotes
+        return { note(abemaStartStepNote(step: $0, elapsedMs: $1)) }
+        #else
+        return { _, _ in }
+        #endif
+    }
+
+    static var requestNotes: @Sendable (AbemaStartStep, AbemaRequestTiming) -> Void {
+        #if DEBUG
+        let note = sourceNotes
+        return { note(abemaStartRequestNote(step: $0, timing: $1)) }
+        #else
+        return { _, _ in }
         #endif
     }
 

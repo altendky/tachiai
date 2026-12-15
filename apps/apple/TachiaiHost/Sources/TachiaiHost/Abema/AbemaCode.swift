@@ -169,4 +169,6 @@ public struct AbemaPublicAnswer: Sendable {
     var contentEncoding: String?
     var retryAfter: String?
     var body: Data?
+    /// How it got its connection, when that was measured.
+    var timing: AbemaRequestTiming?
 }

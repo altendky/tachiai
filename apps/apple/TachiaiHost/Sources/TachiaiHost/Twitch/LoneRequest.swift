@@ -47,11 +47,35 @@ struct LoneAnswer {
     let body: Data?
 }
 
-/// `sendAlone` for any service, with the error as it came.
+/// `sendAlone` for any service, with the error as it came. On a path that
+/// shares its connections (`RoutePath.sharingConnections`, #1749) it is sent
+/// on the path's one session instead, with the same limits.
 func sendOnce(
     _ request: URLRequest, through path: RoutePath, timeoutMs: Int64, budgetMs: Int64?, answerBytes: Int,
     watcher: RequestWatcher = RequestWatcher(), reads: (Int32) -> Bool
 ) async throws -> LoneAnswer {
+    var request = request
+    request.httpShouldHandleCookies = false
+    guard let shared = path.connections else {
+        let session = URLSession(configuration: try loneConfiguration(path, timeoutMs: timeoutMs, budgetMs: budgetMs))
+        defer { session.invalidateAndCancel() }
+        return try await answer(request, session, answerBytes: answerBytes, watcher: watcher, reads: reads)
+    }
+    // The session's limits are the first request's: each has its own.
+    request.timeoutInterval = Double(timeoutMs) / 1000
+    guard let session = try shared.session({
+        URLSession(configuration: try loneConfiguration(path, timeoutMs: timeoutMs, budgetMs: nil))
+    }) else { throw URLError(.cancelled) }
+    if let budgetMs { watcher.cancel(afterMs: budgetMs) }
+    do {
+        return try await answer(request, session, answerBytes: answerBytes, watcher: watcher, reads: reads)
+    } catch let error as URLError where error.code == .cancelled && watcher.late {
+        throw URLError(.timedOut)
+    }
+}
+
+/// Nothing is cached, and no cookie or credential kept.
+private func loneConfiguration(_ path: RoutePath, timeoutMs: Int64, budgetMs: Int64?) throws -> URLSessionConfiguration {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.httpCookieStorage = nil
     configuration.httpShouldSetCookies = false
@@ -61,11 +85,16 @@ func sendOnce(
     configuration.timeoutIntervalForRequest = Double(timeoutMs) / 1000
     if let budgetMs { configuration.timeoutIntervalForResource = Double(budgetMs) / 1000 }
     configuration.proxyConfigurations = try path.proxies()
-    let session = URLSession(configuration: configuration)
-    defer { session.invalidateAndCancel() }
-    var request = request
-    request.httpShouldHandleCookies = false
+    return configuration
+}
+
+private func answer(
+    _ request: URLRequest, _ session: URLSession, answerBytes: Int, watcher: RequestWatcher, reads: (Int32) -> Bool
+) async throws -> LoneAnswer {
     let (bytes, response) = try await session.bytes(for: request, delegate: watcher)
+    watcher.created(bytes.task)
+    // A shared session goes on: what is left unread ends here.
+    defer { bytes.task.cancel() }
     guard let response = response as? HTTPURLResponse, !(300..<400).contains(response.statusCode) else {
         throw NoAnswer()
     }
@@ -86,6 +115,28 @@ final class RequestWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sendabl
     private let lock = NSLock()
     private var collected: URLSessionTaskMetrics?
     var metrics: URLSessionTaskMetrics? { lock.withLock { collected } }
+    private var task: URLSessionTask?
+    private var overdue = false
+    /// Its time was over, and it was cancelled for that.
+    var late: Bool { lock.withLock { overdue } }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) { created(task) }
+
+    func created(_ task: URLSessionTask) {
+        if lock.withLock({ self.task = task; return overdue }) { task.cancel() }
+    }
+
+    /// Cancels the request once `ms` passed, as its own session's limit on
+    /// its whole time would.
+    func cancel(afterMs ms: Int64) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(Int(ms))) { [weak self] in
+            guard let self else { return }
+            lock.withLock {
+                overdue = true
+                return task
+            }?.cancel()
+        }
+    }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
         lock.withLock { collected = metrics }

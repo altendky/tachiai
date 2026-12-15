@@ -32,6 +32,11 @@ unicode-script = { version = "=0.5.8", default-features = false }
 # A bounded, non-expanding, namespace-aware XML reader for provider
 # manifests' protection audits, as Android's SAX parsers read them (#1375).
 quick-xml = { version = "=0.42.0", default-features = false }
+# AES-128 in counter mode with a 64-bit big-endian block counter: the `cenc`
+# scheme (ISO/IEC 23001-7) that decrypts a Clear Key fMP4 segment in memory
+# for a player without Clear Key, such as AVPlayer (#1733).
+aes = { version = "=0.9.4", default-features = false }
+ctr = { version = "=0.10.1", default-features = false }
 tachiai-core-macros = { path = "../core-macros", version = "0.1.0" }
 uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }
 wasm-bindgen = { workspace = true, optional = true }

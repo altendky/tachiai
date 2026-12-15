@@ -111,7 +111,9 @@ provider response bodies. `quick-xml`, without default features, reads
 protected manifests for their audits (#1375): the core refuses document types
 and entities before reading, bounds the input by the manifest's byte, element
 and depth limits and never recurses, and checks the namespace well-formedness
-Android's parsers check. The
+Android's parsers check. RustCrypto's `aes` and `ctr`, without default
+features, decrypt `cenc` fMP4 segments in memory for a player without Clear
+Key (#1733). The
 core still has no I/O, networking, platform or binding dependency in its
 default build. New core dependencies are pinned exactly (`=x.y.z`), at least
 two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
@@ -632,6 +634,7 @@ and follow `NativePlaybackDiagnosticsTest`'s sequences step by step.
 | Ages | `native_diagnostic_age` | `nativeDiagnosticAge` |
 | Decoder counters | `NativeVideoCounterState`, `NativeVideoDiagnosticCounters`, `native_video_counter_state`, `native_video_counters_observe` | `NativeVideoCounterTracker` compares decoder identities and passes whether it is the same decoder |
 | Clear Key exchange (#1373) | `clear_key_limits` (the challenge and answer size bounds, #1497), `clear_key_request` (a challenge's closed shape and whether it names the manifest's key IDs), `reveal_clear_key_license` (the standard licence of a helper's answer, in memory, for the same fresh CDM) | `ClearKeyRequestProbe.kt` (`clearKeyRequestMetadata`, `standardClearKeyLicense`), used by `OpaqueClearKeyExchange.kt`, `OneShotOpaquePlaybackLicense.kt` and `CachedPrototypeAbemaSession.kt`; `native-bootstrap.js` and `isolate-exchange.js` keep their minimum normalization, which Kotlin checks with the core. The browser's provider frame checks the challenge and normalizes the licence with tested copies (`abema-clear-key.ts`, whose size bounds a test checks against the core's, used by `abema-cdm-owner.ts` and `abema-protected-dash-policy.ts`) |
+| `cenc` segments (#1733) | `cenc_limits`, `cenc_init_segment_tracks` (a Clear Key initialization segment's protected tracks: `cenc` only, with 8- or 16-byte IVs and no pattern), `cenc_init_segment_clear` (the same segment describing clear media), `cenc_media_segment_decrypt` (a media segment's samples decrypted with the one key, in memory); none moves a byte, renaming protection boxes to `free` | none yet: for AVPlayer on the iPhone, which has no Clear Key. Vectors and tests use synthetic segments with a made-up key |
 
 ### Live rewind and player tuning
 

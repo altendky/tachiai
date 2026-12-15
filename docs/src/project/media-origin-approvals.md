@@ -119,6 +119,21 @@ grants only the frame origin; it neither reads nor changes the license body.
 No other host, path or method is added, and the request stays cookie-free on
 ABEMA's route.
 
+### iPhone episode keys
+
+AVPlayer asks for the key that an ABEMA episode's HLS playlist names
+([#1646](https://github.com/altendky/tachiai/issues/1646)). On 2026-12-14 the
+iPhone app's Debug log named that key's server for a free on-demand clip, as a
+guest over a route in Japan: `license.p-c3-e.abema-tv.com`, the license server
+Android, web and desktop already use. Under the general integration approval and
+the decision on [#1641](https://github.com/altendky/tachiai/issues/1641), the
+iPhone's gateway may ask it for a key
+([#1729](https://github.com/altendky/tachiai/issues/1729)): a cookie-free
+HTTPS GET on ABEMA's route, only for an address that the playing episode's own
+playlist names as its AES-128 key, with no redirect and an answer of exactly 16
+bytes. The log does not name the address's path, so none is required. Playlists
+and segments stay on the chosen playlist's host, and no other host is admitted.
+
 ### Memory-only ABEMA device-authorization challenge
 
 The explicit guest diagnostic's device-authorization operation uses the existing

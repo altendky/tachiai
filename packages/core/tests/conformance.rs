@@ -338,6 +338,11 @@ functions! {
     clear_key_limits();
     clear_key_request(body, expected_kids);
     reveal_clear_key_license(answer, request);
+    // cenc segments decrypted in memory for a player without Clear Key (#1733).
+    cenc_limits();
+    cenc_init_segment_tracks(#[bytes] init) -> Result;
+    cenc_init_segment_clear(#[bytes] init) -> Result bytes;
+    cenc_media_segment_decrypt(#[bytes] segment, tracks, #[bytes] key) -> Result bytes;
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
     feed_playback_sample(sample, ended, failed, now_ms);

@@ -7,6 +7,8 @@ extend-ignore-re = ['\bue6666qo983tsx6so1t0vnawi233wa\b', '\b9FYQvU4hBaZZy1\b']
 seeked = "seeked"
 # ISO BMFF Track Run box type.
 trun = "trun"
+# ISO BMFF Track box type.
+trak = "trak"
 # Windows Security Support Provider DLL (secur32.dll).
 secur = "secur"
 # GnuPG --with-colons fingerprint record type.

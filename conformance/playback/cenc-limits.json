@@ -1,0 +1,14 @@
+{
+  "function": "cenc_limits",
+  "description": "The cenc rules' size bounds (#1733): a 1 MiB initialization segment and a 64 MiB media segment.",
+  "cases": [
+    {
+      "name": "1 MiB init, 64 MiB segment",
+      "input": {},
+      "expected": {
+        "initBytes": 1048576,
+        "segmentBytes": 67108864
+      }
+    }
+  ]
+}

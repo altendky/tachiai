@@ -381,7 +381,12 @@ Limits:
   core's closed names for it (such as a plan's refusal and its `DashHlsRule`),
   at most with an HTTP status. Never an address, key ID, key, token or media.
   A Release build does not write them, which
-  `scripts/tests/ios-release-isolation.test.py` checks.
+  `scripts/tests/ios-release-isolation.test.py` checks. It may also write how
+  long each step of a start took and how the start's own requests got their
+  connections ([#1749](https://github.com/altendky/tachiai/issues/1749)): the
+  core's closed step names, milliseconds and whether a connection was reused
+  (`abema_start_step_note`, `abema_start_prepared_note`,
+  `abema_start_request_note`), under the same limits.
 
 ## Failure journal writer — #757
 

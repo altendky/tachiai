@@ -1,0 +1,26 @@
+{
+  "function": "abema_start_step_note",
+  "description": "A step of an ABEMA channel's or slot's start, as the iPhone's Debug build notes it (#1749): STEP, the step's closed name and its milliseconds, a negative time written 0. Never an address, host, token or value.",
+  "cases": [
+    {
+      "name": "the guest",
+      "input": {"step": "guest", "elapsedMs": 2131},
+      "expected": "STEP GUEST ms=2131"
+    },
+    {
+      "name": "a name of two words",
+      "input": {"step": "regionCheck", "elapsedMs": 1880},
+      "expected": "STEP REGION_CHECK ms=1880"
+    },
+    {
+      "name": "the media token",
+      "input": {"step": "mediaToken", "elapsedMs": 0},
+      "expected": "STEP MEDIA_TOKEN ms=0"
+    },
+    {
+      "name": "a negative time is 0",
+      "input": {"step": "keys", "elapsedMs": -5},
+      "expected": "STEP KEYS ms=0"
+    }
+  ]
+}

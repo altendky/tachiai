@@ -14,6 +14,9 @@ struct AbemaChannelSource: Sendable, Redacted {
     /// A slot's catch-up, a whole broadcast played as a replay; nil for a
     /// live channel, an airing slot's included.
     var catchUp: AbemaCatchUp? = nil
+    /// The manifest as it was read, and when on the wall clock, which the
+    /// gateway plans first instead of reading it again (#1749).
+    var first: (document: String, fetchedAtMs: Int64)? = nil
 }
 
 /// A broadcast's catch-up (#1747): until when it is free, and where its seek
@@ -46,6 +49,10 @@ struct AbemaLiveChannels: Sendable {
     /// Told, as names, why the preparation refused what it read. Only a
     /// Debug build writes them.
     var notes: @Sendable (String) -> Void = AbemaPlayback.sourceNotes
+    /// Told how long each step took, and how each of its own requests got
+    /// its connection (#1749). Only a Debug build writes them.
+    var steps: @Sendable (AbemaStartStep, Int64) -> Void = AbemaPlayback.stepNotes
+    var requests: @Sendable (AbemaStartStep, AbemaRequestTiming) -> Void = AbemaPlayback.requestNotes
 
     /// Every request goes on `path`.
     func source(_ channel: String, through path: RoutePath) async throws(FeedRefusal) -> AbemaChannelSource {
@@ -85,15 +92,18 @@ struct AbemaLiveChannels: Sendable {
         let deadline = clock.monotonicMs() + abemaPreparationLimits().readinessMs
         do {
             let nonce = (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+            var at = clock.monotonicMs()
+            let code = try await self.code.code(through: path)
+            at = noted(.bundles, since: at)
             let page = try await pages.open(
                 AbemaPageContents(
-                    address: abemaBootstrapPageUrl(), policy: policy,
-                    scripts: helper.playbackScripts(try await code.code(through: path)),
+                    address: abemaBootstrapPageUrl(), policy: policy, scripts: helper.playbackScripts(code),
                     start: start(nonce), name: "__tachiaiNative_\(nonce)"),
                 through: path)
+            noted(.page, since: at)
             let preparation = AbemaChannelPreparation(
                 page: AbemaPageReader(page: page, clock: clock, deadline: deadline), run: run, channel: channel, slot: slot,
-                connection: connection, path: path, log: log, notes: notes)
+                connection: connection, path: path, log: log, notes: notes, steps: steps, requests: requests)
             let ended: Result<AbemaChannelSource, any Error>
             do {
                 ended = .success(
@@ -103,7 +113,9 @@ struct AbemaLiveChannels: Sendable {
                         Task { await page.close() }
                     })
             } catch { ended = .failure(await preparation.refusal(error)) }
+            at = clock.monotonicMs()
             await page.close()
+            noted(.close, since: at)
             return try ended.get()
         } catch {
             if Task.isCancelled { throw FeedRefusal(.stopped) }
@@ -112,6 +124,14 @@ struct AbemaLiveChannels: Sendable {
             refused.category = .abemaPage(error)
             throw refused
         }
+    }
+
+    /// Notes how long `step` took since `began`, and gives the time now.
+    @discardableResult
+    private func noted(_ step: AbemaStartStep, since began: Int64) -> Int64 {
+        let now = clock.monotonicMs()
+        steps(step, now - began)
+        return now
     }
 }
 
@@ -142,6 +162,8 @@ private struct AbemaChannelPreparation: Sendable {
     let path: RoutePath
     let log: @Sendable (String) -> Void
     let notes: @Sendable (String) -> Void
+    let steps: @Sendable (AbemaStartStep, Int64) -> Void
+    let requests: @Sendable (AbemaStartStep, AbemaRequestTiming) -> Void
 
     /// Notes why, and refuses with `reason`.
     private func refused(_ event: String, _ reason: FeedFailureReason, name: String? = nil, httpStatus: Int32? = nil) -> FeedRefusal {
@@ -150,6 +172,7 @@ private struct AbemaChannelPreparation: Sendable {
     }
 
     func source() async throws -> AbemaChannelSource {
+        let at = page.clock.monotonicMs()
         while try await page.call(.next) != "token" {
             // Nil until the guest is ready, and once the page has stopped.
             if let status = try await page.call(.status), abemaHelperState(status: status) != .waitingSession {
@@ -157,12 +180,14 @@ private struct AbemaChannelPreparation: Sendable {
             }
             try await page.wait(Int64(abemaPreparationLimits().helperPollMs))
         }
+        let asked = noted(.guest, since: at)
         guard let locale: Locale = try await page.answer(.locale) else { throw AbemaPageReader.Stopped() }
         let token = try revealAbemaBootstrapMediaToken(
             bodyText: try await text(
                 abemaRequestUrl(request: .mediaToken(language: locale.language, timeZone: locale.timeZone)), .mediaToken
             ) { .token(url: $0, maximum: $1) })
         guard try await page.call(.mediaToken(token, version: abemaAppVersion())) == "ACCEPTED" else { throw AbemaPageReader.Stopped() }
+        noted(.mediaToken, since: asked)
         if let slot { return try await slotSource(slot, token: token) }
         return try await channelSource(token: token)
     }
@@ -170,7 +195,9 @@ private struct AbemaChannelPreparation: Sendable {
     /// A live channel, or an airing slot's.
     private func channelSource(token: String) async throws -> AbemaChannelSource {
         // ABEMA's selector chooses among the channel's playlists, as on Android.
+        var at = page.clock.monotonicMs()
         let list = try await text(abemaRequestUrl(request: .channels), .channels) { .channels(url: $0, maximum: $1) }
+        at = noted(.channels, since: at)
         let chosen = try abemaBootstrapChannel(bodyText: list, channelId: channel, configured: true, open: true)
         guard let raw = try await page.call(.channelSource(chosen)),
             let source = try? JSONDecoder().decode(Source.self, from: Data(raw.utf8)),
@@ -180,15 +207,21 @@ private struct AbemaChannelPreparation: Sendable {
             throw AbemaPageReader.Unusable()
         }
         try await license(.channel(channelId: channel), token: token)
+        at = noted(.source, since: at)
         let read = try await keyIds(source.uri, channel: true)
-        return AbemaChannelSource(manifest: source.uri, keyIds: read.keyIds, keys: try await keys(read.keyIds))
+        at = noted(.manifest, since: at)
+        let keys = try await keys(read.keyIds)
+        noted(.keys, since: at)
+        return AbemaChannelSource(manifest: source.uri, keyIds: read.keyIds, keys: keys, first: read.first)
     }
 
     /// A broadcast slot, after ABEMA's region checks, as the core reads its
     /// answer for a guest (#1747).
     private func slotSource(_ slot: String, token: String) async throws -> AbemaChannelSource {
         try await region()
+        var at = page.clock.monotonicMs()
         let answer = try await text(abemaRequestUrl(request: .slot(slotId: slot)), .slot) { .slot(url: $0, maximum: $1) }
+        at = noted(.slot, since: at)
         let plan = try abemaBootstrapSlot(
             bodyText: answer, channelId: channel, slotId: slot, continuous: run.continuous, account: nil, nowMs: page.clock.wallMs())
         switch plan {
@@ -209,10 +242,14 @@ private struct AbemaChannelPreparation: Sendable {
                 throw AbemaPageReader.Unusable()
             }
             try await license(.slot(slotId: slot), token: token)
+            at = noted(.source, since: at)
             let read = try await keyIds(source.uri, channel: false)
+            at = noted(.manifest, since: at)
+            let keys = try await keys(read.keyIds)
+            noted(.keys, since: at)
             return AbemaChannelSource(
-                manifest: source.uri, keyIds: read.keyIds, keys: try await keys(read.keyIds),
-                catchUp: AbemaCatchUp(expiresAtMs: expiresAtMs, timeline: timeline, ended: read.ended))
+                manifest: source.uri, keyIds: read.keyIds, keys: keys,
+                catchUp: AbemaCatchUp(expiresAtMs: expiresAtMs, timeline: timeline, ended: read.ended), first: read.first)
         case .chase:
             // Only an account's Chase authority plays it.
             notes("CHASE")
@@ -222,7 +259,9 @@ private struct AbemaChannelPreparation: Sendable {
 
     /// The public region page, and its CDN check when it asks for one.
     private func region() async throws {
+        let at = page.clock.monotonicMs()
         let body = try await text(abemaRequestUrl(request: .regionPage), .regionPage) { .region(url: $0, maximum: $1) }
+        let checked = noted(.regionPage, since: at)
         let region = try abemaBootstrapRegion(pageText: body)
         guard region.status else { return }
         guard abemaBootstrapRequestAllowed(url: region.cdnUrl, mainFrame: false, method: "GET", run: run) else {
@@ -233,6 +272,7 @@ private struct AbemaChannelPreparation: Sendable {
         guard try await page.text(.regionCheck(url: region.cdnUrl, maximum: maximum), maximum: 0) != nil else {
             throw AbemaPageReader.Unusable()
         }
+        noted(.regionCheck, since: checked)
     }
 
     /// The licence's address, which ABEMA's helper is given, for `content`.
@@ -249,9 +289,11 @@ private struct AbemaChannelPreparation: Sendable {
     }
 
     /// The key IDs of the chosen manifest, once it is one the gateway can
-    /// serve, as Android reads its first manifest, and whether it is a whole
-    /// presentation. A channel's is live.
-    private func keyIds(_ manifest: String, channel: Bool) async throws -> (keyIds: [String], ended: Bool) {
+    /// serve, as Android reads its first manifest, whether it is a whole
+    /// presentation, and the manifest as it was read. A channel's is live.
+    private func keyIds(
+        _ manifest: String, channel: Bool
+    ) async throws -> (keyIds: [String], ended: Bool, first: (document: String, fetchedAtMs: Int64)) {
         let limits = abemaRequestLimits()
         let answer: AbemaPublicAnswer
         do {
@@ -260,6 +302,8 @@ private struct AbemaChannelPreparation: Sendable {
                     url: manifest, accept: "application/dash+xml", timeoutMs: Int64(limits.requestMs),
                     budgetMs: Int64(limits.requestMs), answerBytes: Int(dashManifestLimits().bytes)), through: path)
         } catch { throw refused("MANIFEST_UNANSWERED", providerMediaFailureReason(event: .requestFailed, httpStatus: nil)) }
+        let fetchedAtMs = page.clock.wallMs()
+        if let timing = answer.timing { requests(.manifest, timing) }
         guard answer.status == 200 else {
             let event = abemaSetupRequestEvent(request: .answered(httpStatus: answer.status)) ?? .requestFailed
             throw refused(
@@ -279,13 +323,13 @@ private struct AbemaChannelPreparation: Sendable {
         }
         let planned = dashHlsPlan(
             input: DashHlsInput(
-                document: document, manifestUrl: manifest, fetchedAtMs: page.clock.wallMs(), admission: .abema,
+                document: document, manifestUrl: manifest, fetchedAtMs: fetchedAtMs, admission: .abema,
                 state: DashHlsState(tracks: []), cached: []))
         if case .refused(let refusal, let rule) = planned { throw refused("PLAN_REFUSED", .unsupportedMedia, name: "\(refusal) \(rule)") }
         guard case .planned(let plan) = planned, !(channel && plan.ended) else {
             throw refused("PLAN_REFUSED", .unsupportedMedia, name: "ended")
         }
-        return (initialization.kids, plan.ended)
+        return (initialization.kids, plan.ended, (document, fetchedAtMs))
     }
 
     /// The standard Clear Key request for the key IDs, which ABEMA's helper
@@ -337,6 +381,14 @@ private struct AbemaChannelPreparation: Sendable {
         let maximum = Int(abemaResponseBytes(operation: operation) ?? 0)
         guard let answer = try await page.text(step(url, maximum), maximum: maximum) else { throw AbemaPageReader.Unusable() }
         return answer.text
+    }
+
+    /// Notes how long `step` took since `began`, and gives the time now.
+    @discardableResult
+    private func noted(_ step: AbemaStartStep, since began: Int64) -> Int64 {
+        let now = page.clock.monotonicMs()
+        steps(step, now - began)
+        return now
     }
 
     /// Why the preparation ended: what was decided already, or what the core

@@ -341,6 +341,23 @@ TachiaiCachedAbema LIVE_GATEWAY MANIFEST_FAILED answered(httpStatus: 403)
 A channel whose preparation fails writes the page's phase line, as an episode's
 does, with `kind=LIVE`.
 
+While a live channel or a broadcast slot starts, a Debug build also writes how
+long each step took and how the start's own requests got their connections
+([#1749](https://github.com/altendky/tachiai/issues/1749)), as the core names
+them: names and milliseconds only, with the time from Watch to the feed's
+gateway as `PREPARED`:
+
+```text
+TachiaiCachedAbema LIVE_SOURCE STEP GUEST ms=2131
+TachiaiCachedAbema LIVE_SOURCE REQUEST MANIFEST dns_ms=0 connect_ms=412 tls_ms=388 reused=0
+TachiaiCachedAbema LIVE_SOURCE STEP MANIFEST ms=903
+TachiaiCachedAbema LIVE_SOURCE PREPARED ms=13021
+```
+
+Through a route, `connect_ms` includes the route's own connection and its look
+up of the host. The requests of one start share their connections; the gateway
+plans the manifest the preparation read instead of reading it again.
+
 This keeps the lines of the category `abema` and nothing else of the phone's
 log. The phone must be paired and attached over USB; no tunnel is needed for the
 log. Start it before the episode and stop it with Ctrl-C (the filter is checked

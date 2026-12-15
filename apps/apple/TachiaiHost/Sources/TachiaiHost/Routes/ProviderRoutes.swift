@@ -11,9 +11,21 @@ import Network
 /// own connection when that is the route the user chose for the provider.
 public struct RoutePath: Sendable {
     let route: OpenRoute?
+    /// The connections that this path's own requests (`sendOnce`) share; nil
+    /// for a connection of its own each.
+    var connections: SharedConnections? = nil
 
     /// The device's own connection (Android's System network).
     static let system = RoutePath(route: nil)
+
+    /// The same path, whose own requests share their connections until
+    /// `connections.end()`, which must come before its route is closed. For
+    /// one start, whose requests follow one another within seconds (#1749).
+    func sharingConnections() -> RoutePath {
+        var path = self
+        path.connections = SharedConnections()
+        return path
+    }
 
     #if canImport(Network)
     /// For a session's `proxyConfigurations`: each of its requests goes through
@@ -24,6 +36,36 @@ public struct RoutePath: Sendable {
         return [try route.proxy()]
     }
     #endif
+}
+
+/// The one session of a path whose requests share their connections, made
+/// for the first of them. Like a request's own (`sendOnce`), it caches
+/// nothing and keeps no cookie or credential.
+final class SharedConnections: @unchecked Sendable {
+    private let lock = NSLock()
+    private var session: URLSession?
+    private var ended = false
+
+    /// The session, which `make` makes the first time; nil once it ended.
+    func session(_ make: () throws -> URLSession) rethrows -> URLSession? {
+        try lock.withLock {
+            guard !ended else { return nil }
+            if let session { return session }
+            let made = try make()
+            session = made
+            return made
+        }
+    }
+
+    /// Ends the session and the requests it has under way.
+    func end() {
+        let ending = lock.withLock { () -> URLSession? in
+            ended = true
+            defer { session = nil }
+            return session
+        }
+        ending?.invalidateAndCancel()
+    }
 }
 
 /// The route of a playing feed.

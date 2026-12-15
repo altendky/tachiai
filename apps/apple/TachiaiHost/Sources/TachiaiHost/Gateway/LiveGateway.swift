@@ -104,12 +104,15 @@ public final class LiveGateway: @unchecked Sendable {
         var window: Set<String> = []
         var failedRefreshes: Int32 = 0
         var refresh: DispatchWorkItem?
+        /// The manifest already read, until the first plan.
+        var first: (document: String, fetchedAtMs: Int64)?
 
         init(_ feed: DashFeed) {
             manifest = feed.manifest
             admission = feed.admission
             keys = feed.keys
             accepts = feed.accepts
+            first = feed.first
         }
     }
 
@@ -276,7 +279,15 @@ public final class LiveGateway: @unchecked Sendable {
         try await server.start()
         return queue.sync {
             server.failed = { [weak self] in self?.end(.reason(.playerFailed)) }
-            if dash != nil { refreshManifest() }
+            if let dash {
+                // What its owner read is not asked for again.
+                if let first = dash.first {
+                    dash.first = nil
+                    planned(first.document, fetchedAtMs: first.fetchedAtMs, of: dash)
+                } else {
+                    refreshManifest()
+                }
+            }
             return URL(string: base + "p0.m3u8")!
         }
     }
@@ -799,14 +810,15 @@ public final class LiveGateway: @unchecked Sendable {
     }
 
     /// Plans a refresh of the manifest that the provider's rules accept, and
-    /// serves what waited for the first plan.
-    private func planned(_ document: String?, of dash: DashServing) {
+    /// serves what waited for the first plan. A manifest read earlier says
+    /// when.
+    private func planned(_ document: String?, fetchedAtMs: Int64? = nil, of dash: DashServing) {
         guard let document, dash.accepts(document) else {
             note("MANIFEST_REFUSED")
             return end(liveGatewayFeedFailure(request: .playlist, failure: .unsupported, live: live))
         }
         let input = DashHlsInput(
-            document: document, manifestUrl: dash.manifest.absoluteString, fetchedAtMs: wallMs(), admission: dash.admission,
+            document: document, manifestUrl: dash.manifest.absoluteString, fetchedAtMs: fetchedAtMs ?? wallMs(), admission: dash.admission,
             state: dash.state, cached: store.cached)
         switch dashHlsPlan(input: input) {
         case .planned(let plan):
@@ -947,5 +959,8 @@ struct DashFeed: Sendable, Redacted {
     /// Whether a refresh of the manifest may replace the one playing: the
     /// provider's rule. Asked on the gateway's queue, in order.
     let accepts: @Sendable (String) -> Bool
+    /// The manifest as its owner already read it, and when on the wall
+    /// clock: the gateway plans it first instead of asking again (#1749).
+    var first: (document: String, fetchedAtMs: Int64)? = nil
 }
 #endif

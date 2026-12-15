@@ -38,7 +38,44 @@
       }
     },
     {
-      "name": "the lead stays at its furthest",
+      "name": "the lead stays at its least",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false,
+          "liveEdge": {
+            "leadS": -1799999843.0
+          }
+        }
+      },
+      "expected": {
+        "leadS": -1799999843.0
+      }
+    },
+    {
+      "name": "a range's end less far ahead lowers the lead",
       "input": {
         "reading": {
           "status": "readyToPlay",
@@ -67,43 +104,6 @@
           "ended": false,
           "liveEdge": {
             "leadS": -1799999837.0
-          }
-        }
-      },
-      "expected": {
-        "leadS": -1799999837.0
-      }
-    },
-    {
-      "name": "a range's end further ahead moves the lead on",
-      "input": {
-        "reading": {
-          "status": "readyToPlay",
-          "control": "playing",
-          "currentTimeS": 130.0,
-          "durationS": null,
-          "seekable": [
-            {
-              "startS": 100.0,
-              "endS": 160.0
-            }
-          ],
-          "loaded": [
-            {
-              "startS": 120.0,
-              "endS": 145.5
-            }
-          ],
-          "currentDateMs": null,
-          "nowWallMs": 1800000000000,
-          "likelyToKeepUp": true,
-          "bufferFull": false,
-          "rate": 1.0,
-          "defaultRate": 1.0,
-          "seeking": false,
-          "ended": false,
-          "liveEdge": {
-            "leadS": -1799999850.0
           }
         }
       },

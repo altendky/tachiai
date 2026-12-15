@@ -2561,12 +2561,13 @@ and rates:
   time, while the footage goes on with the clock. So the live point moves on
   with the device's clock, as Media3's does
   ([#1731](https://github.com/altendky/tachiai/issues/1731)): the host carries
-  `av_player_live_edge`, how far the range's end was at most ahead of the
-  clock, from one reading of an item to the next. A playing feed then stays the
-  same distance behind live, instead of passing the range's end and falling
-  back when the playlist is read again. The live point goes at most 15 s past
-  the end, for a playlist that stops growing. A playhead past it is at live,
-  and the window then reaches it
+  `av_player_live_edge`, the least the range's end was ahead of the clock
+  (just before a reading of the playlist moved it on), from one reading of an
+  item to the next. So the live point never passes the range's end. A feed at
+  live then stays at the bar's end, and one behind live stays the same
+  distance behind, instead of passing the range's end and falling back when
+  the playlist is read again. A playhead past the live point is at live, and
+  the window then reaches it
   ([#1623](https://github.com/altendky/tachiai/issues/1623)).
 - A paused player's rate is 0, so its speed is the default rate it will play
   at. AVPlayer reports no advertisement stitched into a playlist.

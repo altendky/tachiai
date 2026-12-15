@@ -43,14 +43,11 @@ pub struct AvPlayerRange {
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AvPlayerLiveEdge {
-    /// The furthest the seekable range's end was seen ahead of the device's
-    /// clock: its seconds less the clock's.
+    /// The least the seekable range's end was seen ahead of the device's
+    /// clock, just before the playlist was read again: its seconds less the
+    /// clock's.
     pub lead_s: f64,
 }
-
-/// The furthest a live point moves with the clock past the seekable range's
-/// end, for a playlist that stops growing.
-pub const AV_PLAYER_LIVE_LEAD_MAX_MS: i64 = 15_000;
 
 /// One reading of an AVPlayer and its current item, as AVFoundation gives it.
 ///
@@ -131,7 +128,7 @@ impl AvPlayerReading {
                 .is_some_and(|(time, span)| time < span.start_s && span.start_s < span.end_s)
     }
 
-    /// The live item's seekable end ahead of the clock, at its furthest yet.
+    /// The live item's seekable end ahead of the clock, at its least yet.
     fn lead(&self) -> Option<f64> {
         let ready = self.status == AvPlayerItemStatus::ReadyToPlay;
         let end = self
@@ -144,20 +141,17 @@ impl AvPlayerReading {
             self.live_edge
                 .map(|edge| edge.lead_s)
                 .filter(|previous| previous.is_finite())
-                .map_or(lead, |previous| previous.max(lead)),
+                .map_or(lead, |previous| previous.min(lead)),
         )
     }
 
-    /// The live point on the item's timeline: the seekable range's end, moved
-    /// on with the clock since that end was furthest ahead of it, up to
-    /// [`AV_PLAYER_LIVE_LEAD_MAX_MS`] past the end.
+    /// The live point on the item's timeline: the clock with the least lead
+    /// the seekable range's end had over it, so never past that end.
     fn live_point(&self, span: AvPlayerRange) -> f64 {
         #[expect(clippy::cast_precision_loss, reason = "a clock in milliseconds")]
         let now = self.now_wall_ms as f64 / 1000.0;
-        #[expect(clippy::cast_precision_loss, reason = "a small constant")]
-        let most = span.end_s + AV_PLAYER_LIVE_LEAD_MAX_MS as f64 / 1000.0;
         self.lead()
-            .map_or(span.end_s, |lead| (now + lead).clamp(span.end_s, most))
+            .map_or(span.end_s, |lead| (now + lead).min(span.end_s))
     }
 
     /// Where the footage loaded around the playhead ends.
@@ -186,10 +180,10 @@ pub fn av_player_live_edge(reading: AvPlayerReading) -> Option<AvPlayerLiveEdge>
 /// newest content, so that end is also its default position. The range grows
 /// only as the playlist is read again, a segment at a time, while the footage
 /// goes on, so the live point moves on with the clock as Media3's does
-/// (#1731): it keeps the lead over the device's clock the range's end had at
-/// its furthest (`live_edge`), up to [`AV_PLAYER_LIVE_LEAD_MAX_MS`] past the
-/// end. A playhead past it is at the live point with the window reaching it
-/// (#1623).
+/// (#1731): it keeps the least lead over the device's clock the range's end
+/// had (`live_edge`), just before a reading of the playlist moved it on, so
+/// it never passes that end. A playhead past it is at the live point with the
+/// window reaching it (#1623).
 /// As Media3 does, the window's start and the live offset come from the
 /// playlist's program date-time, and are unknown without one. AVPlayer
 /// aims at no offset on that clock, so a sample gives no target live offset.
@@ -334,54 +328,79 @@ mod tests {
         assert_eq!(milliseconds(1e300), None);
     }
 
-    /// Plays on from the live point every half second while the playlist
-    /// gains footage as `end_at` says, and gives how far behind the live point
-    /// the bar reads each time.
-    fn play_on(seconds: i64, end_at: impl Fn(f64) -> f64) -> Vec<i64> {
-        use crate::timing::behind_live_point_ms;
+    /// Plays on from `start_s` every half second while the playlist gains
+    /// footage as `end_at` says, and gives how far behind the live point the
+    /// bar reads each time and whether its thumb is at the bar's end.
+    fn play_on(seconds: i64, start_s: f64, end_at: impl Fn(f64) -> f64) -> Vec<(i64, bool)> {
+        use crate::timing::{behind_live_point_ms, live_skip_range};
         let mut edge = None;
-        let mut behind = Vec::new();
+        let mut bar = Vec::new();
         for tick in 0..=seconds * 2 {
+            #[expect(clippy::cast_precision_loss, reason = "a small count")]
             let elapsed = tick as f64 / 2.0;
             let end = end_at(elapsed);
             let reading = AvPlayerReading {
-                current_time_s: Some(160.0 + elapsed),
+                current_time_s: Some(start_s + elapsed),
                 seekable: vec![AvPlayerRange {
-                    start_s: end - 60.0,
+                    start_s: end - 90.0,
                     end_s: end,
                 }],
+                current_date_ms: Some(1_799_999_900_000 + tick * 500),
                 now_wall_ms: 1_800_000_000_000 + tick * 500,
                 live_edge: edge,
                 ..reading()
             };
             edge = av_player_live_edge(reading.clone());
             let sample = av_player_sample(reading).unwrap();
-            behind.push(behind_live_point_ms(sample).unwrap());
+            let range = live_skip_range(sample).unwrap();
+            bar.push((
+                behind_live_point_ms(sample).unwrap(),
+                range.position_ms.clamp(0, range.live_ms) == range.live_ms,
+            ));
         }
-        behind
+        bar
+    }
+
+    /// A 6 s segment at each reading of the playlist, every 6 s.
+    fn every_six(elapsed: f64) -> f64 {
+        160.0 + 6.0 * (elapsed / 6.0).floor()
     }
 
     #[test]
-    fn the_live_point_moves_with_the_clock_between_reloads() {
-        // A 6 s segment at each reading of the playlist, every 6 s: the
-        // playhead stays at the live point rather than passing the range's
-        // end and falling back when the playlist is read again (#1731).
-        let behind = play_on(30, |elapsed| 160.0 + 6.0 * (elapsed / 6.0).floor());
-        assert!(behind.iter().all(|behind| *behind == 0), "{behind:?}");
+    fn a_feed_at_live_stays_at_the_bar_s_end() {
+        // It no longer passes the range's end and falls back when the
+        // playlist is read again (#1731).
+        let bar = play_on(30, 160.0, every_six);
+        assert!(bar.iter().all(|(_, end)| *end), "{bar:?}");
         // A reading that found nothing new, then two segments.
-        let behind = play_on(30, |elapsed| {
+        let bar = play_on(30, 160.0, |elapsed| {
             let reads = (elapsed / 6.0).floor();
             160.0 + 6.0 * if reads == 2.0 { 1.0 } else { reads }
         });
-        assert!(behind.iter().all(|behind| *behind == 0), "{behind:?}");
+        assert!(bar.iter().all(|(_, end)| *end), "{bar:?}");
     }
 
     #[test]
-    fn a_live_point_moves_on_only_so_far_past_a_playlist_that_stops() {
-        let behind = play_on(40, |_| 160.0);
-        assert_eq!(behind[20], 0);
-        assert_eq!(*behind.last().unwrap(), 15_000 - 40_000);
-        assert_eq!(behind.iter().filter(|behind| **behind == 0).count(), 31);
+    fn a_feed_behind_live_never_falls_further_behind_while_it_plays() {
+        let bar = play_on(30, 130.0, every_six);
+        assert!(bar.windows(2).all(|pair| pair[1].0 <= pair[0].0), "{bar:?}");
+        // Once the playlist has been read again, it stays where it is.
+        assert!(
+            bar[12..].iter().all(|(behind, _)| *behind == 24_500),
+            "{bar:?}"
+        );
+    }
+
+    #[test]
+    fn a_live_point_never_passes_the_range_s_end() {
+        // A playlist that stops growing.
+        let bar = play_on(20, 130.0, |_| 160.0);
+        assert_eq!(bar.last().unwrap().0, 10_000);
+        let mut behind = 30_000;
+        for (at, _) in bar {
+            assert_eq!(at, behind);
+            behind -= 500;
+        }
     }
 
     #[test]

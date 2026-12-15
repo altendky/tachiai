@@ -128,7 +128,9 @@ public struct AbemaParts: Sendable {
 
     func playback(_ routes: ProviderRoutes, _ clock: AccountClock) -> AbemaPlayback {
         AbemaPlayback(
-            episodes: AbemaEpisodes(helper: helper, code: code, pages: pages, clock: clock), routes: routes, clock: clock)
+            episodes: AbemaEpisodes(helper: helper, code: code, pages: pages, clock: clock),
+            channels: AbemaLiveChannels(helper: helper, code: code, pages: pages, connection: connection, clock: clock),
+            routes: routes, clock: clock)
     }
 
     func listings(

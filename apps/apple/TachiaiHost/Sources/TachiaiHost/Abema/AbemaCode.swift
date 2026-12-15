@@ -47,6 +47,13 @@ public struct AbemaHelper: Sendable {
             + "false, false, false, \(abemaReplayDeliveryArgument(playable: plays)));"
     }
 
+    /// Android's start line for a configured guest channel, whose page asks
+    /// ABEMA's selector for DASH (#1733). The page then signs its guest in.
+    func channelStart(nonce: String, channel: String) -> String {
+        "window.__tachiaiStartNativeBootstrap('\(nonce)', false, undefined, '\(channel)', undefined, undefined, false, false, "
+            + "false, false, false);"
+    }
+
     private static func filled(_ script: String, _ values: [String: String]) -> String {
         values.reduce(script) { $0.replacingOccurrences(of: $1.key, with: $1.value) }
     }

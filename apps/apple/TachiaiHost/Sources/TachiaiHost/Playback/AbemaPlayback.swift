@@ -1,10 +1,11 @@
 import Foundation
 import TachiaiCore
 
-/// Prepares a chosen ABEMA episode's media (Android's
+/// Prepares a chosen ABEMA episode or live channel's media (Android's
 /// `CachedPrototypeAbemaSession`) and serves it to AVPlayer through the app's
 /// own gateway. The playlists, the segments and their key are in memory only
-/// while the player reads them.
+/// while the player reads them. A channel's DASH stream is served as HLS and
+/// decrypted in memory (#1733).
 public actor AbemaPlayback {
     /// Nothing of the episode's address.
     private struct Prepared {
@@ -13,14 +14,24 @@ public actor AbemaPlayback {
         let timeline: String?
     }
 
+    /// A channel's preparation, until its gateway takes it.
+    private final class Handoff<Value: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: Value?
+        func put(_ new: Value) { lock.withLock { value = new } }
+        func take() -> Value? { lock.withLock { defer { value = nil }; return value } }
+    }
+
     private let episodes: AbemaEpisodes
+    private let channels: AbemaLiveChannels?
     private let routes: ProviderRoutes
     private let clock: AccountClock
     /// The newest preparation of each episode.
     private var prepared: [String: Prepared] = [:]
 
-    init(episodes: AbemaEpisodes, routes: ProviderRoutes, clock: AccountClock) {
+    init(episodes: AbemaEpisodes, channels: AbemaLiveChannels? = nil, routes: ProviderRoutes, clock: AccountClock) {
         self.episodes = episodes
+        self.channels = channels
         self.routes = routes
         self.clock = clock
     }
@@ -28,7 +39,14 @@ public actor AbemaPlayback {
     /// The preparation, the playlists, the segments and the key all use the
     /// provider's route until the feed is closed.
     public func media(for stream: ChosenStream) async throws(FeedRefusal) -> FeedMedia {
-        // ABEMA's channels and broadcasts do not play here yet (#1646).
+        if case .abemaChannel = stream.feed.playback {
+            guard let channels else {
+                Self.playbackNotes("NO_CHANNELS")
+                throw FeedRefusal(.unsupportedMedia)
+            }
+            return try await channel(stream, channels)
+        }
+        // ABEMA's broadcasts do not play here yet (#1646).
         guard case .abemaEpisode = stream.feed.playback else { throw FeedRefusal(.unsupportedMedia) }
         let episode = stream.feed.resource.identity
         return try await routes.playback(
@@ -52,6 +70,95 @@ public actor AbemaPlayback {
             })
     }
 
+    /// A live channel (#1733): ABEMA's DASH stream, which the gateway serves
+    /// as HLS, decrypting its segments in memory with the channel's key.
+    private func channel(_ stream: ChosenStream, _ channels: AbemaLiveChannels) async throws(FeedRefusal) -> FeedMedia {
+        let channel = stream.feed.resource.identity
+        let handoff = Handoff<AbemaChannelSource>()
+        return try await routes.playback(
+            stream.instance, service: .abema,
+            prepare: { path async throws(FeedRefusal) in
+                let source = try await channels.source(channel, through: path)
+                guard let address = URL(string: source.manifest) else {
+                    Self.playbackNotes("NO_ADDRESS")
+                    throw FeedRefusal(.preparationFailed)
+                }
+                handoff.put(source)
+                return FeedMedia(address: address, kind: .live)
+            },
+            serve: { media, path async throws(FeedRefusal) in
+                guard let source = handoff.take() else {
+                    Self.playbackNotes("NO_SOURCE")
+                    throw FeedRefusal(.preparationFailed)
+                }
+                // A closed route has no proxies; its feed is not served.
+                guard let proxies = try? path.proxies() else {
+                    Self.playbackNotes("NO_PROXIES")
+                    throw ProviderRoutes.refusal(.abema, nil)
+                }
+                // The licence covers these key IDs: a refresh that names others
+                // is refused, as on Android.
+                guard let refreshes = AbemaManifestRefreshes(source.keyIds) else {
+                    Self.playbackNotes("NO_REFRESHES")
+                    throw FeedRefusal(.unsupportedMedia)
+                }
+                let manifest = source.manifest
+                let gateway = LiveGateway(
+                    dash: DashFeed(manifest: media.address, admission: .abema, keys: source.keys, accepts: refreshes.accepts),
+                    configure: { $0.proxyConfigurations = proxies }, notes: Self.gatewayNotes
+                ) { Self.allows($0, $1, ofManifest: manifest) }
+                guard let local = try? await gateway.start() else {
+                    Self.playbackNotes("NO_START")
+                    gateway.close()
+                    throw FeedRefusal(.playerFailed)
+                }
+                return FeedMedia(address: local, kind: .live, gateway: gateway)
+            })
+    }
+
+    /// Whether a channel's gateway may ask for `address`: the manifest itself,
+    /// and the files it declares (#1733).
+    static func allows(_ address: URL, _ request: GatewayRequest, ofManifest manifest: String) -> Bool {
+        switch request {
+        case .playlist: address.absoluteString == manifest
+        case .segment: abemaDeclaredMediaVerdict(url: address.absoluteString, manifest: manifest) == .allowed
+        case .key: false
+        }
+    }
+
+    /// Told, as names, why a live channel's gateway, preparation or playback
+    /// refused it: closed names and at most an HTTP status, never an address,
+    /// key ID, key, token or media. Only a Debug build writes them (#1733).
+    static var gatewayNotes: @Sendable (String) -> Void {
+        #if DEBUG
+        return note("LIVE_GATEWAY")
+        #else
+        return { _ in }
+        #endif
+    }
+
+    static var sourceNotes: @Sendable (String) -> Void {
+        #if DEBUG
+        return note("LIVE_SOURCE")
+        #else
+        return { _ in }
+        #endif
+    }
+
+    private static var playbackNotes: @Sendable (String) -> Void {
+        #if DEBUG
+        return note("LIVE_PLAYBACK")
+        #else
+        return { _ in }
+        #endif
+    }
+
+    #if DEBUG
+    private static func note(_ event: String) -> @Sendable (String) -> Void {
+        { AbemaLog.write(diagnosticEventLine(tag: .abemaPlayback, event: event, fields: []) + " \($0)") }
+    }
+    #endif
+
     /// Whether the gateway may ask for `address`, for an episode with this
     /// playlist.
     static func allows(_ address: URL, _ request: GatewayRequest, of playlist: String) -> Bool {
@@ -70,8 +177,10 @@ public actor AbemaPlayback {
 
     private func remember(_ episode: String, _ preparation: Prepared) { prepared[episode] = preparation }
 
-    /// Whether the episode is still free, asked again while it plays.
+    /// Whether the episode is still free, asked again while it plays. A live
+    /// channel has no free window.
     public func available(_ stream: ChosenStream) -> Bool {
+        if case .abemaChannel = stream.feed.playback { return channels != nil }
         guard let prepared = prepared[stream.feed.resource.identity] else { return false }
         return abemaFreeWindowOpen(
             expiresAtMs: prepared.expiresAtMs, preparedAtMs: prepared.atMs, nowMs: clock.wallMs())
@@ -79,6 +188,27 @@ public actor AbemaPlayback {
 
     /// Where the episode's pictures are, once it is prepared.
     func timeline(_ episode: String) -> String? { prepared[episode]?.timeline }
+}
+
+/// Whether each refresh of a live channel's manifest may replace the one
+/// playing: the core's rules for the key IDs its one licence covers
+/// (Android's `AbemaManifestTransitionPolicy`). Asked in order.
+final class AbemaManifestRefreshes: @unchecked Sendable {
+    private let lock = NSLock()
+    private var transitions: AbemaManifestTransitions
+
+    init?(_ keyIds: [String]) {
+        guard let transitions = abemaManifestTransitions(expectedKids: keyIds) else { return nil }
+        self.transitions = transitions
+    }
+
+    @Sendable func accepts(_ document: String) -> Bool {
+        lock.withLock {
+            let step = abemaManifestTransition(transitions: transitions, document: document)
+            transitions = step.transitions
+            return step.accepted
+        }
+    }
 }
 
 /// An ABEMA episode's seek previews (Android's `AbemaTimelineThumbnails.kt`).

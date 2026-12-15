@@ -1,0 +1,90 @@
+{
+  "function": "clear_key_license_key",
+  "description": "One key of a normalized Clear Key licence (#1733), for a host that decrypts in memory: made-up keys and key IDs.",
+  "cases": [
+    {
+      "name": "the key of the licensed key ID",
+      "input": {
+        "licence": "{\"keys\":[{\"kty\":\"oct\",\"k\":\"Q0FOQVJZLWNlbmMta2V5IQ\",\"kid\":\"ASNFZ4mrze8BI0VniavN7w\"}],\"type\":\"temporary\"}",
+        "kidUuid": "01234567-89ab-cdef-0123-456789abcdef"
+      },
+      "expected": {
+        "ok": {
+          "utf8": "CANARY-cenc-key!"
+        }
+      }
+    },
+    {
+      "name": "a key ID in upper case",
+      "input": {
+        "licence": "{\"keys\":[{\"kty\":\"oct\",\"k\":\"Q0FOQVJZLWNlbmMta2V5IQ\",\"kid\":\"ASNFZ4mrze8BI0VniavN7w\"}],\"type\":\"temporary\"}",
+        "kidUuid": "01234567-89AB-CDEF-0123-456789ABCDEF"
+      },
+      "expected": {
+        "ok": {
+          "utf8": "CANARY-cenc-key!"
+        }
+      }
+    },
+    {
+      "name": "the second of two keys",
+      "input": {
+        "licence": "{\"keys\":[{\"kty\":\"oct\",\"k\":\"Q0FOQVJZLWNlbmMta2V5IQ\",\"kid\":\"ASNFZ4mrze8BI0VniavN7w\"},{\"kty\":\"oct\",\"k\":\"YW5vdGhlci1tYWRlLXVwIQ\",\"kid\":\"_ty6mHZUMhD-3LqYdlQyEA\"}],\"type\":\"temporary\"}",
+        "kidUuid": "fedcba98-7654-3210-fedc-ba9876543210"
+      },
+      "expected": {
+        "ok": {
+          "utf8": "another-made-up!"
+        }
+      }
+    },
+    {
+      "name": "a key ID the licence does not hold",
+      "input": {
+        "licence": "{\"keys\":[{\"kty\":\"oct\",\"k\":\"Q0FOQVJZLWNlbmMta2V5IQ\",\"kid\":\"ASNFZ4mrze8BI0VniavN7w\"}],\"type\":\"temporary\"}",
+        "kidUuid": "fedcba98-7654-3210-fedc-ba9876543210"
+      },
+      "expected": {
+        "error": {
+          "kind": "notLicensed"
+        }
+      }
+    },
+    {
+      "name": "a key ID that is no UUID",
+      "input": {
+        "licence": "{\"keys\":[{\"kty\":\"oct\",\"k\":\"Q0FOQVJZLWNlbmMta2V5IQ\",\"kid\":\"ASNFZ4mrze8BI0VniavN7w\"}],\"type\":\"temporary\"}",
+        "kidUuid": "0123456789abcdef0123456789abcdef"
+      },
+      "expected": {
+        "error": {
+          "kind": "malformed"
+        }
+      }
+    },
+    {
+      "name": "no licence",
+      "input": {
+        "licence": "{\"keys\":[]}",
+        "kidUuid": "01234567-89ab-cdef-0123-456789abcdef"
+      },
+      "expected": {
+        "error": {
+          "kind": "malformed"
+        }
+      }
+    },
+    {
+      "name": "a key that is not 22 base64url digits",
+      "input": {
+        "licence": "{\"keys\":[{\"kty\":\"oct\",\"k\":\"Q0FOQVJZLWNlbmMta2V5I\",\"kid\":\"ASNFZ4mrze8BI0VniavN7w\"}],\"type\":\"temporary\"}",
+        "kidUuid": "01234567-89ab-cdef-0123-456789abcdef"
+      },
+      "expected": {
+        "error": {
+          "kind": "malformed"
+        }
+      }
+    }
+  ]
+}

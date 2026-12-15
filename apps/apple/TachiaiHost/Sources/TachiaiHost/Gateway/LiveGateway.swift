@@ -14,9 +14,15 @@ import TachiaiCore
 /// What is served, and when the feed fails, is the core's (`liveGateway…`).
 ///
 /// Only AVPlayer is given the address, whose path other apps cannot guess.
-/// The gateway writes nothing to disk or to a log. A Twitch playlist that asks for a key
-/// ends the feed. Another feed may be allowed AES-128 (`HlsKeys`), whose keys
-/// pass through memory each time the player asks, and no further.
+/// The gateway writes nothing to disk, and to a log only the names its owner's
+/// `notes` are told. A Twitch playlist that asks for a key ends the feed.
+/// Another feed may be allowed AES-128 (`HlsKeys`), whose keys pass through
+/// memory each time the player asks, and no further.
+///
+/// A live DASH stream (`DashFeed`, #1733) is served as HLS: the core plans
+/// each refresh of its manifest and writes the playlists, and its `cenc`
+/// segments are decrypted in memory with the feed's key before the player gets
+/// them. The key and the clear media are never kept beyond that or written.
 public final class LiveGateway: @unchecked Sendable {
     /// One request to the provider for what the player waits for. Used on
     /// `queue`.
@@ -37,11 +43,50 @@ public final class LiveGateway: @unchecked Sendable {
         var answers: [LoopbackServer.Answer]
         var task: URLSessionTask?
 
-        init(_ address: URL, playlist: Int?, name: String, for answer: LoopbackServer.Answer) {
+        /// Without an answer, for what the gateway itself waits for.
+        init(_ address: URL, playlist: Int?, name: String, for answer: LoopbackServer.Answer?) {
             self.address = address
             self.playlist = playlist
             self.name = name
-            answers = [answer]
+            answers = answer.map { [$0] } ?? []
+        }
+    }
+
+    /// An initialization served clear, and how its segments are: decrypted
+    /// with the key of `keyId`, or as they are without one.
+    private struct Initialization {
+        let body: Data
+        let tracks: [CencTrack]
+        let keyId: String?
+    }
+
+    /// What the gateway holds of a live DASH stream it serves as HLS. Used on
+    /// `queue`; the keys are dropped once the feed ends.
+    private final class DashServing {
+        let manifest: URL
+        let admission: DashHlsAdmission
+        var keys: [String: Data]
+        let accepts: @Sendable (String) -> Bool
+        var state = DashHlsState(tracks: [])
+        var plan: DashHlsPlan?
+        /// The representation each media playlist is, by its number, from the
+        /// first plan.
+        var ids: [Int: String] = [:]
+        /// Playlists asked for before the first plan.
+        var waiting: [(number: Int, answer: LoopbackServer.Answer)] = []
+        var initializations: [URL: Initialization] = [:]
+        /// What waits for an initialization the gateway asked for itself.
+        var waiters: [URL: [(Initialization) -> Void]] = [:]
+        /// Each listed segment's initialization.
+        var initializationOf: [URL: URL] = [:]
+        var failedRefreshes: Int32 = 0
+        var refresh: DispatchWorkItem?
+
+        init(_ feed: DashFeed) {
+            manifest = feed.manifest
+            admission = feed.admission
+            keys = feed.keys
+            accepts = feed.accepts
         }
     }
 
@@ -68,6 +113,12 @@ public final class LiveGateway: @unchecked Sendable {
     private let keys: HlsKeys
     /// Told each playlist and its address before anything it names is asked for.
     private let reads: @Sendable (URL, String) -> Void
+    /// Told, as names, why a DASH stream's feed failed.
+    private let notes: @Sendable (String) -> Void
+    /// The wall clock a DASH manifest's times are read by.
+    private let wallMs: @Sendable () -> Int64
+    /// A live DASH stream served as HLS, or nil for an HLS stream.
+    private var dash: DashServing?
     private let queue = DispatchQueue(label: "live-gateway")
     /// Only who was given this path gets an answer.
     private let secret = (0..<4).map { _ in String(UInt64.random(in: .min ... .max), radix: 36) }.joined()
@@ -134,6 +185,23 @@ public final class LiveGateway: @unchecked Sendable {
         }
     }
 
+    /// A gateway for a live DASH stream, served as HLS (#1733): `admit` allows
+    /// or refuses each address, which must be HTTPS besides; the manifest's
+    /// own address is asked for as a playlist. `configure` gives the session
+    /// of all its requests the feed's route. Nothing of it is recorded for
+    /// rewinding: AVPlayer rewinds within the provider's window. `notes` is
+    /// told why the feed failed, as names.
+    convenience init(
+        dash feed: DashFeed, configure: (URLSessionConfiguration) -> Void = { _ in },
+        wallMs: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
+        notes: @escaping @Sendable (String) -> Void = { _ in }, admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
+    ) {
+        self.init(feed.manifest, maxBytes: 0, live: true, configure: configure, wallMs: wallMs, notes: notes) {
+            $0.scheme == "https" && admit($0, $1)
+        }
+        dash = DashServing(feed)
+    }
+
     /// How much of a feed is kept: nothing of a replay.
     private static func history(_ kind: FeedPlaybackKind) -> Int64 {
         guard kind == .live else { return 0 }
@@ -147,10 +215,13 @@ public final class LiveGateway: @unchecked Sendable {
     init(
         _ address: URL, maxBytes: Int64 = liveCacheLimits().maxBytes, live: Bool = true, keys: HlsKeys = .refused,
         configure: (URLSessionConfiguration) -> Void = { _ in }, reads: @escaping @Sendable (URL, String) -> Void = { _, _ in },
-        admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
+        wallMs: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
+        notes: @escaping @Sendable (String) -> Void = { _ in }, admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
     ) {
         source = address
         self.reads = reads
+        self.notes = notes
+        self.wallMs = wallMs
         self.live = live
         self.keys = keys
         playlists = [address]
@@ -177,6 +248,7 @@ public final class LiveGateway: @unchecked Sendable {
         try await server.start()
         return queue.sync {
             server.failed = { [weak self] in self?.end(.reason(.playerFailed)) }
+            if dash != nil { refreshManifest() }
             return URL(string: base + "p0.m3u8")!
         }
     }
@@ -247,6 +319,15 @@ public final class LiveGateway: @unchecked Sendable {
         waiting = []
         listed = [:]
         store.clear()
+        if let dash {
+            dash.refresh?.cancel()
+            dash.waiting.forEach { $0.answer.fail(503) }
+            dash.waiting = []
+            dash.keys = [:]
+            dash.initializations = [:]
+            dash.waiters = [:]
+            dash.plan = nil
+        }
     }
 
     /// Fails the feed. Whoever waited is told only once the reason is known.
@@ -263,6 +344,7 @@ public final class LiveGateway: @unchecked Sendable {
     private func answer(_ path: String, _ answer: LoopbackServer.Answer) {
         guard !stopped, path.hasPrefix("/\(secret)/") else { return answer.refuse(404) }
         let name = String(path.dropFirst(secret.count + 2))
+        if let dash { return serve(dash, name, answer) }
         if let number = playlists.indices.first(where: { name == Self.name($0) }) {
             if let text = choice[number] { return answer.whole(Self.playlistType, Data(text.utf8)) }
             load(provider(number), playlist: number, name: name, for: answer)
@@ -291,13 +373,15 @@ public final class LiveGateway: @unchecked Sendable {
         answer.abandoned = { [weak self, weak answer] in
             guard let self, let load = loads[key] else { return }
             load.answers.removeAll { $0 === answer }
-            guard load.answers.isEmpty else { return }
+            // An initialization may still be waited for by the gateway itself.
+            guard load.answers.isEmpty, dash?.waiters[load.address] == nil else { return }
             loads[key] = nil
             load.task?.cancel()
         }
         if let load = loads[key] {
             load.answers.append(answer)
-            if load.request == .segment { pass(load.body, of: load, to: answer) }
+            // A DASH segment is served whole, once it is clear.
+            if load.request == .segment, dash == nil { pass(load.body, of: load, to: answer) }
             return
         }
         let load = Load(address, playlist: playlist, name: name, for: answer)
@@ -341,7 +425,7 @@ public final class LiveGateway: @unchecked Sendable {
         ) { [weak self] data in
             guard let self, loads[load.key] === load else { return }
             load.body.append(data)
-            if load.request == .segment { load.answers.forEach { self.pass(data, of: load, to: $0) } }
+            if load.request == .segment, dash == nil { load.answers.forEach { self.pass(data, of: load, to: $0) } }
         } done: { [weak self] failure in
             guard let self, loads[load.key] === load else { return }
             if let failure { failing(load, failure) } else { loaded(load) }
@@ -372,6 +456,7 @@ public final class LiveGateway: @unchecked Sendable {
     private func loaded(_ load: Load) {
         loads[load.key] = nil
         troubles[load.address] = nil
+        if let dash, load.playlist == nil { return loaded(load, of: dash) }
         if load.request == .key {
             guard load.body.count == hlsKeyBytes() else { return failing(load, .unsupported) }
             return load.answers.forEach { $0.whole("application/octet-stream", load.body) }
@@ -490,5 +575,222 @@ public final class LiveGateway: @unchecked Sendable {
             }
         }
     }
+
+    // MARK: DASH
+
+    private func note(_ event: String, _ name: String? = nil) { notes(event + (name.map { " \($0)" } ?? "")) }
+
+    /// The playlist number `name` stands for: the multivariant playlist's, or
+    /// a representation's once the first plan named it.
+    private func number(_ name: String, of dash: DashServing) -> Int? {
+        guard name.hasPrefix("p"), name.hasSuffix(".m3u8"), let number = Int(name.dropFirst().dropLast(5)),
+            Self.name(number) == name, number == 0 || dash.ids[number] != nil
+        else { return nil }
+        return number
+    }
+
+    private func serve(_ dash: DashServing, _ name: String, _ answer: LoopbackServer.Answer) {
+        if let number = number(name, of: dash) {
+            guard dash.plan != nil else { return dash.waiting.append((number, answer)) }
+            return serve(dash, playlist: number, answer)
+        }
+        guard let address = listed.values.lazy.compactMap({ $0.names[name]?.address }).first else { return answer.refuse(404) }
+        if let held = dash.initializations[address] { return answer.whole(Self.type(name), held.body) }
+        load(address, playlist: nil, name: name, for: answer)
+    }
+
+    /// The multivariant playlist, or a representation's playlist from the
+    /// newest plan: a variant's from the quality asked for.
+    private func serve(_ dash: DashServing, playlist number: Int, _ answer: LoopbackServer.Answer) {
+        guard let plan = dash.plan else { return answer.fail(503) }
+        if number == 0 {
+            guard let text = choice[0] else { return answer.refuse(404) }
+            return answer.whole(Self.playlistType, Data(text.utf8))
+        }
+        let picture = roles[number] == .whole || roles[number] == .variant
+        // Named by the representation served, so that no name stands for two.
+        let served = picture ? chosen.flatMap { dash.ids[$0] == nil ? nil : $0 } ?? number : number
+        guard let representation = plan.representations.first(where: { $0.id == dash.ids[served] }),
+            let media = dashHlsMediaPlaylist(representation: representation, playlist: Int32(served), base: base),
+            let initialization = media.segments.first.flatMap({ URL(string: $0.uri) })
+        else {
+            note("PLAYLIST_UNSERVED")
+            return end(liveGatewayFeedFailure(request: .playlist, failure: .unsupported, live: true), refusing: [answer], 403)
+        }
+        list(media.segments, number: number, provided: media.segments.map(\.uri), producing: 0)
+        for segment in media.segments.dropFirst() {
+            if let address = URL(string: segment.uri) { dash.initializationOf[address] = initialization }
+        }
+        let listedAddresses = Set(listed.values.flatMap { $0.names.values.map(\.address) })
+        dash.initializationOf = dash.initializationOf.filter { listedAddresses.contains($0.key) }
+        if picture { lock.withLock { timeline = media.timeline } }
+        answer.whole(Self.playlistType, Data(media.text.utf8))
+    }
+
+    /// The multivariant playlist of the first plan, with what each of its
+    /// playlists is and the qualities it offers; false when it cannot be
+    /// served.
+    private func offer(_ plan: DashHlsPlan, of dash: DashServing) -> Bool {
+        let numbers = plan.representations.indices.map { $0 + 1 }
+        let addresses = numbers.map { base + Self.name($0) }
+        guard let text = dashHlsMultivariant(plan: plan, addresses: addresses),
+            case .renditions(let served, let references, let roles, let pictures) = liveGatewayPlaylist(text: text, keys: .refused)
+        else { return false }
+        for (number, representation) in zip(numbers, plan.representations) { dash.ids[number] = representation.id }
+        var offered: [(number: Int, candidate: QualityCandidate)] = []
+        for (reference, (role, picture)) in zip(references, zip(roles, pictures)) {
+            guard let at = addresses.firstIndex(of: reference) else { return false }
+            self.roles[numbers[at]] = role
+            if let picture, fits(picture) { offered.append((numbers[at], QualityCandidate(track: picture, selectable: true))) }
+        }
+        qualities = offered
+        lock.withLock { self.offered = offered.map(\.candidate) }
+        _ = choose()
+        choice[0] = served
+        return true
+    }
+
+    /// Reads the manifest again, on the plan's schedule.
+    private func refreshManifest() {
+        guard let dash, !stopped else { return }
+        var body = Data()
+        _ = upstream.get(dash.manifest, as: .playlist) { body.append($0) } done: { [weak self] failure in
+            guard let self, !stopped, let dash = self.dash else { return }
+            guard let failure else {
+                dash.failedRefreshes = 0
+                return planned(String(data: body, encoding: .utf8), of: dash)
+            }
+            dash.failedRefreshes += 1
+            guard let wait = liveGatewayRetryMs(request: .manifest, failure: failure, failedAttempts: dash.failedRefreshes) else {
+                note("MANIFEST_FAILED", "\(failure)")
+                return end(liveGatewayFeedFailure(request: .playlist, failure: failure, live: true))
+            }
+            refresh(after: Int64(wait), of: dash)
+        }
+    }
+
+    private func refresh(after ms: Int64, of dash: DashServing) {
+        let work = DispatchWorkItem { [weak self] in self?.refreshManifest() }
+        dash.refresh = work
+        queue.asyncAfter(deadline: .now() + .milliseconds(Int(ms)), execute: work)
+    }
+
+    /// Plans a refresh of the manifest that the provider's rules accept, and
+    /// serves what waited for the first plan.
+    private func planned(_ document: String?, of dash: DashServing) {
+        guard let document, dash.accepts(document) else {
+            note("MANIFEST_REFUSED")
+            return end(liveGatewayFeedFailure(request: .playlist, failure: .unsupported, live: true))
+        }
+        let input = DashHlsInput(
+            document: document, manifestUrl: dash.manifest.absoluteString, fetchedAtMs: wallMs(), admission: dash.admission,
+            state: dash.state)
+        switch dashHlsPlan(input: input) {
+        case .planned(let plan):
+            dash.plan = plan
+            dash.state = plan.state
+            guard choice[0] != nil || offer(plan, of: dash) else {
+                note("PLAN_UNSERVED")
+                return end(liveGatewayFeedFailure(request: .playlist, failure: .unsupported, live: true))
+            }
+            let waiting = dash.waiting
+            dash.waiting = []
+            for (number, answer) in waiting { serve(dash, playlist: number, answer) }
+            refresh(after: plan.refreshAfterMs, of: dash)
+        case .refused(let refusal, let rule):
+            if let failure = dashHlsRefusalFailure(refusal: refusal) {
+                note("PLAN_REFUSED", "\(refusal) \(rule)")
+                return end(liveGatewayFeedFailure(request: .playlist, failure: failure, live: true))
+            }
+            // A stale manifest: the last plan is served on.
+            refresh(after: dash.plan?.refreshAfterMs ?? 1000, of: dash)
+        }
+    }
+
+    /// An initialization or a segment arrived: it is served once it is clear.
+    private func loaded(_ load: Load, of dash: DashServing) {
+        let answers = load.answers
+        let type = Self.type(load.name)
+        if load.name.hasPrefix("i") {
+            let initialization: Initialization
+            switch clear(load.body, of: dash) {
+            case .success(let clear): initialization = clear
+            case .failure(let refused):
+                note("INIT_REFUSED", "\(refused.failure)")
+                return end(liveGatewayFeedFailure(request: .segment, failure: refused.failure, live: true), refusing: answers, 502)
+            }
+            dash.initializations[load.address] = initialization
+            answers.forEach { $0.whole(type, initialization.body) }
+            for waiter in dash.waiters.removeValue(forKey: load.address) ?? [] { waiter(initialization) }
+            return
+        }
+        guard let address = dash.initializationOf[load.address] else { return answers.forEach { $0.fail(404) } }
+        let body = load.body
+        withInitialization(address, of: dash) { [weak self] initialization in
+            guard let self, !stopped else { return }
+            switch decrypt(body, initialization, of: dash) {
+            case .success(let clear): answers.forEach { $0.whole(type, clear) }
+            case .failure(let refused):
+                note("SEGMENT_REFUSED", "\(refused.failure)")
+                end(liveGatewayFeedFailure(request: .segment, failure: refused.failure, live: true), refusing: answers, 502)
+            }
+        }
+    }
+
+    /// Gives `then` the initialization at `address` once the gateway holds it,
+    /// asking the provider for it if the player has not.
+    private func withInitialization(_ address: URL, of dash: DashServing, then: @escaping (Initialization) -> Void) {
+        if let held = dash.initializations[address] { return then(held) }
+        dash.waiters[address, default: []].append(then)
+        guard loads[Load.key(address, nil)] == nil else { return }
+        let load = Load(address, playlist: nil, name: "i.mp4", for: nil)
+        loads[load.key] = load
+        request(load)
+    }
+
+    /// An initialization without its protection, and which key its segments
+    /// need, as the core decides.
+    private func clear(_ body: Data, of dash: DashServing) -> Result<Initialization, Refused> {
+        do {
+            let tracks = try cencInitSegmentTracks(init: body)
+            let clear = try cencInitSegmentClear(init: body)
+            switch dashHlsInitKey(tracks: tracks, licensed: Array(dash.keys.keys)) {
+            case .clear: return .success(Initialization(body: clear, tracks: [], keyId: nil))
+            case .licensed(let keyId): return .success(Initialization(body: clear, tracks: tracks, keyId: keyId))
+            case .refused(let failure): return .failure(Refused(failure: failure))
+            }
+        } catch let error as CencError {
+            return .failure(Refused(failure: dashHlsCencFailure(error: error)))
+        } catch {
+            return .failure(Refused(failure: .unsupported))
+        }
+    }
+
+    /// A media segment decrypted in memory, for the player only.
+    private func decrypt(_ body: Data, _ initialization: Initialization, of dash: DashServing) -> Result<Data, Refused> {
+        guard let keyId = initialization.keyId else { return .success(body) }
+        guard let key = dash.keys[keyId] else { return .failure(Refused(failure: .encrypted)) }
+        do {
+            return .success(try cencMediaSegmentDecrypt(segment: body, tracks: initialization.tracks, key: key))
+        } catch let error as CencError {
+            return .failure(Refused(failure: dashHlsCencFailure(error: error)))
+        } catch {
+            return .failure(Refused(failure: .unsupported))
+        }
+    }
+}
+
+/// A live DASH stream a gateway serves as HLS (#1733), with the keys of its
+/// one licence, in memory only: never print, log or keep them.
+struct DashFeed: Sendable, Redacted {
+    /// The manifest's address, which carries a signed token.
+    let manifest: URL
+    /// Which files the manifest may declare.
+    let admission: DashHlsAdmission
+    /// The 16-byte key of each licensed key ID (lowercase UUIDs).
+    let keys: [String: Data]
+    /// Whether a refresh of the manifest may replace the one playing: the
+    /// provider's rule. Asked on the gateway's queue, in order.
+    let accepts: @Sendable (String) -> Bool
 }
 #endif

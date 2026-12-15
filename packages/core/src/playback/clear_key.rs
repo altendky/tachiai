@@ -7,7 +7,8 @@
 //! a fresh native CDM. These rules read the challenge and the helper's answer
 //! in memory only. Nothing here keeps, logs or returns anything but closed
 //! metadata, except [`reveal_clear_key_license`], whose answer is the key
-//! material the same CDM receives.
+//! material the same CDM receives, and [`clear_key_license_key`], one key of
+//! it for a host that decrypts in memory itself (#1733).
 
 use crate::export;
 
@@ -249,6 +250,35 @@ fn uuid_kid(uuid: &str) -> Option<String> {
 
 const BASE64_URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
+/// The standard Clear Key challenge a CDM sends for a manifest's key IDs
+/// (each a `cenc:default_KID` UUID, either case), as standard base64:
+/// `{"kids":[…],"type":"temporary"}`, in the IDs' order (#1733). For a host
+/// whose player has no Clear Key CDM. `None` for no ID, more than 16, one
+/// that is not a UUID, or the same ID twice.
+#[export]
+pub fn clear_key_challenge(kid_uuids: Vec<String>) -> Option<String> {
+    if kid_uuids.is_empty() || kid_uuids.len() > MAX_KIDS {
+        return None;
+    }
+    let kids = kid_uuids
+        .iter()
+        .map(|uuid| uuid_kid(uuid))
+        .collect::<Option<Vec<String>>>()?;
+    let mut unique = kids.clone();
+    unique.sort();
+    unique.dedup();
+    if unique.len() != kids.len() {
+        return None;
+    }
+    let listed = kids
+        .iter()
+        .map(|kid| format!("\"{kid}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    let body = format!("{{\"kids\":[{listed}],\"type\":\"temporary\"}}");
+    Some(base64_encode(body.as_bytes(), BASE64, true))
+}
+
 fn request_of(body: &[u8], expected_kids: &[String]) -> ClearKeyRequest {
     let closed = |shape, bytes| ClearKeyRequest {
         shape,
@@ -381,8 +411,105 @@ pub fn reveal_clear_key_license(answer: String, request: String) -> Option<Strin
     (licence.len() <= MAX_RESPONSE).then_some(licence)
 }
 
+/// Why [`clear_key_license_key`] gives no key. Neither variant carries a
+/// value of its input.
+#[export(error)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ClearKeyKeyError {
+    /// The licence is not one [`reveal_clear_key_license`] writes, or the key
+    /// ID is not a UUID.
+    Malformed,
+    /// The licence has no key for the key ID.
+    NotLicensed,
+}
+
+/// The 16-byte key a licence from [`reveal_clear_key_license`] holds for a
+/// key ID (a `cenc:default_KID` UUID, either case), for a host whose player
+/// has no Clear Key CDM and that decrypts the media in memory itself
+/// (#1733). The key is for playback only: never log, keep or send it.
+#[export]
+pub fn clear_key_license_key(
+    licence: String,
+    kid_uuid: String,
+) -> Result<Vec<u8>, ClearKeyKeyError> {
+    let malformed = ClearKeyKeyError::Malformed;
+    let kid = uuid_kid(&kid_uuid).ok_or(malformed)?;
+    if licence.len() > MAX_RESPONSE {
+        return Err(malformed);
+    }
+    let value: serde_json::Value = serde_json::from_str(&licence).map_err(|_| malformed)?;
+    let keys = value
+        .as_object()
+        .and_then(|licence| licence.get("keys"))
+        .and_then(serde_json::Value::as_array)
+        .filter(|keys| (1..=MAX_KIDS).contains(&keys.len()))
+        .ok_or(malformed)?;
+    let keys = keys
+        .iter()
+        .map(answer_key)
+        .collect::<Option<Vec<_>>>()
+        .ok_or(malformed)?;
+    let (_, key) = keys
+        .iter()
+        .find(|(listed, _)| *listed == kid)
+        .ok_or(ClearKeyKeyError::NotLicensed)?;
+    key_bytes(key).ok_or(malformed)
+}
+
+/// An unpadded base64url key of 22 digits as its 16 bytes; the last digit's
+/// low bits, beyond the key, are not read.
+fn key_bytes(text: &str) -> Option<Vec<u8>> {
+    let mut bits = 0u32;
+    let mut held = 0;
+    let mut out = Vec::with_capacity(16);
+    for byte in text.bytes() {
+        bits = bits << 6 | base64_digit(byte, BASE64_URL)?;
+        held += 6;
+        if held >= 8 {
+            held -= 8;
+            out.push(u8::try_from(bits >> held).ok()?);
+            bits &= (1 << held) - 1;
+        }
+    }
+    (out.len() == 16).then_some(out)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_challenge_is_the_standard_request_for_its_key_ids() {
+        let uuids = vec![
+            "0123abcd-4567-89ef-0123-456789ABCDEF".to_owned(),
+            "fedcba98-7654-3210-fedc-ba9876543210".to_owned(),
+        ];
+        let challenge = super::clear_key_challenge(uuids.clone()).unwrap();
+        let request = super::clear_key_request(challenge.clone(), uuids);
+        assert_eq!(request.shape, super::ClearKeyRequestShape::StandardKidsJson);
+        assert_eq!(request.session_type, super::ClearKeySessionType::Temporary);
+        assert_eq!(request.kid_match, super::ClearKeyKidMatch::SameSet);
+        assert_eq!(request.kid_count, 2);
+        let body = String::from_utf8(super::base64_decode(&challenge).unwrap()).unwrap();
+        assert_eq!(
+            body,
+            r#"{"kids":["ASOrzUVnie8BI0VniavN7w","_ty6mHZUMhD-3LqYdlQyEA"],"type":"temporary"}"#
+        );
+    }
+
+    #[test]
+    fn a_challenge_needs_distinct_uuids() {
+        let one = "0123abcd-4567-89ef-0123-456789abcdef".to_owned();
+        assert_eq!(super::clear_key_challenge(Vec::new()), None);
+        assert_eq!(
+            super::clear_key_challenge(vec![one.clone(), one.to_uppercase()]),
+            None
+        );
+        assert_eq!(
+            super::clear_key_challenge(vec!["0123abcd456789ef0123456789abcdef".to_owned()]),
+            None
+        );
+        assert_eq!(super::clear_key_challenge(vec![one; 17]), None);
+    }
+
     use super::{BASE64, base64_decode, base64_encode};
 
     #[test]

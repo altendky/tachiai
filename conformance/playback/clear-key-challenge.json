@@ -1,0 +1,85 @@
+{
+  "function": "clear_key_challenge",
+  "description": "The standard Clear Key challenge a CDM sends for a manifest's key IDs (cenc:default_KID UUIDs, either case), as standard base64: {\"kids\":[...],\"type\":\"temporary\"} in the IDs' order, for a host whose player has no Clear Key CDM (#1733). None for no ID, more than 16, one that is not a UUID, or the same ID twice.",
+  "cases": [
+    {
+      "name": "one key ID, as a CDM asks for it",
+      "input": {
+        "kidUuids": [
+          "00000000-0000-0000-0000-000000000001"
+        ]
+      },
+      "expected": "eyJraWRzIjpbIkFBQUFBQUFBQUFBQUFBQUFBQUFBQVEiXSwidHlwZSI6InRlbXBvcmFyeSJ9"
+    },
+    {
+      "name": "two key IDs in their order, either case",
+      "input": {
+        "kidUuids": [
+          "0123ABCD-4567-89ef-0123-456789abcdef",
+          "00000000-0000-0000-0000-000000000001"
+        ]
+      },
+      "expected": "eyJraWRzIjpbIkFTT3J6VVZuaWU4QkkwVm5pYXZON3ciLCJBQUFBQUFBQUFBQUFBQUFBQUFBQUFRIl0sInR5cGUiOiJ0ZW1wb3JhcnkifQ=="
+    },
+    {
+      "name": "no key ID",
+      "input": {
+        "kidUuids": []
+      },
+      "expected": null
+    },
+    {
+      "name": "the same key ID twice, in another case",
+      "input": {
+        "kidUuids": [
+          "0123ABCD-4567-89ef-0123-456789abcdef",
+          "0123abcd-4567-89ef-0123-456789abcdef"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "a key ID that is not a UUID",
+      "input": {
+        "kidUuids": [
+          "0123abcd456789ef0123456789abcdef"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "a UUID with a non-hex digit",
+      "input": {
+        "kidUuids": [
+          "0123abcg-4567-89ef-0123-456789abcdef"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "more than 16 key IDs",
+      "input": {
+        "kidUuids": [
+          "00000000-0000-0000-0000-000000000000",
+          "00000000-0000-0000-0000-000000000001",
+          "00000000-0000-0000-0000-000000000002",
+          "00000000-0000-0000-0000-000000000003",
+          "00000000-0000-0000-0000-000000000004",
+          "00000000-0000-0000-0000-000000000005",
+          "00000000-0000-0000-0000-000000000006",
+          "00000000-0000-0000-0000-000000000007",
+          "00000000-0000-0000-0000-000000000008",
+          "00000000-0000-0000-0000-000000000009",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b",
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000d",
+          "00000000-0000-0000-0000-00000000000e",
+          "00000000-0000-0000-0000-00000000000f",
+          "00000000-0000-0000-0000-000000000010"
+        ]
+      },
+      "expected": null
+    }
+  ]
+}

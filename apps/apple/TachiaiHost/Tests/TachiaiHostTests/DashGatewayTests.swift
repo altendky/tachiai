@@ -1,0 +1,246 @@
+#if canImport(Network)
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+import TachiaiCore
+@testable import TachiaiHost
+import XCTest
+
+/// A live DASH channel served to AVPlayer as HLS, its segments decrypted in
+/// memory (#1733), asked as a player asks it. ABEMA's CDN is a stand-in that
+/// answers the gateway's own session with the made-up vectors of
+/// `DashFixture`.
+final class DashGatewayTests: XCTestCase {
+    /// Stands in for ABEMA's CDN: the manifest, every initialization and
+    /// every segment.
+    private final class CDN: URLProtocol {
+        struct State {
+            var manifest = ""
+            var manifestStatus = 200
+            var segment = DashFixture.segment
+            var asked: [String] = []
+        }
+
+        private static let lock = NSLock()
+        nonisolated(unsafe) private static var state = State()
+        static func change(_ change: (inout State) -> Void) { lock.withLock { change(&state) } }
+        static var asked: [String] { lock.withLock { state.asked } }
+
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            let url = request.url!
+            let (status, body): (Int, Data) = Self.lock.withLock {
+                Self.state.asked.append(url.path)
+                if url.path.hasSuffix(".mpd") { return (Self.state.manifestStatus, Data(Self.state.manifest.utf8)) }
+                if url.path.hasSuffix("/init.mp4") { return (200, DashFixture.initialization) }
+                return (200, Self.state.segment)
+            }
+            let answer = HTTPURLResponse(
+                url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Length": String(body.count)])!
+            client?.urlProtocol(self, didReceive: answer, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: body)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        override func stopLoading() {}
+    }
+
+    private final class Lines: @unchecked Sendable {
+        private let lock = NSLock()
+        private var lines: [String] = []
+        @Sendable func add(_ line: String) { lock.withLock { lines.append(line) } }
+        var all: [String] { lock.withLock { lines } }
+    }
+
+    /// The wall clock of the manifest's times, which a test moves on.
+    private static let nowS: Int64 = 1_800_000_000
+    private final class Wall: @unchecked Sendable {
+        private let lock = NSLock()
+        private var s = DashGatewayTests.nowS
+        var ms: Int64 { lock.withLock { s * 1000 } }
+        func advance(_ by: Int64) { lock.withLock { s += by } }
+    }
+    private let wall = Wall()
+    private let requests = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 10
+        return URLSession(configuration: configuration)
+    }()
+    private let notes = Lines()
+    private var gateway: LiveGateway!
+    private var entry: URL!
+
+    override func setUp() async throws {
+        CDN.change { $0 = CDN.State() }
+        CDN.change { $0.manifest = DashFixture.document(first: Self.nowS - 20, count: 10) }
+    }
+
+    override func tearDown() async throws { gateway?.close() }
+
+    private func start(keys: [String: Data] = [DashFixture.keyId: DashFixture.key]) async throws {
+        let manifest = DashFixture.manifest
+        let refreshes = try XCTUnwrap(AbemaManifestRefreshes([DashFixture.keyId]))
+        gateway = LiveGateway(
+            dash: DashFeed(manifest: try XCTUnwrap(URL(string: manifest)), admission: .abema, keys: keys, accepts: refreshes.accepts),
+            configure: { $0.protocolClasses = [CDN.self] }, wallMs: { [wall] in wall.ms }, notes: notes.add
+        ) { AbemaPlayback.allows($0, $1, ofManifest: manifest) }
+        entry = try await gateway.start()
+    }
+
+    private func get(_ address: URL) async throws -> (status: Int, body: Data) {
+        let (body, answer) = try await requests.data(from: address)
+        return ((answer as? HTTPURLResponse)?.statusCode ?? 0, body)
+    }
+
+    private func text(_ address: URL) async throws -> String { String(decoding: try await get(address).body, as: UTF8.self) }
+
+    private func addresses(_ text: String) -> [URL] {
+        text.split(separator: "\n").compactMap { line in
+            if line.hasPrefix("#EXT-X-MAP:URI=\"") || line.hasPrefix("#EXT-X-MEDIA:") {
+                return line.split(separator: "URI=\"").last.flatMap { URL(string: String($0.prefix { $0 != "\"" })) }
+            }
+            return line.hasPrefix("#") ? nil : URL(string: String(line))
+        }
+    }
+
+    func testThePlayerIsGivenHlsAndClearMedia() async throws {
+        try await start()
+        let multivariant = try await text(entry)
+        XCTAssertEqual(multivariant.components(separatedBy: "#EXT-X-STREAM-INF:").count, 3, multivariant)
+        // Two sound tiers of one language are one sound.
+        XCTAssertEqual(multivariant.components(separatedBy: "#EXT-X-MEDIA:").count, 2, multivariant)
+        XCTAssertFalse(multivariant.contains(DashFixture.host))
+        XCTAssertEqual(gateway.renditions.count, 2)
+
+        let picture = try XCTUnwrap(addresses(multivariant).last)
+        let playlist = try await text(picture)
+        XCTAssertTrue(playlist.contains("#EXT-X-PROGRAM-DATE-TIME:"), playlist)
+        XCTAssertFalse(playlist.contains("#EXT-X-KEY"))
+        XCTAssertFalse(playlist.contains(DashFixture.host))
+        XCTAssertFalse(playlist.contains("ENDLIST"))
+        let listed = addresses(playlist)
+        XCTAssertEqual(listed.count, 11)
+        XCTAssertFalse(gateway.newestSegments.isEmpty)
+
+        let initialization = try await get(listed[0])
+        XCTAssertEqual(initialization.status, 200)
+        XCTAssertEqual(initialization.body, DashFixture.clearInitialization)
+        let segment = try await get(listed[5])
+        XCTAssertEqual(segment.status, 200)
+        XCTAssertEqual(segment.body, DashFixture.clearSegment)
+        XCTAssertNil(gateway.failure)
+        XCTAssertTrue(notes.all.isEmpty, "\(notes.all)")
+    }
+
+    /// A segment asked for before its initialization waits for it.
+    func testASegmentIsDecryptedBeforeItsInitializationIsAsked() async throws {
+        try await start()
+        let multivariant = try await text(entry)
+        let picture = try XCTUnwrap(addresses(multivariant).last)
+        let listed = addresses(try await text(picture))
+        let segment = try await get(listed[3])
+        XCTAssertEqual(segment.body, DashFixture.clearSegment)
+        XCTAssertEqual(CDN.asked.filter { $0.hasSuffix("/init.mp4") }.count, 1)
+        let initialization = try await get(listed[0])
+        XCTAssertEqual(initialization.body, DashFixture.clearInitialization)
+        XCTAssertEqual(CDN.asked.filter { $0.hasSuffix("/init.mp4") }.count, 1)
+    }
+
+    func testTheManifestIsReadAgainAndItsNewSegmentsListed() async throws {
+        try await start()
+        let multivariant = try await text(entry)
+        let picture = try XCTUnwrap(addresses(multivariant).last)
+        let before = try await text(picture)
+        wall.advance(6)
+        CDN.change { $0.manifest = DashFixture.document(first: Self.nowS - 14, count: 10) }
+        try await eventually("a refresh", within: 5) { CDN.asked.filter { $0.hasSuffix(".mpd") }.count >= 2 }
+        var after = before
+        let end = Date().addingTimeInterval(5)
+        while after == before, Date() < end {
+            try await Task.sleep(for: .milliseconds(20))
+            after = try await text(picture)
+        }
+        XCTAssertNotEqual(after, before)
+        // Each segment keeps its number: the window moved on by three.
+        let sequence = { (text: String) in
+            text.split(separator: "\n").first { $0.hasPrefix("#EXT-X-MEDIA-SEQUENCE:") }.flatMap { Int($0.dropFirst(22)) }
+        }
+        let first = try XCTUnwrap(sequence(before))
+        XCTAssertEqual(sequence(after), first + 3)
+        XCTAssertNil(gateway.failure)
+    }
+
+    /// One licence covers the stream: another key ID is not played.
+    func testARefreshThatNamesAnotherKeyEndsTheFeed() async throws {
+        try await start()
+        _ = try await text(entry)
+        wall.advance(6)
+        CDN.change { $0.manifest = DashFixture.document(first: Self.nowS - 14, count: 10, keyId: DashFixture.otherKeyId) }
+        try await eventually("the end of the feed", within: 5) { gateway.failure != nil }
+        XCTAssertEqual(gateway.failure?.reason, .unsupportedMedia)
+        XCTAssertEqual(notes.all, ["MANIFEST_REFUSED"])
+    }
+
+    func testAnInitializationOfAKeyNotLicensedEndsTheFeed() async throws {
+        try await start(keys: [DashFixture.otherKeyId: DashFixture.key])
+        let multivariant = try await text(entry)
+        let picture = try XCTUnwrap(addresses(multivariant).last)
+        let listed = addresses(try await text(picture))
+        // The feed ends with the request, whose connection may close first.
+        let initialization = try? await get(listed[0])
+        XCTAssertNotEqual(initialization?.status, 200)
+        XCTAssertTrue(initialization?.body.isEmpty ?? true)
+        XCTAssertEqual(gateway.failure?.reason, .unsupportedMedia)
+        XCTAssertEqual(notes.all, ["INIT_REFUSED encrypted"])
+    }
+
+    func testASegmentThatCannotBeDecryptedEndsTheFeed() async throws {
+        CDN.change { $0.segment = Data("not a segment".utf8) }
+        try await start()
+        let multivariant = try await text(entry)
+        let picture = try XCTUnwrap(addresses(multivariant).last)
+        let listed = addresses(try await text(picture))
+        let segment = try? await get(listed[2])
+        XCTAssertNotEqual(segment?.status, 200)
+        XCTAssertEqual(gateway.failure?.reason, .unsupportedMedia)
+        XCTAssertEqual(notes.all, ["SEGMENT_REFUSED unsupported"])
+    }
+
+    func testARefusedManifestEndsTheFeed() async throws {
+        CDN.change { $0.manifestStatus = 403 }
+        try await start()
+        let multivariant = try? await get(entry)
+        XCTAssertNotEqual(multivariant?.status, 200)
+        try await eventually("the end of the feed", within: 5) { gateway.failure != nil }
+        XCTAssertEqual(gateway.failure?.reason, .httpRejected)
+        XCTAssertEqual(gateway.failure?.httpStatus, 403)
+    }
+
+    /// A manifest that declares a file on another host is not served.
+    func testAManifestWhoseFilesAreNotAdmittedEndsTheFeed() async throws {
+        CDN.change {
+            $0.manifest = DashFixture.document(first: Self.nowS - 20, count: 10).replacingOccurrences(
+                of: "initialization=\"$RepresentationID$/init.mp4\"",
+                with: "initialization=\"https://example.com/$RepresentationID$/init.mp4\"")
+        }
+        try await start()
+        _ = try? await get(entry)
+        try await eventually("the end of the feed", within: 5) { gateway.failure != nil }
+        XCTAssertEqual(gateway.failure?.reason, .mediaBlocked)
+        XCTAssertEqual(notes.all, ["PLAN_REFUSED notAdmitted notAdmitted"])
+    }
+
+    func testTheKeyIsNeverWritten() async throws {
+        try await start(keys: [DashFixture.otherKeyId: DashFixture.key])
+        let multivariant = try await text(entry)
+        let picture = try XCTUnwrap(addresses(multivariant).last)
+        let listed = addresses(try await text(picture))
+        _ = try? await get(listed[0])
+        let written = notes.all.joined()
+        XCTAssertFalse(written.contains("CANARY"))
+        XCTAssertFalse(written.contains(canaryToken))
+        XCTAssertFalse(written.contains(DashFixture.keyId))
+    }
+}
+#endif

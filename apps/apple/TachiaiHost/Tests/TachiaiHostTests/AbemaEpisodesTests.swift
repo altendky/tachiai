@@ -292,10 +292,9 @@ final class AbemaEpisodesTests: XCTestCase {
         XCTAssertTrue(opened.isEmpty)
     }
 
-    func testChannelsAndBroadcastsAreNotPrepared() async throws {
-        for stream in [
-            Self.stream("channel", "sumo", "CHANNEL", .abemaChannel), Self.stream("slot", "sumo/S1", "BROADCAST", .abemaSlot),
-        ] {
+    /// Channels are prepared by their own steps (`AbemaLiveChannelsTests`).
+    func testBroadcastsAreNotPrepared() async throws {
+        for stream in [Self.stream("slot", "sumo/S1", "BROADCAST", .abemaSlot)] {
             let page = FakeEpisodePage(program: Self.program(), selection: Self.selection())
             do {
                 _ = try await playback(page).media(for: stream)

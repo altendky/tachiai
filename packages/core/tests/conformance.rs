@@ -333,6 +333,9 @@ functions! {
     dash_hls_plan(input);
     dash_hls_multivariant(plan, addresses);
     dash_hls_media_playlist(representation, playlist, base);
+    dash_hls_refusal_failure(refusal);
+    dash_hls_cenc_failure(error);
+    dash_hls_init_key(tracks, licensed);
     quality_track_of_format(format);
     quality_codec_of_codecs(kind, codecs);
     quality_format_limits();
@@ -341,7 +344,9 @@ functions! {
     native_video_counters_observe(state, same_decoder, rendered, dropped, now);
     clear_key_limits();
     clear_key_request(body, expected_kids);
+    clear_key_challenge(kid_uuids);
     reveal_clear_key_license(answer, request);
+    clear_key_license_key(licence, kid_uuid) -> Result bytes;
     // cenc segments decrypted in memory for a player without Clear Key (#1733).
     cenc_limits();
     cenc_init_segment_tracks(#[bytes] init) -> Result;

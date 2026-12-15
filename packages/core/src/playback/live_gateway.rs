@@ -586,7 +586,7 @@ pub(super) fn fnv1a(text: &str) -> u64 {
 
 /// The newest segments of a playlist, timed as Media3 times them: from its
 /// first date, on through the segments' durations.
-fn timeline(text: &str) -> Vec<HlsTimelineSample> {
+pub(super) fn timeline(text: &str) -> Vec<HlsTimelineSample> {
     let mut sequence = first_sequence(text);
     let (mut discontinuity, mut elapsed_us, mut duration_us) = (0_i64, 0_i64, 0_i64);
     let mut began_us = None;

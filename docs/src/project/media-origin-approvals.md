@@ -134,6 +134,22 @@ playlist names as its AES-128 key, with no redirect and an answer of exactly 16
 bytes. The log does not name the address's path, so none is required. Playlists
 and segments stay on the chosen playlist's host, and no other host is admitted.
 
+### iPhone live channels
+
+The iPhone's live channels ([#1733](https://github.com/altendky/tachiai/issues/1733),
+user decision 2026-12-15) use only destinations already recorded above for
+Android and the desktop: the guest setup and media token on
+`api.p-c3-e.abema-tv.com`, the public channel list, the channel MPD that
+ABEMA's selector chose and the files it declares on that MPD's own host in the
+reviewed `*-abematv.akamaized.net` family, and the legacy ClearKey endpoint
+`https://license.p-c3-e.abema-tv.com/abematv-dash` with `ct=channel`, which
+ABEMA's own helper sends from the app's ABEMA page. The in-app gateway asks for
+the MPD only at the exact address the selector chose, and for its
+initializations and segments only without a query on that host
+(`abema_declared_media_verdict`). All requests are cookie-free HTTPS on ABEMA's
+route, with no redirect. No other host, path or method is admitted, and the
+gateway asks for no key: the key comes from the one licence the page received.
+
 ### Memory-only ABEMA device-authorization challenge
 
 The explicit guest diagnostic's device-authorization operation uses the existing

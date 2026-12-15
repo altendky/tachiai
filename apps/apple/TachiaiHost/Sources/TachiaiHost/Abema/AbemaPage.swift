@@ -55,6 +55,14 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
     case metadata
     /// What the core refused, in the page's own words.
     case refuse(phase: String?, failure: String)
+    /// A live channel's steps (#1733): its list, ABEMA's selector, the
+    /// license's address, and the Clear Key exchange through ABEMA's helper.
+    case channels(url: String, maximum: Int)
+    case channelSource(String)
+    case license(String)
+    case ready
+    case begin(String)
+    case take
 
     public var function: String {
         switch self {
@@ -76,6 +84,12 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .programSource: "programSource"
         case .metadata: "metadata"
         case .refuse: "refuse"
+        case .channels: "channels"
+        case .channelSource: "channelSource"
+        case .license: "license"
+        case .ready: "ready"
+        case .begin: "begin"
+        case .take: "take"
         }
     }
 
@@ -92,6 +106,9 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .programSource(let handle, let arin, let expiresAtMs, let timeline, let gateway):
             [handle, arin, expiresAtMs, timeline.map { $0 as any Sendable } ?? NSNull(), gateway]
         case .refuse(let phase, let failure): [phase.map { $0 as any Sendable } ?? NSNull(), failure]
+        case .channels(let url, let maximum): [url, maximum]
+        case .channelSource(let text), .license(let text), .begin(let text): [text]
+        case .ready, .take: []
         }
     }
 }

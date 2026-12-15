@@ -24,7 +24,7 @@
 use std::collections::BTreeSet;
 
 use super::hls_gateway::hls_replace_references;
-use super::live_gateway::{LiveGatewaySegment, fnv1a};
+use super::live_gateway::{LiveGatewaySegment, fnv1a, timeline};
 use super::tuning::{native_player_tuning, quality_format_limits};
 use crate::export;
 use crate::feed::{
@@ -34,6 +34,7 @@ use crate::feed::{
 };
 use crate::provider::time::{epoch_ms_rfc3339, rfc3339_epoch_ms};
 use crate::provider::xml::{XmlEvent, XmlStop, read_xml};
+use crate::timing::HlsTimelineSample;
 use crate::{AbemaMediaUrlVerdict, abema_declared_media_verdict};
 
 const MPD_NAMESPACE: &str = "urn:mpeg:dash:schema:mpd:2011";
@@ -207,26 +208,141 @@ pub enum DashHlsRefusal {
     Stale,
 }
 
-/// A plan, or why there is none.
+/// Which of the plan's rules refused a manifest, for diagnostics on every
+/// platform: a closed name, never a value of the manifest.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DashHlsRule {
+    /// The document's bytes.
+    Size,
+    /// Its elements, their depth or their attributes, counted.
+    Elements,
+    /// An attribute's value (`dash_attribute_allowed`).
+    AttributeValue,
+    /// Not well-formed XML.
+    Xml,
+    /// A `BaseURL`'s or `Location`'s text.
+    Text,
+    /// The root is not an `MPD`.
+    Root,
+    /// The `MPD@type`.
+    Type,
+    /// The `MPD@availabilityStartTime`.
+    AvailabilityStart,
+    /// A duration: the window, the update period, the delay or the
+    /// period's start.
+    Duration,
+    /// A `Location` other than the manifest itself.
+    Location,
+    /// A `BaseURL`: too many, or one that does not resolve.
+    BaseUrl,
+    /// The number of periods.
+    Periods,
+    /// Two `SegmentTemplate`s or `SegmentTimeline`s where one may be.
+    Repeated,
+    /// A `SegmentList` or `SegmentBase`.
+    SegmentList,
+    /// A template's `Initialization`, `RepresentationIndex` or
+    /// `BitstreamSwitching` element.
+    TemplateChild,
+    /// The number of representations.
+    Representations,
+    /// A representation's `id`: missing or too long.
+    RepresentationId,
+    /// Two representations with one `id`.
+    RepeatedId,
+    /// A `mimeType` other than fragmented MP4 for its content.
+    MimeType,
+    /// Its `codecs`: missing or unreadable.
+    Codecs,
+    /// Its `bandwidth`: missing or unreadable.
+    Bandwidth,
+    /// Its `width` or `height`.
+    Dimension,
+    /// Its `frameRate`.
+    FrameRate,
+    /// No video representation.
+    NoVideo,
+    /// A template without media, an initialization or a timeline.
+    TemplateMissing,
+    /// An identifier of a template: unknown or unterminated.
+    TemplateIdentifier,
+    /// A `%0Nd` width of a template.
+    TemplateWidth,
+    /// `$Number$` beside `$Time$` or neither, or either in an
+    /// initialization.
+    TemplateTerms,
+    /// A template's `timescale`, `startNumber` or `presentationTimeOffset`.
+    TemplateNumbers,
+    /// An `S` with `n` or `k`.
+    TimelineEntry,
+    /// An `S@t` that is negative, runs backwards or overflows.
+    TimelineStart,
+    /// An `S@d`: missing or not positive.
+    TimelineDuration,
+    /// An `S@r`: unreadable, or open before an entry without a start.
+    TimelineRepeat,
+    /// A timeline with no segments.
+    TimelineEmpty,
+    /// More segments than a representation may list.
+    Segments,
+    /// More files than a manifest may declare.
+    Files,
+    /// A declared file's URL: unresolvable.
+    Url,
+    /// The declared files' URL characters.
+    UrlChars,
+    /// A declared file the provider does not admit.
+    NotAdmitted,
+    /// Older than the last plan.
+    Stale,
+    /// Segments already planned, written again with other times.
+    Rewritten,
+    /// No segment in the window.
+    Window,
+}
+
+/// A plan, or why there is none and by which rule.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum DashHlsPlanOutcome {
-    Planned { plan: DashHlsPlan },
-    Refused { refusal: DashHlsRefusal },
+    Planned {
+        plan: DashHlsPlan,
+    },
+    Refused {
+        refusal: DashHlsRefusal,
+        rule: DashHlsRule,
+    },
 }
 
 /// One representation's media playlist for the player, with what each of
 /// its names stands for.
 #[export]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DashHlsMediaPlaylist {
     pub text: String,
     /// The initialization, then each listed segment: the gateway's name and
     /// the provider's URL, as [`super::live_gateway_listing`] names them.
     pub segments: Vec<LiveGatewaySegment>,
+    /// The newest listed segments, which tell whether a marked live timeline
+    /// goes on, read from `text` as [`super::live_gateway_listing`] reads a
+    /// picture's playlist. Never log them.
+    pub timeline: Vec<HlsTimelineSample>,
 }
 
 use DashHlsRefusal as Refusal;
+use DashHlsRule as Rule;
+
+/// A refusal and the rule behind it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Stop {
+    refusal: Refusal,
+    rule: Rule,
+}
+
+fn stop(refusal: Refusal, rule: Rule) -> Stop {
+    Stop { refusal, rule }
+}
 
 /// One element of the manifest, as far as the plan reads it.
 struct Node {
@@ -254,10 +370,10 @@ struct Tree {
 
 impl Tree {
     /// The manifest's elements, bounded as the manifest audit bounds them.
-    fn read(document: &str) -> Result<Self, Refusal> {
+    fn read(document: &str) -> Result<Self, Stop> {
         let limits = dash_manifest_limits();
         if document.len() > limits.bytes as usize {
-            return Err(Refusal::TooLarge);
+            return Err(stop(Refusal::TooLarge, Rule::Size));
         }
         let mut nodes: Vec<Node> = Vec::new();
         let mut open: Vec<usize> = Vec::new();
@@ -268,7 +384,7 @@ impl Tree {
                         || open.len() >= limits.depth as usize
                         || element.attributes.len() > limits.attributes as usize
                     {
-                        return Err(Refusal::Limit);
+                        return Err(stop(Refusal::Limit, Rule::Elements));
                     }
                     let dash = element.namespace == MPD_NAMESPACE;
                     let attributes: Vec<(String, String)> = element
@@ -282,7 +398,7 @@ impl Tree {
                             dash_attribute_allowed(name.clone(), value.clone())
                         })
                     {
-                        return Err(Refusal::Malformed);
+                        return Err(stop(Refusal::Malformed, Rule::AttributeValue));
                     }
                     let at = nodes.len();
                     if let Some(&parent) = open.last() {
@@ -305,7 +421,7 @@ impl Tree {
                         let node = &mut nodes[at];
                         if node.dash && matches!(node.local.as_str(), "BaseURL" | "Location") {
                             if node.text.len() + text.len() > MAX_TEXT {
-                                return Err(Refusal::Limit);
+                                return Err(stop(Refusal::Limit, Rule::Text));
                             }
                             node.text.push_str(text);
                         }
@@ -315,8 +431,8 @@ impl Tree {
             Ok(())
         });
         match read {
-            Err(XmlStop::Malformed) => Err(Refusal::Malformed),
-            Err(XmlStop::Refused(refusal)) => Err(refusal),
+            Err(XmlStop::Malformed) => Err(stop(Refusal::Malformed, Rule::Xml)),
+            Err(XmlStop::Refused(stopped)) => Err(stopped),
             Ok(()) => Ok(Self { nodes }),
         }
     }
@@ -334,31 +450,31 @@ impl Tree {
             .filter(move |child| self.nodes[*child].dash && self.nodes[*child].local == local)
     }
 
-    fn child(&self, at: usize, local: &str) -> Result<Option<usize>, Refusal> {
+    fn child(&self, at: usize, local: &str) -> Result<Option<usize>, Stop> {
         let mut found = self.children(at, local);
         let first = found.next();
         if found.next().is_some() {
-            return Err(Refusal::Unsupported);
+            return Err(stop(Refusal::Unsupported, Rule::Repeated));
         }
         Ok(first)
     }
 }
 
-/// A number as the model reads one.
-fn long(text: &str) -> Result<i64, Refusal> {
-    java_long(text).ok_or(Refusal::Malformed)
+/// A number as the model reads one; `rule` names what it is.
+fn long(text: &str, rule: Rule) -> Result<i64, Stop> {
+    java_long(text).ok_or(stop(Refusal::Malformed, rule))
 }
 
-fn optional_long(text: Option<&str>) -> Result<Option<i64>, Refusal> {
-    text.map(long).transpose()
+fn optional_long(text: Option<&str>, rule: Rule) -> Result<Option<i64>, Stop> {
+    text.map(|text| long(text, rule)).transpose()
 }
 
 /// A nonnegative duration, in milliseconds.
-fn duration_ms(text: Option<&str>) -> Result<Option<i64>, Refusal> {
+fn duration_ms(text: Option<&str>) -> Result<Option<i64>, Stop> {
     text.map(|text| {
         xs_duration_ms(text)
             .filter(|ms| *ms >= 0)
-            .ok_or(Refusal::Malformed)
+            .ok_or(stop(Refusal::Malformed, Rule::Duration))
     })
     .transpose()
 }
@@ -370,12 +486,16 @@ fn date_time_ms(text: &str) -> Option<i64> {
 
 /// The base URL of an element: its own `BaseURL` resolved against its
 /// parent's, or the parent's. One at most, as the model counts them.
-fn base(tree: &Tree, at: usize, parent: &str, count: &mut i64) -> Result<String, Refusal> {
-    let Some(element) = tree.child(at, "BaseURL")? else {
+fn base(tree: &Tree, at: usize, parent: &str, count: &mut i64) -> Result<String, Stop> {
+    let Some(element) = tree
+        .child(at, "BaseURL")
+        .map_err(|_| stop(Refusal::Unsupported, Rule::BaseUrl))?
+    else {
         return Ok(parent.to_owned());
     };
-    *count = dash_base_url_element(*count, 1, 1).ok_or(Refusal::Limit)?;
-    resolve_reference(parent, tree.node(element).text.trim()).ok_or(Refusal::Malformed)
+    *count = dash_base_url_element(*count, 1, 1).ok_or(stop(Refusal::Limit, Rule::BaseUrl))?;
+    resolve_reference(parent, tree.node(element).text.trim())
+        .ok_or(stop(Refusal::Malformed, Rule::BaseUrl))
 }
 
 /// A segment template's attributes and timeline, each inherited from the
@@ -391,10 +511,10 @@ struct Template {
 }
 
 impl Template {
-    fn at(tree: &Tree, at: usize, inherited: &Self) -> Result<Self, Refusal> {
+    fn at(tree: &Tree, at: usize, inherited: &Self) -> Result<Self, Stop> {
         for unsupported in ["SegmentList", "SegmentBase"] {
             if tree.children(at, unsupported).next().is_some() {
-                return Err(Refusal::Unsupported);
+                return Err(stop(Refusal::Unsupported, Rule::SegmentList));
             }
         }
         let mut template = inherited.clone();
@@ -407,7 +527,7 @@ impl Template {
             "BitstreamSwitching",
         ] {
             if tree.children(element, unsupported).next().is_some() {
-                return Err(Refusal::Unsupported);
+                return Err(stop(Refusal::Unsupported, Rule::TemplateChild));
             }
         }
         let node = tree.node(element);
@@ -448,7 +568,9 @@ enum Piece<'a> {
     Value(Identifier, usize),
 }
 
-fn template_pieces(text: &str) -> Result<Vec<Piece<'_>>, Refusal> {
+fn template_pieces(text: &str) -> Result<Vec<Piece<'_>>, Stop> {
+    let unknown = stop(Refusal::Template, Rule::TemplateIdentifier);
+    let wide = stop(Refusal::Template, Rule::TemplateWidth);
     let mut pieces = Vec::new();
     let mut rest = text;
     while let Some(at) = rest.find('$') {
@@ -456,7 +578,7 @@ fn template_pieces(text: &str) -> Result<Vec<Piece<'_>>, Refusal> {
             pieces.push(Piece::Literal(&rest[..at]));
         }
         let after = &rest[at + 1..];
-        let end = after.find('$').ok_or(Refusal::Template)?;
+        let end = after.find('$').ok_or(unknown)?;
         let body = &after[..end];
         rest = &after[end + 1..];
         if body.is_empty() {
@@ -472,7 +594,7 @@ fn template_pieces(text: &str) -> Result<Vec<Piece<'_>>, Refusal> {
             "Number" => Identifier::Number,
             "Bandwidth" => Identifier::Bandwidth,
             "Time" => Identifier::Time,
-            _ => return Err(Refusal::Template),
+            _ => return Err(unknown),
         };
         let width = match format {
             None => 0,
@@ -483,12 +605,12 @@ fn template_pieces(text: &str) -> Result<Vec<Piece<'_>>, Refusal> {
                     .filter(|digits| {
                         !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
                     })
-                    .ok_or(Refusal::Template)?;
+                    .ok_or(wide)?;
                 digits
                     .parse::<usize>()
                     .ok()
                     .filter(|width| (1..=MAX_WIDTH).contains(width))
-                    .ok_or(Refusal::Template)?
+                    .ok_or(wide)?
             }
         };
         pieces.push(Piece::Value(identifier, width));
@@ -549,15 +671,17 @@ struct Entry {
 /// A timeline's entries expanded to segments, each counted against the
 /// manifest's files. A negative repeat runs to the next entry's start or,
 /// for the last, to `now` (the fetch, in the timescale), in whole segments.
-fn expand_timeline(entries: &[Entry], now: i64, files: &mut i64) -> Result<Expanded, Refusal> {
+fn expand_timeline(entries: &[Entry], now: i64, files: &mut i64) -> Result<Expanded, Stop> {
     let most = dash_admission_limits().segments as usize;
     let mut segments: Vec<(i64, i64)> = Vec::new();
     let mut gaps = 0;
     let mut next = 0_i64;
     for (at, entry) in entries.iter().enumerate() {
         let start = match entry.t {
-            Some(t) if t < 0 => return Err(Refusal::Timeline),
-            Some(t) if !segments.is_empty() && t < next => return Err(Refusal::Timeline),
+            Some(t) if t < 0 => return Err(stop(Refusal::Timeline, Rule::TimelineStart)),
+            Some(t) if !segments.is_empty() && t < next => {
+                return Err(stop(Refusal::Timeline, Rule::TimelineStart));
+            }
             Some(t) => {
                 if !segments.is_empty() && t > next {
                     gaps += 1;
@@ -567,35 +691,40 @@ fn expand_timeline(entries: &[Entry], now: i64, files: &mut i64) -> Result<Expan
             None => next,
         };
         if entry.d <= 0 {
-            return Err(Refusal::Timeline);
+            return Err(stop(Refusal::Timeline, Rule::TimelineDuration));
         }
         let count = match entry.r {
-            r if r >= 0 => r.checked_add(1).ok_or(Refusal::Limit)?,
+            r if r >= 0 => r
+                .checked_add(1)
+                .ok_or(stop(Refusal::Limit, Rule::Segments))?,
             -1 => {
                 let end = match entries.get(at + 1) {
                     Some(Entry { t: Some(t), .. }) => *t,
-                    Some(_) => return Err(Refusal::Timeline),
+                    Some(_) => return Err(stop(Refusal::Timeline, Rule::TimelineRepeat)),
                     None => now,
                 };
                 // Whole segments only: one cut short by the next entry would
                 // overlap it, and one after now has not ended.
                 (end.saturating_sub(start) / entry.d).max(0)
             }
-            _ => return Err(Refusal::Timeline),
+            _ => return Err(stop(Refusal::Timeline, Rule::TimelineRepeat)),
         };
         let mut time = start;
         for _ in 0..count {
-            *files = dash_timeline_element(*files, entry.d).ok_or(Refusal::Limit)?;
+            *files =
+                dash_timeline_element(*files, entry.d).ok_or(stop(Refusal::Limit, Rule::Files))?;
             if segments.len() >= most {
-                return Err(Refusal::Limit);
+                return Err(stop(Refusal::Limit, Rule::Segments));
             }
             segments.push((time, entry.d));
-            time = time.checked_add(entry.d).ok_or(Refusal::Timeline)?;
+            time = time
+                .checked_add(entry.d)
+                .ok_or(stop(Refusal::Timeline, Rule::TimelineStart))?;
         }
         next = time;
     }
     if segments.is_empty() {
-        return Err(Refusal::Timeline);
+        return Err(stop(Refusal::Timeline, Rule::TimelineEmpty));
     }
     Ok(Expanded { segments, gaps })
 }
@@ -625,7 +754,7 @@ struct Described {
     language: Option<String>,
 }
 
-fn kind_of(tree: &Tree, set: usize, representation: usize) -> Result<Option<DashHlsKind>, Refusal> {
+fn kind_of(tree: &Tree, set: usize, representation: usize) -> Result<Option<DashHlsKind>, Stop> {
     let (set, own) = (tree.node(set), tree.node(representation));
     let mime = own.get("mimeType").or(set.get("mimeType"));
     let content = set
@@ -643,7 +772,7 @@ fn kind_of(tree: &Tree, set: usize, representation: usize) -> Result<Option<Dash
         DashHlsKind::Audio => "audio/mp4",
     };
     if mime != Some(expected) {
-        return Err(Refusal::Unsupported);
+        return Err(stop(Refusal::Unsupported, Rule::MimeType));
     }
     Ok(Some(kind))
 }
@@ -653,7 +782,7 @@ fn describe(
     set: usize,
     representation: usize,
     kind: DashHlsKind,
-) -> Result<Described, Refusal> {
+) -> Result<Described, Stop> {
     let (set_node, own) = (tree.node(set), tree.node(representation));
     let either = |name: &str| own.get(name).or(set_node.get(name));
     let codecs = either("codecs")
@@ -667,18 +796,22 @@ fn describe(
                             .all(|byte| byte.is_ascii_alphanumeric() || b".-_".contains(&byte))
                 })
         })
-        .ok_or(Refusal::Unsupported)?
+        .ok_or(stop(Refusal::Unsupported, Rule::Codecs))?
         .split(',')
         .map(str::trim)
         .collect::<Vec<_>>()
         .join(",");
     let format_limits = quality_format_limits();
-    let bandwidth = long(own.get("bandwidth").ok_or(Refusal::Malformed)?)?;
+    let bandwidth = long(
+        own.get("bandwidth")
+            .ok_or(stop(Refusal::Malformed, Rule::Bandwidth))?,
+        Rule::Bandwidth,
+    )?;
     if !(1..=format_limits.bitrate_max_bps).contains(&bandwidth) {
-        return Err(Refusal::Malformed);
+        return Err(stop(Refusal::Malformed, Rule::Bandwidth));
     }
-    let size = |name: &str| -> Result<Option<i32>, Refusal> {
-        Ok(optional_long(either(name))?
+    let size = |name: &str| -> Result<Option<i32>, Stop> {
+        Ok(optional_long(either(name), Rule::Dimension)?
             .filter(|value| (1..=format_limits.size_max).contains(value))
             .map(|value| value as i32))
     };
@@ -689,12 +822,7 @@ fn describe(
     let frame_rate_milli = match either("frameRate") {
         None => None,
         Some(rate) => {
-            let (frames, per) = rate.split_once('/').unwrap_or((rate, "1"));
-            let (frames, per) = (long(frames)?, long(per)?);
-            if frames <= 0 || per <= 0 {
-                return Err(Refusal::Malformed);
-            }
-            let milli = (i128::from(frames) * 1000 + i128::from(per) / 2) / i128::from(per);
+            let milli = frame_rate_milli(rate).ok_or(stop(Refusal::Malformed, Rule::FrameRate))?;
             (1..=i128::from(MAX_FRAME_RATE * 1000))
                 .contains(&milli)
                 .then_some(milli as i32)
@@ -737,6 +865,33 @@ fn describe(
     })
 }
 
+/// A `frameRate` in thousandths of a frame a second, as Media3 reads it: a
+/// ratio of whole numbers, or one decimal number (`25`, `29.97`).
+fn frame_rate_milli(rate: &str) -> Option<i128> {
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    if let Some((frames, per)) = rate.split_once('/') {
+        let (frames, per) = (java_long(frames)?, java_long(per)?);
+        if frames <= 0 || per <= 0 {
+            return None;
+        }
+        return Some((i128::from(frames) * 1000 + i128::from(per) / 2) / i128::from(per));
+    }
+    let (whole, fraction) = rate.split_once('.').unwrap_or((rate, ""));
+    if !digits(whole) || !(fraction.is_empty() || digits(fraction)) || whole.len() > 9 {
+        return None;
+    }
+    // Rounded half up at the thousandth.
+    let mut milli = whole.parse::<i128>().ok()? * 1000;
+    let fraction = fraction.as_bytes();
+    for (at, scale) in [100, 10, 1].into_iter().enumerate() {
+        milli += i128::from(fraction.get(at).map_or(0, |digit| digit - b'0')) * scale;
+    }
+    if fraction.get(3).is_some_and(|digit| *digit >= b'5') {
+        milli += 1;
+    }
+    (milli > 0).then_some(milli)
+}
+
 /// Whether the feed's provider admits a declared file.
 fn admitted(admission: DashHlsAdmission, url: &str, manifest: &str) -> bool {
     match admission {
@@ -776,14 +931,14 @@ fn plan_representation(
     clock: &Clock,
     input: &DashHlsInput,
     counted: &mut Counted,
-) -> Result<(DashHlsRepresentation, DashHlsTrack), Refusal> {
+) -> Result<(DashHlsRepresentation, DashHlsTrack), Stop> {
     let template = &source.template;
     let (Some(media), Some(initialization), Some(timeline)) = (
         template.media.as_deref(),
         template.initialization.as_deref(),
         template.timeline,
     ) else {
-        return Err(Refusal::Unsupported);
+        return Err(stop(Refusal::Unsupported, Rule::TemplateMissing));
     };
     let media = template_pieces(media)?;
     let initialization = template_pieces(initialization)?;
@@ -795,25 +950,31 @@ fn plan_representation(
         || uses(&initialization, Identifier::Number)
         || uses(&initialization, Identifier::Time)
     {
-        return Err(Refusal::Template);
+        return Err(stop(Refusal::Template, Rule::TemplateTerms));
     }
-    let timescale = optional_long(template.timescale.as_deref())?.unwrap_or(1);
-    let start_number = optional_long(template.start_number.as_deref())?.unwrap_or(1);
-    let offset = optional_long(template.presentation_time_offset.as_deref())?.unwrap_or(0);
+    let number =
+        |text: Option<&String>| optional_long(text.map(String::as_str), Rule::TemplateNumbers);
+    let timescale = number(template.timescale.as_ref())?.unwrap_or(1);
+    let start_number = number(template.start_number.as_ref())?.unwrap_or(1);
+    let offset = number(template.presentation_time_offset.as_ref())?.unwrap_or(0);
     if timescale <= 0 || start_number < 0 || offset < 0 {
-        return Err(Refusal::Malformed);
+        return Err(stop(Refusal::Malformed, Rule::TemplateNumbers));
     }
     let entries = tree
         .children(timeline, "S")
         .map(|at| {
             let node = tree.node(at);
             if node.get("n").is_some() || node.get("k").is_some() {
-                return Err(Refusal::Unsupported);
+                return Err(stop(Refusal::Unsupported, Rule::TimelineEntry));
             }
             Ok(Entry {
-                t: optional_long(node.get("t"))?,
-                d: long(node.get("d").ok_or(Refusal::Malformed)?)?,
-                r: optional_long(node.get("r"))?.unwrap_or(0),
+                t: optional_long(node.get("t"), Rule::TimelineStart)?,
+                d: long(
+                    node.get("d")
+                        .ok_or(stop(Refusal::Malformed, Rule::TimelineDuration))?,
+                    Rule::TimelineDuration,
+                )?,
+                r: optional_long(node.get("r"), Rule::TimelineRepeat)?.unwrap_or(0),
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -827,7 +988,8 @@ fn plan_representation(
     };
     let expanded = expand_timeline(&entries, wall(clock.fetched_at_ms), &mut counted.files)?;
     // The initialization is a file of the manifest too.
-    counted.files = dash_timeline_element(counted.files, 1).ok_or(Refusal::Limit)?;
+    counted.files =
+        dash_timeline_element(counted.files, 1).ok_or(stop(Refusal::Limit, Rule::Files))?;
     counted.gaps = counted.gaps.saturating_add(expanded.gaps);
     let segments = expanded.segments;
     let previous = input
@@ -845,7 +1007,7 @@ fn plan_representation(
                 if let Some(at) = segments.iter().position(|(time, _)| *time == track.time) {
                     track.sequence - at as i64
                 } else if track.time > segments[last].0 {
-                    return Err(Refusal::Stale);
+                    return Err(stop(Refusal::Stale, Rule::Stale));
                 } else if track.time < segments[0].0 {
                     // The window moved past the newest planned segment: count
                     // the segments missed by their average duration.
@@ -856,14 +1018,14 @@ fn plan_representation(
                     track.sequence.saturating_add(1).saturating_add(missed)
                 } else {
                     // The provider rewrote segments already planned.
-                    return Err(Refusal::Timeline);
+                    return Err(stop(Refusal::Timeline, Rule::Rewritten));
                 }
             }
         }
     };
     let newest_sequence = first_sequence.saturating_add(last as i64);
     if previous.is_some_and(|track| newest_sequence < track.sequence) {
-        return Err(Refusal::Stale);
+        return Err(stop(Refusal::Stale, Rule::Stale));
     }
     let (newest_time, newest_duration) = segments[last];
     let newest_end_ms = start_ms(newest_time.saturating_add(newest_duration));
@@ -876,15 +1038,15 @@ fn plan_representation(
         number,
         time,
     };
-    let mut url_of = |pieces: &[Piece], number: i64, time: i64| -> Result<String, Refusal> {
+    let mut url_of = |pieces: &[Piece], number: i64, time: i64| -> Result<String, Stop> {
         let url = resolve_reference(&source.base, &expand(pieces, &values(number, time)))
-            .ok_or(Refusal::Malformed)?;
+            .ok_or(stop(Refusal::Malformed, Rule::Url))?;
         counted.url_chars = counted.url_chars.saturating_add(url.len() as i64);
         if counted.url_chars > i64::from(dash_admission_limits().url_chars) {
-            return Err(Refusal::Limit);
+            return Err(stop(Refusal::Limit, Rule::UrlChars));
         }
         if !admitted(input.admission, &url, &input.manifest_url) {
-            return Err(Refusal::NotAdmitted);
+            return Err(stop(Refusal::NotAdmitted, Rule::NotAdmitted));
         }
         Ok(url)
     };
@@ -906,7 +1068,7 @@ fn plan_representation(
         });
     }
     if listed.is_empty() {
-        return Err(Refusal::Timeline);
+        return Err(stop(Refusal::Timeline, Rule::Window));
     }
     let target_duration_s = listed
         .iter()
@@ -965,37 +1127,39 @@ fn plan_representation(
 pub fn dash_hls_plan(input: DashHlsInput) -> DashHlsPlanOutcome {
     match plan(&input) {
         Ok(plan) => DashHlsPlanOutcome::Planned { plan },
-        Err(refusal) => DashHlsPlanOutcome::Refused { refusal },
+        Err(Stop { refusal, rule }) => DashHlsPlanOutcome::Refused { refusal, rule },
     }
 }
 
-fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Refusal> {
+fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Stop> {
     let tree = Tree::read(&input.document)?;
-    let root = tree.node(0);
+    let Some(root) = tree.nodes.first() else {
+        return Err(stop(Refusal::Malformed, Rule::Root));
+    };
     if !root.dash || root.local != "MPD" {
-        return Err(Refusal::Malformed);
+        return Err(stop(Refusal::Malformed, Rule::Root));
     }
     if root.get("type") != Some("dynamic") {
-        return Err(Refusal::Static);
+        return Err(stop(Refusal::Static, Rule::Type));
     }
     let availability_start_ms = root
         .get("availabilityStartTime")
         .and_then(date_time_ms)
-        .ok_or(Refusal::Malformed)?;
+        .ok_or(stop(Refusal::Malformed, Rule::AvailabilityStart))?;
     let time_shift_buffer_depth_ms = duration_ms(root.get("timeShiftBufferDepth"))?;
     let minimum_update_period_ms = duration_ms(root.get("minimumUpdatePeriod"))?;
     let suggested_presentation_delay_ms = duration_ms(root.get("suggestedPresentationDelay"))?;
     for location in tree.children(0, "Location") {
         let location = tree.node(location).text.trim().to_owned();
         if !dash_location_allowed(input.manifest_url.clone(), location) {
-            return Err(Refusal::Unsupported);
+            return Err(stop(Refusal::Unsupported, Rule::Location));
         }
     }
     let mut base_urls = 0;
     let mpd_base = base(&tree, 0, &input.manifest_url, &mut base_urls)?;
     let periods: Vec<usize> = tree.children(0, "Period").collect();
     let [period] = periods[..] else {
-        return Err(Refusal::Periods);
+        return Err(stop(Refusal::Periods, Rule::Periods));
     };
     let period_start_ms = duration_ms(tree.node(period).get("start"))?.unwrap_or(0);
     let clock = Clock {
@@ -1015,15 +1179,15 @@ fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Refusal> {
         for representation in tree.children(set, "Representation") {
             representations += 1;
             if !dash_manifest_shape_allowed(1, representations) {
-                return Err(Refusal::Limit);
+                return Err(stop(Refusal::Limit, Rule::Representations));
             }
             let id = tree
                 .node(representation)
                 .get("id")
                 .filter(|id| (1..=MAX_ID).contains(&id.len()))
-                .ok_or(Refusal::Malformed)?;
+                .ok_or(stop(Refusal::Malformed, Rule::RepresentationId))?;
             if !ids.insert(id) {
-                return Err(Refusal::Malformed);
+                return Err(stop(Refusal::Malformed, Rule::RepeatedId));
             }
             let representation_base = base(&tree, representation, &set_base, &mut base_urls)?;
             let template = Template::at(&tree, representation, &set_template)?;
@@ -1049,7 +1213,7 @@ fn plan(input: &DashHlsInput) -> Result<DashHlsPlan, Refusal> {
         .iter()
         .any(|source| source.described.kind == DashHlsKind::Video)
     {
-        return Err(Refusal::Unsupported);
+        return Err(stop(Refusal::Unsupported, Rule::NoVideo));
     }
     sources.sort_by_key(|source| source.described.kind == DashHlsKind::Audio);
     let mut counted = Counted {
@@ -1101,11 +1265,15 @@ fn seconds_text(us: i64) -> String {
 }
 
 /// The multivariant playlist of a plan: a variant for each video
-/// representation, with every sound representation as an alternative in one
-/// group, the first the default. `addresses` are the gateway's addresses of
-/// the representations' media playlists, in the plan's order. A variant's
-/// bandwidth adds the largest sound's, and its codecs each sound's. None
-/// unless there is one usable address for each representation
+/// representation, with the sound as alternatives in one group, the first
+/// the default. Sound representations of one language (or of none) are
+/// bitrate tiers of one sound, as a DASH player adapts between them, not
+/// choices for the viewer: only the one of the highest bandwidth is offered
+/// (the first of equals), so the player keeps one sound throughout.
+/// `addresses` are the gateway's addresses of the representations' media
+/// playlists, in the plan's order; those of the other tiers are left out. A
+/// variant's bandwidth adds the largest sound's, and its codecs each sound's.
+/// None unless there is one usable address for each representation
 /// ([`hls_replace_references`]) and a video representation.
 #[export]
 pub fn dash_hls_multivariant(plan: DashHlsPlan, addresses: Vec<String>) -> Option<String> {
@@ -1113,9 +1281,20 @@ pub fn dash_hls_multivariant(plan: DashHlsPlan, addresses: Vec<String>) -> Optio
     if addresses.len() != representations.len() {
         return None;
     }
-    let audio: Vec<usize> = (0..representations.len())
-        .filter(|at| representations[*at].kind == DashHlsKind::Audio)
-        .collect();
+    let mut audio: Vec<usize> = Vec::new();
+    for at in
+        (0..representations.len()).filter(|at| representations[*at].kind == DashHlsKind::Audio)
+    {
+        let sound = &representations[at];
+        match audio
+            .iter_mut()
+            .find(|kept| representations[**kept].language == sound.language)
+        {
+            Some(kept) if representations[*kept].bandwidth < sound.bandwidth => *kept = at,
+            Some(_) => {}
+            None => audio.push(at),
+        }
+    }
     let video: Vec<usize> = (0..representations.len())
         .filter(|at| representations[*at].kind == DashHlsKind::Video)
         .collect();
@@ -1255,7 +1434,11 @@ pub fn dash_hls_media_playlist(
         .map(|segment| format!("{base}{}", segment.name))
         .collect();
     let text = hls_replace_references(text, addresses)?;
-    Some(DashHlsMediaPlaylist { text, segments })
+    Some(DashHlsMediaPlaylist {
+        timeline: timeline(&text),
+        text,
+        segments,
+    })
 }
 
 #[cfg(test)]
@@ -1357,13 +1540,15 @@ mod tests {
     fn planned(outcome: DashHlsPlanOutcome) -> DashHlsPlan {
         match outcome {
             DashHlsPlanOutcome::Planned { plan } => plan,
-            DashHlsPlanOutcome::Refused { refusal } => panic!("refused: {refusal:?}"),
+            DashHlsPlanOutcome::Refused { refusal, rule } => {
+                panic!("refused: {refusal:?} {rule:?}")
+            }
         }
     }
 
     fn refused(outcome: DashHlsPlanOutcome) -> DashHlsRefusal {
         match outcome {
-            DashHlsPlanOutcome::Refused { refusal } => refusal,
+            DashHlsPlanOutcome::Refused { refusal, .. } => refusal,
             DashHlsPlanOutcome::Planned { .. } => panic!("planned"),
         }
     }
@@ -1545,6 +1730,89 @@ mod tests {
         assert_eq!(plan.gaps, 0);
     }
 
+    /// Each refusal names its rule, for a host's diagnostics.
+    #[test]
+    fn refusals_name_their_rules() {
+        let first = FETCHED / 1000 - 20;
+        let good = manifest(&video(first, 10), &audio(first, 2));
+        let rule = |document: String| match dash_hls_plan(input(document, DashHlsState::default()))
+        {
+            DashHlsPlanOutcome::Refused { rule, .. } => rule,
+            DashHlsPlanOutcome::Planned { .. } => panic!("planned"),
+        };
+        assert_eq!(rule(good.replace("dynamic", "static")), DashHlsRule::Type);
+        assert_eq!(
+            rule(good.replace("video/mp4", "video/webm")),
+            DashHlsRule::MimeType
+        );
+        assert_eq!(
+            rule(good.replace(" codecs=\"avc1.64001f\"", "")),
+            DashHlsRule::Codecs
+        );
+        assert_eq!(
+            rule(good.replace("$Time$.m4s", "$Number$-$Time$.m4s")),
+            DashHlsRule::TemplateTerms
+        );
+        assert_eq!(
+            rule(good.replace("$Time$.m4s", "$Tim.m4s")),
+            DashHlsRule::TemplateIdentifier
+        );
+        assert_eq!(
+            rule(good.replace("$Time$.m4s", "$Time%5d$.m4s")),
+            DashHlsRule::TemplateWidth
+        );
+        assert_eq!(
+            rule(good.replacen("<SegmentTemplate", "<SegmentList/><SegmentTemplate", 1)),
+            DashHlsRule::SegmentList
+        );
+        assert_eq!(
+            rule(good.replace(
+                "$RepresentationID$/$Time$.m4s",
+                "$RepresentationID$/$Time$.m4s?x=1"
+            )),
+            DashHlsRule::NotAdmitted
+        );
+        assert_eq!(
+            rule(good.replace("d=\"180000\"", "d=\"0\"")),
+            DashHlsRule::TimelineDuration
+        );
+        assert_eq!(
+            rule(good.replace("id=\"a2\"", "id=\"a1\"")),
+            DashHlsRule::RepeatedId
+        );
+        assert_eq!(
+            rule(good.replace("frameRate=\"30000/1001\"", "frameRate=\"fast\"")),
+            DashHlsRule::FrameRate
+        );
+        assert_eq!(
+            rule(good.replace(
+                "<Period ",
+                "<Location>https://example.com/x.mpd</Location><Period "
+            )),
+            DashHlsRule::Location
+        );
+        assert_eq!(rule(good.replace("</MPD>", "")), DashHlsRule::Xml);
+    }
+
+    /// Media3 reads a frame rate written as one decimal number too.
+    #[test]
+    fn decimal_frame_rates() {
+        assert_eq!(frame_rate_milli("30000/1001"), Some(29_970));
+        assert_eq!(frame_rate_milli("25"), Some(25_000));
+        assert_eq!(frame_rate_milli("29.97"), Some(29_970));
+        assert_eq!(frame_rate_milli("59.9405"), Some(59_941));
+        assert_eq!(frame_rate_milli("0"), None);
+        assert_eq!(frame_rate_milli("1e3"), None);
+        assert_eq!(frame_rate_milli(".5"), None);
+        let first = FETCHED / 1000 - 20;
+        let good = manifest(&video(first, 10), &audio(first, 2));
+        let plan = planned(dash_hls_plan(input(
+            good.replace("frameRate=\"30000/1001\"", "frameRate=\"29.97\""),
+            DashHlsState::default(),
+        )));
+        assert_eq!(plan.representations[0].frame_rate_milli, Some(29_970));
+    }
+
     #[test]
     fn refusals() {
         let first = FETCHED / 1000 - 20;
@@ -1685,9 +1953,11 @@ mod tests {
         assert!(multivariant.contains(
             "#EXT-X-STREAM-INF:BANDWIDTH=3192000,CODECS=\"avc1.64001f,mp4a.40.2\",RESOLUTION=1920x1080,FRAME-RATE=29.970,AUDIO=\"audio\"\n"
         ));
+        // The three sounds are tiers of one: only the best is offered.
         assert!(multivariant.contains(
-            "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"ja\",LANGUAGE=\"ja\",DEFAULT=YES,AUTOSELECT=YES,CHANNELS=\"2\",URI="
+            "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"ja\",LANGUAGE=\"ja\",DEFAULT=YES,AUTOSELECT=YES,CHANNELS=\"2\",URI=\"http://127.0.0.1:8080/secret/p8.m3u8\"\n"
         ));
+        assert_eq!(multivariant.matches("#EXT-X-MEDIA:").count(), 1);
         let LiveGatewayPlaylist::Renditions {
             text,
             references,
@@ -1698,13 +1968,13 @@ mod tests {
             panic!("not renditions");
         };
         assert_eq!(text, multivariant);
-        assert_eq!(references.len(), 8);
+        assert_eq!(references.len(), 6);
         assert_eq!(
             roles
                 .iter()
                 .filter(|role| **role == LiveGatewayRole::Alternate)
                 .count(),
-            3
+            1
         );
         let media =
             dash_hls_media_playlist(plan.representations[0].clone(), 1, base.to_owned()).unwrap();
@@ -1714,6 +1984,13 @@ mod tests {
         assert!(!media.text.contains("ENDLIST"));
         assert_eq!(media.segments.len(), 11);
         assert_eq!(media.segments[1].name, "s1-1.mp4");
+        // Timed by its dates, as a picture's playlist is read.
+        let newest = media.timeline.last().unwrap();
+        assert_eq!(
+            (newest.sequence, newest.start_time_ms, newest.duration_ms),
+            (10, (first + 18) * 1000, 2000)
+        );
+        assert_eq!(media.timeline.len(), 8);
         let LiveGatewayPlaylist::Segments {
             text,
             references,

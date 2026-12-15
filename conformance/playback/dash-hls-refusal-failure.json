@@ -1,0 +1,94 @@
+{
+  "function": "dash_hls_refusal_failure",
+  "description": "The failure that ends a live DASH feed served as HLS when a refresh of its manifest is refused (#1733); none for a stale one.",
+  "cases": [
+    {
+      "name": "a refusal: stale",
+      "input": {
+        "refusal": "stale"
+      },
+      "expected": null
+    },
+    {
+      "name": "a refusal: tooLarge",
+      "input": {
+        "refusal": "tooLarge"
+      },
+      "expected": {
+        "kind": "tooLarge"
+      }
+    },
+    {
+      "name": "a refusal: limit",
+      "input": {
+        "refusal": "limit"
+      },
+      "expected": {
+        "kind": "unsupported"
+      }
+    },
+    {
+      "name": "a refusal: malformed",
+      "input": {
+        "refusal": "malformed"
+      },
+      "expected": {
+        "kind": "unsupported"
+      }
+    },
+    {
+      "name": "a refusal: static",
+      "input": {
+        "refusal": "static"
+      },
+      "expected": {
+        "kind": "unsupported"
+      }
+    },
+    {
+      "name": "a refusal: periods",
+      "input": {
+        "refusal": "periods"
+      },
+      "expected": {
+        "kind": "unsupported"
+      }
+    },
+    {
+      "name": "a refusal: unsupported",
+      "input": {
+        "refusal": "unsupported"
+      },
+      "expected": {
+        "kind": "unsupported"
+      }
+    },
+    {
+      "name": "a refusal: template",
+      "input": {
+        "refusal": "template"
+      },
+      "expected": {
+        "kind": "unsupported"
+      }
+    },
+    {
+      "name": "a refusal: timeline",
+      "input": {
+        "refusal": "timeline"
+      },
+      "expected": {
+        "kind": "unsupported"
+      }
+    },
+    {
+      "name": "a refusal: notAdmitted",
+      "input": {
+        "refusal": "notAdmitted"
+      },
+      "expected": {
+        "kind": "notAdmitted"
+      }
+    }
+  ]
+}

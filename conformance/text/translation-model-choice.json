@@ -1,0 +1,593 @@
+{
+  "function": "translation_model_choice",
+  "description": "Which of Firefox's translation models translate a pair (#1751), from the Remote Settings collection translations-models-v2 as fetched: the newest released version (not a prerelease, major version 3 or older) with exactly one model, shortlist and vocabulary (or source and target vocabularies); low-memory hosts take the records Firefox filters to Android, others the rest, and records with any other filter expression are skipped. Ties prefer base-memory, then tiny, on low-memory hosts and base first elsewhere. A pair without a model of its own goes through English. Records are Mozilla's (December 2026) unless named otherwise.",
+  "cases": [
+    {
+      "name": "Japanese to English on a phone: the Android model",
+      "input": {
+        "records": "{\"data\":[{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910216835,\"version\":\"3.1\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91\",\"size\":31973916,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\",\"decompressedSize\":43977787,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"cfa3fd50-8bd4-4770-bae4-8e7e640aa9e3\",\"last_modified\":1758912286268},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910215162,\"version\":\"3.1\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"f921a605-3891-4f85-abad-0fda6863ced9\",\"last_modified\":1758912286265},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910212981,\"version\":\"3.1\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e\",\"size\":3359102,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\",\"decompressedSize\":9348172,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"bc580bcb-264f-42cb-940e-4ace66b320c7\",\"last_modified\":1758912286261},{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910177831,\"version\":\"3.0\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"c0c9f2e48979f022e16271049d96dbef9aa28f8fddc2d1db8fa0c399dec903f7\",\"size\":41929252,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/53a52e41-5abb-4705-9ba8-8dbc07614bdc.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"a9bf800679bba570520e1161d7b4fbfcb957add32ca35812134add85689752ad\",\"decompressedSize\":59504955,\"filter_expression\":\"env.appinfo.OS != 'Android'\",\"id\":\"52665517-29d7-49db-a6e8-6f2229802a9c\",\"last_modified\":1758912286258},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910176241,\"version\":\"3.0\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/2566c4c6-4b9f-4d94-8898-38dbda231813.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS != 'Android'\",\"id\":\"0c260b40-456f-4af1-9155-1f1854d20dc8\",\"last_modified\":1758912286255},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910174244,\"version\":\"3.0\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"e6715f3e8a9d2ff08004b8185305de73906d7c31352f99a7f0424b4bf96a9422\",\"size\":3358329,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/3fe6eec6-c9fa-4262-85d1-a773ece70b6c.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"8f858a72fcbaa476c582577b04d6f5f89d645d2335b0b4a794c2706d4b1f75ff\",\"decompressedSize\":9346816,\"filter_expression\":\"env.appinfo.OS != 'Android'\",\"id\":\"380243ef-c378-4af2-a8ec-75bda5ff0afd\",\"last_modified\":1758912286252}]}",
+        "source": "ja",
+        "target": "en",
+        "lowMemory": true
+      },
+      "expected": {
+        "ok": {
+          "kind": "sets",
+          "sets": [
+            {
+              "source": "ja",
+              "target": "en",
+              "version": "3.1",
+              "architecture": "base-memory",
+              "directory": "translation-models/ja-en/3.1-base-memory",
+              "files": [
+                {
+                  "fileType": "model",
+                  "name": "model.jaen.intgemm.alphas.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst",
+                  "size": 31973916,
+                  "sha256": "dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91",
+                  "decompressedSize": 43977787,
+                  "decompressedSha256": "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302",
+                  "path": "translation-models/ja-en/3.1-base-memory/model.jaen.intgemm.alphas.bin"
+                },
+                {
+                  "fileType": "shortlist",
+                  "name": "lex.50.50.jaen.s2t.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst",
+                  "size": 3359102,
+                  "sha256": "571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e",
+                  "decompressedSize": 9348172,
+                  "decompressedSha256": "525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4",
+                  "path": "translation-models/ja-en/3.1-base-memory/lex.50.50.jaen.s2t.bin"
+                },
+                {
+                  "fileType": "vocabulary",
+                  "name": "vocab.jaen.spm",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+                  "size": 617539,
+                  "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+                  "decompressedSize": 1443222,
+                  "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+                  "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Japanese to English elsewhere: the desktop model",
+      "input": {
+        "records": "{\"data\":[{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910216835,\"version\":\"3.1\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91\",\"size\":31973916,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\",\"decompressedSize\":43977787,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"cfa3fd50-8bd4-4770-bae4-8e7e640aa9e3\",\"last_modified\":1758912286268},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910215162,\"version\":\"3.1\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"f921a605-3891-4f85-abad-0fda6863ced9\",\"last_modified\":1758912286265},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910212981,\"version\":\"3.1\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e\",\"size\":3359102,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\",\"decompressedSize\":9348172,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"bc580bcb-264f-42cb-940e-4ace66b320c7\",\"last_modified\":1758912286261},{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910177831,\"version\":\"3.0\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"c0c9f2e48979f022e16271049d96dbef9aa28f8fddc2d1db8fa0c399dec903f7\",\"size\":41929252,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/53a52e41-5abb-4705-9ba8-8dbc07614bdc.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"a9bf800679bba570520e1161d7b4fbfcb957add32ca35812134add85689752ad\",\"decompressedSize\":59504955,\"filter_expression\":\"env.appinfo.OS != 'Android'\",\"id\":\"52665517-29d7-49db-a6e8-6f2229802a9c\",\"last_modified\":1758912286258},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910176241,\"version\":\"3.0\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/2566c4c6-4b9f-4d94-8898-38dbda231813.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS != 'Android'\",\"id\":\"0c260b40-456f-4af1-9155-1f1854d20dc8\",\"last_modified\":1758912286255},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910174244,\"version\":\"3.0\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"e6715f3e8a9d2ff08004b8185305de73906d7c31352f99a7f0424b4bf96a9422\",\"size\":3358329,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/3fe6eec6-c9fa-4262-85d1-a773ece70b6c.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"8f858a72fcbaa476c582577b04d6f5f89d645d2335b0b4a794c2706d4b1f75ff\",\"decompressedSize\":9346816,\"filter_expression\":\"env.appinfo.OS != 'Android'\",\"id\":\"380243ef-c378-4af2-a8ec-75bda5ff0afd\",\"last_modified\":1758912286252}]}",
+        "source": "ja",
+        "target": "en",
+        "lowMemory": false
+      },
+      "expected": {
+        "ok": {
+          "kind": "sets",
+          "sets": [
+            {
+              "source": "ja",
+              "target": "en",
+              "version": "3.0",
+              "architecture": "base",
+              "directory": "translation-models/ja-en/3.0-base",
+              "files": [
+                {
+                  "fileType": "model",
+                  "name": "model.jaen.intgemm.alphas.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/53a52e41-5abb-4705-9ba8-8dbc07614bdc.zst",
+                  "size": 41929252,
+                  "sha256": "c0c9f2e48979f022e16271049d96dbef9aa28f8fddc2d1db8fa0c399dec903f7",
+                  "decompressedSize": 59504955,
+                  "decompressedSha256": "a9bf800679bba570520e1161d7b4fbfcb957add32ca35812134add85689752ad",
+                  "path": "translation-models/ja-en/3.0-base/model.jaen.intgemm.alphas.bin"
+                },
+                {
+                  "fileType": "shortlist",
+                  "name": "lex.50.50.jaen.s2t.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/3fe6eec6-c9fa-4262-85d1-a773ece70b6c.zst",
+                  "size": 3358329,
+                  "sha256": "e6715f3e8a9d2ff08004b8185305de73906d7c31352f99a7f0424b4bf96a9422",
+                  "decompressedSize": 9346816,
+                  "decompressedSha256": "8f858a72fcbaa476c582577b04d6f5f89d645d2335b0b4a794c2706d4b1f75ff",
+                  "path": "translation-models/ja-en/3.0-base/lex.50.50.jaen.s2t.bin"
+                },
+                {
+                  "fileType": "vocabulary",
+                  "name": "vocab.jaen.spm",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/2566c4c6-4b9f-4d94-8898-38dbda231813.zst",
+                  "size": 617539,
+                  "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+                  "decompressedSize": 1443222,
+                  "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+                  "path": "translation-models/ja-en/3.0-base/vocab.jaen.spm"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "English to Japanese has separate vocabularies",
+      "input": {
+        "records": "{\"data\":[{\"name\":\"lex.50.50.enja.s2t.bin\",\"schema\":1758910266014,\"version\":\"3.0\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"8954d5b63432366992b22ad2aaa11895e2643014835049fe677655540a705915\",\"size\":1751977,\"filename\":\"lex.50.50.enja.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/83e22dc9-40c4-4ac1-8c25-5d3877b5f628.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"en\",\"targetLanguage\":\"ja\",\"decompressedHash\":\"edfb7eb47b98a2689b804ab3614c31b24f1257aa54b1154da3d85e1ae8152d9f\",\"decompressedSize\":4128360,\"filter_expression\":\"\",\"id\":\"84a3db4a-db12-4d1a-9b6e-40ec28c3c43a\",\"last_modified\":1758912286285},{\"name\":\"trgvocab.enja.spm\",\"schema\":1758910264591,\"version\":\"3.0\",\"fileType\":\"trgvocab\",\"attachment\":{\"hash\":\"5384abf34f0e1298f795bd14909a577272059041e60f91a5eb10500e35d0ee98\",\"size\":361180,\"filename\":\"trgvocab.enja.spm.zst\",\"location\":\"main-workspace/translations-models-v2/e54d177c-1131-4fbf-90ea-6741a98d6675.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"en\",\"targetLanguage\":\"ja\",\"decompressedHash\":\"3b3d9f8f3a034d98d0a476f1794fa79c01e4e98a967ceb6777a66ba2d03ec1e1\",\"decompressedSize\":827144,\"filter_expression\":\"\",\"id\":\"807942e6-6bd0-4121-9099-cc7d0ec53ab2\",\"last_modified\":1758912286281},{\"name\":\"srcvocab.enja.spm\",\"schema\":1758910263115,\"version\":\"3.0\",\"fileType\":\"srcvocab\",\"attachment\":{\"hash\":\"dd1e93d625d9a8d8a42f75255343f302ea37527933eda1a490652b66a7408a64\",\"size\":345747,\"filename\":\"srcvocab.enja.spm.zst\",\"location\":\"main-workspace/translations-models-v2/d10e4482-b9ba-4565-ab44-5ba3cebcf94b.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"en\",\"targetLanguage\":\"ja\",\"decompressedHash\":\"970c98d174fc01e0339fbabbf45af36a4be3f26f819ec1a5ea1189f71e091889\",\"decompressedSize\":796275,\"filter_expression\":\"\",\"id\":\"38968319-f51d-4b4c-8c7e-80a4a6bd3abb\",\"last_modified\":1758912286275},{\"name\":\"model.enja.intgemm.alphas.bin\",\"schema\":1758910251828,\"version\":\"3.0\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"f92259b9904812350b71f440c3328f3e2e856f31c1a3ab6002756380dd908e00\",\"size\":32431590,\"filename\":\"model.enja.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/a01a5318-41c7-4266-8fe1-66c105d6d711.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"en\",\"targetLanguage\":\"ja\",\"decompressedHash\":\"59ae659f9bb63e4f81f474fe3c03d3f4499434b5f9e779fab7c12a45f31fd562\",\"decompressedSize\":43849787,\"filter_expression\":\"\",\"id\":\"cf8e6d41-9247-482a-be8a-a5ff6c45d4dd\",\"last_modified\":1758912286271}]}",
+        "source": "en",
+        "target": "ja",
+        "lowMemory": true
+      },
+      "expected": {
+        "ok": {
+          "kind": "sets",
+          "sets": [
+            {
+              "source": "en",
+              "target": "ja",
+              "version": "3.0",
+              "architecture": "base-memory",
+              "directory": "translation-models/en-ja/3.0-base-memory",
+              "files": [
+                {
+                  "fileType": "model",
+                  "name": "model.enja.intgemm.alphas.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/a01a5318-41c7-4266-8fe1-66c105d6d711.zst",
+                  "size": 32431590,
+                  "sha256": "f92259b9904812350b71f440c3328f3e2e856f31c1a3ab6002756380dd908e00",
+                  "decompressedSize": 43849787,
+                  "decompressedSha256": "59ae659f9bb63e4f81f474fe3c03d3f4499434b5f9e779fab7c12a45f31fd562",
+                  "path": "translation-models/en-ja/3.0-base-memory/model.enja.intgemm.alphas.bin"
+                },
+                {
+                  "fileType": "shortlist",
+                  "name": "lex.50.50.enja.s2t.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/83e22dc9-40c4-4ac1-8c25-5d3877b5f628.zst",
+                  "size": 1751977,
+                  "sha256": "8954d5b63432366992b22ad2aaa11895e2643014835049fe677655540a705915",
+                  "decompressedSize": 4128360,
+                  "decompressedSha256": "edfb7eb47b98a2689b804ab3614c31b24f1257aa54b1154da3d85e1ae8152d9f",
+                  "path": "translation-models/en-ja/3.0-base-memory/lex.50.50.enja.s2t.bin"
+                },
+                {
+                  "fileType": "sourceVocabulary",
+                  "name": "srcvocab.enja.spm",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/d10e4482-b9ba-4565-ab44-5ba3cebcf94b.zst",
+                  "size": 345747,
+                  "sha256": "dd1e93d625d9a8d8a42f75255343f302ea37527933eda1a490652b66a7408a64",
+                  "decompressedSize": 796275,
+                  "decompressedSha256": "970c98d174fc01e0339fbabbf45af36a4be3f26f819ec1a5ea1189f71e091889",
+                  "path": "translation-models/en-ja/3.0-base-memory/srcvocab.enja.spm"
+                },
+                {
+                  "fileType": "targetVocabulary",
+                  "name": "trgvocab.enja.spm",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/e54d177c-1131-4fbf-90ea-6741a98d6675.zst",
+                  "size": 361180,
+                  "sha256": "5384abf34f0e1298f795bd14909a577272059041e60f91a5eb10500e35d0ee98",
+                  "decompressedSize": 827144,
+                  "decompressedSha256": "3b3d9f8f3a034d98d0a476f1794fa79c01e4e98a967ceb6777a66ba2d03ec1e1",
+                  "path": "translation-models/en-ja/3.0-base-memory/trgvocab.enja.spm"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Japanese to German goes through English",
+      "input": {
+        "records": "{\"data\":[{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910216835,\"version\":\"3.1\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91\",\"size\":31973916,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\",\"decompressedSize\":43977787,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"cfa3fd50-8bd4-4770-bae4-8e7e640aa9e3\",\"last_modified\":1758912286268},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910215162,\"version\":\"3.1\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"f921a605-3891-4f85-abad-0fda6863ced9\",\"last_modified\":1758912286265},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910212981,\"version\":\"3.1\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e\",\"size\":3359102,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\",\"decompressedSize\":9348172,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"bc580bcb-264f-42cb-940e-4ace66b320c7\",\"last_modified\":1758912286261},{\"name\":\"vocab.ende.spm\",\"schema\":1760721769087,\"version\":\"3.0\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"688bd61fce9ff1a1f93b81f0f039f9a850a3f345b0a82e044a743ff48b71ffbc\",\"size\":352776,\"filename\":\"vocab.ende.spm.zst\",\"location\":\"main-workspace/translations-models-v2/a850d21e-c220-45ea-b978-a826a9248e64.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"en\",\"targetLanguage\":\"de\",\"decompressedHash\":\"69f730becafa48e3bb2c244eab66456877c08959a02f2bd5519b5a3088b62f9c\",\"decompressedSize\":810073,\"filter_expression\":\"\",\"id\":\"11d3da0e-d16c-455d-b2d2-3fad8c66b07f\",\"last_modified\":1760725182892},{\"name\":\"model.ende.intgemm.alphas.bin\",\"schema\":1760721770600,\"version\":\"3.0\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"db0fa25f3767efdf913ad7d213adf51702a87fb9b07f5e6c64fc4dc13c2eb2cf\",\"size\":22461496,\"filename\":\"model.ende.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/210d5dea-12cc-4960-9f6a-aa21740c6735.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"en\",\"targetLanguage\":\"de\",\"decompressedHash\":\"8df29d9494d19f47fd5d97c6a73474c6f657e9f81c1a607c431d02befdf3810f\",\"decompressedSize\":31561787,\"filter_expression\":\"\",\"id\":\"1c50e0b4-2b75-45ce-aa9a-034943f1dcdb\",\"last_modified\":1760725182881},{\"name\":\"lex.50.50.ende.s2t.bin\",\"schema\":1760721775510,\"version\":\"3.0\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"a483b34d541dc8d4097cbfafbb188d68ee54d68368b96ed2e3d1e16bcfad40aa\",\"size\":1696246,\"filename\":\"lex.50.50.ende.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/7b8929f7-c5c2-4869-9193-12821a86354d.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"en\",\"targetLanguage\":\"de\",\"decompressedHash\":\"7ed39f1cffbd68a27ddf05bbfe068de2060f1d7e69f1a20e27ae923551dd7393\",\"decompressedSize\":4347672,\"filter_expression\":\"\",\"id\":\"68632714-2d2c-4f5e-82aa-ac11ec4077a7\",\"last_modified\":1760725182877}]}",
+        "source": "ja",
+        "target": "de",
+        "lowMemory": true
+      },
+      "expected": {
+        "ok": {
+          "kind": "sets",
+          "sets": [
+            {
+              "source": "ja",
+              "target": "en",
+              "version": "3.1",
+              "architecture": "base-memory",
+              "directory": "translation-models/ja-en/3.1-base-memory",
+              "files": [
+                {
+                  "fileType": "model",
+                  "name": "model.jaen.intgemm.alphas.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst",
+                  "size": 31973916,
+                  "sha256": "dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91",
+                  "decompressedSize": 43977787,
+                  "decompressedSha256": "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302",
+                  "path": "translation-models/ja-en/3.1-base-memory/model.jaen.intgemm.alphas.bin"
+                },
+                {
+                  "fileType": "shortlist",
+                  "name": "lex.50.50.jaen.s2t.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst",
+                  "size": 3359102,
+                  "sha256": "571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e",
+                  "decompressedSize": 9348172,
+                  "decompressedSha256": "525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4",
+                  "path": "translation-models/ja-en/3.1-base-memory/lex.50.50.jaen.s2t.bin"
+                },
+                {
+                  "fileType": "vocabulary",
+                  "name": "vocab.jaen.spm",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+                  "size": 617539,
+                  "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+                  "decompressedSize": 1443222,
+                  "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+                  "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+                }
+              ]
+            },
+            {
+              "source": "en",
+              "target": "de",
+              "version": "3.0",
+              "architecture": "base-memory",
+              "directory": "translation-models/en-de/3.0-base-memory",
+              "files": [
+                {
+                  "fileType": "model",
+                  "name": "model.ende.intgemm.alphas.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/210d5dea-12cc-4960-9f6a-aa21740c6735.zst",
+                  "size": 22461496,
+                  "sha256": "db0fa25f3767efdf913ad7d213adf51702a87fb9b07f5e6c64fc4dc13c2eb2cf",
+                  "decompressedSize": 31561787,
+                  "decompressedSha256": "8df29d9494d19f47fd5d97c6a73474c6f657e9f81c1a607c431d02befdf3810f",
+                  "path": "translation-models/en-de/3.0-base-memory/model.ende.intgemm.alphas.bin"
+                },
+                {
+                  "fileType": "shortlist",
+                  "name": "lex.50.50.ende.s2t.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/7b8929f7-c5c2-4869-9193-12821a86354d.zst",
+                  "size": 1696246,
+                  "sha256": "a483b34d541dc8d4097cbfafbb188d68ee54d68368b96ed2e3d1e16bcfad40aa",
+                  "decompressedSize": 4347672,
+                  "decompressedSha256": "7ed39f1cffbd68a27ddf05bbfe068de2060f1d7e69f1a20e27ae923551dd7393",
+                  "path": "translation-models/en-de/3.0-base-memory/lex.50.50.ende.s2t.bin"
+                },
+                {
+                  "fileType": "vocabulary",
+                  "name": "vocab.ende.spm",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/a850d21e-c220-45ea-b978-a826a9248e64.zst",
+                  "size": 352776,
+                  "sha256": "688bd61fce9ff1a1f93b81f0f039f9a850a3f345b0a82e044a743ff48b71ffbc",
+                  "decompressedSize": 810073,
+                  "decompressedSha256": "69f730becafa48e3bb2c244eab66456877c08959a02f2bd5519b5a3088b62f9c",
+                  "path": "translation-models/en-de/3.0-base-memory/vocab.ende.spm"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "German to Japanese without a German to English model",
+      "input": {
+        "records": "{\"data\":[{\"name\":\"vocab.ende.spm\",\"schema\":1760721769087,\"version\":\"3.0\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"688bd61fce9ff1a1f93b81f0f039f9a850a3f345b0a82e044a743ff48b71ffbc\",\"size\":352776,\"filename\":\"vocab.ende.spm.zst\",\"location\":\"main-workspace/translations-models-v2/a850d21e-c220-45ea-b978-a826a9248e64.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"en\",\"targetLanguage\":\"de\",\"decompressedHash\":\"69f730becafa48e3bb2c244eab66456877c08959a02f2bd5519b5a3088b62f9c\",\"decompressedSize\":810073,\"filter_expression\":\"\",\"id\":\"11d3da0e-d16c-455d-b2d2-3fad8c66b07f\",\"last_modified\":1760725182892},{\"name\":\"model.ende.intgemm.alphas.bin\",\"schema\":1760721770600,\"version\":\"3.0\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"db0fa25f3767efdf913ad7d213adf51702a87fb9b07f5e6c64fc4dc13c2eb2cf\",\"size\":22461496,\"filename\":\"model.ende.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/210d5dea-12cc-4960-9f6a-aa21740c6735.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"en\",\"targetLanguage\":\"de\",\"decompressedHash\":\"8df29d9494d19f47fd5d97c6a73474c6f657e9f81c1a607c431d02befdf3810f\",\"decompressedSize\":31561787,\"filter_expression\":\"\",\"id\":\"1c50e0b4-2b75-45ce-aa9a-034943f1dcdb\",\"last_modified\":1760725182881},{\"name\":\"lex.50.50.ende.s2t.bin\",\"schema\":1760721775510,\"version\":\"3.0\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"a483b34d541dc8d4097cbfafbb188d68ee54d68368b96ed2e3d1e16bcfad40aa\",\"size\":1696246,\"filename\":\"lex.50.50.ende.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/7b8929f7-c5c2-4869-9193-12821a86354d.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"en\",\"targetLanguage\":\"de\",\"decompressedHash\":\"7ed39f1cffbd68a27ddf05bbfe068de2060f1d7e69f1a20e27ae923551dd7393\",\"decompressedSize\":4347672,\"filter_expression\":\"\",\"id\":\"68632714-2d2c-4f5e-82aa-ac11ec4077a7\",\"last_modified\":1760725182877},{\"name\":\"lex.50.50.enja.s2t.bin\",\"schema\":1758910266014,\"version\":\"3.0\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"8954d5b63432366992b22ad2aaa11895e2643014835049fe677655540a705915\",\"size\":1751977,\"filename\":\"lex.50.50.enja.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/83e22dc9-40c4-4ac1-8c25-5d3877b5f628.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"en\",\"targetLanguage\":\"ja\",\"decompressedHash\":\"edfb7eb47b98a2689b804ab3614c31b24f1257aa54b1154da3d85e1ae8152d9f\",\"decompressedSize\":4128360,\"filter_expression\":\"\",\"id\":\"84a3db4a-db12-4d1a-9b6e-40ec28c3c43a\",\"last_modified\":1758912286285},{\"name\":\"trgvocab.enja.spm\",\"schema\":1758910264591,\"version\":\"3.0\",\"fileType\":\"trgvocab\",\"attachment\":{\"hash\":\"5384abf34f0e1298f795bd14909a577272059041e60f91a5eb10500e35d0ee98\",\"size\":361180,\"filename\":\"trgvocab.enja.spm.zst\",\"location\":\"main-workspace/translations-models-v2/e54d177c-1131-4fbf-90ea-6741a98d6675.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"en\",\"targetLanguage\":\"ja\",\"decompressedHash\":\"3b3d9f8f3a034d98d0a476f1794fa79c01e4e98a967ceb6777a66ba2d03ec1e1\",\"decompressedSize\":827144,\"filter_expression\":\"\",\"id\":\"807942e6-6bd0-4121-9099-cc7d0ec53ab2\",\"last_modified\":1758912286281},{\"name\":\"srcvocab.enja.spm\",\"schema\":1758910263115,\"version\":\"3.0\",\"fileType\":\"srcvocab\",\"attachment\":{\"hash\":\"dd1e93d625d9a8d8a42f75255343f302ea37527933eda1a490652b66a7408a64\",\"size\":345747,\"filename\":\"srcvocab.enja.spm.zst\",\"location\":\"main-workspace/translations-models-v2/d10e4482-b9ba-4565-ab44-5ba3cebcf94b.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"en\",\"targetLanguage\":\"ja\",\"decompressedHash\":\"970c98d174fc01e0339fbabbf45af36a4be3f26f819ec1a5ea1189f71e091889\",\"decompressedSize\":796275,\"filter_expression\":\"\",\"id\":\"38968319-f51d-4b4c-8c7e-80a4a6bd3abb\",\"last_modified\":1758912286275},{\"name\":\"model.enja.intgemm.alphas.bin\",\"schema\":1758910251828,\"version\":\"3.0\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"f92259b9904812350b71f440c3328f3e2e856f31c1a3ab6002756380dd908e00\",\"size\":32431590,\"filename\":\"model.enja.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/a01a5318-41c7-4266-8fe1-66c105d6d711.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"en\",\"targetLanguage\":\"ja\",\"decompressedHash\":\"59ae659f9bb63e4f81f474fe3c03d3f4499434b5f9e779fab7c12a45f31fd562\",\"decompressedSize\":43849787,\"filter_expression\":\"\",\"id\":\"cf8e6d41-9247-482a-be8a-a5ff6c45d4dd\",\"last_modified\":1758912286271}]}",
+        "source": "de",
+        "target": "ja",
+        "lowMemory": true
+      },
+      "expected": {
+        "ok": {
+          "kind": "unsupported"
+        }
+      }
+    },
+    {
+      "name": "a prerelease limited to Nightly is skipped",
+      "input": {
+        "records": "{\"data\":[{\"name\":\"model.been.intgemm.alphas.bin\",\"schema\":1791318973612,\"version\":\"3.1\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"107f7fc96d14b9dbe1241a7b27d62e12fa83be9efcab4cc850b664bdb0fb02f5\",\"size\":22040236,\"filename\":\"model.been.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/20261006203621--f9fe048e-dbcc-4fae-981a-159c8c4234e9--2b912c35-2f02-4156-a680-f4b2e40e9310.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"be\",\"targetLanguage\":\"en\",\"decompressedHash\":\"bd7148a6eef3df7d631f4ad1ebc01cd5770404a224c3c35eb54a901ac5340563\",\"decompressedSize\":31561787,\"filter_expression\":\"\",\"id\":\"f9fe048e-dbcc-4fae-981a-159c8c4234e9\",\"last_modified\":1791321468862},{\"name\":\"vocab.been.spm\",\"schema\":1791318984397,\"version\":\"3.1\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"eead6d918b396f83db48ee14d90fae5fdaf09069f7d9271f98ca3328b2706d80\",\"size\":360881,\"filename\":\"vocab.been.spm.zst\",\"location\":\"main-workspace/translations-models-v2/20261006203625--e1f0d5b7-efaf-4056-8993-235302d167ae--83e4f96f-8f40-49bd-8eeb-236b62d1704d.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"be\",\"targetLanguage\":\"en\",\"decompressedHash\":\"57157545394922bafc52ec143923d56b3fe59cb8101191bb2293e0d701aec731\",\"decompressedSize\":937488,\"filter_expression\":\"\",\"id\":\"e1f0d5b7-efaf-4056-8993-235302d167ae\",\"last_modified\":1791321468856},{\"name\":\"lex.50.50.been.s2t.bin\",\"schema\":1791318982608,\"version\":\"3.1\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"24d1c8813f77d5c6ce23f81306e6b37f8a0b72e409d8cb73689fbd226edfcc19\",\"size\":1573738,\"filename\":\"lex.50.50.been.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/20261006203623--92bbd6b7-b96a-45cf-ab5b-20c512eca0d8--b000c5e6-776b-4836-b08e-a360216912b1.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"be\",\"targetLanguage\":\"en\",\"decompressedHash\":\"2a18d88a7365ae7f6cd5786877f483ce17fb89e15c66d2bb0f38e55ff669393c\",\"decompressedSize\":4484400,\"filter_expression\":\"\",\"id\":\"92bbd6b7-b96a-45cf-ab5b-20c512eca0d8\",\"last_modified\":1791321468851},{\"name\":\"vocab.been.spm\",\"schema\":1758911262818,\"version\":\"3.0a1\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"ff3f3cf489aba9a10a364cd65fc3066119dc942e8a0afce1b343d03b58534585\",\"size\":360818,\"filename\":\"vocab.been.spm.zst\",\"location\":\"main-workspace/translations-models-v2/90a1abf2-59e0-4311-bd23-17668b4d85f8.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"tiny\",\"sourceLanguage\":\"be\",\"targetLanguage\":\"en\",\"decompressedHash\":\"dc235e4bfc4cdc25e0e1b36e07e29435b140861b4b94b8197bc715ddc7be912f\",\"decompressedSize\":931896,\"filter_expression\":\"env.channel == 'default' || env.channel == 'nightly'\",\"id\":\"bae88371-49e6-41d4-ae90-6f1813146f03\",\"last_modified\":1758912286734},{\"name\":\"model.been.intgemm.alphas.bin\",\"schema\":1758911258607,\"version\":\"3.0a1\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"9009ab1c436229e42059d9eb66e64b4733c01a041614836f09a02425693206f9\",\"size\":12125293,\"filename\":\"model.been.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/dbf66664-fe2e-4c03-8fe9-b74b74f884ee.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"tiny\",\"sourceLanguage\":\"be\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3fcff7ef3102b082aeb165a6fc3e332ead2affcf7a6c91c43bb36da5add2dbb7\",\"decompressedSize\":17141051,\"filter_expression\":\"env.channel == 'default' || env.channel == 'nightly'\",\"id\":\"aefaa198-963b-4ded-a930-630571edc5ec\",\"last_modified\":1758912286731},{\"name\":\"lex.50.50.been.s2t.bin\",\"schema\":1758911256885,\"version\":\"3.0a1\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"b5208e1fbe342644ca6c0b866413d42972323b87843fe7d9728018a24cae856c\",\"size\":1585153,\"filename\":\"lex.50.50.been.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/f6e4d005-3c34-4982-b69f-969dfc38f271.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"tiny\",\"sourceLanguage\":\"be\",\"targetLanguage\":\"en\",\"decompressedHash\":\"eec822f871f570f99ac70b13fe480fc6f612d37c69c047834676f1c9919d4aca\",\"decompressedSize\":4565784,\"filter_expression\":\"env.channel == 'default' || env.channel == 'nightly'\",\"id\":\"3c84e5ec-38a0-4377-960f-4d3bb590ce2e\",\"last_modified\":1758912286727}]}",
+        "source": "be",
+        "target": "en",
+        "lowMemory": true
+      },
+      "expected": {
+        "ok": {
+          "kind": "sets",
+          "sets": [
+            {
+              "source": "be",
+              "target": "en",
+              "version": "3.1",
+              "architecture": "base-memory",
+              "directory": "translation-models/be-en/3.1-base-memory",
+              "files": [
+                {
+                  "fileType": "model",
+                  "name": "model.been.intgemm.alphas.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/20261006203621--f9fe048e-dbcc-4fae-981a-159c8c4234e9--2b912c35-2f02-4156-a680-f4b2e40e9310.zst",
+                  "size": 22040236,
+                  "sha256": "107f7fc96d14b9dbe1241a7b27d62e12fa83be9efcab4cc850b664bdb0fb02f5",
+                  "decompressedSize": 31561787,
+                  "decompressedSha256": "bd7148a6eef3df7d631f4ad1ebc01cd5770404a224c3c35eb54a901ac5340563",
+                  "path": "translation-models/be-en/3.1-base-memory/model.been.intgemm.alphas.bin"
+                },
+                {
+                  "fileType": "shortlist",
+                  "name": "lex.50.50.been.s2t.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/20261006203623--92bbd6b7-b96a-45cf-ab5b-20c512eca0d8--b000c5e6-776b-4836-b08e-a360216912b1.zst",
+                  "size": 1573738,
+                  "sha256": "24d1c8813f77d5c6ce23f81306e6b37f8a0b72e409d8cb73689fbd226edfcc19",
+                  "decompressedSize": 4484400,
+                  "decompressedSha256": "2a18d88a7365ae7f6cd5786877f483ce17fb89e15c66d2bb0f38e55ff669393c",
+                  "path": "translation-models/be-en/3.1-base-memory/lex.50.50.been.s2t.bin"
+                },
+                {
+                  "fileType": "vocabulary",
+                  "name": "vocab.been.spm",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/20261006203625--e1f0d5b7-efaf-4056-8993-235302d167ae--83e4f96f-8f40-49bd-8eeb-236b62d1704d.zst",
+                  "size": 360881,
+                  "sha256": "eead6d918b396f83db48ee14d90fae5fdaf09069f7d9271f98ca3328b2706d80",
+                  "decompressedSize": 937488,
+                  "decompressedSha256": "57157545394922bafc52ec143923d56b3fe59cb8101191bb2293e0d701aec731",
+                  "path": "translation-models/be-en/3.1-base-memory/vocab.been.spm"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a pair not in the records",
+      "input": {
+        "records": "{\"data\":[{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910216835,\"version\":\"3.1\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91\",\"size\":31973916,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\",\"decompressedSize\":43977787,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"cfa3fd50-8bd4-4770-bae4-8e7e640aa9e3\",\"last_modified\":1758912286268},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910215162,\"version\":\"3.1\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"f921a605-3891-4f85-abad-0fda6863ced9\",\"last_modified\":1758912286265},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910212981,\"version\":\"3.1\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e\",\"size\":3359102,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\",\"decompressedSize\":9348172,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"bc580bcb-264f-42cb-940e-4ace66b320c7\",\"last_modified\":1758912286261}]}",
+        "source": "ko",
+        "target": "en",
+        "lowMemory": true
+      },
+      "expected": {
+        "ok": {
+          "kind": "unsupported"
+        }
+      }
+    },
+    {
+      "name": "the same language",
+      "input": {
+        "records": "{\"data\":[{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910216835,\"version\":\"3.1\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91\",\"size\":31973916,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\",\"decompressedSize\":43977787,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"cfa3fd50-8bd4-4770-bae4-8e7e640aa9e3\",\"last_modified\":1758912286268},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910215162,\"version\":\"3.1\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"f921a605-3891-4f85-abad-0fda6863ced9\",\"last_modified\":1758912286265},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910212981,\"version\":\"3.1\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e\",\"size\":3359102,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\",\"decompressedSize\":9348172,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"bc580bcb-264f-42cb-940e-4ace66b320c7\",\"last_modified\":1758912286261}]}",
+        "source": "ja",
+        "target": "ja",
+        "lowMemory": true
+      },
+      "expected": {
+        "ok": {
+          "kind": "unsupported"
+        }
+      }
+    },
+    {
+      "name": "a tag that is not a language",
+      "input": {
+        "records": "{\"data\":[{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910216835,\"version\":\"3.1\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91\",\"size\":31973916,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\",\"decompressedSize\":43977787,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"cfa3fd50-8bd4-4770-bae4-8e7e640aa9e3\",\"last_modified\":1758912286268},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910215162,\"version\":\"3.1\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"f921a605-3891-4f85-abad-0fda6863ced9\",\"last_modified\":1758912286265},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910212981,\"version\":\"3.1\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e\",\"size\":3359102,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\",\"decompressedSize\":9348172,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"bc580bcb-264f-42cb-940e-4ace66b320c7\",\"last_modified\":1758912286261}]}",
+        "source": "ja/../x",
+        "target": "en",
+        "lowMemory": true
+      },
+      "expected": {
+        "ok": {
+          "kind": "unsupported"
+        }
+      }
+    },
+    {
+      "name": "a newer set without a shortlist is passed over",
+      "input": {
+        "records": "{\"data\":[{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910216835,\"version\":\"3.1\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91\",\"size\":31973916,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\",\"decompressedSize\":43977787,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"cfa3fd50-8bd4-4770-bae4-8e7e640aa9e3\",\"last_modified\":1758912286268},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910215162,\"version\":\"3.1\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"f921a605-3891-4f85-abad-0fda6863ced9\",\"last_modified\":1758912286265},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910212981,\"version\":\"3.1\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e\",\"size\":3359102,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\",\"decompressedSize\":9348172,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"bc580bcb-264f-42cb-940e-4ace66b320c7\",\"last_modified\":1758912286261},{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910216835,\"version\":\"3.2\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91\",\"size\":31973916,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\",\"decompressedSize\":43977787,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"cfa3fd50-8bd4-4770-bae4-8e7e640aa9e3\",\"last_modified\":1758912286268},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910215162,\"version\":\"3.2\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"f921a605-3891-4f85-abad-0fda6863ced9\",\"last_modified\":1758912286265}]}",
+        "source": "ja",
+        "target": "en",
+        "lowMemory": true
+      },
+      "expected": {
+        "ok": {
+          "kind": "sets",
+          "sets": [
+            {
+              "source": "ja",
+              "target": "en",
+              "version": "3.1",
+              "architecture": "base-memory",
+              "directory": "translation-models/ja-en/3.1-base-memory",
+              "files": [
+                {
+                  "fileType": "model",
+                  "name": "model.jaen.intgemm.alphas.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst",
+                  "size": 31973916,
+                  "sha256": "dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91",
+                  "decompressedSize": 43977787,
+                  "decompressedSha256": "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302",
+                  "path": "translation-models/ja-en/3.1-base-memory/model.jaen.intgemm.alphas.bin"
+                },
+                {
+                  "fileType": "shortlist",
+                  "name": "lex.50.50.jaen.s2t.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst",
+                  "size": 3359102,
+                  "sha256": "571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e",
+                  "decompressedSize": 9348172,
+                  "decompressedSha256": "525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4",
+                  "path": "translation-models/ja-en/3.1-base-memory/lex.50.50.jaen.s2t.bin"
+                },
+                {
+                  "fileType": "vocabulary",
+                  "name": "vocab.jaen.spm",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+                  "size": 617539,
+                  "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+                  "decompressedSize": 1443222,
+                  "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+                  "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a newer major version is passed over",
+      "input": {
+        "records": "{\"data\":[{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910216835,\"version\":\"3.1\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91\",\"size\":31973916,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\",\"decompressedSize\":43977787,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"cfa3fd50-8bd4-4770-bae4-8e7e640aa9e3\",\"last_modified\":1758912286268},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910215162,\"version\":\"3.1\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"f921a605-3891-4f85-abad-0fda6863ced9\",\"last_modified\":1758912286265},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910212981,\"version\":\"3.1\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e\",\"size\":3359102,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\",\"decompressedSize\":9348172,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"bc580bcb-264f-42cb-940e-4ace66b320c7\",\"last_modified\":1758912286261},{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910216835,\"version\":\"4.0\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91\",\"size\":31973916,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\",\"decompressedSize\":43977787,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"cfa3fd50-8bd4-4770-bae4-8e7e640aa9e3\",\"last_modified\":1758912286268},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910215162,\"version\":\"4.0\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"f921a605-3891-4f85-abad-0fda6863ced9\",\"last_modified\":1758912286265},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910212981,\"version\":\"4.0\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e\",\"size\":3359102,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\",\"decompressedSize\":9348172,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"bc580bcb-264f-42cb-940e-4ace66b320c7\",\"last_modified\":1758912286261}]}",
+        "source": "ja",
+        "target": "en",
+        "lowMemory": true
+      },
+      "expected": {
+        "ok": {
+          "kind": "sets",
+          "sets": [
+            {
+              "source": "ja",
+              "target": "en",
+              "version": "3.1",
+              "architecture": "base-memory",
+              "directory": "translation-models/ja-en/3.1-base-memory",
+              "files": [
+                {
+                  "fileType": "model",
+                  "name": "model.jaen.intgemm.alphas.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst",
+                  "size": 31973916,
+                  "sha256": "dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91",
+                  "decompressedSize": 43977787,
+                  "decompressedSha256": "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302",
+                  "path": "translation-models/ja-en/3.1-base-memory/model.jaen.intgemm.alphas.bin"
+                },
+                {
+                  "fileType": "shortlist",
+                  "name": "lex.50.50.jaen.s2t.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst",
+                  "size": 3359102,
+                  "sha256": "571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e",
+                  "decompressedSize": 9348172,
+                  "decompressedSha256": "525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4",
+                  "path": "translation-models/ja-en/3.1-base-memory/lex.50.50.jaen.s2t.bin"
+                },
+                {
+                  "fileType": "vocabulary",
+                  "name": "vocab.jaen.spm",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+                  "size": 617539,
+                  "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+                  "decompressedSize": 1443222,
+                  "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+                  "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a file name outside its directory spoils its set",
+      "input": {
+        "records": "{\"data\":[{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910216835,\"version\":\"3.1\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91\",\"size\":31973916,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\",\"decompressedSize\":43977787,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"cfa3fd50-8bd4-4770-bae4-8e7e640aa9e3\",\"last_modified\":1758912286268},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910215162,\"version\":\"3.1\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"f921a605-3891-4f85-abad-0fda6863ced9\",\"last_modified\":1758912286265},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910212981,\"version\":\"3.1\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e\",\"size\":3359102,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\",\"decompressedSize\":9348172,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"bc580bcb-264f-42cb-940e-4ace66b320c7\",\"last_modified\":1758912286261},{\"name\":\"../model.bin\",\"schema\":1758910216835,\"version\":\"3.3\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91\",\"size\":31973916,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\",\"decompressedSize\":43977787,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"cfa3fd50-8bd4-4770-bae4-8e7e640aa9e3\",\"last_modified\":1758912286268},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910215162,\"version\":\"3.3\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"f921a605-3891-4f85-abad-0fda6863ced9\",\"last_modified\":1758912286265},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910212981,\"version\":\"3.3\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e\",\"size\":3359102,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\",\"decompressedSize\":9348172,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"bc580bcb-264f-42cb-940e-4ace66b320c7\",\"last_modified\":1758912286261}]}",
+        "source": "ja",
+        "target": "en",
+        "lowMemory": true
+      },
+      "expected": {
+        "ok": {
+          "kind": "sets",
+          "sets": [
+            {
+              "source": "ja",
+              "target": "en",
+              "version": "3.1",
+              "architecture": "base-memory",
+              "directory": "translation-models/ja-en/3.1-base-memory",
+              "files": [
+                {
+                  "fileType": "model",
+                  "name": "model.jaen.intgemm.alphas.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst",
+                  "size": 31973916,
+                  "sha256": "dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91",
+                  "decompressedSize": 43977787,
+                  "decompressedSha256": "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302",
+                  "path": "translation-models/ja-en/3.1-base-memory/model.jaen.intgemm.alphas.bin"
+                },
+                {
+                  "fileType": "shortlist",
+                  "name": "lex.50.50.jaen.s2t.bin",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst",
+                  "size": 3359102,
+                  "sha256": "571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e",
+                  "decompressedSize": 9348172,
+                  "decompressedSha256": "525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4",
+                  "path": "translation-models/ja-en/3.1-base-memory/lex.50.50.jaen.s2t.bin"
+                },
+                {
+                  "fileType": "vocabulary",
+                  "name": "vocab.jaen.spm",
+                  "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+                  "size": 617539,
+                  "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+                  "decompressedSize": 1443222,
+                  "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+                  "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "no records",
+      "input": {
+        "records": "{\"data\":[]}",
+        "source": "ja",
+        "target": "en",
+        "lowMemory": true
+      },
+      "expected": {
+        "ok": {
+          "kind": "unsupported"
+        }
+      }
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "records": "<html>",
+        "source": "ja",
+        "target": "en",
+        "lowMemory": true
+      },
+      "expected": {
+        "error": {
+          "kind": "recordsUnreadable"
+        }
+      }
+    },
+    {
+      "name": "no data list",
+      "input": {
+        "records": "{\"data\": {}}",
+        "source": "ja",
+        "target": "en",
+        "lowMemory": true
+      },
+      "expected": {
+        "error": {
+          "kind": "recordsUnreadable"
+        }
+      }
+    }
+  ]
+}

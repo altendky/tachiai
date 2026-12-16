@@ -36,5 +36,7 @@
     "LicenseRef-public-domain": "liblzma 5.2.3 in the AppImage runtime, public domain: accepted (maintainer, 2026-12-05).",
     "LicenseRef-mingw-w64-runtime": "mingw-w64's C runtime (ZPL-2.1 and the other notices in COPYING.MinGW-w64-runtime.txt) and winpthreads (MIT, with a BSD-3-Clause notice), linked statically into the Windows route sidecar and its DLLs: accepted (maintainer, 2026-12-05)."
   },
-  "pending-review": {}
+  "pending-review": {
+    "BSD-3-Clause WITH PCRE2-exception": "PCRE2 10.49, compiled into the Apple builds' shared translator for its sentence splitter (#1751): BSD-3-Clause, whose exception waives the notice requirement for binary distributions of PCRE2 in other software."
+  }
 }

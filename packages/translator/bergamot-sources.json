@@ -1,0 +1,69 @@
+{
+  "comment": [
+    "The C++ sources the translator builds (#1751): Mozilla's Bergamot translator from",
+    "mozilla/translations (inference/), the submodules it needs and PCRE2 for its sentence",
+    "splitter. scripts/fetch-bergamot-sources.py downloads each archive, checks its SHA-256",
+    "and unpacks it at `path` under build/bergamot/source; packages/translator/build.rs",
+    "compiles from there. Commits are the submodule commits of mozilla/translations at the",
+    "pinned commit. bergamot-notices.json lists the components the library compiles",
+    "in, with their licenses and license texts."
+  ],
+  "components": [
+    {
+      "name": "translations",
+      "url": "https://github.com/mozilla/translations/archive/69c16b73f5e907466799d79e14b8df2241479c41.tar.gz",
+      "sha256": "240e58bba59afc4bd058c644661482b2737b0673d6f236f4ef1b7dafa37b4820",
+      "path": "translations",
+      "only": [
+        "inference/",
+        "LICENSE"
+      ]
+    },
+    {
+      "name": "ssplit-cpp",
+      "url": "https://github.com/browsermt/ssplit-cpp/archive/a311f9865ade34db1e8e080e6cc146f55dafb067.tar.gz",
+      "sha256": "937ded1229ee69f340772056a4ff6daaede5b899f12c4c7b091c40f430c56fd8",
+      "path": "translations/inference/3rd_party/ssplit-cpp"
+    },
+    {
+      "name": "sentencepiece",
+      "url": "https://github.com/browsermt/sentencepiece/archive/ae41b7740d7006596bb9257e83340b2620db9d00.tar.gz",
+      "sha256": "4d2148ae7e240cd113586004d2cf0102f7ab1bae363b91b2934ee83c5ae3dbbe",
+      "path": "translations/inference/marian-fork/src/3rd_party/sentencepiece",
+      "only": [
+        "src/",
+        "third_party/",
+        "LICENSE"
+      ]
+    },
+    {
+      "name": "intgemm",
+      "url": "https://github.com/kpu/intgemm/archive/f7401513da71758dacce52fed1c7855549abee59.tar.gz",
+      "sha256": "8e827c445dbb1b117a9667616bac23b3c945e626da0a3466786cfd058ed2f41d",
+      "path": "translations/inference/marian-fork/src/3rd_party/intgemm"
+    },
+    {
+      "name": "ruy",
+      "url": "https://github.com/google/ruy/archive/2d950b3bfa7ebfbe7a97ecb44b1cc4da5ac1d6f0.tar.gz",
+      "sha256": "6593ec4323ae69e542bde97711d5680069cb802301512063289b1103c5374244",
+      "path": "translations/inference/marian-fork/src/3rd_party/ruy"
+    },
+    {
+      "name": "simd_utils",
+      "url": "https://github.com/browsermt/simd_utils/archive/d0793d86aea9036a5bc77b9ca7791dff024168ca.tar.gz",
+      "sha256": "829325e164ee2be5dffed51ccf8cc4b776edbb4269d174e79f6708fd89fca59f",
+      "path": "translations/inference/marian-fork/src/3rd_party/simd_utils"
+    },
+    {
+      "name": "pcre2",
+      "url": "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.49/pcre2-10.49.tar.bz2",
+      "sha256": "53c156e1ba416a20da8e65395daa132da0d80e76910424caca3fcdae7831d384",
+      "path": "pcre2",
+      "only": [
+        "src/",
+        "LICENCE.md",
+        "COPYING"
+      ]
+    }
+  ]
+}

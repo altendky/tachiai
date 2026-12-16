@@ -4,6 +4,8 @@ set -euo pipefail
 task_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$task_root"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$task_root/build/core/target}"
+# The shared translator's C++ sources (#1751), which the workspace builds.
+uv run --no-project scripts/fetch-bergamot-sources.py
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 # The workspace enables the core's binding features; also test it as a plain

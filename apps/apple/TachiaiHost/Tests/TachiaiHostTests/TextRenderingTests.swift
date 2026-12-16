@@ -14,6 +14,7 @@ final class TextRenderingTests: XCTestCase {
         func time(_ epochMs: Int64) -> String { "{time:\(epochMs)}" }
         func timeWithSeconds(_ epochMs: Int64) -> String { "{timeSeconds:\(epochMs)}" }
         func weekday(_ epochMs: Int64) -> String { "{weekday:\(epochMs)}" }
+        func date(_ epochMs: Int64) -> String { "{date:\(epochMs)}" }
         func dateTime(_ epochMs: Int64) -> String { "{dateTime:\(epochMs)}" }
         func sameDay(_ epochMs: Int64, _ nowEpochMs: Int64) -> Bool {
             epochMs / Self.dayMs == nowEpochMs / Self.dayMs
@@ -45,11 +46,13 @@ final class TextRenderingTests: XCTestCase {
         XCTAssertEqual(plain(american.time(saturday)), "9:30 PM")
         XCTAssertEqual(plain(american.timeWithSeconds(saturday)), "9:30:15 PM")
         XCTAssertEqual(american.weekday(saturday), "Sat")
+        XCTAssertEqual(american.date(saturday), "Dec 5")
         let dateTime = plain(american.dateTime(saturday))
         XCTAssertTrue(dateTime.hasPrefix("Dec 5, 2026") && dateTime.hasSuffix("9:30:15 PM"), dateTime)
 
         let german = LocalTextFormats(zone: TimeZone(identifier: "Europe/Berlin")!, locale: Locale(identifier: "de_DE"))
         XCTAssertEqual(german.time(saturday), "03:30")
+        XCTAssertEqual(german.date(saturday), "6. Dez.")
     }
 
     func testTheLocalDayIsTheZones() {

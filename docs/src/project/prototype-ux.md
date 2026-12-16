@@ -2518,9 +2518,11 @@ is also its accessibility text, changes.
   length, in the device's zone and 12/24-hour setting:
   - "Specific broadcast · Availability unknown · 9:00 PM–10:00 PM · 1h" for
     a broadcast starting today, whether it has aired or is still to come;
-  - "Specific broadcast · Availability unknown · Tue 9:00 PM–10:00 PM · 1h"
-    for one starting on another day, with its short weekday, as the waiting
-    pane names another day;
+  - "Specific broadcast · Availability unknown · Tue Dec 8 9:00 PM–10:00 PM ·
+    1h" for one starting on another day, with its short weekday and its month
+    and day in the device's locale order. The timetable runs from a week back
+    to a week ahead, so the date tells last week's or next week's day from
+    today's weekday (user decision, 2026-12-15);
   - "Specific broadcast · Availability unknown · Scheduled now · 6:00 AM–9:00
     AM · 3h" from its start until just before its end, the waiting pane's
     "Scheduled now" and the channel's now/next rule.

@@ -4,7 +4,7 @@
 //! `StreamManagementController.kt` and
 //! `A/feature/presentation/CollectionEpisodes.kt`).
 
-use super::{Text, TextPart, time_or_weekday_time};
+use super::{Text, TextPart, time_or_dated_time};
 use crate::{StreamAvailability, catalog_duration, export};
 
 /// Whether a catalog list can be read with the provider's current access.
@@ -145,8 +145,9 @@ pub struct CatalogEntryDetails {
 /// and time, a broadcast's times and a listed length, each when known.
 ///
 /// A broadcast's times read "9:00 PM–10:00 PM" when it starts on the local
-/// day of `now_epoch_ms`, otherwise "Tue 9:00 PM–10:00 PM" (the waiting
-/// pane's rule), after "Scheduled now · " while `now_epoch_ms` is within
+/// day of `now_epoch_ms`, otherwise "Tue Dec 8 9:00 PM–10:00 PM": the
+/// date tells a day a week away from today's weekday (#1754). They follow
+/// "Scheduled now · " while `now_epoch_ms` is within
 /// them (the waiting pane's "Scheduled now" and the channel's airing rule:
 /// from its start until before its end).
 #[export]
@@ -189,7 +190,7 @@ pub fn catalog_entry_details_text(details: CatalogEntryDetails) -> Text {
             } else {
                 text
             }
-            .hole(time_or_weekday_time(start, now))
+            .hole(time_or_dated_time(start, now))
             .push("–")
             .hole(TextPart::Time { epoch_ms: end })
         }
@@ -238,6 +239,10 @@ mod tests {
             same_day: vec![TextDayPart::Time { epoch_ms }],
             other_day: vec![
                 TextDayPart::Weekday { epoch_ms },
+                TextDayPart::Literal {
+                    text: " ".to_owned(),
+                },
+                TextDayPart::Date { epoch_ms },
                 TextDayPart::Literal {
                     text: " ".to_owned(),
                 },

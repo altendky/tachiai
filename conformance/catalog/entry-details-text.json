@@ -408,6 +408,14 @@
                 "text": " "
               },
               {
+                "kind": "date",
+                "epochMs": 1797314400000
+              },
+              {
+                "kind": "literal",
+                "text": " "
+              },
+              {
                 "kind": "time",
                 "epochMs": 1797314400000
               }
@@ -463,6 +471,14 @@
             "otherDay": [
               {
                 "kind": "weekday",
+                "epochMs": 1797332400000
+              },
+              {
+                "kind": "literal",
+                "text": " "
+              },
+              {
+                "kind": "date",
                 "epochMs": 1797332400000
               },
               {
@@ -532,6 +548,14 @@
                 "text": " "
               },
               {
+                "kind": "date",
+                "epochMs": 1797368400000
+              },
+              {
+                "kind": "literal",
+                "text": " "
+              },
+              {
                 "kind": "time",
                 "epochMs": 1797368400000
               }
@@ -587,6 +611,14 @@
             "otherDay": [
               {
                 "kind": "weekday",
+                "epochMs": 1797454800000
+              },
+              {
+                "kind": "literal",
+                "text": " "
+              },
+              {
+                "kind": "date",
                 "epochMs": 1797454800000
               },
               {
@@ -656,6 +688,14 @@
                 "text": " "
               },
               {
+                "kind": "date",
+                "epochMs": 1797336000000
+              },
+              {
+                "kind": "literal",
+                "text": " "
+              },
+              {
                 "kind": "time",
                 "epochMs": 1797336000000
               }
@@ -707,6 +747,14 @@
             "otherDay": [
               {
                 "kind": "weekday",
+                "epochMs": 1797332400000
+              },
+              {
+                "kind": "literal",
+                "text": " "
+              },
+              {
+                "kind": "date",
                 "epochMs": 1797332400000
               },
               {

@@ -176,7 +176,7 @@ final class AbemaListingsTests: XCTestCase {
     /// A channel's programs show their times against the device's clock
     /// (#1754): the one on air now is marked, and today's show no weekday.
     /// ABEMA's timetable starts seven Tokyo days back, so the same hour a
-    /// week ago is listed too, with its weekday and unmarked.
+    /// week ago is listed too, unmarked and with its weekday and date.
     func testAChannelsProgramsShowTheirTimesAgainstTheClock() async {
         // ABEMA's times are epoch seconds; the fake clock's wall time is
         // 1,800,000,000,000 ms.
@@ -205,7 +205,9 @@ final class AbemaListingsTests: XCTestCase {
             rows, [expected(week - 1800, week + 1800), expected(now - 1800, now + 1800), expected(now + 1800, now + 3600)])
         let formats = LocalTextFormats()
         XCTAssertFalse(rows[0].contains("Scheduled now"), rows[0])
-        XCTAssertTrue(rows[0].contains(" · \(formats.weekday((week - 1800) * 1000)) \(formats.time((week - 1800) * 1000))–"), rows[0])
+        let weekStart = (week - 1800) * 1000
+        XCTAssertTrue(
+            rows[0].contains(" · \(formats.weekday(weekStart)) \(formats.date(weekStart)) \(formats.time(weekStart))–"), rows[0])
         XCTAssertTrue(rows[1].contains(" · Scheduled now · "), rows[1])
         XCTAssertFalse(rows[2].contains("Scheduled now"), rows[2])
         XCTAssertTrue(rows[2].contains(" · \(formats.time((now + 1800) * 1000))–"), rows[2])

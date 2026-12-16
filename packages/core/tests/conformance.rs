@@ -466,6 +466,14 @@ functions! {
     jsa_names_needed(lists, divisions);
     jsa_names_list(divisions, lists, profiles);
     sumo_names_recent(lists);
+    // Checking for a new JSA names list while the app runs (#1752).
+    jsa_names_update_limits();
+    jsa_names_check_delay_ms(check, now_epoch_ms);
+    jsa_names_check_record(check, now_epoch_ms, completed);
+    jsa_names_profiles_wanted(lists, divisions);
+    jsa_names_update(lists, divisions, profiles);
+    jsa_names_store_encode(store);
+    jsa_names_store_decode(text);
     // Translating provider text (#1383).
     translation_source_languages();
     translation_source_language_valid(tag);

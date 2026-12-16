@@ -293,6 +293,7 @@ import net.fstab.tachiai.presentation.endedFeedFailure
 import net.fstab.tachiai.presentation.FeedWaitingState
 import net.fstab.tachiai.presentation.FeedAiringLookup
 import net.fstab.tachiai.presentation.FrameTextAiringLookup
+import net.fstab.tachiai.presentation.JsaNamesUpdates
 import net.fstab.tachiai.presentation.FeedWaitingKind
 import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.twitch.PrototypeTwitchSession
@@ -3366,6 +3367,8 @@ open class PrototypeActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume(); resumed.set(true)
+        // The JSA names list is checked about once a day while the app runs (#1752).
+        JsaNamesUpdates.resume(this)
         accountReadiness.onResume()
         episodeAccountReadiness.onResume()
         recoveryState.addObserver(recoveryObserver)
@@ -3466,6 +3469,7 @@ open class PrototypeActivity : ComponentActivity() {
         // account check's and startup scopes' ending below.
         val background = watchBackground(watchPhase(budget != null, checkingAccount, pendingAccountSelection != null))
         setPlaybackIntent(false, PlaybackHealthIntent.BACKGROUND)
+        JsaNamesUpdates.pause()
         accountReadiness.onPause()
         accountCheckRevision++; checkingAccount = false
         // A paused readiness check never answers; end the episode page's wait

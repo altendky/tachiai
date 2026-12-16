@@ -17,5 +17,5 @@ internal fun abemaScheduleSnapshot(value: AbemaScheduleProjection, expected: Abe
         CatalogEntry(AbemaSlotRequest(slot.channelId, slot.slotId).resource, slot.title, durationSeconds = slot.durationSeconds)
     }
     val times = value.slots.map { slot -> slot.startAt?.let { AbemaSlotTimes(it, checkNotNull(slot.endAt)) } }
-    return AbemaScheduleSnapshot(entries, value.truncated, expected, times.takeIf { expected.channelId != null })
+    return AbemaScheduleSnapshot(entries, value.truncated, expected, times)
 }

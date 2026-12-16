@@ -1303,7 +1303,7 @@ texts! {
 const DAY_MS: i64 = 86_400_000;
 
 /// Renders a `Text` with the vectors' fixed formats: times as tokens
-/// (`{time:N}`, `{timeSeconds:N}`, `{weekday:N}`, `{dateTime:N}`), the local day in UTC and a
+/// (`{time:N}`, `{timeSeconds:N}`, `{weekday:N}`, `{date:N}`, `{dateTime:N}`), the local day in UTC and a
 /// full stop before tenths.
 fn render(text: &Text) -> String {
     let mut rendered = String::new();
@@ -1336,6 +1336,9 @@ fn render(text: &Text) -> String {
                         }
                         TextDayPart::Weekday { epoch_ms } => {
                             rendered.push_str(&format!("{{weekday:{epoch_ms}}}"))
+                        }
+                        TextDayPart::Date { epoch_ms } => {
+                            rendered.push_str(&format!("{{date:{epoch_ms}}}"))
                         }
                     }
                 }

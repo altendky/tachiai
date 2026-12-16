@@ -108,7 +108,7 @@ extension StreamList {
                     key: CatalogResourceKey(
                         provider: provider, kind: stream.resource.kind, identity: stream.resource.identity, intent: intent),
                     title: stream.title, availability: StreamAvailability(stream.availability),
-                    scheduledStartMs: stream.scheduledStartMs, durationSeconds: stream.durationSeconds),
+                    scheduledStartMs: stream.scheduledStartMs, durationSeconds: stream.durationSeconds, broadcastTimes: nil),
                 replayLengthSeconds: stream.replayLengthSeconds)
         }
     }

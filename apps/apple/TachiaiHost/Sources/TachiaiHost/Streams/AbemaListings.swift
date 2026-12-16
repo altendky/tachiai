@@ -114,7 +114,9 @@ actor AbemaListings: StreamCatalog {
             let read = try await guests.read(AbemaMetadataScope(.fetchSchedule)) { run in
                 try await run.get(.timetable) { try abemaTimetable(bodyText: $0, channelId: channel) }
             }
-            slots = read.slots.map { Self.slot($0.channelId, $0.slotId, title: $0.title, seconds: $0.durationSeconds) }
+            slots = read.slots.map {
+                Self.slot($0.channelId, $0.slotId, title: $0.title, seconds: $0.durationSeconds, startAt: $0.startAt, endAt: $0.endAt)
+            }
             from = 0
         }
         guard let page = abemaSchedulePage(offset: from, total: Int32(slots.count)) else { throw CatalogRefusal(failure: .temporary) }
@@ -285,18 +287,29 @@ actor AbemaListings: StreamCatalog {
 
     // MARK: Entries
 
-    private static func entry(_ key: CatalogResourceKey, title: String, seconds: Int64? = nil) -> FindStreamsEntry {
-        FindStreamsEntry(key: key, title: title, availability: .unknown, scheduledStartMs: nil, durationSeconds: seconds)
+    private static func entry(
+        _ key: CatalogResourceKey, title: String, seconds: Int64? = nil, times: CatalogBroadcastTimes? = nil
+    ) -> FindStreamsEntry {
+        FindStreamsEntry(
+            key: key, title: title, availability: .unknown, scheduledStartMs: nil, durationSeconds: seconds, broadcastTimes: times)
     }
 
     private static func entry(
-        _ kind: String, _ identity: String, _ intent: CatalogEntryIntent, title: String, seconds: Int64? = nil
+        _ kind: String, _ identity: String, _ intent: CatalogEntryIntent, title: String, seconds: Int64? = nil,
+        times: CatalogBroadcastTimes? = nil
     ) -> FindStreamsEntry {
-        entry(CatalogResourceKey(provider: "abema", kind: kind, identity: identity, intent: intent.key), title: title, seconds: seconds)
+        entry(
+            CatalogResourceKey(provider: "abema", kind: kind, identity: identity, intent: intent.key), title: title, seconds: seconds,
+            times: times)
     }
 
-    private static func slot(_ channel: String, _ slot: String, title: String, seconds: Int64?) -> FindStreamsEntry {
-        entry("slot", "\(channel)/\(slot)", .broadcast, title: title, seconds: seconds)
+    /// A broadcast, with its schedule's times (epoch seconds) when they are
+    /// known (#1754).
+    private static func slot(
+        _ channel: String, _ slot: String, title: String, seconds: Int64?, startAt: Int64? = nil, endAt: Int64? = nil
+    ) -> FindStreamsEntry {
+        let times = startAt.flatMap { start in endAt.map { CatalogBroadcastTimes(startEpochMs: start * 1000, endEpochMs: $0 * 1000) } }
+        return entry("slot", "\(channel)/\(slot)", .broadcast, title: title, seconds: seconds, times: times)
     }
 
     private static func entry(_ channel: AbemaChannel) -> FindStreamsEntry {

@@ -119,7 +119,8 @@ final class ViewerQualityTests: XCTestCase {
         let added = try await streams.write(
             .add(
                 entry: FindStreamsEntry(
-                    key: chosen.feed.resource, title: "One", availability: .available, scheduledStartMs: nil, durationSeconds: nil)))
+                    key: chosen.feed.resource, title: "One", availability: .available, scheduledStartMs: nil, durationSeconds: nil,
+                    broadcastTimes: nil)))
         let stream = ChosenStream(
             instance: instance, provider: chosen.provider, title: "One", feed: chosen.feed, id: added.streams[0].id)
         let sound = QualityTrack(

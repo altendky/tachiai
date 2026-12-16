@@ -128,7 +128,8 @@ private fun pageFailureExplanation(page: CatalogPageFailure, failure: CatalogRes
 private fun metadataRefreshExplanation(access: CatalogAccess?): String? = catalogMetadataRefreshText(access?.core())?.render()
 private fun entryDetails(entry: CatalogEntry, actionLabel: String? = null): String =
     catalogEntryDetailsText(CatalogEntryDetails(CatalogEntryIntent.valueOf(entry.resource.intent.name), actionLabel,
-        StreamAvailability.valueOf(entry.availability.name), entry.scheduledStartEpochMs, entry.durationSeconds)).render()
+        StreamAvailability.valueOf(entry.availability.name), entry.scheduledStartEpochMs, entry.durationSeconds,
+        entry.broadcastTimes, System.currentTimeMillis())).render()
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

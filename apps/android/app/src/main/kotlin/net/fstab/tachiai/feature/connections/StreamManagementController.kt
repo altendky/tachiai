@@ -104,9 +104,9 @@ internal object StreamManagementWrites {
 // The session's records and the controller's, both ways (#1555).
 private fun CatalogResourceKey.resource() = CatalogResource(ProviderId(provider), kind, identity, CatalogIntent.valueOf(intent))
 internal fun CatalogEntry.core() = FindStreamsEntry(resource.coreKey(), title, StreamAvailability.valueOf(availability.name),
-    scheduledStartEpochMs, durationSeconds)
+    scheduledStartEpochMs, durationSeconds, broadcastTimes)
 private fun FindStreamsEntry.android() = CatalogEntry(key.resource(), title, CatalogAvailability.valueOf(availability.name),
-    scheduledStartMs, durationSeconds)
+    scheduledStartMs, durationSeconds, broadcastTimes)
 private fun ConfiguredSource.core() = FindStreamsStream(id, instanceId, entry.core(), replayLengthSeconds)
 private fun CatalogQuery.core() = FindStreamsQuery(collectionId, search, parent?.coreKey(), newest, group)
 private fun FindStreamsQuery.android() = CatalogQuery(collection, search, null, parent?.resource(), newest, group)

@@ -49,10 +49,16 @@ pub enum AbemaSourceRefusal {
     /// The channel is DRM-protected or states its protection oddly
     /// (`CHANNEL_DRM_REFUSED`).
     ChannelDrm,
-    /// The content is not free to this viewer, is paid, paused, region
-    /// restricted or outside its window (Android's `REPLAY_*` and `SLOT_*`
-    /// refusals).
+    /// The content is paid, paused, region restricted or otherwise
+    /// restricted (Android's other `REPLAY_*` refusals and
+    /// `SLOT_RESTRICTIONS`).
     Ineligible,
+    /// The content is not free to this viewer (Android's `SLOT_FREE` and
+    /// `REPLAY_FREE`, #1753).
+    NotFree,
+    /// The content's viewing window has closed (Android's `SLOT_WINDOW` and
+    /// `REPLAY_WINDOW`, #1753).
+    WindowClosed,
 }
 
 impl From<AbemaResponseError> for AbemaSourceRefusal {
@@ -66,6 +72,8 @@ impl From<AbemaResponseError> for AbemaSourceRefusal {
 
 const INVALID: AbemaSourceRefusal = AbemaSourceRefusal::InvalidResponse;
 const INELIGIBLE: AbemaSourceRefusal = AbemaSourceRefusal::Ineligible;
+const NOT_FREE: AbemaSourceRefusal = AbemaSourceRefusal::NotFree;
+const WINDOW_CLOSED: AbemaSourceRefusal = AbemaSourceRefusal::WindowClosed;
 
 /// One refusal as both readers name it: the web's coarse category and
 /// Android's bootstrap phase (`abema_bootstrap_*`).
@@ -492,9 +500,11 @@ fn authority_ids(value: Option<&Strict>) -> Option<Vec<&str>> {
 /// - The plan's playlists are the slot's own (`playback`, or
 ///   `chasePlayback` for Chase): their DASH playlist names the slot.
 ///
-/// Refusals by these rules are [`AbemaSourceRefusal::Ineligible`]; another
-/// slot's answer, bad times or an unusable playlist are
-/// [`AbemaSourceRefusal::InvalidResponse`].
+/// Refusals by these rules are [`AbemaSourceRefusal::NotFree`] (no
+/// catch-up or Chase for this viewer), [`AbemaSourceRefusal::WindowClosed`]
+/// (its window or Chase authority) or otherwise
+/// [`AbemaSourceRefusal::Ineligible`]; another slot's answer, bad times or an
+/// unusable playlist are [`AbemaSourceRefusal::InvalidResponse`].
 #[export]
 pub fn abema_slot_plan(
     body_text: String,
@@ -579,9 +589,9 @@ pub(super) fn slot_plan<'a>(
     {
         return Err(malformed);
     }
-    let free_refused = refused(INELIGIBLE, Bootstrap::SlotFree);
+    let free_refused = refused(NOT_FREE, Bootstrap::SlotFree);
     let restricted = refused(INELIGIBLE, Bootstrap::SlotRestrictions);
-    let window_refused = refused(INELIGIBLE, Bootstrap::SlotWindow);
+    let window_refused = refused(WINDOW_CLOSED, Bootstrap::SlotWindow);
     let seconds = |value: Option<&Strict>| {
         reply::safe_integer(value).filter(|seconds| (1..MAX_SECONDS).contains(seconds))
     };
@@ -736,8 +746,10 @@ fn empty_strings(value: &Strict, fields: &[&str], extras: &[&str]) -> bool {
 /// Its `playback.arin` is 1 to 256 of `[A-Za-z0-9_:.~-]`, not `.` or `..`.
 ///
 /// Times are epoch seconds. Refusals by these rules are
-/// [`AbemaSourceRefusal::Ineligible`]; a malformed answer or `arin` is
-/// [`AbemaSourceRefusal::InvalidResponse`].
+/// [`AbemaSourceRefusal::NotFree`] (not this program, not labelled free, or
+/// its DRM status), [`AbemaSourceRefusal::WindowClosed`] (its free window or
+/// end) or otherwise [`AbemaSourceRefusal::Ineligible`]; a malformed answer
+/// or `arin` is [`AbemaSourceRefusal::InvalidResponse`].
 #[export]
 pub fn abema_replay_eligibility(
     body_text: String,
@@ -758,7 +770,14 @@ pub(super) fn replay_eligibility(
     configured: bool,
     now_ms: i64,
 ) -> Result<AbemaReplayEligibility, Refused> {
-    let phase = |bootstrap: AbemaBootstrapReadError| refused(INELIGIBLE, bootstrap);
+    let phase = |bootstrap: AbemaBootstrapReadError| {
+        let coarse = match bootstrap {
+            Bootstrap::ReplayFree => NOT_FREE,
+            Bootstrap::ReplayWindow => WINDOW_CLOSED,
+            _ => INELIGIBLE,
+        };
+        refused(coarse, bootstrap)
+    };
     if !program.is_object() || !valid_id(episode_id, 128) {
         return Err(refused(INVALID, Bootstrap::ReplayFree));
     }

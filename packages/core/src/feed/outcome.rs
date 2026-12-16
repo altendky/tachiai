@@ -163,13 +163,21 @@ pub enum AbemaPreparationRefusal {
     /// The core's refusals of a provider answer (the browser's guest):
     /// ABEMA is not opening the channel for viewing
     /// ([`crate::AbemaSourceRefusal::ChannelClosed`]), the channel is
-    /// DRM-protected (`ChannelDrm`), or the content is not free to this
-    /// viewer (`Ineligible`).
+    /// DRM-protected (`ChannelDrm`), or the content is otherwise restricted
+    /// (`Ineligible`).
     ChannelClosed,
     ChannelDrm,
     Ineligible,
     /// The broadcast slot has not started (the core's slot plan).
     NotStarted,
+    /// The content is not free to this viewer
+    /// ([`crate::AbemaSourceRefusal::NotFree`], #1753).
+    NotFree,
+    /// The content's viewing window has closed
+    /// ([`crate::AbemaSourceRefusal::WindowClosed`]).
+    WindowClosed,
+    /// The core refused ABEMA's region page ([`crate::abema_region`]).
+    RegionRefused,
 }
 
 /// What ended an ABEMA feed's provider preparation: Android's cached helper
@@ -193,12 +201,17 @@ pub struct AbemaBootstrapFailureInput {
 /// An ABEMA feed's failure from its preparation's evidence, in order: its
 /// time ran out, it was cancelled, its last setup request failed or was
 /// refused (with that status), then the provider's refusal (a slot not
-/// started waits for its start; a channel ABEMA isn't opening waits too;
-/// content not free to this viewer, or a source the viewer can't use, is
-/// unsupported media; a licence phase failed its licence). `None` when the
-/// evidence names no reason: the host keeps its own fallback (Android's
-/// `CachedPrototypeAbemaSession`, the browser's guest). A refused DRM
-/// channel is the preparation failure Android's fallback gives it.
+/// started waits for its start; a channel ABEMA isn't opening waits too; a
+/// licence phase failed its licence; a source the viewer can't use is
+/// unsupported media). ABEMA's refusals of a broadcast or replay say why
+/// (#1753): content not free to this viewer (`SLOT_FREE`, `REPLAY_FREE`),
+/// its viewing window closed (`SLOT_WINDOW`, `REPLAY_WINDOW`), a refused
+/// region page (`SLOT_REGION_PAGE`, `CHANNEL_REGION_PAGE`), and ABEMA's
+/// other restrictions (`SLOT_RESTRICTIONS` and the other `REPLAY_*`
+/// phases). `None` when the evidence names no reason: the host keeps its own
+/// fallback (Android's `CachedPrototypeAbemaSession`, the browser's guest).
+/// A refused DRM channel is the preparation failure Android's fallback gives
+/// it.
 #[export]
 pub fn abema_bootstrap_feed_failure(input: AbemaBootstrapFailureInput) -> Option<FeedFailure> {
     use FeedFailureReason as R;
@@ -231,6 +244,19 @@ pub fn abema_bootstrap_feed_failure(input: AbemaBootstrapFailureInput) -> Option
             "SLOT_NOT_STARTED" => return Some(not_started()),
             "CHANNEL_UNAVAILABLE" => R::ChannelNotOpen,
             "SOURCE_SESSION_REQUIRED" | "SOURCE_MODE_UNSUPPORTED" => R::UnsupportedMedia,
+            "SLOT_FREE" | "REPLAY_FREE" => R::AbemaNotFree,
+            "SLOT_WINDOW" | "REPLAY_WINDOW" => R::AbemaWindowEnded,
+            "SLOT_REGION_PAGE" | "CHANNEL_REGION_PAGE" => R::AbemaRegionRefused,
+            "SLOT_RESTRICTIONS"
+            | "REPLAY_RENTAL"
+            | "REPLAY_PRECEDENCE"
+            | "REPLAY_DEVICE"
+            | "REPLAY_TRIAL"
+            | "REPLAY_PARTNER"
+            | "REPLAY_EXTERNAL_CONTENT"
+            | "REPLAY_EXTERNAL_PROVIDER"
+            | "REPLAY_AUTHORITIES"
+            | "REPLAY_TERMS" => R::AbemaRestricted,
             phase if phase.starts_with("REPLAY_") || phase.starts_with("SLOT_") => {
                 R::UnsupportedMedia
             }
@@ -238,7 +264,10 @@ pub fn abema_bootstrap_feed_failure(input: AbemaBootstrapFailureInput) -> Option
             _ => return None,
         },
         AbemaPreparationRefusal::ChannelClosed => R::ChannelNotOpen,
-        AbemaPreparationRefusal::Ineligible => R::UnsupportedMedia,
+        AbemaPreparationRefusal::Ineligible => R::AbemaRestricted,
+        AbemaPreparationRefusal::NotFree => R::AbemaNotFree,
+        AbemaPreparationRefusal::WindowClosed => R::AbemaWindowEnded,
+        AbemaPreparationRefusal::RegionRefused => R::AbemaRegionRefused,
         AbemaPreparationRefusal::ChannelDrm => R::PreparationFailed,
     };
     Some(FeedFailure::new(reason))
@@ -412,5 +441,59 @@ pub fn shaka_player_failure(
     ShakaPlayerFailure {
         event: ProviderMediaEvent::PlayerFailed,
         category,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{AbemaBootstrapReadError as E, abema_bootstrap_phase_refusal};
+    use FeedFailureReason as R;
+
+    /// The reason a host shows after the page reports a bootstrap read's
+    /// refusal in its own phase, as Android and the iPhone read it.
+    fn reported(error: E) -> Option<FeedFailureReason> {
+        let refused = abema_bootstrap_phase_refusal(error, false);
+        let input = abema_helper_failure_input(refused.phase?, 0, refused.failure, None);
+        abema_bootstrap_feed_failure(input).map(|failure| failure.reason)
+    }
+
+    #[test]
+    fn abema_refusals_of_a_broadcast_or_replay_say_why() {
+        for (error, reason) in [
+            (E::SlotFree, R::AbemaNotFree),
+            (E::ReplayFree, R::AbemaNotFree),
+            (E::SlotWindow, R::AbemaWindowEnded),
+            (E::ReplayWindow, R::AbemaWindowEnded),
+            (E::SlotRestrictions, R::AbemaRestricted),
+            (E::ReplayRental, R::AbemaRestricted),
+            (E::ReplayPrecedence, R::AbemaRestricted),
+            (E::ReplayDevice, R::AbemaRestricted),
+            (E::ReplayTrial, R::AbemaRestricted),
+            (E::ReplayPartner, R::AbemaRestricted),
+            (E::ReplayExternalContent, R::AbemaRestricted),
+            (E::ReplayExternalProvider, R::AbemaRestricted),
+            (E::ReplayAuthorities, R::AbemaRestricted),
+            (E::ReplayTerms, R::AbemaRestricted),
+        ] {
+            assert_eq!(reported(error), Some(reason), "{error:?}");
+        }
+    }
+
+    #[test]
+    fn a_refused_region_page_is_a_region_refusal_unless_a_request_failed() {
+        for phase in ["SLOT_REGION_PAGE", "CHANNEL_REGION_PAGE"] {
+            for failure in ["UNKNOWN", "RESPONSE_VALIDATION_REFUSED"] {
+                let input = abema_helper_failure_input(phase.into(), 0, failure.into(), None);
+                let reason = abema_bootstrap_feed_failure(input).map(|failure| failure.reason);
+                assert_eq!(reason, Some(R::AbemaRegionRefused), "{phase} {failure}");
+            }
+            let input = abema_helper_failure_input(phase.into(), 403, "UNKNOWN".into(), None);
+            let failure = abema_bootstrap_feed_failure(input).expect("a refused request");
+            assert_eq!(
+                (failure.reason, failure.http_status),
+                (R::HttpRejected, Some(403))
+            );
+        }
     }
 }

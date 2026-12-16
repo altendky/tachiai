@@ -27,11 +27,13 @@ const refuse = (core?: AbemaAppRefusalCore, refusal?: AbemaPreparationRefusal, s
   throw new AbemaAppLiveRefusal(refusal, startMs, core);
 };
 // The core's refusal of an answer, as the provider's refusal: a channel ABEMA
-// isn't opening (#632), a DRM channel (Android's CHANNEL_DRM_REFUSED) or
-// content not free to this viewer (Android's REPLAY_* and SLOT_* refusals).
+// isn't opening (#632), a DRM channel (Android's CHANNEL_DRM_REFUSED), content
+// not free to this viewer, past its window or otherwise restricted (Android's
+// REPLAY_* and SLOT_* refusals, #1753).
 export const abemaAppRefusedBy = (core: AbemaAppRefusalCore, error: unknown): never => {
   const kind = (error as { detail?: { kind?: unknown } } | null)?.detail?.kind;
-  return refuse(core, kind === 'channelClosed' || kind === 'channelDrm' || kind === 'ineligible' ? { kind } : undefined);
+  return refuse(core, kind === 'channelClosed' || kind === 'channelDrm' || kind === 'ineligible' || kind === 'notFree' ||
+    kind === 'windowClosed' ? { kind } : undefined);
 };
 
 export interface AbemaAppLivePlaylists { dash: string; yospace?: { dash?: string } }
@@ -48,10 +50,13 @@ export function abemaAppLiveChannel(core: AbemaProviderCore, body: string, chann
 
 // requireSlotRegion: fixed public HTML read as data, never executed. Positive
 // returned Japan/NONE-division eligibility is required; a CDN check follows
-// only when the provider's status flag asks for it.
+// only when the provider's status flag asks for it. A refused page is
+// Android's SLOT_REGION_PAGE refusal (#1753).
 export interface AbemaAppRegion { status: boolean; cdnURL: string }
 export function abemaAppRegion(core: AbemaProviderCore, text: string): AbemaAppRegion {
-  try { const region = core.abemaRegion(text); return { status: region.status, cdnURL: region.cdnUrl }; } catch { return refuse(); }
+  try { const region = core.abemaRegion(text); return { status: region.status, cdnURL: region.cdnUrl }; } catch {
+    return refuse(core, { kind: 'regionRefused' });
+  }
 }
 
 // prepareSlotSource with the viewer's capabilities: a future slot hasn't

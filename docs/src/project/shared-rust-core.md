@@ -763,6 +763,19 @@ or removed route enters automatic route recovery
 gives those outcomes. On Android the route engine detects them during
 playback and stops or moves the feeds ([below](#adapter-changes)).
 
+ABEMA's refusals of a broadcast or replay say why (#1753):
+`abema_bootstrap_feed_failure` reads the phase the page reports (Android,
+iPhone) or the core's refusal of the answer (web, desktop). `AbemaNotFree` is
+content not free to this viewer (`SLOT_FREE`, `REPLAY_FREE`; `notFree`),
+`AbemaWindowEnded` one past its viewing window (`SLOT_WINDOW`,
+`REPLAY_WINDOW`; `windowClosed`), `AbemaRegionRefused` a refused region page
+(`SLOT_REGION_PAGE`, `CHANNEL_REGION_PAGE`; the web's region page) and
+`AbemaRestricted` ABEMA's other restrictions (`SLOT_RESTRICTIONS` and the
+other `REPLAY_*` phases; `ineligible`). None offers an action, waits or starts
+automatic recovery, as unsupported media before; the journal names them
+(`ABEMA_NOT_FREE`, …). A refused request keeps its HTTP refusal, and a lapsed
+Premium (reported as `TIMER_EXPIRED`) its preparation timeout.
+
 The decisions around a failed feed are plans the host carries out (#1308),
 with Android's rules:
 
@@ -2031,10 +2044,14 @@ with their tests turned into vectors under `conformance/provider`:
   plan takes the viewer's capabilities (`continuous` broadcast playback and
   `premium`) and an account's Chase authority IDs (none for a guest): a slot
   that has not started gives its start, one airing now plays its channel, and
-  an ended one needs Free catch-up, Premium catch-up or Chase play;
-  everything else is `ineligible`. Replay eligibility needs a free,
-  unrented, unpartnered program and, for a configured episode, its 1 to 64
-  advertising terms; the fixed diagnostic sample needs its own end instead.
+  an ended one needs Free catch-up, Premium catch-up or Chase play. A slot
+  without them is `notFree`, one past its window (or without a held Chase
+  authority) `windowClosed`, and everything else `ineligible`. Replay
+  eligibility needs a free, unrented, unpartnered program and, for a
+  configured episode, its 1 to 64 advertising terms; the fixed diagnostic
+  sample needs its own end instead. A program not labelled free is
+  `notFree`, one past its free window `windowClosed`, and the other refusals
+  `ineligible` (#1753).
   A playlist is read in its canonical form: lowercase `https://` on the CDN
   family without port or user information, a plain `.mpd` path (a channel's
   under `/channel/{id}/`, a slot's naming the slot); a channel's may end in

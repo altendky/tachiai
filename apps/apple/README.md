@@ -395,6 +395,10 @@ The login is saved under `~/.config/PlumeImpactor/`, so later builds install
 without it until Apple's session expires. A free Apple ID's install expires
 after 7 days; re-signing a newer build starts another 7.
 
+To get this build for a branch without running all of CI, run the on-demand
+Build workflow with `-f targets=iphone`; it uploads the same artifact. See
+[builds for checking on a device](../../docs/src/project/on-demand-builds.md).
+
 ### Screenshots and launching (#1551)
 
 On iOS 17 and later, developer services such as screenshots go through a

@@ -555,10 +555,13 @@ const FRAME_HEADER_MAX: usize = 18;
 /// One file's download, checked as it arrives: the compressed bytes go in,
 /// the decompressed bytes come out for the host to write, and the last call
 /// compares both sizes and SHA-256 with the record.
+///
+/// A clone (which a binding may make to hand the handle over by value)
+/// continues the same download: the decoder cannot be copied.
 #[export(opaque)]
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct TranslationModelDownload {
-    state: Mutex<Download>,
+    state: Arc<Mutex<Download>>,
 }
 
 struct Download {
@@ -672,7 +675,7 @@ impl Download {
 #[export]
 pub fn translation_model_download_new(file: TranslationModelFile) -> Arc<TranslationModelDownload> {
     Arc::new(TranslationModelDownload {
-        state: Mutex::new(Download {
+        state: Arc::new(Mutex::new(Download {
             file,
             decoder: ruzstd::decoding::FrameDecoder::new(),
             started: false,
@@ -682,7 +685,7 @@ pub fn translation_model_download_new(file: TranslationModelFile) -> Arc<Transla
             compressed: Sha256::new(),
             decompressed: Sha256::new(),
             done: false,
-        }),
+        })),
     })
 }
 

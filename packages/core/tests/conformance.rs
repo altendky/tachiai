@@ -125,7 +125,7 @@ fn opaque_call(
         "live_cache_index_new" => {
             live_cache_index_new(call.arg("max_bytes")?, call.arg("record_margin_ms")?)
         }
-        "glossary_new" => glossary_new(call.arg("entries")?),
+        "glossary_new" => glossary_new(call.arg("entries")?, call.arg("words")?),
         other => return Err(format!("`{other}` returns no handle")),
     };
     call.finish()?;
@@ -437,8 +437,10 @@ functions! {
     frame_text_names_pair(state, blocks, romanize, frame_width, frame_height, detail_possible, detail_reads);
     // The glossary of fixed English forms (#1752).
     glossary_mismatches(#[opaque] glossary);
+    glossary_applies(#[opaque] glossary, names);
     glossary_merge(newer, older);
     sumo_terms_glossary();
+    sumo_glossary_words();
     frame_text_glossary(#[opaque] glossary, held, romanize);
     // Translating provider text (#1383).
     translation_source_languages();

@@ -9,6 +9,11 @@
 //! does not, the official form is used and the entry is reported as a
 //! mismatch. The glossary knows nothing about where its entries come from.
 //!
+//! A glossary carries its own activation words and applies to a stream only
+//! when one of the stream's names (its title or channel) contains one of them
+//! (user decision 2026-12-16: the sumo glossary applies only on sumo
+//! programmes; other programmes are translated as before).
+//!
 //! Recognized text passes through here in memory only, never logged, stored
 //! or sent.
 
@@ -55,11 +60,27 @@ pub struct Glossary {
     /// By first character: (source, English form), longest source first.
     terms: BTreeMap<char, Vec<(String, String)>>,
     mismatches: Vec<GlossaryMismatch>,
+    /// Activation words, folded; empty applies to every stream.
+    words: Vec<String>,
 }
 
 /// An entry's source as it is matched: without surrounding white space.
 fn source_key(source: &str) -> &str {
     source.trim_matches(kotlin_space)
+}
+
+/// Lower case, with full-width ASCII as ASCII, to match activation words.
+fn folded_name(text: &str) -> String {
+    text.chars()
+        .map(|character| match character {
+            '\u{FF01}'..='\u{FF5E}' => {
+                char::from_u32(u32::from(character) - 0xFEE0).unwrap_or(character)
+            }
+            '\u{3000}' => ' ',
+            other => other,
+        })
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// Lower case without macrons, to compare romaji with an official form.
@@ -77,12 +98,13 @@ fn folded(text: &str) -> String {
         .collect()
 }
 
-/// A glossary from `entries`. An earlier entry for the same source wins
+/// A glossary from `entries`, applying to streams named with one of `words`
+/// (`glossary_applies`). An earlier entry for the same source wins
 /// (`glossary_merge` puts the newer list first). An entry is skipped
 /// without a source, or without a usable English form: a kana-only reading
-/// or an official form.
+/// or an official form. Blank words are ignored.
 #[export]
-pub fn glossary_new(entries: Vec<GlossaryEntry>) -> Arc<Glossary> {
+pub fn glossary_new(entries: Vec<GlossaryEntry>, words: Vec<String>) -> Arc<Glossary> {
     let mut seen = BTreeSet::new();
     let mut terms: BTreeMap<char, Vec<(String, String)>> = BTreeMap::new();
     let mut mismatches = Vec::new();
@@ -126,7 +148,31 @@ pub fn glossary_new(entries: Vec<GlossaryEntry>) -> Arc<Glossary> {
         // Longest first; a stable sort keeps the entries' order otherwise.
         candidates.sort_by_key(|(source, _)| std::cmp::Reverse(source.len()));
     }
-    Arc::new(Glossary { terms, mismatches })
+    let words = words
+        .iter()
+        .map(|word| folded_name(word.trim_matches(kotlin_space)))
+        .filter(|word| !word.is_empty())
+        .collect();
+    Arc::new(Glossary {
+        terms,
+        mismatches,
+        words,
+    })
+}
+
+/// Whether the glossary applies to a stream with these names (its title,
+/// channel or source name): one of them contains one of the glossary's
+/// activation words, ignoring case (full-width Latin letters match as
+/// Latin). A glossary without words applies to every stream.
+#[export]
+pub fn glossary_applies(glossary: &Glossary, names: Vec<String>) -> bool {
+    glossary.words.is_empty()
+        || names.iter().map(|name| folded_name(name)).any(|name| {
+            glossary
+                .words
+                .iter()
+                .any(|word| name.contains(word.as_str()))
+        })
 }
 
 /// The entries whose romanized reading differs from their official English
@@ -259,12 +305,15 @@ mod tests {
     }
 
     fn names() -> Arc<Glossary> {
-        glossary_new(vec![
-            entry("大の里", Some("おおのさと"), Some("Onosato")),
-            entry("前頭", None, Some("maegashira")),
-            entry("場所", None, Some("basho")),
-            entry("本場所", None, Some("honbasho")),
-        ])
+        glossary_new(
+            vec![
+                entry("大の里", Some("おおのさと"), Some("Onosato")),
+                entry("前頭", None, Some("maegashira")),
+                entry("場所", None, Some("basho")),
+                entry("本場所", None, Some("honbasho")),
+            ],
+            vec!["相撲".to_owned(), "sumo".to_owned()],
+        )
     }
 
     #[test]
@@ -276,11 +325,14 @@ mod tests {
 
     #[test]
     fn the_official_form_wins_when_they_differ() {
-        let glossary = glossary_new(vec![entry(
-            "湘南乃海",
-            Some("しょうなんのうみ"),
-            Some("Shonannoumi"),
-        )]);
+        let glossary = glossary_new(
+            vec![entry(
+                "湘南乃海",
+                Some("しょうなんのうみ"),
+                Some("Shonannoumi"),
+            )],
+            Vec::new(),
+        );
         assert_eq!(applied(&glossary, "湘南乃海"), "Shonannoumi");
         assert_eq!(
             glossary_mismatches(&glossary),
@@ -306,13 +358,37 @@ mod tests {
 
     #[test]
     fn entries_without_a_form_or_source_are_skipped() {
-        let glossary = glossary_new(vec![
-            entry("", None, Some("nothing")),
-            entry("  ", Some("あ"), None),
-            entry("名", Some("name"), None),
-            entry("里", None, Some("  ")),
-        ]);
+        let glossary = glossary_new(
+            vec![
+                entry("", None, Some("nothing")),
+                entry("  ", Some("あ"), None),
+                entry("名", Some("name"), None),
+                entry("里", None, Some("  ")),
+            ],
+            vec![" ".to_owned()],
+        );
         assert!(glossary.terms.is_empty());
+        assert!(glossary.words.is_empty());
+    }
+
+    #[test]
+    fn activation_words_in_a_stream_name() {
+        let glossary = names();
+        let applies = |names: &[&str]| {
+            glossary_applies(
+                &glossary,
+                names.iter().map(|name| (*name).to_owned()).collect(),
+            )
+        };
+        assert!(applies(&["大相撲LIVE 十一月場所"]));
+        assert!(applies(&["News", "midnightsumo"]));
+        assert!(applies(&["ＳＵＭＯ"]));
+        assert!(!applies(&["ABEMA NEWSチャンネル", "居場所"]));
+        assert!(!applies(&[]));
+        assert!(glossary_applies(
+            &glossary_new(Vec::new(), Vec::new()),
+            Vec::new()
+        ));
     }
 
     #[test]

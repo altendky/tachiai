@@ -1425,7 +1425,10 @@ open class PrototypeActivity : ComponentActivity() {
                 // no secure decoder. A future secure-decoder (Widevine) feed must
                 // report false here; its frames are never worked around (#664).
                 FrameTextFeed(ProviderTextSource(feed.service, feed.instanceId),
-                    ProviderTextTranslation.settings.value.frameText(feed.instanceId), framesReadable = true)
+                    ProviderTextTranslation.settings.value.frameText(feed.instanceId), framesReadable = true,
+                    // The stream's names choose the glossary (#1752): saved title, episode title and identities.
+                    streamNames = listOfNotNull(activeConfiguredSources.getOrNull(side.ordinal)?.entry?.title,
+                        feed.episodeTitle, feed.resource.identity, feed.collection?.identity))
             } },
             selectedSlots = selectedSlotIndices().map { NativeMixedSide.entries[it] }.toSet(),
             routeStatus = { side -> feedRouteStatus(side.ordinal) })

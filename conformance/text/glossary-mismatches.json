@@ -8,6 +8,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "大の里",
@@ -36,6 +40,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "美ノ海",
@@ -75,6 +83,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "風賢央",
@@ -99,6 +111,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "美ノ海",

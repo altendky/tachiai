@@ -452,6 +452,13 @@ class FrameTextTranslationTest {
         assertEquals(listOf("Caption EN"), pipeline.process(sample, 1, 2_000).map { it.text })
     }
 
+    @Test fun theGlossaryAppliesOnlyToSumoStreams() {
+        assertSame(recognizedTextGlossary, frameTextGlossaryFor(listOf("大相撲LIVE 十一月場所")))
+        assertSame(recognizedTextGlossary, frameTextGlossaryFor(listOf("Live", "midnightsumo")))
+        assertNull(frameTextGlossaryFor(listOf("ABEMA NEWSチャンネル", "被害者の居場所を特定")))
+        assertNull(frameTextGlossaryFor(emptyList()))
+    }
+
     @Test fun glossaryFormsReplaceSourcesBeforeTranslation() = runBlocking {
         val lines = mutableListOf<String>()
         val glossed = "東 maegashira 三枚目"; val translation = "East maegashira No. 3"

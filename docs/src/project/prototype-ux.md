@@ -2759,18 +2759,29 @@ tablet and TV have the same setting, control and display.
   - The English form is the reading romanized as above, with macrons
     (おおのさと → Ōnosato, user decision 2026-12-15). The official form is a
     check: the romaji without macrons should equal it, ignoring case. Where it
-    does not, the official spelling is used (美ノ海, ちゅらのうみ → Churanoumi,
-    where the rule would give Churanōmi). Without a reading, the official form
+    does not, the official spelling is used. For 美ノ海 (ちゅらのうみ) the rule
+    would give Churanōmi, but の + うみ is a word boundary, not a long vowel,
+    and the official Churanoumi is right. Without a reading, the official form
     is used as written.
   - A glossary entry comes before a printed reading and needs none.
   - When the device language is Japanese, the glossary is not applied.
-  - Today the glossary holds about 30 fixed sumo terms, romanized rather than
+  - **Sumo programmes only** (user decision 2026-12-16,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7770203589)).
+    A glossary carries its own activation words and applies to a feed only
+    when one of the stream's names contains one, ignoring case (full-width
+    Latin letters match as Latin). Android passes the saved stream title, a
+    chosen episode's title and the stream's and collection's identities (for
+    example a Twitch channel's login). The sumo glossary's words are 相撲 and
+    "sumo": 大相撲LIVE and the midnightsumo channel use it, while a news
+    channel is translated exactly as before, so 居場所 there is not touched. A
+    live channel's currently airing programme title is not among the names.
+  - Today the glossary holds 37 fixed sumo terms, romanized rather than
     translated, in lower case (user decision 2026-12-15): 前頭 → maegashira,
-    場所 → basho, 千秋楽 → senshūraku and the divisions, ranks and words
-    around a tournament. They apply to all recognized text, whatever the
-    programme. Rikishi names from the Japan Sumo Association's lists follow
-    in later changes; the core already combines two lists, the newer one
-    winning for a source both have.
+    場所 → basho, 千秋楽 → senshūraku, 優勝 → yūshō and the divisions, ranks
+    and words around a tournament, including words with everyday meanings
+    (初日, 中日, 部屋), as they apply only on sumo programmes. Rikishi names
+    from the Japan Sumo Association's lists follow in later changes; the core
+    already combines two lists, the newer one winning for a source both have.
 - **On-device and transient.** Frames, recognized text and translations stay
   in memory; Tachiai never saves, logs or sends them off the device. ML Kit's
   on-device translator may write recognized text and its translation to the

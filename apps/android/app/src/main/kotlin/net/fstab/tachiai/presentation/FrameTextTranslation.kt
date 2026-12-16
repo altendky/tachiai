@@ -36,7 +36,9 @@ import net.fstab.tachiai.core.frameTextStreamPositionMs as coreFrameTextStreamPo
 import net.fstab.tachiai.core.frameTextTuning
 import net.fstab.tachiai.core.frameTextUnchanged
 import net.fstab.tachiai.core.frameTextViewBox
+import net.fstab.tachiai.core.glossaryApplies
 import net.fstab.tachiai.core.glossaryNew
+import net.fstab.tachiai.core.sumoGlossaryWords
 import net.fstab.tachiai.core.sumoTermsGlossary
 import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
@@ -98,7 +100,15 @@ internal data class HeldFrameText(val id: Long, val text: String, val box: Viewe
  * The glossary applied to recognized text (#1752): the fixed sumo terms for
  * now. Built once by the shared core and kept for the process.
  */
-internal val recognizedTextGlossary: Glossary by lazy { glossaryNew(sumoTermsGlossary()) }
+internal val recognizedTextGlossary: Glossary by lazy { glossaryNew(sumoTermsGlossary(), sumoGlossaryWords()) }
+
+/**
+ * The glossary for a feed with these names (stream title, channel or source
+ * name), or null when the core says it does not apply: only sumo programmes
+ * (user decision 2026-12-16). The names are never logged.
+ */
+internal fun frameTextGlossaryFor(streamNames: List<String>): Glossary? =
+    recognizedTextGlossary.takeIf { glossaryApplies(it, streamNames) }
 
 /** A translation ready to show over its source block, in sampled-frame pixels. */
 internal data class FrameTextChip(val id: Long, val box: ViewerRect, val lineHeight: Int, val text: String)
@@ -112,8 +122,12 @@ internal fun CoreFrameTextBlock.android() = FrameTextBlock(text, bounds.toViewer
 
 // ---- Enablement ----
 
-/** A feed's Translate text in video inputs: the provider default and whether its frames are readable. */
-internal data class FrameTextFeed(val source: ProviderTextSource, val providerDefault: Boolean, val framesReadable: Boolean)
+/**
+ * A feed's Translate text in video inputs: the provider default, whether its frames are readable and its stream's
+ * names (title, channel or source name), which choose the glossary.
+ */
+internal data class FrameTextFeed(val source: ProviderTextSource, val providerDefault: Boolean, val framesReadable: Boolean,
+    val streamNames: List<String> = emptyList())
 
 internal typealias FrameTextRun = net.fstab.tachiai.core.FrameTextRun
 

@@ -38,6 +38,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.Glossary
 import net.fstab.tachiai.core.frameTextChipTextPx
 import net.fstab.tachiai.core.frameTextDetailBox
 import net.fstab.tachiai.core.frameTextDetailCrop
@@ -72,7 +73,7 @@ import net.fstab.tachiai.presentation.frameTextStreamPositionMs
 import net.fstab.tachiai.presentation.frameTextWindowStartKnown
 import net.fstab.tachiai.presentation.mapFrameTextBox
 import net.fstab.tachiai.presentation.placeFrameTextChip
-import net.fstab.tachiai.presentation.recognizedTextGlossary
+import net.fstab.tachiai.presentation.frameTextGlossaryFor
 import net.fstab.tachiai.presentation.toCore
 import net.fstab.tachiai.presentation.toViewer
 import net.fstab.tachiai.presentation.translationTargetLanguage
@@ -202,7 +203,7 @@ internal class FrameTextRunner(context: Context) {
     private var pixels = IntArray(0)
 
     private class Attached(val key: Any, val player: PlayerView, val layer: FrameTextLayer,
-        val source: ProviderTextSource, val pipeline: FrameTextPipeline) {
+        val source: ProviderTextSource, val glossary: Glossary?, val pipeline: FrameTextPipeline) {
         // Main thread only; the worker reads it only inside a sample.
         var frame: Bitmap? = null
         // A higher-resolution frame, only while a name's small reading is sought.
@@ -225,14 +226,16 @@ internal class FrameTextRunner(context: Context) {
 
     private fun log(line: String) { Log.d(DiagnosticTag.FRAME_TEXT.logTag, line) }
 
-    fun attach(key: Any, player: PlayerView, layer: FrameTextLayer, source: ProviderTextSource) {
+    fun attach(key: Any, player: PlayerView, layer: FrameTextLayer, source: ProviderTextSource,
+        streamNames: List<String> = emptyList()) {
         val current = attached
+        val glossary = frameTextGlossaryFor(streamNames)
         if (closed || current != null && current.key == key && current.player === player && current.layer === layer &&
-            current.source == source) return
+            current.source == source && current.glossary === glossary) return
         detach()
         lateinit var state: Attached
         val pipeline = FrameTextPipeline(translator(source), translations, ::log, SystemClock::elapsedRealtime,
-            recognizedTextGlossary) {
+            glossary) {
             main.launch {
                 val frame = state.frame
                 // After a reset, wait for the next sample's result rather than showing stale text.
@@ -240,7 +243,7 @@ internal class FrameTextRunner(context: Context) {
                     layer.show(state.pipeline.chips(), frame.width, frame.height)
             }
         }
-        state = Attached(key, player, layer, source, pipeline)
+        state = Attached(key, player, layer, source, glossary, pipeline)
         state.listener = object : Player.Listener {
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 val sameItem = oldPosition.windowUid == newPosition.windowUid

@@ -1,6 +1,6 @@
 {
   "function": "sumo_terms_glossary",
-  "description": "The fixed sumo terms, romanized rather than translated (#1752, user decision 2026-12-15: 前頭 → maegashira, 場所 → basho): divisions, ranks and the words around a tournament and its bouts, in lower case, Hepburn with macrons. Each has its English form and no reading.",
+  "description": "The fixed sumo terms, romanized rather than translated (#1752, user decision 2026-12-15: 前頭 → maegashira, 場所 → basho): divisions, ranks and the words around a tournament and its bouts, in lower case, Hepburn with macrons. Each has its English form and no reading. The sumo glossary applies only on sumo programmes (user decision 2026-12-16), so words with everyday meanings are included.",
   "cases": [
     {
       "name": "the terms",
@@ -62,6 +62,11 @@
           "english": "maegashira"
         },
         {
+          "source": "三役",
+          "reading": null,
+          "english": "san'yaku"
+        },
+        {
           "source": "関取",
           "reading": null,
           "english": "sekitori"
@@ -87,6 +92,11 @@
           "english": "yobidashi"
         },
         {
+          "source": "部屋",
+          "reading": null,
+          "english": "heya"
+        },
+        {
           "source": "場所",
           "reading": null,
           "english": "basho"
@@ -100,6 +110,16 @@
           "source": "番付",
           "reading": null,
           "english": "banzuke"
+        },
+        {
+          "source": "初日",
+          "reading": null,
+          "english": "shonichi"
+        },
+        {
+          "source": "中日",
+          "reading": null,
+          "english": "nakabi"
         },
         {
           "source": "千秋楽",
@@ -140,6 +160,11 @@
           "source": "負け越し",
           "reading": null,
           "english": "makekoshi"
+        },
+        {
+          "source": "優勝",
+          "reading": null,
+          "english": "yūshō"
         },
         {
           "source": "懸賞",

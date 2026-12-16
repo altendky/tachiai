@@ -8,6 +8,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "大の里",
@@ -86,6 +90,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "大の里",
@@ -164,6 +172,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "大の里",
@@ -242,6 +254,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "大の里",
@@ -320,6 +336,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "大の里",
@@ -424,6 +444,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "大の里",
@@ -502,6 +526,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "大の里",
@@ -632,6 +660,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "大の里",
@@ -710,6 +742,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "大の里",
@@ -788,6 +824,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "大の里",
@@ -866,6 +906,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "大の里",
@@ -970,6 +1014,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "大の里",
@@ -1074,6 +1122,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": []
           }
         },
@@ -1116,6 +1168,10 @@
         "glossary": {
           "$call": "glossary_new",
           "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
             "entries": [
               {
                 "source": "大の里",

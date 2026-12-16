@@ -1427,7 +1427,7 @@ internal class NativePairViewer(
                 surfaceReadable = frameTextPlayer(side).videoSurfaceView is android.view.TextureView)
         if (run == FrameTextRun.RUNNING && side != null && feed != null) {
             (frameTextRunner ?: FrameTextRunner(context).also { frameTextRunner = it })
-                .attach(side, frameTextPlayer(side), stage.textLayer(side), feed.source)
+                .attach(side, frameTextPlayer(side), stage.textLayer(side), feed.source, feed.streamNames)
         } else frameTextRunner?.detach()
         if (run == FrameTextRun.UNAVAILABLE && side != null && frameTextUnavailableShown.add(side))
             showNotice(frameTextNoticeText(FrameTextNotice.UNAVAILABLE).render())

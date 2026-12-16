@@ -92,7 +92,7 @@ public final class StreamManagement {
                 let action = childAction(stream.entry.key)
                 return Row(
                     id: stream.id, title: title,
-                    details: stream.entry.details(action: action, replayLength: stream.replayLengthSeconds),
+                    details: stream.entry.details(action: action, replayLength: stream.replayLengthSeconds, nowMs: wallMs()),
                     browse: action.map { settingsText(line: .actionFor(action: $0, title: title)).render() })
             }
         }
@@ -152,7 +152,7 @@ public final class StreamManagement {
             ?? catalogLinkNotice(alreadyConfigured: duplicate, atLimit: full).map { catalogNoticeText(notice: $0).render() }
         return Link(
             title: link.entry.map { configuredStreamDisplayTitle(resource: $0.key, title: $0.title) },
-            details: link.entry.map { $0.details() }, loading: link.loading, saving: link.saving, error: error,
+            details: link.entry.map { $0.details(nowMs: wallMs()) }, loading: link.loading, saving: link.saving, error: error,
             canSubmit: actions && !link.loading && !link.saving && due(link.failure) && (link.entry == nil || !duplicate && !full))
     }
 
@@ -339,8 +339,9 @@ public final class StreamManagement {
 
 extension FindStreamsEntry {
     /// The line below its title on the provider's page: what choosing it does
-    /// first. A broadcast shows its replay's real length when one is known.
-    func details(action: String? = nil, replayLength: Int64? = nil) -> String {
+    /// first. A broadcast shows its replay's real length when one is known,
+    /// and a listed broadcast its times against `nowMs`.
+    func details(action: String? = nil, replayLength: Int64? = nil, nowMs: Int64) -> String {
         let intent: CatalogEntryIntent = switch key.intent {
         case "CHANNEL": .channel
         case "BROADCAST": .broadcast
@@ -350,7 +351,7 @@ extension FindStreamsEntry {
         return catalogEntryDetailsText(
             details: CatalogEntryDetails(
                 intent: intent, action: action, availability: availability, scheduledStartEpochMs: scheduledStartMs,
-                durationSeconds: replayLength ?? durationSeconds)
+                durationSeconds: replayLength ?? durationSeconds, broadcastTimes: broadcastTimes, nowEpochMs: nowMs)
         ).render()
     }
 }

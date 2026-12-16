@@ -526,8 +526,7 @@ pub struct AbemaScheduleProjection {
     pub truncated: bool,
 }
 
-/// A listed broadcast. Its times (epoch seconds) are present only in a
-/// channel's snapshot, and then both or neither.
+/// A listed broadcast. Its times (epoch seconds) are both known or neither.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AbemaScheduleSlotProjection {
@@ -543,10 +542,9 @@ pub struct AbemaScheduleSlotProjection {
 /// `slots` (at most 501) and `truncated`, and for a channel's snapshot
 /// (`channel_id`) that `channelId`. Each slot has slot IDs `id` and
 /// `channelId`, a safe `title` of at most 160 units and optionally
-/// `durationSeconds` (1 second to a week); in a channel's snapshot also
-/// `startAt` and `endAt`, each `null` or 1 to 99,999,999,999 epoch seconds,
-/// both known or both `null`, with known times 1 second to a week apart and
-/// equal to the duration.
+/// `durationSeconds` (1 second to a week), and `startAt` and `endAt`, each
+/// `null` or 1 to 99,999,999,999 epoch seconds, both known or both `null`,
+/// with known times 1 second to a week apart and equal to the duration.
 #[export]
 pub fn abema_schedule_projection(
     text: String,
@@ -574,11 +572,7 @@ pub fn abema_schedule_projection(
                 }
                 let (mut id, mut channel, mut title, mut duration) = (None, None, None, None);
                 let (mut start, mut end): (Option<Option<i64>>, Option<Option<i64>>) = (None, None);
-                let names: &[&str] = if filtered {
-                    &["id", "channelId", "title", "startAt", "endAt"]
-                } else {
-                    &["id", "channelId", "title"]
-                };
+                let names = &["id", "channelId", "title", "startAt", "endAt"];
                 reader.fields(names, &["durationSeconds"], |reader, field| {
                     match field {
                         "id" => id = Some(reader.string()?),

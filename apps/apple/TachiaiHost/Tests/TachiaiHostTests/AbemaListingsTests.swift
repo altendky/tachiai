@@ -148,6 +148,15 @@ final class AbemaListingsTests: XCTestCase {
         XCTAssertEqual(titles(), ["Day 1"])
         let key = streams.entries(streams.shown)[0].entry.key
         XCTAssertEqual(key, CatalogResourceKey(provider: "abema", kind: "slot", identity: "sumo/s1", intent: "BROADCAST"))
+        // The row shows when the broadcast airs (#1754).
+        let times = CatalogBroadcastTimes(startEpochMs: 1_765_152_000_000, endEpochMs: 1_765_159_200_000)
+        XCTAssertEqual(streams.entries(streams.shown)[0].entry.broadcastTimes, times)
+        let details = catalogEntryDetailsText(
+            details: CatalogEntryDetails(
+                intent: .broadcast, action: nil, availability: .unknown, scheduledStartEpochMs: nil, durationSeconds: 7200,
+                broadcastTimes: times, nowEpochMs: streams.nowWallMs())
+        ).render()
+        XCTAssertEqual(streams.result(streams.entries(streams.shown)[0]).details, details)
         let (opened, ended) = (await abema.opened, await abema.ended)
         XCTAssertEqual(opened.count, 1)
         XCTAssertEqual(ended, 1)
@@ -501,7 +510,8 @@ final class AbemaListingsTests: XCTestCase {
         await page.enter()
         let length = catalogEntryDetailsText(
             details: CatalogEntryDetails(
-                intent: .broadcast, action: nil, availability: .unknown, scheduledStartEpochMs: nil, durationSeconds: 7083)).render()
+                intent: .broadcast, action: nil, availability: .unknown, scheduledStartEpochMs: nil, durationSeconds: 7083,
+                broadcastTimes: nil, nowEpochMs: 0)).render()
         await eventually { page.streams?.rows?.first?.details == length }
         let selected = await abema.selected
         XCTAssertEqual(selected, [#"{"dash":"https://vod-abematv.akamaized.net/slot/S1/playlist.mpd"}"#])

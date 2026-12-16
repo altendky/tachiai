@@ -4,7 +4,7 @@
 //! `StreamManagementController.kt` and
 //! `A/feature/presentation/CollectionEpisodes.kt`).
 
-use super::{Text, TextPart};
+use super::{Text, TextPart, time_or_weekday_time};
 use crate::{StreamAvailability, catalog_duration, export};
 
 /// Whether a catalog list can be read with the provider's current access.
@@ -114,6 +114,14 @@ pub enum CatalogEntryIntent {
     Collection,
 }
 
+/// When a listed broadcast airs, from the provider's schedule (#1754).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CatalogBroadcastTimes {
+    pub start_epoch_ms: i64,
+    pub end_epoch_ms: i64,
+}
+
 /// A configured or listed item's details line.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -126,10 +134,21 @@ pub struct CatalogEntryDetails {
     pub scheduled_start_epoch_ms: Option<i64>,
     /// Its length; one the core cannot list is left out.
     pub duration_seconds: Option<i64>,
+    /// A listed broadcast's times; times that do not span forward are left
+    /// out.
+    pub broadcast_times: Option<CatalogBroadcastTimes>,
+    /// The host's clock, which a broadcast's times are shown against.
+    pub now_epoch_ms: i64,
 }
 
 /// "Ongoing channel · Live", then a scheduled start in the medium local date
-/// and time and a listed length, each when known.
+/// and time, a broadcast's times and a listed length, each when known.
+///
+/// A broadcast's times read "9:00 PM–10:00 PM" when it starts on the local
+/// day of `now_epoch_ms`, otherwise "Tue 9:00 PM–10:00 PM" (the waiting
+/// pane's rule), after "Scheduled now · " while `now_epoch_ms` is within
+/// them (the waiting pane's "Scheduled now" and the channel's airing rule:
+/// from its start until before its end).
 #[export]
 pub fn catalog_entry_details_text(details: CatalogEntryDetails) -> Text {
     let intent = match details.action {
@@ -158,10 +177,111 @@ pub fn catalog_entry_details_text(details: CatalogEntryDetails) -> Text {
             .hole(TextPart::DateTime { epoch_ms }),
         None => text,
     };
+    let now = details.now_epoch_ms;
+    let text = match details.broadcast_times {
+        Some(CatalogBroadcastTimes {
+            start_epoch_ms: start,
+            end_epoch_ms: end,
+        }) if start < end => {
+            let text = text.push(" · ");
+            if start <= now && now < end {
+                text.push("Scheduled now · ")
+            } else {
+                text
+            }
+            .hole(time_or_weekday_time(start, now))
+            .push("–")
+            .hole(TextPart::Time { epoch_ms: end })
+        }
+        _ => text,
+    };
     match details.duration_seconds.and_then(catalog_duration) {
         Some(duration) => text
             .push(" · ")
             .append(super::catalog_duration_text(duration)),
         None => text,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::TextDayPart;
+
+    const HOUR_MS: i64 = 3_600_000;
+
+    fn broadcast(start: i64, end: i64, now: i64) -> Text {
+        catalog_entry_details_text(CatalogEntryDetails {
+            intent: CatalogEntryIntent::Broadcast,
+            action: None,
+            availability: StreamAvailability::Unknown,
+            scheduled_start_epoch_ms: None,
+            duration_seconds: Some((end - start) / 1000),
+            broadcast_times: Some(CatalogBroadcastTimes {
+                start_epoch_ms: start,
+                end_epoch_ms: end,
+            }),
+            now_epoch_ms: now,
+        })
+    }
+
+    fn literal(text: &str) -> TextPart {
+        TextPart::Literal {
+            text: text.to_owned(),
+        }
+    }
+
+    fn start(epoch_ms: i64, now_epoch_ms: i64) -> TextPart {
+        TextPart::LocalDay {
+            epoch_ms,
+            now_epoch_ms,
+            same_day: vec![TextDayPart::Time { epoch_ms }],
+            other_day: vec![
+                TextDayPart::Weekday { epoch_ms },
+                TextDayPart::Literal {
+                    text: " ".to_owned(),
+                },
+                TextDayPart::Time { epoch_ms },
+            ],
+        }
+    }
+
+    #[test]
+    fn a_broadcast_shows_its_times_before_its_length() {
+        let (from, to, now) = (21 * HOUR_MS, 22 * HOUR_MS, 8 * HOUR_MS);
+        assert_eq!(
+            broadcast(from, to, now).parts,
+            vec![
+                literal("Specific broadcast · Availability unknown · "),
+                start(from, now),
+                literal("–"),
+                TextPart::Time { epoch_ms: to },
+                literal(" · 1h"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_broadcast_on_now_is_marked_from_its_start_until_its_end() {
+        let (from, to) = (6 * HOUR_MS, 9 * HOUR_MS);
+        let marked = |now| {
+            broadcast(from, to, now).parts.contains(&literal(
+                "Specific broadcast · Availability unknown · Scheduled now · ",
+            ))
+        };
+        assert!(!marked(from - 1));
+        assert!(marked(from));
+        assert!(marked(to - 1));
+        assert!(!marked(to));
+    }
+
+    #[test]
+    fn times_that_do_not_span_forward_are_left_out() {
+        for (from, to) in [(HOUR_MS, HOUR_MS), (2 * HOUR_MS, HOUR_MS)] {
+            assert_eq!(
+                broadcast(from, to, 0),
+                Text::from("Specific broadcast · Availability unknown")
+            );
+        }
     }
 }

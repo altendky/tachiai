@@ -17,8 +17,8 @@ internal data class AbemaScheduleRequest(val channelId: String? = null) {
     override fun toString() = "AbemaScheduleRequest(redacted)"
 }
 
-// One slot's scheduled times in epoch seconds (#560). Only a channel-filtered
-// snapshot carries them, for that channel's next-program line.
+// One slot's scheduled times in epoch seconds (#560), for a channel's
+// next-program line and the rows' times (#1754).
 internal data class AbemaSlotTimes(val startEpochSeconds: Long, val endEpochSeconds: Long) {
     init {
         require(startEpochSeconds >= 1 && endEpochSeconds <= ABEMA_SCHEDULE_MAX_EPOCH_SECONDS &&
@@ -29,10 +29,9 @@ internal data class AbemaSlotTimes(val startEpochSeconds: Long, val endEpochSeco
 internal class AbemaScheduleSnapshot(entries: List<CatalogEntry>, val truncated: Boolean = false,
     val request: AbemaScheduleRequest = AbemaScheduleRequest(), times: List<AbemaSlotTimes?>? = null) {
     val entries: List<CatalogEntry> = entries.toList()
-    // Parallel to entries for a channel-filtered snapshot (null where unknown);
-    // always empty for the browsable timetable. Entries never carry the times.
-    val times: List<AbemaSlotTimes?> = times?.toList()
-        ?: if (request.channelId == null) emptyList() else List(this.entries.size) { null }
+    // Parallel to entries (null where unknown). Entries never carry the times;
+    // a page's rows gain them (#1754).
+    val times: List<AbemaSlotTimes?> = times?.toList() ?: List(this.entries.size) { null }
     init {
         require(this.entries.size <= ABEMA_SCHEDULE_PREFIX_LIMIT)
         require(!truncated || this.entries.size == ABEMA_SCHEDULE_PREFIX_LIMIT)
@@ -42,7 +41,7 @@ internal class AbemaScheduleSnapshot(entries: List<CatalogEntry>, val truncated:
             (request.channelId == null || AbemaSlotRequest.from(it.resource)?.channelId == request.channelId) &&
             safeAbemaSeriesText(it.title) && it.availability == CatalogAvailability.UNKNOWN &&
             it.scheduledStartEpochMs == null })
-        require(if (request.channelId == null) this.times.isEmpty() else this.times.size == this.entries.size)
+        require(this.times.size == this.entries.size)
     }
     override fun toString() = "AbemaScheduleSnapshot(redacted)"
 }

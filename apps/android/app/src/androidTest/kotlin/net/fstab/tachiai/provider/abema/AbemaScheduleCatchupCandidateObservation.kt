@@ -85,7 +85,7 @@ internal object AbemaScheduleCatchupCandidateObservation {
 class AbemaScheduleCatchupCandidateObservationTest {
     private fun projection(rows: Int = 1, count: Int = 1, candidateIndex: Int? = 0): JSONObject = JSONObject()
         .put("slots", org.json.JSONArray().apply { repeat(rows) { put(JSONObject().put("id", "slot-$it")
-            .put("channelId", "channel-A").put("title", "Fixture")) } })
+            .put("channelId", "channel-A").put("title", "Fixture").put("startAt", JSONObject.NULL).put("endAt", JSONObject.NULL)) } })
         .put("truncated", false).put(AbemaScheduleCatchupCandidateObservation.MARKER, JSONObject().put("version", 1)
             .put("eligibleRows", count).put("candidate", candidateIndex?.let { JSONObject().put("channelId", "channel-A")
                 .put("slotId", "slot-$it") } ?: JSONObject.NULL))

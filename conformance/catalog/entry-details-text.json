@@ -1,6 +1,6 @@
 {
   "function": "catalog_entry_details_text",
-  "description": "A configured or listed item's details line (Android's StreamManagementScreen entryDetails).",
+  "description": "A configured or listed item's details line (Android's StreamManagementScreen entryDetails), with a listed broadcast's times against nowEpochMs.",
   "cases": [
     {
       "name": "channel intent",
@@ -10,7 +10,9 @@
           "action": null,
           "availability": "live",
           "scheduledStartEpochMs": null,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -30,7 +32,9 @@
           "action": null,
           "availability": "live",
           "scheduledStartEpochMs": null,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -50,7 +54,9 @@
           "action": null,
           "availability": "live",
           "scheduledStartEpochMs": null,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -70,7 +76,9 @@
           "action": null,
           "availability": "live",
           "scheduledStartEpochMs": null,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -90,7 +98,9 @@
           "action": null,
           "availability": "unknown",
           "scheduledStartEpochMs": null,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -110,7 +120,9 @@
           "action": null,
           "availability": "upcoming",
           "scheduledStartEpochMs": null,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -130,7 +142,9 @@
           "action": null,
           "availability": "live",
           "scheduledStartEpochMs": null,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -150,7 +164,9 @@
           "action": null,
           "availability": "offline",
           "scheduledStartEpochMs": null,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -170,7 +186,9 @@
           "action": null,
           "availability": "available",
           "scheduledStartEpochMs": null,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -190,7 +208,9 @@
           "action": null,
           "availability": "expired",
           "scheduledStartEpochMs": null,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -210,7 +230,9 @@
           "action": null,
           "availability": "unavailable",
           "scheduledStartEpochMs": null,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -230,7 +252,9 @@
           "action": "Browse videos",
           "availability": "live",
           "scheduledStartEpochMs": null,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -250,7 +274,9 @@
           "action": null,
           "availability": "upcoming",
           "scheduledStartEpochMs": 1765000000000,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -274,7 +300,9 @@
           "action": null,
           "availability": "available",
           "scheduledStartEpochMs": null,
-          "durationSeconds": 7080
+          "durationSeconds": 7080,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -294,7 +322,9 @@
           "action": null,
           "availability": "upcoming",
           "scheduledStartEpochMs": 1765000000000,
-          "durationSeconds": 45
+          "durationSeconds": 45,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -322,7 +352,9 @@
           "action": null,
           "availability": "live",
           "scheduledStartEpochMs": null,
-          "durationSeconds": 0
+          "durationSeconds": 0,
+          "broadcastTimes": null,
+          "nowEpochMs": 1797336000000
         }
       },
       "expected": {
@@ -330,6 +362,395 @@
           {
             "kind": "literal",
             "text": "On-demand video · Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a broadcast that has aired today",
+      "input": {
+        "details": {
+          "intent": "broadcast",
+          "action": null,
+          "availability": "unknown",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": 10800,
+          "broadcastTimes": {
+            "startEpochMs": 1797314400000,
+            "endEpochMs": 1797325200000
+          },
+          "nowEpochMs": 1797336000000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Specific broadcast · Availability unknown · "
+          },
+          {
+            "kind": "localDay",
+            "epochMs": 1797314400000,
+            "nowEpochMs": 1797336000000,
+            "sameDay": [
+              {
+                "kind": "time",
+                "epochMs": 1797314400000
+              }
+            ],
+            "otherDay": [
+              {
+                "kind": "weekday",
+                "epochMs": 1797314400000
+              },
+              {
+                "kind": "literal",
+                "text": " "
+              },
+              {
+                "kind": "time",
+                "epochMs": 1797314400000
+              }
+            ]
+          },
+          {
+            "kind": "literal",
+            "text": "–"
+          },
+          {
+            "kind": "time",
+            "epochMs": 1797325200000
+          },
+          {
+            "kind": "literal",
+            "text": " · 3h"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a broadcast scheduled now",
+      "input": {
+        "details": {
+          "intent": "broadcast",
+          "action": null,
+          "availability": "unknown",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": 7200,
+          "broadcastTimes": {
+            "startEpochMs": 1797332400000,
+            "endEpochMs": 1797339600000
+          },
+          "nowEpochMs": 1797336000000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Specific broadcast · Availability unknown · Scheduled now · "
+          },
+          {
+            "kind": "localDay",
+            "epochMs": 1797332400000,
+            "nowEpochMs": 1797336000000,
+            "sameDay": [
+              {
+                "kind": "time",
+                "epochMs": 1797332400000
+              }
+            ],
+            "otherDay": [
+              {
+                "kind": "weekday",
+                "epochMs": 1797332400000
+              },
+              {
+                "kind": "literal",
+                "text": " "
+              },
+              {
+                "kind": "time",
+                "epochMs": 1797332400000
+              }
+            ]
+          },
+          {
+            "kind": "literal",
+            "text": "–"
+          },
+          {
+            "kind": "time",
+            "epochMs": 1797339600000
+          },
+          {
+            "kind": "literal",
+            "text": " · 2h"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a broadcast later today",
+      "input": {
+        "details": {
+          "intent": "broadcast",
+          "action": null,
+          "availability": "unknown",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": 3600,
+          "broadcastTimes": {
+            "startEpochMs": 1797368400000,
+            "endEpochMs": 1797372000000
+          },
+          "nowEpochMs": 1797336000000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Specific broadcast · Availability unknown · "
+          },
+          {
+            "kind": "localDay",
+            "epochMs": 1797368400000,
+            "nowEpochMs": 1797336000000,
+            "sameDay": [
+              {
+                "kind": "time",
+                "epochMs": 1797368400000
+              }
+            ],
+            "otherDay": [
+              {
+                "kind": "weekday",
+                "epochMs": 1797368400000
+              },
+              {
+                "kind": "literal",
+                "text": " "
+              },
+              {
+                "kind": "time",
+                "epochMs": 1797368400000
+              }
+            ]
+          },
+          {
+            "kind": "literal",
+            "text": "–"
+          },
+          {
+            "kind": "time",
+            "epochMs": 1797372000000
+          },
+          {
+            "kind": "literal",
+            "text": " · 1h"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a broadcast on another day",
+      "input": {
+        "details": {
+          "intent": "broadcast",
+          "action": null,
+          "availability": "unknown",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": 3600,
+          "broadcastTimes": {
+            "startEpochMs": 1797454800000,
+            "endEpochMs": 1797458400000
+          },
+          "nowEpochMs": 1797336000000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Specific broadcast · Availability unknown · "
+          },
+          {
+            "kind": "localDay",
+            "epochMs": 1797454800000,
+            "nowEpochMs": 1797336000000,
+            "sameDay": [
+              {
+                "kind": "time",
+                "epochMs": 1797454800000
+              }
+            ],
+            "otherDay": [
+              {
+                "kind": "weekday",
+                "epochMs": 1797454800000
+              },
+              {
+                "kind": "literal",
+                "text": " "
+              },
+              {
+                "kind": "time",
+                "epochMs": 1797454800000
+              }
+            ]
+          },
+          {
+            "kind": "literal",
+            "text": "–"
+          },
+          {
+            "kind": "time",
+            "epochMs": 1797458400000
+          },
+          {
+            "kind": "literal",
+            "text": " · 1h"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a broadcast is scheduled now from its start",
+      "input": {
+        "details": {
+          "intent": "broadcast",
+          "action": null,
+          "availability": "unknown",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": null,
+          "broadcastTimes": {
+            "startEpochMs": 1797336000000,
+            "endEpochMs": 1797339600000
+          },
+          "nowEpochMs": 1797336000000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Specific broadcast · Availability unknown · Scheduled now · "
+          },
+          {
+            "kind": "localDay",
+            "epochMs": 1797336000000,
+            "nowEpochMs": 1797336000000,
+            "sameDay": [
+              {
+                "kind": "time",
+                "epochMs": 1797336000000
+              }
+            ],
+            "otherDay": [
+              {
+                "kind": "weekday",
+                "epochMs": 1797336000000
+              },
+              {
+                "kind": "literal",
+                "text": " "
+              },
+              {
+                "kind": "time",
+                "epochMs": 1797336000000
+              }
+            ]
+          },
+          {
+            "kind": "literal",
+            "text": "–"
+          },
+          {
+            "kind": "time",
+            "epochMs": 1797339600000
+          }
+        ]
+      }
+    },
+    {
+      "name": "a broadcast is no longer scheduled now at its end",
+      "input": {
+        "details": {
+          "intent": "broadcast",
+          "action": null,
+          "availability": "unknown",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": null,
+          "broadcastTimes": {
+            "startEpochMs": 1797332400000,
+            "endEpochMs": 1797336000000
+          },
+          "nowEpochMs": 1797336000000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Specific broadcast · Availability unknown · "
+          },
+          {
+            "kind": "localDay",
+            "epochMs": 1797332400000,
+            "nowEpochMs": 1797336000000,
+            "sameDay": [
+              {
+                "kind": "time",
+                "epochMs": 1797332400000
+              }
+            ],
+            "otherDay": [
+              {
+                "kind": "weekday",
+                "epochMs": 1797332400000
+              },
+              {
+                "kind": "literal",
+                "text": " "
+              },
+              {
+                "kind": "time",
+                "epochMs": 1797332400000
+              }
+            ]
+          },
+          {
+            "kind": "literal",
+            "text": "–"
+          },
+          {
+            "kind": "time",
+            "epochMs": 1797336000000
+          }
+        ]
+      }
+    },
+    {
+      "name": "times that do not span forward are left out",
+      "input": {
+        "details": {
+          "intent": "broadcast",
+          "action": null,
+          "availability": "unknown",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": 60,
+          "broadcastTimes": {
+            "startEpochMs": 1797336000000,
+            "endEpochMs": 1797336000000
+          },
+          "nowEpochMs": 1797336000000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Specific broadcast · Availability unknown · 1m"
           }
         ]
       }

@@ -128,7 +128,7 @@ extension StreamManagement {
         let streams = session.streams ?? []
         let added = streams.contains { $0.entry.key == entry.key }
         return Result(
-            title: entry.title, details: entry.details(), action: childAction(entry.key),
+            title: entry.title, details: entry.details(nowMs: nowWallMs()), action: childAction(entry.key),
             browse: settingsText(line: .browse(title: entry.title)).render(), added: added,
             canAdd: actions && !added && streams.count < Int(session.setup.maxStreams))
     }

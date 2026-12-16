@@ -286,11 +286,12 @@ test('Schedule reads one timetable snapshot per first page and pages it 100 slot
   expect(result).toEqual({
     // A guest per snapshot; a continuation reads nothing.
     log: ['guest', '/v1/timetable/dataSet 8388608', 'guest', '/v1/timetable/dataSet 8388608'],
+    // Each row carries its slot's times (#1754).
     first: { count: 100, entry: { resource: { kind: 'slot', identity: 'sumo/s0', intent: 'BROADCAST' }, title: 'Slot 0', availability: 'UNKNOWN',
-      durationSeconds: 1800 }, cursor: 'string' },
+      durationSeconds: 1800, broadcastTimes: { startEpochMs: 1765152000000, endEpochMs: 1765153800000 } }, cursor: 'string' },
     second: { count: 50 }, reused: 'INVALID_INPUT',
     channel: { count: 75, last: { resource: { kind: 'slot', identity: 'sumo/s148', intent: 'BROADCAST' }, title: 'Slot 148', availability: 'UNKNOWN',
-      durationSeconds: 1800 } },
+      durationSeconds: 1800, broadcastTimes: { startEpochMs: 1765684800000, endEpochMs: 1765686600000 } } },
     wrong: 'INVALID_INPUT' });
 });
 

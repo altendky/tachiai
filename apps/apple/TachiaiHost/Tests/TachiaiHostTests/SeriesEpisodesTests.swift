@@ -21,7 +21,7 @@ final class SeriesEpisodesTests: XCTestCase {
             _ = try await ConfiguredStreamStore(instance, records: records).write(.add(entry: FindStreamsEntry(
                 key: CatalogResourceKey(
                     provider: "abema", kind: kind, identity: identity, intent: kind == "series" ? "COLLECTION" : "VIDEO"),
-                title: title, availability: .unknown, scheduledStartMs: nil, durationSeconds: nil)))
+                title: title, availability: .unknown, scheduledStartMs: nil, durationSeconds: nil, broadcastTimes: nil)))
         }
         await abema.set(.seriesStructure(seriesId: "S"), #"{"id":"S","seasons":[{"id":"S_s1","name":"First","episodeGroups":["#
             + #"{"id":"S_eg1","name":"Main"},{"id":"S_eg2","name":"Highlights"}]}]}"#)
